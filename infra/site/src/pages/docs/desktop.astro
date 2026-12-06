@@ -1,0 +1,45 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="desktop">
+  <p>
+    Zafe runs on Windows, Linux and macOS as well as on phones. A computer is a full member:
+    it holds one seat, approves and sends. Desktop builds are testnet only for now and aren’t
+    signed yet, so Windows and macOS warn when you open them.
+  </p>
+
+  <h2>Install</h2>
+  <ul>
+    <li><b>Windows:</b> run the setup file. It installs for your user only, no administrator needed.</li>
+    <li><b>Linux:</b> install the <code>.deb</code>, or make the AppImage executable and run it.</li>
+    <li><b>macOS:</b> open the disk image and drag Zafe to Applications.</li>
+  </ul>
+
+  <h2>Protect it with a password (Windows and Linux)</h2>
+  <ol class="doc-steps">
+    <li>The first time Zafe opens it shows <strong>Protect Zafe on this computer</strong>. Choose a password of at least 10 characters and tap <strong>Set password</strong>.</li>
+    <li>Zafe asks for it when it opens, when it unlocks and before you approve. It locks itself after a few minutes without input.</li>
+    <li>To change it, open <strong>Settings</strong>, then <strong>Password</strong>.</li>
+  </ol>
+  <p>
+    The password encrypts your key share on disk. If you forget it, restore from your backup or
+    ask your co-signers to move your seat. On macOS your share stays in the Keychain, and
+    Touch ID or your login password confirms approvals.
+  </p>
+
+  <h2>One seat, one device</h2>
+  <p>
+    Your seat lives on one device. Restoring a backup on a computer moves the seat there:
+    remove the vault from the old phone. Don’t restore a whole computer from a disk image or
+    virtual machine snapshot to get Zafe back; restore from your backup file and words instead.
+  </p>
+
+  <h2>Notifications</h2>
+  <p>
+    A computer has no push. Zafe checks for payments while it runs. The first time you close
+    the window on Windows or Linux it asks whether to keep running in the system tray; change it
+    later with <strong>Keep running when closed</strong> under <strong>This computer</strong> in
+    Settings. On macOS, closing the window keeps Zafe in the Dock.
+  </p>
+</Doc>

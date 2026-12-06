@@ -52,6 +52,13 @@ export const sections: DocSection[] = [
         summary: 'An encrypted file and 12 words let you restore your seat on a new phone.',
         related: ['lost-phone', 'security', 'create-a-vault'],
       },
+      {
+        slug: 'desktop',
+        title: 'Zafe on a computer',
+        label: 'Desktop',
+        summary: 'Windows, Linux and macOS: a password protects your share, one seat lives on one device.',
+        related: ['backups', 'security', 'lost-phone'],
+      },
     ],
   },
   {
