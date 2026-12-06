@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'src/app.dart';
 import 'src/core/diagnostics/crash_log.dart';
 import 'src/core/network/tor_setting.dart';
+import 'src/core/platform/desktop_window.dart';
 import 'src/core/platform/instance_lock.dart';
 import 'src/core/platform/orientation_policy.dart';
 import 'src/core/platform/share_cache.dart';
@@ -64,6 +65,7 @@ Future<void> main() async {
   await initVaultNotifications();
   unawaited(getTemporaryDirectory().then(clearShareCache));
   final bootstrap = await VaultBootstrap.load();
+  await DesktopWindow.instance.start();
   runApp(
     ProviderScope(
       overrides: [vaultBootstrapProvider.overrideWithValue(bootstrap)],

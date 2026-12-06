@@ -33,6 +33,8 @@ import '../../core/widgets/app_switch.dart';
 import '../../core/widgets/line_icon.dart';
 import '../../core/security/desktop_secrets.dart'
     show isDesktopPlatform, usesSealedStore;
+import '../../core/platform/desktop_window.dart' show hasDesktopTray;
+import '../../providers/keep_running_provider.dart';
 
 const _rowHeight = 44.0;
 
@@ -53,6 +55,7 @@ class SettingsScreen extends ConsumerWidget {
     final paymentSounds = ref.watch(paymentSoundsProvider);
     final themeMode = ref.watch(themeModeProvider);
     final appLock = ref.watch(appLockDelayProvider);
+    final keepRunning = ref.watch(keepRunningProvider).value ?? false;
     final hasScreenLock = ref.watch(hasScreenLockProvider).value;
     final endpoints = ref.watch(endpointsProvider);
     final vaultRelay = ref.watch(activeVaultRelayProvider);
@@ -211,24 +214,39 @@ class SettingsScreen extends ConsumerWidget {
                         chevron: true,
                         onTap: () => context.push('/zcash-server'),
                       ),
-                      row(
-                        icon: AppIcons.bell,
-                        label: 'Notifications',
-                        value: switch (notifications) {
-                          true => 'On',
-                          false => 'Off',
-                          null => null,
-                        },
-                        chevron: true,
-                        onTap: () async {
-                          if (notifications == true) {
-                            await openAppSettings();
-                          } else {
-                            await enableNotifications(ref);
-                          }
-                          ref.invalidate(notificationsEnabledProvider);
-                        },
-                      ),
+                      if (hasDesktopTray)
+                        row(
+                          icon: AppIcons.bell,
+                          label: 'Keep running when closed',
+                          onTap: () => ref
+                              .read(keepRunningProvider.notifier)
+                              .set(!keepRunning),
+                          trailing: AppSwitch(
+                            value: keepRunning,
+                            semanticsLabel: 'Keep running when closed',
+                            onChanged: (v) =>
+                                ref.read(keepRunningProvider.notifier).set(v),
+                          ),
+                        ),
+                      if (!isDesktopPlatform)
+                        row(
+                          icon: AppIcons.bell,
+                          label: 'Notifications',
+                          value: switch (notifications) {
+                            true => 'On',
+                            false => 'Off',
+                            null => null,
+                          },
+                          chevron: true,
+                          onTap: () async {
+                            if (notifications == true) {
+                              await openAppSettings();
+                            } else {
+                              await enableNotifications(ref);
+                            }
+                            ref.invalidate(notificationsEnabledProvider);
+                          },
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -272,7 +290,9 @@ class SettingsScreen extends ConsumerWidget {
                       row(
                         icon: AppIcons.help,
                         label: 'Diagnostic report',
-                        value: 'Stays on this phone',
+                        value: isDesktopPlatform
+                            ? 'Stays on this computer'
+                            : 'Stays on this phone',
                         chevron: true,
                         onTap: () => context.push('/diagnostics'),
                       ),

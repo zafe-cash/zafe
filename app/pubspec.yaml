@@ -30,7 +30,9 @@ dependencies:
   share_plus: ^13.0.0
   shared_preferences: ^2.5.3
   shared_preferences_android: 2.4.23
+  tray_manager: ^0.5.2
   url_launcher: ^6.3.3
+  window_manager: ^0.5.1
   workmanager: ^0.10.10
 
 dev_dependencies:
@@ -49,6 +51,7 @@ flutter:
     - assets/illustrations/
     - assets/illustrations/layers/
     - assets/fonts/licenses/
+    - assets/tray/
     - NOTICE
   fonts:
     - family: DM Sans
