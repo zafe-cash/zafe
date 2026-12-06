@@ -1,7 +1,11 @@
 # Desktop app (Windows, Linux, macOS): plan
 
-Status 2026-12-06: researched and designed, nothing built. No desktop build has run yet, so the
-cost estimates in the research are guesses until the build spike below.
+Status 2026-12-07 (branch `desktop`, not released): Linux, Windows and macOS build in CI
+(`desktop-build.yml`, testnet artifacts). Built: runners and app IDs, the sealed password store,
+unlock and idle lock, one instance, Local AppData, desktop navigation and list/detail panes,
+tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
+compile but were never run here. Not built yet: nonce-rollback rules (in progress), G1, the
+linked computer, the seat-on-another-device guard, capture exclusion, signing and installers.
 
 Research behind this plan:
 
