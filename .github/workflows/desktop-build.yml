@@ -19,6 +19,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  ZAFE_RELAY_URL: ${{ vars.ZAFE_RELAY_URL }}
+  ZAFE_LINK_HOST: ${{ vars.ZAFE_TESTNET_LINK_HOST }}
 
 jobs:
   linux:
@@ -43,7 +45,8 @@ jobs:
         run: |
           desktop/use-desktop-deps.sh on
           flutter pub get
-          flutter build linux --release --dart-define=ZAFE_NETWORK=test
+          flutter build linux --release --dart-define=ZAFE_NETWORK=test \
+            --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
       - name: Package
         run: |
           mkdir dist
@@ -75,7 +78,8 @@ jobs:
         run: |
           desktop/use-desktop-deps.sh on
           flutter pub get
-          flutter build windows --release --dart-define=ZAFE_NETWORK=test
+          flutter build windows --release --dart-define=ZAFE_NETWORK=test \
+            --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
       - name: Package
         shell: bash
         run: |
@@ -106,7 +110,8 @@ jobs:
           desktop/use-desktop-deps.sh on
           desktop/macos-network.sh test
           flutter pub get
-          flutter build macos --release --dart-define=ZAFE_NETWORK=test
+          flutter build macos --release --dart-define=ZAFE_NETWORK=test \
+            --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
       - name: Package
         run: |
           mkdir dist
