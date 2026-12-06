@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+app="$(cd "$(dirname "$0")/.." && pwd)"
+network="${1:?usage: $0 main|test|regtest <bundle dir> <out dir>}"
+bundle="$(cd "${2:?bundle dir}" && pwd)"
+out="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
+version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/pubspec.yaml")"
+version="${ZAFE_DESKTOP_VERSION:-$version}"
+case "$network" in
+  main) id=cash.zafe.Zafe; name="Zafe"; pkg=zafe ;;
+  test) id=cash.zafe.Zafe.Testnet; name="Zafe Testnet"; pkg=zafe-testnet ;;
+  regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest ;;
+  *) echo "unknown network $network" >&2; exit 2 ;;
+esac
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+desktop_entry() {
+  cat <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=$name
+Comment=Shielded multisig for Zcash
+Exec=$1
+Icon=$id
+Terminal=false
+Categories=Finance;Office;
+StartupWMClass=$id
+ENTRY
+}
+
+deb="$work/deb"
+mkdir -p "$deb/DEBIAN" "$deb/opt/$pkg" "$deb/usr/bin" "$deb/usr/share/applications" \
+  "$deb/usr/share/icons/hicolor/256x256/apps"
+cp -a "$bundle/." "$deb/opt/$pkg/"
+ln -s "/opt/$pkg/zafe" "$deb/usr/bin/$pkg"
+desktop_entry "/opt/$pkg/zafe" > "$deb/usr/share/applications/$id.desktop"
+cp "$app/linux/runner/resources/app_icon.png" "$deb/usr/share/icons/hicolor/256x256/apps/$id.png"
+cat > "$deb/DEBIAN/control" <<CONTROL
+Package: $pkg
+Version: $version
+Architecture: amd64
+Maintainer: Zafe contributors <support@zafe.cash>
+Homepage: https://zafe.cash
+Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0, libayatana-appindicator3-1, libepoxy0
+Description: $name, a shielded multisig for Zcash
+ Members of a vault hold one key share each; payments go out when enough
+ members approve.
+CONTROL
+dpkg-deb --root-owner-group --build "$deb" "$out/$pkg-$version-amd64.deb" >/dev/null
+
+if [ "${ZAFE_SKIP_APPIMAGE:-}" = 1 ]; then
+  (cd "$out" && sha256sum "$pkg-$version-amd64.deb" > "$pkg-$version-linux.sha256")
+  ls -1 "$out"
+  exit 0
+fi
+
+appdir="$work/AppDir"
+mkdir -p "$appdir/usr/bin"
+cp -a "$bundle/." "$appdir/usr/bin/"
+desktop_entry zafe > "$appdir/$id.desktop"
+cp "$app/linux/runner/resources/app_icon.png" "$appdir/$id.png"
+cat > "$appdir/AppRun" <<'RUN'
+#!/bin/sh
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/usr/bin/zafe" "$@"
+RUN
+chmod +x "$appdir/AppRun"
+tool="${APPIMAGETOOL:-$work/appimagetool}"
+if [ ! -x "$tool" ]; then
+  curl -fsSL -o "$tool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+  chmod +x "$tool"
+fi
+ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream "$appdir" "$out/$pkg-$version-x86_64.AppImage" >/dev/null 2>&1
+(cd "$out" && sha256sum "$pkg-$version-amd64.deb" "$pkg-$version-x86_64.AppImage" > "$pkg-$version-linux.sha256")
+ls -1 "$out"

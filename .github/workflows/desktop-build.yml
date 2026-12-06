@@ -47,11 +47,8 @@ jobs:
           flutter pub get
           flutter build linux --release --dart-define=ZAFE_NETWORK=test \
             --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
-      - name: Package
-        run: |
-          mkdir dist
-          tar -C app/build/linux/x64/release/bundle -czf dist/zafe-testnet-linux-x64.tar.gz .
-          (cd dist && sha256sum zafe-testnet-linux-x64.tar.gz > zafe-testnet-linux-x64.tar.gz.sha256)
+      - name: Package (deb, AppImage)
+        run: app/desktop/package-linux.sh test app/build/linux/x64/release/bundle dist
       - uses: actions/upload-artifact@v4
         with:
           name: zafe-testnet-linux-x64
@@ -80,12 +77,13 @@ jobs:
           flutter pub get
           flutter build windows --release --dart-define=ZAFE_NETWORK=test \
             --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
-      - name: Package
+      - name: Package (installer)
         shell: bash
         run: |
-          mkdir dist
-          (cd app/build/windows/x64/runner/Release && 7z a -tzip "$GITHUB_WORKSPACE/dist/zafe-testnet-windows-x64.zip" .)
-          (cd dist && sha256sum zafe-testnet-windows-x64.zip > zafe-testnet-windows-x64.zip.sha256)
+          if ! command -v iscc >/dev/null && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+            choco install innosetup --no-progress -y
+          fi
+          app/desktop/package-windows.sh test app/build/windows/x64/runner/Release dist
       - uses: actions/upload-artifact@v4
         with:
           name: zafe-testnet-windows-x64
@@ -112,11 +110,8 @@ jobs:
           flutter pub get
           flutter build macos --release --dart-define=ZAFE_NETWORK=test \
             --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
-      - name: Package
-        run: |
-          mkdir dist
-          ditto -c -k --keepParent "app/build/macos/Build/Products/Release/Zafe Testnet.app" dist/zafe-testnet-macos-arm64.zip
-          (cd dist && shasum -a 256 zafe-testnet-macos-arm64.zip > zafe-testnet-macos-arm64.zip.sha256)
+      - name: Package (dmg)
+        run: app/desktop/package-macos.sh test app/build/macos/Build/Products/Release dist
       - uses: actions/upload-artifact@v4
         with:
           name: zafe-testnet-macos-arm64
