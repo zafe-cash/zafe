@@ -329,13 +329,14 @@ Never checked on a real phone:
 - [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
       [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
 - [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
-- [ ] Nonce rollback: implement R1-R4 and G1 (`VAULT_EVENT` 13, gated) before any desktop
-      release ([desktop/nonce-rollback.md](desktop/nonce-rollback.md)); tests in
-      `crates/zafe-core/tests/nonce_rollback.rs` flip when the rules land.
+- [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
+      hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). G1 (`VAULT_EVENT` 13,
+      gated) still due before any desktop release
+      ([desktop/nonce-rollback.md](desktop/nonce-rollback.md)).
 - [ ] Desktop: list/detail split, tray + keep running, seat-on-another-device guard,
       Windows capture exclusion, webcam-free QR import ([desktop.md](desktop.md)).
-- [ ] Desktop copy: ~28 strings still say "this phone" (`thisDevice` in `desktop_secrets.dart`
-      covers the backup notices); docs pages for desktop install and the tray.
+- [ ] Desktop copy: seat-move copy still says "new phone"/"old phone" for other members'
+      devices (product call: "device" everywhere?); docs pages for desktop install and the tray.
 - [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after
       the old phone released a share ([desktop.md](desktop.md) "Found on the way").
 - [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.
