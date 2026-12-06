@@ -82,3 +82,21 @@ const bool kZafeRelayIsPlaceholder = kZafeRelayUrl == kPlaceholderRelayUrl;
 const String kZcashDefaultCurrencyTicker = kZafeNetwork == 'main'
     ? 'ZEC'
     : 'TAZ';
+
+const String kDesktopAppId = kZafeNetwork == 'main'
+    ? 'cash.zafe.Zafe'
+    : kZafeNetwork == 'test'
+    ? 'cash.zafe.Zafe.Testnet'
+    : 'cash.zafe.Zafe.Regtest';
+
+const String kDesktopAppName = kZafeNetwork == 'main'
+    ? 'Zafe'
+    : kZafeNetwork == 'test'
+    ? 'Zafe Testnet'
+    : 'Zafe Regtest';
+
+const String kWindowsNotificationGuid = kZafeNetwork == 'main'
+    ? '926b3841-e5b7-5b87-8fc7-33cb67cd951e'
+    : kZafeNetwork == 'test'
+    ? '862e5c5d-2fac-5383-acc8-14b3e368c23a'
+    : '560662b7-36bb-518f-b314-24dd426cbb0c';

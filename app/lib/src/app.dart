@@ -53,6 +53,8 @@ import 'notifications/vault_watch.dart';
 import 'features/vaults/manage_vaults_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
+import 'features/settings/computer_password_screen.dart';
+import 'core/security/desktop_secrets.dart' show rootNavigatorKey;
 import 'services/app_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
@@ -249,6 +251,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
 
   const serverRoutes = ['/pick-server', '/zcash-server'];
   return router = GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: initial,
     overridePlatformDefaultLocation: true,
     redirect: (context, state) {
@@ -273,6 +276,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/vault-server',
         '/status',
         '/diagnostics',
+        '/computer-password',
       ].any(loc.startsWith);
       if (loc == '/payment-request') return null;
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
@@ -406,6 +410,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
             ),
           );
         },
+      ),
+      GoRoute(
+        path: '/computer-password',
+        pageBuilder: (_, _) => page(const ComputerPasswordScreen()),
       ),
       GoRoute(
         path: '/diagnostics',

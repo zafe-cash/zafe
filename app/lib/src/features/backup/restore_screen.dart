@@ -131,6 +131,13 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       ),
       children: [
         const OnboardingBanner('restore_key'),
+        const SizedBox(height: AppSpacing.s),
+        Text(
+          'Restoring moves your seat to this device. Remove the vault from the old one.',
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         AppButton(
           expand: true,

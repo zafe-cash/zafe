@@ -31,6 +31,8 @@ import 'tor_setting_row.dart';
 import '../../core/widgets/app_segmented.dart';
 import '../../core/widgets/app_switch.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart'
+    show isDesktopPlatform, usesSealedStore;
 
 const _rowHeight = 44.0;
 
@@ -126,15 +128,17 @@ class SettingsScreen extends ConsumerWidget {
                       AppMenu(
                         items: [
                           for (final d in AppLockDelay.values)
-                            AppMenuItem(
-                              icon: d == AppLockDelay.off
-                                  ? AppIcons.unlock
-                                  : AppIcons.lock,
-                              label: d.label,
-                              selected: d == appLock,
-                              onTap: () =>
-                                  _setAppLock(context, ref, appLock, d),
-                            ),
+                            if (!isDesktopPlatform ||
+                                d != AppLockDelay.immediately)
+                              AppMenuItem(
+                                icon: d == AppLockDelay.off
+                                    ? AppIcons.unlock
+                                    : AppIcons.lock,
+                                label: d.label,
+                                selected: d == appLock,
+                                onTap: () =>
+                                    _setAppLock(context, ref, appLock, d),
+                              ),
                         ],
                         builder: (context, open) => row(
                           icon: appLock == AppLockDelay.off
@@ -146,6 +150,13 @@ class SettingsScreen extends ConsumerWidget {
                           onTap: open,
                         ),
                       ),
+                      if (usesSealedStore)
+                        row(
+                          icon: AppIcons.key,
+                          label: 'Password',
+                          chevron: true,
+                          onTap: () => context.push('/computer-password'),
+                        ),
                       if (hasScreenLock == false) const _NoScreenLockNote(),
                     ],
                   ),
@@ -191,7 +202,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _Group(
-                    title: 'This phone',
+                    title: isDesktopPlatform ? 'This computer' : 'This phone',
                     rows: [
                       row(
                         icon: AppIcons.globe,

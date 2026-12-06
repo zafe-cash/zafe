@@ -28,6 +28,7 @@ class MobileTextField extends StatefulWidget {
     this.radius,
     this.enabled = true,
     this.secret = false,
+    this.obscure = false,
     super.key,
   });
 
@@ -65,6 +66,7 @@ class MobileTextField extends StatefulWidget {
   final bool enabled;
 
   final bool secret;
+  final bool obscure;
 
   @override
   State<MobileTextField> createState() => _MobileTextFieldState();
@@ -207,6 +209,7 @@ class _MobileTextFieldState extends State<MobileTextField> {
                     textInputAction: widget.textInputAction,
                     keyboardType: widget.keyboardType,
                     inputFormatters: widget.inputFormatters,
+                    obscureText: widget.obscure,
                     enableSuggestions: !widget.secret,
                     autocorrect: !widget.secret,
                     enableIMEPersonalizedLearning: !widget.secret,

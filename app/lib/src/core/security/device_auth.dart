@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'desktop_secrets.dart' show PasswordAuthenticator, usesSealedStore;
+
 enum UnlockOutcome {
   unlocked,
 
@@ -65,7 +67,9 @@ class StrongDeviceAuthenticator implements DeviceAuthenticator {
       LocalAuthExceptionCode.unknownError;
 }
 
-DeviceAuthenticator platformAuthenticator() => Platform.isAndroid
+DeviceAuthenticator platformAuthenticator() => usesSealedStore
+    ? PasswordAuthenticator()
+    : Platform.isAndroid
     ? StrongDeviceAuthenticator()
     : LocalDeviceAuthenticator();
 

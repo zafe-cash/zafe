@@ -32,6 +32,7 @@ pub const RELAY_STATUS: u16 = 1;
 pub const MOVE_MESSAGE: u16 = 1;
 pub const MOVE_STATE: u16 = 1;
 pub const MOVE_LINK: u16 = 1;
+pub const DESKTOP_SECRETS: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -67,6 +68,7 @@ pub enum Format {
     MoveMessage,
     MoveState,
     MoveLink,
+    DesktopSecrets,
 }
 
 impl Format {
@@ -104,6 +106,7 @@ impl Format {
             Format::MoveMessage => MOVE_MESSAGE,
             Format::MoveState => MOVE_STATE,
             Format::MoveLink => MOVE_LINK,
+            Format::DesktopSecrets => DESKTOP_SECRETS,
         }
     }
 
@@ -141,6 +144,7 @@ impl Format {
             Format::MoveMessage => "relay move message",
             Format::MoveState => "relay move state",
             Format::MoveLink => "move link",
+            Format::DesktopSecrets => "desktop secrets",
         }
     }
 }

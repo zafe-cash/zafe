@@ -5,6 +5,7 @@
 
 import 'api/app.dart';
 import 'api/backup.dart';
+import 'api/desktop_store.dart';
 import 'api/endpoints.dart';
 import 'api/error.dart';
 import 'api/history.dart';
@@ -89,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CosignerWords dco_decode_cosigner_words(dynamic raw);
 
   @protected
+  DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
+
+  @protected
   ExportedBackup dco_decode_exported_backup(dynamic raw);
 
   @protected
@@ -114,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CosignerWords> dco_decode_list_cosigner_words(dynamic raw);
+
+  @protected
+  List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
@@ -395,6 +402,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CosignerWords sse_decode_cosigner_words(SseDeserializer deserializer);
 
   @protected
+  DesktopStoreEntry sse_decode_desktop_store_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ExportedBackup sse_decode_exported_backup(SseDeserializer deserializer);
 
   @protected
@@ -420,6 +432,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CosignerWords> sse_decode_list_cosigner_words(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
     SseDeserializer deserializer,
   );
 
@@ -745,6 +762,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cosigner_words(CosignerWords self, SseSerializer serializer);
 
   @protected
+  void sse_encode_desktop_store_entry(
+    DesktopStoreEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_exported_backup(
     ExportedBackup self,
     SseSerializer serializer,
@@ -774,6 +797,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_cosigner_words(
     List<CosignerWords> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_desktop_store_entry(
+    List<DesktopStoreEntry> self,
     SseSerializer serializer,
   );
 

@@ -1,0 +1,133 @@
+# Desktop app (Windows, Linux, macOS): plan
+
+Status 2026-12-06: researched and designed, nothing built. No desktop build has run yet, so the
+cost estimates in the research are guesses until the build spike below.
+
+Research behind this plan:
+
+- [What the field does](desktop/research-landscape.md): Safe, Nunchuk, Keeper, Casa, Sparrow,
+  Ledger, Trezor, Zkool, Zingo, Frostsnap, Signal, WhatsApp, 1Password and more, with per-cluster
+  [notes](desktop/notes/).
+- [Phone and computer for one person](desktop/research-multidevice.md): what a seat on two
+  devices does today, options, a phased design. Traced in code, not run.
+- [Desktop experience](desktop/research-desktop-ux.md): screen-by-screen audit, layout and
+  wireframes, capabilities ranked, platform matrix, security, distribution, 18 open questions.
+- [How Vizor ships desktop](desktop/research-vizor.md).
+
+## Decisions taken here
+
+These came out of the research. The user still has to decide the items under "Open decisions".
+
+- **One seat lives on one device.** No sync of keys, ever. Two live copies of a seat split the
+  inbox (`node::respond` acks requests it holds no nonces for, so it deletes the other copy's
+  requests), retire each other's one-tap pools (`PoolReset`) and race pushes. A *raw copy* of
+  the state directory also duplicates nonce files: with re-randomized FROST, a share is
+  `z = d + e·ρ + λ·c·(s + α)`. The binding factor ρ hashes the verifying key, the message and
+  every commitment (frost-core 3.0.0 `lib.rs:413-445`), so two packages can never share ρ.
+  Two signings with one nonce pair therefore leave three unknowns in two equations, but three
+  signings reveal the share. Android excludes the directory from backups; desktops don't.
+- **The desktop is a full member app first.** People with a phone get a *linked computer*
+  later: it views and drafts, never holds the seeds, the share or `sk`, and the phone signs.
+  This is the Signal/WhatsApp model and Safe's split. Vizor's Wallet Link (a one-time copy of
+  the seed) is the clone case here.
+- **Layout: resizable, one code base.** Default 1200×780, min 400×600. The effective width is
+  window width divided by text scale: under 720 the phone layout, up to 1079 an icon rail,
+  above that a sidebar with list and detail panes. The payment review shows full addresses
+  and signers at once. No shortcut approves, rejects or sends. Vizor's fixed window sizes
+  don't fit a 1366×768 laptop at 125 %.
+- **No push on desktop.** Firebase stays off desktop: `_registerPush` runs on Android and iOS
+  only. While Zafe runs it long-polls `/v1/wait` and posts OS notifications. On Windows and
+  macOS, closing the window keeps it running in the tray or menu bar (asked once, at the first
+  close). Linux trays are unreliable: there it checks only while open, and Settings says so.
+- **No camera in v1.** QR codes come in by pasting, dropping or choosing an image
+  (`mobile_scanner` 7.4.2 has no Windows or Linux camera; webcams are the largest bug class
+  in desktop wallets).
+- **Desktop builds never ship Firebase.** `firebase_core` declares Windows, and its CMake
+  downloads the Firebase C++ SDK at build time. Desktop builds must not pull it in, which needs
+  a build-level exclusion; the spike decides how. `scripts/check-no-telemetry.sh` covers
+  desktop too.
+
+## Launch blockers (any build that holds a seat)
+
+1. **Signing state on local, non-roaming storage.** `ZafePaths` uses the app support directory
+   (`zafe_paths.dart:37`). On Windows that is Roaming AppData (`path_provider_windows` 2.3.0
+   `path_provider_windows_real.dart:119-120`). Move it to `%LOCALAPPDATA%` on Windows,
+   `$XDG_STATE_HOME` on Linux, and on macOS Application Support with backup exclusion on
+   `signing/`.
+2. **A gate always exists.** `UnlockOutcome.noScreenLock` counts as allowed
+   (`device_auth.dart:20`): on Windows without Hello, and on Linux where `local_auth` has no
+   implementation, every gated action would run unasked. Secrets per OS:
+   - macOS: Keychain items that stay on the device and don't sync, unlocked with Touch ID or
+     the login password.
+   - Windows: DPAPI lets any process of the user decrypt, so an app passphrase (Argon2id, the
+     backup parameters) wraps the seeds and material. Windows Hello unlock comes later, through
+     a key Hello holds.
+   - Linux: an app passphrase only, with no keyring dependency. A locked or missing Secret
+     Service locked Signal users out of their database.
+3. **One process.** A lock per state directory. A second launch focuses the first and forwards
+   `zafe://` links. Leader files and pool top-up aren't written for two processes.
+4. **"Your seat is on another device" guard**, derived from the log. A journal of this device's
+   own appended entry hashes is written before each append. An entry by our key that isn't in
+   the journal parks the seat: delete the nonce files, stop `respond`, pool top-up and push,
+   and show a Needs you card with **Use this device** / **Remove from this device**. Before
+   building it, trace false positives against the background isolate, relay moves (the same
+   bytes on two relays), reseed and the CLI. A false positive deletes a real signer's nonces.
+5. **Restore says it moves the seat.** One line on the restore screen. No desktop restore is
+   offered as a way to "use both".
+6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a
+   desktop half for each Android method channel (`copySecret`, `SecureScreen`, haptics and
+   the others). The privacy cover must not blank the window on every focus loss
+   (`app_lock.dart:59`).
+
+Residual risk, still open (see decisions): a whole-machine snapshot or VM image includes the
+keystore. Restoring one twice while a payment waits for this seat, with a dishonest co-signer
+leading the round, can still produce three signatures from one nonce pair. Binding nonce files
+to a device secret closes copies to another machine or profile, not snapshots. The guard does
+nothing here: the journal rolls back with everything else, and an interactive share leaves by
+envelope, so a rolled-back copy that only signs writes nothing under its key and never trips it.
+
+## Phases
+
+1. **Desktop member app** (Windows, Linux; macOS written and compiled in CI, never run here).
+   Includes the launch blockers, then navigation and payment review, list and detail split,
+   Send as one form, background watch, and signed installers with update checks behind the
+   existing update cards. Packaging: a signed installer on Windows, AppImage + `.deb` on Linux,
+   and a notarized DMG on macOS.
+2. **Linked computer.** A reader key granted and revoked by the member (modelled on the
+   pending seat key; `RELAY_DB` 9, new routes, no `VAULT_EVENT` bump). Linking is a QR code
+   plus four words. Drafts go by QR first, over the relay later. Needs its own review: it
+   changes the `alpha` rule ("never leaves the members") and "drop envelopes from non-members".
+3. **Hand-over with a new key** (`VAULT_EVENT` 13, every member gated) and auditor mode from a
+   UFVK.
+
+Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope).
+
+## Decided by the user (2026-12-06)
+
+- **Launch scope: wait for both.** Desktop ships once the member app *and* the linked computer
+  work, so phone owners are never pushed to put a second seat on a computer.
+- **Snapshot residual: find a mitigation**, not accept it. The design is in progress, and its
+  exact remaining residual goes back to the user before it is settled.
+- **Publisher: unsigned testnet builds** with sha256 checksums for now; signed releases under a
+  company before mainnet. Apple's Developer ID shows the account's legal name (an organization
+  needs a D-U-N-S number); Microsoft's Artifact Signing serves individuals only in the USA and
+  Canada, elsewhere an OV certificate from a CA.
+- **Nonce rollback** ([nonce-rollback.md](desktop/nonce-rollback.md), 2026-12-07): the local rules
+  R1-R4 ship, and **G1 too before desktop launches** (computers seal one-tap payments with named
+  pool commitments, `VAULT_EVENT` 13, gated on every member). The silent-signer swap goes: a
+  2-of-3 with a silent round-1 member may cost one more tap.
+- **`alpha` rule amended for the linked computer**: `alpha` never leaves the vault's members
+  *and their linked computers* (a UFVK holder learns nothing from it). The linked computer still
+  never holds seeds, a key share or `sk`.
+- **App ID `cash.zafe.Zafe`**, testnet `cash.zafe.Zafe.Testnet`. It names the data directories
+  and keychain entries, so it can't change later.
+
+## Found on the way
+
+- A restored phone may approve a proposal again and then reject it, after the old phone
+  released a share (`node::approve` lets anyone holding no nonces re-approve;
+  `node::reject` then sees its own nonces). It's bounded, because "possibly signed" stays
+  set, but "reject never follows a released signature" fails for it. Traced in code, not run: it is
+  unconfirmed that replay accepts the second approval or that the app offers it. Needs a test
+  (tracker).
+- `app/tool/screens/welcome_render_test.dart:68` taps a "Server settings" label that `app/lib` no longer has.

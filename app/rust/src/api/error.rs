@@ -47,6 +47,7 @@ pub enum ZafeErrorKind {
     MoveCancelled,
     MoveUnconfirmed,
     MoveConflict,
+    WrongPassword,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

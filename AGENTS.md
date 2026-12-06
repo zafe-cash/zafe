@@ -77,7 +77,7 @@ Type: `python3 scripts/check_typography.py` (CI) fails on a `fontSize`/`fontFami
 outside `app_typography.dart` and `material_theme.dart`, a size under 14, the no-op
 `lnum`/`case` features, or a font name that isn't bundled. Use the roles (`hero`, `title`,
 `heading`, `amount`, `amountTicker`, `mono`, body/label styles) and `copyWith` only for
-colour or weight. The app is mobile only (no desktop token set). Research: `docs/brand.md`
+colour or weight. One token set for phone and desktop (no desktop set). Research: `docs/brand.md`
 "Type".
 
 Theme colours: `python3 scripts/check_theme_pairs.py` (CI) flags a token whose dark and
@@ -384,7 +384,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     reads), `SEAT_LINK` 1 (`zafe-seat-v1:`), `RELAY_STATUS` 1, `MOVE_MESSAGE` 1 (arrival /
     notice / cancel payloads, padded to 1 KiB), `MOVE_STATE` 1 (`<vault id>.move`,
     encrypted with a key from the vault secret), `MOVE_LINK` 1 (`zafe.cash/move#` fragment),
-    `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13).
+    `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13),
+    `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store).
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
@@ -542,6 +543,30 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   open is deleted and resynced. Access is serialized by the bridge's `wallet_lock()`.
 - Don't add unmined receipts on top of `get_wallet_summary`: it already counts them once a sync
   recomputes it (0.1.20 double-counted).
+
+## Desktop (Windows, Linux, macOS; plan and decisions: `docs/desktop.md`)
+
+- **Not shipped**: desktop releases wait for the member app *and* the linked computer
+  (user decision 2026-12-06). App ID `cash.zafe.Zafe` (`.Testnet`, `.Regtest`), picked from
+  `ZAFE_NETWORK`: CMake decodes the dart-defines (`app/desktop/zafe_network.cmake`), macOS
+  needs `app/desktop/macos-network.sh <net>` before building; Dart has `kDesktopAppId`.
+- **Firebase never ships on desktop**: `app/desktop/use-desktop-deps.sh on` writes
+  `pubspec_overrides.yaml` (gitignored) swapping in stubs (`app/desktop/stubs/`);
+  `firebase_core`'s Windows CMake would otherwise download the C++ SDK. Run `off` before an
+  Android build. Push registers on Android/iOS only.
+- **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
+  1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
+  a password at launch (`openSealedStore` in `main.dart`, before anything reads
+  `ZafeSecureStore`); the key stays in memory until quit, the lock is a UI gate that
+  re-checks the password. macOS keeps the Keychain. A desktop never runs gated actions
+  without a password or OS auth (`PasswordAuthenticator`).
+- **Paths**: Windows state is in `%LOCALAPPDATA%\Zafe\<app id>` (`ZafePaths`), never
+  Roaming AppData (it syncs between PCs; nonce files must not).
+- **One process**: Linux GApplication unique + Windows named mutex focus the open window;
+  a Dart file lock (`instance_lock.dart`) is the backstop on every OS.
+- Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
+  (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
+  (`lockWhenIdle`, at least 1 minute).
 
 ## Dependency gotchas
 

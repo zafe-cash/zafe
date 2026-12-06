@@ -1,0 +1,7 @@
+name: firebase_core
+description: Desktop stand-in for firebase_core. Desktop builds carry no Firebase code.
+version: 5.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0

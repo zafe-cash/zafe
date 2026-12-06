@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout/desktop_nav.dart';
 import '../../core/layout/mobile/app_mobile_shell.dart';
+import '../../core/security/app_lock.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../core/layout/mobile/app_mobile_tab_bar.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../providers/device_lock_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
@@ -22,22 +26,38 @@ class VaultShell extends ConsumerWidget {
         moves.any((m) => m.oldKeyHex != me && !m.approvals.contains(me)) ||
         proposals.myPendingSeat(me) != null ||
         ref.watch(backupStatusProvider).value == false;
+    final items = [
+      const AppMobileTabItem(iconName: AppIcons.home, label: 'Home'),
+      const AppMobileTabItem(iconName: AppIcons.history, label: 'Activity'),
+      AppMobileTabItem(
+        iconName: AppIcons.users,
+        label: 'Signers',
+        badge: signers,
+      ),
+      const AppMobileTabItem(iconName: AppIcons.cog, label: 'Settings'),
+    ];
+    void select(int i) =>
+        shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    final arrangement = windowArrangement(context);
+    if (isDesktopPlatform && arrangement != WindowArrangement.compact) {
+      final lockable = ref.watch(appLockDelayProvider) != AppLockDelay.off;
+      return DesktopNavShell(
+        arrangement: arrangement,
+        items: items,
+        currentIndex: shell.currentIndex,
+        onSelect: select,
+        onLock: lockable
+            ? () => ref.read(appLockedProvider.notifier).lock()
+            : null,
+        body: shell,
+      );
+    }
     return AppMobileShell(
       body: shell,
       tabBar: AppMobileTabBar(
-        items: [
-          const AppMobileTabItem(iconName: AppIcons.home, label: 'Home'),
-          const AppMobileTabItem(iconName: AppIcons.history, label: 'Activity'),
-          AppMobileTabItem(
-            iconName: AppIcons.users,
-            label: 'Signers',
-            badge: signers,
-          ),
-          const AppMobileTabItem(iconName: AppIcons.cog, label: 'Settings'),
-        ],
+        items: items,
         currentIndex: shell.currentIndex,
-        onSelect: (i) =>
-            shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        onSelect: select,
       ),
     );
   }

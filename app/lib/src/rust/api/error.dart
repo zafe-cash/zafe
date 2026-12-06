@@ -81,4 +81,5 @@ enum ZafeErrorKind {
   moveCancelled,
   moveUnconfirmed,
   moveConflict,
+  wrongPassword,
 }

@@ -4,6 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../rust/api/desktop_store.dart'
+    show desktopStoreDelete, desktopStoreRead, desktopStoreWrite;
+import '../security/desktop_secrets.dart' show usesSealedStore;
+
 class StoredVault {
   const StoredVault({
     required this.id,
@@ -31,13 +35,19 @@ class ZafeSecureStore {
   static const _legacyInviteKey = 'zafe_invite';
   static const _legacyMaterialKey = 'zafe_vault_material';
 
-  final _storage = _PatientStorage(
-    const FlutterSecureStorage(
-      iOptions: IOSOptions(
-        accessibility: KeychainAccessibility.first_unlock_this_device,
-      ),
-    ),
-  );
+  final _SecretStorage _storage = usesSealedStore
+      ? const _SealedStorage()
+      : const _PatientStorage(
+          FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+            mOptions: MacOsOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+              synchronizable: false,
+            ),
+          ),
+        );
 
   String _key(String id, String field) => 'zafe_vault_${id}_$field';
 
@@ -169,7 +179,31 @@ class ZafeSecureStore {
   }
 }
 
-class _PatientStorage {
+abstract interface class _SecretStorage {
+  Future<String?> read({required String key});
+
+  Future<void> write({required String key, required String? value});
+
+  Future<void> delete({required String key});
+}
+
+class _SealedStorage implements _SecretStorage {
+  const _SealedStorage();
+
+  @override
+  Future<String?> read({required String key}) => desktopStoreRead(key: key);
+
+  @override
+  Future<void> write({required String key, required String? value}) =>
+      value == null
+      ? desktopStoreDelete(key: key)
+      : desktopStoreWrite(key: key, value: value);
+
+  @override
+  Future<void> delete({required String key}) => desktopStoreDelete(key: key);
+}
+
+class _PatientStorage implements _SecretStorage {
   const _PatientStorage(this._inner);
   final FlutterSecureStorage _inner;
 
@@ -186,12 +220,15 @@ class _PatientStorage {
     }
   }
 
+  @override
   Future<String?> read({required String key}) =>
       _call('read', () => _inner.read(key: key));
 
+  @override
   Future<void> write({required String key, required String? value}) =>
       _call('write', () => _inner.write(key: key, value: value));
 
+  @override
   Future<void> delete({required String key}) =>
       _call('delete', () => _inner.delete(key: key));
 }

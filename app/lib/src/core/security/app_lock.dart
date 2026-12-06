@@ -62,3 +62,15 @@ CoverMode privacyCoverFor(
     AppLifecycleState.detached => CoverMode.now,
   };
 }
+
+const kDesktopIdleFloor = Duration(minutes: 1);
+
+bool lockWhenIdle({
+  required AppLockDelay delay,
+  required bool hasVaults,
+  required Duration idle,
+}) {
+  final after = delay.after;
+  if (after == null || !hasVaults) return false;
+  return idle >= (after < kDesktopIdleFloor ? kDesktopIdleFloor : after);
+}

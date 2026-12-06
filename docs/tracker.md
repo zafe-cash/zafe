@@ -326,7 +326,17 @@ Never checked on a real phone:
 - [ ] One-time ceremony encryption keys (§10.4.4): forward secrecy for DKG, refresh,
       reshare and repair messages; must ship before refresh or reshare.
 - [ ] Migration to a new vault (hostile removal; change t until resharing ships) (§10.3).
-- [ ] Desktop builds (Vizor has desktop layouts).
+- [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
+      [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
+- [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
+- [ ] Nonce rollback: implement R1-R4 and G1 (`VAULT_EVENT` 13, gated) before any desktop
+      release ([desktop/nonce-rollback.md](desktop/nonce-rollback.md)); tests in
+      `crates/zafe-core/tests/nonce_rollback.rs` flip when the rules land.
+- [ ] Desktop: list/detail split, tray + keep running, seat-on-another-device guard,
+      Windows capture exclusion, webcam-free QR import ([desktop.md](desktop.md)).
+- [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after
+      the old phone released a share ([desktop.md](desktop.md) "Found on the way").
+- [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.
 - [ ] dApp SDK: proposal requests from other apps.
 - [ ] Hardware members (Keystone, Ledger) if they gain FROST support.
 - [ ] Payment disclosures (ZIP 311-style proofs for auditors).

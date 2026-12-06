@@ -1,0 +1,7 @@
+name: firebase_messaging
+description: Desktop stand-in for firebase_messaging. Desktop builds carry no Firebase code.
+version: 17.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0

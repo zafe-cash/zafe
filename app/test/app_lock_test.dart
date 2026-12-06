@@ -107,4 +107,21 @@ void main() {
     );
     expect(cover(AppLifecycleState.hidden, prompting: true), CoverMode.none);
   });
+
+  test('desktop locks after the idle delay, never sooner than a minute', () {
+    bool idle(AppLockDelay d, Duration t, {bool vaults = true}) =>
+        lockWhenIdle(delay: d, hasVaults: vaults, idle: t);
+    expect(idle(AppLockDelay.off, const Duration(hours: 9)), isFalse);
+    expect(
+      idle(AppLockDelay.fiveMinutes, const Duration(hours: 1), vaults: false),
+      isFalse,
+    );
+    expect(
+      idle(AppLockDelay.immediately, const Duration(seconds: 59)),
+      isFalse,
+    );
+    expect(idle(AppLockDelay.immediately, const Duration(minutes: 1)), isTrue);
+    expect(idle(AppLockDelay.fiveMinutes, const Duration(minutes: 4)), isFalse);
+    expect(idle(AppLockDelay.fiveMinutes, const Duration(minutes: 5)), isTrue);
+  });
 }

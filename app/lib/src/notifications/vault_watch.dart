@@ -6,10 +6,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../core/config/network_config.dart';
 import '../core/config/endpoints.dart';
 import '../core/diagnostics/crash_log.dart';
 import '../core/errors/sync_failure.dart' show fromUnixSeconds;
@@ -66,6 +66,17 @@ Future<void> _initNotifications() async {
         requestBadgePermission: false,
         requestSoundPermission: false,
       ),
+      macOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+      linux: LinuxInitializationSettings(defaultActionName: 'Open'),
+      windows: WindowsInitializationSettings(
+        appName: kDesktopAppName,
+        appUserModelId: kDesktopAppId,
+        guid: kWindowsNotificationGuid,
+      ),
     ),
     onDidReceiveNotificationResponse: (r) {
       if (r.payload != null) notificationTaps.value = r.payload;
@@ -74,8 +85,18 @@ Future<void> _initNotifications() async {
 }
 
 Future<void> initVaultNotifications() async {
-  await _initNotifications();
-  final launch = await _notifications.getNotificationAppLaunchDetails();
+  try {
+    await _initNotifications();
+  } catch (e) {
+    debugPrint('notifications: init failed: ${describeError(e)}');
+    return;
+  }
+  final NotificationAppLaunchDetails? launch;
+  try {
+    launch = await _notifications.getNotificationAppLaunchDetails();
+  } on UnimplementedError {
+    return;
+  }
   if (launch?.didNotificationLaunchApp ?? false) {
     notificationTaps.value = launch!.notificationResponse?.payload;
   }
@@ -110,7 +131,9 @@ Future<void> startVaultWatch({bool askPermission = true}) async {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   }
-  await _registerPush(askPermission: askPermission);
+  if (Platform.isAndroid || Platform.isIOS) {
+    await _registerPush(askPermission: askPermission);
+  }
 }
 
 Future<void> scheduleSoonCheck() async {
@@ -258,9 +281,7 @@ Future<void> _ensureRust() async {
 
 Future<void> checkVaultAndNotify({String? skipVaultId}) async {
   await installBackgroundCrashLog();
-  final dir = Directory(
-    '${(await getApplicationSupportDirectory()).path}/notifications',
-  );
+  final dir = Directory((await ZafePaths.get()).notificationsDir);
   await CheckLock(dir).run(skipVaultId, (skip) async {
     try {
       await _check(skip);

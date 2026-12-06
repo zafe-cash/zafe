@@ -1,0 +1,7 @@
+PRODUCT_NAME = Zafe Regtest
+
+PRODUCT_BUNDLE_IDENTIFIER = cash.zafe.Zafe.Regtest
+
+PRODUCT_COPYRIGHT = Copyright © 2026 Zafe contributors
+
+#include? "Network.xcconfig"
