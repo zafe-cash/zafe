@@ -1,5 +1,6 @@
 import '../../rust/api/error.dart';
 import '../config/network_config.dart';
+import '../security/desktop_secrets.dart';
 
 class UserFacingError implements Exception {
   const UserFacingError(this.message);
@@ -57,9 +58,9 @@ String zafeErrorMessage(
       'The server no longer has this vault. A member can restore it from the sync '
           'status on Home.',
     ZafeErrorKind.relayForked =>
-      'The server shows a different history than this phone saw, so Zafe ignores it. Check with the other members first.',
+      'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other members first.',
     ZafeErrorKind.logCopyInvalid =>
-      'This phone\'s saved history is damaged. Check with the other members, then follow the server.',
+      '$thisDeviceTitle\'s saved history is damaged. Check with the other members, then follow the server.',
     ZafeErrorKind.relayMembership =>
       'The server\'s members or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
     ZafeErrorKind.tls =>
@@ -73,7 +74,7 @@ String zafeErrorMessage(
     ZafeErrorKind.wrongNetwork =>
       'The Zcash server is on another network. Pick another one in Settings.',
     ZafeErrorKind.walletDatabase =>
-      'This phone couldn\'t read the vault\'s wallet data. Try again.',
+      '$thisDeviceTitle couldn\'t read the vault\'s wallet data. Try again.',
     ZafeErrorKind.torConnecting =>
       'Zafe is still connecting to Tor. Nothing was sent; try again in a moment.',
     ZafeErrorKind.torFailed =>

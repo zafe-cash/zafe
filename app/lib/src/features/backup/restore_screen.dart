@@ -17,6 +17,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/backup.dart' as rust;
 
 class RestoreScreen extends ConsumerStatefulWidget {
@@ -87,7 +88,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       final v = await _open(_data!, _pass.text);
       final notifier = ref.read(vaultProvider.notifier);
       if (ref.read(vaultProvider).vaults.any((x) => x.id == v.vaultId)) {
-        throw UserFacingError('"${v.name}" is already on this phone.');
+        throw UserFacingError('"${v.name}" is already on $thisDevice.');
       }
       final names = MemberNames.fromSigners(v.names);
       if (names.isNotEmpty) await MemberNames.write(v.vaultId, names);

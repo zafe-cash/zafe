@@ -23,6 +23,9 @@ bool get isDesktopPlatform =>
 
 String get thisDevice => isDesktopPlatform ? 'this computer' : 'this phone';
 
+String get thisDeviceTitle =>
+    isDesktopPlatform ? 'This computer' : 'This phone';
+
 String get theDevice => isDesktopPlatform ? 'the computer' : 'the phone';
 
 bool get usesSealedStore => !kIsWeb && (Platform.isWindows || Platform.isLinux);

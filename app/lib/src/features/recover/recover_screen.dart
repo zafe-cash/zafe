@@ -22,6 +22,7 @@ import '../../core/widgets/dot_qr_shape.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/repair.dart' as rust;
 import '../../rust/api/vault.dart' as rust_vault;
 
@@ -168,7 +169,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
     final notifier = ref.read(vaultProvider.notifier);
     try {
       if (ref.read(vaultProvider).vaults.any((v) => v.id == p.vaultId)) {
-        throw UserFacingError('"${p.name}" is already on this phone.');
+        throw UserFacingError('"${p.name}" is already on $thisDevice.');
       }
       await notifier.addRestoredVault(
         vaultId: p.vaultId,
@@ -191,7 +192,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
       context,
       title: 'Start over?',
       body:
-          'This phone makes a new code. Send it to your co-signers; approvals of the old one won\'t count.',
+          '$thisDeviceTitle makes a new code. Send it to your co-signers; approvals of the old one won\'t count.',
       confirmLabel: 'Start over',
     );
     if (ok) {
@@ -327,7 +328,7 @@ class RecoverBody extends StatelessWidget {
         needed == 0
             ? 'Approved. Your co-signers\' phones are rebuilding your key.'
             : 'Approved. Rebuilding your key: $received of $needed co-signers done.',
-      rust.RecoveryStage.done => 'Done. Saving the vault on this phone.',
+      rust.RecoveryStage.done => 'Done. Saving the vault on $thisDevice.',
       rust.RecoveryStage.pending =>
         'Your co-signers wait up to 3 days before finishing, in case the old phone still works.',
       _ => 'Waiting for your co-signers to approve.',

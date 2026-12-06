@@ -31,8 +31,7 @@ import 'tor_setting_row.dart';
 import '../../core/widgets/app_segmented.dart';
 import '../../core/widgets/app_switch.dart';
 import '../../core/widgets/line_icon.dart';
-import '../../core/security/desktop_secrets.dart'
-    show isDesktopPlatform, usesSealedStore;
+import '../../core/security/desktop_secrets.dart';
 import '../../core/platform/desktop_window.dart' show hasDesktopTray;
 import '../../providers/keep_running_provider.dart';
 
@@ -292,7 +291,7 @@ class SettingsScreen extends ConsumerWidget {
                         label: 'Diagnostic report',
                         value: isDesktopPlatform
                             ? 'Stays on this computer'
-                            : 'Stays on this phone',
+                            : 'Stays on $thisDevice',
                         chevron: true,
                         onTap: () => context.push('/diagnostics'),
                       ),
@@ -399,7 +398,7 @@ class _NoScreenLockNoteState extends ConsumerState<_NoScreenLockNote> {
             child: Text.rich(
               TextSpan(
                 text:
-                    'Set a screen lock on this phone to protect approvals. '
+                    'Set a screen lock on $thisDevice to protect approvals. '
                     'Until then, Zafe can\'t ask for it. ',
                 children: [
                   TextSpan(

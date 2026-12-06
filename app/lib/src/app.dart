@@ -54,7 +54,7 @@ import 'features/vaults/manage_vaults_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
 import 'features/settings/computer_password_screen.dart';
-import 'core/security/desktop_secrets.dart' show rootNavigatorKey;
+import 'core/security/desktop_secrets.dart';
 import 'services/app_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
@@ -158,10 +158,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ref
           .read(appNoticesProvider.notifier)
           .show(
-            const AppNotice(
+            AppNotice(
               id: 'move-link',
               title: 'Move link',
-              body: 'This link is for a vault that isn\'t on this phone.',
+              body: 'This link is for a vault that isn\'t on $thisDevice.',
             ),
           );
       return;

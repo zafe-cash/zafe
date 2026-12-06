@@ -22,6 +22,7 @@ import '../../rust/api/proposals.dart' as rust;
 import 'proposal_status.dart';
 import 'proposal_timeline.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
 
 class ProposalBody extends ConsumerWidget {
   const ProposalBody({
@@ -388,7 +389,7 @@ class _DeviceCheck extends ConsumerWidget {
     return review.when(
       loading: () => line(
         AppLoadingIcon(size: 16, color: colors.icon.muted),
-        'Checking on this phone...',
+        'Checking on $thisDevice...',
         colors.text.secondary,
       ),
       error: (e, _) => AppTappable(
@@ -407,7 +408,9 @@ class _DeviceCheck extends ConsumerWidget {
                 color: colors.icon.value,
                 patina: colors.icon.value,
               ),
-              'Checked on this phone',
+              (isDesktopPlatform
+                  ? 'Checked on this computer'
+                  : 'Checked on this phone'),
               colors.text.accent,
             )
           : MobileSurfaceCard(
@@ -436,7 +439,7 @@ class _ReviewRows extends ConsumerWidget {
     final hide = ref.watch(privacyModeProvider);
     return review.when(
       loading: () => DetailRow(
-        label: 'Checking on this phone...',
+        label: 'Checking on $thisDevice...',
         value: '',
         trailing: AppLoadingIcon(size: 16, color: colors.icon.muted),
       ),
@@ -472,7 +475,9 @@ class _ReviewRows extends ConsumerWidget {
                 if (withCheck) ...[
                   const DetailDivider(),
                   DetailRow(
-                    label: 'Checked on this phone',
+                    label: (isDesktopPlatform
+                        ? 'Checked on this computer'
+                        : 'Checked on this phone'),
                     onHelp: () => showDeviceCheckSheet(context),
                     value: 'Matches',
                     trailing: AppIcon(
@@ -489,7 +494,9 @@ class _ReviewRows extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DetailRow(
-                  label: 'Checked on this phone',
+                  label: (isDesktopPlatform
+                      ? 'Checked on this computer'
+                      : 'Checked on this phone'),
                   onHelp: () => showDeviceCheckSheet(context),
                   value: 'Does not match',
                   trailing: AppIcon(
@@ -717,14 +724,16 @@ Future<void> showDeviceCheckSheet(
       ),
     );
     return MobileModalScaffold(
-      title: 'Checked on this phone',
+      title: (isDesktopPlatform
+          ? 'Checked on this computer'
+          : 'Checked on this phone'),
       onClose: () => Navigator.of(sheet).pop(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'This phone checked the transaction itself, not just this summary:',
+            '$thisDeviceTitle checked the transaction itself, not just this summary:',
             style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
           ),
           const SizedBox(height: AppSpacing.sm),

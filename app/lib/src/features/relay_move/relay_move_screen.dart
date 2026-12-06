@@ -17,6 +17,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/relay_move.dart' as rust;
 import '../../core/errors/sync_failure.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../home/home_screen.dart' show NoticeCard;
 import '../home/sync_status_screen.dart' show currentSyncFailure;
 
@@ -105,7 +106,7 @@ class FollowMoveScreen extends ConsumerWidget {
           Text(
             info == null
                 ? 'This isn\'t a move link.'
-                : 'This link is for a vault that isn\'t open on this phone.',
+                : 'This link is for a vault that isn\'t open on $thisDevice.',
             style: AppTypography.bodyMedium.copyWith(
               color: context.colors.text.secondary,
             ),

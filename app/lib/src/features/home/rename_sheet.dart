@@ -13,6 +13,7 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../core/security/desktop_secrets.dart';
 
 Future<void> showRenameSignerSheet(
   BuildContext context,
@@ -68,7 +69,7 @@ Future<void> showRenameVaultSheet(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (sheet) => _RenameSheet(
       title: 'Rename vault',
-      body: 'Only on this phone. Created as "$creator".',
+      body: 'Only on $thisDevice. Created as "$creator".',
       hint: creator,
       maxLength: VaultName.maxLength,
       current: current.isEmpty ? creator : current,

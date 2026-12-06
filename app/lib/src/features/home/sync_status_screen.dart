@@ -25,6 +25,7 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
+import '../../core/security/desktop_secrets.dart';
 
 SyncFailure? currentSyncFailure(WidgetRef ref) {
   final syncError = ref.watch(vaultProvider.select((v) => v.syncError));
@@ -98,7 +99,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     if (!mounted) return;
     setState(
       () => _repaired = entries == 0
-          ? 'The server already has everything this phone has.'
+          ? 'The server already has everything $thisDevice has.'
           : 'Restored $entries entries on the server.',
     );
   }

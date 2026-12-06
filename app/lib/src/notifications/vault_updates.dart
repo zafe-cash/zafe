@@ -2,6 +2,7 @@ import '../core/errors/sync_failure.dart' show formatSince;
 import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/amount_display.dart';
+import '../core/security/desktop_secrets.dart';
 import '../features/proposals/proposal_status.dart' show needsMyAction;
 import '../rust/api/proposals.dart' as rust;
 import '../rust/api/received.dart' as rust;
@@ -57,7 +58,7 @@ String unapprovedSpendText({
       : 'Check with the other members now.';
   return fromCopyAt == null
       ? base
-      : '$base Based on this phone\'s history from ${formatSince(fromCopyAt, now: now)}.';
+      : '$base Based on $thisDevice\'s history from ${formatSince(fromCopyAt, now: now)}.';
 }
 
 String reapprovalKey(String proposalId) => 're:$proposalId';

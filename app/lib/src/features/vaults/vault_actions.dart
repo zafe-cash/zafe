@@ -14,6 +14,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
 import '../home/rename_sheet.dart';
+import '../../core/security/desktop_secrets.dart';
 
 class VaultActionsMenu extends ConsumerWidget {
   const VaultActionsMenu({super.key, required this.vaultId});
@@ -65,7 +66,7 @@ class VaultActionsMenu extends ConsumerWidget {
         ],
         AppMenuItem(
           icon: AppIcons.trash,
-          label: 'Remove from this phone',
+          label: 'Remove from $thisDevice',
           destructive: true,
           onTap: () => confirmRemoveVault(
             context,
@@ -109,10 +110,10 @@ Future<void> confirmRemoveVault(
     context,
     title: 'Remove "$name"?',
     body: threshold == null
-        ? 'This phone leaves the setup.'
-        : 'This deletes your key share from this phone. If fewer than '
+        ? '$thisDeviceTitle leaves the setup.'
+        : 'This deletes your key share from $thisDevice. If fewer than '
               '$threshold members keep theirs, the funds are lost for good.',
-    confirmLabel: 'Remove from this phone',
+    confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );
   if (!remove || !context.mounted) return;

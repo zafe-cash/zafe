@@ -11,6 +11,7 @@ import 'package:zafe/src/features/settings/relay_picker.dart';
 import 'package:zafe/src/notifications/vault_updates.dart'
     show unapprovedSpendText;
 import 'package:zafe/src/rust/api/endpoints.dart';
+import 'package:zafe/src/core/security/desktop_secrets.dart' show thisDevice;
 
 RelayCheck _check({bool tooOld = false, bool push = true}) => RelayCheck(
   tooOld: tooOld,
@@ -108,7 +109,7 @@ void main() {
           fromCopyAt: DateTime(2026, 10, 25, 9, 14),
           now: now,
         ),
-        endsWith('Based on this phone\'s history from 09:14.'),
+        endsWith('Based on $thisDevice\'s history from 09:14.'),
       );
       expect(unapprovedSpendText(notification: true), contains('Open Zafe'));
     });

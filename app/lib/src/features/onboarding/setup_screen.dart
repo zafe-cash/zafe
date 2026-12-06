@@ -25,6 +25,7 @@ import 'invite_link.dart';
 import '../../notifications/notification_primer.dart' show startWatchWithPrimer;
 import 'key_shards_art.dart';
 import 'onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -735,7 +736,7 @@ class CreatingKeysScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           ready
-                              ? 'Your share is on this phone.'
+                              ? 'Your share is on $thisDevice.'
                               : waiting == null
                               ? 'You can close Zafe. It tells you when the vault is ready.'
                               : '$waiting You can close Zafe. It tells you when the vault is ready.',

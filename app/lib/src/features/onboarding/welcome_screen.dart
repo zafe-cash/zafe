@@ -15,6 +15,7 @@ import '../../providers/vault_provider.dart';
 import 'onboarding_art.dart';
 import 'welcome_art.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
 
 final _doorTaps = ValueNotifier<int>(0);
 
@@ -208,7 +209,7 @@ Future<void> _alreadyInAVault(BuildContext context) async {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Without one, your co-signers can move your seat to this phone.',
+                'Without one, your co-signers can move your seat to $thisDevice.',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyMedium.copyWith(
                   color: colors.text.secondary,

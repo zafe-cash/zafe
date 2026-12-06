@@ -24,6 +24,7 @@ import '../../rust/api/proposals.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
 import 'proposal_status.dart';
+import '../../core/security/desktop_secrets.dart';
 
 class ProposalScreen extends ConsumerStatefulWidget {
   const ProposalScreen({super.key, required this.id});
@@ -378,7 +379,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                 sending
                     ? p.ready
                           ? 'Every signature is in. Building the transaction; keep Zafe open.'
-                          : 'The private transaction proof is built on this phone meanwhile. Keep Zafe open.'
+                          : 'The private transaction proof is built on $thisDevice meanwhile. Keep Zafe open.'
                     : send.error!,
                 style: AppTypography.bodySmall.copyWith(
                   color: sending
