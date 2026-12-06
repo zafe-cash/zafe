@@ -4827,6 +4827,7 @@ dependencies = [
  "flutter_rust_bridge",
  "futures",
  "hex",
+ "liblzma-sys",
  "orchard",
  "postcard",
  "rand 0.8.8",

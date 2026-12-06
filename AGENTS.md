@@ -564,6 +564,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   Roaming AppData (it syncs between PCs; nonce files must not).
 - **One process**: Linux GApplication unique + Windows named mutex focus the open window;
   a Dart file lock (`instance_lock.dart`) is the backstop on every OS.
+- **Plugin and native gotchas**: the app depends on `local_auth_android`/`_darwin` directly,
+  not `local_auth` (its Windows part compiles with `/await`, which Visual Studio 2026 rejects;
+  Windows unlocks with the password anyway). `liblzma-sys` is forced `static` in the bridge
+  crate: on macOS it otherwise links Homebrew's dylib, which a cargokit static lib can't carry.
+  Tray/window plugins stay on `tray_manager` 0.5 / `window_manager` 0.5 (later lines build
+  C++ through `nativeapi` hooks).
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
   (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
   (`lockWhenIdle`, at least 1 minute).
