@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../theme/app_theme.dart';
+import '../detail_pane.dart';
 import 'mobile_top_nav.dart';
 
 class ZafeScreen extends StatefulWidget {
@@ -45,7 +46,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
           children: [
             MobileTopNav.back(
               title: widget.title,
-              onBack: widget.showBack
+              onBack: widget.showBack && !DetailPaneScope.of(context)
                   ? (widget.onBack ?? () => context.pop())
                   : null,
             ),

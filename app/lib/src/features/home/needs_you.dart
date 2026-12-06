@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -226,14 +227,14 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? fixedPrivacyMask(length: 3)
                 : ZecAmount.fromZatoshi(p.totalZat).activity.amountText,
             detail: NeedsYou._detail(p, height),
-            onTap: tap(() => context.push('/proposal/${p.id}')),
+            onTap: tap(() => openProposal(context, p.id)),
             action: p.stage == rust.ProposalStage.approved && !p.needsReapproval
                 ? 'Send now'
                 : 'Approve',
             onAction:
                 p.stage == rust.ProposalStage.approved && !p.needsReapproval
                 ? () => NeedsYou._send(context, ref, p.id)
-                : () => context.push('/proposal/${p.id}'),
+                : () => openProposal(context, p.id),
             onDecline:
                 p.stage == rust.ProposalStage.open &&
                     p.myVote == rust.MyVote.none

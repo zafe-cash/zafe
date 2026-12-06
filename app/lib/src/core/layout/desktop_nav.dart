@@ -13,6 +13,7 @@ const double kMediumFrom = 720;
 const double kExpandedFrom = 1080;
 const double kRailWidth = 80;
 const double kSidebarWidth = 220;
+const double kListPaneWidth = 440;
 
 WindowArrangement arrangementFor(double width, double textScale) {
   final effective = width / (textScale <= 0 ? 1 : textScale);

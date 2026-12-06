@@ -334,6 +334,8 @@ Never checked on a real phone:
       `crates/zafe-core/tests/nonce_rollback.rs` flip when the rules land.
 - [ ] Desktop: list/detail split, tray + keep running, seat-on-another-device guard,
       Windows capture exclusion, webcam-free QR import ([desktop.md](desktop.md)).
+- [ ] Desktop copy: ~28 strings still say "this phone" (`thisDevice` in `desktop_secrets.dart`
+      covers the backup notices); docs pages for desktop install and the tray.
 - [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after
       the old phone released a share ([desktop.md](desktop.md) "Found on the way").
 - [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.

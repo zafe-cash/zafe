@@ -21,6 +21,10 @@ import 'device_auth.dart';
 bool get isDesktopPlatform =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
+String get thisDevice => isDesktopPlatform ? 'this computer' : 'this phone';
+
+String get theDevice => isDesktopPlatform ? 'the computer' : 'the phone';
+
 bool get usesSealedStore => !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
 Future<String> sealedStorePath() async =>

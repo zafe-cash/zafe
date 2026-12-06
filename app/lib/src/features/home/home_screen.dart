@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -320,8 +321,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         NoticeCard(
                           title: 'Back up this vault',
                           body:
-                              'It holds money, and your key share lives only on this '
-                              'phone',
+                              'It holds money, and your key share lives only on '
+                              '$thisDevice',
                           onTap: () => context.push('/export'),
                         ),
                         const SizedBox(height: AppSpacing.md),

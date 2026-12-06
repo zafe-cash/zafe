@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/config/network_upgrade.dart';
@@ -175,13 +176,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   Future<void> _invalidate(rust.ProposalInfo p) async {
     await _unlock('Propose moving these funds back to the vault');
     final id = await ref.read(proposalsProvider.notifier).invalidate(p.id);
-    if (mounted) unawaited(context.push('/proposal/$id'));
+    if (mounted) openProposal(context, id);
   }
 
   Future<void> _repropose(rust.ProposalInfo p) async {
     await _unlock('Propose this payment again');
     final id = await ref.read(proposalsProvider.notifier).proposeAgain(p.id);
-    if (mounted) context.pushReplacement('/proposal/$id');
+    if (mounted) openProposal(context, id, replace: true);
   }
 
   void _proposeAgain(rust.ProposalInfo p) {
@@ -537,7 +538,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           AppButton(
             expand: true,
             variant: AppButtonVariant.secondary,
-            onPressed: () => context.push('/proposal/${p.invalidatedBy}'),
+            onPressed: () => openProposal(context, p.invalidatedBy!),
             child: const Text('Open that proposal'),
           ),
         ];

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
 
+import '../../core/layout/detail_pane.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../rust/api/proposals.dart' as rust;
@@ -98,12 +98,12 @@ class ActivityRow extends StatelessWidget {
       proposal: proposal,
       hideAmount: hideAmount,
       height: height,
-      onTap: () => context.push('/proposal/${proposal.id}'),
+      onTap: () => openProposal(context, proposal.id),
     ),
     ReceivedActivity(:final received) => ReceivedRow(
       received: received,
       hideAmount: hideAmount,
-      onTap: () => context.push('/received/${received.txid}'),
+      onTap: () => openReceived(context, received.txid),
     ),
     final RelayMovedActivity moved => MobileListRow(
       leading: const AppIcon(AppIcons.endpoint, size: 20),
