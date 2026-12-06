@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include <flutter/standard_method_codec.h>
+
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -22,6 +24,25 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  secure_screen_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "xyz.zafe/secure_screen",
+      &flutter::StandardMethodCodec::GetInstance());
+  secure_screen_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        const auto* secure = std::get_if<bool>(call.arguments());
+        if (call.method_name() != "setSecure" || secure == nullptr) {
+          result->NotImplemented();
+          return;
+        }
+        HWND window = GetHandle();
+        BOOL ok = ::SetWindowDisplayAffinity(
+            window, *secure ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+        if (!ok) {
+          ::SetWindowDisplayAffinity(window, *secure ? WDA_MONITOR : WDA_NONE);
+        }
+        result->Success();
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -34,6 +55,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  secure_screen_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

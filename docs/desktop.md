@@ -5,7 +5,8 @@ Status 2026-12-07 (branch `desktop`, not released): Linux, Windows and macOS bui
 unlock and idle lock, one instance, Local AppData, desktop navigation and list/detail panes,
 tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
 compile but were never run here. Not built yet: nonce-rollback rules (in progress), G1, the
-linked computer, the seat-on-another-device guard, capture exclusion, signing and installers.
+linked computer, the seat-on-another-device guard, signing. Installers: Windows setup, .deb, AppImage, .dmg
+(CI). Secret screens are excluded from screen capture on Windows and macOS.
 
 Research behind this plan:
 
