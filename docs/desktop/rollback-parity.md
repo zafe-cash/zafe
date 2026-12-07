@@ -3,7 +3,8 @@
 Status 2026-12-07: **direction chosen by the user: anchored nonces; a computer in a VM offers only
 the linked computer.** 2026-12-08: the **counter anchor ships at launch**, created by the
 installer (one UAC prompt during install); the memory anchor is the fallback when there is no
-TPM, the prompt is declined, or on macOS. No code yet. Written after the user rejected
+TPM, the prompt is declined, or on macOS. Stages 1, 2 and the core of stage 4 are built (§6f);
+nothing is wired into the bridge yet. Written after the user rejected
 [G1 v3](g1-design.md) ("the computer only seals") because it gives a computer neither one-tap
 nor a phone's liveness. Threat model and the rules already built (R1 to R4):
 [nonce-rollback.md](nonce-rollback.md).
@@ -615,6 +616,40 @@ return an old counter value and make an old store open. It is outside the threat
 same way a rooted phone is: it can already read the key share and nonces from the app's
 memory. The response HMAC is not checked (with empty auth it would prove nothing); only a
 salted session to an attested TPM key would add anything, and root defeats that too.
+
+## 6f. Stage 4 core (2026-12-08)
+
+Built in `zafe-core`, not wired (tests: `crates/zafe-core/tests/reapproval.rs`, plus
+`a_restored_computer_holds_no_nonce` in `nonce_rollback.rs`):
+
+- **Memory anchor**: `session_store::SessionStore` (fixes 5, 6, 12). Handles are built per
+  call and refuse `put`/`take` once a wipe or a sleep happened since; the backstop is
+  `zafe_tpm::sleep` (Windows code compiles, macOS is untested).
+- **Fix 9**: `approval_lost`. "Never released" can't come from the taken list alone: it dies
+  with a destroy (anchored) or a quit (memory). So both computer stores keep **release marks**
+  on disk (`RELEASE_MARKS` 1): the commitments they made and the ones they released, written
+  before a nonce enters or leaves. Phones answer "not provably unreleased" and keep the tap.
+  The re-approval waits until the computer's round is sealed or dead, so a laptop that sleeps
+  every night while its approval waits alone spends no cap until a round can sign.
+- **Phone rule**: `commitments_wanted`, in `to_refresh` and in the `needed` gate of
+  `approve_loaded`. It reposts a held nonce that no round holds, so a failed add isn't
+  replaced.
+- **Batch reads**: `AnchoredNonces::snapshot` answers `info()`-style queries from one open,
+  and refuses every nonce mutation.
+
+Found on the way:
+
+- **A leader that already signed its own share** (`.own`) for a round the computer then lost
+  needs a tap. Its file store can't prove the nonce unreleased. The §4.8 row "they follow
+  through `refresh_dead_rounds`" holds only while the leader still holds its nonce.
+- **`reject` on a memory-anchor computer** is refused for every proposal logged before its
+  last start or sleep. This is the fail-closed `claimed` that §4.3 gives a destroy.
+- **The phone rule can fire on a tap too**: a plain Approve on a phone in that state adds
+  commitments instead of returning at once.
+
+Open: `one_tap_stuck` still says "propose again" for a pool lost with the session (§4.5,
+bridge stage). Release marks and the taken list are never pruned. Fixes 7, 8, 10 and 13 are
+app work. The Windows sleep clock under Modern Standby is unverified.
 
 ## 6b. Installer step (decided 2026-12-08)
 

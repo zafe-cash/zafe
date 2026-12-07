@@ -337,7 +337,11 @@ Never checked on a real phone:
       2026-12-08. Stage 2 (`crates/zafe-tpm`: TPM counter + install id, define/undefine,
       PCP-wrapped secret, Linux sealed secret, Windows write-through rename) built 2026-12-08;
       exercised on the Windows laptop as a standard user, the elevated define not yet run;
-      Linux untested on hardware. Next: pruning the taken list, the bridge wiring.
+      Linux untested on hardware. Stage 4 core (memory anchor store with sleep backstop,
+      release marks + automatic re-approval of a lost unreleased nonce, the phone rule, a
+      one-open anchored snapshot; `tests/reapproval.rs`) built 2026-12-08, not wired. Next:
+      the bridge wiring (desktop stores, suspend hook, `one_tap_stuck`), pruning the taken
+      list and release marks, a macOS run of the sleep clock (rollback-parity §6f).
 - [ ] Desktop: tray + keep running, seat-on-another-device guard, Windows capture
       exclusion ([desktop.md](desktop.md)).
 - [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
