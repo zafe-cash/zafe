@@ -610,6 +610,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   by side, no tables or count badges, art at window size, desktop dialogs (never a sheet),
   the lock-screen keeper made only of the logo's own parts. New desktop visuals are mocked
   and iterated by rendering them first; agents build only from approved frames.
+- **Desktop shell** (`app/lib/src/desktop/`): in-vault routes sit in a desktop-only
+  `ShellRoute` (`desktop_routes.dart`) under `DesktopFrame`, so the sidebar stays on pushed
+  pages; dialogs and popovers use the root navigator and cover it. The current path comes
+  from `GoRouter.state` (pushes don't change `currentConfiguration.uri`). Colours live in
+  `AppDesktopColors` (`colors.desktop`), type in `DesktopType`; nothing on desktop wraps in
+  `AppColumn`. With the sealed store the launch password is the only unlock (no second lock).
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/security/app_lock.dart';
+import '../core/security/desktop_secrets.dart' show usesSealedStore;
 import '../core/security/device_auth.dart';
 import 'vault_provider.dart';
 
@@ -35,7 +36,8 @@ class AppLockedNotifier extends Notifier<bool> {
   @override
   bool build() {
     final boot = ref.read(vaultBootstrapProvider);
-    return lockOnLaunch(delay: boot.appLock, hasVaults: boot.vaults.isNotEmpty);
+    return !usesSealedStore &&
+        lockOnLaunch(delay: boot.appLock, hasVaults: boot.vaults.isNotEmpty);
   }
 
   void lock() => state = true;

@@ -1,0 +1,189 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/theme/app_theme.dart';
+import 'desktop_frame.dart';
+import 'desktop_kit.dart';
+
+class DeskLegacyPage extends StatelessWidget {
+  const DeskLegacyPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.colors.background.window,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: child,
+      ),
+    ),
+  );
+}
+
+void deskBack(BuildContext context) {
+  final router = GoRouter.of(context);
+  if (router.canPop()) {
+    router.pop();
+  } else {
+    router.go(DeskLocation.of(context)?.place.path ?? '/home');
+  }
+}
+
+class DeskPage extends StatelessWidget {
+  const DeskPage({
+    super.key,
+    required this.child,
+    this.maxWidth = 880,
+    this.padding = const EdgeInsets.fromLTRB(40, 44, 40, 120),
+  });
+
+  final Widget child;
+  final double maxWidth;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.desk.window,
+    child: SingleChildScrollView(
+      padding: padding,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
+class DeskPushedPage extends StatelessWidget {
+  const DeskPushedPage({
+    super.key,
+    required this.title,
+    required this.child,
+    this.bar,
+    this.barWidth = 720,
+    this.onBack,
+  });
+
+  final String title;
+  final Widget child;
+  final Widget? bar;
+  final double barWidth;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final back = onBack ?? () => deskBack(context);
+    return Focus(
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          back();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: ColoredBox(
+        color: d.window,
+        child: Column(
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: child),
+                  Positioned(
+                    left: 30,
+                    top: 0,
+                    height: 56,
+                    child: Row(
+                      children: [
+                        DeskHover(
+                          semanticsLabel: 'Back',
+                          onTap: back,
+                          builder: (context, hover) => Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: hover ? d.window : d.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: d.line),
+                            ),
+                            alignment: Alignment.center,
+                            child: DeskIcon(DeskIcons.back, color: d.ink),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            style: DesktopType.body.copyWith(color: d.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (bar != null) DeskBottomBar(width: barWidth, child: bar!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DeskBottomBar extends StatelessWidget {
+  const DeskBottomBar({super.key, required this.child, this.width = 720});
+
+  final Widget child;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 84),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          decoration: BoxDecoration(
+            color: d.glass,
+            border: Border(top: BorderSide(color: d.line)),
+          ),
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class DeskBarNote extends StatelessWidget {
+  const DeskBarNote(this.text, {super.key, this.color});
+
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 320),
+    child: Text(
+      text,
+      style: DesktopType.body.copyWith(color: color ?? context.desk.muted),
+    ),
+  );
+}

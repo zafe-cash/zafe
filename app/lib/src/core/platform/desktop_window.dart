@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Size;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -47,6 +48,7 @@ class DesktopWindow with WindowListener, TrayListener {
     if (!isDesktopOs || _started) return;
     _started = true;
     await windowManager.ensureInitialized();
+    await windowManager.setMinimumSize(const Size(940, 560));
     await windowManager.setPreventClose(true);
     windowManager.addListener(this);
     if (_hasTray) await _startTray();

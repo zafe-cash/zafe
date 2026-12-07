@@ -37,11 +37,11 @@ These came out of the research. The user still has to decide the items under "Op
   later: it views and drafts, never holds the seeds, the share or `sk`, and the phone signs.
   This is the Signal/WhatsApp model and Safe's split. Vizor's Wallet Link (a one-time copy of
   the seed) is the clone case here.
-- **Layout: resizable, one code base.** Default 1200×780, min 400×600. The effective width is
-  window width divided by text scale: under 720 the phone layout, up to 1079 an icon rail,
-  above that a sidebar with list and detail panes. The payment review shows full addresses
-  and signers at once. No shortcut approves, rejects or sends. Vizor's fixed window sizes
-  don't fit a 1366×768 laptop at 125 %.
+- **Layout: resizable, one code base.** Default 1200×780, min 940×560 (a 1366×768 laptop at
+  125 %). The look is [desktop/design.md](desktop/design.md): a floating sidebar and one
+  centred focus per screen, never the phone layout and never panes side by side. The payment
+  review shows full addresses and signers at once. No shortcut approves, rejects or sends.
+  Vizor's fixed window sizes don't fit a 1366×768 laptop at 125 %.
 - **No push on desktop.** Firebase stays off desktop: `_registerPush` runs on Android and iOS
   only. While Zafe runs it long-polls `/v1/wait` and posts OS notifications. On Windows and
   macOS, closing the window keeps it running in the tray or menu bar (asked once, at the first
