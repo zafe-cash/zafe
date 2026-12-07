@@ -122,9 +122,8 @@ person.
    but a computer never signs one-tap, must be online (tray) when a round can seal, may ask
    for one tap when two computers (or a stalling co-signer) wait on each other (§4), and needs
    the §2 phone change shipped first.
-2. **Before phones have the §2 change**, a computer still works but its payments may wait for a
-   tap. Accept, or hold the desktop release until that phone release is out (recommended: hold;
-   it is a normal app update, not a gate).
+2. **Release order (user, 2026-12-07): desktop waits until the phone release with the §2 change
+   is out.** Decision 1 is being talked through; no G1 code until then.
 
 ## 7. Considered and rejected: v1, slots in the one-tap assignment
 
