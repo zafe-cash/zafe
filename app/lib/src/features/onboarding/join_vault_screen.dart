@@ -21,6 +21,13 @@ import '../../rust/api/vault.dart' as rust;
 import 'invite_link.dart';
 import 'onboarding_art.dart';
 
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/keeper.dart' show ZafeLogoTile;
+
+part '../../desktop/desk_join.dart';
+
 class JoinVaultScreen extends ConsumerStatefulWidget {
   const JoinVaultScreen({super.key, this.initialInvite});
 
@@ -118,6 +125,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final info = _info;
     return ZafeScreen(
