@@ -447,6 +447,23 @@ A wipe takes microseconds. Each wake then costs a pool publish (§4.8).
 9. **Memory hygiene per OS:** `VirtualLock`/`mlock` limits for a normal user, core-dump and
    Windows Error Reporting settings, and frost#1110 (zeroize is not a volatile write).
 
+## 6a. Hardware results (2026-12-07, one Windows 11 laptop)
+
+Asus ROG Strix G614JV, Windows build 26300, Intel PTT (`INTC`), standard user, Modern Standby
+(S0 low power idle) with hibernate on; DC "hibernate after" 3600 s, and it does hibernate from
+standby in daily use (Kernel-Power 42 after 506).
+
+- **Question 1, partly settled.** Through TBS as a standard user: `TPM2_NV_DefineSpace` (owner,
+  empty auth) is refused by Windows itself (`0x80280400`, TPM_E_COMMAND_BLOCKED; it never reached
+  the TPM, so no dictionary-attack count). `NV_ReadPublic`, `NV_Increment` and `NV_Read` reach
+  the TPM (`TPM_RC_HANDLE` on a missing index). So the app can use a counter but can't create
+  one: an elevated step (installer or a one-time "secure this computer" with UAC) must define
+  it. Not yet run: that elevated define (needs a UAC click), and whether owner auth is empty
+  (`OSManagedAuthLevel` policy is 5 here). The 1.2-era `BlockedCommands\List` in the registry
+  doesn't cover TPM 2.0 commands.
+- **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
+  30 s heartbeat) records the next standby-to-hibernate.
+
 ## 7. Not verified
 
 - Paper bodies of MuSig-DN, GKMN21 and Kondi-Orlandi-Roy: abstracts, the authors' slides and
