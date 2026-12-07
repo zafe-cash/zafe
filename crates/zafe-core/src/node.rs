@@ -2752,8 +2752,19 @@ pub async fn approve<P: Parameters, R: RngCore + CryptoRng>(
     let (mut chain, mut state) = load_state(relay, me, material).await?;
     laps.lap("history");
     approve_loaded(
-        relay, me, material, network, view, proposal, store, pool, rng, &mut chain, &mut state,
-        laps, false,
+        relay,
+        me,
+        material,
+        network,
+        view,
+        proposal,
+        store,
+        pool,
+        rng,
+        &mut chain,
+        &mut state,
+        laps,
+        Intent::Tap,
     )
     .await
 }
@@ -2777,8 +2788,19 @@ pub async fn approve_again<P: Parameters, R: RngCore + CryptoRng>(
         .get(&proposal)
         .is_some_and(|p| store.contains(&proposal, &p.pczt_hash));
     approve_loaded(
-        relay, me, material, network, view, proposal, store, pool, rng, &mut chain, &mut state,
-        laps, held,
+        relay,
+        me,
+        material,
+        network,
+        view,
+        proposal,
+        store,
+        pool,
+        rng,
+        &mut chain,
+        &mut state,
+        laps,
+        if held { Intent::Again } else { Intent::Tap },
     )
     .await
 }
@@ -2809,9 +2831,16 @@ pub async fn approve_after_propose<P: Parameters, R: RngCore + CryptoRng>(
         chain,
         state,
         Laps::new(),
-        false,
+        Intent::Tap,
     )
     .await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Intent {
+    Tap,
+    Again,
+    Auto,
 }
 
 pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
@@ -2827,7 +2856,7 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     chain: &mut Chain,
     state: &mut VaultState,
     mut laps: Laps,
-    again: bool,
+    intent: Intent,
 ) -> Result<Approved, NodeError> {
     let vault = material.descriptor.vault_id;
     retire_nonces(relay, &vault, store)?;
@@ -2849,25 +2878,48 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     let my_pk = me.public().sig_pk;
     let p = &state.proposals[&proposal];
     let (pczt_hash, auto_send, signing_spends) = (p.pczt_hash, p.auto_send, p.signing_spends);
-    let again = again || approval_stale(state, p, &my_pk, store);
+    let again = intent == Intent::Again || approval_stale(state, p, &my_pk, store);
     let lost = !again && approval_lost(state, p, &my_pk, store);
 
     let add_commitments = p.shares.contains_key(&my_pk);
     if add_commitments {
         pool.drop_vote(&proposal, &pczt_hash);
+        let wanted = commitments_wanted(state, p, &my_pk, store);
         let needed = again
-            || commitments_wanted(state, p, &my_pk, store)
+            || lost
             || p.one_tap_blocked()
                 && (p.approvals.get(&my_pk).is_none_or(Vec::is_empty)
                     || !store.contains(&proposal, &pczt_hash));
-        if !needed {
+        if !needed && !(wanted && intent == Intent::Auto) {
+            let completed = p.completed_by == Some(my_pk);
+            if wanted {
+                let added = Box::pin(approve_loaded(
+                    relay,
+                    me,
+                    material,
+                    network,
+                    view,
+                    proposal,
+                    store,
+                    pool,
+                    rng,
+                    chain,
+                    state,
+                    Laps::new(),
+                    Intent::Auto,
+                ))
+                .await;
+                if let Err(e) = added {
+                    tracing::warn!("adding commitments to {}: {e}", hex::encode(proposal));
+                }
+            }
             let verified = verify_pczt(&pczt, keys.fvk(), &expected)
                 .map_err(|e| NodeError::Verification(e.to_string()))?;
             laps.lap("sign");
             return Ok(Approved {
                 verified,
                 signed: true,
-                completed: p.completed_by == Some(my_pk),
+                completed,
                 auto_send,
                 timings: laps.1,
             });
@@ -3776,7 +3828,9 @@ pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
                     .iter()
                     .position(|r| r.commitments_of(&my_pk) == Some(c))
             });
-        if (approval_unlogged(p, &my_pk, store) || approval_lost(&state, p, &my_pk, store))
+        if (approval_unlogged(p, &my_pk, store)
+            || approval_lost(&state, p, &my_pk, store)
+            || commitments_wanted(&state, p, &my_pk, store))
             && auto_approval_allowed(&state, p, &my_pk)
         {
             Box::pin(approve_loaded(
@@ -3792,7 +3846,7 @@ pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
                 &mut chain,
                 &mut state,
                 Laps::new(),
-                false,
+                Intent::Auto,
             ))
             .await?;
             continue;
@@ -3866,7 +3920,7 @@ pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
             &mut chain,
             &mut state,
             Laps::new(),
-            true,
+            Intent::Again,
         ))
         .await?;
     }

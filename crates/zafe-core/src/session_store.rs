@@ -231,15 +231,19 @@ impl NonceStore for SessionNonces {
 
     fn take(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<SigningNonces>> {
         let key = (*proposal, *pczt_hash);
-        let mut inner = self.store.current(self.began).ok()?;
-        let scope = inner.scope(&self.scope);
-        let stored = scope.interactive.get(&key)?;
+        let nonces = {
+            let mut inner = self.store.current(self.began).ok()?;
+            let scope = inner.scope(&self.scope);
+            let stored = scope.interactive.remove(&key)?;
+            scope.taken.insert(key);
+            stored.nonces
+        };
         self.replies
             .marks()
-            .released(proposal, pczt_hash, &stored.nonces)
+            .released(proposal, pczt_hash, &nonces)
             .ok()?;
-        scope.taken.insert(key);
-        scope.interactive.remove(&key).map(|s| s.nonces)
+        drop(self.store.current(self.began).ok()?);
+        Some(nonces)
     }
 
     fn discard(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {

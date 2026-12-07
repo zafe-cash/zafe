@@ -230,6 +230,7 @@ trait Computer {
     fn stores(&self) -> (Self::Nonces, Self::Pool);
     fn client(&self, relay: &RelayClient) -> RelayClient;
     fn lose(&self);
+    fn dir(&self) -> &std::path::Path;
 }
 
 struct Anchored {
@@ -278,6 +279,10 @@ impl Computer for Anchored {
     fn lose(&self) {
         self.counter.bump();
     }
+
+    fn dir(&self) -> &std::path::Path {
+        self.dir.path()
+    }
 }
 
 struct Session {
@@ -323,6 +328,10 @@ impl Computer for Session {
         self.store.wipe();
         self.clock.sleep(8 * 3600 * 1_000_000_000);
         self.store.unseal_after_wake();
+    }
+
+    fn dir(&self) -> &std::path::Path {
+        self.dir.path()
     }
 }
 
@@ -846,7 +855,7 @@ async fn reject_refused_after_release<C: Computer>() {
 }
 
 #[tokio::test]
-async fn reject_stays_refused_after_a_lost_released_nonce() {
+async fn guard_reject_stays_refused_after_a_lost_released_nonce() {
     reject_refused_after_release::<Session>().await;
     reject_refused_after_release::<Anchored>().await;
 }
@@ -1046,5 +1055,361 @@ fn a_taken_nonce_is_released_for_good() {
     assert!(
         after_quit.claimed(&P1, &H, 11),
         "a new process knows nothing before it settles"
+    );
+}
+
+async fn added_then_lost<C: Computer>() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let (a, b) = (0, 1);
+    let computer = C::new(&ms[a]);
+    let own = computer.client(&relay);
+    let (mut nonces, mut pool) = computer.stores();
+    top_up_pool(&own, &ids[a], &ms[a], &mut pool, false, None, &mut rng(100))
+        .await
+        .unwrap();
+    for i in [1, 2] {
+        top_up_pool(
+            &relay,
+            &ids[i],
+            &ms[i],
+            &mut MemoryPoolStore::default(),
+            false,
+            None,
+            &mut rng(100 + i as u64),
+        )
+        .await
+        .unwrap();
+    }
+    let p = propose(&relay, &ids[b], &ms[b], 1).await;
+    assert!(
+        tap(&own, &ids[a], &ms[a], p, &mut nonces, &mut pool, 103)
+            .await
+            .unwrap()
+            .signed
+    );
+    let mut phone = MemoryNonceStore::default();
+    tap(
+        &relay,
+        &ids[b],
+        &ms[b],
+        p,
+        &mut phone,
+        &mut MemoryPoolStore::default(),
+        104,
+    )
+    .await
+    .unwrap();
+    state_of(&own, &ids[a], &ms[a]).await;
+    assert_eq!(
+        background(&own, &ids[a], &ms[a], &mut nonces, &mut pool, 105).await,
+        vec![p],
+        "the computer adds commitments and seals the round"
+    );
+    computer.lose();
+    let (mut nonces, mut pool) = computer.stores();
+    let before = log_len(&relay, &ids[a], &ms[a]).await;
+    assert_eq!(
+        background(&own, &ids[a], &ms[a], &mut nonces, &mut pool, 106).await,
+        vec![p]
+    );
+    assert_eq!(
+        log_len(&relay, &ids[a], &ms[a]).await,
+        before + 1,
+        "the lost add is approved again, logged"
+    );
+    assert!(
+        background(&own, &ids[a], &ms[a], &mut nonces, &mut pool, 107)
+            .await
+            .is_empty()
+    );
+    let me = ids[a].public().sig_pk;
+    let state = state_of(&relay, &ids[a], &ms[a]).await;
+    assert_eq!(state.proposals[&p].charged_approvals(&me), 2);
+    assert_eq!(
+        background(
+            &relay,
+            &ids[b],
+            &ms[b],
+            &mut phone,
+            &mut MemoryPoolStore::default(),
+            108
+        )
+        .await,
+        vec![p]
+    );
+    let request = lead(
+        &relay,
+        &ids[b],
+        &ms[b],
+        p,
+        "added-lost",
+        &mut phone,
+        &mut MemoryPoolStore::default(),
+    )
+    .await;
+    let theirs = sign(&relay, &ids[b], &ms[b], &request, &mut phone).await;
+    let mine = sign(&own, &ids[a], &ms[a], &request, &mut nonces).await;
+    let state = state_of(&relay, &ids[a], &ms[a]).await;
+    aggregates(
+        &state,
+        &ms[a],
+        &request,
+        &[(&ms[b], theirs), (&ms[a], mine)],
+    );
+}
+
+#[tokio::test]
+async fn a_computer_that_lost_its_added_commitments_approves_again() {
+    added_then_lost::<Session>().await;
+    added_then_lost::<Anchored>().await;
+}
+
+async fn leader_lost<C: Computer>() {
+    let (relay, ids, ms, computer, mut phone, p) = sealed_with_computer::<C>().await;
+    let (a, c) = (0, 2);
+    let own = computer.client(&relay);
+    computer.lose();
+    let (mut nonces, mut pool) = computer.stores();
+    let asked = request_signatures(
+        &own,
+        &ids[c],
+        &ms[c],
+        &nu6_3_network(),
+        &view(),
+        p,
+        &BTreeSet::new(),
+        &silent("leader-lost"),
+        &mut nonces,
+        &mut pool,
+        &mut rng(110),
+    )
+    .await;
+    assert!(
+        matches!(asked, Err(NodeError::NotReady(_))),
+        "{:?}",
+        asked.err()
+    );
+    let state = state_of(&relay, &ids[a], &ms[a]).await;
+    let prop = &state.proposals[&p];
+    let computer_pk = ids[c].public().sig_pk;
+    assert!(prop.rounds[0].dead && prop.rounds[0].ended_by == Some(computer_pk));
+    assert_eq!(prop.charged_approvals(&computer_pk), 2);
+    let report = respond(
+        &relay,
+        &ids[a],
+        &ms[a],
+        &nu6_3_network(),
+        TIP,
+        &mut phone,
+        &mut rng(111),
+    )
+    .await
+    .unwrap();
+    assert!(
+        report.answered.is_empty(),
+        "the leader never asked a round it can't sign"
+    );
+    background(
+        &relay,
+        &ids[a],
+        &ms[a],
+        &mut phone,
+        &mut MemoryPoolStore::default(),
+        112,
+    )
+    .await;
+    let request = lead(
+        &own,
+        &ids[c],
+        &ms[c],
+        p,
+        "leader-lost-2",
+        &mut nonces,
+        &mut pool,
+    )
+    .await;
+    let theirs = sign(&relay, &ids[a], &ms[a], &request, &mut phone).await;
+    let mine = sign(&own, &ids[c], &ms[c], &request, &mut nonces).await;
+    let state = state_of(&relay, &ids[a], &ms[a]).await;
+    aggregates(
+        &state,
+        &ms[a],
+        &request,
+        &[(&ms[a], theirs), (&ms[c], mine)],
+    );
+}
+
+#[tokio::test]
+async fn a_leader_that_lost_its_nonce_approves_again_before_asking() {
+    leader_lost::<Session>().await;
+    leader_lost::<Anchored>().await;
+}
+
+fn marks_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir.join("nonces"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "marks"))
+        .collect()
+}
+
+async fn unreadable_marks<C: Computer>() {
+    let (relay, ids, ms, computer, _, _) = sealed_with_computer::<C>().await;
+    let c = 2;
+    let own = computer.client(&relay);
+    let files = marks_files(computer.dir());
+    assert!(!files.is_empty());
+    for file in files {
+        std::fs::write(file, b"\x01\x00garbage").unwrap();
+    }
+    computer.lose();
+    let (mut nonces, mut pool) = computer.stores();
+    let before = log_len(&relay, &ids[c], &ms[c]).await;
+    assert!(
+        background(&own, &ids[c], &ms[c], &mut nonces, &mut pool, 120)
+            .await
+            .is_empty(),
+        "unreadable marks prove nothing: no automatic approval"
+    );
+    assert_eq!(log_len(&relay, &ids[c], &ms[c]).await, before);
+}
+
+#[tokio::test]
+async fn unreadable_marks_never_automate() {
+    unreadable_marks::<Session>().await;
+    unreadable_marks::<Anchored>().await;
+}
+
+async fn rolled_back_mark<C: Computer>() {
+    let (relay, ids, ms, computer, mut phone, p) = sealed_with_computer::<C>().await;
+    let (a, c) = (0, 2);
+    let own = computer.client(&relay);
+    let made_only: Vec<(std::path::PathBuf, Vec<u8>)> = marks_files(computer.dir())
+        .into_iter()
+        .map(|f| {
+            let bytes = std::fs::read(&f).unwrap();
+            (f, bytes)
+        })
+        .collect();
+    let first = lead(
+        &relay,
+        &ids[a],
+        &ms[a],
+        p,
+        "rolled-back",
+        &mut phone,
+        &mut MemoryPoolStore::default(),
+    )
+    .await;
+    let (mut nonces, _) = computer.stores();
+    let report = respond(
+        &own,
+        &ids[c],
+        &ms[c],
+        &nu6_3_network(),
+        TIP,
+        &mut nonces,
+        &mut rng(130),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.answered, vec![p]);
+    let computer_pk = ids[c].public().sig_pk;
+    let signed_with =
+        state_of(&relay, &ids[a], &ms[a]).await.proposals[&p].approvals[&computer_pk].clone();
+    for (file, bytes) in &made_only {
+        std::fs::write(file, bytes).unwrap();
+    }
+    computer.lose();
+    let (mut nonces, mut pool) = computer.stores();
+    assert_eq!(
+        background(&own, &ids[c], &ms[c], &mut nonces, &mut pool, 131).await,
+        vec![p],
+        "a rolled-back mark lets the computer approve again"
+    );
+    assert!(
+        background(&own, &ids[c], &ms[c], &mut nonces, &mut pool, 132)
+            .await
+            .is_empty()
+    );
+    let state = state_of(&relay, &ids[a], &ms[a]).await;
+    let prop = &state.proposals[&p];
+    assert_ne!(
+        prop.approvals[&computer_pk], signed_with,
+        "the new approval is a fresh nonce"
+    );
+    assert_eq!(
+        prop.charged_approvals(&computer_pk),
+        2,
+        "charged, so bounded by the cap"
+    );
+    let again = sign_own_shares(
+        &own,
+        &ids[c],
+        &ms[c],
+        &nu6_3_network(),
+        TIP,
+        &first,
+        &mut nonces,
+    )
+    .await;
+    assert!(
+        again.is_err(),
+        "the released round never signs twice: {again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_rolled_back_release_mark_costs_one_fresh_approval_and_never_a_reuse() {
+    rolled_back_mark::<Session>().await;
+    rolled_back_mark::<Anchored>().await;
+}
+
+#[tokio::test]
+async fn a_tap_keeps_its_answer_when_the_add_cannot_run() {
+    let (relay, ids, ms, mut pools) = one_tap_vault().await;
+    let (a, b) = (0, 1);
+    let p = propose(&relay, &ids[a], &ms[a], 1).await;
+    let mut phone = MemoryNonceStore::default();
+    tap(&relay, &ids[a], &ms[a], p, &mut phone, &mut pools[a], 140)
+        .await
+        .unwrap();
+    tap(
+        &relay,
+        &ids[b],
+        &ms[b],
+        p,
+        &mut MemoryNonceStore::default(),
+        &mut MemoryPoolStore::default(),
+        141,
+    )
+    .await
+    .unwrap();
+    let behind = ChainView {
+        tip: TIP - 100,
+        spends: Vec::new(),
+        dropped: Vec::new(),
+    };
+    let before = log_len(&relay, &ids[a], &ms[a]).await;
+    let tapped = approve(
+        &relay,
+        &ids[a],
+        &ms[a],
+        &nu6_3_network(),
+        &behind,
+        p,
+        &mut phone,
+        &mut pools[a],
+        &mut rng(142),
+    )
+    .await
+    .expect("the vote stands: a tap never shows the add's error");
+    assert!(tapped.signed);
+    assert_eq!(log_len(&relay, &ids[a], &ms[a]).await, before);
+    assert_eq!(
+        background(&relay, &ids[a], &ms[a], &mut phone, &mut pools[a], 143).await,
+        vec![p],
+        "the background adds once the phone is synced"
     );
 }

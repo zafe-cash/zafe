@@ -644,6 +644,7 @@ impl PoolStore for AnchoredPool {
 }
 
 pub struct AnchoredSnapshot {
+    present: BTreeSet<(ProposalId, [u8; 32])>,
     interactive: BTreeMap<(ProposalId, [u8; 32]), Held>,
     pool: BTreeSet<Vec<u8>>,
     taken: BTreeSet<(ProposalId, [u8; 32])>,
@@ -661,6 +662,7 @@ impl AnchoredNonces {
     pub fn snapshot(&self, pool: &AnchoredPool) -> Result<AnchoredSnapshot, SessionError> {
         self.store.step(&self.scope, |_, opened, scope| {
             Ok(AnchoredSnapshot {
+                present: scope.interactive.keys().copied().collect(),
                 interactive: scope
                     .interactive
                     .iter()
@@ -688,7 +690,7 @@ impl AnchoredNonces {
 
 impl NonceStore for AnchoredSnapshot {
     fn contains(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
-        self.interactive.contains_key(&(*proposal, *pczt_hash))
+        self.present.contains(&(*proposal, *pczt_hash))
     }
 
     fn held(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Held> {

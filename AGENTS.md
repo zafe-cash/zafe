@@ -279,7 +279,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   **phone rule** (`commitments_wanted`: my vote stands with one-tap shares only, no ready
   group, and the round my approval would join is live, holds another member and isn't mine)
   adds interactive commitments, reposting a held unlogged nonce byte for byte. Both stay
-  under the cap; only the lost nonce skips `may_approve_again` (its round can never sign).
+  under the cap; only the lost nonce skips `may_approve_again`. A restored copy whose release
+  mark rolled back may end a round that already has its share: liveness only, bounded by the
+  cap, and the new approval is a fresh nonce, never a reuse. On a tap the phone rule never
+  changes the answer: if the add fails, the vote stands and the background retries.
   File stores answer `lost_unreleased` no, so phones
   never re-approve a lost nonce on their own (fail closed: a tap). **Whoever ends a round pays for it**
   (`Round.ended_by`, `ProposalState.charged`): an approval counts against its author's cap
@@ -646,7 +649,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   nonce if it moved by more than `SLEEP_TOLERANCE_NANOS`; no clock, no nonce. Every loss
   resets `destroyed_at` (claimed yes until settled), like the anchored store. **Release
   marks** (both computer stores, `nonce_store::ReleaseMarks`): `put` marks the commitments
-  made and `take` marks them released before the nonce leaves the store; unreadable = not
+  made and `take` marks them released before the nonce leaves the store (the memory store
+  writes the mark outside its lock, then re-checks epoch and sleep); unreadable = not
   provably unreleased. They only allow approving again, never `reject` (a disk restore rolls
   them back). Fake clock `ManualSleepClock` (`test-util`). Tests: `tests/reapproval.rs`.
 - **TPM backends** (`zafe-tpm`, stage 2 built 2026-12-08, not wired): `TpmCounter` and

@@ -2555,3 +2555,27 @@ fn the_member_who_ends_a_round_pays_for_it() {
         "member 0's free approval joins round 2"
     );
 }
+
+#[test]
+fn a_recovered_seat_follows_the_phone_rule_with_a_fresh_key() {
+    use zafe_core::session::MemoryNonceStore;
+    let mut rng = StdRng::seed_from_u64(27);
+    let mut log = pooled_log(2);
+    log.push(0, &proposal(1));
+    log.push(0, &share_vote(1, &[0, 1]));
+    log.push(1, &counted_vote(&mut rng, 1).0);
+    let store = MemoryNonceStore::default();
+    let state = log.replay().unwrap();
+    let p = &state.proposals[&[1; 16]];
+    assert!(node::commitments_wanted(&state, p, &log.pk(0), &store));
+    log.replace(1, 0, 3);
+    log.replace(2, 0, 3);
+    let state = log.replay().unwrap();
+    let p = &state.proposals[&[1; 16]];
+    assert!(p.shares.contains_key(&log.pk(3)) && p.approvals[&log.pk(3)].is_empty());
+    assert!(
+        node::commitments_wanted(&state, p, &log.pk(3), &store),
+        "the new key holds the old one-tap vote, so it adds a fresh nonce in the background"
+    );
+    assert!(!node::commitments_wanted(&state, p, &log.pk(0), &store));
+}

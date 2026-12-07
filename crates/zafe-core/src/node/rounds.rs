@@ -275,7 +275,7 @@ pub async fn refresh_dead_rounds<P: Parameters, R: RngCore + CryptoRng>(
             &mut chain,
             &mut state,
             Laps::new(),
-            again,
+            if again { Intent::Again } else { Intent::Auto },
         ))
         .await
         {

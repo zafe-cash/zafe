@@ -645,7 +645,9 @@ Found on the way:
 - **`reject` on a memory-anchor computer** is refused for every proposal logged before its
   last start or sleep. This is the fail-closed `claimed` that §4.3 gives a destroy.
 - **The phone rule can fire on a tap too**: a plain Approve on a phone in that state adds
-  commitments instead of returning at once.
+  commitments. If the add fails a vote check, the tap still answers as before and the
+  background retries. A recovered seat inherits the old key's one-tap vote, so it follows the
+  rule with a fresh nonce.
 
 Open: `one_tap_stuck` still says "propose again" for a pool lost with the session (§4.5,
 bridge stage). Release marks and the taken list are never pruned. Fixes 7, 8, 10 and 13 are

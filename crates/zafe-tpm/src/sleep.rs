@@ -26,9 +26,12 @@ mod os {
     }
 
     pub fn slept_nanos() -> Option<u64> {
+        let before = read(libc::CLOCK_BOOTTIME)?;
         let awake = read(libc::CLOCK_MONOTONIC)?;
-        let since_boot = read(libc::CLOCK_BOOTTIME)?;
-        u64::try_from(since_boot.checked_sub(awake)?).ok()
+        let after = read(libc::CLOCK_BOOTTIME)?;
+        let first = before.saturating_sub(awake);
+        let second = after.saturating_sub(awake);
+        u64::try_from(first.min(second)).ok()
     }
 }
 

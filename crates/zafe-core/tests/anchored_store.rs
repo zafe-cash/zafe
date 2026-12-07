@@ -483,8 +483,12 @@ fn one_snapshot_answers_every_query_without_moving_the_counter() {
     let (kept_c, pooled_c) = (commitment(&kept), commitment(&pooled));
     store.put(P1, H, vec![kept], Some([8; 32])).unwrap();
     pool.put_batch(vec![(pooled_c.clone(), pooled)]).unwrap();
+    let (taken_c, dropped_c) = (commitment(&nonces(3)), commitment(&nonces(9)));
     store.put(P2, H, vec![nonces(3)], None).unwrap();
     assert!(store.take(&P2, &H).is_some());
+    let dropped = [4; 16];
+    store.put(dropped, H, vec![nonces(9)], None).unwrap();
+    assert!(store.discard(&dropped, &H));
 
     let before = computer.counter.increments();
     let mut snapshot = store.snapshot(&pool).unwrap();
@@ -506,8 +510,12 @@ fn one_snapshot_answers_every_query_without_moving_the_counter() {
     assert!(PoolStore::contains(&snapshot, &pooled_c));
     assert!(!snapshot.reset_needed(std::slice::from_ref(&pooled_c)));
     assert!(
-        !snapshot.lost_unreleased(&P2, &H, &[]),
-        "nothing was lost unreleased"
+        !snapshot.lost_unreleased(&P2, &H, std::slice::from_ref(&taken_c)),
+        "a taken nonce was released"
+    );
+    assert!(
+        snapshot.lost_unreleased(&dropped, &H, std::slice::from_ref(&dropped_c)),
+        "a discarded nonce never signed"
     );
 
     assert!(snapshot.put(P2, H, vec![nonces(4)], None).is_err());
