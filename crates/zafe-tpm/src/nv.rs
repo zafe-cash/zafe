@@ -221,10 +221,19 @@ fn undefine(tpm: &mut Tpm, index: u32) -> Result<(), TpmError> {
     }
 }
 
-pub fn install(tpm: &mut Tpm, rng: &mut impl RngCore) -> Result<AnchorRecord, TpmError> {
+pub type Log<'a> = &'a mut dyn FnMut(String);
+
+pub fn install(
+    tpm: &mut Tpm,
+    rng: &mut impl RngCore,
+    log: Log<'_>,
+) -> Result<AnchorRecord, TpmError> {
     let mut taken = tpm.handles(OWNER_FIRST, OWNER_LAST)?;
     let counter = pick(&mut taken, rng);
     let install_id_index = pick(&mut taken, rng);
+    log(format!(
+        "picked counter {counter:#010x} and install id {install_id_index:#010x}"
+    ));
     tpm.run(
         &command::nv_define_space(
             RH_OWNER,
@@ -232,11 +241,16 @@ pub fn install(tpm: &mut Tpm, rng: &mut impl RngCore) -> Result<AnchorRecord, Tp
         ),
         Repeat::Never,
     )?;
+    log(format!("defined counter {counter:#010x}"));
     let mut defined = vec![counter];
-    let result = define_rest(tpm, rng, counter, install_id_index, &mut defined);
-    if result.is_err() {
+    let result = define_rest(tpm, rng, counter, install_id_index, &mut defined, log);
+    if let Err(e) = &result {
+        log(format!("failed: {e}"));
         for index in defined {
-            let _ = undefine(tpm, index);
+            match undefine(tpm, index) {
+                Ok(()) => log(format!("undid {index:#010x}")),
+                Err(u) => log(format!("could not undo {index:#010x}: {u}")),
+            }
         }
     }
     result
@@ -248,10 +262,14 @@ fn define_rest(
     counter: u32,
     install_id_index: u32,
     defined: &mut Vec<u32>,
+    log: Log<'_>,
 ) -> Result<AnchorRecord, TpmError> {
     increment(tpm, counter)?;
     check_counter(tpm, counter)?;
-    read_counter(tpm, counter)?;
+    log(format!(
+        "counter {counter:#010x} reads {}",
+        read_counter(tpm, counter)?
+    ));
     tpm.run(
         &command::nv_define_space(
             RH_OWNER,
@@ -260,6 +278,7 @@ fn define_rest(
         Repeat::Never,
     )?;
     defined.push(install_id_index);
+    log(format!("defined install id {install_id_index:#010x}"));
     let mut install_id = [0u8; 32];
     rng.fill_bytes(&mut install_id);
     tpm.run(
@@ -273,6 +292,9 @@ fn define_rest(
     if read_install_id(tpm, install_id_index)? != install_id {
         return Err(TpmError::fatal("the install id did not read back"));
     }
+    log(format!(
+        "install id {install_id_index:#010x} written, locked and read back"
+    ));
     Ok(AnchorRecord {
         counter,
         install_id_index,
@@ -314,7 +336,7 @@ pub fn uninstall(tpm: &mut Tpm, record: &AnchorRecord) -> Result<(Removed, Remov
     Ok((counter, install_id))
 }
 
-pub fn install_in(dir: &Path) -> Result<AnchorRecord, TpmError> {
+pub fn install_in(dir: &Path, log: Log<'_>) -> Result<AnchorRecord, TpmError> {
     let path = dir.join(ANCHOR_FILE);
     let mut tpm = Tpm::open()?;
     if let Some(old) = AnchorRecord::load(&path)? {
@@ -330,12 +352,14 @@ pub fn install_in(dir: &Path) -> Result<AnchorRecord, TpmError> {
             Err(e) => return Err(e),
         }
     }
-    let record = install(&mut tpm, &mut rand::rngs::OsRng)?;
+    let record = install(&mut tpm, &mut rand::rngs::OsRng, log)?;
     let written = fs::create_dir_all(dir).and_then(|()| durable::write(&path, &record.encode()));
     if let Err(e) = written {
-        let _ = uninstall(&mut tpm, &record);
+        log(format!("could not write {}: {e}", path.display()));
+        log(format!("undo: {:?}", uninstall(&mut tpm, &record)));
         return Err(TpmError::fatal(format!("{}: {e}", path.display())));
     }
+    log(format!("wrote {}", path.display()));
     Ok(record)
 }
 
@@ -586,7 +610,7 @@ mod tests {
             )
             .expect(command::nv_read(id_index, 32, 0).encode(), ok(&sized(&id)));
         let mut tpm = Tpm::without_waiting(Box::new(script.clone()));
-        let record = install(&mut tpm, &mut rng).unwrap();
+        let record = install(&mut tpm, &mut rng, &mut |_| {}).unwrap();
         assert_eq!(
             record,
             AnchorRecord {
@@ -618,7 +642,12 @@ mod tests {
                 fail(0x9A2),
             );
         let mut tpm = Tpm::without_waiting(Box::new(script.clone()));
-        let e = install(&mut tpm, &mut rand::rngs::StdRng::seed_from_u64(6)).unwrap_err();
+        let e = install(
+            &mut tpm,
+            &mut rand::rngs::StdRng::seed_from_u64(6),
+            &mut |_| {},
+        )
+        .unwrap_err();
         assert_eq!(e.class, Class::Fatal);
         assert!(script.done());
 
@@ -646,7 +675,12 @@ mod tests {
                 fail(0x14B),
             )
             .expect(nv_undefine_space(RH_OWNER, counter).encode(), ok(&[]));
-        let e = install(&mut tpm, &mut rand::rngs::StdRng::seed_from_u64(6)).unwrap_err();
+        let e = install(
+            &mut tpm,
+            &mut rand::rngs::StdRng::seed_from_u64(6),
+            &mut |_| {},
+        )
+        .unwrap_err();
         assert_eq!(e.class, Class::Fatal);
         assert!(script.done());
     }

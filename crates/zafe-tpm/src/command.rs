@@ -620,6 +620,24 @@ mod tests {
     }
 
     #[test]
+    fn responses_captured_on_intel_ptt() {
+        let manufacturer = hex("80010000001b0000000001000000060000000100000105494e5443");
+        let command = get_capability(CAP_TPM_PROPERTIES, PT_MANUFACTURER, 1);
+        let parsed = parse_response(&command, &manufacturer).unwrap();
+        let Capability::Properties(props) = parse_capability(&parsed.parameters).unwrap().1 else {
+            panic!("properties")
+        };
+        assert_eq!(props, vec![(PT_MANUFACTURER, u32::from_be_bytes(*b"INTC"))]);
+
+        let missing = hex("80010000000a0000008b");
+        for command in [nv_read_public(0x01BF_FFFF), nv_increment(0x01BF_FFFF)] {
+            let e = parse_response(&command, &missing).unwrap_err();
+            assert_eq!(e.class, Class::Gone);
+            assert!(e.is_rc(RC_HANDLE));
+        }
+    }
+
+    #[test]
     fn capability_and_public() {
         let manufacturer = hex("00 00000006 00000001 00000105 494E5443");
         let (more, cap) = parse_capability(&manufacturer).unwrap();

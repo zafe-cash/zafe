@@ -112,7 +112,7 @@ fn free_index(tpm: &mut Tpm) -> Result<u32, TpmError> {
 
 fn define(dir: &Path, report: &mut Report) -> Result<(), TpmError> {
     let started = Instant::now();
-    let record = nv::install_in(dir)?;
+    let record = nv::install_in(dir, &mut |line| report.note(line))?;
     report.check(
         true,
         format!(
@@ -122,7 +122,6 @@ fn define(dir: &Path, report: &mut Report) -> Result<(), TpmError> {
             started.elapsed()
         ),
     );
-    report.note(format!("wrote {}", dir.join(ANCHOR_FILE).display()));
     let mut tpm = Tpm::open()?;
     report.note(format!(
         "counter value {}",

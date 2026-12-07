@@ -642,7 +642,7 @@ standby in daily use (Kernel-Power 42 after 506).
   holds owner-range indices here (`0x01800100`, `0x01810008`, `0x01820002`, `0x01880001`,
   `0x01880011`), so the define picks at random and skips them. The test index above
   (`0x01504A5E`) was outside the TCG owner range (`0x01800000-0x01BFFFFF`, TCG handle
-  registry v1.1 table 2); the build uses that range.
+  registry v1.1); the build uses that range.
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
