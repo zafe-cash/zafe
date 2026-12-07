@@ -332,7 +332,10 @@ Never checked on a real phone:
 - [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
       hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). Anchored nonces (TPM
       counter at launch, memory fallback, VM refuses a seat) due before any desktop release
-      ([desktop/rollback-parity.md](desktop/rollback-parity.md) §4.11 build order).
+      ([desktop/rollback-parity.md](desktop/rollback-parity.md) §4.11 build order). Stage 1
+      (core store behind a counter trait with a fake, `tests/anchored_store.rs`) built
+      2026-12-08; next: real TPM backends, Windows rename write-through, pruning the taken
+      list, the bridge wiring.
 - [ ] Desktop: tray + keep running, seat-on-another-device guard, Windows capture
       exclusion ([desktop.md](desktop.md)).
 - [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,

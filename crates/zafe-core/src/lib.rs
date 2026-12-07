@@ -1,3 +1,5 @@
+pub mod anchor;
+pub mod anchored_store;
 pub mod backup;
 pub mod durable;
 pub mod history;

@@ -296,7 +296,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   interactive when pools are short or C(n, t) > 64. Pools are published at the end of keygen,
   refilled below half by `top_up_pool` (run on every `list_proposals`), and drain when a
   proposal **enters the log**. A signed vote is kept (`PoolStore::keep_vote`) before appending
-  and reposted on retry. Once no group can complete (`ProposalState::one_tap_blocked`: someone
+  and reposted on retry; a failed keep aborts the vote (2026-12-08, phones too). Once no group can complete (`ProposalState::one_tap_blocked`: someone
   approved interactively), members with shares approve again with commitments
   (`needs_reapproval`), so a lost pool never strands a payment. An interactive request may use
   only commitments logged in votes, never a pool commitment.
@@ -420,7 +420,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     notice / cancel payloads, padded to 1 KiB), `MOVE_STATE` 1 (`<vault id>.move`,
     encrypted with a key from the vault secret), `MOVE_LINK` 1 (`zafe.cash/move#` fragment),
     `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13),
-    `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store).
+    `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store), `ANCHORED_STORE` 1
+    (2026-12-08, `signing/anchored.bin`; plaintext header `g` + install id, also the AAD).
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
@@ -595,6 +596,17 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `pubspec_overrides.yaml` (gitignored) swapping in stubs (`app/desktop/stubs/`);
   `firebase_core`'s Windows CMake would otherwise download the C++ SDK. Run `off` before an
   Android build. Push registers on Android/iOS only.
+- **Anchored nonces** (`anchor`, `anchored_store`; spec `docs/desktop/rollback-parity.md`
+  §4.3; stage 1 built 2026-12-08, not wired into the bridge): one store per computer, a
+  sealed scope per vault (scope key = wrapped secret + that vault's identity seeds: seeds are
+  per vault). Every take and put moves the counter first and reads back exactly `g + 1`,
+  then writes; anything else destroys (empty store at the counter's value, sticky
+  `destroyed`, `claimed` yes until `settle_destroyed` stamps the log length). A transient
+  anchor or file error never destroys. Removing a nonce without a share is `discard`/`forget`
+  (no step, `claimed` stays exact), never `take`. Pool takes are one `take_batch` per
+  signing step, puts one `put_batch` per pool batch. Queries that can't open answer the
+  stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
+  logs `PoolReset` from state (anchored only; phones keep the marker).
 - **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads

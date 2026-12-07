@@ -1,0 +1,164 @@
+use std::sync::{Arc, Mutex};
+
+use zeroize::Zeroizing;
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum AnchorError {
+    #[error("the anchor is busy, try again: {0}")]
+    Transient(String),
+    #[error("the anchor is gone: {0}")]
+    Gone(String),
+}
+
+pub trait Counter: Send + Sync {
+    fn read(&self) -> Result<u64, AnchorError>;
+    fn increment(&self) -> Result<(), AnchorError>;
+    fn install_id(&self) -> Result<[u8; 32], AnchorError>;
+}
+
+pub trait WrappedSecret: Send + Sync {
+    fn unwrap_secret(&self) -> Result<Zeroizing<[u8; 32]>, AnchorError>;
+}
+
+type Observer = Box<dyn FnMut(u64) + Send>;
+
+struct CounterState {
+    value: u64,
+    install_id: [u8; 32],
+    increments: u64,
+    failures: u32,
+    applied_failures: u32,
+    gone: bool,
+    after_increment: Option<Observer>,
+}
+
+#[derive(Clone)]
+pub struct MemoryCounter(Arc<Mutex<CounterState>>);
+
+impl MemoryCounter {
+    pub fn new(start: u64, install_id: [u8; 32]) -> Self {
+        Self(Arc::new(Mutex::new(CounterState {
+            value: start,
+            install_id,
+            increments: 0,
+            failures: 0,
+            applied_failures: 0,
+            gone: false,
+            after_increment: None,
+        })))
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, CounterState> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn value(&self) -> u64 {
+        self.state().value
+    }
+
+    pub fn bump(&self) {
+        self.state().value += 1;
+    }
+
+    pub fn increments(&self) -> u64 {
+        self.state().increments
+    }
+
+    pub fn fail_next(&self, calls: u32) {
+        self.state().failures = calls;
+    }
+
+    pub fn fail_after_applying_next(&self, increments: u32) {
+        self.state().applied_failures = increments;
+    }
+
+    pub fn remove(&self) {
+        self.state().gone = true;
+    }
+
+    pub fn redefine(&self, install_id: [u8; 32]) {
+        let mut state = self.state();
+        state.gone = false;
+        state.install_id = install_id;
+        state.value += 1;
+    }
+
+    pub fn after_increment(&self, observer: impl FnMut(u64) + Send + 'static) {
+        self.state().after_increment = Some(Box::new(observer));
+    }
+
+    pub fn stop_observing(&self) {
+        self.state().after_increment = None;
+    }
+
+    fn check(state: &mut CounterState) -> Result<(), AnchorError> {
+        if state.gone {
+            return Err(AnchorError::Gone("counter index undefined".into()));
+        }
+        if state.failures > 0 {
+            state.failures -= 1;
+            return Err(AnchorError::Transient("counter busy".into()));
+        }
+        Ok(())
+    }
+}
+
+impl Counter for MemoryCounter {
+    fn read(&self) -> Result<u64, AnchorError> {
+        let mut state = self.state();
+        Self::check(&mut state)?;
+        Ok(state.value)
+    }
+
+    fn increment(&self) -> Result<(), AnchorError> {
+        let (value, observer) = {
+            let mut state = self.state();
+            Self::check(&mut state)?;
+            state.value += 1;
+            state.increments += 1;
+            (state.value, state.after_increment.take())
+        };
+        if let Some(mut observer) = observer {
+            observer(value);
+            let mut state = self.state();
+            if state.after_increment.is_none() {
+                state.after_increment = Some(observer);
+            }
+        }
+        let mut state = self.state();
+        if state.applied_failures > 0 {
+            state.applied_failures -= 1;
+            return Err(AnchorError::Transient(
+                "no answer after the increment".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn install_id(&self) -> Result<[u8; 32], AnchorError> {
+        let mut state = self.state();
+        Self::check(&mut state)?;
+        Ok(state.install_id)
+    }
+}
+
+pub struct MemorySecret(Mutex<Option<[u8; 32]>>);
+
+impl MemorySecret {
+    pub fn new(secret: [u8; 32]) -> Self {
+        Self(Mutex::new(Some(secret)))
+    }
+
+    pub fn remove(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+impl WrappedSecret for MemorySecret {
+    fn unwrap_secret(&self) -> Result<Zeroizing<[u8; 32]>, AnchorError> {
+        let secret = *self.0.lock().unwrap_or_else(|e| e.into_inner());
+        secret
+            .map(Zeroizing::new)
+            .ok_or_else(|| AnchorError::Gone("wrapping key missing".into()))
+    }
+}

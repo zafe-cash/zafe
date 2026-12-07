@@ -12,3 +12,5 @@ pub const SAFETY_SECRET: &str = "safety.secret";
 pub const RECOVERY: &str = "recovery";
 pub const REQUEST_EXT: &str = "req";
 pub const OWN_SHARES_EXT: &str = "own";
+pub const SIGNING: &str = "signing";
+pub const ANCHORED_STORE: &str = "anchored.bin";

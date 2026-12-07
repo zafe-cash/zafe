@@ -1,25 +1,30 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
 };
 
 use orchard::keys::Scope;
 use rand::{rngs::StdRng, SeedableRng};
 use reddsa::frost::redpallas::{round1::SigningCommitments, round2::SignatureShare, Identifier};
 use zafe_core::{
+    anchor::{MemoryCounter, MemorySecret},
+    anchored_store::{AnchoredNonces, AnchoredPool, AnchoredStore},
     log_cache::LogCache,
     node::{
         append_event, approval_unlogged, approve, can_approve_again, encode_request, follow_relay,
-        load_state, read_inbox, refresh_dead_rounds, request_hash, request_signatures, respond,
-        sign_own_shares, top_up_pool, Approved, ChainView, NodeError, SeqCounter, SilentSigners,
-        VaultMaterial,
+        load_state, read_inbox, refresh_dead_rounds, reject, request_hash, request_signatures,
+        respond, sign_own_shares, top_up_pool, Approved, ChainView, NodeError, SeqCounter,
+        SilentSigners, VaultMaterial,
     },
     nonce_store::{FileNonceStore, FilePoolStore, NonceKey},
     relay_client::RelayClient,
     session::{
         aggregate_request, pczt_hash, MemoryNonceStore, MemoryPoolStore, NonceStore, PoolStore,
-        SigningRequest,
+        ProposalId, SessionError, SigningRequest,
     },
     signing::signing_package,
     tx,
@@ -306,6 +311,67 @@ fn copy_tree(from: &Path, to: &Path) {
         } else {
             std::fs::copy(entry.path(), target).unwrap();
         }
+    }
+}
+
+struct AnchoredDisk {
+    dir: tempfile::TempDir,
+    key: [u8; 32],
+    vault: [u8; 16],
+    counter: MemoryCounter,
+    secret: Arc<MemorySecret>,
+}
+
+impl AnchoredDisk {
+    fn new(m: &VaultMaterial) -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            key: *blake3::hash(&m.descriptor.vault_id).as_bytes(),
+            vault: m.descriptor.vault_id,
+            counter: MemoryCounter::new(40, [4; 32]),
+            secret: Arc::new(MemorySecret::new([6; 32])),
+        }
+    }
+
+    fn stores(&self) -> (AnchoredNonces, AnchoredPool) {
+        let key = || NonceKey::derive(&self.key, b"victim");
+        AnchoredStore::new(
+            self.dir.path(),
+            Arc::new(self.counter.clone()),
+            self.secret.clone(),
+        )
+        .scope(
+            self.vault,
+            &self.key,
+            FileNonceStore::new(self.dir.path().join("nonces"), key()),
+            FilePoolStore::new(self.dir.path().join("pool"), key()),
+        )
+    }
+
+    fn nonces(&self) -> AnchoredNonces {
+        self.stores().0
+    }
+
+    fn pool(&self) -> AnchoredPool {
+        self.stores().1
+    }
+
+    fn client(&self, relay: &RelayClient) -> RelayClient {
+        relay
+            .clone()
+            .with_log_cache(Some(LogCache::in_dir(self.dir.path().join("log"))))
+    }
+
+    fn image(&self) -> Self {
+        let copy = Self {
+            dir: tempfile::tempdir().unwrap(),
+            key: self.key,
+            vault: self.vault,
+            counter: self.counter.clone(),
+            secret: self.secret.clone(),
+        };
+        copy_tree(self.dir.path(), copy.dir.path());
+        copy
     }
 }
 
@@ -1806,4 +1872,379 @@ async fn start_over_in_a_2_of_2_steps_out_and_the_other_member_follows() {
     )
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn an_anchored_image_taken_before_the_round_closes_signs_once_per_forked_server() {
+    let mut server = Server::new();
+    let (relay, ids, ms, _) = vault_on(server.relay(), 2, 3, false).await;
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let disk = AnchoredDisk::new(&ms[VICTIM]);
+    approve_with(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut disk.nonces(),
+    )
+    .await
+    .unwrap();
+    let copies = [
+        (relay.clone(), disk.image()),
+        (server.fork().await, disk.image()),
+        (server.fork().await, disk.image()),
+    ];
+
+    let mut packages = BTreeSet::new();
+    for (shown, image) in &copies {
+        approve_with(
+            shown,
+            &ids,
+            &ms,
+            COSIGNER,
+            p,
+            &mut MemoryNonceStore::default(),
+        )
+        .await
+        .unwrap();
+        let own = image.client(shown);
+        let round = [
+            logged(&own, &ids, &ms, VICTIM, p).await,
+            logged(shown, &ids, &ms, COSIGNER, p).await,
+        ];
+        let canonical = request(&own, &ids, &ms, p, &round).await;
+        if sign_as(&own, &ids, &ms, VICTIM, &canonical, &mut image.nonces())
+            .await
+            .is_ok()
+        {
+            packages.insert(request_hash(&canonical).unwrap());
+        }
+    }
+    assert_eq!(
+        packages.len(),
+        1,
+        "the first copy to sign moves the counter, so every other image of that moment is stale"
+    );
+}
+
+#[tokio::test]
+async fn an_anchored_pool_image_taken_before_the_payment_signs_once_per_forked_server() {
+    let mut server = Server::new();
+    let (relay, ids, ms, _) = vault_on(server.relay(), 2, 2, false).await;
+    let disk = AnchoredDisk::new(&ms[VICTIM]);
+    let mut rng = StdRng::seed_from_u64(31);
+    top_up_pool(
+        &disk.client(&relay),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut disk.pool(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    top_up_pool(
+        &relay,
+        &ids[COSIGNER],
+        &ms[COSIGNER],
+        &mut MemoryPoolStore::default(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    load_state(&disk.client(&relay), &ids[VICTIM], &ms[VICTIM])
+        .await
+        .unwrap();
+    let copies = [
+        (relay.clone(), disk.image()),
+        (server.fork().await, disk.image()),
+        (server.fork().await, disk.image()),
+    ];
+
+    let victim_pk = ids[VICTIM].public().sig_pk;
+    let mut used = BTreeSet::new();
+    let mut signed_sighashes = BTreeSet::new();
+    for (i, (shown, image)) in copies.iter().enumerate() {
+        let id = 10 + i as u8;
+        let p = propose(
+            shown,
+            &ids[COSIGNER],
+            &ms[COSIGNER],
+            id,
+            note(&ms[0], u32::from(id)),
+        )
+        .await;
+        let (mut nonces, mut pool) = image.stores();
+        let approved = approve_as(
+            &image.client(shown),
+            &ids,
+            &ms,
+            VICTIM,
+            p,
+            &mut nonces,
+            &mut pool,
+        )
+        .await;
+        let (_, state) = load_state(shown, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+        let prop = &state.proposals[&p];
+        let pre = prop.preprocessed.as_ref().unwrap();
+        let g = pre.groups_of(&victim_pk)[0];
+        used.insert(pre.commitment(g, 0, &victim_pk).unwrap().to_vec());
+        if approved.is_ok_and(|a| a.signed) {
+            assert!(prop.shares.contains_key(&victim_pk));
+            signed_sighashes.insert(prop.expected_txid.unwrap());
+        } else {
+            assert!(!prop.shares.contains_key(&victim_pk));
+        }
+    }
+    assert_eq!(
+        used.len(),
+        1,
+        "every fork assigned the same pool commitment"
+    );
+    assert_eq!(
+        signed_sighashes.len(),
+        1,
+        "the pool nonce signs one package; stale images find their store destroyed"
+    );
+}
+
+#[tokio::test]
+async fn one_increment_per_signing_step() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let disk = AnchoredDisk::new(&ms[VICTIM]);
+    let mut rng = StdRng::seed_from_u64(32);
+    top_up_pool(
+        &disk.client(&relay),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut disk.pool(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    for member in [COSIGNER, OTHER] {
+        top_up_pool(
+            &relay,
+            &ids[member],
+            &ms[member],
+            &mut MemoryPoolStore::default(),
+            false,
+            None,
+            &mut rng,
+        )
+        .await
+        .unwrap();
+    }
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let (_, state) = load_state(&relay, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let victim_pk = ids[VICTIM].public().sig_pk;
+    let groups = state.proposals[&p]
+        .preprocessed
+        .as_ref()
+        .unwrap()
+        .groups_of(&victim_pk);
+    assert_eq!(groups.len(), 2, "a 2-of-3 member sits in two groups");
+
+    let before = disk.counter.increments();
+    let (mut nonces, mut pool) = disk.stores();
+    let approved = approve_as(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut nonces,
+        &mut pool,
+    )
+    .await
+    .unwrap();
+    assert!(approved.signed);
+    assert_eq!(disk.counter.increments() - before, 1);
+
+    let p2 = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 2, note(&ms[0], 1)).await;
+    let (_, state) = load_state(&relay, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let pre = state.proposals[&p2].preprocessed.clone().unwrap();
+    for g in pre.groups_of(&victim_pk) {
+        pool.forget(pre.commitment(g, 0, &victim_pk).unwrap());
+    }
+    let before = disk.counter.increments();
+    let approved = approve_as(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        p2,
+        &mut nonces,
+        &mut pool,
+    )
+    .await
+    .unwrap();
+    assert!(
+        !approved.signed,
+        "no pool nonce left: an interactive approval"
+    );
+    assert_eq!(
+        disk.counter.increments() - before,
+        1,
+        "an interactive approval is one put"
+    );
+}
+
+#[tokio::test]
+async fn a_destroyed_store_fails_closed_for_reject_until_expiry() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let disk = AnchoredDisk::new(&ms[VICTIM]);
+    let own = disk.client(&relay);
+    let mut rng = StdRng::seed_from_u64(33);
+    let (_, state) = load_state(&own, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    disk.nonces().settle_destroyed(state.applied);
+    let p1 = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let p2 = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 2, note(&ms[0], 1)).await;
+    approve_with(&own, &ids, &ms, VICTIM, p1, &mut disk.nonces())
+        .await
+        .unwrap();
+    reject(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        p2,
+        &mut disk.nonces(),
+        &disk.pool(),
+        &mut rng,
+    )
+    .await
+    .expect("a store that never lost anything rejects");
+
+    disk.counter.bump();
+    let refused = reject(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        p1,
+        &mut disk.nonces(),
+        &disk.pool(),
+        &mut rng,
+    )
+    .await;
+    assert!(
+        matches!(refused, Err(NodeError::AlreadySigned)),
+        "a store destroyed by another process can't tell what it signed: {refused:?}"
+    );
+
+    let p3 = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 3, note(&ms[0], 2)).await;
+    reject(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        p3,
+        &mut disk.nonces(),
+        &disk.pool(),
+        &mut rng,
+    )
+    .await
+    .expect("a proposal logged after the destroy rejects");
+
+    let p4 = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 4, note(&ms[0], 3)).await;
+    disk.counter.bump();
+    let (_, state) = load_state(&own, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let hash = state.proposals[&p1].pczt_hash;
+    let nonces = disk.nonces();
+    assert!(
+        nonces.claimed(&p1, &hash, state.proposals[&p1].log_index),
+        "a second destroy keeps the first proposal claimed"
+    );
+    let refused = reject(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        p4,
+        &mut disk.nonces(),
+        &disk.pool(),
+        &mut rng,
+    )
+    .await;
+    assert!(
+        matches!(refused, Err(NodeError::AlreadySigned)),
+        "a proposal open at the second destroy is claimed too: {refused:?}"
+    );
+}
+
+struct UnkeptVotes(MemoryPoolStore);
+
+impl PoolStore for UnkeptVotes {
+    fn put_batch(
+        &mut self,
+        batch: Vec<(Vec<u8>, reddsa::frost::redpallas::round1::SigningNonces)>,
+    ) -> Result<(), SessionError> {
+        self.0.put_batch(batch)
+    }
+    fn contains(&self, commitment: &[u8]) -> bool {
+        self.0.contains(commitment)
+    }
+    fn take_batch(
+        &mut self,
+        proposal: &ProposalId,
+        pczt_hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> Option<Vec<reddsa::frost::redpallas::round1::SigningNonces>> {
+        self.0.take_batch(proposal, pczt_hash, commitments)
+    }
+    fn forget(&mut self, commitment: &[u8]) {
+        self.0.forget(commitment);
+    }
+    fn keep_vote(&mut self, _: &ProposalId, _: &[u8; 32], _: &[u8]) -> Result<(), SessionError> {
+        Err(SessionError::Storage("disk full".into()))
+    }
+}
+
+#[tokio::test]
+async fn a_one_tap_vote_that_cant_be_kept_is_not_posted() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let mut rng = StdRng::seed_from_u64(34);
+    let mut pool = UnkeptVotes(MemoryPoolStore::default());
+    top_up_pool(
+        &relay,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut pool,
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    top_up_pool(
+        &relay,
+        &ids[COSIGNER],
+        &ms[COSIGNER],
+        &mut MemoryPoolStore::default(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let result = approve_as(
+        &relay,
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut MemoryNonceStore::default(),
+        &mut pool,
+    )
+    .await;
+    assert!(result.is_err(), "{:?}", result.map(|a| a.signed));
+    let (_, state) = load_state(&relay, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    assert!(!state.proposals[&p]
+        .shares
+        .contains_key(&ids[VICTIM].public().sig_pk));
 }

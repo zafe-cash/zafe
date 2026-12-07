@@ -34,6 +34,7 @@ pub const MOVE_STATE: u16 = 1;
 pub const MOVE_LINK: u16 = 1;
 pub const DESKTOP_SECRETS: u16 = 1;
 pub const RETIRED_NONCES: u16 = 1;
+pub const ANCHORED_STORE: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -71,6 +72,7 @@ pub enum Format {
     MoveLink,
     DesktopSecrets,
     RetiredNonces,
+    AnchoredStore,
 }
 
 impl Format {
@@ -110,6 +112,7 @@ impl Format {
             Format::MoveLink => MOVE_LINK,
             Format::DesktopSecrets => DESKTOP_SECRETS,
             Format::RetiredNonces => RETIRED_NONCES,
+            Format::AnchoredStore => ANCHORED_STORE,
         }
     }
 
@@ -149,6 +152,7 @@ impl Format {
             Format::MoveLink => "move link",
             Format::DesktopSecrets => "desktop secrets",
             Format::RetiredNonces => "retired nonces",
+            Format::AnchoredStore => "anchored nonce store",
         }
     }
 }
