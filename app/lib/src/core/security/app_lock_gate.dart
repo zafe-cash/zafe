@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/mobile_text_field.dart';
+import '../../desktop/desktop_lock.dart';
 import 'app_lock.dart';
 import 'desktop_secrets.dart';
 import 'device_auth.dart';
@@ -201,7 +202,23 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
           ),
         ),
         if (_covered && !locked) const PrivacyCover(),
-        if (locked)
+        if (locked && isDesktopPlatform)
+          DeskLockScreen(
+            busy: _prompting,
+            message: _message,
+            check: usesSealedStore
+                ? (password) async => (
+                    await checkSealedStorePassword(password)
+                        ? UnlockResult.ok
+                        : UnlockResult.wrong,
+                    null,
+                  )
+                : null,
+            onUnlock: usesSealedStore
+                ? () => ref.read(appLockedProvider.notifier).unlock()
+                : () => unawaited(_unlock()),
+          )
+        else if (locked)
           LockScreen(
             busy: _prompting,
             message: _message,

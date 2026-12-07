@@ -2,6 +2,8 @@ import 'package:flutter/material.dart' show Dialog, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../desktop/desktop_dialog.dart';
+import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 import 'app_icon.dart';
@@ -14,6 +16,16 @@ Future<bool> showAppConfirm(
   String cancelLabel = 'Cancel',
   bool destructive = true,
 }) async {
+  if (isDesktopPlatform) {
+    return showDeskConfirm(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      destructive: destructive,
+    );
+  }
   final appTheme = context.appTheme;
   ProviderContainer? container;
   try {

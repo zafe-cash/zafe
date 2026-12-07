@@ -246,7 +246,8 @@ class _DeskButtonState extends State<DeskButton> {
             opacity: enabled || widget.busy ? 1 : 0.45,
             duration: const Duration(milliseconds: 120),
             child: Container(
-              height: height,
+              constraints: BoxConstraints(minHeight: height),
+              width: widget.expand ? double.infinity : null,
               padding: EdgeInsets.symmetric(horizontal: widget.large ? 24 : 18),
               decoration: BoxDecoration(
                 color: bg,
@@ -264,7 +265,6 @@ class _DeskButtonState extends State<DeskButton> {
                     ),
                 ],
               ),
-              alignment: Alignment.center,
               child: content,
             ),
           ),

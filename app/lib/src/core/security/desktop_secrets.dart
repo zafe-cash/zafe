@@ -14,9 +14,10 @@ import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
 import '../theme/material_theme.dart';
 import '../widgets/action_button.dart';
-import '../widgets/app_button.dart';
 import '../widgets/mobile_text_field.dart';
 import 'device_auth.dart';
+import '../../desktop/desktop_dialog.dart';
+import '../../desktop/desktop_lock.dart';
 
 bool get isDesktopOs =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -78,7 +79,7 @@ class _SealedStoreApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildMaterialLightTheme(),
       darkTheme: buildMaterialDarkTheme(),
-      builder: (context, child) => AppColumn(child: child!),
+      builder: (context, child) => create ? AppColumn(child: child!) : child!,
       home: create
           ? ProtectComputerScreen(path: path, onOpen: onOpen)
           : UnlockComputerScreen(path: path, onOpen: onOpen),
@@ -215,98 +216,20 @@ class UnlockComputerScreen extends StatefulWidget {
 }
 
 class _UnlockComputerScreenState extends State<UnlockComputerScreen> {
-  final _password = TextEditingController();
-  final _focus = FocusNode();
-  final _waits = PasswordWaits();
-  bool _show = false;
-  bool _busy = false;
-  String? _problem;
-
   @override
-  void initState() {
-    super.initState();
-    _focus.requestFocus();
-  }
-
-  @override
-  void dispose() {
-    _password.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _unlock() async {
-    if (_busy || _password.text.isEmpty) return;
-    final wait = _waits.remaining();
-    if (wait > Duration.zero) {
-      setState(
-        () => _problem = 'Wait ${wait.inSeconds + 1} s, then try again.',
-      );
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
-    try {
-      await rust.desktopStoreUnlock(
-        path: widget.path,
-        password: _password.text,
-      );
-      widget.onOpen();
-    } on ZafeError catch (e) {
-      if (e.kind == ZafeErrorKind.wrongPassword) {
-        _waits.failed();
-        _password.clear();
-        setState(() => _problem = 'Wrong password');
-      } else {
-        setState(() => _problem = e.message);
+  Widget build(BuildContext context) => DeskLockScreen(
+    check: (password) async {
+      try {
+        await rust.desktopStoreUnlock(path: widget.path, password: password);
+        return (UnlockResult.ok, null);
+      } on ZafeError catch (e) {
+        return e.kind == ZafeErrorKind.wrongPassword
+            ? (UnlockResult.wrong, 'Wrong password')
+            : (UnlockResult.other, e.message);
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-      _focus.requestFocus();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return ZafeScreen(
-      title: 'Unlock $kDesktopAppName',
-      showBack: false,
-      bottom: ActionButton(
-        label: 'Unlock',
-        busyLabel: 'Unlocking...',
-        enabled: _password.text.isNotEmpty && !_busy,
-        onPressed: _unlock,
-      ),
-      children: [
-        _Label('Password'),
-        MobileTextField(
-          secret: true,
-          obscure: !_show,
-          controller: _password,
-          focusNode: _focus,
-          enabled: !_busy,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => unawaited(_unlock()),
-          trailing: _ShowToggle(
-            shown: _show,
-            onTap: () => setState(() => _show = !_show),
-          ),
-        ),
-        if (_problem != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            _problem!,
-            style: AppTypography.labelLarge.copyWith(
-              color: colors.text.destructive,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+    },
+    onUnlock: widget.onOpen,
+  );
 }
 
 class PasswordWaits {
@@ -392,133 +315,12 @@ class PasswordAuthenticator implements DeviceAuthenticator {
   Future<bool> authenticate(String reason) async {
     final context = rootNavigatorKey.currentContext;
     if (context == null) return false;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierColor: context.colors.background.neutralScrim,
-      builder: (dialog) => _PasswordConfirm(reason: reason),
+    final ok = await showDeskDialog<bool>(
+      context,
+      dismissible: false,
+      builder: (dialog) =>
+          DeskPasswordDialog(reason: reason, check: checkSealedStorePassword),
     );
     return ok ?? false;
-  }
-}
-
-class _PasswordConfirm extends StatefulWidget {
-  const _PasswordConfirm({required this.reason});
-
-  final String reason;
-
-  @override
-  State<_PasswordConfirm> createState() => _PasswordConfirmState();
-}
-
-class _PasswordConfirmState extends State<_PasswordConfirm> {
-  final _password = TextEditingController();
-  final _focus = FocusNode();
-  bool _busy = false;
-  String? _problem;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.requestFocus();
-  }
-
-  @override
-  void dispose() {
-    _password.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _confirm() async {
-    if (_busy || _password.text.isEmpty) return;
-    setState(() {
-      _busy = true;
-      _problem = null;
-    });
-    final ok = await checkSealedStorePassword(_password.text);
-    if (!mounted) return;
-    if (ok) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    _password.clear();
-    setState(() {
-      _busy = false;
-      _problem = 'Wrong password';
-    });
-    _focus.requestFocus();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Dialog(
-      backgroundColor: colors.background.base,
-      surfaceTintColor: const Color(0x00000000),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xLarge),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.sm,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.reason,
-                style: AppTypography.bodyLarge.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colors.text.accent,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              MobileTextField(
-                secret: true,
-                obscure: true,
-                controller: _password,
-                focusNode: _focus,
-                enabled: !_busy,
-                hintText: 'Password',
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => unawaited(_confirm()),
-              ),
-              if (_problem != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _problem!,
-                  style: AppTypography.labelLarge.copyWith(
-                    color: colors.text.destructive,
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AppButton(
-                expand: true,
-                onPressed: _busy || _password.text.isEmpty
-                    ? null
-                    : () => unawaited(_confirm()),
-                child: const Text('Confirm'),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              AppButton(
-                expand: true,
-                variant: AppButtonVariant.ghost,
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
