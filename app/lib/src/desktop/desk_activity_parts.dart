@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/zec_amount.dart';
 import '../core/layout/detail_pane.dart';

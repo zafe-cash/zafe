@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../config/network_config.dart';
 import '../security/desktop_secrets.dart' show isDesktopOs;

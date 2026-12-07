@@ -94,7 +94,7 @@ scripts/m0-e2e.sh
 scripts/move-e2e.sh
 ```
 
-App (Flutter 3.47.7, as in CI and `app/.fvmrc`):
+App (Flutter 3.50.2, as in CI and `app/.fvmrc`):
 
 ```bash
 cd app

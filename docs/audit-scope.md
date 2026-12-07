@@ -217,7 +217,7 @@ Exact pins are in `Cargo.toml` (spec §4.4): `reddsa =0.5.2` (`frost`), `frost-c
 `zcash_client_backend =0.25.0-pre.1`, `zcash_client_sqlite =0.23.0-pre.1` (mainnet's NU7
 height 3,543,405 is set by Zafe, `wallet::MAINNET_NU7_HEIGHT`, because no release has it yet);
 SQLCipher through `bundled-sqlcipher-vendored-openssl`, rustls + ring + webpki-roots
-(1.0.10), arti 0.35 (Tor). Flutter 3.47.7 (`app/.fvmrc`),
+(1.0.10), arti 0.35 (Tor). Flutter 3.50.2 (`app/.fvmrc`),
 `flutter_rust_bridge` 2.11.1 (checked 2026-10-27).
 
 Upstream gates: U1 (ZIP 2005 derivation with our own `sk` agreement), U3 (redpallas moves

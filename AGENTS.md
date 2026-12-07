@@ -714,9 +714,15 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 
 ## App essentials (details: `docs/app-notes.md`)
 
-- Flutter (fvm, **3.47.7**) + `flutter_rust_bridge` 2.11.1 + Riverpod + go_router, built on
+- Flutter (fvm, **3.50.2**; 3.47 crashed macOS AOT, flutter#191575) + `flutter_rust_bridge`
+  2.11.1 + Riverpod + go_router, built on
   Vizor (chainapsis/vizor-wallet, Apache-2.0) with **Zafe's own look**: keep attribution in
   `app/NOTICE`; no Vizor references in code; never copy Vizor's art, name or IDs.
+- **Material comes from `package:material_ui`, Cupertino from `package:cupertino_ui`**
+  (pinned in `pubspec.yaml`; the framework copies are deprecated from 3.50). They are
+  separate classes, not re-exports: never import `package:flutter/material.dart` or
+  `cupertino.dart` in our code, since a mix fails ancestor lookups (`Material`, `Theme`).
+  `flutter analyze` flags them as deprecated.
 - FRB: write `Result<T, ZafeError>` in public signatures (a type alias becomes anyhow and drops
   the typed error). Streams report failures as events, not `Err`.
 - New in-vault routes go in the `inVault` list in `app.dart`'s redirect. Switch tabs with
@@ -766,7 +772,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   background task.
 - Toolchain: `~/android/install-toolchain.sh`, `source ~/android/env.sh`. env.sh puts
   `~/flutter` (3.41, too old for `pubspec.yaml`) first: then `export
-  PATH=$HOME/flutter-3.47/bin:$PATH` (no `fvm` binary here).
+  PATH=$HOME/flutter-3.50/bin:$PATH` (no `fvm` binary here).
 
 ## Upstream status (check before relying on it)
 

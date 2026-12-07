@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Dialog, showDialog;
+import 'package:material_ui/material_ui.dart' show Dialog, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
