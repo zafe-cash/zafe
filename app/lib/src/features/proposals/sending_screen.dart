@@ -11,6 +11,13 @@ import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../rust/api/proposals.dart' as rust;
 import 'sent_art.dart';
+import '../../core/formatting/zec_amount.dart';
+import '../../core/privacy/privacy_mask.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_sent.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../providers/privacy_mode_provider.dart';
+import '../../providers/vault_provider.dart';
 
 const kSentHoldTime = Duration(milliseconds: 1600);
 
@@ -48,6 +55,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     if (phase == MobileTransactionProgressPhase.succeeded) {
       unawaited(PaymentFeedback.play(PaymentMoment.sent, sound: sound));
       Future<void>.delayed(kSentHoldTime, () {
+        if (isDesktopPlatform) return;
         if (mounted && ModalRoute.of(context)?.isCurrent == true) {
           context.go('/home');
         }
@@ -103,6 +111,16 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
       ),
     };
 
+    if (isDesktopPlatform) {
+      return _desk(
+        p,
+        phase,
+        title,
+        body,
+        reapprove: reapprove,
+        canStartOver: canStartOver,
+      );
+    }
     return MobileTransactionProgressScreen(
       phase: phase,
       title: title,
@@ -161,5 +179,122 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         _ => null,
       },
     );
+  }
+}
+
+extension on _SendingScreenState {
+  Widget _desk(
+    rust.ProposalInfo? p,
+    MobileTransactionProgressPhase phase,
+    String title,
+    String body, {
+    required bool reapprove,
+    required bool canStartOver,
+  }) {
+    final hide = ref.watch(privacyModeProvider);
+    final payment = p == null || p.payments.isEmpty ? null : p.payments.first;
+    final to = p == null
+        ? ''
+        : payment == null
+        ? 'back to the vault'
+        : p.payments.length > 1
+        ? 'to ${p.payments.length} recipients'
+        : 'to ${shortAddress(payment.address)}';
+    final approved = p == null
+        ? ''
+        : ' · ${p.approvals.length} of ${ref.watch(vaultProvider).summary?.members.length ?? p.threshold} approved';
+    final amount = p == null || payment == null
+        ? null
+        : hide
+        ? fixedPrivacyMask()
+        : ZecAmount.fromZatoshi(p.totalZat).receipt.amountText;
+    Future<void> retry() async {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Unlock to send this payment',
+      )) {
+        return;
+      }
+      _announced = null;
+      unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
+    }
+
+    Future<void> startOver() async {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Unlock to start a new signing round',
+      )) {
+        return;
+      }
+      _announced = null;
+      await ref.read(proposalsProvider.notifier).startOver(widget.id);
+    }
+
+    return switch (phase) {
+      MobileTransactionProgressPhase.succeeded => DeskSendMoment(
+        phase: DeskSendPhase.sent,
+        title: 'Sent',
+        amount: amount,
+        body: '$to$approved'.trim(),
+        actions: [
+          DeskButton(
+            label: 'Done',
+            large: true,
+            kind: DeskButtonKind.secondary,
+            autofocus: true,
+            onPressed: () => context.go('/home'),
+          ),
+        ],
+      ),
+      MobileTransactionProgressPhase.failed => DeskSendMoment(
+        phase: DeskSendPhase.failed,
+        title: title,
+        amount: amount,
+        body: body,
+        actions: [
+          DeskButton(
+            label: 'Return home',
+            kind: DeskButtonKind.ghost,
+            onPressed: () => context.go('/home'),
+          ),
+          if (canStartOver)
+            DeskButton(
+              label: 'Start over with other signers',
+              kind: DeskButtonKind.secondary,
+              onPressed: () => unawaited(startOver()),
+            ),
+          if (reapprove)
+            DeskButton(
+              label: 'Approve again',
+              large: true,
+              onPressed: () {
+                context.go('/home');
+                context.push('/proposal/${widget.id}');
+              },
+            )
+          else
+            DeskButton(
+              label: 'Try again',
+              large: true,
+              onPressed: () => unawaited(retry()),
+            ),
+        ],
+      ),
+      _ => DeskSendMoment(
+        phase: DeskSendPhase.sending,
+        title: title,
+        amount: amount,
+        body: '$body Keep Zafe open.',
+        actions: [
+          DeskButton(
+            label: 'Back to Home',
+            kind: DeskButtonKind.ghost,
+            onPressed: () => context.go('/home'),
+          ),
+        ],
+      ),
+    };
   }
 }

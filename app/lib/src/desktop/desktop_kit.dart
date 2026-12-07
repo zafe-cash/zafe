@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/config/network_config.dart';
+import '../core/errors/zafe_error_copy.dart';
+import '../core/widgets/action_button.dart' show ActionButton, ActionCancelled;
 import '../core/theme/app_theme.dart';
 
 extension DesktopColorsX on BuildContext {
@@ -521,6 +523,114 @@ class _CopyLinkState extends State<CopyLink> {
           decorationColor: d.brandText,
         ),
       ),
+    );
+  }
+}
+
+class DeskActionButton extends StatefulWidget {
+  const DeskActionButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.kind = DeskButtonKind.primary,
+    this.large = false,
+    this.doneLabel,
+    this.busyLabel,
+    this.onDone,
+    this.enabled = true,
+    this.errorFallback,
+  });
+
+  final String label;
+  final Future<void> Function() onPressed;
+  final DeskButtonKind kind;
+  final bool large;
+  final String? doneLabel;
+  final String? busyLabel;
+  final VoidCallback? onDone;
+  final bool enabled;
+  final String? errorFallback;
+
+  @override
+  State<DeskActionButton> createState() => _DeskActionButtonState();
+}
+
+class _DeskActionButtonState extends State<DeskActionButton> {
+  bool _busy = false;
+  bool _done = false;
+  String? _error;
+
+  Future<void> _run() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onPressed();
+    } on ActionCancelled {
+      if (mounted) setState(() => _busy = false);
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      final fallback = widget.errorFallback;
+      setState(() {
+        _busy = false;
+        _error = fallback == null
+            ? zafeErrorMessage(e)
+            : zafeErrorMessage(e, fallback: fallback);
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (widget.doneLabel == null) {
+      setState(() => _busy = false);
+      widget.onDone?.call();
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _done = true;
+    });
+    await Future<void>.delayed(ActionButton.doneHold);
+    if (mounted) widget.onDone?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final label = _done
+        ? widget.doneLabel!
+        : _busy
+        ? widget.busyLabel ?? widget.label
+        : widget.label;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        DeskButton(
+          label: label,
+          kind: widget.kind,
+          large: widget.large,
+          busy: _busy,
+          leading: _done ? DeskIcons.check : null,
+          onPressed: !widget.enabled || _done ? null : _run,
+        ),
+        if (_error != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  textAlign: TextAlign.end,
+                  style: DesktopType.body.copyWith(color: d.destructiveText),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

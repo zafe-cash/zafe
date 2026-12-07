@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/security/desktop_secrets.dart' show thisDevice;
+import '../../core/security/desktop_secrets.dart'
+    show isDesktopPlatform, thisDevice;
+import '../../desktop/desk_home.dart';
 import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -153,6 +155,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return const DeskHome();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;

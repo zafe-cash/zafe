@@ -34,6 +34,13 @@ import '../../core/widgets/line_icon.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../core/platform/desktop_window.dart' show hasDesktopTray;
 import '../../providers/keep_running_provider.dart';
+import '../../providers/proposals_provider.dart';
+import '../../providers/tor_provider.dart';
+import '../../desktop/desk_activity.dart' show DeskSegmented;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+
+part '../../desktop/desk_settings.dart';
 
 const _rowHeight = 44.0;
 
@@ -47,6 +54,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const _DeskSettings();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;

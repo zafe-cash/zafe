@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +28,8 @@ import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
 import '../../rust/api/history.dart' as rust_history;
 import 'activity_feed.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_activity.dart';
 import '../../core/storage/wallet_key.dart';
 
 Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
@@ -59,6 +64,16 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
     String two(int n) => n.toString().padLeft(2, '0');
     final fileName =
         'Zafe-$name-history-${d.year}-${two(d.month)}-${two(d.day)}.csv';
+    if (isDesktopPlatform) {
+      await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        mimeType: 'text/csv',
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+      );
+      return;
+    }
     final file = File('${(await getTemporaryDirectory()).path}/$fileName');
     await file.writeAsString(csv, flush: true);
     await SharePlus.instance.share(
@@ -86,6 +101,7 @@ class ActivityScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const DeskActivity();
     final colors = context.colors;
     final proposals = ref.watch(proposalsProvider);
     final received = ref.watch(receivedProvider);

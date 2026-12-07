@@ -16,17 +16,26 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/proposals.dart' as rust show RepairInfo, RepairRestart;
+import '../../rust/api/proposals.dart'
+    as rust
+    show PendingSeatMove, RepairInfo, RepairRestart;
 import '../home/rename_sheet.dart';
 import '../../core/widgets/line_icon.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import 'keep_seat.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_home.dart' show DeskAsk;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+
+part '../../desktop/desk_signers.dart';
 
 class SignersScreen extends ConsumerWidget {
   const SignersScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const _DeskSigners();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;

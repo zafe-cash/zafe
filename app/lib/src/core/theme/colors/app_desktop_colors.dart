@@ -21,6 +21,8 @@ class AppDesktopColors {
     required this.raisedShadowNear,
     required this.raisedShadowFar,
     required this.flyingDot,
+    required this.paper,
+    required this.paperInk,
     required this.primary,
     required this.destructive,
     required this.hero,
@@ -46,6 +48,8 @@ class AppDesktopColors {
   final Color raisedShadowNear;
   final Color raisedShadowFar;
   final Color flyingDot;
+  final Color paper;
+  final Color paperInk;
   final AppDesktopBrandFill primary;
   final AppDesktopDestructiveFill destructive;
   final AppDesktopHeroColors hero;
@@ -71,6 +75,8 @@ class AppDesktopColors {
     raisedShadowNear: Color(0x66000000),
     raisedShadowFar: Color(0x80000000),
     flyingDot: Color(0xFFF1F5F5),
+    paper: Color(0xFFFFFFFF),
+    paperInk: Color(0xFF0C1211),
     primary: AppDesktopBrandFill.dark,
     destructive: AppDesktopDestructiveFill.dark,
     hero: AppDesktopHeroColors.dark,
@@ -97,6 +103,8 @@ class AppDesktopColors {
     raisedShadowNear: Color(0x14090E0E),
     raisedShadowFar: Color(0x29090E0E),
     flyingDot: Color(0xFF131818),
+    paper: Color(0xFFFFFFFF),
+    paperInk: Color(0xFF0C1211),
     primary: AppDesktopBrandFill.light,
     destructive: AppDesktopDestructiveFill.light,
     hero: AppDesktopHeroColors.light,

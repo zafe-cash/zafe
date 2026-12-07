@@ -7,6 +7,8 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../desktop/desktop_dialog.dart';
+import '../../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../theme/app_theme.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/app_modal_shape.dart';
@@ -21,6 +23,13 @@ Future<T?> showAppMobileSheet<T>({
   bool enableDrag = true,
   bool transparentBackground = false,
 }) {
+  if (isDesktopPlatform) {
+    return showDeskDialog<T>(
+      context,
+      dismissible: isDismissible,
+      builder: (dialog) => DeskSheetCard(child: builder(dialog)),
+    );
+  }
   final appTheme = context.appTheme;
   final colors = context.colors;
   ProviderContainer? providerContainer;

@@ -82,6 +82,7 @@ class DeskPushedPage extends StatelessWidget {
     final d = context.desk;
     final back = onBack ?? () => deskBack(context);
     return Focus(
+      autofocus: true,
       skipTraversal: true,
       onKeyEvent: (_, event) {
         if (event is KeyDownEvent &&

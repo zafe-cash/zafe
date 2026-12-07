@@ -34,6 +34,11 @@ import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
 import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+
+part '../../desktop/desk_compose.dart';
 
 enum _Step { recipient, amount, review }
 
@@ -76,6 +81,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   final List<rust.PaymentInput> _added = [];
 
+  final _deskPropose_ = GlobalKey<_DeskProposeButtonState>();
+
+  void _deskRefresh() => setState(() {});
+
+  void _deskSetMemo(String memo) => setState(() => _memo = memo);
+
   @override
   void initState() {
     super.initState();
@@ -90,6 +101,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       );
       final complete = prefill.payments.every((p) => p.amountZat > BigInt.zero);
       if (allValid) _step = complete ? _Step.review : _Step.amount;
+    }
+    if (isDesktopPlatform) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _addressFocus.requestFocus();
+      });
     }
   }
 
@@ -320,6 +336,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     ref.watch(
       vaultProvider.select(

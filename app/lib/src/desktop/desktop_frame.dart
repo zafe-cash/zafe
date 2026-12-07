@@ -84,7 +84,14 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _router?.routerDelegate.removeListener(_onRoute);
     super.dispose();
   }
@@ -105,24 +112,24 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
     });
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
     final keys = HardwareKeyboard.instance;
     final mod = keys.isControlPressed || keys.isMetaPressed;
-    if (!mod || keys.isAltPressed || keys.isShiftPressed) {
-      return KeyEventResult.ignored;
+    if (!mod || keys.isAltPressed || keys.isShiftPressed) return false;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.keyN && key != LogicalKeyboardKey.keyL) {
+      return false;
     }
-    if (ref.read(appLockedProvider)) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.keyN) {
+    if (ref.read(appLockedProvider)) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (key == LogicalKeyboardKey.keyN) {
       if (!_path.startsWith('/send')) context.push('/send');
-      return KeyEventResult.handled;
+      return true;
     }
-    if (event.logicalKey == LogicalKeyboardKey.keyL) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      ref.read(appLockedProvider.notifier).lock();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    FocusManager.instance.primaryFocus?.unfocus();
+    ref.read(appLockedProvider.notifier).lock();
+    return true;
   }
 
   @override
@@ -130,10 +137,8 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
     final d = context.desk;
     final onPlace = deskPlaces.any((p) => p.path == _path);
     final fab = _withNewPayment.contains(_path);
-    return Focus(
+    return FocusScope(
       autofocus: true,
-      skipTraversal: true,
-      onKeyEvent: _onKey,
       child: DeskLocation(
         path: _path,
         place: _place,

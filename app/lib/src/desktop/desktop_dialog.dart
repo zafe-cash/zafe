@@ -490,3 +490,48 @@ class _DeskPasswordFieldState extends State<DeskPasswordField> {
     );
   }
 }
+
+class DeskSheetCard extends StatelessWidget {
+  const DeskSheetCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          Navigator.of(context).maybePop();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 480,
+          maxHeight: MediaQuery.sizeOf(context).height - 48,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: d.surface,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: deskRaisedShadow(d),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

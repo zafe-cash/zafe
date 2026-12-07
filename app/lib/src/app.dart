@@ -69,9 +69,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ? '/setup'
       : '/welcome';
 
-  Page<void> page(Widget child) => CupertinoPage(
+  Page<void> page(Widget child, {bool desk = false}) => CupertinoPage(
     child: isDesktopPlatform
-        ? DeskLegacyPage(child: child)
+        ? (desk ? child : DeskLegacyPage(child: child))
         : AppColumn(child: child),
   );
 
@@ -346,7 +346,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/receive',
-      pageBuilder: (_, _) => page(const ReceiveScreen()),
+      pageBuilder: (_, _) => page(const ReceiveScreen(), desk: true),
     ),
     GoRoute(
       path: '/received/:txid',
@@ -427,18 +427,18 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/send',
       pageBuilder: (_, state) =>
-          page(SendScreen(prefill: state.extra as SendPrefill?)),
+          page(SendScreen(prefill: state.extra as SendPrefill?), desk: true),
     ),
     GoRoute(
       path: '/proposal/:id',
       pageBuilder: (_, state) =>
-          page(ProposalScreen(id: state.pathParameters['id']!)),
+          page(ProposalScreen(id: state.pathParameters['id']!), desk: true),
       routes: [
         GoRoute(
           path: 'send',
           parentNavigatorKey: isDesktopPlatform ? rootNavigatorKey : null,
           pageBuilder: (_, state) =>
-              page(SendingScreen(id: state.pathParameters['id']!)),
+              page(SendingScreen(id: state.pathParameters['id']!), desk: true),
         ),
       ],
     ),
