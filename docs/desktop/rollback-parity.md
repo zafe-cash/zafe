@@ -1,7 +1,9 @@
 # Rollback parity: one-tap signing on a computer, as safe as on a phone
 
-Status 2026-12-07: **direction chosen by the user: anchored nonces (memory anchor at launch,
-TPM counter later); a computer in a VM offers only the linked computer.** No code yet. Written after the user rejected
+Status 2026-12-07: **direction chosen by the user: anchored nonces; a computer in a VM offers only
+the linked computer.** 2026-12-08: the **counter anchor ships at launch**, created by the
+installer (one UAC prompt during install); the memory anchor is the fallback when there is no
+TPM, the prompt is declined, or on macOS. No code yet. Written after the user rejected
 [G1 v3](g1-design.md) ("the computer only seals") because it gives a computer neither one-tap
 nor a phone's liveness. Threat model and the rules already built (R1 to R4):
 [nonce-rollback.md](nonce-rollback.md).
@@ -447,6 +449,19 @@ A wipe takes microseconds. Each wake then costs a pool publish (§4.8).
    VM use the anchors too. Worth it only if VM users turn out to matter.
 9. **Memory hygiene per OS:** `VirtualLock`/`mlock` limits for a normal user, core-dump and
    Windows Error Reporting settings, and frost#1110 (zeroize is not a volatile write).
+
+## 6b. Installer step (decided 2026-12-08)
+
+- **Windows:** the per-user Inno Setup install stays per-user; one step runs elevated
+  (`ShellExec` with `runas`) to define the counter, then the app uses it as a standard user.
+  Declined or failed: the app runs on the memory anchor and Settings offers **Secure this
+  computer** (the same elevated step) later. Uninstall undefines the counter (one more prompt).
+- **Linux:** the `.deb` `postinst` runs as root and can define it; the AppImage can't, so it
+  gets the Settings step (via `pkexec`) or the memory anchor. Access needs `/dev/tpmrm0`
+  (group `tss`), set up by the same step.
+- **macOS:** no app-usable counter; memory anchor only.
+- **What the step records:** the index it defined, in the app's state (a restored image brings
+  the index back but not the counter value, which is the point).
 
 ## 6a. Hardware results (2026-12-07, one Windows 11 laptop)
 
