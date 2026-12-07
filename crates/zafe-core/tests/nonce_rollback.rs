@@ -2155,7 +2155,7 @@ async fn one_increment_per_signing_step() {
 }
 
 #[tokio::test]
-async fn a_destroyed_store_fails_closed_for_reject_until_expiry() {
+async fn a_destroyed_store_fails_closed_for_reject_and_stays_so() {
     let (relay, ids, ms, _) = vault(2, 3, false).await;
     let disk = AnchoredDisk::new(&ms[VICTIM]);
     let own = disk.client(&relay);

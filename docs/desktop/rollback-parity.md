@@ -247,6 +247,18 @@ unaffected and expiry frees held notes. A failed `keep_vote` aborts the vote (to
 logs). R2 pins live with their nonce in the store. Kept votes are
 reposted byte for byte as today.
 
+**Known residual (`destroyed_at`).** It is the log length at the first settle after the
+destroy. A relay working with a co-signer can serve an old, shorter log right after a restore,
+set the cutoff low, and `reject` can then follow a signature made before the restore. Phones
+have the same residual after a restore, and there is no local fix.
+
+**Before the bridge uses this store:** fix 9 (a member that lost an unreleased nonce approves
+again automatically) must land, or a destroy strands the rounds it held.
+
+**A scope that won't decrypt** (a seat recovered onto the same computer brings new seeds under
+the same vault id) drops only that vault's scope and marks it lost, with its own `destroyed_at`;
+other vaults keep their nonces. Dropping only removes nonces, so it is safe.
+
 **TPM errors.** `TPM_RC_NV_RATE`: wait and retry, bounded, under the lock; signing waits, never
 skips the increment. A transient error (TBS busy, a file locked by antivirus) is retried and
 never destroys; only a decrypt failure, an install id mismatch or `g != c` destroy. Indices or

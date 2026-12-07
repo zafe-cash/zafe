@@ -120,6 +120,9 @@ pub trait NonceStore {
 pub trait PoolStore {
     fn put_batch(&mut self, batch: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError>;
     fn contains(&self, commitment: &[u8]) -> bool;
+    fn contains_all(&self, commitments: &[&[u8]]) -> bool {
+        commitments.iter().all(|c| self.contains(c))
+    }
     fn take_batch(
         &mut self,
         proposal: &ProposalId,
@@ -478,13 +481,14 @@ impl Member<'_> {
                 let mine = per_member
                     .get(pos)
                     .ok_or(SessionError::NotOurCommitments(spend))?;
-                if !pool.contains(mine) {
-                    return Err(SessionError::NoNonces);
-                }
                 packages.push(group_package(per_member, ids, &verified.sighash)?);
                 wanted.push(mine.clone());
             }
             planned.push((*group, packages));
+        }
+        let all: Vec<&[u8]> = wanted.iter().map(Vec::as_slice).collect();
+        if !pool.contains_all(&all) {
+            return Err(SessionError::NoNonces);
         }
 
         let expected_commitments = wanted

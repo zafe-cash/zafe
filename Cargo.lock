@@ -8168,6 +8168,7 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
+ "zafe-core",
  "zafe-proto",
  "zafe-relay",
  "zcash_address",

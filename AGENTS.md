@@ -599,7 +599,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Anchored nonces** (`anchor`, `anchored_store`; spec `docs/desktop/rollback-parity.md`
   §4.3; stage 1 built 2026-12-08, not wired into the bridge): one store per computer, a
   sealed scope per vault (scope key = wrapped secret + that vault's identity seeds: seeds are
-  per vault). Every take and put moves the counter first and reads back exactly `g + 1`,
+  per vault); a scope that won't decrypt is dropped alone and marked lost. The fakes
+  (`MemoryCounter`, `MemorySecret`, `image_generation`) need the `test-util` feature, on only
+  in zafe-core's own dev-dependencies. Fix 9 lands before the bridge uses the store. Every take and put moves the counter first and reads back exactly `g + 1`,
   then writes; anything else destroys (empty store at the counter's value, sticky
   `destroyed`, `claimed` yes until `settle_destroyed` stamps the log length). A transient
   error before the increment never destroys; after it the read-back and write are retried
@@ -608,8 +610,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   signing step, puts one `put_batch` per pool batch. Queries that can't open answer the
   stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
   logs `PoolReset` from state (anchored only; phones keep the marker). Pending the user's
-  review: the two-layer key, a missing file counting as destroyed, no pruning of the taken
-  list.
+  review: a missing file counting as destroyed, no pruning of the taken list.
 - **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads

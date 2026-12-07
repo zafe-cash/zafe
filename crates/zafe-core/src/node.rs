@@ -2910,12 +2910,14 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
                     .collect::<Result<Vec<_>, _>>()?;
                 groups.push((g, ids, pre.commitments[g].clone()));
             }
-            let all_here = groups.iter().all(|(g, _, _)| {
-                (0..usize::from(signing_spends)).all(|j| {
-                    pre.commitment(*g, j, &my_pk)
-                        .is_some_and(|c| pool.contains(c))
+            let me = &my_pk;
+            let mine: Option<Vec<&[u8]>> = groups
+                .iter()
+                .flat_map(|(g, _, _)| {
+                    (0..usize::from(signing_spends)).map(move |j| pre.commitment(*g, j, me))
                 })
-            });
+                .collect();
+            let all_here = mine.is_some_and(|mine| pool.contains_all(&mine));
             (all_here && !groups.is_empty()).then_some(groups)
         }
         _ => None,

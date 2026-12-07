@@ -61,7 +61,14 @@ struct Scope {
 #[derive(Serialize, Deserialize, Default)]
 struct Contents {
     destroyed: bool,
+    dropped: BTreeSet<[u8; 16]>,
     scopes: BTreeMap<[u8; 16], Vec<u8>>,
+}
+
+impl Contents {
+    fn lost(&self, vault: &[u8; 16]) -> bool {
+        self.destroyed || self.dropped.contains(vault)
+    }
 }
 
 struct Opened {
@@ -158,6 +165,7 @@ fn header(bytes: &[u8]) -> Result<Option<Header<'_>>, UnsupportedVersion> {
     Ok(Some((g, install_id, &body[HEADER..])))
 }
 
+#[cfg(feature = "test-util")]
 pub fn image_generation(state_dir: &Path) -> Option<u64> {
     let bytes = fs::read(store_path(state_dir)).ok()?;
     header(&bytes).ok().flatten().map(|(g, _, _)| g)
@@ -298,7 +306,7 @@ impl AnchoredStore {
             install_id,
             contents: Contents {
                 destroyed: true,
-                scopes: BTreeMap::new(),
+                ..Contents::default()
             },
         };
         self.write(&opened)?;
@@ -371,7 +379,9 @@ impl AnchoredStore {
         match scope {
             Some(scope) => Ok(scope),
             None => {
-                *opened = self.destroy(opened.g, opened.install_id)?;
+                opened.contents.scopes.remove(&id.vault);
+                opened.contents.dropped.insert(id.vault);
+                self.write(opened)?;
                 Ok(Scope::default())
             }
         }
@@ -479,7 +489,7 @@ impl NonceStore for AnchoredNonces {
         self.store
             .step(&self.scope, |_, opened, scope| {
                 Ok(scope.taken.contains(&(*proposal, *pczt_hash))
-                    || (opened.contents.destroyed
+                    || (opened.contents.lost(&self.scope.vault)
                         && scope.destroyed_at.is_none_or(|at| log_index < at)))
             })
             .unwrap_or(true)
@@ -487,7 +497,7 @@ impl NonceStore for AnchoredNonces {
 
     fn settle_destroyed(&mut self, log_len: u64) {
         let _ = self.store.step(&self.scope, |store, opened, scope| {
-            if opened.contents.destroyed && scope.destroyed_at.is_none() {
+            if opened.contents.lost(&self.scope.vault) && scope.destroyed_at.is_none() {
                 scope.destroyed_at = Some(log_len);
                 store.commit(opened, &self.scope, scope)?;
             }
@@ -529,6 +539,14 @@ impl PoolStore for AnchoredPool {
         self.store
             .step(&self.scope, |_, _, scope| {
                 Ok(scope.pool.contains_key(commitment))
+            })
+            .unwrap_or(true)
+    }
+
+    fn contains_all(&self, commitments: &[&[u8]]) -> bool {
+        self.store
+            .step(&self.scope, |_, _, scope| {
+                Ok(commitments.iter().all(|c| scope.pool.contains_key(*c)))
             })
             .unwrap_or(true)
     }

@@ -64,10 +64,20 @@ fn stores_at(
     counter: &MemoryCounter,
     secret: &Arc<MemorySecret>,
 ) -> (AnchoredNonces, AnchoredPool) {
-    let key = || NonceKey::derive(SEEDS, &VAULT);
+    vault_stores(dir, counter, secret, VAULT, SEEDS)
+}
+
+fn vault_stores(
+    dir: &Path,
+    counter: &MemoryCounter,
+    secret: &Arc<MemorySecret>,
+    vault: [u8; 16],
+    seeds: &[u8],
+) -> (AnchoredNonces, AnchoredPool) {
+    let key = || NonceKey::derive(seeds, &vault);
     AnchoredStore::new(dir, Arc::new(counter.clone()), secret.clone()).scope(
-        VAULT,
-        SEEDS,
+        vault,
+        seeds,
         FileNonceStore::new(dir.join("nonces"), key()),
         FilePoolStore::new(dir.join("pool"), key()),
     )
@@ -224,10 +234,11 @@ fn a_transient_counter_error_never_destroys() {
     assert!(store.held(&P2, &H).is_some());
 
     let failed_put = {
-        computer.counter.fail_next(1);
+        computer.counter.fail_next_increment();
         store.put([8; 16], H, vec![nonces(3)], None)
     };
     assert!(failed_put.is_err());
+    assert!(store.held(&[8; 16], &H).is_none());
     assert!(store.held(&P2, &H).is_some());
 
     let counter = computer.counter.clone();
@@ -338,4 +349,95 @@ fn a_gone_anchor_destroys_the_store() {
     computer.counter.redefine([2; 32]);
     assert!(store.held(&P1, &H).is_none());
     assert!(store.claimed(&P1, &H, 0));
+}
+
+#[test]
+fn an_increment_that_did_not_apply_changes_nothing() {
+    let computer = Computer::new();
+    let (mut store, _) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+    let value = computer.counter.value();
+    computer.counter.fail_next_increment();
+    assert!(store.take(&P1, &H).is_none());
+    assert_eq!(computer.counter.value(), value);
+    assert!(store.held(&P1, &H).is_some(), "the store is still valid");
+    assert!(!store.claimed(&P1, &H, 0));
+    assert!(store.take(&P1, &H).is_some());
+}
+
+#[test]
+fn read_backs_that_never_answer_destroy_on_the_next_open() {
+    let computer = Computer::new();
+    let (mut store, _) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+    let counter = computer.counter.clone();
+    computer
+        .counter
+        .after_increment(move |_| counter.fail_next(3));
+    assert!(store.take(&P1, &H).is_none());
+    computer.counter.stop_observing();
+    assert!(
+        store.held(&P1, &H).is_none(),
+        "the counter moved and the store wasn't written: the next open destroys"
+    );
+    assert!(store.claimed(&P1, &H, 0));
+}
+
+#[test]
+fn a_newer_store_version_is_an_error_not_a_destroy() {
+    let computer = Computer::new();
+    let (mut store, _) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+    let file = computer.dir.path().join("signing").join("anchored.bin");
+    let mut bytes = std::fs::read(&file).unwrap();
+    let newer = u16::from_le_bytes([bytes[0], bytes[1]]) + 1;
+    bytes[..2].copy_from_slice(&newer.to_le_bytes());
+    std::fs::write(&file, &bytes).unwrap();
+
+    assert!(store.held(&P1, &H).is_none());
+    assert!(store.contains(&P1, &H), "unknown means stop");
+    let refused = store.put(P2, H, vec![nonces(2)], None).unwrap_err();
+    assert!(refused.to_string().contains("not supported"), "{refused}");
+    assert_eq!(std::fs::read(&file).unwrap(), bytes, "left as it was");
+}
+
+#[test]
+fn a_scope_that_wont_decrypt_drops_only_that_vault() {
+    let computer = Computer::new();
+    let (a, b) = ([10; 16], [11; 16]);
+    let open = |vault, seeds: &[u8]| {
+        vault_stores(
+            computer.dir.path(),
+            &computer.counter,
+            &computer.secret,
+            vault,
+            seeds,
+        )
+    };
+    let (mut in_a, _) = open(a, b"seeds a");
+    let (mut in_b, _) = open(b, b"seeds b");
+    in_a.settle_destroyed(0);
+    in_b.settle_destroyed(0);
+    in_a.put(P1, H, vec![nonces(1)], None).unwrap();
+    in_b.put(P2, H, vec![nonces(2)], None).unwrap();
+
+    let (mut recovered, _) = open(a, b"new seeds a");
+    assert!(recovered.held(&P1, &H).is_none());
+    assert!(
+        recovered.claimed(&P1, &H, 0),
+        "the dropped vault fails closed"
+    );
+    assert!(
+        in_b.held(&P2, &H).is_some(),
+        "the other vault keeps its nonces"
+    );
+    assert!(!in_b.claimed(&P2, &H, 0));
+
+    recovered.settle_destroyed(3);
+    assert!(recovered.claimed(&P1, &H, 2));
+    assert!(!recovered.claimed(&P1, &H, 3));
+    recovered.put(P1, [5; 32], vec![nonces(3)], None).unwrap();
+    assert!(recovered.take(&P1, &[5; 32]).is_some());
+    assert!(in_b.take(&P2, &H).is_some());
+    assert!(in_a.held(&P1, &H).is_none(), "the old seeds' scope is gone");
 }
