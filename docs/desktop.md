@@ -79,6 +79,30 @@ These came out of the research. The user still has to decide the items under "Op
    and show a Needs you card with **Use this device** / **Remove from this device**. Before
    building it, trace false positives against the background isolate, relay moves (the same
    bytes on two relays), reseed and the CLI. A false positive deletes a real signer's nonces.
+
+   **False-positive trace (2026-12-07, no code yet).** Own entries are created in three places:
+   `append_on` (`node.rs`, every event), the setup's `Created` entry (`node.rs`, keygen step)
+   and `VaultMoved` (`relay_move.rs`). Each attempt builds a new `LogEntry` (fresh encryption
+   randomness), so the journal records the **hash of the whole entry**, durably, before each
+   `append_entry`, as one file per hash (no lock between the app and its background engine,
+   which share the directory). Then:
+   - *Background engine, retries, conflicts:* every attempt goes through those three sites, so
+     each is journaled first; a journaled entry that never landed is harmless.
+   - *Relay move:* the copy on the new relay is the old relay's entries byte for byte (reseed
+     and `catch_relay_up` upload raw entries), so their hashes are known; writes after the
+     switch go through `append_on` again.
+   - *Reseed:* uploads entries already in this device's copy; nothing new.
+   - *First run after the update, and a restore:* the journal starts as **every own entry in the
+     first verified load** (relay log, not just the copy), because a restore is already the
+     person saying "use this device" (blocker 5). Only own entries that appear after that park
+     the seat. A restore racing a still-running old device parks one of them: a true positive.
+   - *Seat moves:* the new seat has a new key; entries by the old key are the seat-move flow's,
+     not this guard's.
+   - *CLI:* its own home and identity; never shares one with the app.
+   - *Unreadable journal:* an error that stops signing on this device, never a fresh journal
+     (a fresh one would trust a rolled-back image).
+   What a false positive costs: nonce files deleted means the member approves again (liveness,
+   not funds; a pinned round dies and the others approve again, as for a lost phone).
 5. **Restore says it moves the seat.** One line on the restore screen. No desktop restore is
    offered as a way to "use both".
 6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a
