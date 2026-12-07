@@ -164,8 +164,11 @@ class DeskBottomBar extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width),
-            child: child,
+            constraints: BoxConstraints(
+              maxWidth: width,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+            ),
+            child: SingleChildScrollView(child: child),
           ),
         ),
       ),
@@ -187,4 +190,59 @@ class DeskBarNote extends StatelessWidget {
       style: DesktopType.body.copyWith(color: color ?? context.desk.muted),
     ),
   );
+}
+
+class DeskBarRow extends StatelessWidget {
+  const DeskBarRow({
+    super.key,
+    this.note,
+    this.actions = const [],
+    this.noteColor,
+  });
+
+  final String? note;
+  final List<Widget> actions;
+  final Color? noteColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final text = note == null
+        ? null
+        : Text(
+            note!,
+            style: DesktopType.body.copyWith(color: noteColor ?? d.muted),
+          );
+    final buttons = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: actions,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        if (box.maxWidth / scale < 620 && text != null && actions.isNotEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              text,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: buttons),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            if (text != null) Expanded(child: text) else const Spacer(),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Flexible(flex: 2, child: buttons),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }

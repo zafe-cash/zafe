@@ -62,7 +62,43 @@ extension _DeskSetup on _SetupScreenState {
       );
     }
 
-    if (sealed && !_stopped) {
+    if (_stopped) {
+      return DeskCeremony(
+        step: 2,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 80, 24, 40),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                children: [
+                  Text(
+                    info.name,
+                    textAlign: TextAlign.center,
+                    style: DesktopType.wordsTitle.copyWith(color: d.ink),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    problem!,
+                    textAlign: TextAlign.center,
+                    style: DesktopType.lede.copyWith(color: d.destructiveText),
+                  ),
+                  const SizedBox(height: 30),
+                  DeskButton(
+                    label: 'Abandon setup',
+                    large: true,
+                    kind: DeskButtonKind.destructive,
+                    onPressed: _leaving ? null : () => unawaited(_abandon()),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (sealed) {
       final waiting = membership?.waitingFor ?? const <String>[];
       final list = words?.split(RegExp(r'\s+')) ?? const <String>[];
       return DeskCeremony(
@@ -144,6 +180,7 @@ extension _DeskSetup on _SetupScreenState {
       );
     }
 
+    final gone = _gone && !sealed;
     final link = vault.invite == null ? null : inviteLink(vault.invite!);
     return DeskCeremony(
       step: 1,
@@ -164,7 +201,7 @@ extension _DeskSetup on _SetupScreenState {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _gone
+                  gone
                       ? (isCreator
                             ? 'This setup is no longer on the server.'
                             : 'The creator cancelled this setup. Ask them for a new invite.')
@@ -173,10 +210,10 @@ extension _DeskSetup on _SetupScreenState {
                       : 'You can close Zafe. It tells you when it\'s your turn.',
                   textAlign: TextAlign.center,
                   style: DesktopType.lede.copyWith(
-                    color: _gone ? d.destructiveText : d.muted,
+                    color: gone ? d.destructiveText : d.muted,
                   ),
                 ),
-                if (isCreator && link != null && !_gone) ...[
+                if (isCreator && link != null && !gone) ...[
                   const SizedBox(height: 30),
                   Container(
                     width: 240,
@@ -228,18 +265,12 @@ extension _DeskSetup on _SetupScreenState {
                   ),
                 ],
                 const SizedBox(height: 30),
-                if (_gone)
+                if (gone)
                   DeskButton(
                     label: 'Leave setup',
                     large: true,
                     onPressed: () =>
                         unawaited(_cancel(creator: false, confirm: false)),
-                  )
-                else if (_stopped)
-                  DeskButton(
-                    label: 'Abandon setup',
-                    kind: DeskButtonKind.ghost,
-                    onPressed: _leaving ? null : () => unawaited(_abandon()),
                   )
                 else
                   DeskButton(

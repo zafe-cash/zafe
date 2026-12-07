@@ -267,7 +267,9 @@ class DeskConfirm extends StatelessWidget {
     body: body,
     art: art,
     warning: destructive,
-    warningIcon: DeskIcons.trash,
+    warningIcon: confirmLabel.startsWith('Remove')
+        ? DeskIcons.trash
+        : DeskIcons.warn,
     onEscape: onCancel,
     onEnter: destructive ? null : onConfirm,
     actions: [

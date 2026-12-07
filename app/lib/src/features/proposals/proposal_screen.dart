@@ -654,21 +654,10 @@ extension on _ProposalScreenState {
         title: crumb,
         bar: note == null && actions.isEmpty
             ? null
-            : Row(
-                children: [
-                  if (note != null)
-                    Expanded(
-                      child: Text(
-                        note,
-                        style: DesktopType.body.copyWith(
-                          color: warn ? d.destructiveText : d.muted,
-                        ),
-                      ),
-                    )
-                  else
-                    const Spacer(),
-                  for (final a in actions) ...[const SizedBox(width: 12), a],
-                ],
+            : DeskBarRow(
+                note: note,
+                noteColor: warn ? d.destructiveText : null,
+                actions: actions,
               ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(40, 66, 40, 40),

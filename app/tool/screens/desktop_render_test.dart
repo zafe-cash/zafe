@@ -79,7 +79,10 @@ class _Moods extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Text(title, style: DesktopType.bodyMedium.copyWith(color: d.inkSecondary)),
+                Text(
+                  title,
+                  style: DesktopType.bodyMedium.copyWith(color: d.inkSecondary),
+                ),
                 Text(sub, style: DesktopType.body.copyWith(color: d.muted)),
               ],
             ),
@@ -129,9 +132,10 @@ Future<void> shoot(
     await tester.pump(const Duration(milliseconds: 50));
     if (act != null) await act(tester);
     await tester.pump(const Duration(milliseconds: 50));
-    final image = await (boundary.currentContext!.findRenderObject()!
-            as RenderRepaintBoundary)
-        .toImage();
+    final image =
+        await (boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary)
+            .toImage();
     final bytes = await tester.runAsync(
       () => image.toByteData(format: ui.ImageByteFormat.png),
     );
@@ -153,7 +157,13 @@ void main() {
     bool want(String n) => only == null || n.startsWith(only);
 
     if (want('keeper')) {
-      await shoot(tester, out, 'keeper-moods', const Size(1280, 210), () => const _Moods());
+      await shoot(
+        tester,
+        out,
+        'keeper-moods',
+        const Size(1280, 210),
+        () => const _Moods(),
+      );
     }
     if (want('hungry')) {
       await shoot(

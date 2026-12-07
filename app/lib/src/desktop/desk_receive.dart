@@ -52,12 +52,18 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) return;
     final safe = name.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-');
-    final where = await FilePicker.saveFile(
-      fileName: 'Zafe-$safe-address.png',
-      bytes: data.buffer.asUint8List(),
-      mimeType: 'image/png',
-      type: FileType.image,
-    );
+    Uri? where;
+    try {
+      where = await FilePicker.saveFile(
+        fileName: 'Zafe-$safe-address.png',
+        bytes: data.buffer.asUint8List(),
+        mimeType: 'image/png',
+        type: FileType.image,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _saved = 'Not saved');
+      return;
+    }
     if (mounted && where != null) setState(() => _saved = 'Saved');
   }
 

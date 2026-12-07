@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_home.dart' show DeskAsk;
 import 'package:zafe/src/desktop/desk_scan.dart';
+import 'package:zafe/src/desktop/desktop_page.dart';
 import 'package:zafe/src/desktop/desk_sent.dart';
 import 'package:zafe/src/desktop/desk_welcome.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
@@ -90,6 +92,48 @@ Future<void> renderDesktopCases(
               ),
               const SizedBox(height: 60),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+  if (want('wide')) {
+    await shoot(
+      tester,
+      out,
+      'bars-min-200',
+      const Size(940, 560),
+      textScale: 2,
+      () => DeskPushedPage(
+        title: 'Home',
+        bar: DeskBarRow(
+          note: 'No signing round is complete. Nothing was sent.',
+          actions: [
+            DeskButton(
+              label: 'Cancel payment',
+              kind: DeskButtonKind.ghost,
+              onPressed: () {},
+            ),
+            DeskButton(
+              label: 'Start over with other signers',
+              kind: DeskButtonKind.secondary,
+              onPressed: () {},
+            ),
+            DeskButton(label: 'Try again', large: true, onPressed: () {}),
+          ],
+        ),
+        child: const SingleChildScrollView(
+          padding: EdgeInsets.all(40),
+          child: DeskAsk(
+            tileKey:
+                'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50',
+            who: 'Treasurer Alice with a long name asks you to approve',
+            amount: '20999999.99999999',
+            memo: 'Grant: Q4 audit milestone, with a longer message',
+            meta: 'To u1k3v8m…f6d8s0a · expires in 6 days',
+            action: 'Review payment',
+            secondary: 'Not now',
+            blocked: 'Approving needs the server',
           ),
         ),
       ),

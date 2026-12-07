@@ -423,10 +423,14 @@ class DeskAsk extends StatelessWidget {
                               ),
                               if (amount != null) ...[
                                 const SizedBox(height: 10),
-                                Zec(
-                                  amount: amount!,
-                                  style: DesktopType.askAmount,
-                                  tickerStyle: DesktopType.askTicker,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Zec(
+                                    amount: amount!,
+                                    style: DesktopType.askAmount,
+                                    tickerStyle: DesktopType.askTicker,
+                                  ),
                                 ),
                                 const SizedBox(height: 6),
                               ],
@@ -462,17 +466,17 @@ class DeskAsk extends StatelessWidget {
                           children: [
                             ?progress,
                             if (progress != null) const SizedBox(height: 10),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
-                                if (secondary != null) ...[
+                                if (secondary != null)
                                   DeskButton(
                                     label: secondary!,
                                     kind: DeskButtonKind.ghost,
                                     onPressed: onSecondary,
                                   ),
-                                  const SizedBox(width: 8),
-                                ],
                                 if (action != null)
                                   DeskButton(
                                     label: action!,
