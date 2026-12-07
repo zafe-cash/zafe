@@ -47,7 +47,7 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
         <li>
           <h2>Open the invite</h2>
           <p>Zafe opens on its Join screen with the invite filled in. You still confirm before joining.</p>
-          <a class="button" id="open" href="#">Open in Zafe</a>
+          <a class="button" id="open" href="#" data-scheme={testnet ? 'zafe-testnet' : 'zafe'}>Open in Zafe</a>
           <p class="small">
             Nothing happens? Copy the invite, then open Zafe, tap <b>Join with an invite</b>
             and paste it.
