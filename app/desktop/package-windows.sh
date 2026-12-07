@@ -9,9 +9,9 @@ out="$(winpath "$3")"
 version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/pubspec.yaml")"
 version="${ZAFE_DESKTOP_VERSION:-$version}"
 case "$network" in
-  main) name="Zafe"; pkg=zafe; guid=208D9363-BB4D-57BD-BD81-2D7A62ED7ACE ;;
-  test) name="Zafe Testnet"; pkg=zafe-testnet; guid=4EEBE751-3CC3-51F5-B629-AEC10B72EFD4 ;;
-  regtest) name="Zafe Regtest"; pkg=zafe-regtest; guid=49757631-EF83-509A-B40A-B378EE3EDB00 ;;
+  main) name="Zafe"; pkg=zafe; scheme=zafe; guid=208D9363-BB4D-57BD-BD81-2D7A62ED7ACE ;;
+  test) name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet; guid=4EEBE751-3CC3-51F5-B629-AEC10B72EFD4 ;;
+  regtest) name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest; guid=49757631-EF83-509A-B40A-B378EE3EDB00 ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
 icon="$(winpath "$app/windows/runner/resources")/app_icon.ico"
@@ -48,6 +48,12 @@ Name: "{autodesktop}\\$name"; Filename: "{app}\\zafe.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: ""; ValueData: "URL:$name"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\\Classes\\$scheme\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\zafe.exe,0"
+Root: HKCU; Subkey: "Software\\Classes\\$scheme\\shell\\open\\command"; ValueType: string; ValueName: ""; ValueData: """{app}\\zafe.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\\zafe.exe"; Description: "Open $name"; Flags: nowait postinstall skipifsilent

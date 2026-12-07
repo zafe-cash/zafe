@@ -7,9 +7,9 @@ out="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
 version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/pubspec.yaml")"
 version="${ZAFE_DESKTOP_VERSION:-$version}"
 case "$network" in
-  main) id=cash.zafe.Zafe; name="Zafe"; pkg=zafe ;;
-  test) id=cash.zafe.Zafe.Testnet; name="Zafe Testnet"; pkg=zafe-testnet ;;
-  regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest ;;
+  main) id=cash.zafe.Zafe; name="Zafe"; pkg=zafe; scheme=zafe ;;
+  test) id=cash.zafe.Zafe.Testnet; name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet ;;
+  regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
 work="$(mktemp -d)"
@@ -21,8 +21,9 @@ desktop_entry() {
 Type=Application
 Name=$name
 Comment=Shielded multisig for Zcash
-Exec=$1
+Exec=$1 %u
 Icon=$id
+MimeType=x-scheme-handler/$scheme;
 Terminal=false
 Categories=Finance;Office;
 StartupWMClass=$id
