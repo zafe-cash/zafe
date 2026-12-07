@@ -26,6 +26,13 @@ import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/repair.dart' as rust;
 import '../../rust/api/vault.dart' as rust_vault;
 
+import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_recover.dart';
+
 class RecoverScreen extends ConsumerStatefulWidget {
   const RecoverScreen({super.key});
 
@@ -217,6 +224,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final found = _found;
     if (found != null) {
       final summary = rust_vault.vaultSummary(material: found.material);
