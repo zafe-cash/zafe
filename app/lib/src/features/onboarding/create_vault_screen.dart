@@ -19,6 +19,12 @@ import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart';
 import 'onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_activity.dart' show DeskSegmented;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_create.dart';
 
 class CreateVaultScreen extends ConsumerStatefulWidget {
   const CreateVaultScreen({super.key});
@@ -113,8 +119,13 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
     });
   }
 
+  void _deskRefresh() => setState(() {});
+
+  void _deskSet(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final relayUrl = _relayUrl ?? ref.watch(endpointsProvider).relayUrl;
     final valid =

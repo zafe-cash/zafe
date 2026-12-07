@@ -1,0 +1,570 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../core/theme/app_theme.dart';
+import 'desktop_kit.dart';
+import 'desktop_page.dart';
+
+class DeskSplit extends StatelessWidget {
+  const DeskSplit({
+    super.key,
+    required this.art,
+    required this.child,
+    this.onBack,
+    this.artAlignment = Alignment.center,
+    this.panelWidth = 440,
+  });
+
+  final String art;
+  final Widget child;
+  final VoidCallback? onBack;
+  final Alignment artAlignment;
+  final double panelWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final dark = context.appTheme == AppThemeData.dark;
+    final back = onBack ?? () => deskBack(context);
+    return Focus(
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          back();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Material(
+        color: d.window,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final narrow = box.maxWidth < 1100;
+            final artWidth = box.maxWidth * (narrow ? 0.5 : 0.6);
+            return Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: artWidth,
+                  child: ExcludeSemantics(
+                    child: SvgPicture.asset(
+                      'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
+                      fit: BoxFit.cover,
+                      alignment: artAlignment,
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          stops: narrow
+                              ? const [0.26, 0.41, 0.48]
+                              : const [0.36, 0.51, 0.58],
+                          colors: [
+                            d.window.withValues(alpha: 0),
+                            d.window.withValues(alpha: 0.9),
+                            d.window,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: narrow ? 32 : 56,
+                  top: 0,
+                  bottom: 0,
+                  width: panelWidth,
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 30,
+                  top: 30,
+                  child: DeskHover(
+                    semanticsLabel: 'Back',
+                    onTap: back,
+                    builder: (context, hover) => Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: hover
+                            ? d.surface
+                            : d.surface.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: d.line),
+                      ),
+                      alignment: Alignment.center,
+                      child: DeskIcon(DeskIcons.back, color: d.ink),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class DeskHeading extends StatelessWidget {
+  const DeskHeading({super.key, required this.title, this.sub});
+
+  final String title;
+  final String? sub;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: DesktopType.wordsTitle.copyWith(color: d.ink),
+          ),
+        ),
+        if (sub != null) ...[
+          const SizedBox(height: 8),
+          Text(sub!, style: DesktopType.lede.copyWith(color: d.muted)),
+        ],
+      ],
+    );
+  }
+}
+
+class DeskLabel extends StatelessWidget {
+  const DeskLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 6),
+    child: Text(
+      text,
+      style: DesktopType.body.copyWith(color: context.desk.inkSecondary),
+    ),
+  );
+}
+
+class DeskInput extends StatefulWidget {
+  const DeskInput({
+    super.key,
+    required this.controller,
+    this.focusNode,
+    this.hint,
+    this.onChanged,
+    this.onSubmitted,
+    this.mono = false,
+    this.obscure = false,
+    this.autofocus = false,
+    this.trailing = const [],
+    this.inputFormatters,
+    this.invalid = false,
+    this.enabled = true,
+  });
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final String? hint;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final bool mono;
+  final bool obscure;
+  final bool autofocus;
+  final List<Widget> trailing;
+  final List<TextInputFormatter>? inputFormatters;
+  final bool invalid;
+  final bool enabled;
+
+  @override
+  State<DeskInput> createState() => _DeskInputState();
+}
+
+class _DeskInputState extends State<DeskInput> {
+  late final FocusNode _focus = widget.focusNode ?? FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_changed);
+    if (widget.focusNode == null) _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final focused = _focus.hasFocus;
+    final edge = widget.invalid
+        ? d.destructiveText
+        : focused
+        ? d.brandText
+        : d.line;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 46),
+      padding: const EdgeInsets.only(left: 14, right: 6),
+      decoration: BoxDecoration(
+        color: d.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: edge, width: focused ? 1.5 : 1),
+        boxShadow: focused
+            ? [BoxShadow(color: edge.withValues(alpha: 0.14), spreadRadius: 4)]
+            : null,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focus,
+              autofocus: widget.autofocus,
+              enabled: widget.enabled,
+              obscureText: widget.obscure,
+              obscuringCharacter: '●',
+              inputFormatters: widget.inputFormatters,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              cursorColor: d.brandText,
+              style: (widget.mono ? DesktopType.monoShort : DesktopType.lede)
+                  .copyWith(color: d.ink),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: widget.hint,
+                hintStyle: DesktopType.lede.copyWith(color: d.muted),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+          for (final t in widget.trailing) ...[const SizedBox(width: 6), t],
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class DeskChip extends StatelessWidget {
+  const DeskChip(this.label, {super.key, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskHover(
+      semanticsLabel: label,
+      onTap: onTap,
+      builder: (context, hover) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: hover ? d.line : d.surfaceSunk,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: DesktopType.bodyMedium.copyWith(color: d.inkSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+class DeskStepperRow extends StatelessWidget {
+  const DeskStepperRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int value;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    Widget step(String icon, int to, bool ok, String name) => DeskHover(
+      semanticsLabel: name,
+      onTap: ok ? () => onChanged(to) : null,
+      builder: (context, hover) => Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: hover && ok ? d.line : d.surfaceSunk,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        alignment: Alignment.center,
+        child: DeskIcon(icon, size: 14, color: ok ? d.ink : d.line),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: d.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: d.line),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: DesktopType.body.copyWith(color: d.ink)),
+          ),
+          step('<path d="M6 12h12"/>', value - 1, value > min, 'Fewer'),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: DesktopType.section.copyWith(color: d.ink),
+            ),
+          ),
+          step(DeskIcons.plus, value + 1, value < max, 'More'),
+        ],
+      ),
+    );
+  }
+}
+
+class DeskLink extends StatelessWidget {
+  const DeskLink(this.label, {super.key, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskHover(
+      semanticsLabel: label,
+      onTap: onTap,
+      builder: (context, hover) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Text(
+          label,
+          style: DesktopType.bodyMedium.copyWith(
+            color: d.brandText,
+            decoration: hover ? TextDecoration.underline : null,
+            decorationColor: d.brandText,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class DeskNote extends StatelessWidget {
+  const DeskNote(this.text, {super.key, this.color});
+
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        text,
+        style: DesktopType.body.copyWith(color: color ?? context.desk.muted),
+      ),
+    ),
+  );
+}
+
+class DeskWordGrid extends StatelessWidget {
+  const DeskWordGrid({
+    super.key,
+    this.words,
+    this.controllers,
+    this.focusNodes,
+    this.onChanged,
+    this.hidden = const {},
+  });
+
+  final List<String>? words;
+  final List<TextEditingController>? controllers;
+  final List<FocusNode>? focusNodes;
+  final ValueChanged<int>? onChanged;
+  final Set<int> hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = (box.maxWidth - 2 * 8) / 3;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < 12; i++)
+              SizedBox(
+                width: w,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  padding: const EdgeInsets.only(left: 12, right: 8),
+                  decoration: BoxDecoration(
+                    color: d.surface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: focusNodes != null && focusNodes![i].hasFocus
+                          ? d.brandText
+                          : d.line,
+                      width: focusNodes != null && focusNodes![i].hasFocus
+                          ? 1.5
+                          : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          '${i + 1}',
+                          style: DesktopType.body.copyWith(color: d.muted),
+                        ),
+                      ),
+                      Expanded(
+                        child: controllers != null && !hidden.contains(i)
+                            ? TextField(
+                                controller: controllers![i],
+                                focusNode: focusNodes?[i],
+                                onChanged: (_) => onChanged?.call(i),
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                cursorColor: d.brandText,
+                                style: DesktopType.bodyMedium.copyWith(
+                                  color: d.ink,
+                                ),
+                                decoration: const InputDecoration(
+                                  isCollapsed: true,
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                words == null || i >= words!.length
+                                    ? ''
+                                    : words![i],
+                                style: DesktopType.bodyMedium.copyWith(
+                                  color: d.ink,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class DeskSteps extends StatelessWidget {
+  const DeskSteps({super.key, required this.steps, required this.current});
+
+  final List<String> steps;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Semantics(
+      label: 'Step ${current + 1} of ${steps.length}: ${steps[current]}',
+      child: ExcludeSemantics(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (var i = 0; i < steps.length; i++) ...[
+              if (i > 0) Container(width: 26, height: 1, color: d.line),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: i < current ? d.primary.bg : d.surface,
+                      shape: BoxShape.circle,
+                      border: i < current
+                          ? null
+                          : Border.all(
+                              color: i == current ? d.brandText : d.line,
+                              width: i == current ? 2 : 1,
+                            ),
+                    ),
+                    alignment: Alignment.center,
+                    child: i < current
+                        ? DeskIcon(
+                            DeskIcons.check,
+                            size: 12,
+                            stroke: 2.6,
+                            color: d.primary.label,
+                          )
+                        : Text(
+                            '${i + 1}',
+                            style: DesktopType.step.copyWith(
+                              color: i == current ? d.brandText : d.muted,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    steps[i],
+                    style: DesktopType.bodyMedium.copyWith(
+                      color: i == current ? d.ink : d.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

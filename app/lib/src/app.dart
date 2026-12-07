@@ -262,7 +262,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/create',
-      pageBuilder: (_, _) => page(const CreateVaultScreen()),
+      pageBuilder: (_, _) => page(const CreateVaultScreen(), desk: true),
     ),
     GoRoute(
       path: '/join',
