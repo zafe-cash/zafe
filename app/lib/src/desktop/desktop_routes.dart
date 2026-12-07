@@ -11,7 +11,6 @@ const _framed = [
   '/send',
   '/proposal',
   '/payment-request',
-  '/export',
   '/replace-signer',
   '/computer-password',
   '/diagnostics',

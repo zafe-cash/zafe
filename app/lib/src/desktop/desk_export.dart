@@ -1,0 +1,147 @@
+part of '../features/backup/export_screen.dart';
+
+extension _DeskExport on _ExportScreenState {
+  Future<void> _deskSave() async {
+    final backup = _done!;
+    Uri? where;
+    try {
+      where = await FilePicker.saveFile(
+        fileName: _fileName,
+        bytes: Uint8List.fromList(backup.bytes),
+      );
+    } catch (_) {
+      throw const UserFacingError('Backup not saved. Try again.');
+    }
+    if (where == null) throw const ActionCancelled();
+    await _saved();
+    if (mounted) context.go('/home');
+  }
+
+  Widget _desk() {
+    final d = context.desk;
+    final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
+    const steps = ['Words', 'Check', 'Save'];
+    final List<Widget> body;
+    final int step;
+    if (_done != null) {
+      step = 2;
+      body = [
+        const DeskHeading(
+          title: 'Backup ready',
+          sub: 'Store the file and passphrase apart.',
+        ),
+        const SizedBox(height: 22),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            DeskActionButton(
+              label: 'Save backup file',
+              large: true,
+              onPressed: _deskSave,
+            ),
+            DeskActionButton(
+              label: 'Copy as text',
+              kind: DeskButtonKind.secondary,
+              large: true,
+              doneLabel: 'Copied',
+              onPressed: _copyText,
+            ),
+          ],
+        ),
+        if (_textCopiedAt != null) ClipboardCountdown(copiedAt: _textCopiedAt!),
+      ];
+    } else if (_showWords) {
+      step = 0;
+      body = [
+        const DeskHeading(
+          title: 'Write these 12 words down',
+          sub:
+              'Or keep them in a password manager. Zafe can\'t show them again.',
+        ),
+        const SizedBox(height: 18),
+        DeskWordGrid(words: _words),
+        DeskNote(
+          'Anyone with the file and these words can sign for you in "$name".',
+        ),
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            DeskButton(
+              label: 'I saved them',
+              large: true,
+              onPressed: () => _deskSet(() => _showWords = false),
+            ),
+            DeskActionButton(
+              label: 'Copy words',
+              kind: DeskButtonKind.secondary,
+              large: true,
+              doneLabel: 'Copied',
+              onPressed: () async {
+                await copySecret(_words.join(' '));
+                if (mounted) _deskSet(() => _wordsCopiedAt = DateTime.now());
+              },
+            ),
+          ],
+        ),
+        if (_wordsCopiedAt != null)
+          ClipboardCountdown(copiedAt: _wordsCopiedAt!),
+      ];
+    } else {
+      step = 1;
+      body = [
+        const DeskHeading(
+          title: 'Check your words',
+          sub: 'Type the words Zafe asks for.',
+        ),
+        for (var i = 0; i < 3; i++) ...[
+          DeskLabel('Word ${_asked[i] + 1}'),
+          DeskInput(
+            controller: _answers[i],
+            focusNode: _focus[i],
+            autofocus: i == 0,
+            invalid: _answers[i].text.trim().isNotEmpty && !_matches(i),
+            onChanged: (_) => _deskSet(() {}),
+          ),
+          if (_answers[i].text.trim().isNotEmpty && !_matches(i))
+            DeskNote(
+              'That\'s not word ${_asked[i] + 1}',
+              color: d.destructiveText,
+            ),
+        ],
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            DeskActionButton(
+              label: 'Create backup',
+              busyLabel: 'Encrypting...',
+              large: true,
+              enabled: _checked,
+              onPressed: _export,
+            ),
+            const SizedBox(width: 10),
+            DeskLink(
+              'Show the words again',
+              onTap: () => _deskSet(() => _showWords = true),
+            ),
+          ],
+        ),
+      ];
+    }
+    return DeskSplit(
+      art: 'backup_seal',
+      artAlignment: const Alignment(-0.5, 0),
+      onBack: () => context.pop(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskSteps(steps: steps, current: step),
+          const SizedBox(height: 18),
+          ...body,
+        ],
+      ),
+    );
+  }
+}
