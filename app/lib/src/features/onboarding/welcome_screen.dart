@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import '../../desktop/desk_welcome.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -30,6 +32,16 @@ class WelcomeScreen extends ConsumerWidget {
     Future<void> cancel() async {
       await ref.read(vaultProvider.notifier).cancelAddVault();
       if (context.mounted) context.go('/home');
+    }
+
+    if (isDesktopPlatform) {
+      return PopScope(
+        canPop: !adding,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) cancel();
+        },
+        child: DeskWelcome(adding: adding, onCancel: cancel),
+      );
     }
 
     Widget content({double top = 0, required bool centred}) => Padding(

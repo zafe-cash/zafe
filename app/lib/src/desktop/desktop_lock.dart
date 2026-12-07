@@ -311,6 +311,7 @@ class _DeskLockScreenState extends State<DeskLockScreen>
                                     key: _field,
                                     controller: _password,
                                     focusNode: _focus,
+                                    autofocus: true,
                                     enabled: !_busy && !waiting,
                                     onChanged: _onChanged,
                                     onSubmitted: (_) => unawaited(_submit()),

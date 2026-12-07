@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_scan.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
@@ -123,7 +126,7 @@ class _ScanRecipientScreenState extends State<ScanRecipientScreen> {
   );
 }
 
-class QrScanScreen extends StatefulWidget {
+class QrScanScreen extends StatelessWidget {
   const QrScanScreen({
     super.key,
     required this.title,
@@ -138,10 +141,34 @@ class QrScanScreen extends StatefulWidget {
   final Object? Function(String raw) accept;
 
   @override
-  State<QrScanScreen> createState() => _QrScanScreenState();
+  Widget build(BuildContext context) => isDesktopPlatform
+      ? DeskScan(title: title, rejected: rejected, accept: accept)
+      : _PhoneQrScan(
+          title: title,
+          prompt: prompt,
+          rejected: rejected,
+          accept: accept,
+        );
 }
 
-class _QrScanScreenState extends State<QrScanScreen>
+class _PhoneQrScan extends StatefulWidget {
+  const _PhoneQrScan({
+    required this.title,
+    required this.prompt,
+    required this.rejected,
+    required this.accept,
+  });
+  final String title;
+  final String prompt;
+  final String rejected;
+
+  final Object? Function(String raw) accept;
+
+  @override
+  State<_PhoneQrScan> createState() => _QrScanScreenState();
+}
+
+class _QrScanScreenState extends State<_PhoneQrScan>
     with WidgetsBindingObserver {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],

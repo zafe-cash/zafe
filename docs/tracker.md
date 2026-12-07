@@ -333,8 +333,17 @@ Never checked on a real phone:
       hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). G1 (`VAULT_EVENT` 13,
       gated) still due before any desktop release
       ([desktop/nonce-rollback.md](desktop/nonce-rollback.md)).
-- [ ] Desktop: list/detail split, tray + keep running, seat-on-another-device guard,
-      Windows capture exclusion, webcam-free QR import ([desktop.md](desktop.md)).
+- [ ] Desktop: tray + keep running, seat-on-another-device guard, Windows capture
+      exclusion ([desktop.md](desktop.md)).
+- [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
+      keeper lock, Home, Activity, Review, composer, Sent, Receive, Signers, Settings,
+      Welcome, setup ceremony, scan dialog, every sheet as a dialog. Still the phone layout
+      inside the window: create, join, restore, recover, backup prompt and export, replace
+      a device, server and move pages, status, diagnostics, viewing key. Not built: webcam
+      live view (`camera_desktop` needs GStreamer in the Linux build image), Receive's
+      "Request an amount", composer "Paid before", grouped address in the To field, sync
+      status popover, search. "Choose an image" decodes square-module QR codes (Rust
+      `rqrr`), not the phone's dot-style ones.
 - [ ] Desktop copy: seat-move copy still says "new phone"/"old phone" for other members'
       devices (product call: "device" everywhere?); docs pages for desktop install and the tray.
 - [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after

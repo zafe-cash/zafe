@@ -26,6 +26,11 @@ import '../../notifications/notification_primer.dart' show startWatchWithPrimer;
 import 'key_shards_art.dart';
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_setup.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -216,6 +221,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final info = vault.inviteInfo;
     final membership = vault.membership;
     if (info == null) return const SizedBox.shrink();
+    if (isDesktopPlatform) return _desk(vault);
 
     final sealed = membership?.sealed ?? false;
     final isCreator = membership?.isCreator ?? false;

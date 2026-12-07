@@ -88,6 +88,7 @@ extension _DeskCompose on _SendScreenState {
                         : 'Recipient ${_added.length + 1}',
                     chips: [
                       ('Paste', _paste),
+                      ('Scan', _scan),
                       if (_added.length < kMaxRecipients - 1)
                         ('Import CSV', _importCsv),
                     ],

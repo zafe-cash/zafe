@@ -1,9 +1,98 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_scan.dart';
+import 'package:zafe/src/desktop/desk_sent.dart';
+import 'package:zafe/src/desktop/desk_welcome.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/features/onboarding/key_shards_art.dart';
+import 'package:zafe/src/features/onboarding/setup_screen.dart';
+
+import 'desktop_render_test.dart' show shoot;
 
 Future<void> renderDesktopCases(
   WidgetTester tester,
   Directory out,
   bool Function(String name) want,
-) async {}
+) async {
+  const window = Size(1280, 800);
+  if (want('welcome')) {
+    await shoot(
+      tester,
+      out,
+      'welcome',
+      window,
+      () => DeskWelcome(adding: false, onCancel: () {}),
+    );
+    await shoot(
+      tester,
+      out,
+      'welcome-min-200',
+      const Size(940, 560),
+      textScale: 2,
+      () => DeskWelcome(adding: true, onCancel: () {}),
+    );
+  }
+  if (want('sent')) {
+    await shoot(
+      tester,
+      out,
+      'sent',
+      window,
+      () => DeskSendMoment(
+        phase: DeskSendPhase.sent,
+        title: 'Sent',
+        amount: '3.00',
+        body: 'to u1z9y8…8c7b6a5 · 2 of 3 approved',
+        actions: [
+          DeskButton(
+            label: 'Done',
+            large: true,
+            kind: DeskButtonKind.secondary,
+            onPressed: () {},
+          ),
+        ],
+      ),
+    );
+  }
+  if (want('scan')) {
+    await shoot(
+      tester,
+      out,
+      'scan',
+      window,
+      () => DeskScan(
+        title: 'Scan invite',
+        rejected: 'That QR code isn\'t a Zafe invite.',
+        accept: (_) => null,
+      ),
+    );
+  }
+  if (want('keys')) {
+    await shoot(
+      tester,
+      out,
+      'keys',
+      window,
+      () => DeskCeremony(
+        step: 3,
+        gold: true,
+        backdrop: const KeyShardsArt(),
+        child: Builder(
+          builder: (context) => Column(
+            children: [
+              const Spacer(),
+              Text(
+                'Creating your vault keys',
+                style: DesktopType.pageTitle.copyWith(color: context.desk.ink),
+              ),
+              const SizedBox(height: 60),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

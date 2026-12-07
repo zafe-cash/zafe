@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1219896331;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1315210084;
 
 // Section: executor
 
@@ -664,6 +664,36 @@ fn wire__crate__api__app__debug_seat_move_wait_impl(
                 let output_ok = Result::<_, ()>::Ok({
                     crate::api::app::debug_seat_move_wait(api_secs);
                 })?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__qr__decode_qr_image_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "decode_qr_image",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(crate::api::qr::decode_qr_image(api_bytes))?;
                 Ok(output_ok)
             })())
         },
@@ -5065,116 +5095,116 @@ fn pde_ffi_dispatcher_primary_impl(
         13 => wire__crate__api__repair__check_recovery_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__endpoints__check_relay_impl(port, ptr, rust_vec_len, data_len),
         15 => wire__crate__api__vault__create_vault_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__desktop_store__desktop_store_change_password_impl(
+        18 => wire__crate__api__desktop_store__desktop_store_change_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__desktop_store__desktop_store_check_password_impl(
+        19 => wire__crate__api__desktop_store__desktop_store_check_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__desktop_store__desktop_store_create_impl(
+        20 => wire__crate__api__desktop_store__desktop_store_create_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__desktop_store__desktop_store_delete_impl(
+        21 => wire__crate__api__desktop_store__desktop_store_delete_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__desktop_store__desktop_store_delete_all_impl(
+        22 => wire__crate__api__desktop_store__desktop_store_delete_all_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => wire__crate__api__desktop_store__desktop_store_read_impl(
+        26 => wire__crate__api__desktop_store__desktop_store_read_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        26 => wire__crate__api__desktop_store__desktop_store_read_all_impl(
+        27 => wire__crate__api__desktop_store__desktop_store_read_all_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => wire__crate__api__desktop_store__desktop_store_unlock_impl(
+        28 => wire__crate__api__desktop_store__desktop_store_unlock_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => wire__crate__api__desktop_store__desktop_store_write_impl(
+        29 => wire__crate__api__desktop_store__desktop_store_write_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__proposals__estimate_fee_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__history__export_history_csv_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__backup__export_vault_backup_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__relay_log__follow_relay_impl(port, ptr, rust_vec_len, data_len),
-        33 => {
+        30 => wire__crate__api__proposals__estimate_fee_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__history__export_history_csv_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__backup__export_vault_backup_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__relay_log__follow_relay_impl(port, ptr, rust_vec_len, data_len),
+        34 => {
             wire__crate__api__relay_move__follow_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__vault__forget_keygen_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__backup__import_vault_backup_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
-        40 => {
+        35 => wire__crate__api__vault__forget_keygen_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__backup__import_vault_backup_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
+        41 => {
             wire__crate__api__proposals__invalidate_proposal_impl(port, ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__vault__join_vault_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__repair__keep_seat_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__proposals__list_proposals_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__received__list_received_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__proposals__mark_pool_reset_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__repair__new_phone_words_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__proposals__prewarm_prover_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__proposals__propose_again_impl(port, ptr, rust_vec_len, data_len),
-        59 => {
+        42 => wire__crate__api__vault__join_vault_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__repair__keep_seat_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__proposals__list_proposals_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__received__list_received_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__proposals__mark_pool_reset_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__repair__new_phone_words_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__proposals__prewarm_prover_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__proposals__propose_again_impl(port, ptr, rust_vec_len, data_len),
+        60 => {
             wire__crate__api__proposals__propose_and_approve_impl(port, ptr, rust_vec_len, data_len)
         }
-        60 => wire__crate__api__proposals__propose_payment_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__proposals__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__relay_move__relay_move_blockers_impl(
+        61 => wire__crate__api__proposals__propose_payment_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__proposals__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__relay_move__relay_move_blockers_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => {
+        66 => {
             wire__crate__api__relay_move__relay_move_notice_impl(port, ptr, rust_vec_len, data_len)
         }
-        66 => {
+        67 => {
             wire__crate__api__relay_move__relay_move_status_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__proposals__retry_repair_impl(port, ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__proposals__review_proposal_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__proposals__send_proposal_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__proposals__set_my_name_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
-        77 => {
+        68 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__proposals__retry_repair_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__proposals__review_proposal_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__proposals__send_proposal_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__proposals__set_my_name_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
+        78 => {
             wire__crate__api__relay_move__start_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        78 => wire__crate__api__repair__stop_helping_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__vault__sync_vault_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__spends__unapproved_spends_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__mempool__watch_mempool_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__repair__stop_helping_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__vault__sync_vault_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__spends__unapproved_spends_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__mempool__watch_mempool_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5191,46 +5221,47 @@ fn pde_ffi_dispatcher_sync_impl(
         10 => wire__crate__api__proposals__check_address_impl(ptr, rust_vec_len, data_len),
         11 => wire__crate__api__backup__check_backup_passphrase_impl(ptr, rust_vec_len, data_len),
         16 => wire__crate__api__app__debug_seat_move_wait_impl(ptr, rust_vec_len, data_len),
-        22 => {
+        17 => wire__crate__api__qr__decode_qr_image_impl(ptr, rust_vec_len, data_len),
+        23 => {
             wire__crate__api__desktop_store__desktop_store_exists_impl(ptr, rust_vec_len, data_len)
         }
-        23 => {
+        24 => {
             wire__crate__api__desktop_store__desktop_store_is_open_impl(ptr, rust_vec_len, data_len)
         }
-        24 => wire__crate__api__desktop_store__desktop_store_min_password_chars_impl(
+        25 => wire__crate__api__desktop_store__desktop_store_min_password_chars_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__vault__generate_identity_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__vault__identity_public_key_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__app__init_log_cache_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__proposals__memo_length_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__relay_move__move_share_text_impl(ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__proposals__nu7_activation_height_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__vault__parse_invite_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__relay_move__parse_move_link_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__proposals__parse_payment_request_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__repair__parse_recovery_code_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__repair__parse_seat_link_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__proposals__parse_zec_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__vault__pin_vault_relay_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__repair__recovery_code_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__proposals__restart_signing_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__repair__seat_link_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__mempool__stop_mempool_watch_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__vault__vault_viewing_key_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__vault__wallet_db_key_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__vault__generate_identity_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__vault__identity_public_key_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__app__init_log_cache_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__proposals__memo_length_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__relay_move__move_share_text_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__proposals__nu7_activation_height_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__vault__parse_invite_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__relay_move__parse_move_link_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__proposals__parse_payment_request_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__repair__parse_recovery_code_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__repair__parse_seat_link_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__proposals__parse_zec_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__vault__pin_vault_relay_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__repair__recovery_code_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__proposals__restart_signing_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__repair__seat_link_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__mempool__stop_mempool_watch_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__vault__vault_viewing_key_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__vault__wallet_db_key_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

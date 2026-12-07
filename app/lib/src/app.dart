@@ -277,11 +277,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/scan-invite',
       pageBuilder: (_, _) =>
-          page(const SecureScreen(child: ScanInviteScreen())),
+          page(const SecureScreen(child: ScanInviteScreen()), desk: true),
     ),
     GoRoute(
       path: '/scan-relay',
-      pageBuilder: (_, _) => page(const ScanRelayScreen()),
+      pageBuilder: (_, _) => page(const ScanRelayScreen(), desk: true),
     ),
     GoRoute(
       path: '/zcash-server',
@@ -307,21 +307,22 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/scan-seat-link',
-      pageBuilder: (_, _) => page(const ScanSeatLinkScreen()),
+      pageBuilder: (_, _) => page(const ScanSeatLinkScreen(), desk: true),
     ),
     GoRoute(
       path: '/scan-recovery',
       pageBuilder: (_, _) =>
-          page(const SecureScreen(child: ScanRecoveryScreen())),
+          page(const SecureScreen(child: ScanRecoveryScreen()), desk: true),
     ),
     GoRoute(
       path: '/scan-recipient',
       pageBuilder: (_, _) =>
-          page(const ScanRecipientScreen(network: kZafeNetwork)),
+          page(const ScanRecipientScreen(network: kZafeNetwork), desk: true),
     ),
     GoRoute(
       path: '/setup',
-      pageBuilder: (_, _) => page(const SecureScreen(child: SetupScreen())),
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: SetupScreen()), desk: true),
     ),
     StatefulShellRoute.indexedStack(
       builder: (_, _, shell) => isDesktopPlatform

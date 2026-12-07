@@ -616,6 +616,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   from `GoRouter.state` (pushes don't change `currentConfiguration.uri`). Colours live in
   `AppDesktopColors` (`colors.desktop`), type in `DesktopType`; nothing on desktop wraps in
   `AppColumn`. With the sealed store the launch password is the only unlock (no second lock).
+  A desktop screen branches at the top of the phone screen's `build` (or a `part` file
+  under `desktop/` when it needs the State's private handlers) and never reimplements
+  approve, send or unlock paths. Desktop-native routes pass `page(.., desk: true)`; any
+  other route still shows the phone screen centred. QR codes from an image decode in Rust
+  (`app/rust/src/api/qr.rs`, `rqrr`): square modules only, not the phone's dot style.
+  Visual checks: `tool/screens/desktop_render_test.dart` (`DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/theme/app_theme.dart';
-import '../core/widgets/dot_qr_shape.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import 'desktop_kit.dart';
@@ -98,7 +97,10 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                             data: address,
                             errorCorrectLevel: QrErrorCorrectLevel.H,
                             decoration: PrettyQrDecoration(
-                              shape: DotQrShape(color: d.paperInk),
+                              shape: PrettyQrSquaresSymbol(
+                                color: d.paperInk,
+                                rounding: 0.3,
+                              ),
                             ),
                           ),
                         ),

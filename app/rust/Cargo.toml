@@ -25,6 +25,8 @@ serde.workspace = true
 subtle.workspace = true
 zeroize.workspace = true
 liblzma-sys = { version = "0.4.8", features = ["static"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rqrr = "0.11"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

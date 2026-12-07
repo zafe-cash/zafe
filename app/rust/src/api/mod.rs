@@ -8,6 +8,7 @@ pub mod mempool;
 pub mod names;
 pub mod price;
 pub mod proposals;
+pub mod qr;
 pub mod received;
 pub mod relay_log;
 pub mod relay_move;

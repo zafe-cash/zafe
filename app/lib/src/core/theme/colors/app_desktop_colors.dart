@@ -27,6 +27,7 @@ class AppDesktopColors {
     required this.destructive,
     required this.hero,
     required this.logo,
+    required this.camera,
   });
 
   final Color window;
@@ -54,6 +55,7 @@ class AppDesktopColors {
   final AppDesktopDestructiveFill destructive;
   final AppDesktopHeroColors hero;
   final AppDesktopLogoColors logo;
+  final AppDesktopCameraColors camera;
 
   static const dark = AppDesktopColors(
     window: Color(0xFF0B100F),
@@ -81,6 +83,7 @@ class AppDesktopColors {
     destructive: AppDesktopDestructiveFill.dark,
     hero: AppDesktopHeroColors.dark,
     logo: AppDesktopLogoColors.dark,
+    camera: AppDesktopCameraColors.dark,
   );
 
   static const light = AppDesktopColors(
@@ -109,6 +112,7 @@ class AppDesktopColors {
     destructive: AppDesktopDestructiveFill.light,
     hero: AppDesktopHeroColors.light,
     logo: AppDesktopLogoColors.light,
+    camera: AppDesktopCameraColors.light,
   );
 }
 
@@ -261,5 +265,49 @@ class AppDesktopLogoColors {
     throat: Color(0xFF021A18),
     shade: Color(0x2E062B28),
     glow: Color(0x52004A46),
+  );
+}
+
+class AppDesktopCameraColors {
+  const AppDesktopCameraColors({
+    required this.card,
+    required this.viewTop,
+    required this.viewBottom,
+    required this.text,
+    required this.textMuted,
+    required this.button,
+    required this.buttonLine,
+    required this.frame,
+  });
+
+  final Color card;
+  final Color viewTop;
+  final Color viewBottom;
+  final Color text;
+  final Color textMuted;
+  final Color button;
+  final Color buttonLine;
+  final Color frame;
+
+  static const dark = AppDesktopCameraColors(
+    card: Color(0xFF0C1211),
+    viewTop: Color(0xFF3A4A46),
+    viewBottom: Color(0xFF141B1A),
+    text: Color(0xFFE6EFEE),
+    textMuted: Color(0xFF9DA9A7),
+    button: Color(0xFF1B2321),
+    buttonLine: Color(0xFF2A3533),
+    frame: Color(0xFF51DDD2),
+  );
+
+  static const light = AppDesktopCameraColors(
+    card: Color(0xFF0C1211),
+    viewTop: Color(0xFF3A4A46),
+    viewBottom: Color(0xFF141B1A),
+    text: Color(0xFFE6EFEE),
+    textMuted: Color(0xFF9DA9A7),
+    button: Color(0xFF1B2321),
+    buttonLine: Color(0xFF2A3533),
+    frame: Color(0xFF51DDD2),
   );
 }

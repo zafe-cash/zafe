@@ -16,6 +16,7 @@ import 'api/mempool.dart';
 import 'api/names.dart';
 import 'api/price.dart';
 import 'api/proposals.dart';
+import 'api/qr.dart';
 import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
