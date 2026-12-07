@@ -240,113 +240,120 @@ class _DeskLockScreenState extends State<DeskLockScreen>
     final waiting = _waits.remaining() > Duration.zero;
     final problem = _problem ?? widget.message;
     final withPassword = widget.check != null;
-    return Material(
-      color: d.window,
-      child: MouseRegion(
-        onHover: (e) => _keeper.currentState?.pointer(e.position),
-        child: Stack(
-          key: _stack,
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.16),
-                    radius: 0.85,
-                    colors: [
-                      Color.lerp(d.window, d.brandText, 0.10)!,
-                      d.window,
-                    ],
+    return Overlay.wrap(
+      child: Material(
+        color: d.window,
+        child: MouseRegion(
+          onHover: (e) => _keeper.currentState?.pointer(e.position),
+          child: Stack(
+            key: _stack,
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.16),
+                      radius: 0.85,
+                      colors: [
+                        Color.lerp(d.window, d.brandText, 0.10)!,
+                        d.window,
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: box.maxHeight),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: SizedBox(
-                          width: 360,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Keeper(key: _keeper),
-                              const SizedBox(height: 30),
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  widget.title,
-                                  textAlign: TextAlign.center,
-                                  style: DesktopType.lockTitle.copyWith(
-                                    color: d.ink,
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: SizedBox(
+                            width: 360,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Keeper(key: _keeper),
+                                const SizedBox(height: 30),
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    widget.title,
+                                    textAlign: TextAlign.center,
+                                    style: DesktopType.lockTitle.copyWith(
+                                      color: d.ink,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 22),
-                              if (withPassword) ...[
-                                AnimatedBuilder(
-                                  animation: _shake,
-                                  builder: (context, child) =>
-                                      Transform.translate(
-                                        offset: Offset(
-                                          _shake.isAnimating
-                                              ? keyframes(_shake.value, const [
-                                                  (0, 0),
-                                                  (0.2, -7),
-                                                  (0.4, 6),
-                                                  (0.6, -4),
-                                                  (0.8, 2),
-                                                  (1, 0),
-                                                ])
-                                              : 0,
-                                          0,
+                                const SizedBox(height: 22),
+                                if (withPassword) ...[
+                                  AnimatedBuilder(
+                                    animation: _shake,
+                                    builder: (context, child) =>
+                                        Transform.translate(
+                                          offset: Offset(
+                                            _shake.isAnimating
+                                                ? keyframes(
+                                                    _shake.value,
+                                                    const [
+                                                      (0, 0),
+                                                      (0.2, -7),
+                                                      (0.4, 6),
+                                                      (0.6, -4),
+                                                      (0.8, 2),
+                                                      (1, 0),
+                                                    ],
+                                                  )
+                                                : 0,
+                                            0,
+                                          ),
+                                          child: child,
                                         ),
-                                        child: child,
-                                      ),
-                                  child: DeskPasswordField(
-                                    key: _field,
-                                    controller: _password,
-                                    focusNode: _focus,
-                                    autofocus: true,
-                                    enabled: !_busy && !waiting,
-                                    onChanged: _onChanged,
-                                    onSubmitted: (_) => unawaited(_submit()),
+                                    child: DeskPasswordField(
+                                      key: _field,
+                                      controller: _password,
+                                      focusNode: _focus,
+                                      autofocus: true,
+                                      enabled: !_busy && !waiting,
+                                      onChanged: _onChanged,
+                                      onSubmitted: (_) => unawaited(_submit()),
+                                    ),
                                   ),
+                                  const SizedBox(height: 14),
+                                ],
+                                DeskButton(
+                                  label: 'Unlock',
+                                  large: true,
+                                  expand: true,
+                                  busy: _busy || widget.busy,
+                                  onPressed: (withPassword && waiting)
+                                      ? null
+                                      : () => unawaited(_submit()),
                                 ),
-                                const SizedBox(height: 14),
-                              ],
-                              DeskButton(
-                                label: 'Unlock',
-                                large: true,
-                                expand: true,
-                                busy: _busy || widget.busy,
-                                onPressed: (withPassword && waiting)
-                                    ? null
-                                    : () => unawaited(_submit()),
-                              ),
-                              SizedBox(
-                                height: 46,
-                                child: problem == null
-                                    ? null
-                                    : Padding(
-                                        padding: const EdgeInsets.only(top: 18),
-                                        child: Semantics(
-                                          liveRegion: true,
-                                          child: Text(
-                                            problem,
-                                            textAlign: TextAlign.center,
-                                            style: DesktopType.body.copyWith(
-                                              color: d.destructiveText,
+                                SizedBox(
+                                  height: 46,
+                                  child: problem == null
+                                      ? null
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 18,
+                                          ),
+                                          child: Semantics(
+                                            liveRegion: true,
+                                            child: Text(
+                                              problem,
+                                              textAlign: TextAlign.center,
+                                              style: DesktopType.body.copyWith(
+                                                color: d.destructiveText,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -354,46 +361,46 @@ class _DeskLockScreenState extends State<DeskLockScreen>
                   ),
                 ),
               ),
-            ),
-            for (final f in _flyers)
-              AnimatedBuilder(
-                animation: f.controller,
-                builder: (context, _) {
-                  final t = f.controller.value;
-                  double at(int i) => keyframes(t, [
-                    for (final p in f.path)
-                      (
-                        p.$1,
-                        i == 0
-                            ? p.$2.dx
-                            : i == 1
-                            ? p.$2.dy
-                            : i == 2
-                            ? p.$3
-                            : p.$4,
-                      ),
-                  ]);
-                  final size = 7 * at(2);
-                  return Positioned(
-                    left: f.from.dx + at(0) - size / 2,
-                    top: f.from.dy + at(1) - size / 2,
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: at(3).clamp(0, 1),
-                        child: Container(
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            color: d.flyingDot,
-                            shape: BoxShape.circle,
+              for (final f in _flyers)
+                AnimatedBuilder(
+                  animation: f.controller,
+                  builder: (context, _) {
+                    final t = f.controller.value;
+                    double at(int i) => keyframes(t, [
+                      for (final p in f.path)
+                        (
+                          p.$1,
+                          i == 0
+                              ? p.$2.dx
+                              : i == 1
+                              ? p.$2.dy
+                              : i == 2
+                              ? p.$3
+                              : p.$4,
+                        ),
+                    ]);
+                    final size = 7 * at(2);
+                    return Positioned(
+                      left: f.from.dx + at(0) - size / 2,
+                      top: f.from.dy + at(1) - size / 2,
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: at(3).clamp(0, 1),
+                          child: Container(
+                            width: size,
+                            height: size,
+                            decoration: BoxDecoration(
+                              color: d.flyingDot,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
-          ],
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

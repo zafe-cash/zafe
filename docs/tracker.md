@@ -337,13 +337,13 @@ Never checked on a real phone:
       exclusion ([desktop.md](desktop.md)).
 - [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
       keeper lock, Home, Activity, Review, composer, Sent, Receive, Signers, Settings,
-      Welcome, setup ceremony, scan dialog, every sheet as a dialog. Still the phone layout
-      inside the window: create, join, restore, recover, backup prompt and export, replace
-      a device, server and move pages, status, diagnostics, viewing key. Not built: webcam
-      live view (`camera_desktop` needs GStreamer in the Linux build image), Receive's
-      "Request an amount", composer "Paid before", grouped address in the To field, sync
-      status popover, search. "Choose an image" decodes square-module QR codes (Rust
-      `rqrr`), not the phone's dot-style ones.
+      Welcome, setup ceremony, scan dialog with webcam, every sheet as a dialog, mock frames
+      17-24 (create, join, restore, first-run password, backup, recover, status, received,
+      viewing key). Unmocked pages (password change, server and move pages, diagnostics,
+      replace a device, backup prompt) are phone content in `DeskSubPage`. Not built: drag
+      and drop of a backup file (`desktop_drop` also ships Android and iOS code), ghost-text
+      word completion in restore (completion runs on space and blur), search. Webcam view
+      unverified on a real camera, macOS and Windows.
 - [ ] Desktop copy: seat-move copy still says "new phone"/"old phone" for other members'
       devices (product call: "device" everywhere?); docs pages for desktop install and the tray.
 - [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after

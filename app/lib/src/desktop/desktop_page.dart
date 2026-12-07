@@ -14,15 +14,70 @@ class DeskLegacyPage extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: context.colors.background.window,
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: child,
+  Widget build(BuildContext context) =>
+      ColoredBox(color: context.colors.background.window, child: child);
+}
+
+class DeskSubPage extends StatelessWidget {
+  const DeskSubPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.bottom,
+    this.onBack,
+    this.showBack = true,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final Widget? bottom;
+  final VoidCallback? onBack;
+  final bool showBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskPushedPage(
+      title: DeskLocation.of(context)?.place.label ?? 'Back',
+      onBack: onBack,
+      showBack: showBack,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(40, 70, 40, 60),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: DesktopType.pageTitle.copyWith(color: d.ink),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ...children,
+                  if (bottom != null) ...[
+                    const SizedBox(height: 22),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: bottom,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 void deskBack(BuildContext context) {
@@ -69,6 +124,7 @@ class DeskPushedPage extends StatelessWidget {
     this.bar,
     this.barWidth = 720,
     this.onBack,
+    this.showBack = true,
   });
 
   final String title;
@@ -76,6 +132,7 @@ class DeskPushedPage extends StatelessWidget {
   final Widget? bar;
   final double barWidth;
   final VoidCallback? onBack;
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) {
@@ -85,14 +142,15 @@ class DeskPushedPage extends StatelessWidget {
       autofocus: true,
       skipTraversal: true,
       onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
+        if (showBack &&
+            event is KeyDownEvent &&
             event.logicalKey == LogicalKeyboardKey.escape) {
           back();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
       },
-      child: ColoredBox(
+      child: Material(
         color: d.window,
         child: Column(
           children: [
@@ -100,38 +158,39 @@ class DeskPushedPage extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(child: child),
-                  Positioned(
-                    left: 30,
-                    top: 0,
-                    height: 56,
-                    child: Row(
-                      children: [
-                        DeskHover(
-                          semanticsLabel: 'Back',
-                          onTap: back,
-                          builder: (context, hover) => Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: hover ? d.window : d.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: d.line),
+                  if (showBack)
+                    Positioned(
+                      left: 30,
+                      top: 0,
+                      height: 56,
+                      child: Row(
+                        children: [
+                          DeskHover(
+                            semanticsLabel: 'Back',
+                            onTap: back,
+                            builder: (context, hover) => Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: hover ? d.window : d.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: d.line),
+                              ),
+                              alignment: Alignment.center,
+                              child: DeskIcon(DeskIcons.back, color: d.ink),
                             ),
-                            alignment: Alignment.center,
-                            child: DeskIcon(DeskIcons.back, color: d.ink),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            style: DesktopType.body.copyWith(color: d.muted),
+                          const SizedBox(width: 10),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: DesktopType.body.copyWith(color: d.muted),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../theme/app_theme.dart';
 import 'mobile_top_nav.dart';
+import '../../security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../../desktop/desktop_page.dart' show DeskSubPage;
 
 class ZafeScreen extends StatefulWidget {
   const ZafeScreen({
@@ -31,6 +33,15 @@ class _ZafeScreenState extends State<ZafeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) {
+      return DeskSubPage(
+        title: widget.title,
+        onBack: widget.onBack,
+        showBack: widget.showBack,
+        bottom: widget.bottom,
+        children: widget.children,
+      );
+    }
     final colors = context.colors;
     final bottom = widget.bottom == null
         ? null
