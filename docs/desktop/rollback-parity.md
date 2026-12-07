@@ -450,6 +450,55 @@ A wipe takes microseconds. Each wake then costs a pool publish (§4.8).
 9. **Memory hygiene per OS:** `VirtualLock`/`mlock` limits for a normal user, core-dump and
    Windows Error Reporting settings, and frost#1110 (zeroize is not a volatile write).
 
+## 6c. Review of §4 (2026-12-08) and the fixes the build includes
+
+An independent review read §4 against the code. Nothing breaks key-share safety on the counter
+path. Fixes, all required:
+
+**Counter anchor (the launch path)**
+1. **One manifest per computer, not per vault.** One counter serves every vault, so a take in
+   one vault must not make another vault's store look stale: a single manifest (counter value +
+   hash of every store) under one lock, updated in the same step as the increment.
+2. **Bind the store to this TPM.** A disk cloned to another PC must never find a matching
+   counter by chance: the store key is wrapped by a non-exportable TPM key (Windows Platform
+   Crypto Provider, Linux `tpm2` primary under the owner hierarchy). A missing index or an
+   unwrap failure destroys the store and falls back to the memory anchor until **Secure this
+   computer** runs again; never "unreadable, stop forever".
+3. **Serialize takes** inside the process; never hold the lock across `.await`.
+4. No `ORDERLY` attribute (its counter jumps forward after an unclean shutdown).
+
+**Memory anchor (fallback: no TPM, declined prompt, macOS)**
+5. **The wipe seals the store.** It bumps an epoch; `put`/`take` refuse while sealed or if the
+   epoch moved since the call began (covers `top_up_pool_loaded` and `approve_in_round` racing
+   the wipe). Only the wake path unseals, after wiping again. The wipe runs synchronously in the
+   native power callback, not over a Dart channel.
+6. **Sleep backstop:** at `put` record time-slept-so-far (boot clock minus unbiased monotonic
+   clock per OS); at `take` destroy the nonce if it moved. Catches any sleep, announced or not.
+7. **Small pools, republished only when the person is there.** Computers publish the base pool
+   target (no deep pool), and republish after a wake only when the app is in front or opened.
+   Modern Standby counts every screen-off as a sleep; deep pools per wake would fill the
+   author's half of the log in months.
+8. Linux: retake the logind delay lock after every resume; no logind, no pool.
+
+**Both**
+9. **A member whose round holds a nonce it lost without releasing a share may approve again
+   automatically** (charged as usual; `approval_cap` allows about three per payment). Today
+   `approval_stale`/`approval_unlogged` need a held nonce, so a 2-of-3 stalls until the third
+   member approves.
+10. Startup cleanup deletes only `*.bin` and `*.taking`, never `.reply` or `.vote`.
+11. The "released" mark fails closed and only ever allows approving again; it never relaxes
+    `reject` (a disk restore rolls the mark back). `MemoryNonceStore::claimed` must be real.
+12. Decide a needed `PoolReset` from state (my unassigned logged commitments not all held), not
+    a marker file.
+13. Key share hygiene: `WerAddExcludedApplication`, `PR_SET_DUMPABLE=0`, no core dumps.
+14. VM detection must not take a Windows host with VBS for a VM.
+
+**Phone rule (§4.5): safe.** It adds a fresh nonce and never replaces one; replay already accepts
+it (v12); Android keeps every guarantee. Its own mode in the `needed` gate and `to_refresh`
+(not `again`). AGENTS.md wording: "an automatic approval may **add** a fresh nonce after a
+released share; it never **replaces** one". iOS gains one exposure until its nonce directory is
+excluded (already required before iOS ships).
+
 ## 6b. Installer step (decided 2026-12-08)
 
 - **Windows:** the per-user Inno Setup install stays per-user; one step runs elevated
