@@ -1,0 +1,466 @@
+# Rollback parity: one-tap signing on a computer, as safe as on a phone
+
+Status 2026-12-07: **research and a proposal; no code.** Written after the user rejected
+[G1 v3](g1-design.md) ("the computer only seals") because it gives a computer neither one-tap
+nor a phone's liveness. Threat model and the rules already built (R1 to R4):
+[nonce-rollback.md](nonce-rollback.md).
+
+## 1. Summary
+
+**What a phone's safety rests on.** Not cryptography. Android never copies the app's files into
+a backup or a device transfer (`app/android/app/src/main/AndroidManifest.xml:11-13`,
+`res/xml/data_extraction_rules.xml`), so a nonce that was used and deleted never comes back. A
+rooted flash dump or an emulator snapshot would break a phone the same way a disk image breaks a
+computer.
+
+**No signing scheme can replace that** (§2). One-tap means the computer's commitment is
+published before the payment exists. A restored copy has exactly the state the original had, so
+it signs whatever payment it is shown with that same commitment. Every scheme we found either
+needs something outside the restored image, or makes the commitment after the payment is known
+(so the computer must be online after the proposal: that is v3), or only tolerates a fixed
+number of reuses.
+
+**Recommendation: anchored nonces.** Give the computer the property the phone has: a nonce
+that no restore brings back. Same pool, same votes, same log events as a phone. Only where the
+nonce lives changes:
+
+- **Memory anchor (every physical computer, at launch).** Nonces live only in the running
+  app's memory, never on disk. A disk image, a file backup, a clone to another PC: none of them
+  contains a nonce, however often it is restored. The app drops its nonces when the OS says the
+  computer is about to sleep, so a hibernation image holds none either. One path is unproven:
+  a Windows laptop that hibernates out of Modern Standby (question 2).
+- **Counter anchor (later, where the hardware allows it).** Nonces on disk, usable only while
+  a counter in the TPM matches the store. A restore brings back the files but not the counter,
+  and the app destroys the store. The pool then survives a restart, as on a phone. Whether a
+  normal Windows app may create that counter is not known yet (question 1); on Linux it takes
+  one admin step; macOS has none.
+
+A computer that starts without its nonces does what a restored phone does today: it logs
+`PoolReset` and publishes a new pool.
+
+**Parity.** While the computer stays awake with the app running, it approves with one tap and the payment
+completes with no further round trip, exactly like a phone. Interactive fallback is unchanged.
+The safety argument is the phone's: the nonce is in nothing that can be restored.
+
+**The one real trade-off.** With the memory anchor, the pool dies when the app quits and
+every time the computer sleeps (the OS doesn't say whether a sleep will reach the disk). So
+one-tap holds only if the computer has been awake, with the app running, since before the
+payment was proposed. A laptop that was asleep or off is not one-tap for that payment: its
+approval takes the interactive path, and another member's device answers in the background. No
+extra tap (with one background rule on phones, §4.5, which costs that phone a log entry and one
+counted approval), but the payment waits for a phone to wake. A phone that was off has no such
+gap. The counter anchor removes it, on machines that have one.
+
+**The main risk to this plan.** If Windows turns out to hibernate from Modern Standby without
+telling apps (question 2), the fallback is no pool on machines with hibernation on, which is
+most Windows laptops: they would sign interactively only, until the counter anchor works there.
+
+**Where it falls short of a phone.** A virtual machine can be snapshotted with its memory, and
+then nonces in memory come back. Inside a VM the app can't detect that today (§5.2), so there
+the computer runs as G1 v3: it commits only in the approval that seals a round, with no pool.
+That is the design the user rejected as the general answer; here it covers VMs only.
+
+**What it costs.** No event version, no replay change, no gate. Phones change in one
+background rule. Roughly: two stores, a start-up reset, a suspend hook per OS, and the phone
+rule. The counter anchor and the VM mode are separate, later pieces.
+
+## 2. Why a signing scheme alone can't do it
+
+Take the hardest case: a 2-of-2, the co-signer runs the relay, the computer is restored from one
+image three times. There is no honest witness.
+
+1. One-tap needs the computer's commitment in the log **before** the proposal, so that any
+   member can sign at its tap.
+2. Other members compute the group commitment from published points by group operations. So
+   the computer's effective nonce is a fixed combination of the k secrets behind those points:
+   in FROST `d + e·ρ`, k = 2 (frost-core 3.0.0 `round2.rs:106-108`).
+3. A restored copy is the same state. Shown another proposal, it returns another equation in
+   the same k secrets and the share. k + 1 equations give the share: three for FROST.
+4. So a restored copy must either learn from **outside its image** that the nonce was used
+   (an anchor), or the nonce must not be fixed before the package is (the commitment comes
+   **after** the message), or reuse is only bounded by k.
+
+This sorts every candidate:
+
+| Family | Examples | What it can give |
+|---|---|---|
+| **Anchor** outside the restored image | memory, TPM counter, VM generation ID, the member's phone, witnesses | true one-tap, if the anchor holds |
+| **Commitment after the message** | BIP-327 deterministic last signer (= v3), MuSig-DN, Arctic, GKMN21 | no stored nonce, but the computer must act after the proposal and before the others can sign |
+| **Bounded reuse** | k nonces per commitment | k uses at most; not safe in aggregate (§5.1) |
+
+Even two uses are not harmless. A 2026 attack forges a MuSig2 signature from 256 nonce pairs
+that were each used twice, with Wagner's algorithm at about 2^37 work
+([Kohen, 2026-03-19](https://nkohen.github.io/blog/musig2-nonce-reuse)). A restored pool is
+many nonces each used twice. [nonce-rollback.md §1](nonce-rollback.md#1-the-problem) calls two
+packages "still hidden"; that is a discrete-log claim for one nonce and may not hold for a pool: the
+attack is on MuSig2, and its transfer to re-randomized FROST is not checked (question 6).
+
+## 3. Candidates, ranked
+
+Three tests, the ones that sank v1 and v3. **Safe:** 2-of-2, the co-signer runs the relay,
+three restores. **Off:** the computer was off since before the proposal; does the payment still
+complete on its one tap? **Phones:** does a phone lose anything?
+
+| # | Candidate | Safe | Off | Phones | Cost and gate | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | **Anchored nonces, memory** (§4.2) | yes on a physical computer; no against a VM memory snapshot | no: interactive, a phone answers in the background | one new background rule | local only, small | **recommended, launch** |
+| 2 | **Anchored nonces, TPM counter** (§4.3) | yes on a physical computer; a VM snapshot rolls a virtual TPM back | **yes** | none | local only; a TPM library; needs access to the TPM (§5.2) | **recommended, where usable** |
+| 3 | Linked computer: the phone signs ([research §2d](research-multidevice.md#2d-a-linked-computer-view-and-draft-the-phone-signs)) | yes (no nonce on the computer) | n/a | none | already planned | ships alongside; only for members with a phone |
+| 4 | G1 v3: commit only when sealing ([g1-design.md](g1-design.md)); BIP-327's stateless last signer | yes, anywhere | no; the computer must go last; two computers need a tap | background rule | local only | **the VM mode** |
+| 5 | VM generation ID check (§5.2) | closes VM snapshots, not surely online ones | with 2 | none | Windows needs admin to read it; Linux has no read | later, with an installer service |
+| 6 | Commit on sight: the computer logs a per-proposal commitment derived from the rest of the package | yes if it is last in every group | no | a phone that tapped first owes a background answer | new log event, gate | dominated by 1 + 4 |
+| 7 | MuSig-DN-style proof of a deterministic nonce | yes | no | must verify proofs | custom circuit on Pallas/Vesta, unaudited; gate | research only |
+| 8 | Arctic | no 2-of-2 exists | no | 2t − 1 signers online for round one | new DKG, new scheme; gate | fails 2-of-2 and "any t sign" |
+| 9 | Co-signers witness each nonce use | no in 2-of-2 | no | must be online to witness | new events, gate | rejected |
+| 10 | Phone or group releases the nonce key once | no in 2-of-2 (group); yes (own phone) | no | same as 9 | new messages | own phone = candidate 3 |
+| 11 | k nonces per commitment | k uses, then lost; forgeable in aggregate | yes | all members change signing | forks FROST, no proof; gate | rejected |
+| 12 | Pool commitments expire by chain height | narrows the window only | yes | pools refresh more | replay change, gate; trusts lightwalletd for time | not worth a gate |
+| 13 | Backup-exclusion flags only (Time Machine, `FilesNotToSnapshot`, `CACHEDIR.TAG`) | no: imaging tools and VMs ignore them | yes | none | tiny | add as hygiene, never as the guarantee |
+| 14 | TPM- or Secure-Enclave-wrapped keys, Windows Hello keys | no: a wrapped key is a blob on disk and comes back with it | - | - | - | not rollback protection |
+| 15 | Independent witness server | yes unless it colludes | yes | none | a new trusted party | rejected: phones trust no server |
+
+## 4. Recommended design: anchored nonces
+
+### 4.1 The rule
+
+A computer's nonce, pool or interactive, is used only while its anchor shows that nothing was
+restored since the nonce was made.
+
+| Machine | Anchor | Pool survives a restart | Status |
+|---|---|---|---|
+| Physical computer | memory | no | launch |
+| Physical computer with a usable TPM counter | counter | yes | later (§4.3) |
+| Virtual machine | none usable today | - | G1 v3 mode (§4.4) |
+
+Phones keep `FileNonceStore` and `FilePoolStore` untouched.
+
+### 4.2 Memory anchor
+
+**Stores.** `SessionNonceStore` and `SessionPoolStore`: the existing `NonceStore` and
+`PoolStore` traits (`session.rs:90`, `:116`), nonces in process-wide maps behind one lock, zeroized on
+drop. Kept votes, `.req`, `.own` and used commitments stay on disk as today (a round pin stays
+with its nonce, in memory): they hold shares or public data, and a share is a fixed function of nonce and
+package, so replaying one reveals nothing new. Built in the bridge where the file stores are
+built today (`app/rust/src/api/proposals.rs:274-281`, `vault.rs:280`), chosen by `isDesktopOs`.
+
+**Steps.**
+
+1. **Start.** Stores are empty. Delete any files under `nonces/` and `pool/` left by an older
+   build. For each vault call `top_up_pool(reset = true)`: it logs `PoolReset` when the replayed
+   pool still has unassigned commitments, then `Commitments` with a new pool
+   (`node.rs:3151-3200`, `top_up_pool_loaded`).
+2. **Approve, one-tap.** As a phone: `approve_loaded` checks that every assigned commitment is
+   in the pool, `sign_groups` takes the nonces and signs, the vote carries the shares.
+3. **Approve, interactive.** As a phone, the nonce held in memory until the round's request.
+   `approve_loaded` already falls back to this when a pool nonce is missing
+   (`node.rs:2902-2923`).
+4. **Before suspend.** The OS tells the app the computer is about to sleep (§5.3). The app
+   zeroizes both stores and marks "reset on wake". On wake: step 1.
+5. **Quit or crash.** The nonces are gone with the process.
+6. **Hygiene.** Core dumps off; pages locked where the OS allows (best effort: swap is never
+   read back into a process, so a swapped nonce is inert bytes).
+
+**Why it is safe.** Walk the restores:
+
+| What is restored | What the copy holds |
+|---|---|
+| Disk image, file backup, clone to another machine, any number of times | no nonce: none was on disk |
+| Files restored under the running app | the app uses its memory, not the files |
+| Hibernation image (memory written to disk), restored and resumed | no nonce: dropped before suspend |
+| Swap or page file | inert: nothing reads it back |
+| VM snapshot with memory | **the nonces come back**: §4.4 |
+| Replayed RNG | R4 already hedges each nonce with the log head |
+
+A nonce is taken out of the map before a share leaves, as today (`FileNonceStore::take`), so a
+running app never signs twice with one.
+
+### 4.3 Counter anchor (later)
+
+Nonce files stay on disk as today. A manifest beside them holds a generation `g`; a TPM NV
+counter holds the same number. The counter only goes up and is not in any disk image.
+
+- **Open.** Read the counter `c`. `c == g`: use the store. Anything else: destroy every nonce
+  file, set the `POOL_RESET` marker, set `g = c`.
+- **Take** (before any share leaves), with the package already in memory: (1) read the
+  counter again and destroy the store unless `c == g`; (2) increment the counter; (3) delete
+  the nonce files and write `g + 1`; (4) sign.
+- **Put** (new pool nonces): write the files, then steps 1 to 3, so an image that predates a
+  pool batch is also seen as restored and the lost batch is retired by `PoolReset`.
+- **Crash between 2 and 3**: the next open finds `c ≠ g` and destroys the store. A false
+  alarm costs one `PoolReset`. There is no "resume" branch: any mismatch destroys everything,
+  so no trace depends on guessing whose increment it was.
+- **Counter unreadable**: an error, never a reset, and nothing signs ("unknown means stop").
+
+Why a nonce signs once across all restores: an image holds some `g`. If anything was taken or
+put since, the counter is higher and the copy destroys its store. If nothing was, the store is
+the current one; the copy's first take moves the counter, and every later restore of that image
+is stale. A copy resumed from a hibernation image mid-take is either before step 1 (the check
+runs against the real counter) or past it holding the one package it already had in memory, so
+it produces the same share.
+
+### 4.4 Virtual machines: G1 v3 mode
+
+A VM snapshot can include memory and the virtual TPM, so neither anchor holds. The VM
+Generation ID would tell a guest it was reverted, but a Windows guest needs administrator
+rights to read it and Linux gives user space no synchronous read (§5.2).
+
+- **Detect** a guest at start (question 3). A guest uses no pool and no stored nonce: it
+  runs [G1 v3 §3](g1-design.md#3-the-seal-step-computer-local), where the nonce is made, used
+  and dropped inside one call and is bound to the whole package.
+- A VM that hides what it is, or whose disk is restored without its memory, is still covered
+  for disk restores by v3 (nothing is stored at all).
+
+### 4.5 A payment proposed while the computer was off
+
+The computer comes back with a new pool; the open payment was assigned its dead commitments, or
+none. Nobody should tap twice.
+
+- **The computer** approves interactively (step 3). If t − 1 interactive commitments are
+  already in a live round, its approval seals it and signing proceeds.
+- **Phone rule (local, background, no replay change):** a phone whose approval stands with
+  one-tap shares only, and that sees another member's counted approval waiting in a live
+  unsealed round it is not in, adds interactive commitments through the background path
+  (`refresh_dead_rounds` / `to_refresh`). This is [G1 v3 §2](g1-design.md#2-who-commits-first)
+  with a wider trigger; its review found the step sound, because the nonce is new and nothing
+  is replaced. It amends the rule "automatic approvals never follow a released share" for
+  **adding** only. Today that phone gets `needs_reapproval`, a tap, and only once
+  `one_tap_blocked()` is true (`app/rust/src/api/proposals.rs:387-398`); the `needed` gate in
+  `approve_loaded` (`node.rs:2856-2860`) returns early otherwise and must admit this case.
+  **What the phone pays:** one log entry, one approval counted against its `approval_cap`
+  (t + 2 per proposal; this is its first counted one), an interactive nonce held until the
+  round signs, and a background wake. **Who can trigger it:** any member's interactive
+  approval, so a co-signer can make each phone do this once per proposal; the cap bounds it.
+- **A computer that had approved interactively and then restarted** lost that nonce without
+  using it. It approves again automatically, charged to its `approval_cap`. A durable
+  "released" mark (written before a share leaves; `.own` and kept replies already exist) tells
+  this apart from a nonce that signed.
+- **`needs_new_proposal`** is not shown on a computer for a pool nonce lost with the session
+  (`one_tap_stuck` fires in a t-of-t today): Approve falls back to interactive instead.
+
+Outcome in a 2-of-3 (phones A, B; computer C), A proposed and approved while C was off: C taps,
+its approval waits; A's phone wakes on the push and adds commitments; the round seals; A or C
+sends. One tap each. If B taps first instead, A and B complete one-tap as today.
+
+### 4.6 What each device stores
+
+| | Phone | Computer, memory anchor | Computer, counter anchor | Computer in a VM |
+|---|---|---|---|---|
+| Pool nonces | files, out of backups | process memory | files + manifest + TPM counter | none |
+| Interactive nonces | files, out of backups | process memory | same store | none (made and used in one call) |
+| Kept votes, `.req`, `.own` | files | files | files | files |
+| Log copy | file | file | file | file |
+
+### 4.7 Log events, versions, gates
+
+- **No new event, no `VAULT_EVENT` bump, no replay change.** The computer uses `Commitments`,
+  `PoolReset` and `Vote` as a phone does. Nothing is gated on other members.
+- **Local formats:** none for the memory anchor. The counter anchor adds one local file,
+  `NONCE_ANCHOR` 1 (generation, intent, counter handle; sealed with the `NonceKey`).
+- **Shipped phones** lack the background rule: their owner gets today's `needs_reapproval` tap
+  in the §4.5 case. A stall, never a reuse.
+- **AGENTS.md** changes when built: the amended automatic-approval rule, the session stores,
+  "a computer's nonces never touch disk".
+
+### 4.8 Costs and failure cases
+
+| Case | What happens |
+|---|---|
+| App restarts or the computer wakes from sleep | `PoolReset` + `Commitments`: two log entries per vault. About 2.5 KB per pool batch of 32; ten wakes a day is near 18 MB a year against the hosted 512 MiB log cap (`crates/zafe-relay/src/quota.rs:60-69`), half of it per author. Measure before launch (question 4). |
+| The OS gives no suspend notice (forced hibernate, critical battery) | the hibernation image holds nonces. Exposure needs that image restored and resumed three times. Question 2 says how to find and close such a path; the counter anchor has no such case. |
+| Crash between taking a nonce and posting the vote | the kept vote (on disk) is reposted, as today. |
+| Suspend while a round waits for this computer's share | the nonce is dropped; on wake the computer approves again automatically (§4.5). The other members' round is dead; they follow through `refresh_dead_rounds`, as after a phone restore. |
+| A co-signer makes the computer restart-loop its approvals | bounded by `approval_cap`, as today. |
+| Two app processes | already excluded (one process per desktop, `instance_lock.dart`). |
+| The CLI (`zafe`) | dev-only plain files, unchanged. |
+
+### 4.9 Code changes (memory anchor and the phone rule)
+
+| File | Change |
+|---|---|
+| `crates/zafe-core/src/session.rs` | `SessionNonceStore`, `SessionPoolStore`: memory maps for nonces and pins, kept votes delegated to the file store; `wipe()` |
+| `crates/zafe-core/src/nonce_store.rs` | split nonce files from kept votes in `FilePoolStore` so the session store reuses the second half |
+| `crates/zafe-core/src/node/rounds.rs` | `to_refresh`: the phone rule; automatic re-approval for a nonce lost unreleased |
+| `crates/zafe-core/src/node.rs` | `approve_loaded`: the `needed` gate admits the phone rule; `one_tap_stuck`: false when Approve can fall back; a "released" mark before a share leaves |
+| `app/rust/src/api/proposals.rs`, `vault.rs` | build session stores on desktop; reset on start; `wipe_signing_nonces()` for the suspend hook |
+| `app/` (per OS) | suspend and wake notifications; core dumps off |
+| `vault.rs`, `signing.rs` | none |
+
+### 4.10 Tests (written first)
+
+- `a_restored_computer_holds_no_nonce`: copy the whole state directory after a pool is
+  published; the copy's stores are empty and it logs `PoolReset`.
+- `three_restored_copies_on_forked_relays_never_share_a_commitment`: the residual tests of
+  `tests/nonce_rollback.rs`, run with session stores, give three different nonces.
+- `a_wipe_before_suspend_leaves_nothing_to_resume`.
+- `a_payment_proposed_while_the_computer_was_off_completes_with_one_tap_each` (2-of-3 and 2-of-2).
+- `a_phone_adds_commitments_when_an_approval_waits_in_a_round`; `..._never_replaces_a_nonce`.
+- `a_computer_that_lost_an_unreleased_nonce_approves_again_once`.
+- Counter anchor: `an_image_restored_twice_signs_at_most_once`, `a_crash_between_intent_and_increment`,
+  `an_unreadable_counter_stops_signing`, against a TPM simulator.
+
+### 4.11 Build order
+
+1. Session stores, start-up reset, suspend hook. This alone closes both residual cases of
+   nonce-rollback.md §4 on physical computers.
+2. The phone rule, in a phone release (it also helps a restored phone today).
+3. VM detection and G1 v3 mode.
+4. Counter anchor, per OS, once question 1 is settled.
+
+## 5. The survey
+
+### 5.1 Signing schemes
+
+Every scheme below that removes the stored nonce does it by making the commitment a function
+of the message. None can be published before the proposal exists, so none gives one-tap to a
+computer that was off.
+
+| Scheme | Signers needed | Removes stored nonce | Cost | Pallas / re-randomized / ZF |
+|---|---|---|---|---|
+| **BIP-327 `DeterministicSign`** (MuSig2); the same rule in the BIP 445 draft for FROST | any; **one** stateless signer per session, the last | yes, for that one | a hash | this is G1 v3. Not in frost-core; we build it on `commit` |
+| **Arctic** (Komlo, Goldberg; PKC 2025, [ePrint 2024/466](https://eprint.iacr.org/2024/466)) | **2t − 1** in round one, t in round two; honest majority | yes | under 1 ms per signer for n ≤ 10; keys of size C(n − 1, t − 1); new key generation; no identifiable abort | none. Authors' Rust code only |
+| **MuSig-DN** (Nick, Ruffing, Seurin, Wuille; CCS 2020, [ePrint 2020/1057](https://eprint.iacr.org/2020/1057)) | **n-of-n** | yes | a Bulletproof per signature: about 1 s to prove, 50 ms to verify, 1.1 KB | none. Its PRF needs a pair of twist curves over the signature group's order; unknown for Pallas |
+| **GKMN21** (Garillot, Kondi, Mohassel, Nikolaenko; CRYPTO 2021, [ePrint 2021/1055](https://eprint.iacr.org/2021/1055)) | t, dishonest majority | yes | 3 rounds; garbled-circuit proofs, about 1 MB and 132,000 AES calls per co-signer (Arctic's Table 1) | none |
+| **Gerhart, Li Calsi, Russo, Schröder** (EUROCRYPT 2026, [ePrint 2025/1478](https://eprint.iacr.org/2025/1478)) | t of n, adaptive | yes, for at most d signatures per epoch, then a key update | 2 rounds; a Bulletproof per nonce (66 ms prove, 13 ms verify at d = 1024, Ristretto255) | none. Counting signatures per epoch is itself state a restore loses (our inference) |
+| **Kondi, Orlandi, Roy** (CRYPTO 2023, [ePrint 2023/216](https://eprint.iacr.org/2023/216)); **Braun et al.** (CRYPTO 2026, [ePrint 2026/1978](https://eprint.iacr.org/2026/1978)) | **two parties only** | yes | 2 rounds; Paillier setup, or a 44 s one-time setup | none |
+| ROAST, SPRINT, HARTS, Sparkle | - | no: they add robustness or adaptive security, not statelessness | - | - |
+
+What the sources say, in their words:
+
+- **Deterministic nonces alone are fatal.** RFC 9591 §1: "deriving nonces deterministically
+  allows for a complete key-recovery attack in multi-party, discrete logarithm-based
+  signatures". §5.2: "Each participant MUST delete the nonce and corresponding commitment after
+  completing sign and MUST NOT use the nonce as input more than once to sign."
+- **Why only the last signer can be stateless.** BIP-327, "Modifications to Nonce Generation":
+  "DeterministicSign requires the argument aggothernonce which should be set to the output of
+  NonceAgg run on the pubnonce value of **all** other signers ... Hence, using
+  DeterministicSign is only possible for the last signer to generate a nonce and makes the
+  signer stateless". The BIP 445 draft adds for FROST: "the deterministic nonce must also bind
+  to the signer set", the finding that sank G1 v1.
+- **Our exact threat, named by a production user of that rule.** BitGo runs its HSMs as the
+  stateless last signer: "If an attacker could clone a signer immediately after nonce creation
+  but before providing nonces from the other signers, the signer could be tricked into
+  producing multiple signatures for the same nonce"
+  ([Bitcoin Optech field report](https://bitcoinops.org/en/bitgo-musig2/)).
+- **Counters in VMs.** MuSig-DN's authors: an increment-only counter "can be very difficult or
+  even nearly impossible to implement ... securely, e.g., when the signing process is run in a
+  VM" ([Blockstream](https://blog.blockstream.com/musig-dn-schnorr-multisignatures-with-verifiably-deterministic-nonces/)).
+  GKMN21's slides list "Restoring from backups; Virtual Machines loaded with old snapshots",
+  and reject helper nodes as "inapplicable to our dishonest majority setting", which is our
+  2-of-2.
+- **Arctic's numbers.** "Arctic requires µ ≥ 2t−1 parties to participate in signing"; it
+  suggests moving "a (t = 2, µ = 2, n = 3) configuration" to "(t = 2, µ = 3, n = 4)". A 2-of-2
+  can't exist, and a 2-of-3 needs all three in round one.
+- **Memory is where upstream expects nonces.** A ZF maintainer on
+  [frost#591](https://github.com/ZcashFoundation/frost/issues/591): "In principle the
+  SigningNonces just need to stay in memory between the two FROST rounds ... unless you're
+  generating them in advance and caching them." frost-core 3.0.0 `round1.rs:254`: "if you're
+  using this method (because e.g. you're writing it to disk between rounds), be careful".
+- **ZIP 312** is still a Draft and is silent on nonce reuse, pre-published commitments and
+  rollback. frost-core 3.0.0 has no deterministic or stateless feature.
+- **Hardware signers rely on storage that can't go back.** Ledger keeps a MuSig2 session
+  secret in flash between the two phases and deletes it before signing
+  ([app doc](https://github.com/LedgerHQ/app-bitcoin-new/blob/develop/doc/musig.md)); Frostsnap
+  ratchets a nonce seed in device flash. Both assume flash is never restored: the anchor
+  family.
+- **How many uses leak.** Three signatures solve `(d, e, s)` (BIP 445 draft, footnote on
+  replayed sessions). Two leave a discrete-log problem, not an information-theoretic one, and
+  across many nonces two uses each allow a forgery in MuSig2 (§2).
+
+**Bounded reuse (candidate 11).** A commitment of k points with nonce `Σ d_j·ρ^j` needs k + 1
+uses to solve. No paper analyses it, it replaces `frost_core::round1/round2`, every member must
+switch at once, and the Wagner-style forgery of §2 applies with fewer than k + 1 uses per
+nonce. Rejected.
+
+**Witnesses (candidates 9, 10).** For a witness to stop a forking relay, any two approvals of
+one nonce must share an honest device that is never rolled back. With t − 1 corrupt members
+that takes (n − 1 + t)/2 of the other n − 1 members: both others in a 2-of-3, and more than
+exist in a 2-of-2. It also ties every signature to members who are not signing it.
+
+### 5.2 Hardware and platform anchors
+
+A wrapped key is not an anchor. Only state that lives outside every disk image is.
+
+| Platform | What exists | Usable as an anchor by a normal-user app? |
+|---|---|---|
+| **TPM 2.0 NV counter** | `TPM2_NV_Increment` on a `TPM_NT_COUNTER` index. It never goes down, even if deleted and recreated: "The TPM must prevent a rollback attack caused by a counter being deleted and then being recreated with a lower value" (TCG TPM 2.0 Library r1.59, Part 1) | the right primitive. Creating the index needs owner authorization (`TPM2_NV_DefineSpace`: "TPM_RH_OWNER or TPM_RH_PLATFORM+{PP}") |
+| Windows, TPM | standard users reach the TPM through TBS, but only commands on a fixed allow-list ("the allowed TPM 2.0 commands are fixed in the TPM driver", [Command Blocking](https://learn.microsoft.com/en-us/windows/win32/tbs/command-blocking)); Windows discards the owner password ([Microsoft](https://learn.microsoft.com/en-us/windows/security/hardware-security/tpm/change-the-tpm-owner-password)) | **unknown**: neither the standard-user list nor the storage owner auth is published. Needs a test on real machines (question 1) |
+| Windows, Platform Crypto Provider keys; Windows Hello keys | TPM-wrapped blobs that can be exported "for backup and restore purposes" | no: the blob returns with the disk. The "platform counters" API reads registry copies |
+| Windows, VBS enclaves; Pluton | sealing only; Pluton's rollback protection is for firmware | no counter for apps |
+| Linux, TPM | `/dev/tpmrm0` is mode 0660, group `tss` ([tpm2-tss udev rule](https://github.com/tpm2-software/tpm2-tss/blob/master/dist/tpm-udev.rules)) | only for a user in group `tss`: one admin step, which a `.deb` can do and an AppImage can't |
+| Linux, `systemd-creds --user` (systemd 256+) | TPM-bound sealing | no: an old ciphertext still decrypts |
+| macOS, Secure Enclave | its counters serve the passcode and biometrics; a Secure Enclave key is a device-bound keychain item | no app counter found; the same-Mac restore case is not addressed by Apple |
+| Intel SGX counters | removed on Linux since SDK 2.9 | no |
+| **Virtual TPM** | QEMU/swtpm state is part of a snapshot ("Snapshotting (migration into storage like QoW2 or QED)") | rolled back with the VM. Hyper-V, VMware, VirtualBox: not documented; assume the same |
+| **VM Generation ID** | a 128-bit value that changes when the VM "starts executing a snapshot (every time)", is "recovered from backup" or is "imported, copied, or cloned" (Microsoft white paper). Hyper-V, QEMU (`-device vmgenid`), libvirt, Xen | Windows: reading it "must be run with administrator or system privileges". Linux: the driver feeds the RNG only; the user-space uevent was added in 6.8 and reverted in 6.9. Microsoft also warns that for online snapshots a workload detects the change "opportunistically, but not deterministically" |
+| Backup exclusion: macOS `isExcludedFromBackup`, Windows `FilesNotToSnapshot`/`FilesNotToBackup`, Linux `CACHEDIR.TAG` | honoured by the OS's own backup; `FilesNotToBackup` is ignored by System Restore; `CACHEDIR.TAG` is opt-in in borg, restic and tar; Timeshift btrfs: "Nothing is excluded" | hygiene only. The Windows keys are under HKLM (installer only) |
+
+So at launch the one anchor every computer has is its own memory. The phone, for comparison:
+Android documents exclusion from cloud backup and device transfer (the app sets both), and says
+nothing about rooted images or emulator snapshots; Apple describes `isExcludedFromBackup` as a
+size optimisation, not a security guarantee.
+
+**Does a wake tell us anything?** The TPM's `resetCount` moves on a reboot and `restartCount`
+on a resume, and neither moves when a disk is restored under a running system, so they detect
+power cycles, not restores. They could tell a resume from disk apart from a resume from memory
+(question 2).
+
+### 5.3 Suspend and hibernation
+
+The memory anchor needs the app to drop its nonces before memory is written to disk.
+
+| OS | Notice | Time | Limits |
+|---|---|---|---|
+| Windows | `WM_POWERBROADCAST` / `PBT_APMSUSPEND` | "approximately two seconds" | it does "not distinguish between different low-power states", so the app wipes on every sleep. Fast Startup is safe: "Windows closes all applications and logs off all user sessions" first. On Modern Standby laptops desktop apps are "stopped by the Desktop Activity Moderator" and the system can hibernate later: whether the notice arrives first is **not verified** (question 2) |
+| Linux | logind `PrepareForSleep(true)` with a delay inhibitor lock | up to `InhibitDelayMaxSec`, default 5 s | one boolean for suspend and hibernate. Without logind: no notice |
+| macOS | `kIOMessageSystemWillSleep` | the sleep waits for the acknowledgement, up to 30 s | portables default to `hibernatemode 3`: memory is copied to disk on every sleep. So the wipe is needed on every sleep |
+
+A wipe takes microseconds. Each wake then costs a pool publish (§4.8).
+
+## 6. Open questions
+
+1. **Can a normal-user app create and increment a TPM NV counter on Windows 10/11?** Settles
+   whether most computers get the counter anchor. Test: a 50-line TBS program run as a standard
+   user on three machines (Intel PTT, AMD fTPM, a discrete TPM), plus reading
+   `HKLM\Software\Microsoft\Tpm\AllowedW8UserCommands`. On Linux: decide whether the `.deb` adds
+   the user to `tss`.
+2. **Is every path to a hibernation image announced?** Modern Standby then hibernate, critical
+   battery, a forced hibernate. Test on a Modern Standby laptop with a logging build. If some
+   path is silent, either read `restartCount` at wake (needs TPM read access, question 1) and
+   wipe when it moved, or disable the pool on machines where hibernation is on.
+3. **Telling a VM guest from a host.** CPUID's hypervisor bit is also set on a Windows host
+   with VBS. Proposed: CPUID 0x40000003 `CreatePartitions`/`CpuManagement` for a Hyper-V root,
+   SMBIOS strings elsewhere, `kern.hv_vmm_present` on macOS. Settle with a test matrix
+   (Hyper-V, VMware, VirtualBox, QEMU, Parallels, WSL2, Qubes). A wrong "not a VM" leaves a
+   memory snapshot uncovered.
+4. **Log growth from a pool per wake.** Measure entries per day on a real laptop. If it is too
+   much: publish a smaller pool on computers (local policy), or add one event that resets and
+   refills in one entry (a `VAULT_EVENT` bump, gated).
+5. **VM mode: build G1 v3, or say "use the linked computer" in a VM?** A product decision. v3
+   is the larger build; the linked computer is already planned but needs a phone.
+6. **Update nonce-rollback.md §1 and desktop.md:** two uses of one nonce are computationally
+   hidden, not "two equations, three unknowns", and two uses across a pool may allow a forgery
+   (check that the MuSig2 attack carries over). Wording only; the rules don't change.
+7. **The phone rule and the automatic re-approval** amend "automatic approvals replace only a
+   nonce still held". They need the same independent review G1 got before code.
+8. **A VM Generation ID reader** (a small Windows service installed with the app) would let a
+   VM use the anchors too. Worth it only if VM users turn out to matter.
+9. **Memory hygiene per OS:** `VirtualLock`/`mlock` limits for a normal user, core-dump and
+   Windows Error Reporting settings, and frost#1110 (zeroize is not a volatile write).
+
+## 7. Not verified
+
+- Paper bodies of MuSig-DN, GKMN21 and Kondi-Orlandi-Roy: abstracts, the authors' slides and
+  blog post only. Arctic was read in the authors' PKC copy.
+- Windows: the TBS standard-user allow-list, the storage owner authorization on a
+  Windows-provisioned TPM, where Platform Crypto Provider key files live, and whether
+  `PBT_APMSUSPEND` arrives before a Modern Standby or critical-battery hibernate. Microsoft's
+  own pages disagree on whether the owner password is kept.
+- Virtual TPM behaviour on snapshot revert for Hyper-V, VMware and VirtualBox; VM Generation ID
+  support in VMware, VirtualBox and clouds.
+- macOS: any app-usable counter (none found, not proven absent); what honours the backup
+  exclusion besides the system backup; whether a Secure Enclave key deleted from the keychain
+  returns after a same-Mac restore; current `hibernatemode` defaults on Apple silicon.
+- That hibernation maps to a TPM Restart (the spec text was partly lost in extraction).
+- Whether the 2026 two-use forgery on MuSig2 carries over to re-randomized FROST (read as a
+  summary of the blog post, not the full text).
+- Nothing here was run. The designs in §4 are traced against the code, not tested.
