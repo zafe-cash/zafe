@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/security/desktop_secrets.dart'
+    show ProtectComputerScreen;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
@@ -141,6 +143,9 @@ class _Api implements RustLibApi {
   int? crateApiProposalsNu7ActivationHeight({required String network}) => null;
 
   @override
+  int crateApiDesktopStoreDesktopStoreMinPasswordChars() => 10;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -212,6 +217,54 @@ void main() {
       ),
     };
     final only = Platform.environment['DESKTOP_ONLY'];
+    if (only == null ||
+        'protect'.startsWith(only) ||
+        only.startsWith('protect')) {
+      for (final (size, scale, tag) in [
+        (const Size(1280, 800), 1.0, ''),
+        (const Size(940, 560), 2.0, '-min-200'),
+      ]) {
+        for (final (theme, data) in [
+          ('light', AppThemeData.light),
+          ('dark', AppThemeData.dark),
+        ]) {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          final boundary = GlobalKey();
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey('protect$tag$theme'),
+              debugShowCheckedModeBanner: false,
+              builder: (context, app) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                  disableAnimations: true,
+                ),
+                child: app!,
+              ),
+              home: RepaintBoundary(
+                key: boundary,
+                child: AppTheme(
+                  data: data,
+                  child: ProtectComputerScreen(path: '', onOpen: () {}),
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+          final image =
+              await (boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final bytes = await tester.runAsync(
+            () => image.toByteData(format: ui.ImageByteFormat.png),
+          );
+          File(
+            '${out.path}/protect$tag-$theme.png',
+          ).writeAsBytesSync(bytes!.buffer.asUint8List());
+        }
+      }
+    }
     for (final MapEntry(key: name, value: (p, review, send)) in cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [

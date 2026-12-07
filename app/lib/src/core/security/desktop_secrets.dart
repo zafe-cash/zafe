@@ -8,16 +8,16 @@ import '../../rust/api/desktop_store.dart' as rust;
 import '../../rust/api/error.dart';
 import '../config/network_config.dart';
 import '../layout/app_column.dart';
-import '../layout/mobile/zafe_screen.dart';
 import '../storage/zafe_paths.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
 import '../theme/material_theme.dart';
-import '../widgets/action_button.dart';
-import '../widgets/mobile_text_field.dart';
 import 'device_auth.dart';
 import '../../desktop/desktop_dialog.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_lock.dart';
+import '../../desktop/keeper.dart';
 
 bool get isDesktopOs =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -141,62 +141,111 @@ class _ProtectComputerScreenState extends State<ProtectComputerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final d = context.desk;
     final mismatch =
         _again.text.isNotEmpty && !_password.text.startsWith(_again.text);
-    return ZafeScreen(
-      title: 'Protect Zafe on this computer',
-      showBack: false,
-      bottom: ActionButton(
-        label: 'Set password',
-        busyLabel: 'Protecting...',
-        enabled: _ready,
-        onPressed: _create,
+    final count = _password.text.characters.length;
+    final status = mismatch
+        ? 'The passwords differ.'
+        : _ready
+        ? 'Matches · $count characters'
+        : 'At least $_min characters.';
+    return Material(
+      color: d.window,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.16),
+            radius: 0.85,
+            colors: [Color.lerp(d.window, d.brandText, 0.10)!, d.window],
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: SizedBox(
+              width: 380,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: SizedBox.square(
+                      dimension: 120,
+                      child: CustomPaint(
+                        painter: KeeperPainter(
+                          logo: d.logo,
+                          pose: KeeperPose(
+                            eyes: _ready ? KeeperEyes.happy : KeeperEyes.open,
+                            look: const Offset(0, 1.2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Protect Zafe on this computer',
+                      textAlign: TextAlign.center,
+                      style: DesktopType.lockTitle.copyWith(color: d.ink),
+                    ),
+                  ),
+                  const DeskLabel('Password'),
+                  DeskInput(
+                    controller: _password,
+                    focusNode: _passwordFocus,
+                    autofocus: true,
+                    obscure: !_show,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _againFocus.requestFocus(),
+                    trailing: [
+                      DeskChip(
+                        _show ? 'Hide' : 'Show',
+                        onTap: () => setState(() => _show = !_show),
+                      ),
+                    ],
+                  ),
+                  const DeskLabel('Again'),
+                  DeskInput(
+                    controller: _again,
+                    focusNode: _againFocus,
+                    obscure: !_show,
+                    invalid: mismatch,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) {
+                      if (_ready) unawaited(_submit());
+                    },
+                  ),
+                  DeskNote(
+                    status,
+                    color: mismatch
+                        ? d.destructiveText
+                        : _ready
+                        ? d.okText
+                        : d.muted,
+                  ),
+                  const SizedBox(height: 18),
+                  DeskButton(
+                    label: _creating ? 'Protecting...' : 'Set password',
+                    large: true,
+                    expand: true,
+                    busy: _creating,
+                    onPressed: _ready ? () => unawaited(_submit()) : null,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Zafe asks for it when it opens and before you approve. Forgot '
+                    'it? Restore from your backup or ask your co-signers to move '
+                    'your seat.',
+                    style: DesktopType.body.copyWith(color: d.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-      children: [
-        _Label('Password'),
-        MobileTextField(
-          secret: true,
-          obscure: !_show,
-          controller: _password,
-          focusNode: _passwordFocus,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _againFocus.requestFocus(),
-          trailing: _ShowToggle(
-            shown: _show,
-            onTap: () => setState(() => _show = !_show),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _Label('Again'),
-        MobileTextField(
-          secret: true,
-          obscure: !_show,
-          controller: _again,
-          focusNode: _againFocus,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) {
-            if (_ready) unawaited(_submit());
-          },
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          mismatch ? 'The passwords differ.' : 'At least $_min characters.',
-          style: AppTypography.labelLarge.copyWith(
-            color: mismatch ? colors.text.destructive : colors.text.muted,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'Zafe asks for it when it opens and before you approve. If you '
-          'forget it, restore from your backup or ask your co-signers to move '
-          'your seat.',
-          style: AppTypography.bodyMedium.copyWith(
-            color: colors.text.secondary,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -254,23 +303,6 @@ class PasswordWaits {
     final left = until.difference(_now());
     return left.isNegative ? Duration.zero : left;
   }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-    child: Text(
-      text,
-      style: AppTypography.labelLarge.copyWith(
-        color: context.colors.text.secondary,
-      ),
-    ),
-  );
 }
 
 class _ShowToggle extends StatefulWidget {
