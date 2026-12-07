@@ -474,3 +474,47 @@ fn a_scope_that_wont_decrypt_drops_only_that_vault() {
     assert!(in_b.take(&P2, &H).is_some());
     assert!(in_a.held(&P1, &H).is_none(), "the old seeds' scope is gone");
 }
+
+#[test]
+fn one_snapshot_answers_every_query_without_moving_the_counter() {
+    let computer = Computer::new();
+    let (mut store, mut pool) = computer.settled();
+    let (kept, pooled) = (nonces(1), nonces(2));
+    let (kept_c, pooled_c) = (commitment(&kept), commitment(&pooled));
+    store.put(P1, H, vec![kept], Some([8; 32])).unwrap();
+    pool.put_batch(vec![(pooled_c.clone(), pooled)]).unwrap();
+    store.put(P2, H, vec![nonces(3)], None).unwrap();
+    assert!(store.take(&P2, &H).is_some());
+
+    let before = computer.counter.increments();
+    let mut snapshot = store.snapshot(&pool).unwrap();
+    assert_eq!(computer.counter.increments(), before);
+    assert_eq!(
+        NonceStore::contains(&snapshot, &P1, &H),
+        store.contains(&P1, &H)
+    );
+    assert_eq!(snapshot.held(&P1, &H), store.held(&P1, &H));
+    assert_eq!(
+        snapshot.held(&P1, &H).unwrap().commitments[0]
+            .serialize()
+            .unwrap(),
+        kept_c
+    );
+    for (p, at) in [(P1, 0), (P2, 0), (P1, 5)] {
+        assert_eq!(snapshot.claimed(&p, &H, at), store.claimed(&p, &H, at));
+    }
+    assert!(PoolStore::contains(&snapshot, &pooled_c));
+    assert!(!snapshot.reset_needed(std::slice::from_ref(&pooled_c)));
+    assert!(
+        !snapshot.lost_unreleased(&P2, &H, &[]),
+        "nothing was lost unreleased"
+    );
+
+    assert!(snapshot.put(P2, H, vec![nonces(4)], None).is_err());
+    assert!(snapshot.take(&P1, &H).is_none() && !snapshot.discard(&P1, &H));
+    assert!(snapshot
+        .take_batch(&P1, &H, std::slice::from_ref(&pooled_c))
+        .is_none());
+    assert!(store.contains(&P1, &H) && pool.contains(&pooled_c));
+    assert_eq!(computer.counter.increments(), before);
+}

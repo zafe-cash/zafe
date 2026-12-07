@@ -37,6 +37,7 @@ pub const RETIRED_NONCES: u16 = 1;
 pub const ANCHORED_STORE: u16 = 1;
 pub const NONCE_ANCHOR: u16 = 1;
 pub const ANCHORED_KEY: u16 = 1;
+pub const RELEASE_MARKS: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -77,6 +78,7 @@ pub enum Format {
     AnchoredStore,
     NonceAnchor,
     AnchoredKey,
+    ReleaseMarks,
 }
 
 impl Format {
@@ -119,6 +121,7 @@ impl Format {
             Format::AnchoredStore => ANCHORED_STORE,
             Format::NonceAnchor => NONCE_ANCHOR,
             Format::AnchoredKey => ANCHORED_KEY,
+            Format::ReleaseMarks => RELEASE_MARKS,
         }
     }
 
@@ -161,6 +164,7 @@ impl Format {
             Format::AnchoredStore => "anchored nonce store",
             Format::NonceAnchor => "nonce anchor record",
             Format::AnchoredKey => "anchored store key",
+            Format::ReleaseMarks => "nonce release marks",
         }
     }
 }

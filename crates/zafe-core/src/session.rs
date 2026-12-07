@@ -110,6 +110,14 @@ pub trait NonceStore {
     }
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool;
     fn settle_destroyed(&mut self, _log_len: u64) {}
+    fn lost_unreleased(
+        &self,
+        _proposal: &ProposalId,
+        _pczt_hash: &[u8; 32],
+        _commitments: &[Vec<u8>],
+    ) -> bool {
+        false
+    }
 
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError>;
     fn kept_reply(&self, request_hash: &[u8; 32]) -> Option<Vec<u8>>;

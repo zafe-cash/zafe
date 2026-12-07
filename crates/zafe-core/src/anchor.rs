@@ -1,7 +1,10 @@
-pub use zafe_tpm::anchor::{AnchorError, Counter, WrappedSecret};
+pub use zafe_tpm::{
+    anchor::{AnchorError, Counter, WrappedSecret},
+    sleep::{OsSleepClock, SleepClock},
+};
 
 #[cfg(feature = "test-util")]
-pub use memory::{MemoryCounter, MemorySecret};
+pub use memory::{ManualSleepClock, MemoryCounter, MemorySecret};
 
 #[cfg(feature = "test-util")]
 mod memory {
@@ -9,7 +12,37 @@ mod memory {
 
     use zeroize::Zeroizing;
 
-    use super::{AnchorError, Counter, WrappedSecret};
+    use super::{AnchorError, Counter, SleepClock, WrappedSecret};
+
+    #[derive(Clone)]
+    pub struct ManualSleepClock(Arc<Mutex<Option<u64>>>);
+
+    impl Default for ManualSleepClock {
+        fn default() -> Self {
+            Self(Arc::new(Mutex::new(Some(0))))
+        }
+    }
+
+    impl ManualSleepClock {
+        fn slept(&self) -> std::sync::MutexGuard<'_, Option<u64>> {
+            self.0.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        pub fn sleep(&self, nanos: u64) {
+            let mut slept = self.slept();
+            *slept = Some(slept.unwrap_or(0) + nanos);
+        }
+
+        pub fn fail(&self) {
+            *self.slept() = None;
+        }
+    }
+
+    impl SleepClock for ManualSleepClock {
+        fn slept_nanos(&self) -> Option<u64> {
+            *self.slept()
+        }
+    }
 
     type Observer = Box<dyn FnMut(u64) + Send>;
 

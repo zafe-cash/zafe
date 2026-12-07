@@ -2850,11 +2850,13 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     let p = &state.proposals[&proposal];
     let (pczt_hash, auto_send, signing_spends) = (p.pczt_hash, p.auto_send, p.signing_spends);
     let again = again || approval_stale(state, p, &my_pk, store);
+    let lost = !again && approval_lost(state, p, &my_pk, store);
 
     let add_commitments = p.shares.contains_key(&my_pk);
     if add_commitments {
         pool.drop_vote(&proposal, &pczt_hash);
         let needed = again
+            || commitments_wanted(state, p, &my_pk, store)
             || p.one_tap_blocked()
                 && (p.approvals.get(&my_pk).is_none_or(Vec::is_empty)
                     || !store.contains(&proposal, &pczt_hash));
@@ -2979,7 +2981,7 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
         if over_cap && !store.contains(&proposal, &pczt_hash) {
             return Err(capped());
         }
-        if blocked && !store.contains(&proposal, &pczt_hash) {
+        if blocked && !lost && !store.contains(&proposal, &pczt_hash) {
             return Err(wait());
         }
         let unlogged = store
@@ -3774,7 +3776,9 @@ pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
                     .iter()
                     .position(|r| r.commitments_of(&my_pk) == Some(c))
             });
-        if approval_unlogged(p, &my_pk, store) && auto_approval_allowed(&state, p, &my_pk) {
+        if (approval_unlogged(p, &my_pk, store) || approval_lost(&state, p, &my_pk, store))
+            && auto_approval_allowed(&state, p, &my_pk)
+        {
             Box::pin(approve_loaded(
                 relay,
                 me,

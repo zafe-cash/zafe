@@ -176,6 +176,50 @@ pub fn approval_unlogged(p: &ProposalState, me: &[u8; 32], store: &impl NonceSto
     })
 }
 
+pub fn approval_lost(
+    state: &VaultState,
+    p: &ProposalState,
+    me: &[u8; 32],
+    store: &impl NonceStore,
+) -> bool {
+    let Some(round) = p.current_round(me) else {
+        return false;
+    };
+    let Some(logged) = round.commitments_of(me) else {
+        return false;
+    };
+    (round.dead || round.sealed(state.descriptor.threshold))
+        && !store.contains(&p.id, &p.pczt_hash)
+        && store.lost_unreleased(&p.id, &p.pczt_hash, logged)
+}
+
+pub fn commitments_wanted(
+    state: &VaultState,
+    p: &ProposalState,
+    me: &[u8; 32],
+    store: &impl NonceStore,
+) -> bool {
+    let one_tap_only = p.shares.contains_key(me)
+        && p.approvals.get(me).is_some_and(Vec::is_empty)
+        && p.ready_group.is_none();
+    if !one_tap_only {
+        return false;
+    }
+    let held_for_a_round = store.held(&p.id, &p.pczt_hash).is_some_and(|held| {
+        held.commitments
+            .iter()
+            .map(|c| c.serialize().ok())
+            .collect::<Option<Vec<_>>>()
+            .is_none_or(|c| p.round_of(me, &c).is_some())
+    });
+    let t = usize::from(state.descriptor.threshold);
+    !held_for_a_round
+        && p.rounds
+            .iter()
+            .find(|r| r.members.len() < t && !r.holds(me))
+            .is_some_and(|r| !r.dead && !r.members.is_empty() && still_approves(state, p, r))
+}
+
 pub fn can_approve_again(
     state: &VaultState,
     p: &ProposalState,
@@ -255,7 +299,10 @@ fn to_refresh(
             matches!(p.status, ProposalStatus::Open | ProposalStatus::Approved)
                 && !(p.expiry_height > 0 && tip >= p.expiry_height)
                 && auto_approval_allowed(state, p, me)
-                && (approval_stale(state, p, me, store) || approval_unlogged(p, me, store))
+                && (approval_stale(state, p, me, store)
+                    || approval_unlogged(p, me, store)
+                    || approval_lost(state, p, me, store)
+                    || commitments_wanted(state, p, me, store))
         })
         .map(|p| p.id)
         .collect()

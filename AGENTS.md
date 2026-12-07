@@ -270,8 +270,17 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   used or dead, or pinned elsewhere; or holding a silent member while its new approval would
   seal another round): drops its unreleased nonce and approves again, no tap. Members whose
   round died approve again in the background (`refresh_dead_rounds`, bridge
-  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). Automatic approvals replace only a nonce
-  still held (never after a released share). **Whoever ends a round pays for it**
+  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). **An
+  automatic approval may add a fresh nonce after a released share; it never replaces one**
+  (it replaces only a nonce still held). Two background adds, both charged as usual:
+  **a lost, unreleased nonce** (`approval_lost`: my round is sealed or dead, the store holds
+  nothing, and `NonceStore::lost_unreleased` proves it made exactly those commitments and never
+  released them) approves again, and `request_signatures` does it before asking a round; the
+  **phone rule** (`commitments_wanted`: my vote stands with one-tap shares only, no ready
+  group, and the round my approval would join is live, holds another member and isn't mine)
+  adds interactive commitments, reposting a held unlogged nonce byte for byte. Both bypass
+  only `may_approve_again`, never the cap; file stores answer `lost_unreleased` no, so phones
+  never re-approve a lost nonce on their own (fail closed: a tap). **Whoever ends a round pays for it**
   (`Round.ended_by`, `ProposalState.charged`): an approval counts against its author's cap
   `approval_cap` = t + 2 per proposal, except one made because another member ended the
   author's round, which is free. Past the cap an approval neither joins nor ends a round, so a
@@ -432,7 +441,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     `NONCE_ANCHOR` 1 (2026-12-08, `anchor.bin`: counter and install id handles + install id,
     whose last 4 bytes are the counter handle),
     `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
-    sealed object's private/public).
+    sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
+    hash>.marks`: hashes of the commitments a computer store made and released).
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
@@ -612,7 +622,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   sealed scope per vault (scope key = wrapped secret + that vault's identity seeds: seeds are
   per vault); a scope that won't decrypt is dropped alone and marked lost. The fakes
   (`MemoryCounter`, `MemorySecret`, `image_generation`) need the `test-util` feature, on only
-  in zafe-core's own dev-dependencies. Fix 9 lands before the bridge uses the store. Every take and put moves the counter first and reads back exactly `g + 1`,
+  in zafe-core's own dev-dependencies. Fix 9 (`approval_lost`) is built. Every take and put moves the counter first and reads back exactly `g + 1`,
   then writes; anything else destroys (empty store at the counter's value, sticky
   `destroyed`, `claimed` yes until `settle_destroyed` stamps the log length). A transient
   error before the increment never destroys; after it the read-back and write are retried
@@ -622,6 +632,22 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
   logs `PoolReset` from state (anchored only; phones keep the marker). Pending the user's
   review: a missing file counting as destroyed, no pruning of the taken list.
+- **Memory anchor** (`session_store`, stage 4 core built 2026-12-08, not wired;
+  rollback-parity §4.2, fixes 5-8, 12): one `SessionStore` per process, a scope per (vault,
+  identity seeds); nonces and pins only in memory (zeroized on drop), a computer's nonces
+  never touch disk; kept votes, replies, `.req`, `.own` stay files. `wipe()` seals it (empty,
+  epoch + 1); a handle remembers the epoch and the sleep clock when it is built, and its
+  `put`/`take` refuse while sealed or once either moved, so build handles per call. Only
+  `unseal_after_wake()` (wipes again) unseals. **Sleep backstop**: every access compares
+  `SleepClock` (boot minus awake clock: Linux `CLOCK_BOOTTIME` − `CLOCK_MONOTONIC`, Windows
+  `QueryInterruptTime` − `QueryUnbiasedInterruptTime`, macOS `mach_continuous_time` −
+  `mach_absolute_time`; `zafe_tpm::sleep`) with the value at the last wipe and drops every
+  nonce if it moved by more than `SLEEP_TOLERANCE_NANOS`; no clock, no nonce. Every loss
+  resets `destroyed_at` (claimed yes until settled), like the anchored store. **Release
+  marks** (both computer stores, `nonce_store::ReleaseMarks`): `put` marks the commitments
+  made and `take` marks them released before the nonce leaves the store; unreadable = not
+  provably unreleased. They only allow approving again, never `reject` (a disk restore rolls
+  them back). Fake clock `ManualSleepClock` (`test-util`). Tests: `tests/reapproval.rs`.
 - **TPM backends** (`zafe-tpm`, stage 2 built 2026-12-08, not wired): `TpmCounter` and
   `TpmSecret` implement the `anchor` traits; core re-exports `anchor` and `durable` from it.
   **The counter handle is bound**: the write-locked install id is 28 random bytes + the

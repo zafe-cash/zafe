@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{collections::BTreeSet, fs, io, path::PathBuf, sync::Mutex};
 
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
@@ -105,6 +105,7 @@ fn sealed_file(format: Format, key: &NonceKey, path: &std::path::Path, plain: &[
     version::frame(format, &key.seal(&aad, plain))
 }
 
+#[derive(Clone)]
 pub struct FileNonceStore(PathBuf, NonceKey);
 
 impl FileNonceStore {
@@ -135,6 +136,113 @@ impl FileNonceStore {
     fn read(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<StoredNonces> {
         let (version, body) = file_body(Format::Nonces, &self.1, &self.file(proposal, hash))?;
         decode_nonces(version, &zeroize::Zeroizing::new(body))
+    }
+
+    pub(crate) fn marks(&self) -> ReleaseMarks {
+        ReleaseMarks(self.0.clone())
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct MarkFile {
+    made: BTreeSet<[u8; 32]>,
+    released: BTreeSet<[u8; 32]>,
+}
+
+pub(crate) struct ReleaseMarks(PathBuf);
+
+static MARKING: Mutex<()> = Mutex::new(());
+
+fn marked_commitments(commitments: &[Vec<u8>]) -> [u8; 32] {
+    let mut state = blake2b_simd::Params::new()
+        .hash_length(32)
+        .personal(b"Zafe_NonceMark__")
+        .to_state();
+    state.update(&(commitments.len() as u64).to_le_bytes());
+    for c in commitments {
+        state.update(&(c.len() as u64).to_le_bytes());
+        state.update(c);
+    }
+    state.finalize().as_bytes().try_into().expect("32 bytes")
+}
+
+fn nonce_commitments(nonces: &[SigningNonces]) -> Result<Vec<Vec<u8>>, SessionError> {
+    nonces
+        .iter()
+        .map(|n| {
+            n.commitments()
+                .serialize()
+                .map_err(|e| SessionError::Storage(format!("{e:?}")))
+        })
+        .collect()
+}
+
+impl ReleaseMarks {
+    fn file(&self, proposal: &ProposalId, hash: &[u8; 32]) -> PathBuf {
+        self.0.join(format!(
+            "{}-{}.marks",
+            hex::encode(proposal),
+            hex::encode(hash)
+        ))
+    }
+
+    fn read(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<MarkFile> {
+        match fs::read(self.file(proposal, hash)) {
+            Ok(bytes) => version::decode(Format::ReleaseMarks, &bytes).ok(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(MarkFile::default()),
+            Err(_) => None,
+        }
+    }
+
+    fn update(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        change: impl FnOnce(&mut MarkFile),
+    ) -> Result<(), SessionError> {
+        let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
+        let _marking = MARKING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut marks = self.read(proposal, hash).unwrap_or_default();
+        change(&mut marks);
+        let bytes = version::encode(Format::ReleaseMarks, &marks).map_err(|e| storage(&e))?;
+        fs::create_dir_all(&self.0).map_err(|e| storage(&e))?;
+        crate::durable::write(&self.file(proposal, hash), &bytes).map_err(|e| storage(&e))
+    }
+
+    pub(crate) fn made(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        nonces: &[SigningNonces],
+    ) -> Result<(), SessionError> {
+        let mark = marked_commitments(&nonce_commitments(nonces)?);
+        self.update(proposal, hash, |m| {
+            m.made.insert(mark);
+        })
+    }
+
+    pub(crate) fn released(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        nonces: &[SigningNonces],
+    ) -> Result<(), SessionError> {
+        let mark = marked_commitments(&nonce_commitments(nonces)?);
+        self.update(proposal, hash, |m| {
+            m.released.insert(mark);
+        })
+    }
+
+    pub(crate) fn lost_unreleased(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> bool {
+        let mark = marked_commitments(commitments);
+        let _marking = MARKING.lock().unwrap_or_else(|e| e.into_inner());
+        self.read(proposal, hash)
+            .is_some_and(|m| m.made.contains(&mark) && !m.released.contains(&mark))
     }
 }
 
@@ -252,6 +360,7 @@ impl NonceStore for FileNonceStore {
     }
 }
 
+#[derive(Clone)]
 pub struct FilePoolStore(PathBuf, NonceKey);
 
 impl FilePoolStore {

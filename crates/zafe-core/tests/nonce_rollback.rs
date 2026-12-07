@@ -11,7 +11,7 @@ use orchard::keys::Scope;
 use rand::{rngs::StdRng, SeedableRng};
 use reddsa::frost::redpallas::{round1::SigningCommitments, round2::SignatureShare, Identifier};
 use zafe_core::{
-    anchor::{MemoryCounter, MemorySecret},
+    anchor::{ManualSleepClock, MemoryCounter, MemorySecret},
     anchored_store::{AnchoredNonces, AnchoredPool, AnchoredStore},
     log_cache::LogCache,
     node::{
@@ -26,6 +26,7 @@ use zafe_core::{
         aggregate_request, pczt_hash, MemoryNonceStore, MemoryPoolStore, NonceStore, PoolStore,
         ProposalId, SessionError, SigningRequest,
     },
+    session_store::SessionStore,
     signing::signing_package,
     tx,
     vault::{VaultEvent, VaultState},
@@ -2304,4 +2305,83 @@ async fn a_one_tap_vote_that_cant_be_kept_is_not_posted() {
     assert!(!state.proposals[&p]
         .shares
         .contains_key(&ids[VICTIM].public().sig_pk));
+}
+
+fn nonce_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for sub in ["nonces", "pool"] {
+        if let Ok(entries) = std::fs::read_dir(dir.join(sub)) {
+            found.extend(
+                entries
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|x| x == "bin" || x == "taking")),
+            );
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn a_restored_computer_holds_no_nonce() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let disk = Disk::new(&ms[VICTIM]);
+    let me = ids[VICTIM].public().sig_pk;
+    let session = |dir: &Path| {
+        SessionStore::new(Arc::new(ManualSleepClock::default())).scope(
+            ms[VICTIM].descriptor.vault_id,
+            &disk.key,
+            FileNonceStore::new(dir.join("nonces"), disk.nonce_key()),
+            FilePoolStore::new(dir.join("pool"), disk.nonce_key()),
+        )
+    };
+    let (_, mut pool) = session(disk.dir.path());
+    let published = top_up_pool(
+        &disk.client(&relay),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut pool,
+        false,
+        None,
+        &mut StdRng::seed_from_u64(36),
+    )
+    .await
+    .unwrap();
+    assert!(published > 0);
+    let unassigned = |state: &VaultState| {
+        let p = &state.pools[&me];
+        p.commitments[p.next..].to_vec()
+    };
+    let (_, state) = load_state(&disk.client(&relay), &ids[VICTIM], &ms[VICTIM])
+        .await
+        .unwrap();
+    let old = unassigned(&state);
+    assert!(old.iter().all(|c| pool.contains(c)));
+
+    let image = disk.image();
+    assert!(
+        nonce_files(image.dir.path()).is_empty(),
+        "no nonce reached the disk"
+    );
+    let (_, mut restored) = session(image.dir.path());
+    assert!(old.iter().all(|c| !restored.contains(c)));
+    assert!(restored.reset_needed(&old));
+    let again = top_up_pool(
+        &image.client(&relay),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut restored,
+        false,
+        None,
+        &mut StdRng::seed_from_u64(37),
+    )
+    .await
+    .unwrap();
+    assert_eq!(again, published, "a whole new pool");
+    let (_, state) = load_state(&relay, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let new = unassigned(&state);
+    assert!(
+        new.iter().all(|c| !old.contains(c) && restored.contains(c)),
+        "the restored copy logged a pool reset and holds only its new pool"
+    );
 }

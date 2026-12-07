@@ -459,6 +459,7 @@ impl NonceStore for AnchoredNonces {
             nonces: nonces.iter().map(encode_nonce).collect::<Result<_, _>>()?,
             pin,
         };
+        self.replies.marks().made(&proposal, &pczt_hash, &nonces)?;
         self.store.step(&self.scope, |store, opened, scope| {
             store.advance(opened)?;
             scope.interactive.insert((proposal, pczt_hash), stored);
@@ -470,14 +471,21 @@ impl NonceStore for AnchoredNonces {
         let key = (*proposal, *pczt_hash);
         self.store
             .step(&self.scope, |store, opened, scope| {
-                if !scope.interactive.contains_key(&key) {
+                let Some(nonces) = scope
+                    .interactive
+                    .get(&key)
+                    .map(|s| decode_nonces(&s.nonces))
+                else {
                     return Ok(None);
+                };
+                if let Some(nonces) = &nonces {
+                    self.replies.marks().released(proposal, pczt_hash, nonces)?;
                 }
                 store.advance(opened)?;
-                let stored = scope.interactive.remove(&key);
+                scope.interactive.remove(&key);
                 scope.taken.insert(key);
                 store.commit(opened, &self.scope, scope)?;
-                Ok(stored.and_then(|s| decode_nonces(&s.nonces)))
+                Ok(nonces)
             })
             .ok()
             .flatten()
@@ -503,6 +511,17 @@ impl NonceStore for AnchoredNonces {
                         && scope.destroyed_at.is_none_or(|at| log_index < at)))
             })
             .unwrap_or(true)
+    }
+
+    fn lost_unreleased(
+        &self,
+        proposal: &ProposalId,
+        pczt_hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> bool {
+        self.replies
+            .marks()
+            .lost_unreleased(proposal, pczt_hash, commitments)
     }
 
     fn settle_destroyed(&mut self, log_len: u64) {
@@ -621,5 +640,139 @@ impl PoolStore for AnchoredPool {
 
     fn drop_vote(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) {
         self.votes.drop_vote(proposal, pczt_hash);
+    }
+}
+
+pub struct AnchoredSnapshot {
+    interactive: BTreeMap<(ProposalId, [u8; 32]), Held>,
+    pool: BTreeSet<Vec<u8>>,
+    taken: BTreeSet<(ProposalId, [u8; 32])>,
+    lost: bool,
+    destroyed_at: Option<u64>,
+    replies: FileNonceStore,
+    votes: FilePoolStore,
+}
+
+fn read_only() -> SessionError {
+    SessionError::Storage("a snapshot of the anchored store only answers queries".into())
+}
+
+impl AnchoredNonces {
+    pub fn snapshot(&self, pool: &AnchoredPool) -> Result<AnchoredSnapshot, SessionError> {
+        self.store.step(&self.scope, |_, opened, scope| {
+            Ok(AnchoredSnapshot {
+                interactive: scope
+                    .interactive
+                    .iter()
+                    .filter_map(|(key, stored)| {
+                        let nonces = decode_nonces(&stored.nonces)?;
+                        Some((
+                            *key,
+                            Held {
+                                commitments: nonces.iter().map(|n| *n.commitments()).collect(),
+                                pin: stored.pin,
+                            },
+                        ))
+                    })
+                    .collect(),
+                pool: scope.pool.keys().cloned().collect(),
+                taken: scope.taken.clone(),
+                lost: opened.contents.lost(&self.scope.vault),
+                destroyed_at: scope.destroyed_at,
+                replies: self.replies.clone(),
+                votes: pool.votes.clone(),
+            })
+        })
+    }
+}
+
+impl NonceStore for AnchoredSnapshot {
+    fn contains(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
+        self.interactive.contains_key(&(*proposal, *pczt_hash))
+    }
+
+    fn held(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Held> {
+        self.interactive.get(&(*proposal, *pczt_hash)).cloned()
+    }
+
+    fn put(
+        &mut self,
+        _: ProposalId,
+        _: [u8; 32],
+        _: Vec<SigningNonces>,
+        _: Option<[u8; 32]>,
+    ) -> Result<(), SessionError> {
+        Err(read_only())
+    }
+
+    fn take(&mut self, _: &ProposalId, _: &[u8; 32]) -> Option<Vec<SigningNonces>> {
+        None
+    }
+
+    fn discard(&mut self, _: &ProposalId, _: &[u8; 32]) -> bool {
+        false
+    }
+
+    fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool {
+        self.taken.contains(&(*proposal, *pczt_hash))
+            || (self.lost && self.destroyed_at.is_none_or(|at| log_index < at))
+    }
+
+    fn lost_unreleased(
+        &self,
+        proposal: &ProposalId,
+        pczt_hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> bool {
+        self.replies
+            .marks()
+            .lost_unreleased(proposal, pczt_hash, commitments)
+    }
+
+    fn keep_reply(&mut self, _: &[u8; 32], _: &[u8]) -> Result<(), SessionError> {
+        Err(read_only())
+    }
+
+    fn kept_reply(&self, request_hash: &[u8; 32]) -> Option<Vec<u8>> {
+        self.replies.kept_reply(request_hash)
+    }
+
+    fn drop_reply(&mut self, _: &[u8; 32]) {}
+
+    fn kept_replies(&self) -> Vec<Vec<u8>> {
+        self.replies.kept_replies()
+    }
+}
+
+impl PoolStore for AnchoredSnapshot {
+    fn put_batch(&mut self, _: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError> {
+        Err(read_only())
+    }
+
+    fn contains(&self, commitment: &[u8]) -> bool {
+        self.pool.contains(commitment)
+    }
+
+    fn take_batch(
+        &mut self,
+        _: &ProposalId,
+        _: &[u8; 32],
+        _: &[Vec<u8>],
+    ) -> Option<Vec<SigningNonces>> {
+        None
+    }
+
+    fn forget(&mut self, _: &[u8]) {}
+
+    fn reset_needed(&self, unassigned: &[Vec<u8>]) -> bool {
+        unassigned.iter().any(|c| !self.pool.contains(c))
+    }
+
+    fn keep_vote(&mut self, _: &ProposalId, _: &[u8; 32], _: &[u8]) -> Result<(), SessionError> {
+        Err(read_only())
+    }
+
+    fn kept_vote(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<u8>> {
+        self.votes.kept_vote(proposal, pczt_hash)
     }
 }
