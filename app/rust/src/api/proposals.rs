@@ -83,6 +83,30 @@ pub struct ScannedRequest {
 }
 
 #[flutter_rust_bridge::frb(sync)]
+pub fn payment_request_uri(
+    address: String,
+    amount_zat: u64,
+    memo: String,
+) -> Result<String, ZafeError> {
+    let recipient = zcash_address::ZcashAddress::try_from_encoded(address.trim())
+        .map_err(|_| ZafeError::invalid("Invalid address"))?;
+    let amount = zcash_protocol::value::Zatoshis::from_u64(amount_zat)
+        .map_err(|_| ZafeError::invalid("Invalid amount"))?;
+    let payment = zip321::Payment::new(
+        recipient,
+        (amount_zat > 0).then_some(amount),
+        memo_bytes(memo.trim())?,
+        None,
+        None,
+        vec![],
+    )
+    .map_err(|_| ZafeError::invalid("This address can't receive this request"))?;
+    zip321::TransactionRequest::new(vec![payment])
+        .map(|request| request.to_uri())
+        .map_err(|_| ZafeError::invalid("This request can't be made"))
+}
+
+#[flutter_rust_bridge::frb(sync)]
 pub fn parse_payment_request(network_name: String, text: String) -> ScannedRequest {
     let text = text.trim();
     let fail = |problem: String| ScannedRequest {
@@ -1699,4 +1723,27 @@ pub fn send_with_progress(
         });
         Ok::<_, ZafeError>(())
     })
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::{parse_payment_request, payment_request_uri};
+
+    const PAYEE: &str = "uregtest1nzfwwkja3v6557qrpahwuw63pg9d4nluv3rnnf0ypha2y3svlt7yssv8jh7ec4gy7nspv0ktqkg3ew2mn369j2daylvwu5dzmq72hydf";
+
+    #[test]
+    fn a_request_reads_back() {
+        let uri = payment_request_uri(PAYEE.into(), 125_000_000, "Invoice 7".into()).unwrap();
+        let parsed = parse_payment_request("regtest".into(), uri);
+        assert!(parsed.problem.is_empty(), "{}", parsed.problem);
+        assert_eq!(parsed.payments.len(), 1);
+        assert_eq!(parsed.payments[0].address, PAYEE);
+        assert_eq!(parsed.payments[0].amount_zat, 125_000_000);
+        assert_eq!(parsed.payments[0].memo, "Invoice 7");
+    }
+
+    #[test]
+    fn junk_addresses_are_refused() {
+        assert!(payment_request_uri("nope".into(), 1, String::new()).is_err());
+    }
 }

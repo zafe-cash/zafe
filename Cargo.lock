@@ -5048,6 +5048,7 @@ dependencies = [
  "zafe-core",
  "zafe-proto",
  "zafe-relay",
+ "zcash_address",
  "zcash_keys",
  "zcash_protocol",
  "zeroize",

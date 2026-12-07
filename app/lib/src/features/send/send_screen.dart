@@ -35,6 +35,7 @@ import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 
@@ -103,6 +104,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       if (allValid) _step = complete ? _Step.review : _Step.amount;
     }
     if (isDesktopPlatform) {
+      _addressFocus.addListener(_deskRefresh);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _addressFocus.requestFocus();
       });

@@ -21,6 +21,16 @@ AddressCheck checkAddress({
   address: address,
 );
 
+String paymentRequestUri({
+  required String address,
+  required BigInt amountZat,
+  required String memo,
+}) => RustLib.instance.api.crateApiProposalsPaymentRequestUri(
+  address: address,
+  amountZat: amountZat,
+  memo: memo,
+);
+
 ScannedRequest parsePaymentRequest({
   required String networkName,
   required String text,

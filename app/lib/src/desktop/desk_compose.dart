@@ -30,6 +30,10 @@ extension _DeskCompose on _SendScreenState {
     final tooMuch = amount != null && amount > available;
     final memoLen = rust.memoLength(memo: _memo);
     final ready = _deskValid;
+    final paid = _deskPaid();
+    final typed = _address.text.trim();
+    final known = paid.where((p) => p.$1 == typed).firstOrNull;
+    final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
     final fee = ready ? _feeOf(_payments) : null;
     final others = summary.threshold - 1;
     String zec(BigInt z) => amountWithTicker(
@@ -89,6 +93,8 @@ extension _DeskCompose on _SendScreenState {
                     chips: [
                       ('Paste', _paste),
                       ('Scan', _scan),
+                      if (paid.isNotEmpty)
+                        ('Paid before', () => _pickPaid(paid)),
                       if (_added.length < kMaxRecipients - 1)
                         ('Import CSV', _importCsv),
                     ],
@@ -99,27 +105,40 @@ extension _DeskCompose on _SendScreenState {
                         const SingleActivator(LogicalKeyboardKey.tab): () =>
                             _amountFocus.requestFocus(),
                       },
-                      child: TextField(
-                        inputFormatters: [
-                          FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                        ],
-                        controller: _address,
-                        focusNode: _addressFocus,
-                        maxLines: null,
-                        minLines: 1,
-                        onChanged: (_) => _validateAddress(),
-                        cursorColor: d.brandText,
-                        style: DesktopType.mono.copyWith(color: d.inkSecondary),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: 'Zcash address',
-                          hintStyle: DesktopType.lede.copyWith(
-                            color: d.muted,
-                            wordSpacing: 0,
-                          ),
-                        ),
-                      ),
+                      child: showGrouped
+                          ? DeskHover(
+                              semanticsLabel: 'Edit address',
+                              onTap: _addressFocus.requestFocus,
+                              builder: (context, hover) => Align(
+                                alignment: Alignment.centerLeft,
+                                child: GroupedAddress(
+                                  address: _address.text.trim(),
+                                ),
+                              ),
+                            )
+                          : TextField(
+                              inputFormatters: [
+                                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                              ],
+                              controller: _address,
+                              focusNode: _addressFocus,
+                              maxLines: null,
+                              minLines: 1,
+                              onChanged: (_) => _validateAddress(),
+                              cursorColor: d.brandText,
+                              style: DesktopType.mono.copyWith(
+                                color: d.inkSecondary,
+                              ),
+                              decoration: InputDecoration(
+                                isCollapsed: true,
+                                border: InputBorder.none,
+                                hintText: 'Zcash address',
+                                hintStyle: DesktopType.lede.copyWith(
+                                  color: d.muted,
+                                  wordSpacing: 0,
+                                ),
+                              ),
+                            ),
                     ),
                     below: badAddress
                         ? _DeskLine(
@@ -131,7 +150,14 @@ extension _DeskCompose on _SendScreenState {
                           )
                         : check?.valid == true
                         ? _DeskLine(
-                            text: 'Valid address',
+                            text: [
+                              'Shielded',
+                              if (known case (_, final memo, final day?))
+                                [
+                                  if (memo.isNotEmpty) memo,
+                                  'paid ${_deskDate(day)}',
+                                ].join(', '),
+                            ].join(' · '),
                             color: d.okText,
                             icon: DeskIcons.shield,
                           )
@@ -292,6 +318,102 @@ extension _DeskCompose on _SendScreenState {
         ),
       ),
     );
+  }
+
+  List<(String, String, DateTime?)> _deskPaid() {
+    final seen = <String>{};
+    final out = <(String, String, DateTime?)>[];
+    final sent =
+        ref
+            .watch(proposalsProvider)
+            .items
+            .where((p) => p.stage == rust.ProposalStage.sent)
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    for (final p in sent) {
+      final when = p.createdAt == BigInt.zero
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(p.createdAt.toInt() * 1000);
+      for (final pay in p.payments) {
+        if (seen.add(pay.address)) out.add((pay.address, pay.memo, when));
+      }
+    }
+    return out;
+  }
+
+  Future<void> _pickPaid(List<(String, String, DateTime?)> paid) async {
+    final picked = await showDeskDialog<String>(
+      context,
+      builder: (dialog) => DeskDialog(
+        title: 'Paid before',
+        onEscape: () => Navigator.of(dialog).pop(),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 360),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final (address, memo, day) in paid.take(30))
+                    DeskHover(
+                      semanticsLabel: address,
+                      onTap: () => Navigator.of(dialog).pop(address),
+                      builder: (context, hover) {
+                        final d = context.desk;
+                        return Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: hover ? d.window : null,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                shortAddress(address),
+                                style: DesktopType.monoShort.copyWith(
+                                  color: d.ink,
+                                ),
+                              ),
+                              Text(
+                                [
+                                  if (memo.isNotEmpty) memo,
+                                  if (day != null) 'paid ${_deskDate(day)}',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.body.copyWith(
+                                  color: d.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          DeskButton(
+            label: 'Cancel',
+            kind: DeskButtonKind.secondary,
+            keycap: 'Esc',
+            onPressed: () => Navigator.of(dialog).pop(),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _address.text = picked;
+    _validateAddress();
+    _amountFocus.requestFocus();
   }
 
   Widget _sum(String label, String value, {String after = ''}) {
@@ -605,4 +727,24 @@ class _DeskProposeButtonState extends State<_DeskProposeButton> {
       ],
     );
   }
+}
+
+const _deskMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _deskDate(DateTime t) {
+  final l = t.toLocal();
+  return '${l.day} ${_deskMonths[l.month - 1]}';
 }

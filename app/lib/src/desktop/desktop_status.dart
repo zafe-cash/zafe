@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/errors/sync_failure.dart';
 import '../core/theme/app_theme.dart';
+import '../features/settings/zcash_server_screen.dart' show endpointHost;
+import '../providers/endpoints_provider.dart';
+import '../providers/proposals_provider.dart';
+import '../providers/tor_provider.dart';
+import '../providers/vault_provider.dart';
+import '../providers/vault_relay.dart';
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -89,6 +96,119 @@ class DeskNotice extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class DeskStatusCard extends ConsumerStatefulWidget {
+  const DeskStatusCard({super.key});
+
+  @override
+  ConsumerState<DeskStatusCard> createState() => _DeskStatusCardState();
+}
+
+class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
+  bool _checking = false;
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    try {
+      await ref.read(proposalsProvider.notifier).refresh();
+      await ref.read(vaultProvider.notifier).sync(force: true);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final vault = ref.watch(vaultProvider);
+    final failure = deskSyncState(ref).failure;
+    final endpoints = ref.watch(endpointsProvider);
+    final relay =
+        ref.watch(activeVaultRelayProvider)?.url ?? endpoints.relayUrl;
+    final syncing = failure == null && (vault.syncing || _checking);
+    final first = syncing && vault.firstSync;
+    final synced = vault.activeId == null
+        ? null
+        : vault.syncedAt[vault.activeId];
+    final tor = ref.watch(torProvider);
+    final rows = <(String, String)>[
+      ('Last synced', formatLastSuccess(synced)),
+      if (vault.balance?.height case final h?) ('Block height', '$h'),
+      ('Zcash server', endpointHost(endpoints.lightwalletdUrl)),
+      ('Server', endpointHost(relay)),
+      if (tor.enabled) ('Tor', tor.statusLabel),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            failure?.title ??
+                (first
+                    ? 'First sync'
+                    : syncing
+                    ? 'Syncing'
+                    : 'Vault in sync'),
+            style: DesktopType.section.copyWith(color: d.ink),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            failure?.explanation ??
+                (first
+                    ? 'The first sync of a new vault can take a few minutes.'
+                    : syncing
+                    ? 'Checking for new activity...'
+                    : 'Everything is up to date.'),
+            style: DesktopType.body.copyWith(color: d.inkSecondary),
+          ),
+          const SizedBox(height: 12),
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: DesktopType.body.copyWith(color: d.muted),
+                    ),
+                  ),
+                  Text(value, style: DesktopType.body.copyWith(color: d.ink)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              DeskButton(
+                label: 'Details',
+                kind: DeskButtonKind.ghost,
+                height: 36,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  context.push('/status');
+                },
+              ),
+              DeskButton(
+                label: failure == null ? 'Check now' : 'Try again',
+                kind: DeskButtonKind.secondary,
+                height: 36,
+                busy: _checking,
+                onPressed: _check,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

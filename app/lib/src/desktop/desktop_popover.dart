@@ -8,6 +8,7 @@ Future<T?> showDeskPopover<T>(
   required GlobalKey anchor,
   required WidgetBuilder builder,
   double width = 300,
+  bool above = false,
 }) {
   final box = anchor.currentContext?.findRenderObject() as RenderBox?;
   final rect = box == null
@@ -17,6 +18,7 @@ Future<T?> showDeskPopover<T>(
     _PopoverRoute<T>(
       anchor: rect,
       width: width,
+      above: above,
       builder: builder,
       label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     ),
@@ -29,7 +31,10 @@ class _PopoverRoute<T> extends PopupRoute<T> {
     required this.width,
     required this.builder,
     required this.label,
+    this.above = false,
   });
+
+  final bool above;
 
   final Rect anchor;
   final double width;
@@ -62,10 +67,13 @@ class _PopoverRoute<T> extends PopupRoute<T> {
       children: [
         Positioned(
           left: left,
-          top: top,
+          top: above ? null : top,
+          bottom: above ? size.height - anchor.top + 6 : null,
           width: width,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: size.height - top - 12),
+            constraints: BoxConstraints(
+              maxHeight: above ? anchor.top - 18 : size.height - top - 12,
+            ),
             child: Material(
               color: d.surface,
               borderRadius: BorderRadius.circular(14),

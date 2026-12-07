@@ -441,11 +441,18 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _SidebarFoot extends ConsumerWidget {
+class _SidebarFoot extends ConsumerStatefulWidget {
   const _SidebarFoot();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SidebarFoot> createState() => _SidebarFootState();
+}
+
+class _SidebarFootState extends ConsumerState<_SidebarFoot> {
+  final _anchor = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
     final d = context.desk;
     final sync = deskSyncState(ref);
     final dot = switch (sync.tone) {
@@ -459,8 +466,15 @@ class _SidebarFoot extends ConsumerWidget {
         children: [
           Expanded(
             child: DeskHover(
+              key: _anchor,
               semanticsLabel: sync.label,
-              onTap: () => context.push('/status'),
+              onTap: () => showDeskPopover<void>(
+                context,
+                anchor: _anchor,
+                width: 320,
+                above: true,
+                builder: (_) => const DeskStatusCard(),
+              ),
               builder: (context, hover) => Row(
                 children: [
                   Container(
