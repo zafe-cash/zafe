@@ -168,7 +168,8 @@ running app never signs twice with one.
 
 - **The counter**: one TPM NV counter per app ID (`cash.zafe.Zafe`, `.Testnet`) and OS user,
   attributes `COUNTER | AUTHWRITE | AUTHREAD | NO_DA`, empty auth, no `ORDERLY`. A second
-  ordinary NV index holds a random 32-byte **install id**. Both are defined by the elevated
+  ordinary NV index holds a random 32-byte **install id**, written once and then write-locked
+(`WRITEDEFINE` + `NV_WriteLock`), so no process can change it. Both are defined by the elevated
   installer step (§6b), which writes `anchor.bin` (`NONCE_ANCHOR` 1: both index handles and the
   install id) in the state directory. The app only reads and increments, as a standard user
   (§6a).
@@ -177,9 +178,11 @@ running app never signs twice with one.
   belongs to), the install id and a list of taken entries (below). Encrypted with
   XChaCha20-Poly1305; `g`, the install id and the format version are in the associated data.
   One file, so a partial restore can't pair old nonce files with a current manifest.
-- **The store key**: random, wrapped by a non-exportable TPM key (Windows Platform Crypto
-  Provider; Linux a TPM-sealed object) in `signing/anchored.key`. A disk cloned to another PC
-  can't unwrap it, and the install id check catches it too.
+- **The store key**: derived from a random secret wrapped by a non-exportable TPM key (Windows
+  Platform Crypto Provider; Linux a TPM-sealed object; in `signing/anchored.key`) **and** the
+  identity seeds, so the nonces also stay behind the launch password. Only the non-exportable
+  key stops a disk cloned to another PC (an admin there could recreate the indices); the
+  install id catches the honest case. The unwrapped key may be cached in memory; nonces never.
 - **Unchanged files**: kept votes, `.reply`, `.req`, `.own`, used commitments. They hold shares
   or public data; a share is a fixed function of nonce and package.
 
@@ -195,43 +198,67 @@ restore: the next `top_up_pool` sees its unassigned logged commitments aren't al
 `PoolReset` (decided from state, not a marker). Nonces are never cached in memory between
 operations.
 
-**Take** (one signing step: a one-tap vote's groups, an interactive approval's spends, or a
-request's shares; one increment however many nonces): (1) open; (2) remove the nonces from the
-in-memory store and add their ids to the taken list; (3) write the store with `g + 1` (temp,
-fsync, rename, fsync dir); (4) increment the counter; (5) sign; (6) zeroize.
+**The counter moves first.** A store is never written with a value the counter hasn't reached:
+a store image ahead of the counter would open as valid once anything (any local process can)
+brings the counter up to it, with every nonce it held (review 2026-12-08, §6d).
 
-**Put** (a pool batch or an interactive approval): (1) open; (2) add the new nonces; (3) write
-with `g + 1`; (4) increment; (5) only now publish the commitments (append the vote or
-`Commitments`).
+**Take** (one signing step: a one-tap vote's groups, an interactive approval's spends, or a
+request's shares; one increment however many nonces, batched: check all, take all, sign all):
+(1) open; (2) increment the counter and read it back: continue only if it is exactly `g + 1`,
+else destroy; (3) remove the nonces from the in-memory store and record the step in the taken
+list (vault, proposal, PCZT hash, for pool takes too); (4) write the store with `g + 1` (temp,
+fsync, rename with write-through, fsync dir; on Windows `MOVEFILE_WRITE_THROUGH` or
+`FlushFileBuffers`, since `durable::sync_dir` is a no-op there); (5) sign; (6) zeroize.
+
+**Put** (a pool batch or an interactive approval, batched): (1) open; (2) increment and read
+back `g + 1`; (3) add the new nonces; (4) write with `g + 1`; (5) only now publish the
+commitments (append the vote or `Commitments`).
+
+**Discard** (reject, approve again, `retire_nonces`, `forget_closed_nonces`): removes nonces
+without recording a taken step and without a share, so `claimed` stays exact. It needs no
+increment: an old image that still holds the discarded nonce is the same as one taken before
+the discard, and its first use moves the counter.
+
+The process lock covers the TPM calls and their `NV_RATE` retries, so a concurrent open never
+sees the counter mid-step.
 
 **Crash table.**
 
 | Crash after | Disk | Counter | Next open | Effect |
 |---|---|---|---|---|
-| take 2 (memory only) | `g` | `g` | valid | nothing happened |
-| take 3 | `g + 1` | `g` | destroy | pool lost, no share left; liveness |
-| take 4 | `g + 1` | `g + 1` | valid, nonces gone | the step reruns from the kept vote / `.reply` paths or approves again |
-| put 3 | `g + 1` | `g` | destroy | batch never published |
-| put 4 | `g + 1` | `g + 1` | valid | commitments unpublished; next `top_up_pool` publishes or resets |
+| step 1 (open) | `g` | `g` | valid | nothing happened |
+| step 2 (increment) | `g` | `g + 1` | destroy | every vault's pool lost, no share left; liveness |
+| step 4 (write) | `g + 1` | `g + 1` | valid, nonces gone | take: the step reruns from kept vote / `.reply`, or approves again; put: unpublished nonces sit unused until the next `PoolReset` |
 
-**Restores.** An image holds some `g`. If any take or put happened since, the counter is
-higher: the copy destroys its store, however often it is restored. If none happened, the image
-is the current store; its first take moves the counter and every other copy of that image is
-stale. Partial restores: `anchored.bin` alone is an old `g` (destroyed); `anchored.key` alone
-changes nothing (the key is the same); `anchor.bin` never changes after the installer step.
-Reinstall: a new counter starts above every value any counter on that TPM held (§6a), and a new
-install id differs.
+**Restores.** Every store image is at or behind the counter at the moment it is taken, and the
+counter only grows. An image whose `g` is behind is destroyed on open. An image at the current
+value is the current store. So a nonce is in a valid store only until its take moves the
+counter, and every copy of an older image is stale. Partial restores: `anchored.bin` alone is
+an old `g` (destroyed); `anchored.key` alone changes nothing; `anchor.bin` never changes after
+the installer step. Reinstall: a new counter starts above every value any counter on that TPM
+held (§6a), and the install id is new.
 
 **Existing mechanisms.** The `.taking` rename and `NonceStore::claimed` become the taken list
-inside the store. **A destroyed store fails closed**: `claimed` answers yes for every proposal
-this member voted on, so `reject` refuses (`AlreadySigned`) where it can't know; approving
-again stays possible (fix 9). R2 pins live with their nonce in the store. Kept votes are
+inside the store. **A destroyed store fails closed, and stays so**: the next store records
+`destroyed_at` (the log length when it was found destroyed), and `claimed` answers yes for
+every proposal created before it, whatever the log later shows, so `reject` refuses
+(`AlreadySigned`) where it can't know. Approving again stays possible (fix 9); `cancel` is
+unaffected and expiry frees held notes. A failed `keep_vote` aborts the vote (today it only
+logs). R2 pins live with their nonce in the store. Kept votes are
 reposted byte for byte as today.
 
-**TPM errors.** `TPM_RC_NV_RATE`: wait and retry, bounded; signing waits, never skips step 4.
-Counter or install id unreadable at open: this computer stops signing and shows why; **Secure
-this computer** again re-defines (a new install id, so the old store is destroyed). Increments:
+**TPM errors.** `TPM_RC_NV_RATE`: wait and retry, bounded, under the lock; signing waits, never
+skips the increment. A transient error (TBS busy, a file locked by antivirus) is retried and
+never destroys; only a decrypt failure, an install id mismatch or `g != c` destroy. Indices or
+wrapping key gone (TPM cleared, firmware update, profile reset): the store is destroyed and
+this computer runs on the memory anchor until **Secure this computer** runs again. An app
+update never re-runs the define while `anchor.bin` and its indices exist. Increments:
 one per signing step and per pool batch, tens a day; TPM NV endurance is far above that.
+
+**Normal-use destroys** (each costs every vault on the computer a `PoolReset`, a new pool, dead
+rounds re-approved against `approval_cap`, and reject refused for proposals open then): a crash
+or power cut between increment and write; another process bumping the counter; a TPM clear or
+firmware update. Rare by design; tests cover each.
 
 **Installer define.** One attempt, never retried (a non-empty owner auth could count toward
 lockout on some TPMs). `TPM_RC_BAD_AUTH`, NV space full, no TPM, or a declined prompt: the
@@ -282,7 +309,7 @@ sends. One tap each. If B taps first instead, A and B complete one-tap as today.
 
 | | Phone | Computer, memory anchor | Computer, counter anchor | Computer in a VM |
 |---|---|---|---|---|
-| Pool nonces | files, out of backups | process memory | files + manifest + TPM counter | none |
+| Pool nonces | files, out of backups | process memory | one store file + TPM counter | none |
 | Interactive nonces | files, out of backups | process memory | same store | none (made and used in one call) |
 | Kept votes, `.req`, `.own` | files | files | files | files |
 | Log copy | file | file | file | file |
@@ -292,7 +319,8 @@ sends. One tap each. If B taps first instead, A and B complete one-tap as today.
 - **No new event, no `VAULT_EVENT` bump, no replay change.** The computer uses `Commitments`,
   `PoolReset` and `Vote` as a phone does. Nothing is gated on other members.
 - **Local formats:** none for the memory anchor. The counter anchor adds one local file,
-  `NONCE_ANCHOR` 1 (generation, intent, counter handle; sealed with the `NonceKey`).
+  `NONCE_ANCHOR` 1 (`anchor.bin`: index handles and install id) and `ANCHORED_STORE` 1
+  (`signing/anchored.bin`, §4.3).
 - **Shipped phones** lack the background rule: their owner gets today's `needs_reapproval` tap
   in the §4.5 case. A stall, never a reuse.
 - **AGENTS.md** changes when built: the amended automatic-approval rule, the session stores,
@@ -332,7 +360,7 @@ sends. One tap each. If B taps first instead, A and B complete one-tap as today.
 - `a_payment_proposed_while_the_computer_was_off_completes_with_one_tap_each` (2-of-3 and 2-of-2).
 - `a_phone_adds_commitments_when_an_approval_waits_in_a_round`; `..._never_replaces_a_nonce`.
 - `a_computer_that_lost_an_unreleased_nonce_approves_again_once`.
-- Counter anchor: `an_image_restored_twice_signs_at_most_once`, `a_crash_between_intent_and_increment`,
+- Counter anchor: `an_image_restored_twice_signs_at_most_once`, `a_crash_between_increment_and_write_destroys`, `a_store_image_is_never_ahead_of_the_counter`,
   `an_unreadable_counter_stops_signing`, against a TPM simulator.
 
 ### 4.11 Build order
@@ -500,9 +528,9 @@ An independent review read §4 against the code. Nothing breaks key-share safety
 path. Fixes, all required:
 
 **Counter anchor (the launch path)**
-1. **One manifest per computer, not per vault.** One counter serves every vault, so a take in
-   one vault must not make another vault's store look stale: a single manifest (counter value +
-   hash of every store) under one lock, updated in the same step as the increment.
+1. **One store per computer, not per vault.** One counter serves every vault, so a take in
+   one vault must not make another vault's store look stale: one store file under one lock
+   (§4.3).
 2. **Bind the store to this TPM.** A disk cloned to another PC must never find a matching
    counter by chance: the store key is wrapped by a non-exportable TPM key (Windows Platform
    Crypto Provider, Linux `tpm2` primary under the owner hierarchy). A missing index or an
@@ -543,6 +571,21 @@ it (v12); Android keeps every guarantee. Its own mode in the `needed` gate and `
 released share; it never **replaces** one". iOS gains one exposure until its nonce directory is
 excluded (already required before iOS ships).
 
+## 6d. Review of §4.3 (2026-12-08)
+
+Found and fixed in §4.3: **the store was written with `g + 1` before the counter moved**, so an
+image taken between the two opened as valid once anyone bumped the counter, still holding
+every untaken nonce; three such images gave three packages (key-share risk). Now the counter
+moves first and is read back. Also fixed: a separate discard so `claimed` stays exact; pool
+takes recorded with their proposal; fail-closed made sticky (`destroyed_at`); `keep_vote`
+failure aborts; Windows rename write-through; write-locked install id; transient errors never
+destroy; batch put/take. Found fine: kept votes, `.reply`, `.own` and pins (each a share over
+an already fixed package); one increment per step once the counter moves first.
+Build notes: batch `new_pool_commitments` and `sign_groups`; cache the unwrapped key, never
+nonces (`info()` calls `held`/`contains` per proposal); one process-wide store with a scope per
+vault (the bridge builds per-vault stores today, and keygen builds `FilePoolStore` directly);
+`MemoryNonceStore::claimed` must be real.
+
 ## 6b. Installer step (decided 2026-12-08)
 
 - **Windows:** the per-user Inno Setup install stays per-user; one step runs elevated
@@ -576,7 +619,7 @@ standby in daily use (Kernel-Power 42 after 506).
   the TPM ever held, across undefine and across indices: after a counter reached 3 and was
   undefined, a new one at the same index read 8 after five increments (3 + 5), the same index
   defined again read 9 after one, and a different index read 10. So undefine, define and an old
-  image can't line up an old counter value with an old manifest on this TPM (TPM 2.0 Part 1,
+  image can't line up an old counter value with an old store on this TPM (TPM 2.0 Part 1,
   NV counter initialization; to confirm on AMD fTPM and a discrete TPM).
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
