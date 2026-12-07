@@ -272,6 +272,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
             initialInvite: state.uri.queryParameters['invite'],
           ),
         ),
+        desk: true,
       ),
     ),
     GoRoute(
@@ -352,11 +353,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/received/:txid',
       pageBuilder: (_, state) =>
-          page(ReceivedScreen(txid: state.pathParameters['txid']!)),
+          page(ReceivedScreen(txid: state.pathParameters['txid']!), desk: true),
     ),
     GoRoute(
       path: '/export',
-      pageBuilder: (_, _) => page(const SecureScreen(child: ExportScreen())),
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: ExportScreen()), desk: true),
     ),
     GoRoute(
       path: '/backup-prompt',
@@ -364,11 +366,13 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/restore',
-      pageBuilder: (_, _) => page(const SecureScreen(child: RestoreScreen())),
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: RestoreScreen()), desk: true),
     ),
     GoRoute(
       path: '/recover',
-      pageBuilder: (_, _) => page(const SecureScreen(child: RecoverScreen())),
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: RecoverScreen()), desk: true),
     ),
     GoRoute(
       path: '/replace-signer',
@@ -391,7 +395,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/status',
-      pageBuilder: (_, _) => page(const SyncStatusScreen()),
+      pageBuilder: (_, _) => page(const SyncStatusScreen(), desk: true),
     ),
     GoRoute(
       path: '/vault-server',
