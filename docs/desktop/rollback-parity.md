@@ -643,6 +643,13 @@ standby in daily use (Kernel-Power 42 after 506).
   `0x01880011`), so the define picks at random and skips them. The test index above
   (`0x01504A5E`) was outside the TCG owner range (`0x01800000-0x01BFFFFF`, TCG handle
   registry v1.1); the build uses that range.
+- **Stage 2 backends on hardware (2026-12-08, same laptop).** `tpm_smoke define` (elevated,
+  one UAC click) picked counter `0x0183AA33` and install id `0x01A5505C` in the TCG owner range,
+  defined both, wrote and write-locked the id, and wrote `anchor.bin` (450 ms); the new counter
+  started at 11, above the earlier tests' 10. `exercise` as a standard user: install id matches,
+  increment and read back 11 → 12 (30 ms), missing indices map to gone, the PCP key is created
+  without elevation (1.8 s, export policy 0) and unwraps (85 ms), a deleted key maps to gone,
+  the write-through rename works. `undefine` removed both indices. Linux is untested on hardware.
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
