@@ -605,6 +605,11 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   Roaming AppData (it syncs between PCs; nonce files must not).
 - **One process**: Linux GApplication unique + Windows named mutex focus the open window;
   a Dart file lock (`instance_lock.dart`) is the backstop on every OS.
+- **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
+  behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
+  runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:
+  the real OS). Before merging desktop work: the phone tests, the size sweep at phone sizes
+  and an Android build.
 - **Plugin and native gotchas**: the app depends on `local_auth_android`/`_darwin` directly,
   not `local_auth` (its Windows part compiles with `/await`, which Visual Studio 2026 rejects;
   Windows unlocks with the password anyway). `liblzma-sys` is forced `static` in the bridge

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../config/network_config.dart';
-import '../security/desktop_secrets.dart' show isDesktopPlatform;
+import '../security/desktop_secrets.dart' show isDesktopOs;
 import '../storage/zafe_paths.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
@@ -12,7 +12,7 @@ import '../theme/material_theme.dart';
 RandomAccessFile? _held;
 
 Future<bool> holdInstanceLock() async {
-  if (!isDesktopPlatform) return true;
+  if (!isDesktopOs) return true;
   if (_held != null) return true;
   final dir = (await ZafePaths.get()).dbDir;
   await Directory(dir).create(recursive: true);

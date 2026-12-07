@@ -18,8 +18,17 @@ import '../widgets/app_button.dart';
 import '../widgets/mobile_text_field.dart';
 import 'device_auth.dart';
 
-bool get isDesktopPlatform =>
+bool get isDesktopOs =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+bool get isDesktopPlatform =>
+    !kIsWeb &&
+    switch (defaultTargetPlatform) {
+      TargetPlatform.windows ||
+      TargetPlatform.linux ||
+      TargetPlatform.macOS => true,
+      _ => false,
+    };
 
 String get thisDevice => isDesktopPlatform ? 'this computer' : 'this phone';
 

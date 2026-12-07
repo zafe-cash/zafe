@@ -9,8 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../notifications/vault_watch.dart' show checkVaultAndNotify;
 import '../../providers/vault_provider.dart' show kActiveVaultKey;
 import '../config/network_config.dart';
-import '../security/desktop_secrets.dart'
-    show isDesktopPlatform, rootNavigatorKey;
+import '../security/desktop_secrets.dart' show isDesktopOs, rootNavigatorKey;
 import '../widgets/app_confirm.dart';
 
 const kKeepRunningKey = 'zafe_keep_running';
@@ -45,7 +44,7 @@ class DesktopWindow with WindowListener, TrayListener {
   static bool get _hasTray => hasDesktopTray;
 
   Future<void> start() async {
-    if (!isDesktopPlatform || _started) return;
+    if (!isDesktopOs || _started) return;
     _started = true;
     await windowManager.ensureInitialized();
     await windowManager.setPreventClose(true);
