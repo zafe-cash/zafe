@@ -270,16 +270,17 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   used or dead, or pinned elsewhere; or holding a silent member while its new approval would
   seal another round): drops its unreleased nonce and approves again, no tap. Members whose
   round died approve again in the background (`refresh_dead_rounds`, bridge
-  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). **An
-  automatic approval may add a fresh nonce after a released share; it never replaces one**
-  (it replaces only a nonce still held). Two background adds, both charged as usual:
+  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). An
+  automatic approval may **add** a fresh nonce after a released share; it never **replaces**
+  one (it replaces only a nonce still held). Two background adds, both charged as usual:
   **a lost, unreleased nonce** (`approval_lost`: my round is sealed or dead, the store holds
   nothing, and `NonceStore::lost_unreleased` proves it made exactly those commitments and never
   released them) approves again, and `request_signatures` does it before asking a round; the
   **phone rule** (`commitments_wanted`: my vote stands with one-tap shares only, no ready
   group, and the round my approval would join is live, holds another member and isn't mine)
-  adds interactive commitments, reposting a held unlogged nonce byte for byte. Both bypass
-  only `may_approve_again`, never the cap; file stores answer `lost_unreleased` no, so phones
+  adds interactive commitments, reposting a held unlogged nonce byte for byte. Both stay
+  under the cap; only the lost nonce skips `may_approve_again` (its round can never sign).
+  File stores answer `lost_unreleased` no, so phones
   never re-approve a lost nonce on their own (fail closed: a tap). **Whoever ends a round pays for it**
   (`Round.ended_by`, `ProposalState.charged`): an approval counts against its author's cap
   `approval_cap` = t + 2 per proposal, except one made because another member ended the

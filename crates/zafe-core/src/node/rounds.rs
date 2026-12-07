@@ -202,7 +202,7 @@ pub fn commitments_wanted(
     let one_tap_only = p.shares.contains_key(me)
         && p.approvals.get(me).is_some_and(Vec::is_empty)
         && p.ready_group.is_none();
-    if !one_tap_only {
+    if !one_tap_only || !p.next_approval_counts(me, state.descriptor.threshold) {
         return false;
     }
     let held_for_a_round = store.held(&p.id, &p.pczt_hash).is_some_and(|held| {

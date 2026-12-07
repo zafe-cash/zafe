@@ -669,6 +669,10 @@ async fn the_phone_rule_is_bounded_by_the_cap() {
             .contains(&q),
         "past the cap the phone adds nothing"
     );
+    let tapped = tap(&relay, &ids[a], &ms[a], q, &mut phone, &mut pools[a], 73)
+        .await
+        .expect("a tap past the cap keeps today's answer");
+    assert!(tapped.signed);
     assert_eq!(log_len(&relay, &ids[a], &ms[a]).await, before);
 }
 
