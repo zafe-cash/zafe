@@ -289,6 +289,36 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 .dlg.warn .in{padding-top:26px}.dlg .wico{width:44px;height:44px;border-radius:14px;background:color-mix(in srgb,var(--bad) 12%,var(--surf));color:var(--bad);display:grid;place-items:center;margin-bottom:14px}
 .btn.bad{background:var(--bad);color:#fff}
 .ierr{color:var(--bad);font-size:13px;margin:8px 4px 0;display:flex;gap:6px;align-items:center}
+
+.split{position:absolute;inset:0;background:var(--win)}
+.split .art{position:absolute;left:0;top:0;bottom:0;width:60%;background-repeat:no-repeat;background-position:62% 50%;background-size:auto 104%}
+.split .art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,var(--win) 100%)}
+.split .panel{position:absolute;right:60px;top:50%;transform:translateY(-50%);width:440px}
+.split .back{position:absolute;left:28px!important;top:24px;z-index:5;width:36px;height:36px;border-radius:12px;background:var(--glass);backdrop-filter:blur(10px);display:grid;place-items:center;box-shadow:var(--shadow)}
+.t2{font:600 32px/1.08 SG;letter-spacing:-.02em}
+.lab{font:500 13px DM;color:var(--ink2);margin:18px 0 8px}
+.inp{height:46px;border-radius:14px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;padding:0 14px;color:var(--mute);gap:8px}
+.inp.f{box-shadow:inset 0 0 0 1.5px var(--brand),0 0 0 5px color-mix(in srgb,var(--brand) 14%,transparent);color:var(--ink)}
+.inp .r{margin-left:auto;display:flex;gap:6px;letter-spacing:normal;font:500 12.5px DM}
+.step{display:flex;align-items:center;justify-content:space-between;height:52px;border-radius:14px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);padding:0 8px 0 16px}
+.step .ctl{display:flex;align-items:center;gap:4px}.step .ctl b{font:600 17px SG;min-width:34px;text-align:center}
+.step .ctl i{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:500 18px DM;font-style:normal;color:var(--ink2);background:var(--surf2)}
+.drop{border-radius:18px;border:1.5px dashed color-mix(in srgb,var(--brand) 45%,var(--line));background:color-mix(in srgb,var(--brand) 5%,var(--surf));padding:22px;text-align:center;color:var(--ink2)}
+.drop b{display:block;font:600 15px SG;color:var(--ink);margin:8px 0 2px}
+.wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wg{height:42px;border-radius:12px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font:500 15px DM}
+.wg i{font:500 12px DM;color:var(--mute);font-style:normal;width:16px}
+.wg.f{box-shadow:inset 0 0 0 1.5px var(--brand)}
+.wg.e{color:var(--mute)}
+.card2{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:20px 22px}
+.srv{display:flex;align-items:center;gap:14px}
+.srv .ic{width:44px;height:44px;border-radius:14px;background:var(--surf2);display:grid;place-items:center;color:var(--brand)}
+.srv b{font:600 16px SG;display:block}.srv span{color:var(--mute);font-size:13px}
+.srv .stt{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.keybox{font:400 13px/1.7 JB;color:var(--ink2);word-break:break-all;background:var(--win);border-radius:14px;padding:14px 16px;filter:blur(4.5px);user-select:none}
+.co{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.co:last-child{border-bottom:0}.co .wd{font:500 13.5px SG;letter-spacing:.01em;color:var(--ink2)}
+.co .ok{margin-left:auto}
 /* keys */
 .keys{position:absolute;inset:0;background:radial-gradient(42% 52% at 50% 40%,color-mix(in srgb,var(--goldglow) 30%,var(--win)),transparent 70%),repeating-conic-gradient(from 0deg at 50% 40%,color-mix(in srgb,var(--ink) 7%,transparent) 0deg .35deg,transparent .35deg 6deg),var(--win)}
 .keys::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 80% at 50% 40%,transparent 40%,var(--win) 95%);pointer-events:none}
@@ -504,6 +534,81 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 <div class="ask"><div><div class="who"><span class="tile" data-k="alice"></span>Treasurer Alice asks you to approve</div><div class="amt">12.50<span class="zec">ZEC</span></div><div class="memo">Grant: Q4 audit milestone</div></div><div class="go"><button class="btn pri" style="opacity:.45">Review payment</button><div class="ierr"><svg class="ico" style="width:14px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg>Approving needs the server</div></div></div>
 </div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New payment<span class="kbd">Ctrl N</span></div></div>
 
+<div class="cap">17 · Create a vault <span>Onboarding keeps the welcome composition: this step’s art fills the left, the form sits in the light on the right.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/create_stones_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">A new vault</div><div class="sub" style="font-size:15px;margin-top:8px">You invite the others next. Nobody can spend alone.</div>
+<div class="lab">Vault name</div><div class="inp f" style="color:var(--ink)">Ops fund</div>
+<div class="lab">Your name</div><div class="inp">Shown to the other members</div>
+<div style="display:grid;gap:8px;margin-top:18px"><div class="step"><span>Members</span><span class="ctl"><i>−</i><b>3</b><i>+</i></span></div><div class="step"><span>Signatures to send</span><span class="ctl"><i>−</i><b>2</b><i>+</i></span></div></div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:22px"><button class="btn pri lg">Create vault</button><span style="color:var(--brand);font-weight:500">More options</span></div>
+</div></div></div>
+
+<div class="cap">18 · Join a vault <span>Paste the invite, drop a picture of it, or show it to the webcam.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/join_doorway_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">Join a vault</div><div class="sub" style="font-size:15px;margin-top:8px">Open the invite a co-signer sent you. Next you compare safety words with them.</div>
+<div class="lab">Invite</div><div class="inp f"><span class="mono" style="color:var(--ink);font-size:13px">zafe-invite-v3:6514379217c2e1c5…</span><span class="r"><span class="chip">Paste</span><span class="chip">Scan</span></span></div>
+<div class="card2" style="margin-top:14px;display:flex;align-items:center;gap:12px"><span class="emb" style="background:#004A46" data-logo="24"></span><div><b style="font:600 15px SG">Grants</b><div style="color:var(--mute);font-size:13px">2 of 3 · invited by Treasurer Alice · relay.zafe.cash</div></div></div>
+<div class="lab">Your name</div><div class="inp">Shown to the other members</div>
+<button class="btn pri lg" style="margin-top:22px">Join Grants</button>
+</div></div></div>
+
+<div class="cap">19 · Restore from a backup <span>Drop the backup file anywhere on the window, then the 12 words in a numbered grid that autocompletes.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/restore_key_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="t2">Restore your seat</div><div class="sub" style="font-size:15px;margin-top:8px">Restoring moves your seat to this computer. Remove the vault from the old device.</div>
+<div class="drop" style="margin-top:20px"><svg class="ico" style="width:22px;height:22px;color:var(--brand)" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/></svg><b>Zafe-Grants-2026-12-03.zafebackup</b>Dropped · or paste the backup text</div>
+<div class="lab">Backup words</div>
+<div class="wgrid"><div class="wg"><i>1</i>orbit</div><div class="wg"><i>2</i>velvet</div><div class="wg"><i>3</i>canyon</div><div class="wg"><i>4</i>lantern</div><div class="wg"><i>5</i>meadow</div><div class="wg f"><i>6</i>fl<span style="color:var(--mute)">ame</span></div><div class="wg e"><i>7</i></div><div class="wg e"><i>8</i></div><div class="wg e"><i>9</i></div><div class="wg e"><i>10</i></div><div class="wg e"><i>11</i></div><div class="wg e"><i>12</i></div></div>
+<button class="btn pri lg" style="margin-top:20px;opacity:.5">Restore vault</button>
+</div></div></div>
+
+<div class="cap">20 · First run: protect this computer <span>The keeper watches you choose a password; it covers nothing, it just approves when both fields match.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="lockwrap"><div class="lockc" style="width:400px"><div class="kw" style="width:120px;height:120px"><svg class="keeper" id="keeper2" viewBox="0 0 100 106" width="120" height="128"></svg></div>
+<h2 style="margin-top:22px">Protect Zafe on this computer</h2>
+<div style="width:100%"><div class="lab" style="margin-top:4px">Password</div><div class="inp f" style="letter-spacing:.3em;font:500 18px JB">••••••••••••<span class="r"><span class="chip">Show</span></span></div>
+<div class="lab">Again</div><div class="inp" style="letter-spacing:.3em;font:500 18px JB;color:var(--ink)">••••••••••••</div>
+<div style="color:var(--ok);font-size:13px;margin-top:8px">Matches · 12 characters</div></div>
+<button class="btn pri lg unl">Set password</button><small>Zafe asks for it when it opens and before you approve. Forgot it? Restore from your backup or ask your co-signers to move your seat.</small>
+</div></div></div>
+
+<div class="cap">21 · Back up <span>The seal art on the left; the 12 words as a numbered grid, then three are checked, then the file is saved.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/backup_seal_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="steps" style="position:static;transform:none;justify-content:flex-start;margin-bottom:18px"><div class="s c"><span class="n">1</span>Words</div><hr><div class="s"><span class="n">2</span>Check</div><hr><div class="s"><span class="n">3</span>Save</div></div>
+<div class="t2">Write these 12 words down</div><div class="sub" style="font-size:15px;margin-top:8px">Or keep them in a password manager. Zafe can’t show them again.</div>
+<div class="wgrid" style="margin-top:18px"><div class="wg"><i>1</i>orbit</div><div class="wg"><i>2</i>velvet</div><div class="wg"><i>3</i>canyon</div><div class="wg"><i>4</i>lantern</div><div class="wg"><i>5</i>meadow</div><div class="wg"><i>6</i>flame</div><div class="wg"><i>7</i>harbor</div><div class="wg"><i>8</i>quiet</div><div class="wg"><i>9</i>sketch</div><div class="wg"><i>10</i>tunnel</div><div class="wg"><i>11</i>amber</div><div class="wg"><i>12</i>violin</div></div>
+<div style="display:flex;gap:10px;margin-top:20px"><button class="btn pri lg">I saved them</button><button class="btn sec lg">Copy words</button></div>
+</div></div></div>
+
+<div class="cap">22 · Recover your seat <span>No backup: your co-signers move your seat to this computer. One row per co-signer; each confirms the words on a call.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/join_doorway_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="t2">Ask your co-signers</div><div class="sub" style="font-size:15px;margin-top:8px">Send them this link. When each one opens it, compare the words on a call.</div>
+<div class="inp" style="margin-top:18px"><span class="mono" style="color:var(--ink);font-size:13px">zafe-seat-v1:Kq3…9xT</span><span class="r"><span class="chip">Copy</span></span></div>
+<div class="card2" style="margin-top:14px;padding:6px 20px">
+<div class="co"><span class="tile" data-k="alice"></span><div><div style="font-weight:500">Treasurer Alice</div><div class="wd">harbor · quiet · amber · flame</div></div><button class="btn pri ok" style="height:34px">Words match</button></div>
+<div class="co"><span class="tile" data-k="bob"></span><div><div style="font-weight:500">Bob</div><div style="color:var(--mute);font-size:13px">Waiting for Bob to open the link</div></div><span class="pulse ok"></span></div></div>
+<div class="sub" style="margin-top:14px">2 of 3 approve the move. It finishes after 3 days unless your old device keeps the seat.</div>
+</div></div></div>
+
+<div class="cap">23 · Status and servers <span>Two servers as cards with what they last said; Tor on top. Problems explain themselves here, with the fix.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="set"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Settings</div>
+<main class="main"><div class="page" style="padding-top:70px;max-width:720px"><div class="h1">Status</div>
+<div class="card2 srv" style="margin-top:20px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span><div><b>Connected through Tor</b><span>Servers see a Tor exit, not your address</span></div><span class="stt"><span class="dot"></span>On</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg></span><div><b>Vault server · relay.zafe.cash</b><span>History up to entry 214 · checked 12:04</span></div><span class="stt"><span class="dot"></span>Answering</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><div><b>Zcash server · zec.rocks</b><span>Block 3,604,912 · this computer is synced</span></div><span class="stt"><span class="dot"></span>Synced</span></div>
+<div style="display:flex;gap:10px;margin-top:20px"><button class="btn sec">Move to another server</button><button class="btn sec">Diagnostic report</button></div>
+</div></main></div>
+
+<div class="cap">24 · Received and the viewing key <span>A receipt is a smaller document; the viewing key opens blurred in a dialog, with what it reveals said once.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="act"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Activity</div>
+<main class="main"><div class="doc" style="max-width:620px"><div class="top"><div style="color:var(--gold);font-weight:600">Received</div><div class="amt">+0.50<span class="zec">ZEC</span></div><div style="color:var(--mute)">Today, 08:40 · block 3,604,880 · 32 confirmations</div></div>
+<div class="quote" style="margin-bottom:8px">“Grant refund”</div>
+<dl class="kv"><dt>Into</dt><dd>Ops fund · shielded</dd><dt>Transaction</dt><dd class="mono" style="font-size:13px">0fae65…9985 <span style="color:var(--brand)">Copy</span></dd></dl></div></main>
+<div class="scrim" style="background:rgba(9,14,14,.22)"><div class="dlg"><div class="in"><h3>Viewing key</h3><p>Anyone with it sees every payment of Ops fund, past and future. It can’t spend.</p>
+<div class="keybox" style="margin-top:14px">uviewregtest1qdk8y5rz2…f0an3l9kq7v2c3xw8yr5mzt4hp6jd9e2s0gu1qa7wl3nb8vk5yc2xr6tm4ed9pz0sj8hg1uf5qa3wk7lv2nc6by9xd4re0tm8jp5zs</div>
+<div class="acts"><button class="btn sec">Close<span class="kbd">Esc</span></button><button class="btn pri">Reveal and copy</button></div></div></div></div></div>
+
 <script>
 {
 const ic={home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',act:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4M12 7v5l3 2"/>',sig:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',up:'<path d="M7 17L17 7M9 7h8v8"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -539,6 +644,7 @@ const moods=[['The logo','at rest',{}],['Dozing','locked, nobody near',{eyes:'cl
 const sheet=document.getElementById('sheet');sheet.innerHTML=moods.map(([t,s])=>`<figure><svg class="keeper" viewBox="0 0 100 106" width="118" height="125"></svg><figcaption>${t}<small>${s}</small></figcaption></figure>`).join('');
 sheet.querySelectorAll('svg').forEach((sv,i)=>{keeper(sv);pose(sv,moods[i][2])});
 document.getElementById('keeper').setAttribute('viewBox','0 0 100 106');
+const K2=keeper(document.getElementById('keeper2'));pose(K2,{eyes:'happy'});
 const K=keeper(document.getElementById('keeper')),KW=document.getElementById('kw'),pwi=document.getElementById('pwi'),hint=document.getElementById('hint'),lockn=document.getElementById('lockn'),field=pwi.closest('.pw');
 let st={eyes:'none',look:[0,0],open:0},tgt=[0,0],cur=[0,0],last=0,hungry=false,busy=false,ct,lastKey=0,shut;
 const put=o=>{st={...st,...o};pose(K,{...st,look:cur})};

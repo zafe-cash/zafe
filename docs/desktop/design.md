@@ -1,7 +1,7 @@
 # Zafe desktop: design
 
 Approved by the user on 2026-12-07 ("looks good, build it out"). Mockups:
-[mockups/index.html](mockups/index.html) (16 real 1280×800 windows plus the keeper's moods;
+[mockups/index.html](mockups/index.html) (24 real 1280×800 windows plus the keeper's moods;
 open it in a browser, the lock screen is interactive, a button switches light and dark).
 The rejected first attempt and its state coverage: [design-v1.md](design-v1.md).
 
@@ -127,6 +127,24 @@ ours:
     destructive action in its own colour.
 16. **Server down**: an amber strip under the window top, the sidebar saying the same,
     reading still works, blocked actions explain themselves inline.
+
+17. **Create a vault** (onboarding keeps the Welcome composition: the step's art fills the left
+    60 % of the window, the form sits in a 440 px panel on the right): name, your name,
+    members and signatures steppers, Create vault, More options.
+18. **Join**: invite field with Paste and Scan, the vault it opens as a card (name, rule,
+    inviter, server), your name, Join <vault>.
+19. **Restore**: drop the backup file anywhere (or paste text), the 12 words as a numbered
+    3×4 grid that autocompletes, Restore vault. Says it moves the seat.
+20. **First-run password**: the keeper (happy) above Protect Zafe on this computer, two fields,
+    a live "Matches · N characters" line.
+21. **Back up**: steps Words · Check · Save, the 12 words in the same grid, I saved them, Copy
+    words.
+22. **Recover your seat**: the seat link with Copy, one row per co-signer with their four
+    words and Words match, waiting rows pulse; the 2-of-3 and 3-day rule under it.
+23. **Status**: Tor, the vault server and the Zcash server as cards with what each last said;
+    Move to another server, Diagnostic report.
+24. **Received** as a smaller document; the **viewing key** opens blurred in a dialog with
+    what it reveals, Close (Esc), Reveal and copy.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.
