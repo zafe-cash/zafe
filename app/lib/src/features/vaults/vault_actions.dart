@@ -15,6 +15,7 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
 import '../home/rename_sheet.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_received.dart' show showDeskViewingKey;
 
 class VaultActionsMenu extends ConsumerWidget {
   const VaultActionsMenu({super.key, required this.vaultId});
@@ -93,6 +94,7 @@ class VaultActionsMenu extends ConsumerWidget {
 }
 
 Future<void> openViewingKey(BuildContext context, WidgetRef ref) async {
+  if (isDesktopPlatform) return showDeskViewingKey(context);
   if (!await confirmUnlock(
     context,
     ref,

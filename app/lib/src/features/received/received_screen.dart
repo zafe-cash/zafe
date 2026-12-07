@@ -13,6 +13,8 @@ import '../../providers/received_provider.dart';
 import '../../rust/api/received.dart' as rust;
 import '../proposals/proposal_status.dart' show formatTimestamp;
 import 'received_row.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_received.dart';
 
 class ReceivedScreen extends ConsumerWidget {
   const ReceivedScreen({super.key, required this.txid});
@@ -20,6 +22,7 @@ class ReceivedScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return DeskReceived(txid: txid);
     final colors = context.colors;
     final received = ref.watch(receivedProvider);
     final r = received.byTxid(txid);
