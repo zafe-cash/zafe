@@ -38,6 +38,10 @@ ZCASH_SIGN_BIN=/path/to/zcash-sign cargo test -p zafe-core --test zcash_sign_cro
 FROST_ZEC_BIN=/path/to/frost-zec cargo test -p zafe-cli --test interop -- --ignored --nocapture
 scripts/android-bench.sh                # phone benchmark over adb
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
+# TPM anchors on the Windows host (standard user; `define`/`undefine` need UAC, run by the user)
+cargo build -p zafe-tpm --example tpm_smoke --target x86_64-pc-windows-gnu
+cp target/x86_64-pc-windows-gnu/debug/examples/tpm_smoke.exe /mnt/c/Users/Public/
+powershell.exe -NoProfile -Command 'C:\Users\Public\tpm_smoke.exe exercise C:\Users\Public\zafe_tpm_test'
 
 # Relay image (repo root); use a spare port, never 8787 (emulator harness)
 docker build -f infra/relay/Dockerfile -t zafe-relay:dev .
@@ -101,7 +105,10 @@ Commits end with the attribution lines the harness gives. Never commit unless th
 crates/zafe-core    keys (ZIP 2005), keygen (DKG + sk), signing, tx (PCZT), verify (§9.3),
                     session, vault (descriptor, events, replay), wallet (zcash_client_sqlite),
                     relay_client, node (orchestration; node/relay_move), moves, log_cache,
-                    backup, spend_watch, mempool, repair, sas, tor, net, price, durable
+                    backup, spend_watch, mempool, repair, sas, tor, net, price
+crates/zafe-tpm     TPM anchors (no Zcash deps, cross-builds for Windows): TPM2 marshalling,
+                    TBS / `/dev/tpmrm0` transport, NV counter + install id, wrapped store
+                    secret (PCP key / sealed object), `anchor` traits, `durable`
 crates/zafe-proto   identities, signed/HPKE envelopes, vault log, relay API types, `version`
                     (no Zcash deps, so the relay can use it)
 crates/zafe-relay   blind axum relay on SQLite (ZAFE_RELAY_DB): FCM push, long polls,
@@ -225,7 +232,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Nonces**: one pair per spend, keyed by (proposal, pczt hash); check the request's packages
   against stored commitments **before** consuming; delete before sending a share; never reuse.
   Nonce, pool-nonce, kept-vote and leader files go through `zafe_core::durable` (temp + fsync +
-  rename + fsync dir). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
+  rename + fsync dir; on Windows `MoveFileExW` with `MOVEFILE_WRITE_THROUGH`). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
   vault id)`; `put` errors so a failed write never publishes an approval. The directory must be
   excluded from backups/device transfer (Android done; iOS `isExcludedFromBackup` not yet).
   Nonces are **hedged** (`signing::commit_hedged`): the RNG's bytes are hashed with vault id,
@@ -421,7 +428,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     encrypted with a key from the vault secret), `MOVE_LINK` 1 (`zafe.cash/move#` fragment),
     `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13),
     `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store), `ANCHORED_STORE` 1
-    (2026-12-08, `signing/anchored.bin`; plaintext header `g` + install id, also the AAD).
+    (2026-12-08, `signing/anchored.bin`; plaintext header `g` + install id, also the AAD),
+    `NONCE_ANCHOR` 1 (2026-12-08, `anchor.bin`: counter and install id handles + install id),
+    `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
+    sealed object's private/public).
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
@@ -611,6 +621,18 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
   logs `PoolReset` from state (anchored only; phones keep the marker). Pending the user's
   review: a missing file counting as destroyed, no pruning of the taken list.
+- **TPM backends** (`zafe-tpm`, stage 2 built 2026-12-08, not wired): `TpmCounter` and
+  `TpmSecret` implement the `anchor` traits; core re-exports `anchor` and `durable` from it.
+  Errors are transient (only codes that prove nothing ran are repeated: `NV_RATE` with a
+  bounded wait, `RETRY`, `TESTING`, `NV_UNAVAILABLE`; an ambiguous `NV_Increment` is never
+  repeated, the read-back decides), gone (`TPM_RC_HANDLE` in any handle slot, no TPM, an
+  index that isn't ours by `NV_ReadPublic`, another install id) or fatal
+  (`AnchorError::Fatal`: stops, never destroys). Unwrap is the reverse: anything but a
+  transient code is gone (§6c fix 2). Indices are picked at random in the TCG owner range
+  `0x01800000-0x01BFFFFF`; define tries each once and undoes a half define. The elevated
+  step writes only `anchor.bin`; the PCP key and `anchored.key` are per user and made by
+  the app. `NCryptDeleteKey` refuses `NCRYPT_SILENT_FLAG`. Linux sealing is untested on
+  hardware.
 - **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads

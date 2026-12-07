@@ -8171,6 +8171,7 @@ dependencies = [
  "zafe-core",
  "zafe-proto",
  "zafe-relay",
+ "zafe-tpm",
  "zcash_address",
  "zcash_client_backend",
  "zcash_client_sqlite",
@@ -8220,6 +8221,18 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zafe-proto",
+]
+
+[[package]]
+name = "zafe-tpm"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.8",
+ "serde",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "zafe-proto",
+ "zeroize",
 ]
 
 [[package]]

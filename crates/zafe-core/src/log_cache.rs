@@ -101,8 +101,7 @@ impl LogCache {
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&tmp, &path)?;
-        crate::durable::sync_dir(&path)?;
+        crate::durable::replace(&tmp, &path)?;
         Ok(())
     }
 

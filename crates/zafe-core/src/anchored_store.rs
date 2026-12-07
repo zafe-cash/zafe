@@ -234,6 +234,7 @@ impl AnchoredStore {
         match result {
             Ok(value) => Ok(value),
             Err(AnchorError::Transient(e)) => Err(storage(format!("anchor busy: {e}"))),
+            Err(AnchorError::Fatal(e)) => Err(storage(format!("anchor failed: {e}"))),
             Err(AnchorError::Gone(e)) => {
                 *lock(&self.unwrapped) = None;
                 match crate::durable::remove(&self.path) {

@@ -1,22 +1,4 @@
-use zeroize::Zeroizing;
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum AnchorError {
-    #[error("the anchor is busy, try again: {0}")]
-    Transient(String),
-    #[error("the anchor is gone: {0}")]
-    Gone(String),
-}
-
-pub trait Counter: Send + Sync {
-    fn read(&self) -> Result<u64, AnchorError>;
-    fn increment(&self) -> Result<(), AnchorError>;
-    fn install_id(&self) -> Result<[u8; 32], AnchorError>;
-}
-
-pub trait WrappedSecret: Send + Sync {
-    fn unwrap_secret(&self) -> Result<Zeroizing<[u8; 32]>, AnchorError>;
-}
+pub use zafe_tpm::anchor::{AnchorError, Counter, WrappedSecret};
 
 #[cfg(feature = "test-util")]
 pub use memory::{MemoryCounter, MemorySecret};
@@ -36,6 +18,7 @@ mod memory {
         install_id: [u8; 32],
         increments: u64,
         failures: u32,
+        fatal_failures: u32,
         applied_failures: u32,
         unapplied_failures: u32,
         gone: bool,
@@ -53,6 +36,7 @@ mod memory {
                 install_id,
                 increments: 0,
                 failures: 0,
+                fatal_failures: 0,
                 applied_failures: 0,
                 unapplied_failures: 0,
                 gone: false,
@@ -79,6 +63,10 @@ mod memory {
 
         pub fn fail_next(&self, calls: u32) {
             self.state().failures = calls;
+        }
+
+        pub fn fail_fatally_next(&self, calls: u32) {
+            self.state().fatal_failures = calls;
         }
 
         pub fn fail_after_applying_next(&self, increments: u32) {
@@ -129,6 +117,10 @@ mod memory {
         fn check(state: &mut CounterState) -> Result<(), AnchorError> {
             if state.gone {
                 return Err(AnchorError::Gone("counter index undefined".into()));
+            }
+            if state.fatal_failures > 0 {
+                state.fatal_failures -= 1;
+                return Err(AnchorError::Fatal("counter refused".into()));
             }
             if state.failures > 0 {
                 state.failures -= 1;

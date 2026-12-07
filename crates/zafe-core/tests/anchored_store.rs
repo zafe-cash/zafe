@@ -255,6 +255,21 @@ fn a_transient_counter_error_never_destroys() {
 }
 
 #[test]
+fn a_fatal_counter_error_stops_without_destroying() {
+    let computer = Computer::new();
+    let (mut store, _) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+
+    computer.counter.fail_fatally_next(1);
+    assert!(store.take(&P1, &H).is_none());
+    computer.counter.fail_fatally_next(1);
+    assert!(store.contains(&P1, &H), "unknown means stop");
+    assert!(store.held(&P1, &H).is_some(), "the store is still valid");
+    assert!(!store.claimed(&P1, &H, 0));
+    assert!(store.take(&P1, &H).is_some());
+}
+
+#[test]
 fn discard_keeps_claimed_exact() {
     let computer = Computer::new();
     let (mut store, mut pool) = computer.settled();

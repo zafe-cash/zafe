@@ -14,3 +14,4 @@ pub const REQUEST_EXT: &str = "req";
 pub const OWN_SHARES_EXT: &str = "own";
 pub const SIGNING: &str = "signing";
 pub const ANCHORED_STORE: &str = "anchored.bin";
+pub use zafe_tpm::{ANCHORED_KEY_FILE as ANCHORED_KEY, ANCHOR_FILE as ANCHOR};
