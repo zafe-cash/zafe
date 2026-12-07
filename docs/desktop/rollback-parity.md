@@ -633,6 +633,16 @@ standby in daily use (Kernel-Power 42 after 506).
   defined again read 9 after one, and a different index read 10. So undefine, define and an old
   image can't line up an old counter value with an old store on this TPM (TPM 2.0 Part 1,
   NV counter initialization; to confirm on AMD fTPM and a discrete TPM).
+- **Stage 2 backends (2026-12-08, same laptop, standard user, `tpm_smoke exercise`).** A
+  missing index answers `TPM_RC_HANDLE` (`0x8B`) to `NV_ReadPublic` and `NV_Increment`, read
+  as gone. The Platform Crypto Provider creates a persisted RSA 2048 key without elevation
+  (1.3-1.5 s), its export policy reads 0 (not exportable), RSA-OAEP with SHA-256 wraps and
+  unwraps the 32-byte secret (unwrap about 90 ms), and once the key is deleted the unwrap is
+  gone. `NCryptDeleteKey` refuses `NCRYPT_SILENT_FLAG` (`NTE_BAD_FLAGS`). Windows already
+  holds owner-range indices here (`0x01800100`, `0x01810008`, `0x01820002`, `0x01880001`,
+  `0x01880011`), so the define picks at random and skips them. The test index above
+  (`0x01504A5E`) was outside the TCG owner range (`0x01800000-0x01BFFFFF`, TCG handle
+  registry v1.1 table 2); the build uses that range.
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
