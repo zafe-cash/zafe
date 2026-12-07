@@ -6,7 +6,7 @@ unlock and idle lock, one instance, Local AppData, desktop navigation and list/d
 (code only: they never render, because `app.dart` wraps the shell and every page in the 560 px
 `AppColumn`; replaced by the approved design in [desktop/design.md](desktop/design.md), being built),
 tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
-compile but were never run here. Not built yet: nonce-rollback rules (in progress), G1, the
+compile but were never run here. Not built yet: anchored nonces (rollback-parity.md), the
 linked computer, the seat-on-another-device guard, signing. Installers: Windows setup, .deb, AppImage, .dmg
 (CI). Secret screens are excluded from screen capture on Windows and macOS.
 
@@ -145,11 +145,12 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
   Canada, elsewhere an OV certificate from a CA.
 - **Signing parity** (2026-12-07): a computer gets a phone's guarantees, one-tap included, by
   keeping signing nonces where no restore brings them back ([rollback-parity.md](desktop/rollback-parity.md):
-  memory anchor at launch, TPM counter later). In a VM: linked computer only. G1 v1 and v3
+  TPM counter anchor at launch, created by the installer; memory anchor as the fallback). In a
+  VM: no seat, linked computer only. G1 v1 and v3
   ([g1-design.md](desktop/g1-design.md)) were rejected for parity.
 - **Nonce rollback** ([nonce-rollback.md](desktop/nonce-rollback.md), 2026-12-07): the local rules
-  R1-R4 ship, and **G1 too before desktop launches** (computers seal one-tap payments with named
-  pool commitments, `VAULT_EVENT` 13, gated on every member). The silent-signer swap goes: a
+  R1-R4 ship, and **anchored nonces before desktop launches** (see Signing parity above). The
+  silent-signer swap goes: a
   2-of-3 with a silent round-1 member may cost one more tap.
 - **`alpha` rule amended for the linked computer**: `alpha` never leaves the vault's members
   *and their linked computers* (a UFVK holder learns nothing from it). The linked computer still

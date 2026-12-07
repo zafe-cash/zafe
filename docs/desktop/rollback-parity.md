@@ -27,45 +27,30 @@ number of reuses.
 that no restore brings back. Same pool, same votes, same log events as a phone. Only where the
 nonce lives changes:
 
-- **Memory anchor (every physical computer, at launch).** Nonces live only in the running
-  app's memory, never on disk. A disk image, a file backup, a clone to another PC: none of them
-  contains a nonce, however often it is restored. The app drops its nonces when the OS says the
-  computer is about to sleep, so a hibernation image holds none either. One path is unproven:
-  a Windows laptop that hibernates out of Modern Standby (question 2).
-- **Counter anchor (later, where the hardware allows it).** Nonces on disk, usable only while
-  a counter in the TPM matches the store. A restore brings back the files but not the counter,
-  and the app destroys the store. The pool then survives a restart, as on a phone. Whether a
-  normal Windows app may create that counter is not known yet (question 1); on Linux it takes
-  one admin step; macOS has none.
+- **Counter anchor (the launch path).** Nonces on disk in one encrypted store, usable only
+  while a counter in the TPM matches it. A restore brings back the file but not the counter, so
+  the app destroys the store. The pool survives restarts and sleep, as on a phone. The installer
+  creates the counter with one UAC prompt; after that the app needs no admin rights (tested on
+  an Intel laptop, §6a).
+- **Memory anchor (fallback: no TPM, prompt declined, macOS).** Nonces live only in the
+  running app's memory, sealed and wiped before sleep. Nothing on disk to restore.
 
 A computer that starts without its nonces does what a restored phone does today: it logs
 `PoolReset` and publishes a new pool.
 
-**Parity.** While the computer stays awake with the app running, it approves with one tap and the payment
-completes with no further round trip, exactly like a phone. Interactive fallback is unchanged.
-The safety argument is the phone's: the nonce is in nothing that can be restored.
+**Parity.** With the counter anchor a computer is a phone: one-tap, the same liveness, the same
+taps, a pool that survives sleep. The safety argument is the phone's: no restore can bring a
+used nonce back into use.
 
-**The one real trade-off.** With the memory anchor, the pool dies when the app quits and
-every time the computer sleeps (the OS doesn't say whether a sleep will reach the disk). So
-one-tap holds only if the computer has been awake, with the app running, since before the
-payment was proposed. A laptop that was asleep or off is not one-tap for that payment: its
-approval takes the interactive path, and another member's device answers in the background. No
-extra tap (with one background rule on phones, §4.5, which costs that phone a log entry and one
-counted approval), but the payment waits for a phone to wake. A phone that was off has no such
-gap. The counter anchor removes it, on machines that have one.
+**Where it falls short.** On the memory fallback the pool dies on sleep and quit, so a laptop
+that slept since a payment was proposed approves interactively for it (no extra tap with the
+§4.5 phone rule, but the payment waits for a phone). A virtual machine can roll back its
+memory and its virtual TPM together, so a computer in a VM holds no seat: it offers the linked
+computer (§4.4).
 
-**The main risk to this plan.** If Windows turns out to hibernate from Modern Standby without
-telling apps (question 2), the fallback is no pool on machines with hibernation on, which is
-most Windows laptops: they would sign interactively only, until the counter anchor works there.
-
-**Where it falls short of a phone.** A virtual machine can be snapshotted with its memory, and
-then nonces in memory come back. Inside a VM the app can't detect that today (§5.2), so there
-the computer runs as G1 v3: it commits only in the approval that seals a round, with no pool.
-That is the design the user rejected as the general answer; here it covers VMs only.
-
-**What it costs.** No event version, no replay change, no gate. Phones change in one
-background rule. Roughly: two stores, a start-up reset, a suspend hook per OS, and the phone
-rule. The counter anchor and the VM mode are separate, later pieces.
+**What it costs.** No event version, no replay change, no gate. Phones change in one background
+rule. An anchored store, a TPM backend per OS, an installer step, the memory fallback, VM
+detection.
 
 ## 2. Why a signing scheme alone can't do it
 
@@ -131,9 +116,9 @@ restored since the nonce was made.
 
 | Machine | Anchor | Pool survives a restart | Status |
 |---|---|---|---|
-| Physical computer | memory | no | launch |
-| Physical computer with a usable TPM counter | counter | yes | later (§4.3) |
-| Virtual machine | none usable today | - | G1 v3 mode (§4.4) |
+| Physical computer with a TPM counter (installer step done) | counter | yes | launch (§4.3) |
+| Physical computer without one (no TPM, prompt declined, macOS) | memory | no | launch (§4.2) |
+| Virtual machine | none usable | - | no seat; linked computer only (§4.4) |
 
 Phones keep `FileNonceStore` and `FilePoolStore` untouched.
 
@@ -177,41 +162,90 @@ built today (`app/rust/src/api/proposals.rs:274-281`, `vault.rs:280`), chosen by
 A nonce is taken out of the map before a share leaves, as today (`FileNonceStore::take`), so a
 running app never signs twice with one.
 
-### 4.3 Counter anchor (later)
+### 4.3 Counter anchor (the launch path)
 
-Nonce files stay on disk as today. A manifest beside them holds a generation `g`; a TPM NV
-counter holds the same number. The counter only goes up and is not in any disk image.
+**What exists.**
 
-- **Open.** Read the counter `c`. `c == g`: use the store. Anything else: destroy every nonce
-  file, set the `POOL_RESET` marker, set `g = c`.
-- **Take** (before any share leaves), with the package already in memory: (1) read the
-  counter again and destroy the store unless `c == g`; (2) increment the counter; (3) delete
-  the nonce files and write `g + 1`; (4) sign.
-- **Put** (new pool nonces): write the files, then steps 1 to 3, so an image that predates a
-  pool batch is also seen as restored and the lost batch is retired by `PoolReset`.
-- **Crash between 2 and 3**: the next open finds `c ≠ g` and destroys the store. A false
-  alarm costs one `PoolReset`. There is no "resume" branch: any mismatch destroys everything,
-  so no trace depends on guessing whose increment it was.
-- **Counter unreadable**: an error, never a reset, and nothing signs ("unknown means stop").
+- **The counter**: one TPM NV counter per app ID (`cash.zafe.Zafe`, `.Testnet`) and OS user,
+  attributes `COUNTER | AUTHWRITE | AUTHREAD | NO_DA`, empty auth, no `ORDERLY`. A second
+  ordinary NV index holds a random 32-byte **install id**. Both are defined by the elevated
+  installer step (§6b), which writes `anchor.bin` (`NONCE_ANCHOR` 1: both index handles and the
+  install id) in the state directory. The app only reads and increments, as a standard user
+  (§6a).
+- **The store**: **one file per computer**, `signing/anchored.bin`, holding every vault's
+  interactive nonces (with their R2 pins) and pool nonces, plus `g` (the counter value it
+  belongs to), the install id and a list of taken entries (below). Encrypted with
+  XChaCha20-Poly1305; `g`, the install id and the format version are in the associated data.
+  One file, so a partial restore can't pair old nonce files with a current manifest.
+- **The store key**: random, wrapped by a non-exportable TPM key (Windows Platform Crypto
+  Provider; Linux a TPM-sealed object) in `signing/anchored.key`. A disk cloned to another PC
+  can't unwrap it, and the install id check catches it too.
+- **Unchanged files**: kept votes, `.reply`, `.req`, `.own`, used commitments. They hold shares
+  or public data; a share is a fixed function of nonce and package.
 
-Why a nonce signs once across all restores: an image holds some `g`. If anything was taken or
-put since, the counter is higher and the copy destroys its store. If nothing was, the store is
-the current one; the copy's first take moves the counter, and every later restore of that image
-is stale. A copy resumed from a hibernation image mid-take is either before step 1 (the check
-runs against the real counter) or past it holding the one package it already had in memory, so
-it produces the same share.
+**The invariant.** A nonce signs, and a pool commitment is published, only after the counter
+has moved past every store image that still contains that nonce, and the store written for the
+new value is durable.
 
-### 4.4 Virtual machines: G1 v3 mode
+**Open** (every operation starts here, under one process lock, never held across `.await`):
+read `anchored.bin`, unwrap the key, read the counter `c` and the install id. Valid only if the
+file decrypts, its install id matches the TPM's, and `g == c`. Anything else **destroys the
+store** (delete `anchored.bin`, keep `anchored.key`), and the vaults recover as after a phone
+restore: the next `top_up_pool` sees its unassigned logged commitments aren't all held and logs
+`PoolReset` (decided from state, not a marker). Nonces are never cached in memory between
+operations.
 
-A VM snapshot can include memory and the virtual TPM, so neither anchor holds. The VM
-Generation ID would tell a guest it was reverted, but a Windows guest needs administrator
-rights to read it and Linux gives user space no synchronous read (§5.2).
+**Take** (one signing step: a one-tap vote's groups, an interactive approval's spends, or a
+request's shares; one increment however many nonces): (1) open; (2) remove the nonces from the
+in-memory store and add their ids to the taken list; (3) write the store with `g + 1` (temp,
+fsync, rename, fsync dir); (4) increment the counter; (5) sign; (6) zeroize.
 
-- **Detect** a guest at start (question 3). A guest uses no pool and no stored nonce: it
-  runs [G1 v3 §3](g1-design.md#3-the-seal-step-computer-local), where the nonce is made, used
-  and dropped inside one call and is bound to the whole package.
-- A VM that hides what it is, or whose disk is restored without its memory, is still covered
-  for disk restores by v3 (nothing is stored at all).
+**Put** (a pool batch or an interactive approval): (1) open; (2) add the new nonces; (3) write
+with `g + 1`; (4) increment; (5) only now publish the commitments (append the vote or
+`Commitments`).
+
+**Crash table.**
+
+| Crash after | Disk | Counter | Next open | Effect |
+|---|---|---|---|---|
+| take 2 (memory only) | `g` | `g` | valid | nothing happened |
+| take 3 | `g + 1` | `g` | destroy | pool lost, no share left; liveness |
+| take 4 | `g + 1` | `g + 1` | valid, nonces gone | the step reruns from the kept vote / `.reply` paths or approves again |
+| put 3 | `g + 1` | `g` | destroy | batch never published |
+| put 4 | `g + 1` | `g + 1` | valid | commitments unpublished; next `top_up_pool` publishes or resets |
+
+**Restores.** An image holds some `g`. If any take or put happened since, the counter is
+higher: the copy destroys its store, however often it is restored. If none happened, the image
+is the current store; its first take moves the counter and every other copy of that image is
+stale. Partial restores: `anchored.bin` alone is an old `g` (destroyed); `anchored.key` alone
+changes nothing (the key is the same); `anchor.bin` never changes after the installer step.
+Reinstall: a new counter starts above every value any counter on that TPM held (§6a), and a new
+install id differs.
+
+**Existing mechanisms.** The `.taking` rename and `NonceStore::claimed` become the taken list
+inside the store. **A destroyed store fails closed**: `claimed` answers yes for every proposal
+this member voted on, so `reject` refuses (`AlreadySigned`) where it can't know; approving
+again stays possible (fix 9). R2 pins live with their nonce in the store. Kept votes are
+reposted byte for byte as today.
+
+**TPM errors.** `TPM_RC_NV_RATE`: wait and retry, bounded; signing waits, never skips step 4.
+Counter or install id unreadable at open: this computer stops signing and shows why; **Secure
+this computer** again re-defines (a new install id, so the old store is destroyed). Increments:
+one per signing step and per pool batch, tens a day; TPM NV endurance is far above that.
+
+**Installer define.** One attempt, never retried (a non-empty owner auth could count toward
+lockout on some TPMs). `TPM_RC_BAD_AUTH`, NV space full, no TPM, or a declined prompt: the
+memory anchor, and Settings offers **Secure this computer**.
+
+### 4.4 Virtual machines: no seat
+
+A VM snapshot can include memory and the virtual TPM, so neither anchor holds (decided
+2026-12-08: a computer in a VM offers only the linked computer). Detection is safety-critical:
+a wrong "not a VM" brings the whole exposure back through the virtual TPM. **Uncertain means
+VM**: a seat is refused on create, join, restore and seat moves, and an existing seat stops
+signing. A Windows host with VBS sets the hypervisor bit too, so the check reads CPUID
+0x40000003 (root partition) and SMBIOS, `kern.hv_vmm_present` on macOS; the test matrix is
+question 3.
 
 ### 4.5 A payment proposed while the computer was off
 
@@ -303,11 +337,21 @@ sends. One tap each. If B taps first instead, A and B complete one-tap as today.
 
 ### 4.11 Build order
 
-1. Session stores, start-up reset, suspend hook. This alone closes both residual cases of
-   nonce-rollback.md §4 on physical computers.
-2. The phone rule, in a phone release (it also helps a restored phone today).
-3. VM detection and G1 v3 mode.
-4. Counter anchor, per OS, once question 1 is settled.
+1. **Core behind a counter trait with a fake** (WSL and CI have no TPM): the anchored store,
+   open/take/put, the crash points, fail-closed `claimed`. Acceptance: the two residual tests
+   in `tests/nonce_rollback.rs` (pool image, waiting approval) give one package when a restore
+   copies the state directory but not the fake counter; crash-point tests. Written failing
+   first.
+2. **Real backends**: Windows TBS, Linux `/dev/tpmrm0`; the TPM-wrapped key; a smoke test on a
+   Windows host.
+3. **Installer step and Settings > Secure this computer.**
+4. **Memory anchor fallback, re-approval of a lost unreleased nonce, the phone rule** (they
+   change signing rules: AGENTS.md in the same change, and an independent review of the code).
+5. **Before release:** VM detection with its test matrix; AMD fTPM and discrete TPMs; a machine
+   with a non-empty owner auth.
+
+Phones keep `FileNonceStore` and `FilePoolStore`; the anchored store is chosen by `isDesktopOs`
+only. The phone tests and the size sweep must match `ddcb8fe`.
 
 ## 5. The survey
 
@@ -438,7 +482,7 @@ A wipe takes microseconds. Each wake then costs a pool publish (§4.8).
 4. **Log growth from a pool per wake.** Measure entries per day on a real laptop. If it is too
    much: publish a smaller pool on computers (local policy), or add one event that resets and
    refills in one entry (a `VAULT_EVENT` bump, gated).
-5. **VM mode: build G1 v3, or say "use the linked computer" in a VM?** A product decision. v3
+5. **VM mode (decided 2026-12-08: linked computer only).** Was: build G1 v3, or say "use the linked computer" in a VM? v3
    is the larger build; the linked computer is already planned but needs a phone.
 6. **Update nonce-rollback.md §1 and desktop.md:** two uses of one nonce are computationally
    hidden, not "two equations, three unknowns", and two uses across a pool may allow a forgery

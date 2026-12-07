@@ -148,8 +148,9 @@ signs the same share. This reduces a memory snapshot to the disk-image case.
 
 ### Gated later, not proposed for this release
 
-- **G1. A computer commits only in the approval that seals a round** (proposal v3, no event
-  version; awaiting the user's yes: [g1-design.md](g1-design.md)). A
+- **G1** (both drafts rejected for parity, [g1-design.md](g1-design.md)). Replaced by **anchored
+  nonces** ([rollback-parity.md](rollback-parity.md)): a computer's nonces are usable only while
+  a TPM counter (or, as a fallback, process memory) shows nothing was restored. A
   computer that approves names the other signers' published pool commitments in its vote and signs
   at once with a fresh nonce it never stores. Replay marks the named commitments as taken. The
   computer then holds no nonce at all, so its residual disappears, except when the signing set

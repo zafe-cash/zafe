@@ -1,6 +1,8 @@
 # G1: a computer commits only in the approval that seals a round
 
-Status 2026-12-07: **v3, a proposal; no code.** v2 had a second independent review (§9); v3
+Status 2026-12-08: **rejected for parity.** The user requires a computer to get a phone's
+guarantees, one-tap included; the chosen design is [rollback-parity.md](rollback-parity.md)
+(anchored nonces). Kept for its reviews. Was: **v3, a proposal; no code.** v2 had a second independent review (§9); v3
 folds in its fixes. The user required G1 before any
 desktop release ([desktop.md](../desktop.md) "Decisions"). That decision named "`VAULT_EVENT` 13,
 gated"; v2 needs no event version but changes what a computer can do (§6), so it waits for the
