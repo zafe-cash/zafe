@@ -16,6 +16,7 @@ mod memory {
     struct CounterState {
         value: u64,
         install_id: [u8; 32],
+        handles: [u32; 2],
         increments: u64,
         failures: u32,
         fatal_failures: u32,
@@ -34,6 +35,7 @@ mod memory {
             Self(Arc::new(Mutex::new(CounterState {
                 value: start,
                 install_id,
+                handles: [0x0180_0010, 0x0180_0011],
                 increments: 0,
                 failures: 0,
                 fatal_failures: 0,
@@ -47,6 +49,11 @@ mod memory {
 
         fn state(&self) -> std::sync::MutexGuard<'_, CounterState> {
             self.0.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        pub fn with_handles(self, handles: [u32; 2]) -> Self {
+            self.state().handles = handles;
+            self
         }
 
         pub fn value(&self) -> u64 {
@@ -169,6 +176,10 @@ mod memory {
             let mut state = self.state();
             Self::check(&mut state)?;
             Ok(state.install_id)
+        }
+
+        fn handles(&self) -> [u32; 2] {
+            self.state().handles
         }
     }
 

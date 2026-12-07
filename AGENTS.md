@@ -232,7 +232,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Nonces**: one pair per spend, keyed by (proposal, pczt hash); check the request's packages
   against stored commitments **before** consuming; delete before sending a share; never reuse.
   Nonce, pool-nonce, kept-vote and leader files go through `zafe_core::durable` (temp + fsync +
-  rename + fsync dir; on Windows `MoveFileExW` with `MOVEFILE_WRITE_THROUGH`). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
+  rename + fsync dir; on Windows rename then `FlushFileBuffers`; the temp is `<name>.tmp`). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
   vault id)`; `put` errors so a failed write never publishes an approval. The directory must be
   excluded from backups/device transfer (Android done; iOS `isExcludedFromBackup` not yet).
   Nonces are **hedged** (`signing::commit_hedged`): the RNG's bytes are hashed with vault id,
@@ -429,7 +429,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13),
     `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store), `ANCHORED_STORE` 1
     (2026-12-08, `signing/anchored.bin`; plaintext header `g` + install id, also the AAD),
-    `NONCE_ANCHOR` 1 (2026-12-08, `anchor.bin`: counter and install id handles + install id),
+    `NONCE_ANCHOR` 1 (2026-12-08, `anchor.bin`: counter and install id handles + install id,
+    whose last 4 bytes are the counter handle),
     `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
     sealed object's private/public).
 
@@ -623,16 +624,23 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   review: a missing file counting as destroyed, no pruning of the taken list.
 - **TPM backends** (`zafe-tpm`, stage 2 built 2026-12-08, not wired): `TpmCounter` and
   `TpmSecret` implement the `anchor` traits; core re-exports `anchor` and `durable` from it.
-  Errors are transient (only codes that prove nothing ran are repeated: `NV_RATE` with a
-  bounded wait, `RETRY`, `TESTING`, `NV_UNAVAILABLE`; an ambiguous `NV_Increment` is never
-  repeated, the read-back decides), gone (`TPM_RC_HANDLE` in any handle slot, no TPM, an
-  index that isn't ours by `NV_ReadPublic`, another install id) or fatal
-  (`AnchorError::Fatal`: stops, never destroys). Unwrap is the reverse: anything but a
-  transient code is gone (§6c fix 2). Indices are picked at random in the TCG owner range
-  `0x01800000-0x01BFFFFF`; define tries each once and undoes a half define. The elevated
-  step writes only `anchor.bin`; the PCP key and `anchored.key` are per user and made by
-  the app. `NCryptDeleteKey` refuses `NCRYPT_SILENT_FLAG`. Linux sealing is untested on
-  hardware.
+  **The counter handle is bound**: the write-locked install id is 28 random bytes + the
+  counter handle, `anchor.bin` (user-writable) must name that counter, and both handles are
+  in the store's associated data, so pointing `anchor.bin` at another counter destroys.
+  **`NV_Read`/`NV_Increment` run under an unbound, unsalted HMAC session** whose cpHash holds
+  the index Name computed from an `NV_ReadPublic` just before (shape checked, Name checked
+  against the TPM's), so an index swapped after the check fails auth (`BAD_AUTH`, fatal).
+  Errors: transient (only codes that prove nothing ran are repeated: `NV_RATE` bounded,
+  `RETRY`, `TESTING`, `NV_UNAVAILABLE`; an ambiguous `NV_Increment` is never repeated), gone
+  (`TPM_RC_HANDLE` in a handle slot, not a session; a foreign index; another install id) or
+  fatal (`AnchorError::Fatal`: stops, never destroys; also a missing TPM or device, which
+  proves nothing about the indices). Unwrap is gone only for a missing key, bad data or
+  `INTEGRITY`/`VALUE`; lockout is transient. Indices are random in the TCG owner range
+  `0x01800000-0x01BFFFFF`; define tries each once, logs, undoes a half define; uninstall
+  removes a counter only with its bound install id. The elevated step writes only
+  `anchor.bin`; the PCP key (`PCP_NO_DA_PROTECTION`, never reused: delete first) and
+  `anchored.key` are per user. `NCryptDeleteKey` refuses `NCRYPT_SILENT_FLAG`. Linux
+  sealing is untested on hardware.
 - **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads

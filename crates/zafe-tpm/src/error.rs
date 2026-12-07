@@ -79,6 +79,7 @@ pub const RC_NV_UNINITIALIZED: u32 = 0x14A;
 pub const RC_NV_SPACE: u32 = 0x14B;
 pub const RC_NV_DEFINED: u32 = 0x14C;
 pub const RC_AUTH_FAIL: u32 = 0x08E;
+pub const RC_VALUE: u32 = 0x084;
 pub const RC_HANDLE: u32 = 0x08B;
 pub const RC_INTEGRITY: u32 = 0x09F;
 pub const RC_BAD_AUTH: u32 = 0x0A2;
@@ -112,6 +113,7 @@ pub const TBS_E_ACCESS_DENIED: u32 = 0x8028_4012;
 const WINDOWS_TPM_FACILITY: u32 = 0x8028_0000;
 const FMT1: u32 = 0x080;
 const FMT1_PARAMETER: u32 = 0x040;
+const SESSION_NUMBERS: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rc {
@@ -150,6 +152,15 @@ impl Rc {
         }
     }
 
+    pub fn tpm_base(self) -> u32 {
+        match self {
+            Rc::Windows(rc) if rc & 0xFFFF_F000 == WINDOWS_TPM_FACILITY && rc & 0x400 == 0 => {
+                Rc::decode(rc & 0xFFF).base()
+            }
+            other => other.base(),
+        }
+    }
+
     pub fn not_executed(self) -> bool {
         matches!(
             self.base(),
@@ -171,8 +182,8 @@ impl Rc {
             Rc::Format1 {
                 base: RC_HANDLE,
                 parameter: false,
-                ..
-            } => Class::Gone,
+                number,
+            } if number < SESSION_NUMBERS => Class::Gone,
             Rc::Format1 { .. } => Class::Fatal,
             Rc::Format0(
                 RC_NV_RATE | RC_RETRY | RC_TESTING | RC_NV_UNAVAILABLE | RC_YIELDED | RC_CANCELED
@@ -180,7 +191,6 @@ impl Rc {
                 | RC_SESSION_HANDLES | RC_OBJECT_HANDLES,
             ) => Class::Transient,
             Rc::Format0(_) => Class::Fatal,
-            Rc::Windows(TBS_E_TPM_NOT_FOUND | TBS_E_SERVICE_DISABLED) => Class::Gone,
             Rc::Windows(
                 TBS_E_SERVICE_START_PENDING
                 | TBS_E_TOO_MANY_RESOURCES
@@ -209,6 +219,7 @@ impl Rc {
             RC_NV_SPACE => "TPM_RC_NV_SPACE",
             RC_NV_DEFINED => "TPM_RC_NV_DEFINED",
             RC_AUTH_FAIL => "TPM_RC_AUTH_FAIL",
+            RC_VALUE => "TPM_RC_VALUE",
             RC_HANDLE => "TPM_RC_HANDLE",
             RC_INTEGRITY => "TPM_RC_INTEGRITY",
             RC_BAD_AUTH => "TPM_RC_BAD_AUTH",
@@ -251,11 +262,12 @@ mod tests {
 
     #[test]
     fn a_missing_index_is_gone_whatever_handle_number_it_names() {
-        for rc in [0x08B, 0x18B, 0x28B, 0x98B] {
+        for rc in [0x08B, 0x18B, 0x28B, 0x78B] {
             assert_eq!(Rc::decode(rc).base(), RC_HANDLE, "{rc:#x}");
             assert_eq!(Rc::decode(rc).class(), Class::Gone, "{rc:#x}");
         }
         assert_eq!(Rc::decode(0x1CB).class(), Class::Fatal);
+        assert_eq!(Rc::decode(0x98B).class(), Class::Fatal, "a session handle");
     }
 
     #[test]
@@ -289,8 +301,8 @@ mod tests {
     #[test]
     fn windows_codes() {
         assert_eq!(Rc::decode(TPM_E_COMMAND_BLOCKED).class(), Class::Fatal);
-        assert_eq!(Rc::decode(TBS_E_TPM_NOT_FOUND).class(), Class::Gone);
-        assert_eq!(Rc::decode(TBS_E_SERVICE_DISABLED).class(), Class::Gone);
+        assert_eq!(Rc::decode(TBS_E_TPM_NOT_FOUND).class(), Class::Fatal);
+        assert_eq!(Rc::decode(TBS_E_SERVICE_DISABLED).class(), Class::Fatal);
         assert_eq!(
             Rc::decode(TBS_E_SERVICE_START_PENDING).class(),
             Class::Transient
@@ -298,6 +310,12 @@ mod tests {
         assert_eq!(Rc::decode(0x8028_0922).class(), Class::Transient);
         assert_eq!(Rc::decode(0x8028_018B).class(), Class::Gone);
         assert_eq!(Rc::decode(0x8028_09A2).class(), Class::Fatal);
+        assert_eq!(Rc::decode(0x8028_0921).class(), Class::Fatal);
+        assert_eq!(Rc::decode(0x8028_019F).tpm_base(), RC_INTEGRITY);
+        assert_eq!(
+            Rc::decode(TPM_E_COMMAND_BLOCKED).tpm_base(),
+            TPM_E_COMMAND_BLOCKED
+        );
         assert_eq!(Rc::decode(TBS_E_ACCESS_DENIED).class(), Class::Fatal);
     }
 

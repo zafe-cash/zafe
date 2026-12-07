@@ -3,14 +3,15 @@ use std::ptr;
 use windows_sys::{
     core::{HRESULT, PCWSTR},
     Win32::{
-        Foundation::{NTE_BAD_KEYSET, NTE_DEVICE_NOT_READY},
+        Foundation::{NTE_BAD_DATA, NTE_BAD_KEYSET, NTE_DEVICE_NOT_READY},
         Security::Cryptography::{
             NCryptCreatePersistedKey, NCryptDecrypt, NCryptDeleteKey, NCryptEncrypt,
             NCryptFinalizeKey, NCryptFreeObject, NCryptGetProperty, NCryptOpenKey,
             NCryptOpenStorageProvider, NCryptSetProperty, BCRYPT_OAEP_PADDING_INFO,
             BCRYPT_RSA_ALGORITHM, BCRYPT_SHA256_ALGORITHM, MS_PLATFORM_CRYPTO_PROVIDER,
             NCRYPT_ALLOW_DECRYPT_FLAG, NCRYPT_EXPORT_POLICY_PROPERTY, NCRYPT_KEY_USAGE_PROPERTY,
-            NCRYPT_LENGTH_PROPERTY, NCRYPT_PAD_OAEP_FLAG, NCRYPT_SILENT_FLAG,
+            NCRYPT_LENGTH_PROPERTY, NCRYPT_PAD_OAEP_FLAG, NCRYPT_PCP_NO_DA_PROTECTION_PROPERTY,
+            NCRYPT_SILENT_FLAG,
         },
     },
 };
@@ -18,7 +19,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     error::{Class, Rc, TpmError},
-    wrap::Wrapped,
+    wrap::{self, Wrapped},
 };
 
 const RSA_BITS: u32 = 2048;
@@ -62,10 +63,10 @@ fn check(hr: HRESULT, call: &str) -> Result<(), TpmError> {
 }
 
 fn unwrap_failure(e: TpmError) -> TpmError {
-    if e.class == Class::Transient {
-        e
-    } else {
+    if e.code == Some(NTE_BAD_DATA as u32) {
         e.with_class(Class::Gone)
+    } else {
+        wrap::unwrap_failure(e)
     }
 }
 
@@ -120,6 +121,12 @@ fn create_key(provider: &Handle, name: &str) -> Result<Handle, TpmError> {
         NCRYPT_KEY_USAGE_PROPERTY,
         NCRYPT_ALLOW_DECRYPT_FLAG,
         "set Key Usage",
+    )?;
+    set_u32(
+        &key,
+        NCRYPT_PCP_NO_DA_PROTECTION_PROPERTY,
+        1,
+        "set PCP_NO_DA_PROTECTION",
     )?;
     check(
         unsafe { NCryptFinalizeKey(key.0, NCRYPT_SILENT_FLAG) },
@@ -199,35 +206,44 @@ fn decrypt(key: &Handle, ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>, TpmErr
     Ok(out)
 }
 
-pub fn export_policy(name: &str) -> Result<Option<u32>, TpmError> {
+fn get_u32(key: &Handle, property: PCWSTR, call: &str) -> Result<u32, TpmError> {
+    let mut value = [0u8; 4];
+    let mut len = 0u32;
+    check(
+        unsafe { NCryptGetProperty(key.0, property, value.as_mut_ptr(), 4, &mut len, 0) },
+        call,
+    )?;
+    Ok(u32::from_le_bytes(value))
+}
+
+pub struct KeyFacts {
+    pub export_policy: u32,
+    pub no_da_protection: Result<u32, TpmError>,
+}
+
+pub fn facts(name: &str) -> Result<Option<KeyFacts>, TpmError> {
     let provider = provider()?;
     let Some(key) = open_key(&provider, name)? else {
         return Ok(None);
     };
-    let mut value = [0u8; 4];
-    let mut len = 0u32;
-    check(
-        unsafe {
-            NCryptGetProperty(
-                key.0,
-                NCRYPT_EXPORT_POLICY_PROPERTY,
-                value.as_mut_ptr(),
-                4,
-                &mut len,
-                0,
-            )
-        },
-        "get Export Policy",
-    )?;
-    Ok(Some(u32::from_le_bytes(value)))
+    Ok(Some(KeyFacts {
+        export_policy: get_u32(&key, NCRYPT_EXPORT_POLICY_PROPERTY, "get Export Policy")?,
+        no_da_protection: get_u32(
+            &key,
+            NCRYPT_PCP_NO_DA_PROTECTION_PROPERTY,
+            "get PCP_NO_DA_PROTECTION",
+        ),
+    }))
 }
 
 pub fn wrap(name: &str, secret: &[u8; 32]) -> Result<Wrapped, TpmError> {
     let provider = provider()?;
-    let key = match open_key(&provider, name)? {
-        Some(key) => key,
-        None => create_key(&provider, name)?,
-    };
+    if open_key(&provider, name)?.is_some() {
+        return Err(TpmError::fatal(format!(
+            "a PCP key named {name:?} exists: delete it before wrapping a new secret"
+        )));
+    }
+    let key = create_key(&provider, name)?;
     Ok(Wrapped::Pcp {
         key: name.to_owned(),
         ciphertext: encrypt(&key, secret)?,

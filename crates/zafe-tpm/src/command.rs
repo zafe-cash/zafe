@@ -1,9 +1,16 @@
+use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
+
 use crate::error::{Rc, TpmError};
 
 pub const ST_NO_SESSIONS: u16 = 0x8001;
 pub const ST_SESSIONS: u16 = 0x8002;
 pub const RS_PW: u32 = 0x4000_0009;
 pub const RH_OWNER: u32 = 0x4000_0001;
+pub const RH_NULL: u32 = 0x4000_0007;
+pub const ALG_HMAC: u16 = 0x0005;
+pub const OBJ_SIGN: u32 = 1 << 18;
+pub const SE_HMAC: u8 = 0x00;
 pub const HEADER: usize = 10;
 
 pub const CC_NV_UNDEFINE_SPACE: u32 = 0x122;
@@ -15,9 +22,11 @@ pub const CC_NV_WRITE_LOCK: u32 = 0x138;
 pub const CC_NV_READ: u32 = 0x14E;
 pub const CC_CREATE: u32 = 0x153;
 pub const CC_LOAD: u32 = 0x157;
+pub const CC_HMAC: u32 = 0x155;
 pub const CC_UNSEAL: u32 = 0x15E;
 pub const CC_FLUSH_CONTEXT: u32 = 0x165;
 pub const CC_NV_READ_PUBLIC: u32 = 0x169;
+pub const CC_START_AUTH_SESSION: u32 = 0x176;
 pub const CC_GET_CAPABILITY: u32 = 0x17A;
 
 pub const CAP_HANDLES: u32 = 0x1;
@@ -54,15 +63,35 @@ pub const OBJ_RESTRICTED: u32 = 1 << 16;
 pub const OBJ_DECRYPT: u32 = 1 << 17;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HmacAuth {
+    pub session: u32,
+    pub nonce_caller: Vec<u8>,
+    pub attributes: u8,
+    pub hmac: [u8; 32],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Auth {
+    None,
+    Password,
+    Hmac(HmacAuth),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub code: u32,
     pub handles: Vec<u32>,
-    pub authorized: bool,
-    pub parameters: Vec<u8>,
+    pub auth: Auth,
+    pub parameters: Zeroizing<Vec<u8>>,
 }
 
-#[derive(Default)]
-pub struct Writer(Vec<u8>);
+pub struct Writer(Zeroizing<Vec<u8>>);
+
+impl Default for Writer {
+    fn default() -> Self {
+        Self(Zeroizing::new(Vec::with_capacity(1024)))
+    }
+}
 
 impl Writer {
     pub fn new() -> Self {
@@ -94,41 +123,116 @@ impl Writer {
         self.u16(len).bytes(v)
     }
 
-    pub fn finish(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.0)
+    pub fn finish(&mut self) -> Zeroizing<Vec<u8>> {
+        std::mem::take(self).0
     }
 }
 
-fn password_session() -> Vec<u8> {
+pub fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part);
+    }
+    hasher.finalize().into()
+}
+
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > block.len() {
+        block[..32].copy_from_slice(&sha256(&[key]));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let inner_pad: Vec<u8> = block.iter().map(|b| b ^ 0x36).collect();
+    let outer_pad: Vec<u8> = block.iter().map(|b| b ^ 0x5c).collect();
+    let inner = sha256(&[&inner_pad, message]);
+    sha256(&[&outer_pad, &inner])
+}
+
+fn auth_area(auth: &Auth) -> Option<Zeroizing<Vec<u8>>> {
     let mut session = Writer::new();
-    session.u32(RS_PW).sized(&[]).u8(0).sized(&[]);
+    match auth {
+        Auth::None => return None,
+        Auth::Password => {
+            session.u32(RS_PW).sized(&[]).u8(0).sized(&[]);
+        }
+        Auth::Hmac(h) => {
+            session
+                .u32(h.session)
+                .sized(&h.nonce_caller)
+                .u8(h.attributes)
+                .sized(&h.hmac);
+        }
+    }
     let session = session.finish();
     let mut area = Writer::new();
     area.u32(session.len() as u32).bytes(&session);
-    area.finish()
+    Some(area.finish())
 }
 
 impl Command {
-    pub fn new(code: u32, handles: &[u32], authorized: bool, parameters: Vec<u8>) -> Self {
+    pub fn new(
+        code: u32,
+        handles: &[u32],
+        authorized: bool,
+        parameters: Zeroizing<Vec<u8>>,
+    ) -> Self {
         Self {
             code,
             handles: handles.to_vec(),
-            authorized,
+            auth: if authorized {
+                Auth::Password
+            } else {
+                Auth::None
+            },
             parameters,
         }
     }
 
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn cp_hash(&self, names: &[&[u8]]) -> [u8; 32] {
+        let code = self.code.to_be_bytes();
+        let mut parts: Vec<&[u8]> = vec![&code];
+        parts.extend_from_slice(names);
+        parts.push(&self.parameters);
+        sha256(&parts)
+    }
+
+    pub fn with_session(
+        mut self,
+        session: u32,
+        nonce_tpm: &[u8],
+        nonce_caller: Vec<u8>,
+        names: &[&[u8]],
+    ) -> Self {
+        let attributes = 0u8;
+        let message = [
+            self.cp_hash(names).as_slice(),
+            &nonce_caller,
+            nonce_tpm,
+            &[attributes],
+        ]
+        .concat();
+        self.auth = Auth::Hmac(HmacAuth {
+            session,
+            nonce_caller,
+            attributes,
+            hmac: hmac_sha256(&[], &message),
+        });
+        self
+    }
+
+    pub fn encode(&self) -> Zeroizing<Vec<u8>> {
         let mut body = Writer::new();
         for handle in &self.handles {
             body.u32(*handle);
         }
-        if self.authorized {
-            body.bytes(&password_session());
+        let area = auth_area(&self.auth);
+        if let Some(area) = &area {
+            body.bytes(area);
         }
         body.bytes(&self.parameters);
         let body = body.finish();
-        let tag = if self.authorized {
+        let tag = if area.is_some() {
             ST_SESSIONS
         } else {
             ST_NO_SESSIONS
@@ -142,7 +246,10 @@ impl Command {
     }
 
     pub fn response_handles(&self) -> usize {
-        usize::from(matches!(self.code, CC_CREATE_PRIMARY | CC_LOAD))
+        usize::from(matches!(
+            self.code,
+            CC_CREATE_PRIMARY | CC_LOAD | CC_START_AUTH_SESSION
+        ))
     }
 
     pub fn name(&self) -> &'static str {
@@ -157,8 +264,10 @@ impl Command {
             CC_CREATE => "Create",
             CC_LOAD => "Load",
             CC_UNSEAL => "Unseal",
+            CC_HMAC => "HMAC",
             CC_FLUSH_CONTEXT => "FlushContext",
             CC_NV_READ_PUBLIC => "NV_ReadPublic",
+            CC_START_AUTH_SESSION => "StartAuthSession",
             CC_GET_CAPABILITY => "GetCapability",
             _ => "command",
         }
@@ -217,7 +326,7 @@ impl<'a> Reader<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Response {
     pub handles: Vec<u32>,
-    pub parameters: Vec<u8>,
+    pub parameters: Zeroizing<Vec<u8>>,
 }
 
 pub fn response_code(bytes: &[u8]) -> Option<u32> {
@@ -244,9 +353,9 @@ pub fn parse_response(command: &Command, bytes: &[u8]) -> Result<Response, TpmEr
     let parameters = match tag {
         ST_SESSIONS => {
             let len = r.u32()? as usize;
-            r.take(len)?.to_vec()
+            Zeroizing::new(r.take(len)?.to_vec())
         }
-        ST_NO_SESSIONS => r.rest().to_vec(),
+        ST_NO_SESSIONS => Zeroizing::new(r.rest().to_vec()),
         _ => return Err(TpmError::malformed(name)),
     };
     Ok(Response {
@@ -282,7 +391,15 @@ impl NvPublic {
             .u32(self.attributes)
             .sized(&self.auth_policy)
             .u16(self.data_size);
-        w.finish()
+        w.finish().to_vec()
+    }
+
+    pub fn name(&self) -> Vec<u8> {
+        [
+            self.name_alg.to_be_bytes().as_slice(),
+            &sha256(&[&self.encode()]),
+        ]
+        .concat()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, TpmError> {
@@ -335,11 +452,16 @@ pub fn nv_define_space(auth: u32, public: &NvPublic) -> Command {
 }
 
 pub fn nv_undefine_space(auth: u32, index: u32) -> Command {
-    Command::new(CC_NV_UNDEFINE_SPACE, &[auth, index], true, Vec::new())
+    Command::new(
+        CC_NV_UNDEFINE_SPACE,
+        &[auth, index],
+        true,
+        Zeroizing::default(),
+    )
 }
 
 pub fn nv_increment(index: u32) -> Command {
-    Command::new(CC_NV_INCREMENT, &[index, index], true, Vec::new())
+    Command::new(CC_NV_INCREMENT, &[index, index], true, Zeroizing::default())
 }
 
 pub fn nv_read(index: u32, size: u16, offset: u16) -> Command {
@@ -362,22 +484,54 @@ pub fn nv_write(index: u32, data: &[u8], offset: u16) -> Command {
 }
 
 pub fn nv_write_lock(index: u32) -> Command {
-    Command::new(CC_NV_WRITE_LOCK, &[index, index], true, Vec::new())
+    Command::new(
+        CC_NV_WRITE_LOCK,
+        &[index, index],
+        true,
+        Zeroizing::default(),
+    )
 }
 
 pub fn nv_read_public(index: u32) -> Command {
-    Command::new(CC_NV_READ_PUBLIC, &[index], false, Vec::new())
+    Command::new(CC_NV_READ_PUBLIC, &[index], false, Zeroizing::default())
 }
 
 pub fn parse_nv_read_public(parameters: &[u8]) -> Result<NvPublic, TpmError> {
     let mut r = Reader::new(parameters, "NV_ReadPublic");
     let public = NvPublic::decode(r.sized()?)?;
-    r.sized()?;
+    let name = r.sized()?;
     r.end()?;
+    if name != public.name() {
+        return Err(TpmError::fatal(
+            "NV_ReadPublic: the Name does not match the public area",
+        ));
+    }
     Ok(public)
 }
 
-pub fn storage_primary_template() -> Vec<u8> {
+pub fn start_auth_session(nonce_caller: &[u8]) -> Command {
+    let mut w = Writer::new();
+    w.sized(nonce_caller)
+        .sized(&[])
+        .u8(SE_HMAC)
+        .u16(ALG_NULL)
+        .u16(ALG_SHA256);
+    Command::new(
+        CC_START_AUTH_SESSION,
+        &[RH_NULL, RH_NULL],
+        false,
+        w.finish(),
+    )
+}
+
+pub fn parse_start_auth_session(parameters: &[u8]) -> Result<Vec<u8>, TpmError> {
+    let mut r = Reader::new(parameters, "StartAuthSession");
+    let nonce = r.sized()?.to_vec();
+    r.end()?;
+    Ok(nonce)
+}
+
+pub fn storage_primary_template() -> Zeroizing<Vec<u8>> {
     let mut w = Writer::new();
     w.u16(ALG_ECC)
         .u16(ALG_SHA256)
@@ -402,7 +556,7 @@ pub fn storage_primary_template() -> Vec<u8> {
     w.finish()
 }
 
-pub fn sealed_object_template() -> Vec<u8> {
+pub fn sealed_object_template() -> Zeroizing<Vec<u8>> {
     let mut w = Writer::new();
     w.u16(ALG_KEYEDHASH)
         .u16(ALG_SHA256)
@@ -413,7 +567,7 @@ pub fn sealed_object_template() -> Vec<u8> {
     w.finish()
 }
 
-fn sensitive_create(data: &[u8]) -> Vec<u8> {
+fn sensitive_create(data: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut inner = Writer::new();
     inner.sized(&[]).sized(data);
     inner.finish()
@@ -421,6 +575,56 @@ fn sensitive_create(data: &[u8]) -> Vec<u8> {
 
 fn creation_tail(w: &mut Writer) {
     w.sized(&[]).u32(0);
+}
+
+pub fn hmac_key_template() -> Zeroizing<Vec<u8>> {
+    let mut w = Writer::new();
+    w.u16(ALG_KEYEDHASH)
+        .u16(ALG_SHA256)
+        .u32(
+            OBJ_FIXED_TPM
+                | OBJ_FIXED_PARENT
+                | OBJ_SENSITIVE_DATA_ORIGIN
+                | OBJ_USER_WITH_AUTH
+                | OBJ_NO_DA
+                | OBJ_SIGN,
+        )
+        .sized(&[])
+        .u16(ALG_HMAC)
+        .u16(ALG_SHA256)
+        .sized(&[]);
+    w.finish()
+}
+
+pub fn parse_primary_name(parameters: &[u8]) -> Result<Vec<u8>, TpmError> {
+    let mut r = Reader::new(parameters, "CreatePrimary");
+    let public = r.sized()?.to_vec();
+    r.sized()?;
+    r.sized()?;
+    r.u16()?;
+    r.u32()?;
+    r.sized()?;
+    let name = r.sized()?.to_vec();
+    r.end()?;
+    let computed = [
+        public
+            .get(2..4)
+            .ok_or_else(|| TpmError::malformed("CreatePrimary"))?,
+        &sha256(&[&public]),
+    ]
+    .concat();
+    if name != computed {
+        return Err(TpmError::fatal(
+            "CreatePrimary: the Name does not match the public area",
+        ));
+    }
+    Ok(name)
+}
+
+pub fn hmac(key: u32, data: &[u8]) -> Command {
+    let mut w = Writer::new();
+    w.sized(data).u16(ALG_SHA256);
+    Command::new(CC_HMAC, &[key], true, w.finish())
 }
 
 pub fn create_primary(hierarchy: u32, template: &[u8]) -> Command {
@@ -457,12 +661,12 @@ pub fn load(parent: u32, private: &[u8], public: &[u8]) -> Command {
 }
 
 pub fn unseal(item: u32) -> Command {
-    Command::new(CC_UNSEAL, &[item], true, Vec::new())
+    Command::new(CC_UNSEAL, &[item], true, Zeroizing::default())
 }
 
-pub fn parse_unseal(parameters: &[u8]) -> Result<Vec<u8>, TpmError> {
+pub fn parse_unseal(parameters: &[u8]) -> Result<Zeroizing<Vec<u8>>, TpmError> {
     let mut r = Reader::new(parameters, "Unseal");
-    let data = r.sized()?.to_vec();
+    let data = Zeroizing::new(r.sized()?.to_vec());
     r.end()?;
     Ok(data)
 }
@@ -478,12 +682,14 @@ mod tests {
     use super::*;
     use crate::error::{Class, RC_HANDLE};
 
-    fn hex(s: &str) -> Vec<u8> {
+    fn hex(s: &str) -> Zeroizing<Vec<u8>> {
         let s: String = s.split_whitespace().collect();
-        (0..s.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-            .collect()
+        Zeroizing::new(
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                .collect(),
+        )
     }
 
     const PW: &str = "00000009 40000009 0000 00 0000";
@@ -616,7 +822,7 @@ mod tests {
         let created = hex("8002 00000019 00000000 80000000 00000002 0000 0000 00 0000");
         let parsed = parse_response(&primary, &created).unwrap();
         assert_eq!(parsed.handles, vec![0x8000_0000]);
-        assert_eq!(parsed.parameters, vec![0, 0]);
+        assert_eq!(*parsed.parameters, vec![0, 0]);
     }
 
     #[test]
@@ -655,10 +861,21 @@ mod tests {
         };
         assert_eq!(list, vec![0x0180_0001, 0x0180_0002]);
 
-        let public = hex("000E 01800001 000B 22042804 0000 0020 0022 000B 0000000000000000000000000000000000000000000000000000000000000000");
-        let parsed = parse_nv_read_public(&public).unwrap();
+        let area = hex("01800001 000B 22042804 0000 0020");
+        let name = [&[0x00, 0x0B][..], &sha256(&[&area])].concat();
+        let mut w = Writer::new();
+        w.sized(&area).sized(&name);
+        let parsed = parse_nv_read_public(&w.finish()).unwrap();
         assert_eq!(parsed.index, 0x0180_0001);
         assert_eq!(parsed.attributes, 0x2204_2804);
         assert_eq!(parsed.data_size, 32);
+        assert_eq!(parsed.name(), name);
+
+        let mut w = Writer::new();
+        w.sized(&area).sized(&[0x00, 0x0B, 0, 0]);
+        assert_eq!(
+            parse_nv_read_public(&w.finish()).unwrap_err().class,
+            Class::Fatal
+        );
     }
 }

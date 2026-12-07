@@ -255,6 +255,24 @@ fn a_transient_counter_error_never_destroys() {
 }
 
 #[test]
+fn a_store_opened_through_another_counter_pair_is_destroyed() {
+    let computer = Computer::new();
+    let (mut store, _) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+    let image = computer.image();
+
+    let elsewhere = MemoryCounter::new(computer.counter.value(), [9; 32])
+        .with_handles([0x0180_0020, 0x0180_0021]);
+    let (swapped, _) = stores_at(image.path(), &elsewhere, &computer.secret);
+    assert!(
+        swapped.held(&P1, &H).is_none(),
+        "same install id and value, other handles: the store does not open"
+    );
+    assert!(swapped.claimed(&P1, &H, 0), "and it fails closed");
+    assert!(store.held(&P1, &H).is_some(), "the real store is untouched");
+}
+
+#[test]
 fn a_fatal_counter_error_stops_without_destroying() {
     let computer = Computer::new();
     let (mut store, _) = computer.settled();

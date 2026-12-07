@@ -127,12 +127,14 @@ fn unseal(key: &[u8; 32], aad: &[u8], sealed: &[u8]) -> Option<Zeroizing<Vec<u8>
         .map(Zeroizing::new)
 }
 
-fn store_aad(g: u64, install_id: &[u8; 32]) -> Vec<u8> {
+fn store_aad(g: u64, install_id: &[u8; 32], handles: [u32; 2]) -> Vec<u8> {
     [
         STORE_AAD,
         &Format::AnchoredStore.current().to_le_bytes(),
         &g.to_le_bytes(),
         install_id,
+        &handles[0].to_be_bytes(),
+        &handles[1].to_be_bytes(),
     ]
     .concat()
 }
@@ -286,7 +288,13 @@ impl AnchoredStore {
         if let Some(bytes) = &bytes {
             if let Some((g, stored_id, sealed)) = header(bytes).map_err(storage)? {
                 let valid = (g == c && stored_id == install_id)
-                    .then(|| unseal(&key, &store_aad(g, &stored_id), sealed))
+                    .then(|| {
+                        unseal(
+                            &key,
+                            &store_aad(g, &stored_id, self.counter.handles()),
+                            sealed,
+                        )
+                    })
                     .flatten()
                     .and_then(|plain| postcard::from_bytes::<Contents>(&plain).ok());
                 if let Some(contents) = valid {
@@ -317,7 +325,8 @@ impl AnchoredStore {
     fn write(&self, opened: &Opened) -> Result<(), SessionError> {
         let key = self.store_key()?;
         let plain = Zeroizing::new(postcard::to_allocvec(&opened.contents).map_err(storage)?);
-        let sealed = seal(&key, &store_aad(opened.g, &opened.install_id), &plain);
+        let aad = store_aad(opened.g, &opened.install_id, self.counter.handles());
+        let sealed = seal(&key, &aad, &plain);
         let mut body = Vec::with_capacity(HEADER + sealed.len());
         body.extend_from_slice(&opened.g.to_le_bytes());
         body.extend_from_slice(&opened.install_id);

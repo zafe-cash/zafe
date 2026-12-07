@@ -26,6 +26,7 @@ pub trait Counter: Send + Sync {
     fn read(&self) -> Result<u64, AnchorError>;
     fn increment(&self) -> Result<(), AnchorError>;
     fn install_id(&self) -> Result<[u8; 32], AnchorError>;
+    fn handles(&self) -> [u32; 2];
 }
 
 pub trait WrappedSecret: Send + Sync {

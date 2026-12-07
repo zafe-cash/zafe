@@ -9,7 +9,7 @@ use crate::{
     anchor::{AnchorError, WrappedSecret},
     command::{self, RH_OWNER},
     durable,
-    error::{Class, TpmError},
+    error::{Class, Rc, TpmError, RC_INTEGRITY, RC_LOCKOUT, RC_VALUE},
     transport::{Repeat, Tpm},
 };
 
@@ -81,6 +81,13 @@ impl TpmSecret {
         }
     }
 
+    pub fn delete_key(app_id: &str) -> Result<(), TpmError> {
+        platform::delete(&Wrapped::Pcp {
+            key: key_name(app_id),
+            ciphertext: Vec::new(),
+        })
+    }
+
     pub fn delete(path: &Path) -> Result<(), TpmError> {
         let secret = match Self::load(path) {
             Ok(secret) => secret,
@@ -106,10 +113,12 @@ impl WrappedSecret for TpmSecret {
     }
 }
 
-fn unwrap_failure(e: TpmError) -> TpmError {
-    match e.class {
-        Class::Transient => e,
-        _ if e.code.is_some() => e.with_class(Class::Gone),
+pub fn unwrap_failure(e: TpmError) -> TpmError {
+    let base = e.code.map(|code| Rc::decode(code).tpm_base());
+    match base {
+        Some(RC_INTEGRITY | RC_VALUE) => e.with_class(Class::Gone),
+        Some(RC_LOCKOUT) => e.with_class(Class::Transient),
+        _ if e.class == Class::Gone => e.with_class(Class::Fatal),
         _ => e,
     }
 }
@@ -151,7 +160,7 @@ pub fn unseal_secret(
     private: &[u8],
     public: &[u8],
 ) -> Result<Zeroizing<[u8; 32]>, TpmError> {
-    let parent = primary(tpm)?;
+    let parent = primary(tpm).map_err(unwrap_failure)?;
     let loaded = tpm
         .run(
             &command::load(parent, private, public),
@@ -176,11 +185,12 @@ pub fn unseal_secret(
     flush(tpm, item);
     flush(tpm, parent);
     let data = data.map_err(unwrap_failure)?;
-    let secret: [u8; 32] = data
-        .as_slice()
-        .try_into()
-        .map_err(|_| TpmError::gone("the sealed secret has the wrong length"))?;
-    Ok(Zeroizing::new(secret))
+    if data.len() != 32 {
+        return Err(TpmError::gone("the sealed secret has the wrong length"));
+    }
+    let mut secret = Zeroizing::new([0u8; 32]);
+    secret.copy_from_slice(&data);
+    Ok(secret)
 }
 
 #[cfg(target_os = "linux")]
@@ -272,19 +282,19 @@ mod tests {
             .sized(&[])
             .u8(1)
             .sized(&[]);
-        w.finish()
+        w.finish().to_vec()
     }
 
     fn plain_ok() -> Vec<u8> {
         let mut w = Writer::new();
         w.u16(ST_NO_SESSIONS).u32(HEADER as u32).u32(0);
-        w.finish()
+        w.finish().to_vec()
     }
 
     fn fail(rc: u32) -> Vec<u8> {
         let mut w = Writer::new();
         w.u16(ST_NO_SESSIONS).u32(HEADER as u32).u32(rc);
-        w.finish()
+        w.finish().to_vec()
     }
 
     const PARENT: u32 = 0x8000_0000;
@@ -360,6 +370,21 @@ mod tests {
             .expect(flush_context(PARENT).encode(), plain_ok());
         let e = super::unseal_secret(&mut tpm, b"p", b"q").unwrap_err();
         assert_eq!(e.class, Class::Transient);
+        assert!(script.done());
+        script.expect(
+            create_primary(RH_OWNER, &storage_primary_template()).encode(),
+            fail(0x9A2),
+        );
+        let e = super::unseal_secret(&mut tpm, b"p", b"q").unwrap_err();
+        assert_eq!(e.class, Class::Fatal, "owner auth refused is not gone");
+        assert!(script.done());
+
+        primary_ok(&script);
+        script
+            .expect(load(PARENT, b"p", b"q").encode(), fail(0x921))
+            .expect(flush_context(PARENT).encode(), plain_ok());
+        let e = super::unseal_secret(&mut tpm, b"p", b"q").unwrap_err();
+        assert_eq!(e.class, Class::Transient, "lockout clears with time");
         assert!(script.done());
     }
 

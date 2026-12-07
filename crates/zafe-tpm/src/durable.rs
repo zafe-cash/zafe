@@ -1,7 +1,17 @@
-use std::{fs, io, path::Path};
+use std::{
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+pub fn temp_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(OsString::from).unwrap_or_default();
+    name.push(".tmp");
+    path.with_file_name(name)
+}
 
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("tmp");
+    let tmp = temp_path(path);
     {
         let mut file = fs::File::create(&tmp)?;
         io::Write::write_all(&mut file, bytes)?;
@@ -36,25 +46,8 @@ fn rename_through(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(windows)]
 fn rename_through(from: &Path, to: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
-    let (from, to) = (wide(from), wide(to));
-    let moved = unsafe {
-        MoveFileExW(
-            from.as_ptr(),
-            to.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    };
-    if moved == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+    fs::rename(from, to)?;
+    fs::OpenOptions::new().write(true).open(to)?.sync_all()
 }
 
 #[cfg(unix)]
@@ -72,6 +65,8 @@ pub fn sync_dir(_path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::temp_path;
+
     #[test]
     fn writes_replace_and_removes_delete() {
         let dir = std::env::temp_dir().join(format!("zafe-durable-{}", std::process::id()));
@@ -80,7 +75,12 @@ mod tests {
         super::write(&path, b"one").unwrap();
         super::write(&path, b"two").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
-        assert!(!path.with_extension("tmp").exists());
+        assert!(!temp_path(&path).exists());
+        assert_eq!(temp_path(&path), dir.join("f.bin.tmp"));
+        assert_ne!(
+            temp_path(&dir.join("anchored.bin")),
+            temp_path(&dir.join("anchored.key"))
+        );
         assert!(!super::create_new(&path, b"three").unwrap());
         super::remove(&path).unwrap();
         assert!(!path.exists());

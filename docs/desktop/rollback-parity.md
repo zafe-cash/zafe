@@ -169,7 +169,9 @@ running app never signs twice with one.
 - **The counter**: one TPM NV counter per app ID (`cash.zafe.Zafe`, `.Testnet`) and OS user,
   attributes `COUNTER | AUTHWRITE | AUTHREAD | NO_DA`, empty auth, no `ORDERLY`. A second
   ordinary NV index holds a random 32-byte **install id**, written once and then write-locked
-(`WRITEDEFINE` + `NV_WriteLock`), so no process can change it. Both are defined by the elevated
+(`WRITEDEFINE` + `NV_WriteLock`), so no process can change it. Its last 4 bytes are the
+  counter's handle, so `anchor.bin` (a plain file) can't be pointed at another counter, and
+  reads and increments run under an HMAC session bound to the index Name. Both are defined by the elevated
   installer step (§6b), which writes `anchor.bin` (`NONCE_ANCHOR` 1: both index handles and the
   install id) in the state directory. The app only reads and increments, as a standard user
   (§6a).
@@ -650,6 +652,18 @@ standby in daily use (Kernel-Power 42 after 506).
   increment and read back 11 → 12 (30 ms), missing indices map to gone, the PCP key is created
   without elevation (1.8 s, export policy 0) and unwraps (85 ms), a deleted key maps to gone,
   the write-through rename works. `undefine` removed both indices. Linux is untested on hardware.
+- **Review fixes (2026-12-08, same laptop, standard user).** The install id now ends with the
+  counter handle and the store's associated data holds both handles, so an edited
+  `anchor.bin` pointing at a lower counter destroys instead of reopening an old image. Counter
+  reads and increments run under an HMAC session (unbound, unsalted, empty auth: the HMAC
+  still covers the cpHash, which holds the index Name), with the Name computed from an
+  `NV_ReadPublic` just before. Measured: a session on a null-hierarchy noDA HMAC key works
+  through TBS (about 60 ms with key creation) and the same session with a wrong Name is
+  refused (`TPM_RC_BAD_AUTH`); our Name computation matches the TPM's on all five Windows
+  indices. Residual: whoever redefines an identical counter at the same handle gets the same
+  Name, but a new counter starts above every value any counter held (above), so that can
+  only destroy the store. A PCP key is created with `PCP_NO_DA_PROTECTION` (reads back 1),
+  so a Windows Hello PIN lockout can't block unwrap.
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
