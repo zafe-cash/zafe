@@ -679,6 +679,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   can hold several live ones (a crate's lib test, bin test and bin): after deleting all but
   the newest of each, `touch` the workspace crates' `src/lib.rs`/`main.rs`, or cargo thinks
   them fresh and fails "never executed".
+- Disk: test executables in `target/debug/deps` are 0.7-0.9 GB each, ~50 of them, all current:
+  deleting every executable there (keep `.rlib`/`.so`/`.rmeta`) plus `target/debug/examples`
+  frees ~35 GB and costs only re-linking (then `touch` the crates' `src/lib.rs`/`main.rs`).
 - Disk: `target/` grows past 60 GB (delete `target/debug/incremental`); in CI a bus error or
   "No space left" in a link step means disk, not code.
 
