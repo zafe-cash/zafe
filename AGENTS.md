@@ -605,6 +605,11 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   Roaming AppData (it syncs between PCs; nonce files must not).
 - **One process**: Linux GApplication unique + Windows named mutex focus the open window;
   a Dart file lock (`instance_lock.dart`) is the backstop on every OS.
+- **Desktop look**: build from [docs/desktop/design.md](docs/desktop/design.md) and its
+  approved mockups (`docs/desktop/mockups/index.html`): one focus per screen, no panes side
+  by side, no tables or count badges, art at window size, desktop dialogs (never a sheet),
+  the lock-screen keeper made only of the logo's own parts. New desktop visuals are mocked
+  and iterated by rendering them first; agents build only from approved frames.
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

@@ -1,0 +1,174 @@
+# Zafe desktop: design
+
+Approved by the user on 2026-12-07 ("looks good, build it out"). Mockups:
+[mockups/index.html](mockups/index.html) (16 real 1280×800 windows plus the keeper's moods;
+open it in a browser, the lock screen is interactive, a button switches light and dark).
+The rejected first attempt and its state coverage: [design-v1.md](design-v1.md).
+
+## What made the difference
+
+The first desktop build and the first set of mockups were rejected as "the phone app in a big
+window", then as "a CRM", "cluttered", "a fusion of phone and desktop", "a cheap version where
+we are just making things work on desktop". What turned it around, in the user's words and
+ours:
+
+1. **Design the desktop as its own product, not a reflow.** Filling a wide window by putting
+   panes side by side (list + detail + inspector) reads as clutter. One focus at a time,
+   centred, with room around it, reads as premium.
+2. **Keep what makes the phone feel premium**: big amounts in Space Grotesk, soft cards,
+   signer tiles, the art. Tables with columns, count badges and dense rows made it a CRM.
+3. **Use the art at window size.** The welcome vault fills the window; the key shards and the
+   coin slot span it. The phone's art sitting in a small box on a big screen looked cheap.
+4. **Desktop alerts are their own thing.** Centred dialogs with art and buttons on the right
+   (Esc and Enter work), a quiet strip for problems that affect everyone, errors on the line
+   that caused them. Never a phone bottom sheet.
+5. **Delight comes from character, not decoration.** The lock screen's keeper is the logo
+   itself, brought to life with its own parts. Three attempts failed first: a jaw that ate
+   dots (no personality), a cute pet wearing the logo ("a pet wearing the Zafe logo shirt"),
+   and a monster with stuck-on googly eyes ("forced and weird, doesn't compose"). What worked:
+   one personality (a serious little vault keeper that swallows secrets) and **only the
+   logo's own shapes** (eye slots cut into the top bar, the diagonal as the mouth, the strokes
+   as sliding bolts, teeth notched from the strokes in their own colours).
+6. **Polish is motion and timing**: eased gaze, uneven blinks, anticipation before big
+   moves, a gulp with a small jolt, idle glances, a yawn before dozing, reduced motion
+   respected.
+7. **I make the mockups, an agent builds them.** Visual direction is iterated by rendering
+   and looking (agent-browser screenshots, every frame, both themes), never delegated.
+
+## Principles
+
+- One Zafe design on Windows, Linux and macOS; only the window frame follows the OS (caption
+  buttons on Windows and Linux, traffic lights on macOS). Flutter draws everything else.
+- The phone is untouched. Every desktop widget sits behind `isDesktopPlatform`
+  (AGENTS.md "Desktop").
+- One focus per screen. Nothing is placed side by side to use space.
+- No count badges anywhere. "Needs you" lives on Home.
+- Exact values, minimal copy, the same labels as the phone wherever the meaning is the same.
+- Keyboard: Esc cancels, Enter confirms dialogs, Ctrl N new payment, Ctrl L lock,
+  Ctrl Enter proposes in the composer. Nothing approves, declines or sends from a shortcut
+  outside the password dialog.
+
+## Tokens (from the mockup's CSS; map to the app's theme tokens, never new hex values in widgets)
+
+| Role | Light | Dark |
+|---|---|---|
+| Window | `#F1F5F5` | `#0B100F` |
+| Surface | `#FFFFFF` | `#141A19` |
+| Surface 2 | `#E9EFEE` | `#1B2221` |
+| Line | `#DCE3E2` | `#252D2C` |
+| Ink / secondary / muted | `#131818` / `#3C4645` / `#6F7A79` | `#F1F5F5` / `#C4CCCB` / `#8C9897` |
+| Brand / pressed | `#00736C` / `#00605A` | `#2FC3B6` / `#47B9B0` |
+| Deep (logo tile, hero) | `#004A46` | `#063F3B` |
+| Logo strokes | top `#D9F5F2`, bottom `#51DDD2` | same |
+| ZEC gold / glow | `#9A6A00` / `#F4B728` | `#E8B84A` / `#F4B728` |
+| Destructive | `#A82571` | `#E273AC` |
+
+- Type: Space Grotesk 500/600 for titles and amounts (balance 64, review amount 52, composer
+  amount 46, Needs-you amount 34, page title 26), DM Sans 400/500/600 body at 14 (13 for
+  meta), JetBrains Mono for addresses grouped in fives with a 0.35em word gap.
+- Radii: window content cards 20, hero 24, dialogs 22, buttons 12 (large 14), inputs 14,
+  sidebar 16, tiles 8 to 15 by size.
+- Shadows: cards `0 1px 2px rgba(9,14,14,.06), 0 8px 24px rgba(9,14,14,.06)`; raised
+  (hero, documents, dialogs) `0 2px 6px rgba(9,14,14,.08), 0 24px 64px rgba(9,14,14,.16)`.
+- Spacing: page content max 880 (review document 720, composer 640, settings 720), page
+  padding 54 top and 40 sides, 120 bottom for the floating button.
+
+## Shell
+
+- **Sidebar**: one floating panel, 232 wide, inset 10 from the window edges, radius 16.
+  Top: the vault switcher (logo tile, vault name, "2 of 3 · Shielded", chevrons). Nav: Home,
+  Activity, Signers, Settings, 40 high, icon + label; the current one is a window-coloured
+  pill with a hairline. Bottom: sync state ("Synced", or "Server not answering" in gold) and
+  a lock button. No counts.
+- **New payment**: a floating button bottom right (52 high, radius 18, brand, shadow), "New
+  payment" + Ctrl N, on Home, Activity and Signers. Content fades out under it.
+- **Pushed screens** (review, composer, receive): a back chip + title at the top left of the
+  content, the sidebar stays, and actions live in a frosted bottom bar.
+- Window: default 1200×780, minimum 940×560 (no phone layout on a computer). Remove the
+  560 px `AppColumn` wrapper for desktop (`app.dart:71`, `:360`).
+
+## Screens (frame numbers from the mockups)
+
+1. **Welcome**: welcome vault art fills the window from the left, fading into the window
+   colour by 58 %; the panel on the right: logo, "A vault your whole team holds.", the
+   three facts, Create a vault / Join with an invite, "I'm already in a vault".
+2. **Dialogs**: centred, 480 wide, art crop on top when the phone has art for it, title,
+   body, buttons right (secondary then primary), Esc and Enter. Backdrop: 28 % ink with a
+   6 px blur.
+3. **Locked**: the keeper (below), "Zafe is locked", password field, Unlock. On Windows and
+   Linux the field is the sealed-store password; on macOS Touch ID with the field as
+   fallback.
+4. **Home**: the hero vault card (deep teal gradient, the vault door art masked into the
+   right side, balance, fiat, signer dots, Receive on the card); "Needs you" as large cards
+   with a gold edge (proposer tile, amount, memo, recipient, expiry, progress dots, Review
+   payment); "Recent" as a short feed with "All activity".
+5. **Activity**: day groups ("Today", "Earlier in December"), each row an icon tile, title,
+   memo, the approvers' tiles and the amount with time. A segmented filter (All, Needs you,
+   Sent, Received) and Export. No columns, no counts.
+6. **Review**: one centred document: proposer, the amount, fee; the full address in a well
+   with Copy; the message as a quote; approvals as signer tiles with checks; facts
+   (checked on this computer, change, expiry). Bottom bar: the approval note, Decline,
+   Approve and sign.
+7. **Creating keys**: steps at the top, the key shards flying together at window scale over
+   light rays that cover the window, members as chips with a pulse while waiting.
+8. **Scan**: a webcam dialog (live view, scanning frame, camera picker) with Paste link and
+   Choose an image. Used for invites, recovery and payment requests.
+9. **New payment**: the composer described above.
+10. **Sent**: the coin slot art across the top of the window, the amount and recipient below,
+    Done.
+11. **Receive**: a large QR with the logo in the centre, the full address, Copy address,
+    Save QR image, Request an amount.
+12. **Signers**: the rule card ("2 of 3 approve each payment", Replace a lost device), seat
+    cards with tiles and backup status (yours outlined), seat moves as Needs-you style cards.
+13. **Settings**: grouped cards on one page: Privacy (Tor first), This computer, the vault.
+14. **Safety words**: four large word cards across the window, member chips confirming,
+    They match / They're different.
+15. **Irreversible confirm**: warning icon, one consequence, Keep it (Esc) and the
+    destructive action in its own colour.
+16. **Server down**: an amber strip under the window top, the sidebar saying the same,
+    reading still works, blocked actions explain themselves inline.
+
+Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
+is listed in [design-v1.md](design-v1.md) §8; build them in this look.
+
+## The keeper (lock screen)
+
+The logo, 184 px, on its own: a tile `#004A46` radius 28, the top stroke `#D9F5F2` and the
+bottom stroke `#51DDD2` (paths from `tool/brand/svg/icon.svg`). Nothing is added that is not
+made of these parts.
+
+- **Eyes**: two slots cut into the top stroke (a mask), centred at x 44 and 57, y 27.1 of the
+  100-unit icon. Shapes: closed (thin arc), open (5.2×6.2 pill), wide (5.8×7.2), squint
+  (5.6×2.6), happy (upturned arc), flat (5.6×2.2), yawn (line). A mint `#9EF4EC` glint sits
+  inside open and wide eyes and moves with the gaze.
+- **Mouth**: the diagonal. Opening slides the top stroke right and the bottom stroke left by
+  up to 7.5 units (`open` 0 to 1.35), revealing a throat `#021A18` clipped to the mark and
+  three teeth notched from each stroke's diagonal edge in that stroke's colour (shown above
+  `open` 0.25).
+- **Moods**: logo (rest) · dozing (closed) · curious (squint, then wide) · watching (open,
+  eased gaze toward the cursor) · hungry (field focused: wide, looking at the field, open
+  0.45) · gulp (each character: open 0.8, the character flies in, snap shut, closed eyes, a
+  jolt, a mint lump runs along the bottom bar) · giggling (clicked: happy eyes, bolts rattle)
+  · unimpressed (wrong password: spits the characters out, flat eyes, a "no" shake, the field
+  shakes too) · unlocked (squint, then happy, open 1.35, a hop).
+- **Life**: breathing (scale 1.5 % over 4.2 s), blinks every 2.6 to 6.2 s with a 25 % chance
+  of a double blink, idle glances after 4.5 s, a yawn and doze after 9 s idle, the plain logo
+  again after 32 s. Fast typing keeps the mouth open and munching.
+- **Motion**: bolts slide with `cubic-bezier(.5,0,.2,1.25)` in 220 ms; gaze eases at 18 % per
+  frame; a contact shadow squashes with the jolt.
+- **Reduced motion**: state changes only, no flying characters, no breathing, no hops.
+- The mockup's JS (`keeper`, `pose`, the event handlers) is the reference behaviour.
+
+## Build order
+
+1. Shell: remove the `AppColumn` wrapper on desktop, the sidebar, the floating button, the
+   window minimum, the pushed-screen header and bottom bar.
+2. Lock screen with the keeper (a `CustomPainter` or an animated SVG-path widget; the paths
+   and numbers above), and the password dialog in the same language.
+3. Home, Activity, Review, New payment, Sent, Receive.
+4. Signers, Settings, dialogs, the strip, inline errors.
+5. Onboarding: Welcome, safety words, creating keys, restore, recover, webcam scan.
+6. Every state from design-v1 §8, both themes, 200 % text, keyboard-only.
+
+Each step: live screenshots on the regtest test bed next to the mockup frame, and the phone
+check (all phone renders pixel-identical to `main`).

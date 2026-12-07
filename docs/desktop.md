@@ -4,7 +4,7 @@ Status 2026-12-07 (branch `desktop`, not released): Linux, Windows and macOS bui
 (`desktop-build.yml`, testnet artifacts). Built: runners and app IDs, the sealed password store,
 unlock and idle lock, one instance, Local AppData, desktop navigation and list/detail panes
 (code only: they never render, because `app.dart` wraps the shell and every page in the 560 px
-`AppColumn`; the desktop UX is being redesigned as its own app, `desktop/design.md`),
+`AppColumn`; replaced by the approved design in [desktop/design.md](desktop/design.md), being built),
 tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
 compile but were never run here. Not built yet: nonce-rollback rules (in progress), G1, the
 linked computer, the seat-on-another-device guard, signing. Installers: Windows setup, .deb, AppImage, .dmg
