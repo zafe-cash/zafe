@@ -8227,6 +8227,7 @@ dependencies = [
 name = "zafe-tpm"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rand 0.8.8",
  "serde",
  "sha2 0.10.9",

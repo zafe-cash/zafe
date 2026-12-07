@@ -5,6 +5,7 @@ pub mod error;
 pub mod nv;
 #[cfg(windows)]
 pub mod pcp;
+pub mod sleep;
 pub mod transport;
 pub mod wrap;
 
