@@ -104,6 +104,10 @@ fn capture(computer: &Computer, images: &Images) {
 fn observe(computer: &Computer) -> Images {
     let images: Images = Arc::default();
     let (dir, sink) = (computer.dir.path().to_path_buf(), images.clone());
+    computer.counter.before_increment(move |value| {
+        sink.lock().unwrap().push((image_of(&dir), value));
+    });
+    let (dir, sink) = (computer.dir.path().to_path_buf(), images.clone());
     computer.counter.after_increment(move |value| {
         sink.lock().unwrap().push((image_of(&dir), value));
     });
@@ -130,7 +134,11 @@ fn a_store_image_is_never_ahead_of_the_counter() {
     computer.counter.stop_observing();
 
     let images = std::mem::take(&mut *images.lock().unwrap());
-    assert_eq!(images.len(), 9, "five boundaries plus four increments");
+    assert_eq!(
+        images.len(),
+        13,
+        "five boundaries plus both sides of four increments"
+    );
     for (image, counter_then) in &images {
         let g = image_generation(image.path()).expect("every image holds a store");
         assert!(
@@ -164,7 +172,7 @@ fn a_crash_between_increment_and_write_destroys() {
     let images = observe(&computer);
     assert!(store.take(&P1, &H).is_some());
     computer.counter.stop_observing();
-    let (crashed, _) = images.lock().unwrap().remove(0);
+    let (crashed, _) = images.lock().unwrap().remove(1);
 
     let (mut after_crash, _) = stores_at(crashed.path(), &computer.counter, &computer.secret);
     assert!(after_crash.held(&P1, &H).is_none());
@@ -221,6 +229,18 @@ fn a_transient_counter_error_never_destroys() {
     };
     assert!(failed_put.is_err());
     assert!(store.held(&P2, &H).is_some());
+
+    let counter = computer.counter.clone();
+    computer
+        .counter
+        .after_increment(move |_| counter.fail_next(2));
+    assert!(
+        store.take(&P2, &H).is_some(),
+        "a busy read-back after the increment is retried"
+    );
+    computer.counter.stop_observing();
+    store.put(P1, H, vec![nonces(4)], None).unwrap();
+    assert!(store.held(&P1, &H).is_some(), "still the same store");
 }
 
 #[test]

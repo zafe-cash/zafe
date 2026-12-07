@@ -602,11 +602,14 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   per vault). Every take and put moves the counter first and reads back exactly `g + 1`,
   then writes; anything else destroys (empty store at the counter's value, sticky
   `destroyed`, `claimed` yes until `settle_destroyed` stamps the log length). A transient
-  anchor or file error never destroys. Removing a nonce without a share is `discard`/`forget`
+  error before the increment never destroys; after it the read-back and write are retried
+  (`TRIES`), then the next open destroys, as after a crash there. Removing a nonce without a share is `discard`/`forget`
   (no step, `claimed` stays exact), never `take`. Pool takes are one `take_batch` per
   signing step, puts one `put_batch` per pool batch. Queries that can't open answer the
   stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
-  logs `PoolReset` from state (anchored only; phones keep the marker).
+  logs `PoolReset` from state (anchored only; phones keep the marker). Pending the user's
+  review: the two-layer key, a missing file counting as destroyed, no pruning of the taken
+  list.
 - **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads

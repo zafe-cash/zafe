@@ -29,6 +29,7 @@ struct CounterState {
     failures: u32,
     applied_failures: u32,
     gone: bool,
+    before_increment: Option<Observer>,
     after_increment: Option<Observer>,
 }
 
@@ -44,6 +45,7 @@ impl MemoryCounter {
             failures: 0,
             applied_failures: 0,
             gone: false,
+            before_increment: None,
             after_increment: None,
         })))
     }
@@ -83,12 +85,30 @@ impl MemoryCounter {
         state.value += 1;
     }
 
+    pub fn before_increment(&self, observer: impl FnMut(u64) + Send + 'static) {
+        self.state().before_increment = Some(Box::new(observer));
+    }
+
     pub fn after_increment(&self, observer: impl FnMut(u64) + Send + 'static) {
         self.state().after_increment = Some(Box::new(observer));
     }
 
     pub fn stop_observing(&self) {
-        self.state().after_increment = None;
+        let mut state = self.state();
+        state.before_increment = None;
+        state.after_increment = None;
+    }
+
+    fn notify(&self, take: fn(&mut CounterState) -> &mut Option<Observer>, value: u64) {
+        let observer = take(&mut self.state()).take();
+        if let Some(mut observer) = observer {
+            observer(value);
+            let mut state = self.state();
+            let slot = take(&mut state);
+            if slot.is_none() {
+                *slot = Some(observer);
+            }
+        }
     }
 
     fn check(state: &mut CounterState) -> Result<(), AnchorError> {
@@ -111,20 +131,19 @@ impl Counter for MemoryCounter {
     }
 
     fn increment(&self) -> Result<(), AnchorError> {
-        let (value, observer) = {
+        let before = {
             let mut state = self.state();
             Self::check(&mut state)?;
+            state.value
+        };
+        self.notify(|s| &mut s.before_increment, before);
+        let value = {
+            let mut state = self.state();
             state.value += 1;
             state.increments += 1;
-            (state.value, state.after_increment.take())
+            state.value
         };
-        if let Some(mut observer) = observer {
-            observer(value);
-            let mut state = self.state();
-            if state.after_increment.is_none() {
-                state.after_increment = Some(observer);
-            }
-        }
+        self.notify(|s| &mut s.after_increment, value);
         let mut state = self.state();
         if state.applied_failures > 0 {
             state.applied_failures -= 1;

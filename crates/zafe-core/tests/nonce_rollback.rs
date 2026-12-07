@@ -1897,6 +1897,7 @@ async fn an_anchored_image_taken_before_the_round_closes_signs_once_per_forked_s
     ];
 
     let mut packages = BTreeSet::new();
+    let before = disk.counter.increments();
     for (shown, image) in &copies {
         approve_with(
             shown,
@@ -1926,6 +1927,62 @@ async fn an_anchored_image_taken_before_the_round_closes_signs_once_per_forked_s
         1,
         "the first copy to sign moves the counter, so every other image of that moment is stale"
     );
+    assert_eq!(
+        disk.counter.increments() - before,
+        1,
+        "signing a request is one step"
+    );
+}
+
+#[tokio::test]
+async fn a_destroyed_store_logs_a_pool_reset_and_a_new_pool() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let disk = AnchoredDisk::new(&ms[VICTIM]);
+    let own = disk.client(&relay);
+    let mut rng = StdRng::seed_from_u64(35);
+    let victim_pk = ids[VICTIM].public().sig_pk;
+    let first = top_up_pool(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut disk.pool(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    assert!(first > 0);
+    let unassigned = |state: &VaultState| {
+        let p = &state.pools[&victim_pk];
+        p.commitments[p.next..].to_vec()
+    };
+    let (_, state) = load_state(&own, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let old = unassigned(&state);
+    assert!(!disk.pool().reset_needed(&old));
+
+    disk.counter.bump();
+    let again = top_up_pool(
+        &own,
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut disk.pool(),
+        false,
+        None,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again, first, "a whole new pool");
+    let (_, state) = load_state(&own, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let new = unassigned(&state);
+    assert_eq!(new.len(), first);
+    assert!(
+        new.iter().all(|c| !old.contains(c)),
+        "the lost pool was reset"
+    );
+    let pool = disk.pool();
+    assert!(new.iter().all(|c| pool.contains(c)));
 }
 
 #[tokio::test]

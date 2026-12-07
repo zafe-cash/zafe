@@ -28,6 +28,9 @@ const STORE_AAD: &[u8] = b"Zafe anchored nonce store";
 const SCOPE_AAD: &[u8] = b"Zafe anchored nonce scope";
 const HEADER: usize = 8 + 32;
 const SEAL_NONCE: usize = 24;
+const TRIES: usize = 3;
+
+type Header<'a> = (u64, [u8; 32], &'a [u8]);
 
 static STEP: Mutex<()> = Mutex::new(());
 
@@ -136,7 +139,7 @@ fn scope_aad(vault: &[u8; 16]) -> Vec<u8> {
     .concat()
 }
 
-fn header(bytes: &[u8]) -> Result<Option<(u64, [u8; 32], &[u8])>, UnsupportedVersion> {
+fn header(bytes: &[u8]) -> Result<Option<Header<'_>>, UnsupportedVersion> {
     let Ok((found, body)) = version::split(Format::AnchoredStore, bytes) else {
         return Ok(None);
     };
@@ -310,11 +313,32 @@ impl AnchoredStore {
         body.extend_from_slice(&opened.g.to_le_bytes());
         body.extend_from_slice(&opened.install_id);
         body.extend_from_slice(&sealed);
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir).map_err(storage)?;
+        let framed = version::frame(Format::AnchoredStore, &body);
+        let attempt = || {
+            if let Some(dir) = self.path.parent() {
+                fs::create_dir_all(dir)?;
+            }
+            crate::durable::write(&self.path, &framed)
+        };
+        let mut result = attempt();
+        for _ in 1..TRIES {
+            if result.is_ok() {
+                break;
+            }
+            result = attempt();
         }
-        crate::durable::write(&self.path, &version::frame(Format::AnchoredStore, &body))
-            .map_err(storage)
+        result.map_err(storage)
+    }
+
+    fn read_back(&self) -> Result<u64, SessionError> {
+        let mut result = self.counter.read();
+        for _ in 1..TRIES {
+            if !matches!(result, Err(AnchorError::Transient(_))) {
+                break;
+            }
+            result = self.counter.read();
+        }
+        self.anchor(result)
     }
 
     fn advance(&self, opened: &mut Opened) -> Result<(), SessionError> {
@@ -323,7 +347,7 @@ impl AnchoredStore {
             Err(AnchorError::Transient(_)) => false,
             Err(gone) => return self.anchor(Err(gone)),
         };
-        let c = self.anchor(self.counter.read())?;
+        let c = self.read_back()?;
         if !applied && c == opened.g {
             return Err(storage("anchor busy: the counter did not move"));
         }
