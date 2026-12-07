@@ -301,7 +301,7 @@ pub(crate) fn retire_nonces(
     }
     let mut gone = BTreeSet::new();
     for (proposal, pczt_hash) in &retired.nonces {
-        let _ = store.take(proposal, pczt_hash);
+        store.discard(proposal, pczt_hash);
         if !store.contains(proposal, pczt_hash) {
             gone.insert((*proposal, *pczt_hash));
         }

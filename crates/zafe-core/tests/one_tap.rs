@@ -120,8 +120,13 @@ impl Fixture {
             key_package: &out.key_package,
             vault_fvk: out.vault_keys.fvk(),
         };
-        let (_, shares) =
-            signer.sign_groups(&self.pczt, &self.expected, &plan, &mut self.pools[member])?;
+        let (_, shares) = signer.sign_groups(
+            &[0; 16],
+            &self.pczt,
+            &self.expected,
+            &plan,
+            &mut self.pools[member],
+        )?;
         Ok(shares
             .into_iter()
             .map(|(g, s)| (g, s.iter().map(|x| x.serialize()).collect()))
@@ -225,7 +230,7 @@ fn a_bad_plan_consumes_nothing() {
         vault_fvk: out.vault_keys.fvk(),
     };
     let err = signer
-        .sign_groups(&f.pczt, &f.expected, &plan, &mut f.pools[0])
+        .sign_groups(&[0; 16], &f.pczt, &f.expected, &plan, &mut f.pools[0])
         .unwrap_err();
     assert!(matches!(err, SessionError::NoNonces));
     assert!(f.pools[0].contains(&f.commitments[0][0][0]));

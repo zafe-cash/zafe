@@ -1066,17 +1066,21 @@ fn a_proposal_respending_notes_of_a_live_one_is_ignored() {
 struct CountingPool(usize);
 
 impl zafe_core::session::PoolStore for CountingPool {
-    fn put(
+    fn put_batch(
         &mut self,
-        _: &[u8],
-        _: reddsa::frost::redpallas::round1::SigningNonces,
+        _: Vec<(Vec<u8>, reddsa::frost::redpallas::round1::SigningNonces)>,
     ) -> Result<(), zafe_core::session::SessionError> {
         Ok(())
     }
     fn contains(&self, _: &[u8]) -> bool {
         true
     }
-    fn take(&mut self, _: &[u8]) -> Option<reddsa::frost::redpallas::round1::SigningNonces> {
+    fn take_batch(
+        &mut self,
+        _: &zafe_core::session::ProposalId,
+        _: &[u8; 32],
+        _: &[Vec<u8>],
+    ) -> Option<Vec<reddsa::frost::redpallas::round1::SigningNonces>> {
         None
     }
     fn forget(&mut self, _: &[u8]) {

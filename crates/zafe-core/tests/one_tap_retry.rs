@@ -116,7 +116,9 @@ async fn sign_and_lose(
         m.descriptor.proposal_expiry_blocks,
     )
     .unwrap();
-    let (_, shares) = member.sign_groups(&pczt, &expected, &plans, pool).unwrap();
+    let (_, shares) = member
+        .sign_groups(&proposal, &pczt, &expected, &plans, pool)
+        .unwrap();
     let event = VaultEvent::Vote {
         proposal,
         pczt_hash: p.pczt_hash,

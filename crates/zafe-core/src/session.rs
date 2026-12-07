@@ -105,7 +105,11 @@ pub trait NonceStore {
         pin: Option<[u8; 32]>,
     ) -> Result<(), SessionError>;
     fn take(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<SigningNonces>>;
-    fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool;
+    fn discard(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
+        self.take(proposal, pczt_hash).is_some()
+    }
+    fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool;
+    fn settle_destroyed(&mut self, _log_len: u64) {}
 
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError>;
     fn kept_reply(&self, request_hash: &[u8; 32]) -> Option<Vec<u8>>;
@@ -114,10 +118,18 @@ pub trait NonceStore {
 }
 
 pub trait PoolStore {
-    fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError>;
+    fn put_batch(&mut self, batch: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError>;
     fn contains(&self, commitment: &[u8]) -> bool;
-    fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces>;
+    fn take_batch(
+        &mut self,
+        proposal: &ProposalId,
+        pczt_hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> Option<Vec<SigningNonces>>;
     fn forget(&mut self, commitment: &[u8]);
+    fn reset_needed(&self, _unassigned: &[Vec<u8>]) -> bool {
+        false
+    }
 
     fn keep_vote(
         &mut self,
@@ -155,19 +167,31 @@ impl PoolStore for MemoryPoolStore {
     fn drop_vote(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) {
         self.1.remove(&(*proposal, *pczt_hash));
     }
-    fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError> {
-        self.0.insert(commitment.to_vec(), nonces);
+    fn put_batch(&mut self, batch: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError> {
+        self.0.extend(batch);
         Ok(())
     }
     fn contains(&self, commitment: &[u8]) -> bool {
         self.0.contains_key(commitment)
     }
-    fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces> {
-        self.0.remove(commitment)
+    fn take_batch(
+        &mut self,
+        _: &ProposalId,
+        _: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> Option<Vec<SigningNonces>> {
+        take_each(commitments, |c| self.0.remove(c))
     }
     fn forget(&mut self, commitment: &[u8]) {
         self.0.remove(commitment);
     }
+}
+
+pub(crate) fn take_each(
+    commitments: &[Vec<u8>],
+    mut take: impl FnMut(&[u8]) -> Option<SigningNonces>,
+) -> Option<Vec<SigningNonces>> {
+    commitments.iter().map(|c| take(c)).collect()
 }
 
 pub fn new_pool_commitments<R: RngCore + CryptoRng>(
@@ -177,16 +201,17 @@ pub fn new_pool_commitments<R: RngCore + CryptoRng>(
     context: &[u8],
     rng: &mut R,
 ) -> Result<Vec<Vec<u8>>, SessionError> {
-    let mut out = Vec::with_capacity(count);
+    let mut batch = Vec::with_capacity(count);
     for i in 0..count {
         let hedge = [context, &(i as u64).to_le_bytes()].concat();
         let (nonces, commitments) = signing::commit_hedged(key_package, &hedge, rng);
         let bytes = commitments
             .serialize()
             .map_err(|e| SessionError::Encoding(format!("{e:?}")))?;
-        pool.put(&bytes, nonces)?;
-        out.push(bytes);
+        batch.push((bytes, nonces));
     }
+    let out = batch.iter().map(|(c, _)| c.clone()).collect();
+    pool.put_batch(batch)?;
     Ok(out)
 }
 
@@ -216,6 +241,7 @@ type HeldNonces = (Vec<SigningNonces>, Option<[u8; 32]>);
 pub struct MemoryNonceStore(
     BTreeMap<(ProposalId, [u8; 32]), HeldNonces>,
     BTreeMap<[u8; 32], Vec<u8>>,
+    BTreeSet<(ProposalId, [u8; 32])>,
 );
 
 impl NonceStore for MemoryNonceStore {
@@ -241,10 +267,15 @@ impl NonceStore for MemoryNonceStore {
         Ok(())
     }
     fn take(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<SigningNonces>> {
-        self.0.remove(&(*proposal, *pczt_hash)).map(|(n, _)| n)
+        let taken = self.0.remove(&(*proposal, *pczt_hash)).map(|(n, _)| n)?;
+        self.2.insert((*proposal, *pczt_hash));
+        Some(taken)
     }
-    fn claimed(&self, _: &ProposalId, _: &[u8; 32]) -> bool {
-        false
+    fn discard(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
+        self.0.remove(&(*proposal, *pczt_hash)).is_some()
+    }
+    fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], _: u64) -> bool {
+        self.2.contains(&(*proposal, *pczt_hash))
     }
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError> {
         self.1.insert(*request_hash, reply.to_vec());
@@ -420,6 +451,7 @@ pub type GroupSignatures = Vec<(usize, Vec<SignatureShare>)>;
 impl Member<'_> {
     pub fn sign_groups(
         &self,
+        proposal: &ProposalId,
         pczt: &Pczt,
         expected: &Expectations,
         my_groups: &[GroupPlan],
@@ -429,6 +461,7 @@ impl Member<'_> {
         let spends = &verified.spends_to_sign;
 
         let mut planned = Vec::with_capacity(my_groups.len());
+        let mut wanted = Vec::new();
         for (group, ids, commitments) in my_groups {
             if commitments.len() != spends.len() {
                 return Err(SessionError::WrongPackageCount {
@@ -448,27 +481,41 @@ impl Member<'_> {
                 if !pool.contains(mine) {
                     return Err(SessionError::NoNonces);
                 }
-                packages.push((
-                    group_package(per_member, ids, &verified.sighash)?,
-                    mine.clone(),
-                ));
+                packages.push(group_package(per_member, ids, &verified.sighash)?);
+                wanted.push(mine.clone());
             }
             planned.push((*group, packages));
         }
 
+        let expected_commitments = wanted
+            .iter()
+            .map(|c| {
+                SigningCommitments::deserialize(c)
+                    .map_err(|e| SessionError::Encoding(format!("{e:?}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let hash = pczt_hash(pczt)?;
+        let nonces = pool
+            .take_batch(proposal, &hash, &wanted)
+            .ok_or(SessionError::NoNonces)?;
+        if nonces.len() != wanted.len()
+            || nonces
+                .iter()
+                .zip(&expected_commitments)
+                .any(|(n, c)| n.commitments() != c)
+        {
+            return Err(SessionError::NotOurCommitments(0));
+        }
+
+        let mut nonces = nonces.into_iter();
         let mut out = Vec::with_capacity(planned.len());
         for (group, packages) in planned {
             let mut shares = Vec::with_capacity(packages.len());
-            for ((package, mine), spend) in packages.into_iter().zip(spends) {
-                let nonces = pool.take(&mine).ok_or(SessionError::NoNonces)?;
-                let expected_commitment = SigningCommitments::deserialize(&mine)
-                    .map_err(|e| SessionError::Encoding(format!("{e:?}")))?;
-                if *nonces.commitments() != expected_commitment {
-                    return Err(SessionError::NotOurCommitments(0));
-                }
+            for (package, spend) in packages.into_iter().zip(spends) {
+                let nonce = nonces.next().ok_or(SessionError::NoNonces)?;
                 shares.push(signing::sign(
                     &package,
-                    nonces,
+                    nonce,
                     self.key_package,
                     spend.alpha,
                 )?);

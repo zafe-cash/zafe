@@ -206,7 +206,7 @@ impl NonceStore for FileNonceStore {
         decode_nonces(version, &body).map(|(nonces, _)| nonces)
     }
 
-    fn claimed(&self, proposal: &ProposalId, hash: &[u8; 32]) -> bool {
+    fn claimed(&self, proposal: &ProposalId, hash: &[u8; 32], _: u64) -> bool {
         let file = self.file(proposal, hash);
         let Some(prefix) = file
             .file_name()
@@ -278,10 +278,8 @@ impl FilePoolStore {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
-}
 
-impl PoolStore for FilePoolStore {
-    fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError> {
+    pub fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError> {
         let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
         let plain = zeroize::Zeroizing::new(nonces.serialize().map_err(|e| storage(&e))?);
         let path = self.file(commitment);
@@ -290,15 +288,32 @@ impl PoolStore for FilePoolStore {
         crate::durable::write(&path, &bytes).map_err(|e| storage(&e))
     }
 
-    fn contains(&self, commitment: &[u8]) -> bool {
-        self.file(commitment).exists()
-    }
-
-    fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces> {
+    pub fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces> {
         let path = self.file(commitment);
         let body = zeroize::Zeroizing::new(file_body(Format::PoolNonce, &self.1, &path)?.1);
         crate::durable::remove(&path).ok()?;
         SigningNonces::deserialize(&body).ok()
+    }
+}
+
+impl PoolStore for FilePoolStore {
+    fn put_batch(&mut self, batch: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError> {
+        batch
+            .into_iter()
+            .try_for_each(|(commitment, nonces)| self.put(&commitment, nonces))
+    }
+
+    fn contains(&self, commitment: &[u8]) -> bool {
+        self.file(commitment).exists()
+    }
+
+    fn take_batch(
+        &mut self,
+        _: &ProposalId,
+        _: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> Option<Vec<SigningNonces>> {
+        crate::session::take_each(commitments, |c| self.take(c))
     }
 
     fn forget(&mut self, commitment: &[u8]) {
@@ -391,14 +406,14 @@ mod tests {
 
         let mut store = FileNonceStore::new(&dir, key());
         store.put(p, h, vec![nonces()], None).unwrap();
-        assert!(!store.claimed(&p, &h));
+        assert!(!store.claimed(&p, &h, 0));
         let file = store.file(&p, &h);
         std::fs::rename(&file, store.claim_file(&p, &h)).unwrap();
-        assert!(store.claimed(&p, &h) && !store.contains(&p, &h));
+        assert!(store.claimed(&p, &h, 0) && !store.contains(&p, &h));
         assert!(store.take(&p, &h).is_none());
         store.put(p, h, vec![nonces()], None).unwrap();
         assert!(store.take(&p, &h).is_some());
-        assert!(store.claimed(&p, &h));
+        assert!(store.claimed(&p, &h, 0));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -485,7 +500,6 @@ mod tests {
     #[test]
     fn version_1_plaintext_nonces_are_still_used() {
         use super::{FilePoolStore, NonceKey};
-        use crate::session::PoolStore;
         use zafe_proto::version::{self, Format};
         let dir = std::env::temp_dir().join(format!("zafe-pool-v1-{}", std::process::id()));
         let mut store = FilePoolStore::new(&dir, NonceKey::derive(b"seeds", b"vault"));

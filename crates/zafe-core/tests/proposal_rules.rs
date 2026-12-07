@@ -360,7 +360,7 @@ async fn a_released_signature_is_never_rejected() {
     let hash = state.proposals[&p].pczt_hash;
     let file = dir2.join(format!("{}-{}.bin", hex::encode(p), hex::encode(hash)));
     std::fs::copy(&file, file.with_extension("bin.00112233aabbccdd.taking")).unwrap();
-    assert!(s2.claimed(&p, &hash));
+    assert!(s2.claimed(&p, &hash, 0));
     let err = reject(&relay, &ids[2], &ms[2], p, &mut s2, &no_pool, &mut rng)
         .await
         .unwrap_err();
@@ -375,7 +375,7 @@ async fn a_released_signature_is_never_rejected() {
         .await
         .unwrap();
     assert_eq!(rejections(&relay, &ids[0], &ms[0], p).await, 1);
-    assert!(!s0.contains(&p, &hash) && !s0.claimed(&p, &hash));
+    assert!(!s0.contains(&p, &hash) && !s0.claimed(&p, &hash, 0));
 }
 
 #[tokio::test]
@@ -685,7 +685,7 @@ async fn one_logged_share_vote_and_an_unlogged_one_sign() {
     };
     let plan = vec![(g, group_ids.clone(), pre.commitments[g].clone())];
     let (verified, mine) = dishonest
-        .sign_groups(&pczt, &expected, &plan, &mut pools[2])
+        .sign_groups(&p, &pczt, &expected, &plan, &mut pools[2])
         .unwrap();
 
     let logged = prop.shares[&pk1]

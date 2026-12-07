@@ -2831,6 +2831,7 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
 ) -> Result<Approved, NodeError> {
     let vault = material.descriptor.vault_id;
     retire_nonces(relay, &vault, store)?;
+    store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(state, &proposal)?;
     let expected = expectations(
         network,
@@ -2923,7 +2924,7 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     let (event, verified, signed) = if let Some(groups) = one_tap {
         save_copy(relay, chain)?;
         let (verified, shares) = member
-            .sign_groups(&pczt, &expected, &groups, pool)
+            .sign_groups(&proposal, &pczt, &expected, &groups, pool)
             .map_err(approve_error)?;
         check_signing_spends(&verified, signing_spends)?;
         let shares = shares
@@ -2940,9 +2941,8 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
             commitments: vec![],
             shares,
         };
-        if let Err(e) = pool.keep_vote(&proposal, &pczt_hash, &event.to_bytes().map_err(proto)?) {
-            tracing::warn!("could not keep the one-tap vote: {e}");
-        }
+        pool.keep_vote(&proposal, &pczt_hash, &event.to_bytes().map_err(proto)?)
+            .map_err(proto)?;
         (event, verified, true)
     } else {
         let over_cap = !p.next_approval_counts(&my_pk, state.descriptor.threshold);
@@ -2968,7 +2968,7 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
             }
             verify_pczt(&pczt, keys.fvk(), &expected)
                 .map_err(|e| NodeError::Verification(e.to_string()))?;
-            if store.take(&proposal, &pczt_hash).is_none() {
+            if !store.discard(&proposal, &pczt_hash) {
                 return Err(NodeError::NotReady(
                     "this approval's signing nonces were just used: try again".into(),
                 ));
@@ -3148,7 +3148,11 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
 ) -> Result<usize, NodeError> {
     let vault = material.descriptor.vault_id;
     let retired_reset = retire_pool(relay, &vault, pool)?;
-    let reset = reset || retired_reset;
+    let unassigned = state
+        .pools
+        .get(&me.public().sig_pk)
+        .map_or(&[][..], |p| &p.commitments[p.next..]);
+    let reset = reset || retired_reset || pool.reset_needed(unassigned);
     if reset
         && state
             .pools
@@ -3255,7 +3259,7 @@ pub fn forget_closed_nonces(
                         | ProposalStatus::Cancelled
                 )
         })
-        .filter(|p| store.take(&p.id, &p.pczt_hash).is_some())
+        .filter(|p| store.discard(&p.id, &p.pczt_hash))
         .count()
 }
 
@@ -3537,17 +3541,18 @@ pub async fn reject<R: RngCore + CryptoRng>(
         .proposals
         .get(&proposal)
         .ok_or_else(|| NodeError::Protocol("unknown proposal".into()))?;
-    let pczt_hash = p.pczt_hash;
+    let (pczt_hash, log_index) = (p.pczt_hash, p.log_index);
     if p.shares.contains_key(&my_pk) || pool.kept_vote(&proposal, &pczt_hash).is_some() {
         return Err(NodeError::AlreadySigned);
     }
-    let held = store.take(&proposal, &pczt_hash).is_some();
+    store.settle_destroyed(state.applied);
+    let held = store.discard(&proposal, &pczt_hash);
     let approved_here = p.possibly_signed && p.approvals.get(&my_pk).is_some_and(|c| !c.is_empty());
     let replied = store.kept_replies().iter().any(|bytes| {
         version::decode::<SharesMsg>(Format::SignatureShares, bytes)
             .is_ok_and(|m| m.proposal == proposal)
     });
-    if (approved_here && !held) || store.claimed(&proposal, &pczt_hash) || replied {
+    if (approved_here && !held) || store.claimed(&proposal, &pczt_hash, log_index) || replied {
         return Err(NodeError::AlreadySigned);
     }
     let event = VaultEvent::Vote {
@@ -3882,6 +3887,7 @@ pub async fn respond<P: Parameters, R: RngCore + CryptoRng>(
 ) -> Result<RespondReport, NodeError> {
     retire_nonces(relay, &material.descriptor.vault_id, store)?;
     let (chain, state) = load_state(relay, me, material).await?;
+    store.settle_destroyed(state.applied);
     let my_pk = me.public().sig_pk;
     let members = members_by_pk(&state);
     let key_package = material.key_package()?;
@@ -4099,6 +4105,7 @@ pub async fn sign_own_shares<P: Parameters>(
     }
     retire_nonces(relay, &material.descriptor.vault_id, store)?;
     let (chain, state) = load_state(relay, me, material).await?;
+    store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(&state, &request.proposal)?;
     check_request_canonical(&state, request, &me.public().sig_pk)?;
     save_copy(relay, &chain)?;
