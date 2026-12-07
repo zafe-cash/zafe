@@ -319,6 +319,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       context,
       ref,
       reason: 'Propose and approve this payment',
+      action: 'Propose',
     )) {
       throw const ActionCancelled();
     }

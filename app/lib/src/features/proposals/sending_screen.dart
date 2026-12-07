@@ -147,6 +147,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
             context,
             ref,
             reason: 'Unlock to send this payment',
+            action: 'Unlock',
           )) {
             return;
           }
@@ -168,6 +169,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
             context,
             ref,
             reason: 'Unlock to start a new signing round',
+            action: 'Unlock',
           )) {
             return;
           }
@@ -213,6 +215,7 @@ extension on _SendingScreenState {
         context,
         ref,
         reason: 'Unlock to send this payment',
+        action: 'Unlock',
       )) {
         return;
       }
@@ -225,6 +228,7 @@ extension on _SendingScreenState {
         context,
         ref,
         reason: 'Unlock to start a new signing round',
+        action: 'Unlock',
       )) {
         return;
       }

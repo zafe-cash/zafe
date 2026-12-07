@@ -235,7 +235,12 @@ Future<void> _stopHelping(
     confirmLabel: 'Stop helping',
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Stop helping this move')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Stop helping this move',
+    action: 'Stop helping',
+  )) {
     throw const ActionCancelled();
   }
   await ref.read(proposalsProvider.notifier).stopHelping(replacement);
@@ -291,7 +296,12 @@ Future<void> _takeOver(
     destructive: false,
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Help rebuild a key')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Help rebuild a key',
+    action: 'Help instead',
+  )) {
     throw const ActionCancelled();
   }
   await ref
@@ -317,7 +327,12 @@ Future<void> _agree(
     destructive: false,
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Help rebuild a key')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Help rebuild a key',
+    action: 'Agree',
+  )) {
     throw const ActionCancelled();
   }
   await ref

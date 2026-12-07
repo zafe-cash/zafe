@@ -93,7 +93,12 @@ class VaultActionsMenu extends ConsumerWidget {
 }
 
 Future<void> openViewingKey(BuildContext context, WidgetRef ref) async {
-  if (!await confirmUnlock(context, ref, reason: 'Show the viewing key')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Show the viewing key',
+    action: 'Show',
+  )) {
     return;
   }
   if (context.mounted) unawaited(context.push('/viewing-key'));
@@ -117,7 +122,14 @@ Future<void> confirmRemoveVault(
     cancelLabel: 'Keep it',
   );
   if (!remove || !context.mounted) return;
-  if (!await confirmUnlock(context, ref, reason: 'Remove this vault')) return;
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Remove this vault',
+    action: 'Remove',
+  )) {
+    return;
+  }
   await ref.read(vaultProvider.notifier).removeVault(vaultId);
   if (!context.mounted) return;
   final next = ref.read(vaultProvider);

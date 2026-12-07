@@ -346,6 +346,7 @@ class SettingsScreen extends ConsumerWidget {
           context,
           ref,
           reason: 'Unlock to change the app lock',
+          action: 'Unlock',
         )) {
       return;
     }

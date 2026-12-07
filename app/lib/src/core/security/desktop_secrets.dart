@@ -308,18 +308,25 @@ class _ShowToggleState extends State<_ShowToggle> {
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 class PasswordAuthenticator implements DeviceAuthenticator {
+  static String nextAction = 'Confirm';
+
   @override
   Future<bool> hasScreenLock() async => true;
 
   @override
   Future<bool> authenticate(String reason) async {
+    final action = nextAction;
+    nextAction = 'Confirm';
     final context = rootNavigatorKey.currentContext;
     if (context == null) return false;
     final ok = await showDeskDialog<bool>(
       context,
       dismissible: false,
-      builder: (dialog) =>
-          DeskPasswordDialog(reason: reason, check: checkSealedStorePassword),
+      builder: (dialog) => DeskPasswordDialog(
+        reason: reason,
+        action: action,
+        check: checkSealedStorePassword,
+      ),
     );
     return ok ?? false;
   }

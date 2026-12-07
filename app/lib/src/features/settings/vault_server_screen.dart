@@ -84,6 +84,7 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
       context,
       ref,
       reason: 'Confirm it\'s you to save the create token',
+      action: 'Confirm',
     )) {
       throw const ActionCancelled();
     }
@@ -108,6 +109,7 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
       context,
       ref,
       reason: 'Move $_vaultName to ${relayHost(choice.url)}',
+      action: 'Move',
     )) {
       throw const ActionCancelled();
     }

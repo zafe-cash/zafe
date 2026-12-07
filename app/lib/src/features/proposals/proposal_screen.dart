@@ -60,7 +60,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _reapprove() async {
-    await _unlock('Approve this payment. It can\'t be undone.');
+    await _unlock('Approve this payment. It can\'t be undone.', 'Approve');
     final again = ref
         .read(proposalsProvider)
         .items
@@ -92,6 +92,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         context,
         ref,
         reason: 'Approve this payment. It can\'t be undone.',
+        action: 'Approve',
       )) {
         throw const ActionCancelled();
       }
@@ -144,6 +145,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       context,
       ref,
       reason: 'Unlock to send this payment',
+      action: 'Unlock',
     )) {
       return;
     }
@@ -155,6 +157,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       context,
       ref,
       reason: 'Unlock to start a new signing round',
+      action: 'Unlock',
     )) {
       return;
     }
@@ -178,20 +181,20 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     if (mounted) _leave();
   }
 
-  Future<void> _unlock(String reason) async {
-    if (!await confirmUnlock(context, ref, reason: reason)) {
+  Future<void> _unlock(String reason, String action) async {
+    if (!await confirmUnlock(context, ref, reason: reason, action: action)) {
       throw const ActionCancelled();
     }
   }
 
   Future<void> _invalidate(rust.ProposalInfo p) async {
-    await _unlock('Propose moving these funds back to the vault');
+    await _unlock('Propose moving these funds back to the vault', 'Propose');
     final id = await ref.read(proposalsProvider.notifier).invalidate(p.id);
     if (mounted) openProposal(context, id);
   }
 
   Future<void> _repropose(rust.ProposalInfo p) async {
-    await _unlock('Propose this payment again');
+    await _unlock('Propose this payment again', 'Propose again');
     final id = await ref.read(proposalsProvider.notifier).proposeAgain(p.id);
     if (mounted) openProposal(context, id, replace: true);
   }

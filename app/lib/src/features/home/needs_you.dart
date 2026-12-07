@@ -73,7 +73,14 @@ class NeedsYou extends ConsumerStatefulWidget {
     WidgetRef ref,
     String id,
   ) async {
-    if (!await confirmUnlock(context, ref, reason: 'Send this payment')) return;
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Send this payment',
+      action: 'Send',
+    )) {
+      return;
+    }
     if (context.mounted) unawaited(context.push('/proposal/$id/send'));
   }
 
@@ -124,6 +131,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       context,
       ref,
       reason: 'Move $vaultName to $host',
+      action: 'Move',
     )) {
       return;
     }

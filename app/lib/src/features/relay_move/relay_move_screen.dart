@@ -128,6 +128,7 @@ class FollowMoveScreen extends ConsumerWidget {
         context,
         ref,
         reason: 'Move $name to ${parsed.host}',
+        action: 'Move',
       )) {
         throw const ActionCancelled();
       }

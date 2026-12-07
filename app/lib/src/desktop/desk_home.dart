@@ -569,6 +569,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
       context,
       ref,
       reason: 'Move $vaultName to $host',
+      action: 'Move',
     )) {
       return;
     }
@@ -595,7 +596,12 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   Future<void> _send(String id) async {
     setState(() => _sending.add(id));
     try {
-      if (!await confirmUnlock(context, ref, reason: 'Send this payment')) {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Send this payment',
+        action: 'Send',
+      )) {
         return;
       }
       if (mounted) unawaited(context.push('/proposal/$id/send'));

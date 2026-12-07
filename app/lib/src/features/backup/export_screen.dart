@@ -76,7 +76,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       [for (var i = 0; i < 3; i++) _matches(i)].every((m) => m);
 
   Future<void> _export() async {
-    if (!await confirmUnlock(context, ref, reason: 'Export a backup')) {
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Export a backup',
+      action: 'Export',
+    )) {
       throw const ActionCancelled();
     }
     final vault = ref.read(vaultProvider);

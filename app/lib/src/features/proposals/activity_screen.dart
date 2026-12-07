@@ -37,6 +37,7 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
     context,
     ref,
     reason: 'Unlock to export the vault history',
+    action: 'Unlock',
   )) {
     return;
   }

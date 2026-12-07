@@ -92,6 +92,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Restore the vault on the server',
+      action: 'Restore',
     )) {
       throw const ActionCancelled();
     }
@@ -118,6 +119,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Follow the server\'s history',
+      action: 'Follow',
     )) {
       throw const ActionCancelled();
     }
@@ -151,6 +153,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Move $name to ${relayHost(url)}',
+      action: 'Move',
     )) {
       throw const ActionCancelled();
     }

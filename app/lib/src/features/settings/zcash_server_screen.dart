@@ -222,6 +222,7 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
           context,
           ref,
           reason: 'Confirm it\'s you to change the server',
+          action: 'Confirm',
         )) {
       throw const ActionCancelled();
     }

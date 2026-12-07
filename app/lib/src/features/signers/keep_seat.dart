@@ -43,6 +43,7 @@ Future<void> keepMySeatOrThrow(BuildContext context, WidgetRef ref) async {
     context,
     ref,
     reason: 'Keep your seat',
+    action: 'Keep my seat',
     checkSeat: false,
   )) {
     throw const ActionCancelled();

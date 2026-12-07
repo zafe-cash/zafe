@@ -126,6 +126,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
       context,
       ref,
       reason: 'Approve moving this signer\'s seat',
+      action: 'Approve move',
     )) {
       throw const ActionCancelled();
     }

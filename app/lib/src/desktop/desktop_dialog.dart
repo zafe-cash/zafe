@@ -289,19 +289,16 @@ class DeskConfirm extends StatelessWidget {
   );
 }
 
-String verbOf(String reason) {
-  final word = reason.split(RegExp(r'[\s.,]')).first;
-  return word.isEmpty ? 'Confirm' : word;
-}
-
 class DeskPasswordDialog extends StatefulWidget {
   const DeskPasswordDialog({
     super.key,
     required this.reason,
     required this.check,
+    this.action = 'Confirm',
   });
 
   final String reason;
+  final String action;
   final Future<bool> Function(String password) check;
 
   @override
@@ -389,7 +386,7 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
           onPressed: _busy ? null : _cancel,
         ),
         DeskButton(
-          label: verbOf(widget.reason),
+          label: widget.action,
           keycap: 'Enter',
           busy: _busy,
           onPressed: _password.text.isEmpty
