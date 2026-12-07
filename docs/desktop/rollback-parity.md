@@ -454,14 +454,16 @@ Asus ROG Strix G614JV, Windows build 26300, Intel PTT (`INTC`), standard user, M
 (S0 low power idle) with hibernate on; DC "hibernate after" 3600 s, and it does hibernate from
 standby in daily use (Kernel-Power 42 after 506).
 
-- **Question 1, partly settled.** Through TBS as a standard user: `TPM2_NV_DefineSpace` (owner,
-  empty auth) is refused by Windows itself (`0x80280400`, TPM_E_COMMAND_BLOCKED; it never reached
-  the TPM, so no dictionary-attack count). `NV_ReadPublic`, `NV_Increment` and `NV_Read` reach
-  the TPM (`TPM_RC_HANDLE` on a missing index). So the app can use a counter but can't create
-  one: an elevated step (installer or a one-time "secure this computer" with UAC) must define
-  it. Not yet run: that elevated define (needs a UAC click), and whether owner auth is empty
-  (`OSManagedAuthLevel` policy is 5 here). The 1.2-era `BlockedCommands\List` in the registry
-  doesn't cover TPM 2.0 commands.
+- **Question 1, settled on this machine.** Through TBS as a standard user: `TPM2_NV_DefineSpace`
+  (owner, empty auth) is refused by Windows itself (`0x80280400`, TPM_E_COMMAND_BLOCKED; it never
+  reached the TPM, so no dictionary-attack count). From an elevated process (one UAC click, the
+  "secure this computer" step) the same define succeeds: owner auth is empty here
+  (`OSManagedAuthLevel` policy 5). The standard-user process then increments and reads that
+  counter (1 → 2 → 3) without elevation. Test index `0x01504A5E` (counter, `AUTHWRITE |
+  AUTHREAD | NO_DA`, empty auth) was undefined afterwards. Consequence for the design: with an
+  empty index auth any local process can bump the counter, which can only destroy the store
+  (lose the pool, a liveness cost), never revive a nonce. Still to check: other TPM makers
+  (AMD fTPM, a discrete TPM), and machines whose owner auth isn't empty.
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
