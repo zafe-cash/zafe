@@ -1122,7 +1122,7 @@ fn nonces_of_expired_one_tap_proposals_are_forgotten() {
     use zafe_core::session::{MemoryNonceStore, NonceStore};
     let mut store = MemoryNonceStore::default();
     let p = &state.proposals[&[1; 16]];
-    store.put(p.id, p.pczt_hash, vec![]).unwrap();
+    store.put(p.id, p.pczt_hash, vec![], None).unwrap();
     assert_eq!(
         node::forget_closed_nonces(&state, Some(expiry - 1), &mut store),
         0
@@ -2341,4 +2341,213 @@ mod proposal_attacks {
             Ok(())
         );
     }
+}
+
+fn counted_vote(rng: &mut StdRng, id: u8) -> (VaultEvent, Vec<u8>) {
+    use reddsa::frost::redpallas::{keys::SigningShare, round1};
+    let mut scalar = [0u8; 32];
+    scalar[0] = 9;
+    let share = SigningShare::deserialize(&scalar).unwrap();
+    let c = round1::commit(&share, rng).1.serialize().unwrap();
+    let event = VaultEvent::Vote {
+        proposal: [id; 16],
+        pczt_hash: [id; 32],
+        approve: true,
+        commitments: vec![c.clone()],
+        shares: vec![],
+    };
+    (event, c)
+}
+
+fn round_members(state: &VaultState, id: u8) -> Vec<(Vec<[u8; 32]>, bool)> {
+    state.proposals[&[id; 16]]
+        .rounds
+        .iter()
+        .map(|r| (r.members.iter().map(|(pk, _)| *pk).collect(), r.dead))
+        .collect()
+}
+
+#[test]
+fn approvals_form_rounds_in_log_order() {
+    let mut rng = StdRng::seed_from_u64(21);
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    for author in [2, 0, 1] {
+        let (vote, _) = counted_vote(&mut rng, 1);
+        log.push(author, &vote);
+    }
+    let state = log.replay().unwrap();
+    let (a, b, c) = (log.pk(0), log.pk(1), log.pk(2));
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![c, a], false), (vec![b], false)],
+        "the first t approvals seal round 1; the third opens round 2"
+    );
+    let p = &state.proposals[&[1; 16]];
+    assert!(p.rounds[0].sealed(2) && !p.rounds[1].sealed(2));
+    assert_eq!(p.round_to_seal(&c, 2), Some(p.rounds[1].members.clone()));
+    assert_eq!(p.round_to_seal(&b, 2), None, "b can't join its own round");
+}
+
+#[test]
+fn a_later_vote_ends_the_round_it_leaves() {
+    let mut rng = StdRng::seed_from_u64(22);
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    let (first, kept) = counted_vote(&mut rng, 1);
+    log.push(0, &first);
+    log.push(0, &first);
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(0)], false)],
+        "reposting the same commitments counts once and ends nothing"
+    );
+
+    let (second, _) = counted_vote(&mut rng, 1);
+    log.push(0, &second);
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(0)], true), (vec![log.pk(0)], false)]
+    );
+    assert_eq!(
+        state.proposals[&[1; 16]].rounds[0].commitments_of(&log.pk(0)),
+        Some(&vec![kept])
+    );
+
+    let (third, _) = counted_vote(&mut rng, 1);
+    log.push(1, &third);
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(0), log.pk(1)], true), (vec![log.pk(0)], false)],
+        "a new approval joins the earliest round that isn't sealed, even a dead one"
+    );
+
+    log.push(2, &vote(1, true));
+    log.push(1, &vote(1, false));
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(0), log.pk(1)], true), (vec![log.pk(0)], false)],
+        "votes without commitments never join a round; a rejection ends the rounds it is in"
+    );
+    assert_eq!(state.proposals[&[1; 16]].charged_approvals(&log.pk(0)), 2);
+}
+
+#[test]
+fn junk_commitments_never_join_a_round() {
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    log.push(
+        0,
+        &VaultEvent::Vote {
+            proposal: [1; 16],
+            pczt_hash: [1; 32],
+            approve: true,
+            commitments: vec![vec![1; 64]],
+            shares: vec![],
+        },
+    );
+    let mut rng = StdRng::seed_from_u64(23);
+    let (two, _) = counted_vote(&mut rng, 1);
+    let VaultEvent::Vote { commitments, .. } = &two else {
+        unreachable!()
+    };
+    log.push(
+        1,
+        &VaultEvent::Vote {
+            proposal: [1; 16],
+            pczt_hash: [1; 32],
+            approve: true,
+            commitments: vec![commitments[0].clone(), commitments[0].clone()],
+            shares: vec![],
+        },
+    );
+    let state = log.replay().unwrap();
+    let p = &state.proposals[&[1; 16]];
+    assert_eq!(p.status, ProposalStatus::Approved);
+    assert!(p.rounds.is_empty(), "{:?}", p.rounds);
+}
+
+#[test]
+fn a_seat_move_ends_the_old_keys_rounds_under_the_new_key() {
+    let mut rng = StdRng::seed_from_u64(24);
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    log.push(0, &counted_vote(&mut rng, 1).0);
+    log.push(1, &counted_vote(&mut rng, 1).0);
+    log.replace(1, 0, 3);
+    log.replace(2, 0, 3);
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(3), log.pk(1)], true)],
+        "one key per seat in a round, and the round is over"
+    );
+    assert!(state.proposals[&[1; 16]].rounds[0].seat_moved);
+    log.push(3, &counted_vote(&mut rng, 1).0);
+    let state = log.replay().unwrap();
+    assert_eq!(
+        round_members(&state, 1),
+        vec![(vec![log.pk(3), log.pk(1)], true), (vec![log.pk(3)], false)]
+    );
+}
+
+#[test]
+fn approvals_past_the_cap_neither_join_nor_end_a_round() {
+    let mut rng = StdRng::seed_from_u64(25);
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    let cap = zafe_core::vault::approval_cap(2);
+    for _ in 0..cap {
+        log.push(2, &counted_vote(&mut rng, 1).0);
+    }
+    log.push(0, &counted_vote(&mut rng, 1).0);
+    let before = log.replay().unwrap();
+    let p = &before.proposals[&[1; 16]];
+    assert_eq!(p.charged_approvals(&log.pk(2)), cap);
+    assert_eq!(p.round_to_seal(&log.pk(2), 2), None);
+    for _ in 0..3 {
+        log.push(2, &counted_vote(&mut rng, 1).0);
+    }
+    let after = log.replay().unwrap();
+    assert_eq!(
+        round_members(&after, 1),
+        round_members(&before, 1),
+        "a member over the cap can't take or end anyone's round"
+    );
+}
+
+#[test]
+fn the_member_who_ends_a_round_pays_for_it() {
+    let mut rng = StdRng::seed_from_u64(26);
+    let mut log = Log::new();
+    log.push(0, &log.created(&[0, 1, 2]));
+    log.push(0, &proposal(1));
+    log.push(0, &counted_vote(&mut rng, 1).0);
+    log.push(2, &counted_vote(&mut rng, 1).0);
+    log.push(2, &counted_vote(&mut rng, 1).0);
+    let state = log.replay().unwrap();
+    let p = &state.proposals[&[1; 16]];
+    assert!(p.rounds[0].dead && p.rounds[0].ended_by == Some(log.pk(2)));
+    assert!(
+        p.next_approval_free(&log.pk(0)),
+        "member 0 did nothing to end its round"
+    );
+    log.push(0, &counted_vote(&mut rng, 1).0);
+    let state = log.replay().unwrap();
+    let p = &state.proposals[&[1; 16]];
+    assert_eq!(p.charged_approvals(&log.pk(0)), 1);
+    assert_eq!(p.charged_approvals(&log.pk(2)), 2);
+    assert!(
+        p.rounds[1].sealed(2),
+        "member 0's free approval joins round 2"
+    );
 }

@@ -28,6 +28,7 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   maybeSigned: false,
   sentAnyway: false,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(

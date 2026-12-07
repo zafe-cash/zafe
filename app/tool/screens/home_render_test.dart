@@ -58,6 +58,7 @@ rust.ProposalInfo _proposal(
   maybeSigned: false,
   sentAnyway: false,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 Future<void> _loadFonts() async {

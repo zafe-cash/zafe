@@ -62,6 +62,7 @@ final _asked = rust.ProposalInfo(
   maybeSigned: false,
   sentAnyway: false,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 final _review = rust.ReviewInfo(

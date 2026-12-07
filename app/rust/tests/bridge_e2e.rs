@@ -330,6 +330,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             id.clone(),
+            false,
         )
         .unwrap();
     }
@@ -353,6 +354,7 @@ fn payment_flow_through_bridge() {
         members[1].seeds.clone(),
         members[1].material.clone(),
         id.clone(),
+        false,
     );
     assert!(matches!(again, Err(e) if e.kind == ZafeErrorKind::NotReady));
 
@@ -395,11 +397,17 @@ fn payment_flow_through_bridge() {
 
     proposals::restart_signing(a.state_dir.clone(), id.clone()).unwrap();
     let p = &list(a)[0];
-    assert!(!p.signing_started && p.needs_reapproval);
+    assert!(
+        !p.signing_started && !p.needs_reapproval,
+        "approving again now can't complete a round: wait for another approval"
+    );
     assert!(!list(&members[1])[0].needs_reapproval);
     let not_ready = start_send(a, 5).join().unwrap();
     assert_eq!(kind(not_ready), Some(ZafeErrorKind::NotReady));
-    for m in [&members[0], &members[2]] {
+    for m in [&members[2], &members[0]] {
+        if std::ptr::eq(m, a) {
+            assert!(list(a)[0].needs_reapproval, "now an approval seals a round");
+        }
         proposals::approve_proposal(
             relay.clone(),
             lwd.clone(),
@@ -409,6 +417,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             id.clone(),
+            false,
         )
         .unwrap();
     }
@@ -521,6 +530,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             id2.clone(),
+            false,
         )
         .unwrap()
     };
@@ -589,6 +599,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             id3.clone(),
+            false,
         )
         .unwrap();
     }
@@ -668,6 +679,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             sweep.clone(),
+            false,
         )
         .unwrap();
     }
@@ -867,6 +879,7 @@ fn payment_flow_through_bridge() {
             m.seeds.clone(),
             m.material.clone(),
             id4.clone(),
+            false,
         )
         .unwrap();
     }

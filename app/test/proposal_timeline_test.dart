@@ -64,6 +64,7 @@ void main() {
         maybeSigned: false,
         sentAnyway: false,
         needsNewProposal: false,
+        canApproveAgain: false,
       ),
       members: [a, b],
       me: b,

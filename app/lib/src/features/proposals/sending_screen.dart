@@ -68,7 +68,9 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         p?.stage == rust.ProposalStage.sent ||
         progress?.stage == rust.SendStage.sent;
     final failed = !sent && send?.error != null;
-    final reapprove = failed && (p?.needsReapproval ?? false);
+    final reapprove =
+        failed &&
+        ((p?.needsReapproval ?? false) || (p?.canApproveAgain ?? false));
     final canStartOver =
         failed &&
         !reapprove &&

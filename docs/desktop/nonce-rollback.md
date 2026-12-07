@@ -1,9 +1,28 @@
 # One nonce, one package: signing on a computer that can be rolled back
 
-Status 2026-12-07: designed, not built. The six regression tests in
-`crates/zafe-core/tests/nonce_rollback.rs` pass on today's code. Two named constants flip their
-assertions once the rules land (§8); set to `true` today, the three tests that use them fail. The residual (§4) goes back to the user before it
-is settled ([desktop plan](../desktop.md#decided-by-the-user-2026-12-06)).
+Status 2026-12-07: R1 to R4 are built (local rules, no event version). The user approved them,
+and the extra tap in the 2-of-3 case of §5, on 2026-12-07; G1 follows in a separate, gated
+change. In `crates/zafe-core/tests/nonce_rollback.rs` both constants are `true`; the two
+residual tests still show three packages, as §4 says. Where the build settles what this design
+left open:
+
+- **Where R3 records a replaced copy.** `follow_relay` and the relay-move switch run without the
+  app's state directory, so they write `<vault id>.retired.bin` (`RETIRED_NONCES` 1) beside the
+  log copy before replacing it. Every signing path takes the listed nonces first, pool nonces a
+  dropped proposal took are forgotten, and the next `top_up_pool` logs `PoolReset` (the same
+  effect as the `POOL_RESET` marker).
+- **Automatic approvals** (the sender stepping out, `refresh_dead_rounds`) replace only a nonce
+  this device still holds, and only after the vote checks pass; if the nonce was taken meanwhile
+  they stop. A member who already signed, or lost its nonces, gets `needs_reapproval` as before.
+  How many approvals count is capped per member, and whoever ends a round pays (§5). An approval
+  whose post failed is posted again.
+- **The extra tap of §5** reaches the UI as `ProposalInfo.can_approve_again`: this member's round
+  is sealed and still holds its nonces, and its new approval would seal another round now. The
+  tap calls `approve_proposal(.., again: true)`; a plain approve never ends a live round.
+- **Stepping out for a silent member** happens before a request only when the new approval would
+  seal another round at once. Otherwise the sender asks the round, silent member included.
+- **Joining.** A counted approval joins the earliest round that isn't sealed, even a dead one;
+  its member then approves again automatically.
 
 ## 1. The problem
 
@@ -203,6 +222,40 @@ the log (`quota::author_log_cap`).
 Stepping out is safe because dropping a nonce that never signed leaks nothing. A sender's own share
 lives only in `.own` until the signature is aggregated.
 
+**A co-signer who votes again in a loop can't veto a payment.** Without a limit, a malicious member
+could vote again each time an honest member opens a round, so every sealed round would hold the
+malicious member, who never signs. A plain cap per member isn't enough: the attacker would spend
+its own approvals ending one honest member's rounds until that member's cap ran out too. So
+**whoever ends a round pays for it.** Replay records who ended each round (`Round.ended_by`). An
+approval counts against its author's cap unless the author's round was ended by someone else; that
+re-approval is free. Past the cap an approval is logged but neither joins nor ends a round. The
+attacker's moves are therefore bounded by its own cap, and an attacker is live in at most one round
+at a time (its own later vote ends the earlier one).
+
+**A silent member never ends a round, so leaving one costs the member who leaves.** To keep that
+cost from draining an honest member before another approval arrives, a charged approval again
+(Start over, Approve again, a step-out) is made only when it seals a round at once or when every
+other member is already in the round being left (the 2-of-2 shape). Otherwise the app says to wait
+for another approval and keeps the budget; `can_approve_again` and `needs_reapproval` follow the
+same rule (`ProposalState::may_approve_again`). Once another member approves, the waiting member's
+approval seals with it (tests `start_over_against_a_silent_member_waits_instead_of_spending_approvals`,
+`start_over_in_a_2_of_2_steps_out_and_the_other_member_follows`, `a_co_signer_ending_one_members_rounds_cant_veto_a_2_of_3`,
+`..._3_of_5`, `a_co_signer_voting_again_in_a_loop_cant_veto_a_payment`).
+
+**The cap is t + 2 per member and proposal** (`approval_cap`). A member's own charged approvals are
+its first one, one after a restore, and one step-out for each round it can't complete; a round
+can't complete when a member is silent or the server won't deliver to it. With one attacker and
+one silent member, a member of a t-of-n vault may need to leave up to t rounds. Its first approval
+plus a restore plus those step-outs is about t + 2. So a 3-of-5 or 5-of-7 with one silent member
+and one attacker still completes. Every free approval answers a charged one, so the log stays
+bounded by about (t + 2) × n approvals per proposal.
+
+**Honest 2-of-2 worst case:** B restores and approves again (B: 2), A's re-approval is free. Then
+a send fails and the sender presses Start over twice; each step-out costs the sender one and
+makes the other's re-approval free (sender: 3 or 4 of 4). A third Start over still fits; after
+that the member is capped and the payment is proposed again. That is acceptable: four failed
+rounds of the same payment mean something is wrong with a device or the server.
+
 ## 6. Shipped apps and version transitions
 
 - **No replay change, no `VAULT_EVENT` bump.** Rounds are computed from the replayed log on the
@@ -218,6 +271,11 @@ lives only in `.own` until the signature is aggregated.
   In a 2-of-2 where the shipped app's owner sends after a restore, each Start over makes the
   shipped app approve again, and its request keeps landing one round behind. The new-app member
   finishes that payment by sending it while the other waits.
+- **New member restores, shipped member holds round 1.** In a 2-of-2, A (new app) restores and
+  approves again, which ends round {A1, B1}. B (shipped app) still holds B1's nonces, so its app
+  never offers to approve again, and the new app refuses to pair A's new approval with B1, which
+  would reopen the attack. This stall ends when B updates, or when B's send fails and B presses
+  Start over (its next approval joins A's round). The rule is not weakened to fix it.
 - **Phones.** The rules ship to phones in the same release, since the code is shared. Android gains
   nothing it needed. iOS gains cover for its missing backup exclusion.
 

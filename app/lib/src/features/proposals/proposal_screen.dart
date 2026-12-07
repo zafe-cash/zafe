@@ -57,7 +57,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   Future<void> _reapprove() async {
     await _unlock('Approve this payment. It can\'t be undone.');
-    final r = await ref.read(proposalsProvider.notifier).approve(widget.id);
+    final again = ref
+        .read(proposalsProvider)
+        .items
+        .any((p) => p.id == widget.id && p.canApproveAgain);
+    final r = await ref
+        .read(proposalsProvider.notifier)
+        .approve(widget.id, again: again);
     unawaited(
       PaymentFeedback.play(
         approvalMoment(completed: r.completed),
@@ -390,7 +396,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ],
           ),
         ),
-        if (!sending && p.needsReapproval) ...[
+        if (!sending && (p.needsReapproval || p.canApproveAgain)) ...[
           const SizedBox(height: AppSpacing.sm),
           ..._approveAgain(note),
         ] else if (!sending) ...[
@@ -525,6 +531,21 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               p.signingStarted ? 'Resume sending' : 'Collect signatures & send',
             ),
           ),
+          if (p.canApproveAgain) ...[
+            const SizedBox(height: AppSpacing.s),
+            ActionButton(
+              label: 'Approve again',
+              icon: AppIcons.check,
+              variant: AppButtonVariant.ghost,
+              onPressed: _reapprove,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Only if a co-signer isn\'t answering: signs with the others.',
+              textAlign: TextAlign.center,
+              style: note,
+            ),
+          ],
           ...footer,
         ];
       case rust.ProposalStage.cancelled || rust.ProposalStage.rejected

@@ -102,6 +102,7 @@ impl LogCache {
         file.sync_all()?;
         drop(file);
         fs::rename(&tmp, &path)?;
+        crate::durable::sync_dir(&path)?;
         Ok(())
     }
 
@@ -170,6 +171,73 @@ impl LogCache {
             let _ = fs::create_dir_all(&self.dir);
             let _ = crate::durable::write(&path, &bytes);
         }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Retired {
+    pub nonces: std::collections::BTreeSet<([u8; 16], [u8; 32])>,
+    pub pool_commitments: std::collections::BTreeSet<Vec<u8>>,
+    pub pool_reset: bool,
+}
+
+impl Retired {
+    pub fn is_empty(&self) -> bool {
+        self.nonces.is_empty() && self.pool_commitments.is_empty() && !self.pool_reset
+    }
+
+    pub fn merge(&mut self, more: &Retired) {
+        self.nonces.extend(more.nonces.iter().copied());
+        self.pool_commitments
+            .extend(more.pool_commitments.iter().cloned());
+        self.pool_reset |= more.pool_reset;
+    }
+}
+
+impl LogCache {
+    fn retired_file(&self, vault: &MailboxId) -> PathBuf {
+        self.dir.join(format!("{}.retired.bin", hex::encode(vault)))
+    }
+
+    pub fn retired(&self, vault: &MailboxId) -> Result<Retired, LogCacheError> {
+        let bytes = match fs::read(self.retired_file(vault)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Retired::default()),
+            Err(e) => return Err(e.into()),
+        };
+        match version::decode(Format::RetiredNonces, &bytes) {
+            Ok(r) => Ok(r),
+            Err(DecodeError::Unsupported(v)) => Err(v.into()),
+            Err(DecodeError::Malformed(_)) => {
+                Err(io::Error::other("the list of retired nonces doesn't read").into())
+            }
+        }
+    }
+
+    pub fn update_retired(
+        &self,
+        vault: &MailboxId,
+        change: impl FnOnce(&mut Retired),
+    ) -> Result<(), LogCacheError> {
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut retired = self.retired(vault)?;
+        let before = retired.clone();
+        change(&mut retired);
+        if retired == before {
+            return Ok(());
+        }
+        let path = self.retired_file(vault);
+        if retired.is_empty() {
+            return match crate::durable::remove(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(()),
+            };
+        }
+        let bytes = version::encode(Format::RetiredNonces, &retired)
+            .map_err(|_| io::Error::other("encoding"))?;
+        fs::create_dir_all(&self.dir)?;
+        crate::durable::write(&path, &bytes)?;
+        Ok(())
     }
 }
 

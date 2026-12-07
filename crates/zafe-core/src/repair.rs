@@ -20,8 +20,8 @@ use zafe_proto::{
 
 use crate::{
     node::{
-        announce_version, append_event, frost_id_of, load_state, members_by_pk, read_inbox,
-        read_log_verified, save_copy, send_fresh, Invite, LogAnchor, NodeError, SeqCounter,
+        announce_version, append_event, frost_id_of, keep_copy, load_state, members_by_pk,
+        read_inbox, read_log_verified, send_fresh, Invite, LogAnchor, NodeError, SeqCounter,
         VaultIds, VaultMaterial, VaultRelay,
     },
     nonce_store::NonceKey,
@@ -1151,7 +1151,7 @@ async fn recover_from(
             "the vault secret doesn't give the vault's viewing key",
         ));
     }
-    save_copy(relay, &chain);
+    keep_copy(relay, &chain);
     let creator = chain
         .entries()
         .first()

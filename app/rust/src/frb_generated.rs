@@ -124,6 +124,7 @@ fn wire__crate__api__proposals__approve_proposal_impl(
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
+            let api_again = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
@@ -136,6 +137,7 @@ fn wire__crate__api__proposals__approve_proposal_impl(
                         api_seeds,
                         api_material,
                         api_proposal_id,
+                        api_again,
                     )?;
                     Ok(output_ok)
                 })())
@@ -4312,6 +4314,7 @@ impl SseDecode for crate::api::proposals::ProposalInfo {
         let mut var_maybeSigned = <bool>::sse_decode(deserializer);
         let mut var_invalidatedBy = <Option<String>>::sse_decode(deserializer);
         let mut var_needsNewProposal = <bool>::sse_decode(deserializer);
+        let mut var_canApproveAgain = <bool>::sse_decode(deserializer);
         return crate::api::proposals::ProposalInfo {
             id: var_id,
             author: var_author,
@@ -4338,6 +4341,7 @@ impl SseDecode for crate::api::proposals::ProposalInfo {
             maybe_signed: var_maybeSigned,
             invalidated_by: var_invalidatedBy,
             needs_new_proposal: var_needsNewProposal,
+            can_approve_again: var_canApproveAgain,
         };
     }
 }
@@ -5640,6 +5644,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::proposals::ProposalInfo {
             self.maybe_signed.into_into_dart().into_dart(),
             self.invalidated_by.into_into_dart().into_dart(),
             self.needs_new_proposal.into_into_dart().into_dart(),
+            self.can_approve_again.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7065,6 +7070,7 @@ impl SseEncode for crate::api::proposals::ProposalInfo {
         <bool>::sse_encode(self.maybe_signed, serializer);
         <Option<String>>::sse_encode(self.invalidated_by, serializer);
         <bool>::sse_encode(self.needs_new_proposal, serializer);
+        <bool>::sse_encode(self.can_approve_again, serializer);
     }
 }
 

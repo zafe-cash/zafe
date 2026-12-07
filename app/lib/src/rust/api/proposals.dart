@@ -190,6 +190,7 @@ Future<ApproveResult> approveProposal({
   required List<int> seeds,
   required List<int> material,
   required String proposalId,
+  required bool again,
 }) => RustLib.instance.api.crateApiProposalsApproveProposal(
   relayUrl: relayUrl,
   lightwalletdUrl: lightwalletdUrl,
@@ -199,6 +200,7 @@ Future<ApproveResult> approveProposal({
   seeds: seeds,
   material: material,
   proposalId: proposalId,
+  again: again,
 );
 
 Future<void> rejectProposal({
@@ -471,6 +473,7 @@ class ProposalInfo {
   final bool maybeSigned;
   final String? invalidatedBy;
   final bool needsNewProposal;
+  final bool canApproveAgain;
 
   const ProposalInfo({
     required this.id,
@@ -498,6 +501,7 @@ class ProposalInfo {
     required this.maybeSigned,
     this.invalidatedBy,
     required this.needsNewProposal,
+    required this.canApproveAgain,
   });
 
   @override
@@ -526,7 +530,8 @@ class ProposalInfo {
       sentAnyway.hashCode ^
       maybeSigned.hashCode ^
       invalidatedBy.hashCode ^
-      needsNewProposal.hashCode;
+      needsNewProposal.hashCode ^
+      canApproveAgain.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -557,7 +562,8 @@ class ProposalInfo {
           sentAnyway == other.sentAnyway &&
           maybeSigned == other.maybeSigned &&
           invalidatedBy == other.invalidatedBy &&
-          needsNewProposal == other.needsNewProposal;
+          needsNewProposal == other.needsNewProposal &&
+          canApproveAgain == other.canApproveAgain;
 }
 
 class ProposalList {

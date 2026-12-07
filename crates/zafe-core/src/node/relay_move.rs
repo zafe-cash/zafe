@@ -480,7 +480,7 @@ async fn new_relay_history(
     }
     let relay_len = theirs.len();
     let switched = switched_by(&their_state, &link.move_id);
-    let mut replace = false;
+    let mut replace = None;
     let (chain, state) = match load_copy(old, ids.vault, &key)? {
         None => (theirs, their_state),
         Some((ours, our_state)) => {
@@ -513,19 +513,25 @@ async fn new_relay_history(
                     ) {
                         return Err(NodeError::RelayForked { index: i });
                     }
-                    replace = true;
+                    replace = Some(dropped_record(
+                        &ours.entries()[i as usize..],
+                        &key,
+                        &me.public().sig_pk,
+                        Some(&our_state),
+                        &their_state,
+                    ));
                     (theirs, their_state)
                 }
             }
         }
     };
     Box::pin(check_relay_membership(&bare, me, link.label, &state)).await?;
-    if replace {
+    if let Some(retired) = &replace {
         if let Some(cache) = old.log_cache() {
-            cache.replace(&ids.vault, chain.entries())?;
+            replace_copy(cache, &ids.vault, retired, chain.entries())?;
         }
     } else if switched && chain.len() == relay_len {
-        save_copy(old, &chain);
+        keep_copy(old, &chain);
     }
     Ok((chain, state, relay_len, new))
 }
@@ -898,13 +904,13 @@ async fn switch_relay<R: RngCore + CryptoRng>(
                     .append(entry.clone(), &state.log_authors())
                     .map_err(proto)?;
                 state.apply_entry(&entry, &key);
-                save_copy(new, &chain);
+                keep_copy(new, &chain);
                 entry_bytes = Some(entry.to_bytes().map_err(proto)?);
                 break;
             }
             AppendResult::Conflict { .. } => {
                 Box::pin(fetch_rest(new, me, ids.label, &key, &mut chain, &mut state)).await?;
-                save_copy(new, &chain);
+                keep_copy(new, &chain);
             }
         }
     }

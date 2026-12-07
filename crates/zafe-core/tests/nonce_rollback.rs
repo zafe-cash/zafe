@@ -10,8 +10,10 @@ use reddsa::frost::redpallas::{round1::SigningCommitments, round2::SignatureShar
 use zafe_core::{
     log_cache::LogCache,
     node::{
-        append_event, approve, encode_request, load_state, request_hash, respond, sign_own_shares,
-        top_up_pool, Approved, ChainView, NodeError, SeqCounter, VaultMaterial,
+        append_event, approval_unlogged, approve, can_approve_again, encode_request, follow_relay,
+        load_state, read_inbox, refresh_dead_rounds, request_hash, request_signatures, respond,
+        sign_own_shares, top_up_pool, Approved, ChainView, NodeError, SeqCounter, SilentSigners,
+        VaultMaterial,
     },
     nonce_store::{FileNonceStore, FilePoolStore, NonceKey},
     relay_client::RelayClient,
@@ -33,9 +35,9 @@ use common::{
     witness, Out, TARGET_HEIGHT,
 };
 
-const ROUNDS_ENFORCED: bool = false;
+const ROUNDS_ENFORCED: bool = true;
 
-const SEALER_PINNED: bool = false;
+const SEALER_PINNED: bool = true;
 
 const TIP: u32 = TARGET_HEIGHT - 1;
 
@@ -424,17 +426,8 @@ async fn a_cosigner_revote_gives_each_restored_copy_another_package() {
         .unwrap();
     let mut packages = BTreeSet::from([request_hash(&canonical).unwrap()]);
 
-    for image in &images[..2] {
-        approve_with(
-            &relay,
-            &ids,
-            &ms,
-            COSIGNER,
-            p,
-            &mut MemoryNonceStore::default(),
-        )
-        .await
-        .unwrap();
+    for (seed, image) in images[..2].iter().enumerate() {
+        revote(&relay, &ids, &ms, COSIGNER, p, 700 + seed as u64).await;
         let revoted = logged(&relay, &ids, &ms, COSIGNER, p).await;
         assert!(
             !canonical
@@ -766,4 +759,1051 @@ async fn a_pool_image_taken_before_the_payment_signs_once_per_forked_server() {
         3,
         "residual: a pool image and a forking server give one package per fork"
     );
+}
+
+fn silent_list(tag: &str) -> SilentSigners {
+    let path =
+        std::env::temp_dir().join(format!("zafe-rollback-{}-{tag}.silent", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    SilentSigners::at(path)
+}
+
+async fn send_as(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    member: usize,
+    proposal: [u8; 16],
+    silent: &SilentSigners,
+    store: &mut impl NonceStore,
+) -> Result<SigningRequest, NodeError> {
+    request_signatures(
+        relay,
+        &ids[member],
+        &ms[member],
+        &nu6_3_network(),
+        &view(),
+        proposal,
+        &BTreeSet::new(),
+        silent,
+        store,
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(40 + member as u64),
+    )
+    .await
+    .map(|sent| sent.request)
+}
+
+async fn log_len(relay: &RelayClient, ids: &[Identity], ms: &[VaultMaterial]) -> u64 {
+    load_state(relay, &ids[0], &ms[0]).await.unwrap().1.applied
+}
+
+async fn requests_for(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    member: usize,
+) -> usize {
+    let (_, state) = load_state(relay, &ids[member], &ms[member]).await.unwrap();
+    read_inbox(
+        relay,
+        &ids[member],
+        ms[member].label(),
+        &zafe_core::node::members_by_pk(&state),
+        0,
+    )
+    .await
+    .unwrap()
+    .iter()
+    .filter(|(_, _, env)| env.header.kind == Kind::SigningRequest)
+    .count()
+}
+
+async fn aggregates(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    request: &SigningRequest,
+    shares: &[(usize, Vec<Vec<u8>>)],
+) {
+    let (_, state) = load_state(relay, &ids[0], &ms[0]).await.unwrap();
+    let pczt = pczt::Pczt::parse(&state.proposals[&request.proposal].pczt).unwrap();
+    let spends = tx::spends_to_sign(&pczt, ms[0].vault_keys().unwrap().fvk()).unwrap();
+    let shares = shares
+        .iter()
+        .map(|(member, s)| (frost_id(&ms[*member]), share_set(s)))
+        .collect();
+    let signatures = aggregate_request(
+        request,
+        &spends,
+        &shares,
+        &ms[0].public_key_package().unwrap(),
+    )
+    .unwrap();
+    tx::apply_signatures(pczt, &signatures).expect("the round signs");
+}
+
+#[tokio::test]
+async fn a_restored_2_of_2_member_and_a_background_check_still_sign() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let (other, restored) = (0, 1);
+    let p = propose(&relay, &ids[other], &ms[other], 1, note(&ms[0], 0)).await;
+    let mut kept = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, other, p, &mut kept)
+        .await
+        .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+
+    let mut fresh = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, restored, p, &mut fresh)
+        .await
+        .expect("the restored phone approves again: one tap, as today");
+    let silent = silent_list("restored-2of2");
+    let waiting = send_as(&relay, &ids, &ms, restored, p, &silent, &mut fresh).await;
+    assert!(
+        matches!(waiting, Err(NodeError::NotReady(_))),
+        "round 2 waits for the other member: {waiting:?}"
+    );
+
+    let refreshed = refresh_dead_rounds(
+        &relay,
+        &ids[other],
+        &ms[other],
+        &nu6_3_network(),
+        &view(),
+        &mut kept,
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(7),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        refreshed,
+        vec![p],
+        "round 1 is dead: the other member approves again, no tap"
+    );
+
+    let request = send_as(&relay, &ids, &ms, restored, p, &silent, &mut fresh)
+        .await
+        .expect("two fresh approvals always seal a round");
+    let theirs = sign_as(&relay, &ids, &ms, other, &request, &mut kept)
+        .await
+        .unwrap();
+    let mine = sign_as(&relay, &ids, &ms, restored, &request, &mut fresh)
+        .await
+        .unwrap();
+    aggregates(
+        &relay,
+        &ids,
+        &ms,
+        &request,
+        &[(other, theirs), (restored, mine)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_sender_in_a_dead_round_steps_out_and_seals_the_next() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let (sender, restored) = (0, 1);
+    let p = propose(&relay, &ids[sender], &ms[sender], 1, note(&ms[0], 0)).await;
+    let mut kept = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, sender, p, &mut kept)
+        .await
+        .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+    let mut fresh = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, restored, p, &mut fresh)
+        .await
+        .unwrap();
+    let before = log_len(&relay, &ids, &ms).await;
+
+    let request = send_as(
+        &relay,
+        &ids,
+        &ms,
+        sender,
+        p,
+        &silent_list("dead-round"),
+        &mut kept,
+    )
+    .await
+    .expect("the sender steps out of the dead round");
+    assert_eq!(
+        log_len(&relay, &ids, &ms).await,
+        before + 1,
+        "stepping out is one approval, no tap"
+    );
+    let (_, state) = load_state(&relay, &ids[0], &ms[0]).await.unwrap();
+    let prop = &state.proposals[&p];
+    assert!(prop.rounds[0].dead && prop.rounds[1].sealed(2));
+    assert!(answered_by(&relay, &ids, &ms, restored, &mut fresh).await);
+    let own = sign_as(&relay, &ids, &ms, sender, &request, &mut kept)
+        .await
+        .unwrap();
+    assert_eq!(own.len(), 1);
+}
+
+async fn answered_by(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    member: usize,
+    store: &mut impl NonceStore,
+) -> bool {
+    !respond(
+        relay,
+        &ids[member],
+        &ms[member],
+        &nu6_3_network(),
+        TIP,
+        store,
+        &mut StdRng::seed_from_u64(30 + member as u64),
+    )
+    .await
+    .unwrap()
+    .answered
+    .is_empty()
+}
+
+#[tokio::test]
+async fn a_silent_round_one_member_is_never_swapped_out() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let (first, quiet, third) = (0, 1, 2);
+    let mut stores: [MemoryNonceStore; 3] = Default::default();
+    let p = propose(&relay, &ids[first], &ms[first], 1, note(&ms[0], 0)).await;
+    for member in [first, quiet, third] {
+        approve_with(&relay, &ids, &ms, member, p, &mut stores[member])
+            .await
+            .unwrap();
+    }
+    let silent = silent_list("round-one-first");
+    silent.update(&[frost_id(&ms[quiet])], &[]);
+    let before = log_len(&relay, &ids, &ms).await;
+    let request = send_as(&relay, &ids, &ms, first, p, &silent, &mut stores[first])
+        .await
+        .unwrap();
+    assert_eq!(
+        request.signers,
+        BTreeSet::from([frost_id(&ms[first]), frost_id(&ms[third])]),
+        "the sender steps out of round 1 and seals round 2 with the third approver"
+    );
+    assert_eq!(log_len(&relay, &ids, &ms).await, before + 1, "no tap");
+    assert_eq!(requests_for(&relay, &ids, &ms, quiet).await, 0);
+    assert!(answered_by(&relay, &ids, &ms, third, &mut stores[third]).await);
+
+    let q = propose(&relay, &ids[first], &ms[first], 2, note(&ms[0], 1)).await;
+    let mut stores: [MemoryNonceStore; 3] = Default::default();
+    for member in [first, quiet, third] {
+        approve_with(&relay, &ids, &ms, member, q, &mut stores[member])
+            .await
+            .unwrap();
+    }
+    let silent = silent_list("round-one-third");
+    silent.update(&[frost_id(&ms[quiet])], &[]);
+    let before = log_len(&relay, &ids, &ms).await;
+    let request = send_as(&relay, &ids, &ms, third, q, &silent, &mut stores[third])
+        .await
+        .unwrap();
+    assert_eq!(
+        request.signers,
+        BTreeSet::from([frost_id(&ms[first]), frost_id(&ms[quiet])]),
+        "a sender outside round 1 asks round 1, silent member included: no swap"
+    );
+    assert_eq!(log_len(&relay, &ids, &ms).await, before);
+
+    let (_, state) = load_state(&relay, &ids[first], &ms[first]).await.unwrap();
+    let me = ids[first].public().sig_pk;
+    assert!(
+        can_approve_again(&state, &state.proposals[&q], &me, &stores[first]),
+        "the app can offer round 1's other member an approval that seals round 2"
+    );
+    let implicit = approve_with(&relay, &ids, &ms, first, q, &mut stores[first]).await;
+    assert!(
+        matches!(implicit, Err(NodeError::NotReady(_))),
+        "a plain approve keeps a live round: {implicit:?}"
+    );
+    zafe_core::node::approve_again(
+        &relay,
+        &ids[first],
+        &ms[first],
+        &nu6_3_network(),
+        &view(),
+        q,
+        &mut stores[first],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(77),
+    )
+    .await
+    .expect("the extra tap, asked for");
+    let request = send_as(&relay, &ids, &ms, third, q, &silent, &mut stores[third])
+        .await
+        .unwrap();
+    assert_eq!(
+        request.signers,
+        BTreeSet::from([frost_id(&ms[first]), frost_id(&ms[third])])
+    );
+}
+
+async fn revote(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    member: usize,
+    proposal: [u8; 16],
+    seed: u64,
+) {
+    let (mut chain, mut state) = load_state(relay, &ids[member], &ms[member]).await.unwrap();
+    let prop = &state.proposals[&proposal];
+    let pczt = pczt::Pczt::parse(&prop.pczt).unwrap();
+    let key_package = ms[member].key_package().unwrap();
+    let keys = ms[member].vault_keys().unwrap();
+    let expected = zafe_core::node::expectations(
+        &nu6_3_network(),
+        &[],
+        TIP,
+        ms[member].descriptor.proposal_expiry_blocks,
+    )
+    .unwrap();
+    let (approval, _) = zafe_core::session::Member {
+        identifier: *key_package.identifier(),
+        key_package: &key_package,
+        vault_fvk: keys.fvk(),
+    }
+    .approve(
+        proposal,
+        &pczt,
+        &expected,
+        &mut MemoryNonceStore::default(),
+        &mut StdRng::seed_from_u64(500 + seed),
+    )
+    .unwrap();
+    let event = VaultEvent::Vote {
+        proposal,
+        pczt_hash: prop.pczt_hash,
+        approve: true,
+        commitments: approval
+            .commitments
+            .iter()
+            .map(|c| c.serialize().unwrap())
+            .collect(),
+        shares: vec![],
+    };
+    append_event(
+        relay,
+        &ids[member],
+        &ms[member],
+        &mut chain,
+        &mut state,
+        &event,
+        &mut StdRng::seed_from_u64(seed),
+    )
+    .await
+    .unwrap();
+}
+
+async fn refresh_as(
+    relay: &RelayClient,
+    ids: &[Identity],
+    ms: &[VaultMaterial],
+    member: usize,
+    store: &mut MemoryNonceStore,
+) -> Vec<[u8; 16]> {
+    refresh_dead_rounds(
+        relay,
+        &ids[member],
+        &ms[member],
+        &nu6_3_network(),
+        &view(),
+        store,
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(60 + member as u64),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_co_signer_voting_again_in_a_loop_cant_veto_a_payment() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let (sender, other, veto) = (0, 1, 2);
+    let p = propose(&relay, &ids[sender], &ms[sender], 1, note(&ms[0], 0)).await;
+    let mut stores: [MemoryNonceStore; 3] = Default::default();
+    for member in [veto, sender, other] {
+        approve_with(&relay, &ids, &ms, member, p, &mut stores[member])
+            .await
+            .unwrap();
+    }
+    for round in 0..6u64 {
+        revote(&relay, &ids, &ms, veto, p, round).await;
+        for member in [other, sender] {
+            refresh_as(&relay, &ids, &ms, member, &mut stores[member]).await;
+        }
+    }
+    let silent = silent_list("veto");
+    silent.update(&[frost_id(&ms[veto])], &[]);
+    let honest = BTreeSet::from([frost_id(&ms[sender]), frost_id(&ms[other])]);
+    let first = send_as(&relay, &ids, &ms, sender, p, &silent, &mut stores[sender])
+        .await
+        .unwrap();
+    let request = if first.signers == honest {
+        first
+    } else {
+        assert!(
+            first.signers.contains(&frost_id(&ms[other])),
+            "the sender asked the round that holds the other honest member"
+        );
+        let (_, state) = load_state(&relay, &ids[other], &ms[other]).await.unwrap();
+        assert!(can_approve_again(
+            &state,
+            &state.proposals[&p],
+            &ids[other].public().sig_pk,
+            &stores[other]
+        ));
+        send_as(&relay, &ids, &ms, other, p, &silent, &mut stores[other])
+            .await
+            .expect("the member stuck with the silent one steps out")
+    };
+    assert_eq!(request.signers, honest);
+    let theirs = sign_as(&relay, &ids, &ms, other, &request, &mut stores[other])
+        .await
+        .unwrap();
+    let mine = sign_as(&relay, &ids, &ms, sender, &request, &mut stores[sender])
+        .await
+        .unwrap();
+    aggregates(
+        &relay,
+        &ids,
+        &ms,
+        &request,
+        &[(other, theirs), (sender, mine)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_automatic_approval_whose_post_failed_is_posted_again() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let (other, restored) = (0, 1);
+    let p = propose(&relay, &ids[other], &ms[other], 1, note(&ms[0], 0)).await;
+    let mut kept = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, other, p, &mut kept)
+        .await
+        .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+    let mut fresh = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, restored, p, &mut fresh)
+        .await
+        .unwrap();
+
+    let (_, state) = load_state(&relay, &ids[other], &ms[other]).await.unwrap();
+    let prop = &state.proposals[&p];
+    let pczt = pczt::Pczt::parse(&prop.pczt).unwrap();
+    let key_package = ms[other].key_package().unwrap();
+    let keys = ms[other].vault_keys().unwrap();
+    let expected = zafe_core::node::expectations(
+        &nu6_3_network(),
+        &[],
+        TIP,
+        ms[other].descriptor.proposal_expiry_blocks,
+    )
+    .unwrap();
+    kept.take(&p, &prop.pczt_hash).unwrap();
+    zafe_core::session::Member {
+        identifier: *key_package.identifier(),
+        key_package: &key_package,
+        vault_fvk: keys.fvk(),
+    }
+    .approve(
+        p,
+        &pczt,
+        &expected,
+        &mut kept,
+        &mut StdRng::seed_from_u64(12),
+    )
+    .unwrap();
+    let me = ids[other].public().sig_pk;
+    assert!(
+        approval_unlogged(prop, &me, &kept),
+        "the post of the new approval failed"
+    );
+
+    let refreshed = refresh_dead_rounds(
+        &relay,
+        &ids[other],
+        &ms[other],
+        &nu6_3_network(),
+        &view(),
+        &mut kept,
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(13),
+    )
+    .await
+    .unwrap();
+    assert_eq!(refreshed, vec![p], "the background check posts it");
+    let request = send_as(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &silent_list("repost"),
+        &mut fresh,
+    )
+    .await
+    .expect("the reposted approval seals round 2");
+    sign_as(&relay, &ids, &ms, other, &request, &mut kept)
+        .await
+        .expect("with the nonce this phone kept");
+}
+
+#[tokio::test]
+async fn a_background_check_that_cant_approve_keeps_the_nonce() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let (other, restored) = (0, 1);
+    let p = propose(&relay, &ids[other], &ms[other], 1, note(&ms[0], 0)).await;
+    let mut kept = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, other, p, &mut kept)
+        .await
+        .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        restored,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+    let behind = ChainView {
+        tip: TIP - 1000,
+        spends: Vec::new(),
+        dropped: Vec::new(),
+    };
+    let refreshed = refresh_dead_rounds(
+        &relay,
+        &ids[other],
+        &ms[other],
+        &nu6_3_network(),
+        &behind,
+        &mut kept,
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(14),
+    )
+    .await
+    .unwrap();
+    assert!(refreshed.is_empty(), "this phone must sync first");
+    let (_, state) = load_state(&relay, &ids[other], &ms[other]).await.unwrap();
+    assert!(
+        kept.contains(&p, &state.proposals[&p].pczt_hash),
+        "a failed check never destroys the nonce"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_share_waits_until_the_log_copy_that_fixes_its_round_is_saved() {
+    use std::os::unix::fs::PermissionsExt;
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let disk = Disk::new(&ms[VICTIM]);
+    approve_with(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut disk.nonces(),
+    )
+    .await
+    .unwrap();
+    approve_with(
+        &relay,
+        &ids,
+        &ms,
+        COSIGNER,
+        p,
+        &mut MemoryNonceStore::default(),
+    )
+    .await
+    .unwrap();
+    let round = [
+        logged(&relay, &ids, &ms, VICTIM, p).await,
+        logged(&relay, &ids, &ms, COSIGNER, p).await,
+    ];
+    let canonical = request(&relay, &ids, &ms, p, &round).await;
+
+    let log_dir = disk.dir.path().join("log");
+    let mode = |m: u32| std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(m));
+    mode(0o555).unwrap();
+    if std::fs::File::create(log_dir.join("probe")).is_ok() {
+        mode(0o755).unwrap();
+        eprintln!("skipped: this user can write to a read-only directory");
+        return;
+    }
+    let refused = sign_as(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        &canonical,
+        &mut disk.nonces(),
+    )
+    .await;
+    mode(0o755).unwrap();
+    assert!(
+        matches!(refused, Err(NodeError::LogCopy(_))),
+        "no share before the copy that fixes its round is on disk: {refused:?}"
+    );
+    assert!(disk.nonces().contains(&p, &canonical.pczt_hash));
+    sign_as(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        &canonical,
+        &mut disk.nonces(),
+    )
+    .await
+    .expect("the share leaves once the copy is saved");
+}
+
+#[tokio::test]
+async fn following_a_relay_retires_the_nonce_of_a_dropped_vote() {
+    let mut server = Server::new();
+    let (relay, ids, ms, _) = vault_on(server.relay(), 2, 3, false).await;
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let fork = server.fork().await;
+    let disk = Disk::new(&ms[VICTIM]);
+    approve_with(
+        &disk.client(&relay),
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut disk.nonces(),
+    )
+    .await
+    .unwrap();
+    let dropped = logged(&relay, &ids, &ms, VICTIM, p).await;
+    approve_with(&fork, &ids, &ms, OTHER, p, &mut MemoryNonceStore::default())
+        .await
+        .unwrap();
+    let forked = load_state(&disk.client(&fork), &ids[VICTIM], &ms[VICTIM]).await;
+    assert!(matches!(forked, Err(NodeError::RelayForked { .. })));
+
+    let followed = follow_relay(
+        &disk.client(&fork),
+        &ids[VICTIM],
+        ms[VICTIM].ids(),
+        &ms[VICTIM].log_key(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(followed.dropped, 1);
+    approve_with(
+        &disk.client(&fork),
+        &ids,
+        &ms,
+        VICTIM,
+        p,
+        &mut disk.nonces(),
+    )
+    .await
+    .unwrap();
+    let again = logged(&fork, &ids, &ms, VICTIM, p).await;
+    assert_ne!(
+        again, dropped,
+        "the nonce of the dropped vote is retired, never reposted on the followed history"
+    );
+}
+
+#[tokio::test]
+async fn following_a_relay_that_dropped_a_proposal_resets_the_pool() {
+    let mut server = Server::new();
+    let (relay, ids, ms, mut pools) = vault_on(server.relay(), 2, 3, true).await;
+    let fork = server.fork().await;
+    let disk = Disk::new(&ms[VICTIM]);
+    let victim = ids[VICTIM].public().sig_pk;
+    let p = propose(&relay, &ids[COSIGNER], &ms[COSIGNER], 1, note(&ms[0], 0)).await;
+    let (_, main) = load_state(&disk.client(&relay), &ids[VICTIM], &ms[VICTIM])
+        .await
+        .unwrap();
+    let pre = main.proposals[&p].preprocessed.clone().unwrap();
+    let taken: Vec<Vec<u8>> = pre
+        .groups_of(&victim)
+        .iter()
+        .map(|g| pre.commitment(*g, 0, &victim).unwrap().to_vec())
+        .collect();
+    assert!(!taken.is_empty() && taken.iter().all(|c| pools[VICTIM].contains(c)));
+    propose(&fork, &ids[COSIGNER], &ms[COSIGNER], 2, note(&ms[0], 1)).await;
+
+    follow_relay(
+        &disk.client(&fork),
+        &ids[VICTIM],
+        ms[VICTIM].ids(),
+        &ms[VICTIM].log_key(),
+    )
+    .await
+    .unwrap();
+    top_up_pool(
+        &disk.client(&fork),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut pools[VICTIM],
+        false,
+        None,
+        &mut StdRng::seed_from_u64(8),
+    )
+    .await
+    .unwrap();
+    assert!(
+        taken.iter().all(|c| !pools[VICTIM].contains(c)),
+        "pool nonces the dropped proposal took are forgotten"
+    );
+    let (chain, _) = load_state(&fork, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    let key = ms[VICTIM].log_key();
+    let resets = chain
+        .entries()
+        .iter()
+        .filter(|e| e.header.author == victim)
+        .filter_map(|e| e.decrypt(&key).ok())
+        .filter(|b| matches!(VaultEvent::from_bytes(b), Ok(VaultEvent::PoolReset)))
+        .count();
+    assert_eq!(
+        resets, 1,
+        "the next top-up retires the unassigned commitments"
+    );
+    top_up_pool(
+        &disk.client(&fork),
+        &ids[VICTIM],
+        &ms[VICTIM],
+        &mut pools[VICTIM],
+        false,
+        None,
+        &mut StdRng::seed_from_u64(9),
+    )
+    .await
+    .unwrap();
+    let (chain, _) = load_state(&fork, &ids[VICTIM], &ms[VICTIM]).await.unwrap();
+    assert_eq!(
+        chain
+            .entries()
+            .iter()
+            .filter(|e| e.header.author == victim)
+            .filter_map(|e| e.decrypt(&key).ok())
+            .filter(|b| matches!(VaultEvent::from_bytes(b), Ok(VaultEvent::PoolReset)))
+            .count(),
+        1,
+        "once"
+    );
+}
+
+async fn concentrated_veto(t: u16, n: u16) {
+    let (relay, ids, ms, _) = vault(t, n, false).await;
+    let veto = usize::from(n) - 1;
+    let targets: Vec<usize> = (0..usize::from(t) - 1).collect();
+    let others: Vec<usize> = (usize::from(t) - 1..veto).collect();
+    let p = propose(&relay, &ids[0], &ms[0], 1, note(&ms[0], 0)).await;
+    let mut stores: Vec<MemoryNonceStore> = (0..n).map(|_| MemoryNonceStore::default()).collect();
+    for &m in &targets {
+        approve_with(&relay, &ids, &ms, m, p, &mut stores[m])
+            .await
+            .unwrap();
+    }
+    for round in 0..zafe_core::vault::approval_cap(t) as u64 + 3 {
+        revote(&relay, &ids, &ms, veto, p, 900 + round).await;
+        for &m in &targets {
+            refresh_as(&relay, &ids, &ms, m, &mut stores[m]).await;
+        }
+    }
+    for &m in &others {
+        approve_with(&relay, &ids, &ms, m, p, &mut stores[m])
+            .await
+            .unwrap();
+    }
+    for &m in &targets {
+        refresh_as(&relay, &ids, &ms, m, &mut stores[m]).await;
+    }
+    let silent = silent_list(&format!("concentrated-{t}-{n}"));
+    silent.update(&[frost_id(&ms[veto])], &[]);
+    let sender = targets[0];
+    let request = send_as(&relay, &ids, &ms, sender, p, &silent, &mut stores[sender])
+        .await
+        .expect("the honest members still seal a round");
+    let honest: BTreeSet<usize> = [sender].into_iter().chain(others.iter().copied()).collect();
+    assert_eq!(
+        request.signers,
+        honest.iter().map(|m| frost_id(&ms[*m])).collect(),
+        "a round without the member who keeps voting again"
+    );
+    let mut shares = Vec::new();
+    for &m in &honest {
+        shares.push((
+            m,
+            sign_as(&relay, &ids, &ms, m, &request, &mut stores[m])
+                .await
+                .unwrap(),
+        ));
+    }
+    aggregates(&relay, &ids, &ms, &request, &shares).await;
+}
+
+#[tokio::test]
+async fn a_co_signer_ending_one_members_rounds_cant_veto_a_2_of_3() {
+    concentrated_veto(2, 3).await;
+}
+
+#[tokio::test]
+async fn a_co_signer_ending_two_members_rounds_cant_veto_a_3_of_5() {
+    concentrated_veto(3, 5).await;
+}
+
+#[tokio::test]
+async fn start_over_against_a_silent_member_waits_instead_of_spending_approvals() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let (sender, other, quiet) = (0, 1, 2);
+    let p = propose(&relay, &ids[sender], &ms[sender], 1, note(&ms[0], 0)).await;
+    let mut stores: [MemoryNonceStore; 3] = Default::default();
+    for member in [sender, quiet] {
+        approve_with(&relay, &ids, &ms, member, p, &mut stores[member])
+            .await
+            .unwrap();
+    }
+    let silent = silent_list("start-over");
+    silent.update(&[frost_id(&ms[quiet])], &[]);
+    let net = nu6_3_network();
+    let first = request_signatures(
+        &relay,
+        &ids[sender],
+        &ms[sender],
+        &net,
+        &view(),
+        p,
+        &BTreeSet::new(),
+        &silent,
+        &mut stores[sender],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(81),
+    )
+    .await
+    .expect("the only round is asked, silent member included");
+    let used: BTreeSet<[u8; 32]> = first.used_commitments.iter().copied().collect();
+    let me = ids[sender].public().sig_pk;
+    for _ in 0..4 {
+        let again = request_signatures(
+            &relay,
+            &ids[sender],
+            &ms[sender],
+            &net,
+            &view(),
+            p,
+            &used,
+            &silent,
+            &mut stores[sender],
+            &mut MemoryPoolStore::default(),
+            &mut StdRng::seed_from_u64(82),
+        )
+        .await;
+        assert!(
+            matches!(&again, Err(NodeError::NotReady(m)) if m.contains("wait for another approval")),
+            "Start over waits: {:?}",
+            again.as_ref().err()
+        );
+        let tapped = zafe_core::node::approve_again(
+            &relay,
+            &ids[sender],
+            &ms[sender],
+            &net,
+            &view(),
+            p,
+            &mut stores[sender],
+            &mut MemoryPoolStore::default(),
+            &mut StdRng::seed_from_u64(83),
+        )
+        .await;
+        assert!(matches!(tapped, Err(NodeError::NotReady(_))), "{tapped:?}");
+    }
+    let (_, state) = load_state(&relay, &ids[0], &ms[0]).await.unwrap();
+    assert_eq!(
+        state.proposals[&p].charged_approvals(&me),
+        1,
+        "the budget is kept"
+    );
+    assert!(!can_approve_again(
+        &state,
+        &state.proposals[&p],
+        &me,
+        &stores[sender]
+    ));
+
+    approve_with(&relay, &ids, &ms, other, p, &mut stores[other])
+        .await
+        .unwrap();
+    let request = request_signatures(
+        &relay,
+        &ids[sender],
+        &ms[sender],
+        &net,
+        &view(),
+        p,
+        &used,
+        &silent,
+        &mut stores[sender],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(84),
+    )
+    .await
+    .expect("once another member approves, the sender steps out and seals");
+    assert_eq!(
+        request.request.signers,
+        BTreeSet::from([frost_id(&ms[sender]), frost_id(&ms[other])])
+    );
+    let mine = sign_as(
+        &relay,
+        &ids,
+        &ms,
+        sender,
+        &request.request,
+        &mut stores[sender],
+    )
+    .await
+    .unwrap();
+    let theirs = sign_as(
+        &relay,
+        &ids,
+        &ms,
+        other,
+        &request.request,
+        &mut stores[other],
+    )
+    .await
+    .unwrap();
+    aggregates(
+        &relay,
+        &ids,
+        &ms,
+        &request.request,
+        &[(sender, mine), (other, theirs)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn start_over_in_a_2_of_2_steps_out_and_the_other_member_follows() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let (sender, other) = (0, 1);
+    let p = propose(&relay, &ids[sender], &ms[sender], 1, note(&ms[0], 0)).await;
+    let mut stores: [MemoryNonceStore; 2] = Default::default();
+    for member in [sender, other] {
+        approve_with(&relay, &ids, &ms, member, p, &mut stores[member])
+            .await
+            .unwrap();
+    }
+    let silent = silent_list("start-over-2of2");
+    let first = request_signatures(
+        &relay,
+        &ids[sender],
+        &ms[sender],
+        &nu6_3_network(),
+        &view(),
+        p,
+        &BTreeSet::new(),
+        &silent,
+        &mut stores[sender],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(91),
+    )
+    .await
+    .unwrap();
+    let used: BTreeSet<[u8; 32]> = first.used_commitments.iter().copied().collect();
+    let before = log_len(&relay, &ids, &ms).await;
+    let waiting = request_signatures(
+        &relay,
+        &ids[sender],
+        &ms[sender],
+        &nu6_3_network(),
+        &view(),
+        p,
+        &used,
+        &silent,
+        &mut stores[sender],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(92),
+    )
+    .await;
+    assert!(matches!(waiting, Err(NodeError::NotReady(_))));
+    assert_eq!(
+        log_len(&relay, &ids, &ms).await,
+        before + 1,
+        "the other member is in the round, so the sender steps out"
+    );
+    assert_eq!(
+        refresh_as(&relay, &ids, &ms, other, &mut stores[other]).await,
+        vec![p]
+    );
+    let request = request_signatures(
+        &relay,
+        &ids[sender],
+        &ms[sender],
+        &nu6_3_network(),
+        &view(),
+        p,
+        &used,
+        &silent,
+        &mut stores[sender],
+        &mut MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(93),
+    )
+    .await
+    .unwrap();
+    assert_ne!(request.request.signers.len(), 0);
+    sign_as(
+        &relay,
+        &ids,
+        &ms,
+        other,
+        &request.request,
+        &mut stores[other],
+    )
+    .await
+    .unwrap();
 }

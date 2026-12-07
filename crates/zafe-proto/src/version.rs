@@ -11,7 +11,7 @@ pub const VAULT_MATERIAL: u16 = 2;
 pub const DKG_ROUND1: u16 = 4;
 pub const SIGNING_REQUEST: u16 = 1;
 pub const SIGNATURE_SHARES: u16 = 1;
-pub const NONCES: u16 = 2;
+pub const NONCES: u16 = 3;
 pub const POOL_NONCE: u16 = 2;
 pub const OWN_SHARES: u16 = 1;
 pub const USED_COMMITMENTS: u16 = 1;
@@ -33,6 +33,7 @@ pub const MOVE_MESSAGE: u16 = 1;
 pub const MOVE_STATE: u16 = 1;
 pub const MOVE_LINK: u16 = 1;
 pub const DESKTOP_SECRETS: u16 = 1;
+pub const RETIRED_NONCES: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -69,6 +70,7 @@ pub enum Format {
     MoveState,
     MoveLink,
     DesktopSecrets,
+    RetiredNonces,
 }
 
 impl Format {
@@ -107,6 +109,7 @@ impl Format {
             Format::MoveState => MOVE_STATE,
             Format::MoveLink => MOVE_LINK,
             Format::DesktopSecrets => DESKTOP_SECRETS,
+            Format::RetiredNonces => RETIRED_NONCES,
         }
     }
 
@@ -145,6 +148,7 @@ impl Format {
             Format::MoveState => "relay move state",
             Format::MoveLink => "move link",
             Format::DesktopSecrets => "desktop secrets",
+            Format::RetiredNonces => "retired nonces",
         }
     }
 }

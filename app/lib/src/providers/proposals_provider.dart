@@ -352,7 +352,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
   }
 
-  Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
+  Future<rust.ApproveResult> approve(
+    String id, {
+    bool refresh = true,
+    bool again = false,
+  }) async {
     final vault = _vault;
     final paths = await ZafePaths.get();
     final result = await rust.approveProposal(
@@ -364,6 +368,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       seeds: vault.identity!,
       material: vault.material!,
       proposalId: id,
+      again: again,
     );
     if (state.sends[id] case final send? when !send.running) {
       state = state.copyWith(sends: {...state.sends}..remove(id));

@@ -46,6 +46,7 @@ ProposalInfo proposal(
   maybeSigned: false,
   sentAnyway: sentAnyway,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 ReceivedInfo receipt(String txid, {bool coinbase = false}) => ReceivedInfo(

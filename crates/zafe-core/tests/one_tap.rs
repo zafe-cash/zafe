@@ -68,8 +68,10 @@ impl Fixture {
         let mut pools: Vec<MemoryPoolStore> = (0..3).map(|_| MemoryPoolStore::default()).collect();
         let mut published: Vec<Vec<Vec<u8>>> = Vec::new();
         for (i, pool) in pools.iter_mut().enumerate() {
-            published
-                .push(new_pool_commitments(&members[i].1.key_package, 2, pool, &mut rng).unwrap());
+            published.push(
+                new_pool_commitments(&members[i].1.key_package, 2, pool, b"vault", &mut rng)
+                    .unwrap(),
+            );
         }
         let groups = vec![vec![0, 1], vec![0, 2], vec![1, 2]];
         let mut next = [0usize; 3];

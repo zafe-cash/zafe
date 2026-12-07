@@ -228,26 +228,59 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   rename + fsync dir). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
   vault id)`; `put` errors so a failed write never publishes an approval. The directory must be
   excluded from backups/device transfer (Android done; iOS `isExcludedFromBackup` not yet).
+  Nonces are **hedged** (`signing::commit_hedged`): the RNG's bytes are hashed with vault id,
+  log head, proposal, PCZT hash and spend index (pool: log head + batch position), so a
+  replayed RNG on another history still gets another nonce.
   Interactive replies are kept (`keep_reply`) until the relay accepts them; `respond` skips
   closed/expired proposals. `FileNonceStore::take` claims by **renaming** to
   `<file>.<random>.taking` (one of two racing processes wins), reads, then deletes; a leftover
   claim counts as released (`NonceStore::claimed`), never read or renamed back.
-- **A share leaves only for logged votes** (`node::check_request_logged`, in `respond` and
-  `sign_own_shares`): every signer's commitments in a request are its latest logged vote's,
-  nobody else is in the packages. So a signature implies the log reached Approved (rule 5);
-  never a failed append, a vote replaced by a reject, or a pool commitment. An approval whose
-  append failed reposts its stored commitments (`approve`).
+- **A share leaves only for its sealed round** (`docs/desktop/nonce-rollback.md` R1-R3;
+  `node::check_request_canonical`, in `respond` and `sign_own_shares`): replay groups counted
+  approvals (commitments that parse, one per spend, not logged before by that author) into
+  `ProposalState.rounds` in log order; each joins the earliest round that isn't sealed and
+  lacks its author; t members seal it. A request must be exactly the package of the sealed
+  round holding this member's commitments, the proposal Approved, every round member still
+  approving (a dead round still signs: the nonce signs its own round or nothing). So a
+  signature implies the log reached Approved (rule 5); never a failed append, a vote replaced
+  by a reject, or a pool commitment. Derived state only: no replay or version change. An
+  approval whose append failed reposts its stored commitments byte for byte (`approve`).
+  **An approval that seals its round pins the nonce** (`NONCES` 3 stores the package hash;
+  `Member::sign` refuses any other package, `PinnedElsewhere`). A round is **dead** once a
+  member logs another approval, rejects, or loses its seat (`move_seat` rekeys it and sets
+  `seat_moved`: such a round never signs).
+  **The log copy must be on disk before a share leaves** (`save_copy` errors: `respond`,
+  `sign_own_shares`, one-tap `approve`); `keep_copy` only logs, for everything else.
 - **Reject never follows a released signature** (`node::reject` → `AlreadySigned`, nothing
   logged): not with one-tap shares (logged or kept), a kept or sent reply (an interactive
   approval in the log whose nonces aren't here, once the proposal is possibly signed: a
   restored phone may reject before that), or a claimed nonce file. It `take`s this
   phone's nonces first.
 - **Leader**: never messages itself (relay 403); when it is a signer it signs locally
-  (`node::sign_own_shares`, keeps `<id>.own` until broadcast). Asks itself first, then members
-  not in `SilentSigners`, then the silent ones (`node::order_signers`). Persists each request
-  (`<id>.req`) and used commitment sets; **Start over** deletes only `.req`/`.own`, so the
-  next round needs t fresh approvals. A member can re-approve exactly when it holds no nonces
-  for (proposal, pczt hash). `used_commitments.bin` unreadable is an **error**, never empty.
+  (`node::sign_own_shares`, keeps `<id>.own` until broadcast). **Asks only sealed, live
+  rounds, in log order** (`request_signatures`; rounds without `SilentSigners` first), never
+  another signer set. **Steps out** when its own round can't complete (sealed but refused,
+  used or dead, or pinned elsewhere; or holding a silent member while its new approval would
+  seal another round): drops its unreleased nonce and approves again, no tap. Members whose
+  round died approve again in the background (`refresh_dead_rounds`, bridge
+  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). Automatic approvals replace only a nonce
+  still held (never after a released share). **Whoever ends a round pays for it**
+  (`Round.ended_by`, `ProposalState.charged`): an approval counts against its author's cap
+  `approval_cap` = t + 2 per proposal, except one made because another member ended the
+  author's round, which is free. Past the cap an approval neither joins nor ends a round, so a
+  member voting again in a loop can't veto a payment or exhaust anyone else's cap; then
+  `needs_reapproval` asks. A charged approval again is made only if it seals a round now or every
+  other member is in the round it leaves (`may_approve_again`); otherwise "wait for another
+  approval", so silence plus Start over can't drain the sender's cap. An approval whose post failed is posted again (`approval_unlogged`);
+  the automatic path takes the old nonce only after the vote checks and stops if it is already
+  gone. Approving again over a live round needs intent: `node::approve_again`, bridge
+  `approve_proposal(.., again)`, CLI `zafe approve --again`; the UI offers it from
+  `ProposalInfo.can_approve_again`; plain `approve` stays `AlreadyApproved`. A kept `.req`
+  that is no longer a signable round is dropped with its `.own` (`request_is_live`). Persists each
+  request (`<id>.req`) and used commitment sets; **Start over** deletes only `.req`/`.own`,
+  so the next round needs t fresh approvals. A member can re-approve when it holds no nonces
+  for (proposal, pczt hash), or when its round is dead or pinned elsewhere (`approval_stale`).
+  `used_commitments.bin` unreadable is an **error**, never empty.
   A share that doesn't verify ends the round (`NodeError::InvalidShares`, FROST names the
   culprit): callers mark it silent and drop `.req`/`.own`; unusable logged commitments are
   skipped and marked silent in `request_signatures`.
@@ -378,7 +411,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     ML-KEM-sealed to the new phone; v2/v3 still read, never sent),
     `INVITE` 3 (2: safety words; 3: vault id + label + relay URL, v2 reads as label = vault
     id on the default relay), `VAULT_MATERIAL` 2 (`relay`; v1 reads as legacy),
-    `NONCES`/`POOL_NONCE` 2 (encrypted; v1 still read), `DKG_ROUND1` 4 (ML-KEM key; v3 refused, so
+    `NONCES` 3 (2026-12-07: optional round pin, version in the AEAD data; v2 reads unpinned, v1 plain), `POOL_NONCE` 2
+    (encrypted; v1 still read), `RETIRED_NONCES` 1 (`<vault id>.retired.bin` beside the log
+    copy), `DKG_ROUND1` 4 (ML-KEM key; v3 refused, so
     there is no classical setup), `LOG_CACHE` 1,
     `LOG_KEY_MESSAGE` 1 (setup log key + create token; the untagged 36-byte payload still
     reads), `SEAT_LINK` 1 (`zafe-seat-v1:`), `RELAY_STATUS` 1, `MOVE_MESSAGE` 1 (arrival /
@@ -400,6 +435,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `LogCopyInvalid`, never a silent first load. Call `log_cache::configure` once per
   process/isolate (the bridge's `identity()` fails closed otherwise). Restore with
   `reseed_relay`; leave a fork only via `node::follow_relay` (behind a dialog + unlock).
+  **Replacing the copy** (`follow_relay`, a relay-move switch: `node::replace_copy`) first
+  records what it drops (`RETIRED_NONCES`): nonces of proposals with dropped votes (unless this
+  member's round was sealed in the shared part) or proposals are taken before any signing path
+  uses the store (an entry clears only once the nonce is gone), pool nonces a dropped
+  proposal took are forgotten, and a dropped `Proposal`/`Commitments` makes the next
+  `top_up_pool` log `PoolReset`. Unreadable record = error.
   Don't build anything that changes replay of existing entries without a gate.
 - **Relay moves** (`docs/relay-move.md` §4, `node/relay_move.rs`, `moves.rs`): the vault
   switches only by a `VaultMoved` entry carrying m = max(t, n − t + 1) distinct current
@@ -427,7 +468,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   new-relay entries** past it; a new-relay entry that conflicts with the old relay is
   `MoveConflict` (the switch refuses; writes stay on the old relay, never frozen). Following a switch voids the copy's entries after the point they part
   only if `relay_move::droppable` allows (intent only, nothing possibly signed lost;
-  `LogCache::replace`), else `RelayForked`. A move state
+  `node::replace_copy`, which retires what it drops), else `RelayForked`. A move state
   keeps the relay it left from (`MoveState.from`), so starting the next move before the
   app saved the last switch never sends the phone back to an older relay.
 - **Relay membership check**: `reseed` lets the restorer pick members, so
@@ -473,8 +514,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   per (sender, recipient) pair, a sender at most half the vault's messages, an author at
   most half the log (`quota::author_log_cap`, appends only; reseed takes a signed history
   whole but counts it per author, so a move gives no fresh share). Only a pair's 507 names
-  one recipient (`RECIPIENT_FULL`): a leader rebuilds the round without that signer
-  (`node::undeliverable`; never sends a round that can't complete); any other 507 fails it.
+  one recipient (`RECIPIENT_FULL`): a leader marks it silent and tries the next round or
+  steps out (`node::undeliverable`; never swaps a signer); any other 507 fails it.
   Stored items are at most `MAX_ENTRY_BYTES` (< `MAX_BODY_BYTES`, so a reseed fits one).
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations

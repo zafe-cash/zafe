@@ -114,6 +114,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> seeds,
     required List<int> material,
     required String proposalId,
+    required bool again,
   });
 
   Future<bool> crateApiRepairApproveSeatMove({
@@ -674,6 +675,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<int> seeds,
     required List<int> material,
     required String proposalId,
+    required bool again,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -687,6 +689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(material, serializer);
           sse_encode_String(proposalId, serializer);
+          sse_encode_bool(again, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -708,6 +711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           seeds,
           material,
           proposalId,
+          again,
         ],
         apiImpl: this,
       ),
@@ -726,6 +730,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "seeds",
           "material",
           "proposalId",
+          "again",
         ],
       );
 
@@ -4497,8 +4502,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProposalInfo dco_decode_proposal_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 25)
-      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return ProposalInfo(
       id: dco_decode_String(arr[0]),
       author: dco_decode_String(arr[1]),
@@ -4525,6 +4530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       maybeSigned: dco_decode_bool(arr[22]),
       invalidatedBy: dco_decode_opt_String(arr[23]),
       needsNewProposal: dco_decode_bool(arr[24]),
+      canApproveAgain: dco_decode_bool(arr[25]),
     );
   }
 
@@ -5705,6 +5711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_maybeSigned = sse_decode_bool(deserializer);
     var var_invalidatedBy = sse_decode_opt_String(deserializer);
     var var_needsNewProposal = sse_decode_bool(deserializer);
+    var var_canApproveAgain = sse_decode_bool(deserializer);
     return ProposalInfo(
       id: var_id,
       author: var_author,
@@ -5731,6 +5738,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       maybeSigned: var_maybeSigned,
       invalidatedBy: var_invalidatedBy,
       needsNewProposal: var_needsNewProposal,
+      canApproveAgain: var_canApproveAgain,
     );
   }
 
@@ -6911,6 +6919,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.maybeSigned, serializer);
     sse_encode_opt_String(self.invalidatedBy, serializer);
     sse_encode_bool(self.needsNewProposal, serializer);
+    sse_encode_bool(self.canApproveAgain, serializer);
   }
 
   @protected

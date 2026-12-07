@@ -6,8 +6,8 @@ use reddsa::frost::redpallas::Identifier;
 use serde::Deserialize;
 use zafe_core::{
     node::{
-        append_event, approve, load_state, one_tap_stuck, read_inbox, request_signatures, respond,
-        sign_own_shares, ChainView, SilentSigners, VaultMaterial,
+        append_event, approve, load_state, one_tap_stuck, read_inbox, refresh_dead_rounds,
+        request_signatures, respond, sign_own_shares, ChainView, SilentSigners, VaultMaterial,
     },
     relay_client::RelayClient,
     session::{
@@ -281,10 +281,12 @@ async fn a_one_tap_vote_is_completed_interactively() {
         &ids[0],
         &materials[0],
         &net,
-        TARGET_HEIGHT - 1,
+        &view(),
         proposal,
         &BTreeSet::new(),
         &silent,
+        &mut stores[0],
+        &mut pools[0],
         &mut rng,
     )
     .await
@@ -322,16 +324,39 @@ async fn a_one_tap_vote_is_completed_interactively() {
         used,
         "fresh commitments for the next round"
     );
+    assert!(
+        p.rounds[0].dead && !p.rounds[1].sealed(2),
+        "member 0's new approval ends the first round and opens the next"
+    );
+
+    let refreshed = refresh_dead_rounds(
+        &relay,
+        &ids[1],
+        &materials[1],
+        &net,
+        &view(),
+        &mut stores[1],
+        &mut MemoryPoolStore::default(),
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    assert_eq!(refreshed, vec![proposal], "member 1 approves again, no tap");
+    let (_, state) = load_state(&relay, &ids[0], &materials[0]).await.unwrap();
+    let p = &state.proposals[&proposal];
+    assert!(p.rounds[1].sealed(2));
 
     let sent = request_signatures(
         &relay,
         &ids[0],
         &materials[0],
         &net,
-        TARGET_HEIGHT - 1,
+        &view(),
         proposal,
         &BTreeSet::new(),
         &silent,
+        &mut stores[0],
+        &mut pools[0],
         &mut rng,
     )
     .await

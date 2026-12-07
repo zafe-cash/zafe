@@ -87,6 +87,8 @@ enum Command {
     },
     Approve {
         proposal: String,
+        #[arg(long)]
+        again: bool,
     },
     Reject {
         proposal: String,
@@ -400,7 +402,7 @@ async fn main() -> Result<()> {
                 );
             }
         }
-        Command::Approve { proposal } => {
+        Command::Approve { proposal, again } => {
             let material = home.material()?;
             let (_, state) = node::load_state(&relay, &home.identity()?, &material).await?;
             let view =
@@ -411,18 +413,34 @@ async fn main() -> Result<()> {
                 FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let mut pool =
                 FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?);
-            let approved = node::approve(
-                &relay,
-                &home.identity()?,
-                &material,
-                &network(),
-                &view,
-                parse_proposal(&proposal)?,
-                &mut store,
-                &mut pool,
-                &mut rng,
-            )
-            .await?;
+            let (me, id) = (home.identity()?, parse_proposal(&proposal)?);
+            let approved = if again {
+                node::approve_again(
+                    &relay,
+                    &me,
+                    &material,
+                    &network(),
+                    &view,
+                    id,
+                    &mut store,
+                    &mut pool,
+                    &mut rng,
+                )
+                .await?
+            } else {
+                node::approve(
+                    &relay,
+                    &me,
+                    &material,
+                    &network(),
+                    &view,
+                    id,
+                    &mut store,
+                    &mut pool,
+                    &mut rng,
+                )
+                .await?
+            };
             let verified = &approved.verified;
             println!(
                 "verified and approved{}: {} payment(s), fee {} zat, change {} zat, {} spend(s) to sign",
@@ -590,22 +608,32 @@ async fn main() -> Result<()> {
         }
         Command::Request { proposal } => {
             let material = home.material()?;
-            let tip = tip(&home, &material, &cli.lightwalletd).await?;
             let id = parse_proposal(&proposal)?;
             let used_path = home.path(REQUESTS_DIR).join(state_dir::USED_COMMITMENTS);
             let mut used = match fs::read(&used_path) {
                 Ok(bytes) => node::decode_used_commitments(&bytes)?,
                 Err(_) => Default::default(),
             };
+            let me = home.identity()?;
+            let (_, state) = node::load_state(&relay, &me, &material).await?;
+            let view =
+                node::ChainView::of(&open_wallet(&home, &material, &cli.lightwalletd).await?)?
+                    .with_mempool(&state, &mut connect(&cli.lightwalletd).await?)
+                    .await?;
+            let tip = view.tip;
+            let mut store =
+                FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let sent = node::request_signatures(
                 &relay,
-                &home.identity()?,
+                &me,
                 &material,
                 &network(),
-                tip,
+                &view,
                 id,
                 &used,
                 &node::SilentSigners::at(home.path(REQUESTS_DIR).join(state_dir::SILENT_SIGNERS)),
+                &mut store,
+                &mut FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?),
                 &mut rng,
             )
             .await?;
@@ -616,8 +644,6 @@ async fn main() -> Result<()> {
                 &home.path(&format!("requests/{proposal}.bin")),
                 &node::encode_request(&sent.request)?,
             )?;
-            let mut store =
-                FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             if let Some(own) = node::sign_own_shares(
                 &relay,
                 &home.identity()?,
@@ -872,15 +898,17 @@ async fn main() -> Result<()> {
         }
         Command::Respond => {
             let material = home.material()?;
-            let tip = tip(&home, &material, &cli.lightwalletd).await?;
+            let me = home.identity()?;
+            let view =
+                node::ChainView::of(&open_wallet(&home, &material, &cli.lightwalletd).await?)?;
             let mut store =
                 FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let report = node::respond(
                 &relay,
-                &home.identity()?,
+                &me,
                 &material,
                 &network(),
-                tip,
+                view.tip,
                 &mut store,
                 &mut rng,
             )
@@ -889,6 +917,20 @@ async fn main() -> Result<()> {
                 eprintln!("skipped request for {}: {reason}", hex::encode(proposal));
             }
             println!("answered {} signing request(s)", report.answered.len());
+            let refreshed = node::refresh_dead_rounds(
+                &relay,
+                &me,
+                &material,
+                &network(),
+                &view,
+                &mut store,
+                &mut FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?),
+                &mut rng,
+            )
+            .await?;
+            if !refreshed.is_empty() {
+                println!("approved {} payment(s) again", refreshed.len());
+            }
         }
         Command::Finalize { proposal } => {
             let material = home.material()?;

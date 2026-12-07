@@ -76,6 +76,7 @@ rust.ProposalInfo _proposal(
   maybeSigned: false,
   sentAnyway: false,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 final _asked = _proposal(

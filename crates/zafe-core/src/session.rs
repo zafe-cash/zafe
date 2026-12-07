@@ -17,6 +17,7 @@ use crate::{
 };
 
 const PERSONAL_PCZT_HASH: &[u8; 16] = b"Zafe_PCZT_Hash__";
+const PERSONAL_ROUND_PIN: &[u8; 16] = b"Zafe_Round_Pin__";
 
 pub type ProposalId = [u8; 16];
 
@@ -48,6 +49,8 @@ pub enum SessionError {
     IncompleteShares,
     #[error("nonce storage: {0}")]
     Storage(String),
+    #[error("these nonces were made for another signing round")]
+    PinnedElsewhere,
 }
 
 pub fn pczt_hash(pczt: &Pczt) -> Result<[u8; 32], SessionError> {
@@ -62,18 +65,44 @@ pub fn pczt_hash(pczt: &Pczt) -> Result<[u8; 32], SessionError> {
     Ok(hash.as_bytes().try_into().expect("32 bytes"))
 }
 
+pub fn packages_hash(packages: &[SigningPackage]) -> Result<[u8; 32], SessionError> {
+    let mut state = blake2b_simd::Params::new()
+        .hash_length(32)
+        .personal(PERSONAL_ROUND_PIN)
+        .to_state();
+    state.update(&(packages.len() as u64).to_le_bytes());
+    for package in packages {
+        let bytes = package
+            .serialize()
+            .map_err(|e| SessionError::Encoding(format!("{e:?}")))?;
+        state.update(&(bytes.len() as u64).to_le_bytes());
+        state.update(&bytes);
+    }
+    Ok(state.finalize().as_bytes().try_into().expect("32 bytes"))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub commitments: Vec<SigningCommitments>,
+    pub pin: Option<[u8; 32]>,
+}
+
 pub trait NonceStore {
     fn contains(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool;
+    fn held(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Held>;
     fn commitments(
         &self,
         proposal: &ProposalId,
         pczt_hash: &[u8; 32],
-    ) -> Option<Vec<SigningCommitments>>;
+    ) -> Option<Vec<SigningCommitments>> {
+        self.held(proposal, pczt_hash).map(|h| h.commitments)
+    }
     fn put(
         &mut self,
         proposal: ProposalId,
         pczt_hash: [u8; 32],
         nonces: Vec<SigningNonces>,
+        pin: Option<[u8; 32]>,
     ) -> Result<(), SessionError>;
     fn take(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<SigningNonces>>;
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool;
@@ -145,11 +174,13 @@ pub fn new_pool_commitments<R: RngCore + CryptoRng>(
     key_package: &KeyPackage,
     count: usize,
     pool: &mut impl PoolStore,
+    context: &[u8],
     rng: &mut R,
 ) -> Result<Vec<Vec<u8>>, SessionError> {
     let mut out = Vec::with_capacity(count);
-    for _ in 0..count {
-        let (nonces, commitments) = signing::commit(key_package, rng);
+    for i in 0..count {
+        let hedge = [context, &(i as u64).to_le_bytes()].concat();
+        let (nonces, commitments) = signing::commit_hedged(key_package, &hedge, rng);
         let bytes = commitments
             .serialize()
             .map_err(|e| SessionError::Encoding(format!("{e:?}")))?;
@@ -179,9 +210,11 @@ pub fn group_package(
     Ok(signing::signing_package(map, sighash))
 }
 
+type HeldNonces = (Vec<SigningNonces>, Option<[u8; 32]>);
+
 #[derive(Default)]
 pub struct MemoryNonceStore(
-    BTreeMap<(ProposalId, [u8; 32]), Vec<SigningNonces>>,
+    BTreeMap<(ProposalId, [u8; 32]), HeldNonces>,
     BTreeMap<[u8; 32], Vec<u8>>,
 );
 
@@ -189,26 +222,26 @@ impl NonceStore for MemoryNonceStore {
     fn contains(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
         self.0.contains_key(&(*proposal, *pczt_hash))
     }
-    fn commitments(
-        &self,
-        proposal: &ProposalId,
-        pczt_hash: &[u8; 32],
-    ) -> Option<Vec<SigningCommitments>> {
+    fn held(&self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Held> {
         self.0
             .get(&(*proposal, *pczt_hash))
-            .map(|nonces| nonces.iter().map(|n| *n.commitments()).collect())
+            .map(|(nonces, pin)| Held {
+                commitments: nonces.iter().map(|n| *n.commitments()).collect(),
+                pin: *pin,
+            })
     }
     fn put(
         &mut self,
         proposal: ProposalId,
         pczt_hash: [u8; 32],
         nonces: Vec<SigningNonces>,
+        pin: Option<[u8; 32]>,
     ) -> Result<(), SessionError> {
-        self.0.insert((proposal, pczt_hash), nonces);
+        self.0.insert((proposal, pczt_hash), (nonces, pin));
         Ok(())
     }
     fn take(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> Option<Vec<SigningNonces>> {
-        self.0.remove(&(*proposal, *pczt_hash))
+        self.0.remove(&(*proposal, *pczt_hash)).map(|(n, _)| n)
     }
     fn claimed(&self, _: &ProposalId, _: &[u8; 32]) -> bool {
         false
@@ -242,6 +275,8 @@ pub struct Member<'a> {
     pub vault_fvk: &'a FullViewingKey,
 }
 
+pub type RoundCommitments = Vec<BTreeMap<Identifier, SigningCommitments>>;
+
 impl Member<'_> {
     pub fn approve<R: RngCore + CryptoRng>(
         &self,
@@ -249,6 +284,19 @@ impl Member<'_> {
         pczt: &Pczt,
         expected: &Expectations,
         store: &mut impl NonceStore,
+        rng: &mut R,
+    ) -> Result<(Approval, VerifiedTx), SessionError> {
+        self.approve_in_round(proposal, pczt, expected, store, None, &[], rng)
+    }
+
+    pub fn approve_in_round<R: RngCore + CryptoRng>(
+        &self,
+        proposal: ProposalId,
+        pczt: &Pczt,
+        expected: &Expectations,
+        store: &mut impl NonceStore,
+        sealing: Option<&RoundCommitments>,
+        context: &[u8],
         rng: &mut R,
     ) -> Result<(Approval, VerifiedTx), SessionError> {
         let verified = verify_pczt(pczt, self.vault_fvk, expected)?;
@@ -259,9 +307,40 @@ impl Member<'_> {
         let (nonces, commitments): (Vec<_>, Vec<_>) = verified
             .spends_to_sign
             .iter()
-            .map(|_| signing::commit(self.key_package, rng))
+            .enumerate()
+            .map(|(i, _)| {
+                let hedge = [
+                    context,
+                    proposal.as_slice(),
+                    hash.as_slice(),
+                    &(i as u64).to_le_bytes(),
+                ]
+                .concat();
+                signing::commit_hedged(self.key_package, &hedge, rng)
+            })
             .unzip();
-        store.put(proposal, hash, nonces)?;
+        let pin = match sealing {
+            Some(others) => {
+                if others.len() != commitments.len() {
+                    return Err(SessionError::WrongPackageCount {
+                        expected: commitments.len(),
+                        got: others.len(),
+                    });
+                }
+                let packages: Vec<SigningPackage> = others
+                    .iter()
+                    .zip(&commitments)
+                    .map(|(others, mine)| {
+                        let mut all = others.clone();
+                        all.insert(self.identifier, *mine);
+                        signing::signing_package(all, &verified.sighash)
+                    })
+                    .collect();
+                Some(packages_hash(&packages)?)
+            }
+            None => None,
+        };
+        store.put(proposal, hash, nonces, pin)?;
         Ok((
             Approval {
                 member: self.identifier,
@@ -297,8 +376,11 @@ impl Member<'_> {
             }
         }
 
-        let ours = store
-            .commitments(&request.proposal, &request.pczt_hash)
+        let Held {
+            commitments: ours,
+            pin,
+        } = store
+            .held(&request.proposal, &request.pczt_hash)
             .ok_or(SessionError::NoNonces)?;
         if ours.len() != spends.len() {
             return Err(SessionError::NoNonces);
@@ -307,6 +389,9 @@ impl Member<'_> {
             if package.signing_commitment(&self.identifier) != Some(*commitment) {
                 return Err(SessionError::NotOurCommitments(i));
             }
+        }
+        if pin.is_some_and(|pin| packages_hash(&request.packages).ok() != Some(pin)) {
+            return Err(SessionError::PinnedElsewhere);
         }
         let nonces = store
             .take(&request.proposal, &request.pczt_hash)

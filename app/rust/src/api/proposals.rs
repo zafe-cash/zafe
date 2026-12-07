@@ -224,6 +224,7 @@ pub struct ProposalInfo {
     pub maybe_signed: bool,
     pub invalidated_by: Option<String>,
     pub needs_new_proposal: bool,
+    pub can_approve_again: bool,
 }
 
 fn parse_id(hex_id: &str) -> Result<ProposalId, ZafeError> {
@@ -267,6 +268,7 @@ fn info(
     m: &VaultMaterial,
 ) -> Vec<ProposalInfo> {
     let d = &state.descriptor;
+    let members: Vec<[u8; 32]> = node::members_by_pk(state).into_keys().collect();
     let nonces = nonce_store(state_dir, seeds, m);
     let pool = pool_store(state_dir, seeds, m);
     let view = super::vault::synced_view(&m.descriptor.vault_id);
@@ -360,11 +362,18 @@ fn info(
             .map(|q| hex::encode(q.id)),
             needs_reapproval: matches!(p.status, ProposalStatus::Open | ProposalStatus::Approved)
                 && match p.approvals.get(&me) {
-                    Some(c) if !c.is_empty() => !nonces.contains(&p.id, &p.pczt_hash),
+                    Some(c) if !c.is_empty() => {
+                        !nonces.contains(&p.id, &p.pczt_hash)
+                            && p.may_approve_again(&me, d.threshold, &members)
+                            || (node::approval_stale(state, p, &me, &nonces)
+                                || node::approval_unlogged(p, &me, &nonces))
+                                && !node::auto_approval_allowed(state, p, &me)
+                    }
                     Some(_) => p.shares.contains_key(&me) && p.one_tap_blocked(),
                     None => false,
                 },
             needs_new_proposal: node::one_tap_stuck(state, &p.id, &me, &pool),
+            can_approve_again: node::can_approve_again(state, p, &me, &nonces),
         })
         .collect();
     out.sort_by_key(|p| {
@@ -1224,6 +1233,7 @@ pub fn approve_proposal(
     seeds: Vec<u8>,
     material: Vec<u8>,
     proposal_id: String,
+    again: bool,
 ) -> Result<ApproveResult, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
@@ -1234,17 +1244,20 @@ pub fn approve_proposal(
     watch.lap("tip");
     let mut store = nonce_store(&state_dir, &seeds, &m);
     let mut pool = pool_store(&state_dir, &seeds, &m);
-    let approved = runtime().block_on(node::approve(
-        &vault_relay(&relay_url, &m),
-        &me,
-        &m,
-        &net,
-        &view,
-        id,
-        &mut store,
-        &mut pool,
-        &mut OsRng,
-    ))?;
+    let relay = vault_relay(&relay_url, &m);
+    let approved = runtime().block_on(async {
+        if again {
+            node::approve_again(
+                &relay, &me, &m, &net, &view, id, &mut store, &mut pool, &mut OsRng,
+            )
+            .await
+        } else {
+            node::approve(
+                &relay, &me, &m, &net, &view, id, &mut store, &mut pool, &mut OsRng,
+            )
+            .await
+        }
+    })?;
     watch.steps(&approved.timings);
     watch.finish();
     Ok(ApproveResult {
@@ -1398,18 +1411,30 @@ pub fn answer_signing_requests(
         None => local_tip(&db_dir, &db_key, &lightwalletd_url, &m)?,
     };
     watch.lap("tip");
+    let relay = vault_relay(&relay_url, &m);
     let report = runtime().block_on(node::respond(
-        &vault_relay(&relay_url, &m),
-        &me,
-        &m,
-        &net,
-        tip,
-        &mut store,
-        &mut OsRng,
-    ));
+        &relay, &me, &m, &net, tip, &mut store, &mut OsRng,
+    ))?;
     watch.lap("relay");
+    let due = node::refresh_due(&relay, &m, &me.public().sig_pk, tip, &store);
+    match due.map_err(ZafeError::from).and_then(|due| {
+        due.then(|| chain_view(&db_dir, &db_key, &lightwalletd_url, &m, None))
+            .transpose()
+    }) {
+        Ok(None) => {}
+        Ok(Some(view)) => {
+            let mut pool = pool_store(&state_dir, &seeds, &m);
+            if let Err(e) = runtime().block_on(Box::pin(node::refresh_dead_rounds(
+                &relay, &me, &m, &net, &view, &mut store, &mut pool, &mut OsRng,
+            ))) {
+                eprintln!("approving again: {e}");
+            }
+        }
+        Err(e) => eprintln!("approving again: {e}"),
+    }
+    watch.lap("rounds");
     watch.finish();
-    Ok(report?.answered.len() as u32)
+    Ok(report.answered.len() as u32)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1547,16 +1572,34 @@ pub fn send_with_progress(
         return Ok(());
     }
 
-    let request = match fs::read(&req_path) {
-        Ok(bytes) => node::decode_request(&bytes)?,
-        Err(_) => {
+    let own_path =
+        leader_dir(&state_dir).join(format!("{}.{}", hex::encode(id), state_dir::OWN_SHARES_EXT));
+    let kept = fs::read(&req_path)
+        .ok()
+        .map(|bytes| node::decode_request(&bytes))
+        .transpose()?;
+    let kept = match kept {
+        Some(request) if node::request_is_live(&state, &request) => Some(request),
+        Some(_) => {
+            let _ = fs::remove_file(&req_path);
+            let _ = fs::remove_file(&own_path);
+            None
+        }
+        None => None,
+    };
+    let request = match kept {
+        Some(request) => request,
+        None => {
             let used_path = leader_dir(&state_dir).join(state_dir::USED_COMMITMENTS);
             let mut used: BTreeSet<[u8; 32]> = match fs::read(&used_path) {
                 Ok(bytes) => node::decode_used_commitments(&bytes)?,
                 Err(_) => BTreeSet::new(),
             };
+            let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, Some(&state))?;
+            let mut store = nonce_store(&state_dir, &seeds, &m);
+            let mut pool = pool_store(&state_dir, &seeds, &m);
             let sent = runtime().block_on(Box::pin(node::request_signatures(
-                &relay, &me, &m, &net, tip, id, &used, &silent, &mut OsRng,
+                &relay, &me, &m, &net, &view, id, &used, &silent, &mut store, &mut pool, &mut OsRng,
             )))?;
             used.extend(sent.used_commitments);
             fs::create_dir_all(leader_dir(&state_dir)).map_err(io)?;
@@ -1574,11 +1617,6 @@ pub fn send_with_progress(
     });
 
     runtime().block_on(async {
-        let own_path = leader_dir(&state_dir).join(format!(
-            "{}.{}",
-            hex::encode(id),
-            state_dir::OWN_SHARES_EXT
-        ));
         let own: Option<Vec<Vec<u8>>> = match fs::read(&own_path) {
             Ok(bytes) => Some(node::decode_own_shares(&bytes)?),
             Err(_) => {

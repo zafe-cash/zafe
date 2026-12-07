@@ -42,7 +42,7 @@ import Shot from '../../components/Shot.astro';
   <dl class="doc-fixes">
     <div><dt>“This transaction does not do what the request says”</dt><dd>Don’t approve it. Tell the other members, and write to <a href="mailto:security@zafe.cash">security@zafe.cash</a>.</dd></div>
     <div><dt>“Couldn’t check. Tap to retry.”</dt><dd>Usually a connection problem. Tap the line to check again.</dd></div>
-    <div><dt>“Approve again”</dt><dd>A signing round didn’t finish, a signer can’t sign with one tap, or this phone was restored. Tap it to approve once more.</dd></div>
+    <div><dt>“Approve again”</dt><dd>A signing round didn’t finish, a signer can’t sign with one tap, this phone was restored, or a co-signer in your round isn’t answering. Tap it to approve once more; the payment is then signed with the others.</dd></div>
     <div><dt>“Your signature is already out”</dt><dd>You can’t decline a payment you already signed. Ask its proposer to cancel it.</dd></div>
   </dl>
 </Doc>

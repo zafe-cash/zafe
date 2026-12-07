@@ -57,6 +57,7 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     maybeSigned: p.maybeSigned,
     invalidatedBy: p.invalidatedBy,
     needsNewProposal: p.needsNewProposal,
+    canApproveAgain: p.canApproveAgain,
   );
   await tester.pumpWidget(
     ProviderScope(
