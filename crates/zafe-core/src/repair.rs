@@ -136,7 +136,7 @@ impl RecoveryPin {
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
         let plain = Self::key(me).open(&name, &bytes).ok_or_else(|| {
-            NodeError::Protocol("this phone's seat recovery record can't be read".into())
+            NodeError::Protocol("this device's seat recovery record can't be read".into())
         })?;
         Ok(Some(version::decode(Format::RecoveryPin, &plain)?))
     }
@@ -262,7 +262,7 @@ pub async fn new_phone_words(
     let my_pk = me.public().sig_pk;
     if subject == my_pk {
         return Err(NodeError::Protocol(
-            "that recovery code is this phone's own".into(),
+            "that recovery code is this device's own".into(),
         ));
     }
     let values = relay
@@ -293,7 +293,7 @@ pub async fn new_phone_words(
         }
         Some(posted) if posted != challenge => {
             return Err(NodeError::Verification(
-                "the new phone's safety value changed after it was challenged: don't approve; \
+                "the new device's safety value changed after it was challenged: don't approve; \
                  ask them to start over"
                     .into(),
             ))
@@ -305,7 +305,8 @@ pub async fn new_phone_words(
     };
     if crate::sas::recovery_commitment(new, &revealed) != commitment {
         return Err(NodeError::Verification(
-            "the new phone's safety value doesn't match what it committed to: don't approve".into(),
+            "the new device's safety value doesn't match what it committed to: don't approve"
+                .into(),
         ));
     }
     Ok(Some(crate::sas::recovery_words(
@@ -327,10 +328,10 @@ pub async fn approve_replacement<R: RngCore + CryptoRng>(
         load_state(relay, me, material)
     );
     let words = words?
-        .ok_or_else(|| NodeError::NotReady("the new phone hasn't shown its words yet".into()))?;
+        .ok_or_else(|| NodeError::NotReady("the new device hasn't shown its words yet".into()))?;
     if crate::sas::normalize(confirmed_words) != words {
         return Err(NodeError::Verification(
-            "those aren't the words this phone shows for the new phone: don't approve".into(),
+            "those aren't the words this device shows for the new device: don't approve".into(),
         ));
     }
     let (mut chain, mut state) = loaded?;
@@ -1317,7 +1318,7 @@ pub async fn seat_finishing(
 
 pub fn finishing() -> NodeError {
     NodeError::NotReady(
-        "your seat is still finishing on the server; this phone retries on its own".into(),
+        "your seat is still finishing on the server; this device retries on its own".into(),
     )
 }
 

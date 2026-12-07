@@ -165,7 +165,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
             );
     } catch (_) {}
     return ZafeScreen(
-      title: 'Replace lost phone',
+      title: 'Replace a lost device',
       bottom: ActionButton(
         label: 'Approve move',
         doneLabel: 'Approved',
@@ -179,7 +179,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
       ),
       children: [
         Text(
-          'Who lost their phone?',
+          'Who lost their device?',
           style: AppTypography.labelLarge.copyWith(
             color: colors.text.secondary,
           ),
@@ -212,7 +212,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
         if (keptOn != null) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
-            'The old phone said it still has this seat on $keptOn: call $who first.',
+            'The old device said it still has this seat on $keptOn: call $who first.',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.warning,
             ),
@@ -220,7 +220,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Code from their new phone',
+          'Code from their new device',
           style: AppTypography.labelLarge.copyWith(
             color: colors.text.secondary,
           ),
@@ -294,7 +294,7 @@ class _ReplaceSignerScreenState extends ConsumerState<ReplaceSignerScreen> {
             onShare: () => SharePlus.instance.share(
               ShareParams(
                 text:
-                    'Add this vault link on your new phone\'s "Recover your seat" '
+                    'Add this vault link on your new device\'s "Recover your seat" '
                     'screen:\n\n$link',
               ),
             ),
@@ -366,7 +366,7 @@ class SafetyWordsCard extends StatelessWidget {
             )
           else if (words == null)
             Text(
-              'Waiting for $who\'s new phone. Ask them to keep its recovery screen open.',
+              'Waiting for $who\'s new device. Ask them to keep its recovery screen open.',
               style: AppTypography.bodySmall.copyWith(color: colors.text.muted),
             )
           else ...[
@@ -378,7 +378,7 @@ class SafetyWordsCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(
-              'Call $who or meet in person. Approve only if their new phone shows these '
+              'Call $who or meet in person. Approve only if their new device shows these '
               'words next to '
               '${myKeyHex == null ? 'your key' : 'your key, ${shortKey(myKeyHex!)}'}.',
               style: AppTypography.bodySmall.copyWith(
@@ -388,7 +388,7 @@ class SafetyWordsCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             ConfirmOption(
               selected: confirmed,
-              label: 'Their new phone shows these words',
+              label: 'Their new device shows these words',
               onTap: onConfirm ?? () {},
             ),
           ],
@@ -419,7 +419,7 @@ class SeatLinkCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Vault link for their new phone',
+            'Vault link for their new device',
             style: AppTypography.labelLarge.copyWith(
               color: colors.text.secondary,
             ),

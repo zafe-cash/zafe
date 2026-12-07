@@ -1,8 +1,5 @@
 part of '../features/signers/signers_screen.dart';
 
-String _device(String text) =>
-    text.replaceAll('phones', 'devices').replaceAll('phone', 'device');
-
 class _DeskSigners extends ConsumerWidget {
   const _DeskSigners();
 
@@ -114,12 +111,10 @@ class _DeskSigners extends ConsumerWidget {
             const SizedBox(height: 16),
             DeskAsk(
               who: 'Backups: ${members.length - missing} of ${members.length}',
-              memo: _device(
-                backupHealthText(
-                  signers: members.length,
-                  threshold: threshold,
-                  backedUp: members.length - missing,
-                ),
+              memo: backupHealthText(
+                signers: members.length,
+                threshold: threshold,
+                backedUp: members.length - missing,
               ),
               action: iNeedBackup ? 'Back up now' : null,
               onAction: () => context.push('/export'),

@@ -104,8 +104,8 @@ List<VaultUpdate> vaultUpdates({
     out.add(
       VaultUpdate(
         proposalId: keepSeatKey(m),
-        title: '$vaultName: your seat is moving to a new phone',
-        body: 'Still your phone? Open Zafe and tap Keep my seat.',
+        title: '$vaultName: your seat is moving to a new device',
+        body: 'Still $yourDevice? Open Zafe and tap Keep my seat.',
       ),
     );
   }
@@ -136,7 +136,7 @@ List<VaultUpdate> vaultUpdates({
           VaultUpdate(
             proposalId: key,
             title: '$vaultName: someone asked to move your seat',
-            body: 'If this is still your phone, call your co-signers now.',
+            body: 'If this is still $yourDevice, call your co-signers now.',
           ),
         );
         continue;
@@ -145,9 +145,9 @@ List<VaultUpdate> vaultUpdates({
       out.add(
         VaultUpdate(
           proposalId: key,
-          title: '$vaultName: a signer lost their phone',
+          title: '$vaultName: a signer lost their device',
           body:
-              '$who is moving to a new phone. Compare safety words with them in '
+              '$who is moving to a new device. Compare safety words with them in '
               'Signers.',
         ),
       );

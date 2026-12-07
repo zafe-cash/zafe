@@ -40,7 +40,7 @@ fn move_dir(relay: &RelayClient) -> Result<std::path::PathBuf, NodeError> {
     relay
         .log_cache()
         .map(|c| c.dir().to_path_buf())
-        .ok_or_else(|| NodeError::Protocol("a relay move needs this phone's log copy".into()))
+        .ok_or_else(|| NodeError::Protocol("a relay move needs this device's log copy".into()))
 }
 
 pub fn move_state(relay: &RelayClient, material: &VaultMaterial) -> Option<MoveState> {
@@ -98,7 +98,7 @@ async fn state_here(
             | NodeError::RelayLostVault { .. }
             | NodeError::RelayMembership(_),
         ) => load_copy(relay, material.descriptor.vault_id, &material.log_key())?
-            .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into())),
+            .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into())),
         Err(e) => Err(e),
     }
 }
@@ -596,9 +596,10 @@ pub async fn follow_move<R: RngCore + CryptoRng>(
     if let Err(NodeError::TwoMoves) = Box::pin(move_notice(relay, me, material)).await {
         return Err(NodeError::TwoMoves);
     }
-    let (copy, copy_state) =
-        load_copy(relay, material.descriptor.vault_id, &material.log_key())?
-            .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+    let (copy, copy_state) = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
+        .ok_or_else(|| {
+        NodeError::Protocol("this device has no copy of the vault log".into())
+    })?;
     if copy_state
         .moves
         .iter()
@@ -720,7 +721,7 @@ async fn status_of(
         .ok_or_else(|| NodeError::Protocol("no move in progress".into()))?;
     let state = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
         .map(|(_, s)| s)
-        .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+        .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into()))?;
     let mut arrived = Vec::new();
     if let Some(m) = state
         .moves
@@ -953,7 +954,7 @@ pub async fn cancel_move<R: RngCore + CryptoRng>(
     }
     let state = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
         .map(|(_, s)| s)
-        .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+        .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into()))?;
     ms.cancelled = true;
     save_move(relay, material, &ms)?;
     let msg = MoveMessage::Cancelled {

@@ -147,7 +147,7 @@ final _cases = <(String, String?, Widget)>[
   ),
   (
     'replace',
-    'Replace lost phone',
+    'Replace a lost device',
     const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

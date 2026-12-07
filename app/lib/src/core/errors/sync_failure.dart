@@ -121,7 +121,7 @@ class SyncFailure {
     SyncFailureKind.relayRolledBack =>
       'The server lost part of the vault\'s history, so Zafe ignores it. A member with the full history can restore it.',
     SyncFailureKind.relayLostVault =>
-      'The server lost this vault. Your funds are safe: any member can restore it from their phone.',
+      'The server lost this vault. Your funds are safe: any member can restore it from their device.',
     SyncFailureKind.relayForked =>
       'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other members. If they agree the server is right, you can follow it.',
     SyncFailureKind.logCopyInvalid =>

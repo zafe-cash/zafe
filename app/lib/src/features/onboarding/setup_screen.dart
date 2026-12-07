@@ -299,7 +299,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
-                  ? 'The safety check changed after your phone took part. Don\'t '
+                  ? 'The safety check changed after $yourDevice took part. Don\'t '
                         'make keys with this setup: abandon it and start again with a '
                         'new invite.'
                   : _tapError ?? _error)

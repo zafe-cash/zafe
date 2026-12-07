@@ -167,7 +167,7 @@ List<(String, String?, Widget)> relayCases() => [
   ),
   (
     'replace_link',
-    'Replace lost phone',
+    'Replace a lost device',
     const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

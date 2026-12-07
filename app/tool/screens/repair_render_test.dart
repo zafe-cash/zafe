@@ -92,7 +92,7 @@ void main() {
       ),
       (
         'approve',
-        'Replace lost phone',
+        'Replace a lost device',
         const Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

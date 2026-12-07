@@ -797,6 +797,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Never run `docker system/volume/image prune`**: other projects' data live here. Remove only
   what you created, by name.
 - After a WSL restart run `scripts/app-harness.sh resume`.
+- WSL has 12 GB: run the size sweep and big cargo builds under `systemd-run --user --scope -p
+  MemoryMax=5G` (an uncapped sweep beside other work restarted WSL, 2026-12-07).
 
 ## Fixing a bug
 

@@ -212,7 +212,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         RequestCard(
           key: ValueKey('keep:${m.replacement}'),
           tileKey: m.newKeyHex,
-          who: 'Your seat is moving to a new phone',
+          who: 'Your seat is moving to a new device',
           detail: switch (timeLeft(m.completesAt)) {
             final left? => 'Every approval is in · moves in $left',
             null => 'Every approval is in',
@@ -286,9 +286,10 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             tileKey: m.oldKeyHex,
             who: memberLabel(m.oldKeyHex, me: me, names: names),
             detail: switch (dayOf(m.keptAt)) {
-              final day? => 'Old phone kept the seat on $day · call them first',
+              final day? =>
+                'Old device kept the seat on $day · call them first',
               null =>
-                'Moving to a new phone · ${m.approvals.length} of ${m.needed} approved',
+                'Moving to a new device · ${m.approvals.length} of ${m.needed} approved',
             },
             action: 'Compare safety words',
             onTap: tap(

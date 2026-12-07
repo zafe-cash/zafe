@@ -255,8 +255,8 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
               onPressed: () => SharePlus.instance.share(
                 ShareParams(
                   text:
-                      'Please move my Zafe seat to my new phone: in Zafe, open Signers, '
-                      '"Replace a lost phone", paste this code and send me the vault '
+                      'Please move my Zafe seat to my new device: in Zafe, open Signers, '
+                      '"Replace a lost device", paste this code and send me the vault '
                       'link it shows. I\'ll call to compare safety words.\n\n${code.code}',
                 ),
               ),
@@ -334,18 +334,18 @@ class RecoverBody extends StatelessWidget {
         'Approved. Tap Words match for a co-signer you compared words with.',
       rust.RecoveryStage.repairing =>
         needed == 0
-            ? 'Approved. Your co-signers\' phones are rebuilding your key.'
+            ? 'Approved. Your co-signers\' devices are rebuilding your key.'
             : 'Approved. Rebuilding your key: $received of $needed co-signers done.',
       rust.RecoveryStage.done => 'Done. Saving the vault on $thisDevice.',
       rust.RecoveryStage.pending =>
-        'Your co-signers wait up to 3 days before finishing, in case the old phone still works.',
+        'Your co-signers wait up to 3 days before finishing, in case the old device still works.',
       _ => 'Waiting for your co-signers to approve.',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Send this code to a co-signer and add the vault link they send back. Once enough approve, their phones rebuild your key here.',
+          'Send this code to a co-signer and add the vault link they send back. Once enough approve, their devices rebuild your key here.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

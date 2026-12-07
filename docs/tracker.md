@@ -344,8 +344,11 @@ Never checked on a real phone:
       and drop of a backup file (`desktop_drop` also ships Android and iOS code), ghost-text
       word completion in restore (completion runs on space and blur), search. Webcam view
       unverified on a real camera, macOS and Windows.
-- [ ] Desktop copy: seat-move copy still says "new phone"/"old phone" for other members'
-      devices (product call: "device" everywhere?); docs pages for desktop install and the tray.
+- [ ] Desktop copy: docs pages for desktop install and the tray. ("Device" for other members'
+      devices and lost/new/old devices is done in the app, core errors and docs; the device in
+      hand stays `thisDevice`/`yourDevice`. Marketing pages still say phone.)
+- [ ] Release note: co-signers on an older app see "Replace a lost phone", while the recovery
+      message names "Replace a lost device".
 - [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after
       the old phone released a share ([desktop.md](desktop.md) "Found on the way").
 - [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.

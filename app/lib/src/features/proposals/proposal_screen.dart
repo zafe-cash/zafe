@@ -485,8 +485,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       return [
         Text(
           p.isMine
-              ? 'A signer\'s phone was replaced, so this payment can\'t be signed. Nothing was sent. Propose it again.'
-              : 'A signer\'s phone was replaced, so this payment can\'t be signed. Nothing was sent. Ask its proposer to propose it again.',
+              ? 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Propose it again.'
+              : 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Ask its proposer to propose it again.',
           textAlign: TextAlign.center,
           style: note,
         ),

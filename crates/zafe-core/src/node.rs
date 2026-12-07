@@ -56,7 +56,7 @@ pub enum NodeError {
     InvalidShares(Vec<Identifier>),
     #[error("protocol: {0}")]
     Protocol(String),
-    #[error("this phone's setup state: {0}")]
+    #[error("this device's setup state: {0}")]
     Io(String),
     #[error(transparent)]
     Wallet(#[from] crate::wallet::WalletError),
@@ -78,7 +78,7 @@ pub enum NodeError {
     UnsupportedVersion(#[from] UnsupportedVersion),
     #[error("the vault moved to {url}: move to continue")]
     VaultMoved { url: String },
-    #[error("this phone is already moving the vault to another relay")]
+    #[error("this device is already moving the vault to another relay")]
     MoveInProgress,
     #[error("{} member(s) must update Zafe before the vault can move", .0.len())]
     MembersMustUpdate(Vec<[u8; 32]>),
@@ -523,15 +523,15 @@ fn safety_secret(state_dir: &Path, key: &NonceKey, pinned: bool) -> Result<[u8; 
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
-        let plain = key
-            .open(state_dir::SAFETY_SECRET, &bytes)
-            .ok_or_else(|| NodeError::Protocol("this phone's safety value can't be read".into()))?;
+        let plain = key.open(state_dir::SAFETY_SECRET, &bytes).ok_or_else(|| {
+            NodeError::Protocol("this device's safety value can't be read".into())
+        })?;
         Ok(Some(version::decode(Format::SafetySecret, &plain)?))
     };
     match load()? {
         Some(secret) => Ok(secret),
         None if pinned => Err(NodeError::Protocol(
-            "this phone's safety value is gone after it was revealed".into(),
+            "this device's safety value is gone after it was revealed".into(),
         )),
         None => {
             let mut secret = [0u8; 32];
@@ -561,7 +561,7 @@ impl SafetyPin {
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
         let plain = key.open(state_dir::SAFETY_PIN, &bytes).ok_or_else(|| {
-            NodeError::Protocol("this phone's safety word record can't be read".into())
+            NodeError::Protocol("this device's safety word record can't be read".into())
         })?;
         Ok(Some(version::decode(Format::SafetyPin, &plain)?))
     }
@@ -590,7 +590,7 @@ async fn safety_check(
     let my_pk = me.public().sig_pk;
     let changed = |what: &str| {
         NodeError::Verification(format!(
-            "{what} changed after this phone revealed its safety value: stop, and don't \
+            "{what} changed after this device revealed its safety value: stop, and don't \
              make keys for this setup"
         ))
     };
@@ -605,7 +605,7 @@ async fn safety_check(
     let by_pk: BTreeMap<[u8; 32], IdentityPublic> = sorted.iter().map(|m| (m.sig_pk, *m)).collect();
     if !by_pk.contains_key(&my_pk) {
         return Err(NodeError::NotReady(
-            "this phone isn't a member of the setup".into(),
+            "this device isn't a member of the setup".into(),
         ));
     }
     let others: Vec<[u8; 32]> = by_pk.keys().filter(|pk| **pk != my_pk).copied().collect();
@@ -829,7 +829,7 @@ impl KeygenState {
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
         let plain = key.open(state_dir::KEYGEN, &bytes).ok_or_else(|| {
-            NodeError::Protocol("this phone's key-generation state can't be read".into())
+            NodeError::Protocol("this device's key-generation state can't be read".into())
         })?;
         Ok(Some(version::decode(Format::KeygenState, &plain)?))
     }
@@ -2262,7 +2262,7 @@ pub fn check_vote(
     let scale = state.block_scale(chain.tip);
     if p.tip_height > chain.tip.saturating_add(TIP_LEAD_BLOCKS * scale) {
         return Err(NodeError::NotReady(
-            "this payment was built on newer blocks than this phone has: sync first".into(),
+            "this payment was built on newer blocks than this device has: sync first".into(),
         ));
     }
     if p.tip_height

@@ -40,8 +40,8 @@ class VaultProtectionBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final spare = signers - threshold;
     final loss = spare == 0
-        ? 'If any signer loses both their phone and backup, the funds are lost for good.'
-        : 'If more than $spare of the $signers signers lose both their phone '
+        ? 'If any signer loses both their device and backup, the funds are lost for good.'
+        : 'If more than $spare of the $signers signers lose both their device '
               'and backup, the funds are lost for good.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,7 +50,7 @@ class VaultProtectionBody extends StatelessWidget {
           icon: AppIcons.users,
           title: 'A payment needs $threshold of $signers signers',
           body:
-              'Each signer approves on their own phone. The full key never exists, so no single signer, and not Zafe, can move funds.',
+              'Each signer approves on their own device. The full key never exists, so no single signer, and not Zafe, can move funds.',
         ),
         const _Point(
           icon: AppIcons.eye,
@@ -63,7 +63,7 @@ class VaultProtectionBody extends StatelessWidget {
           icon: AppIcons.warningCircle,
           title: 'Quantum computers',
           body:
-              'If quantum computers ever break today\'s cryptography, one signer\'s copy of the vault secret could be enough to spend, and so could a recording of the server traffic from a setup or phone recovery done with Zafe 0.1.29 or earlier. Then move the funds to a quantum-safe vault once Zcash offers one.',
+              'If quantum computers ever break today\'s cryptography, one signer\'s copy of the vault secret could be enough to spend, and so could a recording of the server traffic from a setup or seat recovery done with Zafe 0.1.29 or earlier. Then move the funds to a quantum-safe vault once Zcash offers one.',
           last: true,
         ),
       ],

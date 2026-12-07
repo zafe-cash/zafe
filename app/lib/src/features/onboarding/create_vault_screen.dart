@@ -212,7 +212,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         if (_threshold == _members) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'One phone lost without a backup locks the vault.',
+            'One device lost without a backup locks the vault.',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],

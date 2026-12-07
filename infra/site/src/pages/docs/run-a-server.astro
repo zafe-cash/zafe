@@ -43,7 +43,7 @@ sudo install -d -o 10001 -g 10001 -m 700 /var/backups/zafe-relay/testnet</code><
       <pre><code>sudo docker compose up -d
 curl https://relay.example.org/health      # ok</code></pre>
     </li>
-    <li>Check it from a phone: on <strong>New vault</strong>, tap <strong>More options</strong>, <strong>Server</strong>, then <strong>Other address</strong>, and enter <code>relay.example.org</code>. <strong>Use this server</strong> turns on once it answers.</li>
+    <li>Check it from a device: on <strong>New vault</strong>, tap <strong>More options</strong>, <strong>Server</strong>, then <strong>Other address</strong>, and enter <code>relay.example.org</code>. <strong>Use this server</strong> turns on once it answers.</li>
   </ol>
 
   <h2>Make it private</h2>
@@ -59,7 +59,7 @@ sudo chmod 600 secrets.env
 sudo docker compose up -d</code></pre>
     </li>
     <li>Give the group the address and token in one piece: <code>relay.example.org#&lt;token&gt;</code>. Pasted or scanned into <strong>Other address</strong>, it fills in the <strong>Create token</strong>.</li>
-    <li>Members’ phones keep the token with the vault and in backups, since restoring the vault needs it. If it leaks, change it in <code>secrets.env</code> and give the group the new one.</li>
+    <li>Members’ devices keep the token with the vault and in backups, since restoring the vault needs it. If it leaks, change it in <code>secrets.env</code> and give the group the new one.</li>
   </ol>
   <Shot
     name="docs_server_list"
@@ -77,7 +77,7 @@ sudo docker compose up -d</code></pre>
   </p>
   <pre><code>sudo docker compose exec backup-testnet sh /backup.sh once</code></pre>
   <p>
-    A lost or old database doesn’t lose funds or vaults: every phone keeps the history,
+    A lost or old database doesn’t lose funds or vaults: every device keeps the history,
     and a member taps <strong>Restore vault on the server</strong> on the Status screen. Restore
     the newest backup anyway; the steps are in the
     <a href={`${repo}/blob/main/infra/relay/README.md#backups`}>relay README</a>.
@@ -106,8 +106,8 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
 
   <h2>Good to know</h2>
   <ul>
-    <li>No notifications: they need Zafe’s notification key, so only Zafe’s servers send them. Phones check in the background and when Zafe opens.</li>
-    <li>Every member must reach it over HTTPS, with a certificate phones trust. Members who use Tor can’t reach a private network address.</li>
+    <li>No notifications: they need Zafe’s notification key, so only Zafe’s servers send them. Devices check in the background and when Zafe opens.</li>
+    <li>Every member must reach it over HTTPS, with a certificate devices trust. Members who use Tor can’t reach a private network address.</li>
     <li>You see what any server sees: who talks to which vault, when, and from which IP address. The Caddy setup keeps no access log; keep it that way.</li>
     <li>Run one instance per database file. Never two containers on the same data, and no scaling out.</li>
     <li>Want it in the app’s server list? Open a pull request adding it to <a href={`${repo}/blob/main/app/lib/src/core/config/relay_presets.dart`}><code>relay_presets.dart</code></a>, with your name as its operator.</li>

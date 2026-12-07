@@ -3,7 +3,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../core/security/desktop_secrets.dart'
+    show isDesktopPlatform, yourDevice;
 import '../../desktop/desk_scan.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -83,7 +84,7 @@ class ScanSeatLinkScreen extends StatelessWidget {
     title: 'Scan vault link',
     rejected:
         'That QR code isn\'t a vault link. Scan the one on your co-signer\'s '
-        '"Replace lost phone" screen.',
+        '"Replace a lost device" screen.',
     accept: (raw) {
       try {
         rust_repair.parseSeatLink(text: raw);
@@ -440,7 +441,7 @@ class _ScannerError extends StatelessWidget {
             const SizedBox(height: AppSpacing.xxs),
             Text(
               denied
-                  ? 'Allow camera access in your phone\'s settings, or go back and paste it instead.'
+                  ? 'Allow camera access in $yourDevice\'s settings, or go back and paste it instead.'
                   : 'Try again, or go back and paste it instead.',
               textAlign: TextAlign.center,
               style: AppTypography.bodySmall.copyWith(
