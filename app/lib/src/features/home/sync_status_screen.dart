@@ -26,6 +26,13 @@ import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desktop_frame.dart' show DeskLocation, SyncTone;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+import '../../desktop/desktop_status.dart' show DeskNotice;
+import '../../desktop/desk_onboarding.dart' show DeskNote;
+
+part '../../desktop/desk_status_page.dart';
 
 SyncFailure? currentSyncFailure(WidgetRef ref) {
   final syncError = ref.watch(vaultProvider.select((v) => v.syncError));
@@ -171,6 +178,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final failure = currentSyncFailure(ref);
     final vault = ref.watch(vaultProvider);
