@@ -148,7 +148,8 @@ signs the same share. This reduces a memory snapshot to the disk-image case.
 
 ### Gated later, not proposed for this release
 
-- **G1. A computer seals with named pool commitments** (`VAULT_EVENT` 13, every member gated). A
+- **G1. A computer seals with named pool commitments** (`VAULT_EVENT` 13, every member gated;
+  full design: [g1-design.md](g1-design.md)). A
   computer that approves names the other signers' published pool commitments in its vote and signs
   at once with a fresh nonce it never stores. Replay marks the named commitments as taken. The
   computer then holds no nonce at all, so its residual disappears, except when the signing set
