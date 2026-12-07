@@ -19,6 +19,10 @@ import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/backup.dart' as rust;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_restore.dart';
 
 class RestoreScreen extends ConsumerStatefulWidget {
   const RestoreScreen({super.key});
@@ -119,8 +123,11 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     }
   }
 
+  void _deskRefresh() => setState(() {});
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     return ZafeScreen(
       title: 'Restore vault',

@@ -5030,6 +5030,7 @@ dependencies = [
  "anyhow",
  "argon2",
  "axum",
+ "bip0039",
  "chacha20poly1305 0.10.1",
  "flutter_rust_bridge",
  "futures",

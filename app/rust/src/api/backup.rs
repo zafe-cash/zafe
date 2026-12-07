@@ -56,6 +56,19 @@ pub fn check_backup_passphrase(passphrase: String) -> PassphraseCheck {
 }
 
 #[flutter_rust_bridge::frb(sync)]
+pub fn backup_word_completion(prefix: String) -> Option<String> {
+    use bip0039::language::Language;
+    let prefix = prefix.trim().to_lowercase();
+    if prefix.is_empty() {
+        return None;
+    }
+    match bip0039::English::words_by_prefix(&prefix) {
+        [only] => Some((*only).to_owned()),
+        _ => None,
+    }
+}
+
+#[flutter_rust_bridge::frb(sync)]
 pub fn suggest_backup_passphrase() -> String {
     backup::suggest_passphrase(&mut OsRng)
 }
@@ -137,4 +150,19 @@ pub fn import_vault_backup(data: Vec<u8>, passphrase: String) -> Result<Imported
         invite: contents.invite.clone(),
         names: from_map(&contents.names),
     })
+}
+
+#[cfg(test)]
+mod completion_tests {
+    use super::backup_word_completion;
+
+    #[test]
+    fn a_unique_prefix_completes() {
+        assert_eq!(
+            backup_word_completion("orbi".into()).as_deref(),
+            Some("orbit")
+        );
+        assert_eq!(backup_word_completion("ab".into()), None);
+        assert_eq!(backup_word_completion("zzz".into()), None);
+    }
 }

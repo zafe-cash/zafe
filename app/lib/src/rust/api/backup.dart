@@ -15,6 +15,9 @@ PassphraseCheck checkBackupPassphrase({required String passphrase}) => RustLib
     .api
     .crateApiBackupCheckBackupPassphrase(passphrase: passphrase);
 
+String? backupWordCompletion({required String prefix}) =>
+    RustLib.instance.api.crateApiBackupBackupWordCompletion(prefix: prefix);
+
 String suggestBackupPassphrase() =>
     RustLib.instance.api.crateApiBackupSuggestBackupPassphrase();
 
