@@ -8,3 +8,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 String? decodeQrImage({required List<int> bytes}) =>
     RustLib.instance.api.crateApiQrDecodeQrImage(bytes: bytes);
+
+Future<String?> decodeQrFrame({
+  required List<int> bgra,
+  required int width,
+  required int height,
+  required int stride,
+}) => RustLib.instance.api.crateApiQrDecodeQrFrame(
+  bgra: bgra,
+  width: width,
+  height: height,
+  stride: stride,
+);

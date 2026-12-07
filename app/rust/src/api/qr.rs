@@ -3,9 +3,17 @@ pub fn decode_qr_image(bytes: Vec<u8>) -> Option<String> {
     reader::decode(&bytes)
 }
 
+pub fn decode_qr_frame(bgra: Vec<u8>, width: u32, height: u32, stride: u32) -> Option<String> {
+    reader::frame(&bgra, width, height, stride)
+}
+
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod reader {
-    pub fn decode(_bytes: &[u8]) -> Option<String> {
+    pub(super) fn decode(_bytes: &[u8]) -> Option<String> {
+        None
+    }
+
+    pub(super) fn frame(_bgra: &[u8], _width: u32, _height: u32, _stride: u32) -> Option<String> {
         None
     }
 }
@@ -18,7 +26,7 @@ mod reader {
     const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
     const WORK_SIDE: u32 = 1000;
 
-    pub fn decode(bytes: &[u8]) -> Option<String> {
+    pub(super) fn decode(bytes: &[u8]) -> Option<String> {
         if bytes.len() > MAX_IMAGE_BYTES {
             return None;
         }
@@ -26,6 +34,28 @@ mod reader {
         let gray = fit(gray);
         let found = candidates(&gray).find_map(|img| read_rqrr(&img).or_else(|| read_zxing(&img)));
         found
+    }
+
+    pub(super) fn frame(bgra: &[u8], width: u32, height: u32, stride: u32) -> Option<String> {
+        let row = stride as usize;
+        if width == 0 || height == 0 || row < width as usize * 4 {
+            return None;
+        }
+        if bgra.len() < row * height as usize {
+            return None;
+        }
+        let gray = GrayImage::from_fn(width, height, |x, y| {
+            let i = y as usize * row + x as usize * 4;
+            let (b, g, r) = (
+                u32::from(bgra[i]),
+                u32::from(bgra[i + 1]),
+                u32::from(bgra[i + 2]),
+            );
+            image::Luma([((r * 77 + g * 150 + b * 29) >> 8) as u8])
+        });
+        read_rqrr(&gray)
+            .or_else(|| read_zxing(&gray))
+            .or_else(|| read_zxing(&threshold(&gray)))
     }
 
     fn fit(gray: GrayImage) -> GrayImage {
@@ -126,6 +156,11 @@ mod tests {
     #[test]
     fn junk_is_not_a_code() {
         assert_eq!(decode_qr_image(vec![1, 2, 3]), None);
+    }
+
+    #[test]
+    fn short_frames_are_refused() {
+        assert_eq!(super::decode_qr_frame(vec![0; 10], 4, 4, 16), None);
     }
 
     #[test]

@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1978658757;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 406710407;
 
 // Section: executor
 
@@ -669,7 +669,7 @@ fn wire__crate__api__app__debug_seat_move_wait_impl(
         },
     )
 }
-fn wire__crate__api__qr__reader__decode_impl(
+fn wire__crate__api__qr__decode_qr_frame_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -677,7 +677,7 @@ fn wire__crate__api__qr__reader__decode_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "decode",
+            debug_name: "decode_qr_frame",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -691,12 +691,16 @@ fn wire__crate__api__qr__reader__decode_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_bgra = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_stride = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
-                    let output_ok =
-                        Result::<_, ()>::Ok(crate::api::qr::reader::decode(&api_bytes))?;
+                    let output_ok = Result::<_, ()>::Ok(crate::api::qr::decode_qr_frame(
+                        api_bgra, api_width, api_height, api_stride,
+                    ))?;
                     Ok(output_ok)
                 })())
             }
@@ -5129,7 +5133,7 @@ fn pde_ffi_dispatcher_primary_impl(
         13 => wire__crate__api__repair__check_recovery_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__endpoints__check_relay_impl(port, ptr, rust_vec_len, data_len),
         15 => wire__crate__api__vault__create_vault_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__qr__reader__decode_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__qr__decode_qr_frame_impl(port, ptr, rust_vec_len, data_len),
         19 => wire__crate__api__desktop_store__desktop_store_change_password_impl(
             port,
             ptr,

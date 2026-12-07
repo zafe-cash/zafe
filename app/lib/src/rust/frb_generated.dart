@@ -14,7 +14,6 @@ import 'api/names.dart';
 import 'api/price.dart';
 import 'api/proposals.dart';
 import 'api/qr.dart';
-import 'api/qr/reader.dart';
 import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
@@ -85,7 +84,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1978658757;
+  int get rustContentHash => 406710407;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -192,7 +191,12 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiAppDebugSeatMoveWait({required BigInt secs});
 
-  Future<String?> crateApiQrReaderDecode({required List<int> bytes});
+  Future<String?> crateApiQrDecodeQrFrame({
+    required List<int> bgra,
+    required int width,
+    required int height,
+    required int stride,
+  });
 
   String? crateApiQrDecodeQrImage({required List<int> bytes});
 
@@ -1229,12 +1233,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<String?> crateApiQrReaderDecode({required List<int> bytes}) {
+  Future<String?> crateApiQrDecodeQrFrame({
+    required List<int> bgra,
+    required int width,
+    required int height,
+    required int stride,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_list_prim_u_8_loose(bgra, serializer);
+          sse_encode_u_32(width, serializer);
+          sse_encode_u_32(height, serializer);
+          sse_encode_u_32(stride, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1246,15 +1258,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiQrReaderDecodeConstMeta,
-        argValues: [bytes],
+        constMeta: kCrateApiQrDecodeQrFrameConstMeta,
+        argValues: [bgra, width, height, stride],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiQrReaderDecodeConstMeta =>
-      const TaskConstMeta(debugName: "decode", argNames: ["bytes"]);
+  TaskConstMeta get kCrateApiQrDecodeQrFrameConstMeta => const TaskConstMeta(
+    debugName: "decode_qr_frame",
+    argNames: ["bgra", "width", "height", "stride"],
+  );
 
   @override
   String? crateApiQrDecodeQrImage({required List<int> bytes}) {
