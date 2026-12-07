@@ -111,6 +111,7 @@ extension _DeskCreate on _CreateVaultScreenState {
           Row(
             children: [
               DeskActionButton(
+                alignStart: true,
                 label: 'Create vault',
                 large: true,
                 enabled: valid,

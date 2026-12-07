@@ -36,11 +36,13 @@ extension _DeskExport on _ExportScreenState {
           runSpacing: 10,
           children: [
             DeskActionButton(
+              alignStart: true,
               label: 'Save backup file',
               large: true,
               onPressed: _deskSave,
             ),
             DeskActionButton(
+              alignStart: true,
               label: 'Copy as text',
               kind: DeskButtonKind.secondary,
               large: true,
@@ -75,6 +77,7 @@ extension _DeskExport on _ExportScreenState {
               onPressed: () => _deskSet(() => _showWords = false),
             ),
             DeskActionButton(
+              alignStart: true,
               label: 'Copy words',
               kind: DeskButtonKind.secondary,
               large: true,
@@ -115,6 +118,7 @@ extension _DeskExport on _ExportScreenState {
         Row(
           children: [
             DeskActionButton(
+              alignStart: true,
               label: 'Create backup',
               busyLabel: 'Encrypting...',
               large: true,

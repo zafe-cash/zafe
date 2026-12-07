@@ -539,6 +539,7 @@ class DeskActionButton extends StatefulWidget {
     this.onDone,
     this.enabled = true,
     this.errorFallback,
+    this.alignStart = false,
   });
 
   final String label;
@@ -550,6 +551,7 @@ class DeskActionButton extends StatefulWidget {
   final VoidCallback? onDone;
   final bool enabled;
   final String? errorFallback;
+  final bool alignStart;
 
   @override
   State<DeskActionButton> createState() => _DeskActionButtonState();
@@ -605,7 +607,9 @@ class _DeskActionButtonState extends State<DeskActionButton> {
         : widget.label;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: widget.alignStart
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
       children: [
         DeskButton(
           label: label,
@@ -624,7 +628,9 @@ class _DeskActionButtonState extends State<DeskActionButton> {
                 liveRegion: true,
                 child: Text(
                   _error!,
-                  textAlign: TextAlign.end,
+                  textAlign: widget.alignStart
+                      ? TextAlign.start
+                      : TextAlign.end,
                   style: DesktopType.body.copyWith(color: d.destructiveText),
                 ),
               ),

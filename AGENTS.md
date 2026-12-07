@@ -625,7 +625,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   decode in Rust (`app/rust/src/api/qr.rs`: `rqrr`, then `rxing` for the phone's dots),
   desktop targets only. The lock screen sits above the navigator: it brings its own
   `Overlay` for its text field.
-  Visual checks: `tool/screens/desktop_render_test.dart` (`DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
+  Visual checks: `tool/screens/desktop_render_test.dart`, `desktop_states_test.dart`,
+  `desktop_pages_test.dart` (fails on overflow; `DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

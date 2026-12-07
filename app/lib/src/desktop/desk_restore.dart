@@ -71,6 +71,7 @@ extension _DeskRestore on _RestoreScreenState {
           Align(
             alignment: Alignment.centerLeft,
             child: DeskActionButton(
+              alignStart: true,
               label: 'Restore vault',
               busyLabel: 'Decrypting...',
               large: true,

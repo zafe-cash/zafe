@@ -88,6 +88,7 @@ extension _DeskJoin on _JoinVaultScreenState {
           Align(
             alignment: Alignment.centerLeft,
             child: DeskActionButton(
+              alignStart: true,
               label: info == null ? 'Join vault' : 'Join ${info.name}',
               large: true,
               enabled: info != null,

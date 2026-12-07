@@ -430,7 +430,11 @@ class DeskWordGrid extends StatelessWidget {
     final d = context.desk;
     return LayoutBuilder(
       builder: (context, box) {
-        final w = (box.maxWidth - 2 * 8) / 3;
+        final columns =
+            box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 300
+            ? 2
+            : 3;
+        final w = (box.maxWidth - (columns - 1) * 8) / columns;
         return Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -511,6 +515,7 @@ class DeskSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final dot = MediaQuery.textScalerOf(context).scale(22);
     return Semantics(
       label: 'Step ${current + 1} of ${steps.length}: ${steps[current]}',
       child: ExcludeSemantics(
@@ -525,8 +530,8 @@ class DeskSteps extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 22,
-                    height: 22,
+                    width: dot,
+                    height: dot,
                     decoration: BoxDecoration(
                       color: i < current ? d.primary.bg : d.surface,
                       shape: BoxShape.circle,

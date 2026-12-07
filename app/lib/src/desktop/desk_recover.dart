@@ -34,6 +34,7 @@ extension _DeskRecover on _RecoverScreenState {
               runSpacing: 10,
               children: [
                 DeskActionButton(
+                  alignStart: true,
                   label: 'It matches: save the vault',
                   large: true,
                   errorFallback: 'Couldn\'t save the vault.',

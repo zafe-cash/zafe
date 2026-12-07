@@ -26,6 +26,20 @@ extension _DeskStatus on _SyncStatusScreenState {
             failure.kind == SyncFailureKind.offline ||
             failure.kind == SyncFailureKind.wrongNetwork ||
             failure.kind == SyncFailureKind.serverBehind);
+    final downSince =
+        failure?.kind == SyncFailureKind.relayUnreachable &&
+            vault.activeId != null
+        ? relayUnreachableSince(vault.activeId!)
+        : null;
+    final longOutage =
+        downSince != null &&
+        DateTime.now().difference(downSince) >= kSuggestMoveAfter &&
+        !moving;
+    final vaultRelay = ref.watch(activeVaultRelayProvider)?.url;
+    if (longOutage && vaultRelay != null) _suggest(vaultRelay);
+    final suggested = longOutage ? _suggested : null;
+    final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
+    final endpoint = failure?.endpoint;
     String last(DateTime? at) => formatLastSuccess(at);
     Widget card({
       required String icon,
@@ -148,6 +162,47 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ? SyncTone.busy
                   : SyncTone.ok,
             ),
+            if (suggested != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: DeskCard(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Move $name to ${relayHost(suggested)}?',
+                        style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Still down after ${kSuggestMoveAfter.inHours} hours. Your funds are '
+                        'safe, and payments go on once enough members move.',
+                        style: DesktopType.body.copyWith(color: d.muted),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          DeskActionButton(
+                            alignStart: true,
+                            label: 'Move',
+                            errorFallback:
+                                'Couldn\'t start the move. Try again.',
+                            onPressed: () => _moveTo(suggested),
+                          ),
+                          DeskButton(
+                            label: 'Pick another server',
+                            kind: DeskButtonKind.secondary,
+                            onPressed: () => context.push('/vault-server'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (_repaired != null) DeskNote(_repaired!),
             const SizedBox(height: 18),
             Wrap(
@@ -163,6 +218,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ),
                 if (failure?.canRestoreRelay ?? false)
                   DeskActionButton(
+                    alignStart: true,
                     label: 'Restore vault on the server',
                     busyLabel: 'Restoring...',
                     errorFallback: 'Couldn\'t restore the vault on the server.',
@@ -170,6 +226,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ),
                 if (failure?.canFollowRelay ?? false)
                   DeskActionButton(
+                    alignStart: true,
                     label: 'Follow the server instead',
                     busyLabel: 'Following...',
                     kind: DeskButtonKind.secondary,
@@ -181,6 +238,17 @@ extension _DeskStatus on _SyncStatusScreenState {
                   kind: DeskButtonKind.secondary,
                   onPressed: () => context.push('/vault-server'),
                 ),
+                if ((failure?.suggestsSettings ?? false) &&
+                    endpoint != SyncEndpoint.relay)
+                  DeskButton(
+                    label: failure!.kind == SyncFailureKind.torFailed
+                        ? 'Tor settings'
+                        : 'Zcash server',
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => failure.kind == SyncFailureKind.torFailed
+                        ? context.go('/settings')
+                        : context.push('/zcash-server'),
+                  ),
                 DeskButton(
                   label: 'Diagnostic report',
                   kind: DeskButtonKind.secondary,
