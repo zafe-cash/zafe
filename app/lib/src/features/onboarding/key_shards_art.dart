@@ -19,8 +19,14 @@ const _gap = 0.14;
 const _cx = 540.0, _cy = 470.0;
 
 class KeyShardsArt extends StatefulWidget {
-  const KeyShardsArt({super.key, this.assembled = false, this.onAssembled});
+  const KeyShardsArt({
+    super.key,
+    this.assembled = false,
+    this.onAssembled,
+    this.piecesOnly = false,
+  });
   final bool assembled;
+  final bool piecesOnly;
   final VoidCallback? onAssembled;
 
   @override
@@ -104,7 +110,7 @@ class _KeyShardsArtState extends State<KeyShardsArt>
         height: 1240,
         child: Stack(
           children: [
-            layer('bg'),
+            if (!widget.piecesOnly) layer('bg'),
             AnimatedBuilder(
               animation: Listenable.merge([_drift, _join, _pulse]),
               builder: (context, _) {
@@ -125,7 +131,7 @@ class _KeyShardsArtState extends State<KeyShardsArt>
                 );
               },
             ),
-            layer('top'),
+            if (!widget.piecesOnly) layer('top'),
           ],
         ),
       ),

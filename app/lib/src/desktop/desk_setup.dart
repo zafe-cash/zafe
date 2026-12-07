@@ -22,6 +22,7 @@ extension _DeskSetup on _SetupScreenState {
         step: 3,
         gold: true,
         backdrop: KeyShardsArt(
+          piecesOnly: true,
           assembled: _keysReady,
           onAssembled: () {
             if (mounted) context.go('/backup-prompt');
@@ -520,51 +521,31 @@ class DeskCeremony extends StatelessWidget {
               ),
             ),
           ),
-          if (backdrop != null)
+          if (backdrop != null) ...[
+            Positioned.fill(child: CustomPaint(painter: _RaysPainter(d))),
             Positioned.fill(
               child: ExcludeSemantics(
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    final scale = (box.maxHeight / 1240 * 1.05).clamp(0.4, 0.9);
-                    return OverflowBox(
-                      alignment: const Alignment(0, -0.9),
-                      minWidth: 1080 * scale,
-                      maxWidth: 1080 * scale,
-                      minHeight: 1240 * scale,
-                      maxHeight: 1240 * scale,
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (rect) => const RadialGradient(
-                          radius: 0.62,
-                          center: Alignment(0, -0.2),
-                          colors: [Color(0xFF000000), Color(0x00000000)],
-                          stops: [0.55, 1],
-                        ).createShader(rect),
-                        child: backdrop!,
-                      ),
+                    final w = box.maxWidth.clamp(0.0, 1180.0);
+                    final h = (box.maxHeight * 0.975).clamp(0.0, 780.0);
+                    final s = (w / 1080) < (h / 1240) ? w / 1080 : h / 1240;
+                    return Stack(
+                      children: [
+                        Positioned(
+                          left: (box.maxWidth - 1080 * s) / 2,
+                          top: box.maxHeight * 0.4 - 1240 * s / 2,
+                          width: 1080 * s,
+                          height: 1240 * s,
+                          child: backdrop!,
+                        ),
+                      ],
                     );
                   },
                 ),
               ),
             ),
-          if (backdrop != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 300,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [d.window.withValues(alpha: 0), d.window],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          ],
           Positioned.fill(child: child),
           Positioned(
             top: 22,
@@ -659,4 +640,57 @@ class _StepDot extends StatelessWidget {
       ],
     );
   }
+}
+
+class _RaysPainter extends CustomPainter {
+  _RaysPainter(this.d);
+
+  final AppDesktopColors d;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height * 0.4);
+    final rect = Offset.zero & size;
+    canvas.drawRect(rect, Paint()..color = d.window);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.2),
+          radius: 0.6,
+          colors: [
+            Color.lerp(d.window, d.goldGlow, 0.3)!,
+            d.window.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
+    final reach = size.longestSide;
+    final ray = Paint()..color = d.ink.withValues(alpha: 0.07);
+    const step = math.pi / 30;
+    const wedge = step * 0.35 / 6;
+    for (var a = 0.0; a < 2 * math.pi; a += step) {
+      final path = Path()
+        ..moveTo(c.dx, c.dy)
+        ..lineTo(c.dx + reach * math.cos(a), c.dy + reach * math.sin(a))
+        ..lineTo(
+          c.dx + reach * math.cos(a + wedge),
+          c.dy + reach * math.sin(a + wedge),
+        )
+        ..close();
+      canvas.drawPath(path, ray);
+    }
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.2),
+          radius: 0.9,
+          colors: [d.window.withValues(alpha: 0), d.window],
+          stops: const [0.45, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RaysPainter old) => old.d != d;
 }
