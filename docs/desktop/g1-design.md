@@ -1,144 +1,117 @@
-# G1: the last signer commits and signs in one entry
+# G1: a computer commits only in the approval that seals a round
 
-Status 2026-12-07: **draft for review, no code.** G1 is required before any desktop release
-([desktop.md](../desktop.md) "Decisions", [nonce-rollback.md](nonce-rollback.md) §2 "Gated
-later"). This doc answers the questions a build needs; §9 lists what the user decides.
+Status 2026-12-07: **v2, a proposal for review; no code.** The user required G1 before any
+desktop release ([desktop.md](../desktop.md) "Decisions"). That decision named "`VAULT_EVENT` 13,
+gated"; v2 needs no event version but changes what a computer can do (§6), so it waits for the
+user's yes. v1 (slots in the one-tap assignment) is in §7 with the review that sank it.
 
 ## 1. Idea
 
 A nonce that is created, used and forgotten inside one step is never on disk, so no disk image
-or snapshot can bring it back. G1 lets a member be **the last to commit** to a one-tap signing
-group: when it approves, every other member's commitment for that group is already fixed by the
-log, so it can build the whole signing package, create its nonce, sign and drop the nonce, and
-put its commitment and share in one log entry.
+or snapshot can bring it back. A computer therefore:
 
-A computer uses only this path. It keeps no one-tap pool and stores no nonce, so residual case 2
-of [nonce-rollback.md §4](nonce-rollback.md#4-what-remains-in-plain-words) is gone for it. Case 1
-(an interactive approval waiting) stays unless §7 is also built.
+- **publishes no one-tap pool** (on turn-on it logs `PoolReset` and deletes every pool nonce it
+  holds, assigned or not), and
+- **commits only when its approval seals an interactive round**: the other t − 1 members'
+  commitments are already in the log, so the package is fixed (R1). In one call it creates the
+  nonce, appends the approval, saves the log copy, signs its share and drops the nonce.
 
-## 2. Slots in the one-tap assignment (replay, `VAULT_EVENT` 13)
+Until it can seal, the computer's approval is **intent**: a logged approval with no commitments
+and no shares, which today's replay already accepts (`Vote` arm, `approvals.insert(author, [])`).
 
-Today `assign_commitments` (`vault.rs`) covers a group only if every member of it has enough
-pool commitments left. From v13:
+Residual cases 1 and 2 of [nonce-rollback.md §4](nonce-rollback.md#4-what-remains-in-plain-words)
+are gone for computers, except §4 (two computers).
 
-- A member whose pool has **nothing available** when the `Proposal` replays is a **slot member**
-  for that proposal. It gets no commitment; its place in the group's package is empty.
-- A group is covered if **at most one** of its members is a slot member and every other member
-  has enough commitments (as today, counting what earlier covered groups of this proposal took).
-- Commitments are taken in the same order as today. `Preprocessed` gains, per group, the slot
-  member (if any) and, once filled, its commitments.
-- A group with two or more slot members isn't covered. If no group is covered, the proposal falls
-  back to interactive signing, as today.
+## 2. Who commits first
 
-Computers keep their pool empty: when G1 turns on (§8) a computer logs `PoolReset` and never
-tops up. A phone whose pool ran out also becomes a slot member, which only helps liveness: it
-can seal the same way.
+A round needs t − 1 members with interactive commitments before a computer can seal it. Phones
+that approved one-tap hold none, and today nothing makes them add them while some one-tap group
+could still complete (`one_tap_blocked`). Example: 2-of-3, phone A approved one-tap, phone B is
+away, computer C wants to approve. Without a change, the payment waits for B.
 
-Pool use per proposal: groups that today go uncovered (they hold a computer) now take the other
-members' commitments. Still at most `MAX_PREPROCESSED_SUBSETS` groups per proposal; nothing
-beyond the existing assignment is ever taken, so a computer can't drain anyone's pool by sealing.
+**Phone change (local, no replay change; ships in a phone release before desktop):**
+`needs_reapproval` also fires when a member holding no commitments and no shares has approved
+(intent) and that member is in no covered one-tap group. The phone then adds interactive
+commitments in the background, as it does today once one-tap is blocked (its approval already
+stands). Phones keep interactive nonces on Android-excluded storage, as today.
 
-## 3. The `Seal` event (appended variant, v13)
+Older phones don't do this: the payment waits for a one-tap group or a tap ("Approve again"), a
+stall, never a reuse.
 
-```
-Seal { proposal, pczt_hash, groups: Vec<SealedGroup> }
-SealedGroup { group: u16, commitments: Vec<Vec<u8>>, shares: Vec<Vec<u8>> }   // one per signing spend
-```
+## 3. The seal step (computer, local)
 
-Replay accepts a `Seal` only if all of these hold, else it goes to `ignored`:
+Each attempt, inside one call:
 
-1. The proposal is Open or Approved and `pczt_hash` matches.
-2. Each `group` is covered, its slot member is the author, and the slot isn't filled yet (in this
-   entry or before). Groups in one entry are distinct.
-3. `commitments` and `shares` each have exactly `signing_spends` items, and every commitment
-   parses. Replay doesn't verify shares (as today); a bad share fails aggregation and names its
-   author (`InvalidShares`).
-4. The author hasn't rejected, and holds no counted interactive approval (an interactive vote
-   ends one-tap for that member, as `one_tap_blocked` assumes today).
+1. Catch up and save the copy. If this approval wouldn't seal a live round now (R1: the earliest
+   unsealed round lacking this member has t − 1 members, all still approving), stop: stay intent.
+2. Build the canonical package of that round with this member added.
+3. `commit_hedged` with context = the **full serialized package minus own commitment, the signer
+   identifiers, the PCZT hash, the spend index** and the log head (finding 3 of §7: the
+   current R4 context doesn't pin the signer set).
+4. Append the approval (`Vote` with commitments). On `Conflict`: zeroize, go to 1. The generic
+   `append_on` retry (same bytes after catch-up) and the "repost stored commitments" path
+   (`approval_unlogged`) are **off** for this flow.
+5. Lost answer: re-read the log a bounded number of times. If the entry is there, continue; if
+   not, zeroize and stop (intent stays; the next check starts at 1). An orphan commitment that
+   lands later makes a round with no nonce: it dies, and this member approves again (charged,
+   `approval_cap`; past the cap, the app asks).
+6. `save_copy` (errors), sign the share, zeroize the nonce, keep the share as `.own`, then lead:
+   `request_signatures` for that round.
 
-Effect: each slot is filled, the author's shares join `ProposalState.shares`, the author counts
-as approving (`approvals.insert(author, [])`), `possibly_signed` is set, and `ready_group` is
-recomputed. A later `Seal` by the same author may fill its other slots; a later `Vote` from it
-follows today's `VoteFinal` rule.
+Nothing in the nonce store is ever written. `Member::sign`'s pin (R2) isn't needed: the nonce
+signs once, in step 6, for the package fixed in step 2.
 
-## 4. The sealer's nonce
+## 4. Two computers
 
-The sealer calls `signing::commit_hedged` with the context: domain tag, vault id, proposal id,
-PCZT hash, group, spend index, and **every other member's commitment for that spend**. It signs
-with `Member::sign`-equivalent code on the package it just built, and the nonce is dropped
-(zeroized) in the same call. Nothing about the nonce is written anywhere.
+Two computers both waiting would never commit. Rule: when every approver who could seal with
+this computer is itself intent-only, the one with the lowest identifier commits first, with a
+stored nonce. That member keeps case 1 of §4 for that payment. Devices can't tell computers
+from the log; "intent-only" is what they see, and a phone in intent mode (§2, old app) is
+treated the same.
 
-What the hedge buys: a VM snapshot that replays the random number generator gives a copy the same
-nonce **only if** the whole package is the same, so the share is the same too. Any change to the
-package (another group, another commitment, another PCZT) changes the nonce.
+## 5. Rules that stay as they are
 
-## 5. Phones that already approved
+- Reject after release: a computer's share is released in step 6; `reject` refuses after
+  (`AlreadySigned`), and before step 4 it has nothing to take.
+- Possibly signed, holds, `spend_watch`, `still_sendable`: unchanged (the approval is a normal
+  vote).
+- A co-signer who re-votes just before each seal: each conflict restarts at step 1; a round the
+  co-signer ended is charged to it (`ended_by`), as today.
 
-A phone that approves before the seal signs every group it can (as today) and skips filled-later
-slots. When a slot in one of its groups is filled afterwards, the phone **adds shares** for that
-group without a tap, because its approval of this PCZT already stands:
+## 6. Decisions for the user
 
-- v13 lets a `Vote { approve: true, commitments: [], shares }` follow an earlier vote with shares
-  if every group in it is new for that author and its slot (if any) is filled.
-- The phone takes the pool nonce (`PoolStore::take`, delete before share) as today, so a pool
-  nonce signs at most once whatever the server shows.
-- Runs where background checks already run: `list_proposals`, the bridge's background isolate,
-  CLI `respond`. Background work acts only on an approval already given.
+1. **v2 instead of the recorded "`VAULT_EVENT` 13".** Trade-off: no replay change and no gate,
+   but a computer never signs one-tap, must be online (tray) when a round can seal, and needs
+   the §2 phone change shipped first.
+2. **Before phones have the §2 change**, a computer still works but its payments may wait for a
+   tap. Accept, or hold the desktop release until that phone release is out (recommended: hold;
+   it is a normal app update, not a gate).
 
-## 6. The rules that already exist, applied
+## 7. Considered and rejected: v1, slots in the one-tap assignment
 
-- **Copy before a share leaves.** The package is fixed by the `Proposal` (assignment) plus the
-  sealer's own commitment. The sealer saves its log copy holding the `Proposal` before it builds
-  the `Seal` (`save_copy` errors), as `approve` does today.
-- **Failed append.** The signed `Seal` bytes are kept before the append (like
-  `PoolStore::keep_vote`) and reposted byte for byte. A restored copy that lost them seals again:
-  same package and replayed RNG give the same share; otherwise a new nonce, used once. The
-  sealer leaks nothing either way. Replay keeps only the first fill of a slot; on a forked
-  server each phone still signs each pool nonce once.
-- **Reject after release.** A `Seal` carries shares, so `node::reject` refuses (`AlreadySigned`).
-- **Possibly signed** is set by the `Seal`, as by any vote with shares.
-- **Two computers in every group** of the signer set: no group is covered for them; interactive
-  fallback, where one of them holds a nonce (case 1).
-- **Adversarial slot member.** Choosing a commitment after seeing the others' is the FROST
-  preprocessing model (the binding factor hashes every commitment); pools already work this way.
-  A member that never seals blocks only its own groups, as a member that never signs does today.
+v1 gave a member with an empty pool a "slot" in each one-tap group; it filled the slot with a
+`Seal` entry carrying its commitment and share, and phones signed the group afterwards. An
+independent review found:
 
-## 7. Optional: seal an interactive round (closes case 1)
+1. Phones held pool nonces from their approval until the `Seal`, and added shares with no tap:
+   a restorable phone imaged in between signs a different package per forked `Seal`.
+2. "Highest version seen" made v13 apps replay slots while v12 apps didn't: `Preprocessed`
+   group indices diverge, so votes, status and reservations diverge, even in phone-only vaults.
+3. The hedge context didn't bind signer identifiers; a copied commitment let one nonce sign two
+   packages when the RNG is replayed.
+4. A co-signer's `PoolReset` (or C(n, t) > 64) forces interactive signing anyway, so slots alone
+   never met the threat model; this is why v2 is the interactive seal.
+5. A late share add re-ran `count_approval` and ended the phone's live round.
+6. A reject could be overridden by an automatic late add.
+7. Gaps: slot definition with partial pools, seat-move rekeying, turn-on keeping assigned pool
+   nonces, every function assuming complete groups, split seals, `check_vote` on the seal.
 
-The same idea for interactive signing: a computer posts its commitments **only in the approval
-that seals a round** (t − 1 counted members already waiting), with its shares for that round's
-package in the same entry. Until then its approval is only kept on the device as intent.
-`check_request_canonical` already makes the package a function of the log (R1), so the share
-can't be for any other package. Costs: the computer must be online when the round can seal (the
-tray keeps it running), and two computers in one round still need one of them to commit first.
-Not drafted further until the user decides (§9).
+## 8. Tests (written first, failing on today's code)
 
-## 8. Gate and transition
-
-- Replay applies §2, §3 and §5 under the highest version seen ≥ 13 (as v9 onward). A v12 app
-  ignores v13-tagged entries: it sees no `Seal` and no proposals from v13 apps. A v12 phone that
-  signs one-tap under the old assignment takes each nonce before signing, so a disagreement is a
-  stall, never a reuse (the existing rule for assignment changes).
-- A computer turns G1 on only when every current member has written a v13 event
-  (`VaultState::member_versions`, as Move does for v10); each app announces once with
-  `node::announce_version`.
-- Core never refuses or falls back on a newer tag.
-
-## 9. Decisions for the user
-
-1. **Before every member is on v13**, may a computer hold a seat at all? (a) Yes, with today's
-   residual (it publishes no pool and signs interactively, case 1); (b) no: joining, restoring or
-   moving a seat to a computer waits until the vault is on v13.
-2. **Build §7** (interactive seal, closes case 1 for computers) before launch, or ship G1 alone?
-
-## 10. Tests (written first, failing on today's code)
-
-- `a_computer_seal_leaves_no_nonce`: after a computer approves a one-tap payment, its nonce and
-  pool stores are empty, and the payment aggregates.
-- `a_restored_computer_reseals_without_a_second_package`: a computer image restored twice on
-  forked servers produces at most one share per nonce (flips
-  `a_pool_image_taken_before_the_payment_signs_once_per_forked_server` for computers).
-- `a_phone_adds_shares_after_a_late_seal` and `a_phone_that_approved_first_signs_once`.
-- `a_second_seal_of_a_slot_is_ignored`, `a_seal_by_a_non_slot_member_is_ignored`,
-  `a_seal_after_reject_is_ignored`, `a_v12_replay_ignores_seals_and_stalls`.
-- Replay determinism: every member's `VaultState` agrees across the transition.
+- `a_sealing_computer_stores_no_nonce`: 2-of-3, two phones commit, the computer seals; its
+  nonce and pool stores stay empty, and the payment aggregates.
+- `a_restored_computer_on_forked_servers_signs_one_package_per_nonce`: images of a computer
+  holding only intent, restored three times on forked servers, give three different nonces.
+- `a_phone_adds_commitments_when_a_computer_waits` (the §2 example completes without B).
+- `a_seal_conflict_restarts_and_never_reuses_a_nonce`, `a_lost_append_answer_drops_the_nonce`.
+- `two_computers_lowest_commits_first`.
