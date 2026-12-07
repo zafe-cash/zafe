@@ -600,6 +600,22 @@ nonces (`info()` calls `held`/`contains` per proposal); one process-wide store w
 vault (the bridge builds per-vault stores today, and keygen builds `FilePoolStore` directly);
 `MemoryNonceStore::claimed` must be real.
 
+## 6e. What the counter does not cover (re-check of 8d43484, 2026-12-08)
+
+The counter protects against **restored state**: disk images, backups, clones, an attacker
+who only issues TPM commands (any local process stepping the counter, an admin redefining
+indices). Bound install id, both handles in the store's associated data and the HMAC-session
+Name check were confirmed; a counter redefined at the same handle starts above every earlier
+value (reference code: `NV_Increment` from `NvReadMaxCount() + 1`, `NvDeleteIndex` raises
+the floor, `TPM2_Clear` too and also kills `anchored.key`), so it can only destroy.
+
+It does **not** cover code that can tamper with the TPM transport: admin or root on the
+computer, or on Linux the same user where ptrace or `LD_PRELOAD` reaches the app. Such code can
+return an old counter value and make an old store open. It is outside the threat model the
+same way a rooted phone is: it can already read the key share and nonces from the app's
+memory. The response HMAC is not checked (with empty auth it would prove nothing); only a
+salted session to an attested TPM key would add anything, and root defeats that too.
+
 ## 6b. Installer step (decided 2026-12-08)
 
 - **Windows:** the per-user Inno Setup install stays per-user; one step runs elevated
@@ -626,7 +642,8 @@ standby in daily use (Kernel-Power 42 after 506).
   (`OSManagedAuthLevel` policy 5). The standard-user process then increments and reads that
   counter (1 → 2 → 3) without elevation. Test index `0x01504A5E` (counter, `AUTHWRITE |
   AUTHREAD | NO_DA`, empty auth) was undefined afterwards. Consequence for the design: with an
-  empty index auth any local process can bump the counter, which can only destroy the store
+  empty index auth any local process can bump the counter, which only destroys the store (code
+  that tampers with the TPM transport is out of scope, §6e)
   (lose the pool, a liveness cost), never revive a nonce. Still to check: other TPM makers
   (AMD fTPM, a discrete TPM), and machines whose owner auth isn't empty.
 - **Reinstall (2026-12-08, same laptop).** A counter starts at the highest value any counter on
