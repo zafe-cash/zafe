@@ -528,6 +528,12 @@ standby in daily use (Kernel-Power 42 after 506).
   empty index auth any local process can bump the counter, which can only destroy the store
   (lose the pool, a liveness cost), never revive a nonce. Still to check: other TPM makers
   (AMD fTPM, a discrete TPM), and machines whose owner auth isn't empty.
+- **Reinstall (2026-12-08, same laptop).** A counter starts at the highest value any counter on
+  the TPM ever held, across undefine and across indices: after a counter reached 3 and was
+  undefined, a new one at the same index read 8 after five increments (3 + 5), the same index
+  defined again read 9 after one, and a different index read 10. So undefine, define and an old
+  image can't line up an old counter value with an old manifest on this TPM (TPM 2.0 Part 1,
+  NV counter initialization; to confirm on AMD fTPM and a discrete TPM).
 - **Question 2, running.** A hidden logger (`WM_POWERBROADCAST` + `RegisterSuspendResumeNotification`,
   30 s heartbeat) records the next standby-to-hibernate.
 
