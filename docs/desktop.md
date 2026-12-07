@@ -143,6 +143,10 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
   company before mainnet. Apple's Developer ID shows the account's legal name (an organization
   needs a D-U-N-S number); Microsoft's Artifact Signing serves individuals only in the USA and
   Canada, elsewhere an OV certificate from a CA.
+- **Signing parity** (2026-12-07): a computer gets a phone's guarantees, one-tap included, by
+  keeping signing nonces where no restore brings them back ([rollback-parity.md](desktop/rollback-parity.md):
+  memory anchor at launch, TPM counter later). In a VM: linked computer only. G1 v1 and v3
+  ([g1-design.md](desktop/g1-design.md)) were rejected for parity.
 - **Nonce rollback** ([nonce-rollback.md](desktop/nonce-rollback.md), 2026-12-07): the local rules
   R1-R4 ship, and **G1 too before desktop launches** (computers seal one-tap payments with named
   pool commitments, `VAULT_EVENT` 13, gated on every member). The silent-signer swap goes: a

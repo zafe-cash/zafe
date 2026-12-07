@@ -1,6 +1,7 @@
 # Rollback parity: one-tap signing on a computer, as safe as on a phone
 
-Status 2026-12-07: **research and a proposal; no code.** Written after the user rejected
+Status 2026-12-07: **direction chosen by the user: anchored nonces (memory anchor at launch,
+TPM counter later); a computer in a VM offers only the linked computer.** No code yet. Written after the user rejected
 [G1 v3](g1-design.md) ("the computer only seals") because it gives a computer neither one-tap
 nor a phone's liveness. Threat model and the rules already built (R1 to R4):
 [nonce-rollback.md](nonce-rollback.md).
