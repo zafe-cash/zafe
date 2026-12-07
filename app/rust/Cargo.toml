@@ -25,8 +25,11 @@ serde.workspace = true
 subtle.workspace = true
 zeroize.workspace = true
 liblzma-sys = { version = "0.4.8", features = ["static"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rqrr = "0.11"
+rxing = { version = "0.9", default-features = false, features = ["qrcode", "decoders", "encoding_rs"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

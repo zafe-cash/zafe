@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:zafe/src/core/widgets/dot_qr_shape.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskAsk;
 import 'package:zafe/src/desktop/desk_scan.dart';
@@ -81,7 +83,7 @@ Future<void> renderDesktopCases(
       () => DeskCeremony(
         step: 3,
         gold: true,
-        backdrop: const KeyShardsArt(),
+        backdrop: const KeyShardsArt(piecesOnly: true),
         child: Builder(
           builder: (context) => Column(
             children: [
@@ -139,4 +141,26 @@ Future<void> renderDesktopCases(
       ),
     );
   }
+  if (want('dotqr')) {
+    await shoot(
+      tester,
+      out,
+      'dotqr',
+      const Size(480, 480),
+      () => Container(
+        color: const Color(0xFFFFFFFF),
+        padding: const EdgeInsets.all(40),
+        child: PrettyQrView.data(
+          data: kDotQrSample,
+          decoration: const PrettyQrDecoration(
+            shape: DotQrShape(color: Color(0xFF0C0C0C)),
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+const kDotQrSample =
+    'https://zafe.cash/join#zafe-invite-v3:1d0a93015c486a3b718935d46114733a0b07f030'
+    'b77deab4a77f61db97e55c0f0116687474703a2f2f3132372e302e302e313a3338383030';
