@@ -1,6 +1,8 @@
 # A rollback anchor for Macs
 
-Status 2026-12-08: research and design. No code, nothing run on a Mac. Every Apple claim below
+Status 2026-12-08: research and design; **decided by the user: the iCloud counter is opt-in
+("Keep one-tap after sleep, uses iCloud"), off by default when Tor is on, the memory anchor
+otherwise.** No code, nothing run on a Mac. Every Apple claim below
 was read on 2026-12-08 from the page cited. What I could not read is in "Not verified".
 Context: [rollback-parity.md §4.3](rollback-parity.md#43-counter-anchor-the-launch-path) is the
 counter anchor this must slot into, and
