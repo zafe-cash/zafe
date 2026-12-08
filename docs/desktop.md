@@ -114,8 +114,8 @@ These came out of the research. The user still has to decide the items under "Op
    detection). `load_vault` returns the seat as data; parked or unreadable refuses every
    write, `respond`, approvals, own shares and top-up, and discards the vault's nonces in
    whichever store is in use (`discard_every`/`forget_every`; a failed discard never changes
-   the refusal and is retried on the next writable open). Each journal file is fsynced, then
-   its directory (every OS). Restore resets the guard only after the copy is written
+   the refusal and is retried on the next writable open). Each journal file is fsynced on every OS;
+   its directory is fsynced on Unix. Restore resets the guard only after the copy is written
    (`install_log_copy`) and again when Dart adds the restored vault (`restart_seat_guard`,
    next to the pool-reset mark); a backup of a vault already here installs nothing.
    `use_this_device` (from parked or unreadable) discards this device's nonces, asks for a

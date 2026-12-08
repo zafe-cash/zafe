@@ -12,7 +12,8 @@ use zafe_core::{
     moves::MoveLink,
     node::{
         self, append_event, followed_relay_in, install_log_copy, load_state, load_vault,
-        reseed_relay, respond, set_name, top_up_pool, use_this_device, NodeError, VaultMaterial,
+        request_signatures, reseed_relay, respond, set_name, top_up_pool, use_this_device,
+        ChainView, NodeError, SilentSigners, VaultMaterial,
     },
     nonce_store::{FileNonceStore, FilePoolStore, NonceKey},
     relay_client::{RelayClient, RelayClientError},
@@ -364,7 +365,7 @@ async fn the_background_engine_and_app_share_the_journal() {
 }
 
 #[tokio::test]
-async fn an_unreadable_journal_stops_signing_and_never_reseeds() {
+async fn an_unreadable_journal_stops_signing_until_this_device_is_used() {
     let (relay, ids, ms, _) = vault(2, 3, false).await;
     let dir = tempfile::tempdir().unwrap();
     let (me, m) = (&ids[0], &ms[0]);
@@ -954,5 +955,90 @@ async fn the_creator_journals_created_as_it_appends_it() {
             ))
             .exists(),
         "journaled at the append, not by a first load"
+    );
+}
+
+#[tokio::test]
+async fn a_parked_device_refuses_even_when_it_cannot_discard() {
+    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (me, m) = (&ids[0], &ms[0]);
+    let a = device(&relay, &dir.path().join("a"));
+    let b = device(&relay, &dir.path().join("b"));
+    let mut rng = StdRng::seed_from_u64(91);
+    let files = dir.path().join("stores");
+    let key = || NonceKey::derive(b"seeds", &m.descriptor.vault_id);
+    let counter = MemoryCounter::new(40, [4; 32]);
+    let (mut nonces, mut pool) = AnchoredStore::new(
+        &files,
+        Arc::new(counter),
+        Arc::new(MemorySecret::new([6; 32])),
+    )
+    .scope(
+        m.descriptor.vault_id,
+        b"seeds",
+        FileNonceStore::new(files.join("nonces"), key()),
+        FilePoolStore::new(files.join("pool"), key()),
+    );
+    nonces.settle_destroyed(0);
+    let (proposal, hash) = ([5; 16], [6; 32]);
+    let (held, _) = signing::commit(&m.key_package().unwrap(), &mut rng);
+    nonces.put(proposal, hash, vec![held], None).unwrap();
+    assert_eq!(seat_of(&a, me, m).await, Seat::Here);
+    assert_eq!(seat_of(&b, me, m).await, Seat::Here);
+    name(&b, me, m, "Alice B").await.unwrap();
+
+    let mut snapshot = nonces.snapshot(&pool).unwrap();
+    let answered = respond(&a, me, m, &nu6_3_network(), 10, &mut snapshot, &mut rng).await;
+    assert!(
+        matches!(answered, Err(NodeError::SeatElsewhere { .. })),
+        "a store that can't discard still refuses: {answered:?}"
+    );
+    assert!(nonces.contains(&proposal, &hash), "nothing discarded yet");
+
+    let (chain, state) = load_state(&a, me, m).await.unwrap();
+    let helped = help_repairs(
+        &a,
+        me,
+        m,
+        &chain,
+        &state,
+        &dir.path().join("repair"),
+        Duration::ZERO,
+        &mut rng,
+    )
+    .await;
+    assert!(
+        matches!(helped, Err(NodeError::SeatElsewhere { .. })),
+        "{helped:?}"
+    );
+    let silent = SilentSigners::at(dir.path().join("silent.bin"));
+    let view = ChainView {
+        tip: 10,
+        spends: Vec::new(),
+        dropped: Vec::new(),
+    };
+    let requested = request_signatures(
+        &a,
+        me,
+        m,
+        &nu6_3_network(),
+        &view,
+        proposal,
+        &std::collections::BTreeSet::new(),
+        &silent,
+        &mut nonces,
+        &mut pool,
+        &mut rng,
+    )
+    .await;
+    assert!(
+        matches!(requested, Err(NodeError::SeatElsewhere { .. })),
+        "{:?}",
+        requested.map(|_| ())
+    );
+    assert!(
+        !nonces.contains(&proposal, &hash),
+        "the next writable store discards"
     );
 }
