@@ -90,7 +90,8 @@ ours:
 ## Screens (frame numbers from the mockups)
 
 1. **Welcome**: welcome vault art fills the window from the left, fading into the window
-   colour by 58 %; the panel on the right: logo, "A vault your whole team holds.", the
+   colour by 58 %; it is the phone's animated `WelcomeArt` (the wheel turns, the arc
+   blooms; a click on the door turns it again); the panel on the right: logo, "A vault your whole team holds.", the
    three facts, Create a vault / Join with an invite, "I'm already in a vault".
 2. **Dialogs**: centred, 480 wide, art crop on top when the phone has art for it, title,
    body, buttons right (secondary then primary), Esc and Enter. Backdrop: 28 % ink with a

@@ -7,10 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
+import '../features/onboarding/welcome_art.dart' show WelcomeArt;
 import 'desktop_dialog.dart';
 import 'desk_machine_gate.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
+
+final _doorClicks = ValueNotifier<int>(0);
 
 class DeskWelcomeScene extends StatelessWidget {
   const DeskWelcomeScene({super.key, required this.panel, this.corner});
@@ -21,7 +24,6 @@ class DeskWelcomeScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final dark = context.appTheme == AppThemeData.dark;
     return Material(
       color: d.window,
       child: LayoutBuilder(
@@ -34,11 +36,28 @@ class DeskWelcomeScene extends StatelessWidget {
                 left: narrow ? -300 : -170,
                 top: -0.147 * h,
                 height: 1.32 * h,
-                child: ExcludeSemantics(
-                  child: SvgPicture.asset(
-                    'assets/illustrations/welcome_vault_${dark ? 'dark' : 'light'}.svg',
-                    fit: BoxFit.fitHeight,
-                  ),
+                width: 1.32 * h * 1080 / 1240,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ExcludeSemantics(child: WelcomeArt(replay: _doorClicks)),
+                    Align(
+                      alignment: const Alignment(0, 560 / 1240 * 2 - 1),
+                      child: FractionallySizedBox(
+                        widthFactor: 790 / 1080,
+                        heightFactor: 790 / 1240,
+                        child: ExcludeSemantics(
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onTap: () => _doorClicks.value++,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Positioned.fill(

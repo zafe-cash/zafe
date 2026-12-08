@@ -82,7 +82,7 @@ density low.
 
 | file | used in | concept |
 |---|---|---|
-| `welcome_vault_*` | Welcome (hero, animated: `WelcomeArt`) | A round vault door in a stone wall, its face ringed with dial ticks. Five keyholes (five members) around a five-spoke hand wheel with verdigris grips; three gold keys are turned and a gold arc joins them: 3 of 5 opens it. Coins on the floor. |
+| `welcome_vault_*` | Welcome and the desktop first run (hero, animated: `WelcomeArt`) | A round vault door in a stone wall, its face ringed with dial ticks. Five keyholes (five members) around a five-spoke hand wheel with verdigris grips; three gold keys are turned and a gold arc joins them: 3 of 5 opens it. Coins on the floor. |
 | `create_stones_*` | New vault (banner) | A ring of standing stones at moonrise; the lit stones (two uprights and a lintel) form the arch, the others stay dark: enough members complete it. |
 | `join_doorway_*` | Join a vault (banner) | An arched doorway with warm light spilling out, a verdigris keystone and door leaf, and a sealed invitation waiting on the step. |
 | `link_window_*` | Link a computer (banner) | A round window into the vault: the gold-lit dial and coins are in view behind the mullions, out of reach, and a verdigris seal on a cord beside it is the member who granted the view. A window, not the join door: it sees, it can't walk in. |
