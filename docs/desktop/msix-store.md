@@ -23,12 +23,22 @@ Three things block it today:
    The way out is the `allowElevation` restricted capability, which is "subject to approval
    under strict criteria". Our elevation is optional (the app falls back to the memory
    anchor without it), so approval isn't ruled out, but nothing promises it.
-3. **Code: the current app can't sign at all inside a package.** See §2.1. A test MSIX of
+3. **Code: the current app can't sign at all inside a package** (traced from the code, not
+   run on Windows). See §2.1. A test MSIX of
    the current code would show that refusal. It can't answer the elevation question,
    because the app stops before it reaches `runas`.
 
 What the Store would give us: no SmartScreen prompt, free signing, and updates handled by
-the Store. The direct installer still needs a certificate for its UAC prompt and for Smart
+the Store.
+
+A smaller step exists: **submit the signed Inno installer to the Store as an EXE.** The
+code-signing page says that route gives "No SmartScreen prompts during Store install (UAC may
+still appear)". It keeps the per-machine install and its TPM step, but it still needs our
+own certificate (SignPath, already decided) and still a Company account. Whether the Store's
+elevation rule also applies to EXE submissions is **not verified**.
+
+This is the spike's recommendation. The Company-account rule is a fact; "later" and "memory
+anchor only" are for the user to decide. The direct installer still needs a certificate for its UAC prompt and for Smart
 App Control ([signing.md](signing.md)).
 
 ## 1. Store policy
@@ -95,11 +105,15 @@ App Control ([signing.md](signing.md)).
   `FR`). That is admin-proof enough, but the first entry is `XA`, a callback (conditional)
   allow ACE, type 9. `anchors::trusted_folder` (`crates/zafe-tpm/src/anchors.rs`) refuses
   ACE types 5, 9 and 11 outright, so `install_dir`, `records_dir`, `record_path` and
-  `trusted_helper` all fail inside a package.
-- **That failure stops signing, not just the TPM.** `app/rust/src/signing.rs` `chosen()`
+  `trusted_helper` all fail inside a package. Two Intel packages on the same host
+  (`AppUp.ThunderboltControlCenter`, `AppUp.IntelGraphicsExperience`) carry the same `XA`
+  entry first, so this isn't Calculator-specific.
+- **That failure stops signing, not just the TPM** (traced from the code, not run on
+  Windows; no test covers it). `app/rust/src/signing.rs` `chosen()`
   calls `elevate::record_path(..)?` before it selects a store, so the error reaches every
   `stores()` call. The app doesn't fall back to the memory anchor. It has no computer
-  store at all. **The same holds today for any Windows install outside a trusted Program
+  store at all, and `state()` reports `unavailable` with the folder error as its reason.
+  **The same holds today for any Windows install outside a trusted Program
   Files folder** (an admin's `/DIR=C:\Zafe`, a `flutter run` build). §6b says such an
   install "gets no TPM step", but in fact it gets no signing. This needs fixing before the
   Store question matters: a record path that can't be trusted should select the memory
@@ -126,8 +140,8 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
   bytes are the counter handle, both handles are in the store's associated data, and
   reads run under an HMAC session bound to the index Name. An edited record that points
   anywhere else fails the install id or `g == c` check and destroys the store. §6a
-  measured this on the laptop: an edited `anchor.bin` pointing at a lower counter
-  destroys the store and never reopens an old image. A user's own processes can already
+  states the same: "an edited `anchor.bin` pointing at a lower counter destroys instead of
+  reopening an old image" (the measured part there is the HMAC session and the Name check). A user's own processes can already
   delete the store, and same-user code is outside the threat model (§6e). So the record
   needs integrity only against other users, and `%LOCALAPPDATA%` (or the package's
   `LocalState`) is per-user.
@@ -135,8 +149,9 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
   elevated process writing into a folder the user can write (`%ProgramData%`, `icacls /T`
   through a planted junction). The Windows helper has no privilege drop like Linux's
   `PKEXEC_UID`, so it must write nothing on disk:
-  1. The app, as the user, picks two free owner-range handles (it can already list
-     handles and read public areas).
+  1. The app, as the user, picks two free owner-range handles. Reading public areas works
+     as a standard user (§6a). Listing handles (`GetCapability`) as a standard user isn't
+     recorded there, so check it.
   2. It runs the helper elevated with `define --counter <h> --install-id <h>`.
   3. The helper defines both indices, writes and locks the install id, and touches no file.
   4. The app reads both indices back, checks their attributes and the binding (as
@@ -178,6 +193,13 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
 
 ### 2.5 App data
 
+The §3 manifest uses `EntryPoint="Windows.FullTrustApplication"`, which the `Application`
+element page calls "equivalent to `uap10:RuntimeBehavior`="packagedClassicApp",
+`uap10:TrustLevel`="mediumIL"", the Desktop Bridge type. The MSIX page marks its AppData,
+registry and uninstall sections "applies only to virtualized apps" without defining
+"virtualized apps". That Desktop Bridge apps are virtualized is the usual reading, but
+**not verified**: everything below depends on it, and §4 item 6 tests it.
+
 - **Virtualized.** For a packaged desktop app on Windows 10 1903 and later, "New files and
   folders created under" `AppData\Local` (and `Roaming`) "are redirected to a per-user,
   per-package private location", merged back so the app sees its usual path. On open, "the
@@ -208,8 +230,9 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
 
 - **Single instance.** `main.cpp` takes the named mutex `Local\<app id>` and focuses
   `FLUTTER_RUNNER_WIN32_WINDOW`, and `instance_lock.dart` locks a file in the state
-  directory. Both should work in a full-trust package. Named objects are isolated only
-  for AppContainer processes (expected, not verified). The mutex is shared with a direct
+  directory. Both should work in a full-trust package. The manifest schema has an opt-in
+  `uap16:BaseNamedObjectsIsolation="package"`, which suggests named objects aren't
+  isolated by default (expected, not verified). The mutex is shared with a direct
   install of the same app id; the file lock isn't (§2.5).
 - **Protocol.** Inno writes `HKA\Software\Classes\<scheme>`. In a package that becomes
   `uap:Extension Category="windows.protocol"` with `uap:Protocol Name="zafe-testnet"`
@@ -220,8 +243,8 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
   entry.
 - **Autostart.** The app doesn't autostart today. If it does later, the packaged form is
   `desktop:StartupTask` (Windows 10 1607 and later) with `StartupTask.RequestEnableAsync`.
-  With `Enabled="true"`, a packaged app can turn it on at first launch, and the user can
-  turn it off in Settings > Apps > Startup. The `HKCU\...\Run` key isn't available, since
+  With `Enabled="true"`, a packaged app can turn it on at first launch without calling
+  `RequestEnableAsync`. The `HKCU\...\Run` key isn't available, since
   HKCU writes are redirected.
 
 ### 2.7 Updates
@@ -229,15 +252,15 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
 - The Store installs updates itself. "All writes are kept during package upgrade, and
   deleted only when the app is removed entirely", so state survives an update. The
   version must be `a.b.c.0` (the script appends `.0`).
-- The app has no updater of its own to remove. The direct installer still needs one
-  (tracked separately).
+- The app has no updater of its own to remove.
 
 ## 3. Test build
 
 - **`app/desktop/package-msix.sh <main|test|regtest> <release dir> <out dir>`** (Git Bash
   on Windows). It copies the Flutter release folder (plus `zafe-tpm-setup.exe`) into a
   layout and adds the Visual C++ runtime DLLs app-locally. The Flutter build doesn't bundle
-  them, and neither does the Inno installer today: a clean machine without the VC++
+  them, and nothing in the repo copies them for the Inno installer either (found by a
+  grep, not by listing a Release folder). If so, a clean machine without the VC++
   redistributable fails, as [the Zcash desktop notes](notes/zcash-desktop.md) warn. It
   draws the three logos from `app_icon.ico` and writes `AppxManifest.xml`: identity =
   app id, `Windows.FullTrustApplication`, `runFullTrust`, `internetClient`, and the
@@ -279,13 +302,21 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
 5. An uninstall warning in the app and the Store listing: removing the app deletes this
    computer's seat (§2.5).
 6. Run the §3 build on the host and test protocol activation, tray, single instance, TBS
-   and PCP from inside the package.
+   and PCP from inside the package, where `%LOCALAPPDATA%\Zafe\<app id>` actually lands
+   (`%LOCALAPPDATA%\Packages\<family name>\LocalCache\Local\...` or the real path), and
+   what uninstall removes.
 
 ## 5. Not verified
 
 - Whether `ShellExecuteExW` `runas` on an in-package exe works without `allowElevation`.
 - TBS and PCP from a full-trust package (§2.4).
 - Named-object isolation for full-trust packages (§2.6).
+- That a `Windows.FullTrustApplication` package gets AppData redirection and the uninstall
+  clean-up (§2.5).
+- The `chosen()` failure outside a trusted Program Files folder (§2.1): traced, not run.
+- Whether the Inno build really lacks the VC++ runtime DLLs (§3).
+- Listing TPM handles as a standard user through TBS (§2.2).
+- Whether the Store's elevation rule applies to EXE submissions (Verdict).
 - India in the developer sign-up flow, and whether the publisher display name can change.
 - The §3 script and CI job (never run).
 
@@ -306,6 +337,9 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
 - Understanding how packaged desktop apps run on Windows (updated 2026-10-12; install
   folder, AppData redirection, uninstall, registry):
   https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes
+- `Application` element (updated 2026-06-17; `EntryPoint`, `RuntimeBehavior`,
+  `BaseNamedObjectsIsolation`):
+  https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-f-application
 - `desktop:StartupTask` (updated 2026-06-17):
   https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-desktop-startuptask
 - Create a certificate for package signing (updated 2025-06-10):
@@ -314,5 +348,5 @@ the app, never by the elevated helper.** This is the Linux layout (`<root>/ancho
   https://learn.microsoft.com/en-us/answers/questions/5907620/run-msix-packaged-app-as-admin
 - Tech Community, "MSIX blocks TPM" (2018-11-02):
   https://techcommunity.microsoft.com/discussions/msix-discussions/msix-blocks-tpm/281776/replies/281936
-- Package folder ACL: read on the Windows host, 2026-12-08, with `Get-Acl` on the
-  Calculator package as a standard user.
+- Package folder ACLs: read on the Windows host, 2026-12-08, with `Get-Acl` as a standard
+  user on the Calculator package and two Intel Store packages.
