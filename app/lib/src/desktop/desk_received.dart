@@ -15,6 +15,7 @@ import '../providers/received_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/vault.dart' as rust;
+import '../rust/api/linked.dart' as linked_api;
 import 'desk_activity_parts.dart' show deskWhen;
 import 'desktop_dialog.dart';
 import 'desktop_frame.dart';
@@ -240,10 +241,14 @@ class _DeskViewingKeyState extends ConsumerState<DeskViewingKey> {
     )) {
       return;
     }
-    final material = ref.read(vaultProvider).material;
-    if (material == null || !mounted) return;
+    final vault = ref.read(vaultProvider);
+    final material = vault.material;
+    final view = vault.view;
+    if ((material == null && view == null) || !mounted) return;
     try {
-      final key = rust.vaultViewingKey(material: material);
+      final key = material != null
+          ? rust.vaultViewingKey(material: material)
+          : linked_api.linkedViewingKey(view: view!);
       await copySecret(key);
       if (mounted) {
         setState(() {

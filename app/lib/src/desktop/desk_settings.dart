@@ -27,6 +27,8 @@ class _DeskSettings extends ConsumerWidget {
     final backedUp = ref.watch(backupStatusProvider).value;
     final tor = ref.watch(torProvider);
     final vaultName = ref.watch(activeVaultNameProvider) ?? summary.name;
+    final canSign = vault.canSign;
+    final linkedRelay = canSign ? null : deskVaultRelayUrl(ref);
     return DeskPage(
       maxWidth: 720,
       child: Column(
@@ -140,25 +142,32 @@ class _DeskSettings extends ConsumerWidget {
           _DeskGroup(
             title: vaultName,
             rows: [
-              _DeskRow(
-                label: 'Back up',
-                value: switch (backedUp) {
-                  true => 'Saved',
-                  false => 'Not yet',
-                  null => null,
-                },
-                valueColor: backedUp == false ? d.goldText : null,
-                onTap: () => context.push('/export'),
-              ),
-              _DeskRow(
-                label: 'Server',
-                value: moving
-                    ? 'Moving...'
-                    : vaultRelay == null
-                    ? null
-                    : endpointHost(vaultRelay.url),
-                onTap: () => context.push('/vault-server'),
-              ),
+              if (canSign)
+                _DeskRow(
+                  label: 'Back up',
+                  value: switch (backedUp) {
+                    true => 'Saved',
+                    false => 'Not yet',
+                    null => null,
+                  },
+                  valueColor: backedUp == false ? d.goldText : null,
+                  onTap: () => context.push('/export'),
+                ),
+              if (canSign)
+                _DeskRow(
+                  label: 'Server',
+                  value: moving
+                      ? 'Moving...'
+                      : vaultRelay == null
+                      ? null
+                      : endpointHost(vaultRelay.url),
+                  onTap: () => context.push('/vault-server'),
+                )
+              else
+                _DeskRow(
+                  label: 'Server',
+                  value: linkedRelay == null ? null : endpointHost(linkedRelay),
+                ),
               _DeskRow(
                 label: 'Viewing key',
                 value: 'Show',
@@ -168,6 +177,7 @@ class _DeskSettings extends ConsumerWidget {
                 label: 'How it\'s protected',
                 onTap: () => context.push('/vault-protection'),
               ),
+              if (!canSign) const _DeskUnlinkRow(),
             ],
           ),
           _DeskGroup(
@@ -358,6 +368,59 @@ class DeskSwitch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeskUnlinkRow extends ConsumerStatefulWidget {
+  const _DeskUnlinkRow();
+
+  @override
+  ConsumerState<_DeskUnlinkRow> createState() => _DeskUnlinkRowState();
+}
+
+class _DeskUnlinkRowState extends ConsumerState<_DeskUnlinkRow> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _unlink() async {
+    if (_busy) return;
+    final ok = await showDeskConfirm(
+      context,
+      title: 'Unlink this computer?',
+      body: 'It stops getting new payments. What it already saw stays on it.',
+      confirmLabel: 'Unlink',
+      cancelLabel: 'Keep it',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await deskUnlink(ref);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Couldn\'t unlink. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return _DeskRow(
+      label: 'Unlink this computer',
+      value: _busy ? 'Unlinking...' : null,
+      onTap: _busy ? null : _unlink,
+      below: _error == null
+          ? null
+          : Text(
+              _error!,
+              style: DesktopType.body.copyWith(color: d.destructiveText),
+            ),
     );
   }
 }

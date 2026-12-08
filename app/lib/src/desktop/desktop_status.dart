@@ -10,6 +10,7 @@ import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
+import '../rust/api/linked.dart' as linked_api;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -19,6 +20,12 @@ class DeskStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final failure = deskSyncState(ref).failure;
+    if (failure == null && deskNotLinkedHere(ref)) {
+      return const DeskNotice(
+        title: 'Not linked on this server',
+        body: 'Open Zafe on your phone.',
+      );
+    }
     if (failure == null) return const SizedBox.shrink();
     return DeskNotice(
       title: failure.title,
@@ -128,8 +135,7 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
     final vault = ref.watch(vaultProvider);
     final failure = deskSyncState(ref).failure;
     final endpoints = ref.watch(endpointsProvider);
-    final relay =
-        ref.watch(activeVaultRelayProvider)?.url ?? endpoints.relayUrl;
+    final relay = deskVaultRelayUrl(ref) ?? endpoints.relayUrl;
     final syncing = failure == null && (vault.syncing || _checking);
     final first = syncing && vault.firstSync;
     final synced = vault.activeId == null
@@ -212,4 +218,16 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
       ),
     );
   }
+}
+
+String? deskVaultRelayUrl(WidgetRef ref) {
+  final view = ref.watch(vaultProvider.select((v) => v.view));
+  if (view != null) {
+    try {
+      return linked_api.linkedVaultInfo(view: view).relayUrl;
+    } catch (_) {
+      return null;
+    }
+  }
+  return ref.watch(activeVaultRelayProvider)?.url;
 }

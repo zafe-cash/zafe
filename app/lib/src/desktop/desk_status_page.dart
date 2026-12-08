@@ -6,8 +6,8 @@ extension _DeskStatus on _SyncStatusScreenState {
     final failure = currentSyncFailure(ref);
     final vault = ref.watch(vaultProvider);
     final endpoints = ref.watch(endpointsProvider);
-    final relay =
-        ref.watch(activeVaultRelayProvider)?.url ?? endpoints.relayUrl;
+    final canSign = vault.canSign;
+    final relay = deskVaultRelayUrl(ref) ?? endpoints.relayUrl;
     final moving = ref.watch(relayMoveProvider.select((m) => m.moving));
     final tor = ref.watch(torProvider);
     final refreshedAt = ref.watch(
@@ -32,6 +32,7 @@ extension _DeskStatus on _SyncStatusScreenState {
         ? relayUnreachableSince(vault.activeId!)
         : null;
     final longOutage =
+        canSign &&
         downSince != null &&
         DateTime.now().difference(downSince) >= kSuggestMoveAfter &&
         !moving;
@@ -162,7 +163,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ? SyncTone.busy
                   : SyncTone.ok,
             ),
-            const DeskSecurityChip(),
+            if (canSign) const DeskSecurityChip(),
             if (suggested != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -217,7 +218,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                     busy: _retrying,
                     onPressed: _retrying ? null : () => unawaited(_retry()),
                   ),
-                if (failure?.canRestoreRelay ?? false)
+                if (canSign && (failure?.canRestoreRelay ?? false))
                   DeskActionButton(
                     alignStart: true,
                     label: 'Restore vault on the server',
@@ -225,7 +226,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                     errorFallback: 'Couldn\'t restore the vault on the server.',
                     onPressed: _restore,
                   ),
-                if (failure?.canFollowRelay ?? false)
+                if (canSign && (failure?.canFollowRelay ?? false))
                   DeskActionButton(
                     alignStart: true,
                     label: 'Follow the server instead',
@@ -234,11 +235,12 @@ extension _DeskStatus on _SyncStatusScreenState {
                     errorFallback: 'Couldn\'t follow the server.',
                     onPressed: _follow,
                   ),
-                DeskButton(
-                  label: moving ? 'See the move' : 'Move to another server',
-                  kind: DeskButtonKind.secondary,
-                  onPressed: () => context.push('/vault-server'),
-                ),
+                if (canSign)
+                  DeskButton(
+                    label: moving ? 'See the move' : 'Move to another server',
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => context.push('/vault-server'),
+                  ),
                 if ((failure?.suggestsSettings ?? false) &&
                     endpoint != SyncEndpoint.relay)
                   DeskButton(

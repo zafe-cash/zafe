@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
+import '../providers/proposals_provider.dart';
 import '../features/home/sync_status_screen.dart' show currentSyncFailure;
 import '../core/theme/app_theme.dart';
 import '../features/vaults/vault_emblem.dart';
@@ -14,6 +15,7 @@ import '../providers/other_vaults_waiting_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
+import 'desk_unlinked.dart';
 import 'desktop_kit.dart';
 import 'desktop_popover.dart';
 import 'desktop_status.dart';
@@ -124,6 +126,11 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
     if (ref.read(appLockedProvider)) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (key == LogicalKeyboardKey.keyN) {
+      final vault = ref.read(vaultProvider);
+      if (vault.isLinked &&
+          ref.read(unlinkedDaysProvider).containsKey(vault.activeId)) {
+        return false;
+      }
       if (!_path.startsWith('/send')) context.push('/send');
       return true;
     }
@@ -137,8 +144,20 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
     final d = context.desk;
     final onPlace = deskPlaces.any((p) => p.path == _path);
     final fab = _withNewPayment.contains(_path);
-    return FocusScope(
-      autofocus: true,
+    final vault = ref.watch(vaultProvider);
+    final canSign = vault.canSign;
+    final unlinkedOn = vault.isLinked
+        ? ref.watch(unlinkedDaysProvider)[vault.activeId]
+        : null;
+    final relayError = ref.watch(proposalsProvider.select((p) => p.error));
+    if (vault.isLinked && unlinkedOn == null && isUnlinkedError(relayError)) {
+      final id = vault.activeId!;
+      scheduleMicrotask(
+        () => unawaited(ref.read(unlinkedDaysProvider.notifier).mark(id)),
+      );
+    }
+    final frame = FocusScope(
+      autofocus: unlinkedOn == null,
       child: DeskLocation(
         path: _path,
         place: _place,
@@ -195,6 +214,7 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                   right: 28,
                   bottom: 26,
                   child: NewPaymentButton(
+                    label: canSign ? 'New payment' : 'Draft a payment',
                     onPressed: () => context.push('/send'),
                   ),
                 ),
@@ -203,19 +223,33 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
         ),
       ),
     );
+    if (unlinkedOn == null) return frame;
+    return Stack(
+      children: [
+        Offstage(child: TickerMode(enabled: false, child: frame)),
+        Positioned.fill(
+          child: DeskUnlinked(vaultId: vault.activeId!, on: unlinkedOn),
+        ),
+      ],
+    );
   }
 }
 
 class NewPaymentButton extends StatelessWidget {
-  const NewPaymentButton({super.key, required this.onPressed});
+  const NewPaymentButton({
+    super.key,
+    required this.onPressed,
+    this.label = 'New payment',
+  });
 
   final VoidCallback onPressed;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
     return DeskHover(
-      semanticsLabel: 'New payment',
+      semanticsLabel: label,
       onTap: onPressed,
       builder: (context, hover) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
@@ -246,7 +280,7 @@ class NewPaymentButton extends StatelessWidget {
             DeskIcon(DeskIcons.plus, color: d.primary.label),
             const SizedBox(width: 10),
             Text(
-              'New payment',
+              label,
               style: DesktopType.buttonLarge.copyWith(color: d.primary.label),
             ),
             const SizedBox(width: 10),
@@ -454,7 +488,13 @@ class _SidebarFootState extends ConsumerState<_SidebarFoot> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final sync = deskSyncState(ref);
+    final state = deskSyncState(ref);
+    final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
+    final sync = deskNotLinkedHere(ref) && state.tone != SyncTone.warn
+        ? const DeskSyncState('Not linked on this server', SyncTone.warn, null)
+        : linked && state.tone == SyncTone.ok
+        ? DeskSyncState('Linked to your phone', SyncTone.ok, state.failure)
+        : state;
     final dot = switch (sync.tone) {
       SyncTone.ok => d.okText,
       SyncTone.busy => d.brandText,
@@ -541,9 +581,26 @@ class DeskSyncState {
   final SyncFailure? failure;
 }
 
+bool deskNotLinkedHere(WidgetRef ref) {
+  final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
+  if (!linked) return false;
+  return isNotLinkedHere(ref.watch(proposalsProvider.select((p) => p.error)));
+}
+
+SyncFailure? _deskFailure(WidgetRef ref) {
+  final vault = ref.watch(vaultProvider);
+  if (vault.isLinked) {
+    final relayError = ref.watch(proposalsProvider.select((p) => p.error));
+    if (isNotLinkedHere(relayError) || isUnlinkedError(relayError)) {
+      return homeSyncFailure(syncError: vault.syncError);
+    }
+  }
+  return currentSyncFailure(ref);
+}
+
 DeskSyncState deskSyncState(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
-  final failure = currentSyncFailure(ref);
+  final failure = _deskFailure(ref);
   final tor = ref.watch(torProvider);
   final torLabel = tor.homeLabel;
   final failing =

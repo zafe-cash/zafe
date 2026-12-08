@@ -9,7 +9,8 @@ extension _DeskCompose on _SendScreenState {
         amount != null &&
         amount > BigInt.zero &&
         _addedTotal + amount <= _spendable &&
-        rust.memoLength(memo: _memo) <= 512;
+        rust.memoLength(memo: _memo) <= 512 &&
+        (ref.read(vaultProvider).canSign || _added.isEmpty);
   }
 
   Future<void> _deskPropose() async {
@@ -17,10 +18,17 @@ extension _DeskCompose on _SendScreenState {
     await _propose();
   }
 
+  Future<void> _deskSendToPhone() async {
+    if (!_deskValid || _busy) return;
+    final picked = await showDeskSendToPhone(context, _current);
+    if (picked && mounted) context.go('/home');
+  }
+
   Widget _desk() {
     final d = context.desk;
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();
+    final linked = !ref.watch(canSignProvider);
     final hide = ref.watch(privacyModeProvider);
     final check = _check;
     final own = check?.valid == true && _isOwn(_address.text);
@@ -34,7 +42,7 @@ extension _DeskCompose on _SendScreenState {
     final typed = _address.text.trim();
     final known = paid.where((p) => p.$1 == typed).firstOrNull;
     final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
-    final fee = ready ? _feeOf(_payments) : null;
+    final fee = ready && !linked ? _feeOf(_payments) : null;
     final others = summary.threshold - 1;
     String zec(BigInt z) => amountWithTicker(
       ZecAmount.fromZatoshi(z).balance.amountText,
@@ -48,14 +56,16 @@ extension _DeskCompose on _SendScreenState {
             unawaited(_deskSubmit()),
       },
       child: DeskPushedPage(
-        title: 'New payment',
+        title: linked ? 'Draft a payment' : 'New payment',
         barWidth: 640,
         onBack: _busy ? () {} : () => context.pop(),
         bar: Row(
           children: [
             Expanded(
               child: Text(
-                others <= 0
+                linked
+                    ? 'You propose it on your phone.'
+                    : others <= 0
                     ? 'You approve it as you propose it.'
                     : 'You approve it as you propose it. '
                           '${others == 1 ? 'One more signer approves.' : '$others more signers approve.'}',
@@ -63,11 +73,19 @@ extension _DeskCompose on _SendScreenState {
               ),
             ),
             const SizedBox(width: 12),
-            _DeskProposeButton(
-              key: _deskPropose_,
-              enabled: ready && !_busy,
-              onPressed: _deskPropose,
-            ),
+            if (linked)
+              DeskButton(
+                label: 'Send to phone',
+                large: true,
+                keycap: 'Ctrl Enter',
+                onPressed: ready ? () => unawaited(_deskSendToPhone()) : null,
+              )
+            else
+              _DeskProposeButton(
+                key: _deskPropose_,
+                enabled: ready && !_busy,
+                onPressed: _deskPropose,
+              ),
           ],
         ),
         child: SingleChildScrollView(
@@ -95,7 +113,7 @@ extension _DeskCompose on _SendScreenState {
                       ('Scan', _scan),
                       if (paid.isNotEmpty)
                         ('Paid before', () => _pickPaid(paid)),
-                      if (_added.length < kMaxRecipients - 1)
+                      if (!linked && _added.length < kMaxRecipients - 1)
                         ('Import CSV', _importCsv),
                     ],
                     field: CallbackShortcuts(
@@ -270,26 +288,27 @@ extension _DeskCompose on _SendScreenState {
                           '${summary.threshold} of ${summary.members.length}',
                           after: ' approvals',
                         ),
-                        if (_added.length < kMaxRecipients - 1)
-                          DeskHover(
-                            semanticsLabel: 'Add another recipient',
-                            onTap: ready ? _addRecipient : null,
-                            builder: (context, hover) => Text(
-                              '+ Add another recipient',
-                              style: DesktopType.bodyMedium.copyWith(
-                                color: ready ? d.brandText : d.muted,
-                                decoration: hover
-                                    ? TextDecoration.underline
-                                    : null,
-                                decorationColor: d.brandText,
+                        if (!linked)
+                          if (_added.length < kMaxRecipients - 1)
+                            DeskHover(
+                              semanticsLabel: 'Add another recipient',
+                              onTap: ready ? _addRecipient : null,
+                              builder: (context, hover) => Text(
+                                '+ Add another recipient',
+                                style: DesktopType.bodyMedium.copyWith(
+                                  color: ready ? d.brandText : d.muted,
+                                  decoration: hover
+                                      ? TextDecoration.underline
+                                      : null,
+                                  decorationColor: d.brandText,
+                                ),
                               ),
+                            )
+                          else
+                            Text(
+                              '$kMaxRecipients recipients at most',
+                              style: DesktopType.body.copyWith(color: d.muted),
                             ),
-                          )
-                        else
-                          Text(
-                            '$kMaxRecipients recipients at most',
-                            style: DesktopType.body.copyWith(color: d.muted),
-                          ),
                       ],
                     ),
                   ),
@@ -435,6 +454,7 @@ extension _DeskCompose on _SendScreenState {
 
   Future<void> _deskSubmit() async {
     if (!_deskValid || _busy) return;
+    if (!ref.read(canSignProvider)) return _deskSendToPhone();
     await _deskPropose_.currentState?.run();
   }
 }

@@ -59,9 +59,13 @@ class DeskHome extends ConsumerWidget {
     final hide = ref.watch(privacyModeProvider);
     final height = vault.balance?.height;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
+    final canSign = vault.canSign;
     final recent = mergeActivity([
       for (final p in proposals.items)
-        if (!needsMyAction(p, height: height)) p,
+        if (canSign
+            ? !needsMyAction(p, height: height)
+            : !linkedWaiting(p, height: height))
+          p,
     ], received.items).take(5).toList();
     return DeskPage(
       padding: const EdgeInsets.fromLTRB(40, 54, 40, 120),
@@ -360,7 +364,10 @@ class DeskAsk extends StatelessWidget {
     this.busy = false,
     this.blocked,
     this.asyncAction,
+    this.aside,
   });
+
+  final String? aside;
 
   final (String, Future<void> Function())? asyncAction;
 
@@ -458,6 +465,12 @@ class DeskAsk extends StatelessWidget {
               ),
             if (asyncAction case (final label, final run))
               DeskActionButton(label: label, onPressed: run),
+            if (aside != null)
+              Text(
+                aside!,
+                textAlign: TextAlign.end,
+                style: DesktopType.bodyMedium.copyWith(color: d.muted),
+              ),
           ],
         ),
         if (problem != null) ...[
@@ -667,6 +680,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   @override
   Widget build(BuildContext context) {
     final vault = ref.watch(vaultProvider);
+    if (!vault.canSign) return _linked(vault);
     final height = vault.balance?.height;
     final proposals = ref.watch(proposalsProvider);
     final me = vault.myKeyHex;
@@ -830,6 +844,109 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     );
   }
 
+  Widget _linked(VaultState vault) {
+    final height = vault.balance?.height;
+    final proposals = ref.watch(proposalsProvider);
+    final me = vault.myKeyHex;
+    final names = ref.watch(signerNamesProvider);
+    final hide = ref.watch(privacyModeProvider);
+    final unapproved = ref.watch(unapprovedSpendsProvider);
+    final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
+    final asks = <Widget>[
+      if (unapproved.spends.isNotEmpty)
+        DeskAsk(
+          who: 'Money left without approval',
+          memo: unapprovedSpendText(
+            fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
+          ),
+          action: 'See activity',
+          onAction: () => context.go('/activity'),
+        ),
+      if (update)
+        DeskAsk(
+          who: 'Update ready',
+          memo: 'Restart Zafe to finish updating',
+          action: 'Restart',
+          onAction: () =>
+              unawaited(ref.read(appUpdateProvider.notifier).restart()),
+        ),
+      if (proposals.newerVersionEntries > 0)
+        const DeskAsk(
+          who: 'Update Zafe',
+          memo:
+              'Other members use a newer version. Some vault activity only '
+              'shows after you update.',
+        ),
+      for (final n in ref.watch(appNoticesProvider))
+        DeskAsk(
+          who: n.title,
+          memo: n.body,
+          action: 'Dismiss',
+          onAction: () => ref.read(appNoticesProvider.notifier).dismiss(n.id),
+        ),
+    ];
+    final waiting = [
+      for (final p in proposals.items)
+        if (linkedWaiting(p, height: height))
+          _linkedAsk(p, me, names, hide, height),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (asks.isNotEmpty) ...[
+          const DeskSection(title: 'Needs you'),
+          ...asks,
+        ],
+        if (waiting.isNotEmpty) ...[
+          const DeskSection(title: 'Waiting'),
+          ...waiting,
+        ],
+      ],
+    );
+  }
+
+  Widget _linkedAsk(
+    rust.ProposalInfo p,
+    String? me,
+    SignerNames names,
+    bool hide,
+    int? height,
+  ) {
+    final payment = p.payments.isEmpty ? null : p.payments.first;
+    final who = memberLabel(p.author, me: me, names: names);
+    final to = payment == null
+        ? 'Back to the vault'
+        : p.payments.length > 1
+        ? 'To ${p.payments.length} recipients'
+        : 'To ${shortAddress(payment.address)}';
+    final expiry =
+        height == null || p.expiryHeight <= 0 || height >= p.expiryHeight
+        ? ''
+        : ' · expires in ${expiresIn(p, height).replaceFirst('about ', '')}';
+    return DeskAsk(
+      tileKey: p.author,
+      who: p.author == me
+          ? 'You proposed sending'
+          : payment == null
+          ? '$who asks to move funds'
+          : '$who asks to send',
+      amount: payment == null
+          ? null
+          : hide
+          ? fixedPrivacyMask(length: 3)
+          : ZecAmount.fromZatoshi(p.totalZat).balance.amountText,
+      memo: payment?.memo,
+      meta: '$to$expiry',
+      progress: ProgressDots(
+        done: p.approvals.length,
+        of: p.threshold,
+        label: '${p.approvals.length} of ${p.threshold} approved',
+      ),
+      aside: linkedAside(p),
+      onTap: () => openProposal(context, p.id),
+    );
+  }
+
   Widget _paymentAsk(
     rust.ProposalInfo p,
     String? me,
@@ -875,3 +992,16 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     );
   }
 }
+
+bool linkedWaiting(rust.ProposalInfo p, {int? height}) =>
+    !proposalExpired(p, height) &&
+    (p.stage == rust.ProposalStage.open ||
+        p.stage == rust.ProposalStage.approved);
+
+String? linkedAside(rust.ProposalInfo p) => switch (p.stage) {
+  rust.ProposalStage.open when p.myVote == rust.MyVote.none =>
+    'Approve on your phone',
+  rust.ProposalStage.approved when !(p.ready && p.autoSend) =>
+    'Send on your phone',
+  _ => null,
+};

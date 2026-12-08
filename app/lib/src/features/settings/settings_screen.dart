@@ -37,6 +37,9 @@ import '../../providers/keep_running_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../desktop/desk_activity.dart' show DeskSegmented;
+import '../../desktop/desk_unlinked.dart' show deskUnlink;
+import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
+import '../../desktop/desktop_status.dart' show deskVaultRelayUrl;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 

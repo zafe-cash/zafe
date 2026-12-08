@@ -26,6 +26,7 @@ import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_home.dart' show linkedAside;
 import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desk_review.dart';
 import '../../desktop/desktop_frame.dart';
@@ -662,7 +663,27 @@ extension on _ProposalScreenState {
             !p.needsReapproval &&
             !p.needsNewProposal &&
             !proposalExpired(p, height);
-    final (note, actions, warn) = request
+    final linked = !vault.canSign;
+    final aside = linked ? linkedAside(p) : null;
+    final (note, actions, warn) = linked
+        ? (
+            proposalExpired(p, height)
+                ? 'This payment expired before it was sent. Nothing left the vault.'
+                : sent
+                ? (p.sentAnyway
+                      ? 'Sent anyway'
+                      : 'Sent. It confirms on-chain shortly.')
+                : null,
+            <Widget>[
+              if (aside != null && !proposalExpired(p, height))
+                Text(
+                  aside,
+                  style: DesktopType.bodyMedium.copyWith(color: d.muted),
+                ),
+            ],
+            false,
+          )
+        : request
         ? _deskRequestBar(p)
         : _deskBar(p, sent: sent, send: send, height: height);
     return PopScope(
@@ -687,6 +708,7 @@ extension on _ProposalScreenState {
                 me: me,
                 names: ref.watch(signerNamesProvider),
                 height: height,
+                checkLive: !linked,
               ),
             ),
           ),

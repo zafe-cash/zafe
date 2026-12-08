@@ -15,7 +15,9 @@ class _DeskSigners extends ConsumerWidget {
     final members = summary.members;
     final proposals = ref.watch(proposalsProvider);
     final backedUp = proposals.loaded ? proposals.backedUp : null;
-    final iNeedBackup = ref.watch(backupStatusProvider).value == false;
+    final canSign = vault.canSign;
+    final iNeedBackup =
+        canSign && ref.watch(backupStatusProvider).value == false;
     String label(String k) => memberLabel(k, me: me, names: names);
     final missing = backedUp == null
         ? 0
@@ -72,7 +74,7 @@ class _DeskSigners extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (members.length > 1)
+                if (canSign && members.length > 1)
                   DeskButton(
                     label: 'Replace a lost device',
                     kind: DeskButtonKind.secondary,
@@ -98,9 +100,11 @@ class _DeskSigners extends ConsumerWidget {
                         label: label(m),
                         me: m == me,
                         backedUp: backedUp?.contains(m),
-                        onTap: m == me
+                        onTap: m != me
+                            ? () => showRenameSignerSheet(context, ref, m)
+                            : canSign
                             ? () => showMyNameSheet(context, ref)
-                            : () => showRenameSignerSheet(context, ref, m),
+                            : null,
                       ),
                     ),
                 ],
@@ -127,10 +131,11 @@ class _DeskSigners extends ConsumerWidget {
               style: DesktopType.body.copyWith(color: d.muted),
             ),
           ],
-          for (final m in proposals.pendingSeatMoves) ...[
-            const SizedBox(height: 16),
-            _deskPending(context, ref, m, me, label),
-          ],
+          if (canSign)
+            for (final m in proposals.pendingSeatMoves) ...[
+              const SizedBox(height: 16),
+              _deskPending(context, ref, m, me, label),
+            ],
           for (final move in proposals.seatMoves) ...[
             const SizedBox(height: 16),
             DeskAsk(
@@ -144,7 +149,10 @@ class _DeskSigners extends ConsumerWidget {
                   'Compare safety words with ${label(move.oldKeyHex)} on a call '
                       'before you approve. ${move.approvals.length} of ${move.needed} approvals.',
               },
-              action: move.oldKeyHex == me || move.approvals.contains(me)
+              action:
+                  !canSign ||
+                      move.oldKeyHex == me ||
+                      move.approvals.contains(me)
                   ? null
                   : 'Compare safety words',
               onAction: () => context.push(
@@ -154,7 +162,8 @@ class _DeskSigners extends ConsumerWidget {
             ),
           ],
           for (final r in proposals.repairs)
-            if (r.newKeyHex != me &&
+            if (canSign &&
+                r.newKeyHex != me &&
                 (!r.pending ||
                     proposals.pendingSeatMoves.any(
                       (m) =>
@@ -258,7 +267,7 @@ class _DeskSeat extends StatelessWidget {
   final String label;
   final bool me;
   final bool? backedUp;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

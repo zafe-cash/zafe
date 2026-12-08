@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme/app_theme.dart';
 import 'desktop_kit.dart';
 
+export 'desk_send_to_phone.dart' show showDeskSendToPhone;
+
 Future<T?> showDeskDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -84,9 +86,11 @@ class DeskDialog extends StatelessWidget {
     this.onEnter,
     this.width = 480,
     this.grabFocus = true,
+    this.centered = false,
   });
 
   final bool grabFocus;
+  final bool centered;
   final String title;
   final String? body;
   final Widget? content;
@@ -155,7 +159,9 @@ class DeskDialog extends StatelessWidget {
                           24,
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: centered
+                              ? CrossAxisAlignment.center
+                              : CrossAxisAlignment.start,
                           children: [
                             if (warning || icon != null) ...[
                               _IconTile(
@@ -168,6 +174,7 @@ class DeskDialog extends StatelessWidget {
                             ],
                             Text(
                               title,
+                              textAlign: centered ? TextAlign.center : null,
                               style: DesktopType.dialogTitle.copyWith(
                                 color: d.ink,
                               ),
@@ -176,6 +183,7 @@ class DeskDialog extends StatelessWidget {
                               const SizedBox(height: 8),
                               Text(
                                 body!,
+                                textAlign: centered ? TextAlign.center : null,
                                 style: DesktopType.body.copyWith(
                                   color: d.inkSecondary,
                                 ),
@@ -184,9 +192,13 @@ class DeskDialog extends StatelessWidget {
                             ?content,
                             const SizedBox(height: 24),
                             Align(
-                              alignment: Alignment.centerRight,
+                              alignment: centered
+                                  ? Alignment.center
+                                  : Alignment.centerRight,
                               child: Wrap(
-                                alignment: WrapAlignment.end,
+                                alignment: centered
+                                    ? WrapAlignment.center
+                                    : WrapAlignment.end,
                                 spacing: 10,
                                 runSpacing: 10,
                                 children: actions,
