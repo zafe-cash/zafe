@@ -253,6 +253,11 @@ Future<void> deskAlreadyInAVault(BuildContext context) async {
         onEnter: () => go('/restore'),
         actions: [
           DeskButton(
+            label: 'Link to my phone',
+            kind: DeskButtonKind.ghost,
+            onPressed: () => go('/link'),
+          ),
+          DeskButton(
             label: 'No, ask my co-signers',
             kind: DeskButtonKind.secondary,
             onPressed: () => go('/recover'),

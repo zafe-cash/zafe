@@ -56,6 +56,7 @@ import 'providers/vault_provider.dart';
 import 'features/settings/computer_password_screen.dart';
 import 'core/security/desktop_secrets.dart';
 import 'desktop/desktop_page.dart';
+import 'desktop/desk_link.dart';
 import 'desktop/desktop_routes.dart';
 import 'services/app_update.dart';
 import 'services/invite_links.dart';
@@ -268,6 +269,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
 
   const serverRoutes = ['/pick-server', '/zcash-server'];
   final routes = <RouteBase>[
+    GoRoute(
+      path: '/link',
+      pageBuilder: (_, _) => page(const DeskLinkScreen(), desk: true),
+    ),
     GoRoute(
       path: '/welcome',
       pageBuilder: (_, _) => const CupertinoPage(child: WelcomeScreen()),
@@ -508,7 +513,18 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/diagnostics',
         '/computer-password',
       ].any(loc.startsWith);
-      if (loc == '/payment-request') return null;
+      if (loc == '/payment-request' || loc == '/link') return null;
+      if (vault.hasVault &&
+          !vault.canSign &&
+          (const [
+                '/export',
+                '/backup-prompt',
+                '/replace-signer',
+                '/vault-server',
+              ].any(loc.startsWith) ||
+              (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
+        return '/home';
+      }
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
         return null;
       }

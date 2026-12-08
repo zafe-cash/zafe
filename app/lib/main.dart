@@ -17,6 +17,7 @@ import 'src/core/platform/share_cache.dart';
 import 'src/core/security/desktop_secrets.dart';
 import 'src/core/storage/computer_signing.dart';
 import 'src/core/storage/zafe_paths.dart';
+import 'src/desktop/desk_link.dart' show dropPendingLink;
 import 'src/notifications/vault_watch.dart';
 import 'src/providers/vault_provider.dart';
 import 'src/services/invite_links.dart';
@@ -64,6 +65,7 @@ Future<void> main() async {
   if ((await SharedPreferences.getInstance()).getBool(kUseTorKey) ?? false) {
     torRequest();
   }
+  if (isDesktopOs) unawaited(dropPendingLink());
   await initVaultNotifications();
   unawaited(getTemporaryDirectory().then(clearShareCache));
   final bootstrap = await VaultBootstrap.load();

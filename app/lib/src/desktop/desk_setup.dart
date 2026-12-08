@@ -138,7 +138,7 @@ extension _DeskSetup on _SetupScreenState {
                     runSpacing: 14,
                     children: [
                       for (var i = 0; i < list.length; i++)
-                        _WordCard(index: i + 1, word: list[i]),
+                        DeskWordCard(index: i + 1, word: list[i]),
                     ],
                   ),
                 const SizedBox(height: 30),
@@ -318,43 +318,6 @@ class _CopyInviteState extends State<_CopyInvite> {
   );
 }
 
-class _WordCard extends StatelessWidget {
-  const _WordCard({required this.index, required this.word});
-
-  final int index;
-  final String word;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return Container(
-      width: 180,
-      padding: const EdgeInsets.symmetric(vertical: 22),
-      decoration: BoxDecoration(
-        color: d.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: deskRaisedShadow(d),
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 14,
-            top: -12,
-            child: Text(
-              '$index',
-              style: DesktopType.body.copyWith(color: d.muted),
-            ),
-          ),
-          Center(
-            child: Text(word, style: DesktopType.word.copyWith(color: d.ink)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MemberChips extends StatelessWidget {
   const _MemberChips({
     required this.members,
@@ -428,57 +391,11 @@ class _Chip extends StatelessWidget {
           tile,
           const SizedBox(width: 8),
           Text(label, style: DesktopType.body.copyWith(color: d.ink)),
-          if (pulse) ...[const SizedBox(width: 8), const _Pulse()],
+          if (pulse) ...[const SizedBox(width: 8), const DeskPulse()],
         ],
       ),
     );
   }
-}
-
-class _Pulse extends StatefulWidget {
-  const _Pulse();
-
-  @override
-  State<_Pulse> createState() => _PulseState();
-}
-
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _c,
-    builder: (context, _) => Opacity(
-      opacity: 1 - 0.75 * (1 - (2 * _c.value - 1).abs()),
-      child: Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: context.desk.goldGlow,
-          shape: BoxShape.circle,
-        ),
-      ),
-    ),
-  );
 }
 
 class DeskCeremony extends StatelessWidget {

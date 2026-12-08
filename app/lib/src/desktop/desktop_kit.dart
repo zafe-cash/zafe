@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
@@ -641,6 +642,131 @@ class _DeskActionButtonState extends State<DeskActionButton> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class DeskWordCard extends StatelessWidget {
+  const DeskWordCard({super.key, required this.index, required this.word});
+
+  final int index;
+  final String word;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Container(
+      width: 180,
+      padding: const EdgeInsets.symmetric(vertical: 22),
+      decoration: BoxDecoration(
+        color: d.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: deskRaisedShadow(d),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 14,
+            top: -12,
+            child: Text(
+              '$index',
+              style: DesktopType.body.copyWith(color: d.muted),
+            ),
+          ),
+          Center(
+            child: Text(word, style: DesktopType.word.copyWith(color: d.ink)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DeskPulse extends StatefulWidget {
+  const DeskPulse({super.key});
+
+  @override
+  State<DeskPulse> createState() => _DeskPulseState();
+}
+
+class _DeskPulseState extends State<DeskPulse>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, _) => Opacity(
+      opacity: 1 - 0.75 * (1 - (2 * _c.value - 1).abs()),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(
+          color: context.desk.goldGlow,
+          shape: BoxShape.circle,
+        ),
+      ),
+    ),
+  );
+}
+
+class DeskQrCard extends StatelessWidget {
+  const DeskQrCard({
+    super.key,
+    required this.data,
+    required this.semanticsLabel,
+    this.size = 236,
+  });
+
+  final String data;
+  final String semanticsLabel;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.076),
+      decoration: BoxDecoration(
+        color: d.paper,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: deskRaisedShadow(d),
+      ),
+      child: Semantics(
+        label: semanticsLabel,
+        image: true,
+        child: ExcludeSemantics(
+          child: PrettyQrView.data(
+            data: data,
+            errorCorrectLevel: QrErrorCorrectLevel.M,
+            decoration: PrettyQrDecoration(
+              shape: PrettyQrSquaresSymbol(color: d.paperInk, rounding: 0.3),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

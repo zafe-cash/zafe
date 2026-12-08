@@ -223,7 +223,11 @@ void main() {
       'vm-dialog': (
         () => _overStatus(
           under: DeskWelcome(adding: false, onCancel: () {}),
-          DeskVmDialog(verdict: signing.MachineVerdict.vm, onBack: () {}),
+          DeskVmDialog(
+            verdict: signing.MachineVerdict.vm,
+            onBack: () {},
+            onLink: () {},
+          ),
         ),
         const [],
       ),
@@ -233,6 +237,7 @@ void main() {
           DeskVmDialog(
             verdict: signing.MachineVerdict.uncertain,
             onBack: () {},
+            onLink: () {},
           ),
         ),
         const [],

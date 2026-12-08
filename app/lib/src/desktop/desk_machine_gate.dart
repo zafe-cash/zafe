@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/security/desktop_secrets.dart'
     show isDesktopOs, isDesktopPlatform;
-import '../core/theme/app_theme.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../rust/api/signing.dart' as rust;
 import 'desktop_dialog.dart';
@@ -32,13 +32,15 @@ Future<bool> seatAllowedHere(BuildContext context) async {
     return true;
   }
   if (!context.mounted) return false;
-  await showDeskDialog<void>(
+  final link = await showDeskDialog<bool>(
     context,
     builder: (dialog) => DeskVmDialog(
       verdict: check!.verdict,
-      onBack: () => Navigator.of(dialog).pop(),
+      onBack: () => Navigator.of(dialog).pop(false),
+      onLink: () => Navigator.of(dialog).pop(true),
     ),
   );
+  if (link == true && context.mounted) unawaited(context.push('/link'));
   return false;
 }
 
@@ -47,14 +49,19 @@ Future<void> deskSeatGate(BuildContext context) async {
 }
 
 class DeskVmDialog extends StatelessWidget {
-  const DeskVmDialog({super.key, required this.verdict, required this.onBack});
+  const DeskVmDialog({
+    super.key,
+    required this.verdict,
+    required this.onBack,
+    required this.onLink,
+  });
 
   final rust.MachineVerdict verdict;
   final VoidCallback onBack;
+  final VoidCallback onLink;
 
   @override
   Widget build(BuildContext context) {
-    final d = context.desk;
     final sure = verdict == rust.MachineVerdict.vm;
     return DeskDialog(
       title: sure
@@ -64,13 +71,14 @@ class DeskVmDialog extends StatelessWidget {
       iconTone: DeskDialogTone.gold,
       body: sure
           ? 'A virtual machine can be rolled back with its memory, so it can\'t '
-                'hold a seat. Soon you can link it to your phone: see the vault '
-                'and draft payments here, approve on the phone.'
+                'hold a seat. Link it to your phone instead: see the vault and '
+                'draft payments here, approve on the phone.'
           : 'Zafe can\'t rule out that this computer is a virtual machine. One '
-                'can be rolled back with its memory, so it can\'t hold a seat. Soon '
-                'you can link it to your phone: see the vault and draft payments '
+                'can be rolled back with its memory, so it can\'t hold a seat. '
+                'Link it to your phone instead: see the vault and draft payments '
                 'here, approve on the phone.',
       onEscape: onBack,
+      onEnter: onLink,
       actions: [
         DeskButton(
           label: 'Back',
@@ -78,19 +86,7 @@ class DeskVmDialog extends StatelessWidget {
           keycap: 'Esc',
           onPressed: onBack,
         ),
-        Wrap(
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 6,
-          children: [
-            Text(
-              'Coming soon',
-              style: DesktopType.body.copyWith(color: d.muted),
-            ),
-            const DeskButton(label: 'Link to my phone', onPressed: null),
-          ],
-        ),
+        DeskButton(label: 'Link to my phone', onPressed: onLink),
       ],
     );
   }

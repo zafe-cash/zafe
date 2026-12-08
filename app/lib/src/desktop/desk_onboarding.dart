@@ -14,6 +14,8 @@ class DeskSplit extends StatelessWidget {
     this.onBack,
     this.artAlignment = Alignment.center,
     this.panelWidth = 440,
+    this.showBack = true,
+    this.muted = false,
   });
 
   final String art;
@@ -21,17 +23,48 @@ class DeskSplit extends StatelessWidget {
   final VoidCallback? onBack;
   final Alignment artAlignment;
   final double panelWidth;
+  final bool showBack;
+  final bool muted;
+
+  static const _grey = <double>[
+    0.3307,
+    0.6079,
+    0.0614,
+    0,
+    0,
+    0.1807,
+    0.7579,
+    0.0614,
+    0,
+    0,
+    0.1807,
+    0.6079,
+    0.2114,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.8,
+    0,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
     final back = onBack ?? () => deskBack(context);
+    final picture = SvgPicture.asset(
+      'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
+      fit: BoxFit.cover,
+      alignment: artAlignment,
+    );
     return Focus(
       autofocus: true,
       skipTraversal: true,
       onKeyEvent: (_, event) {
-        if (event is KeyDownEvent &&
+        if (showBack &&
+            event is KeyDownEvent &&
             event.logicalKey == LogicalKeyboardKey.escape) {
           back();
           return KeyEventResult.handled;
@@ -52,11 +85,12 @@ class DeskSplit extends StatelessWidget {
                   bottom: 0,
                   width: artWidth,
                   child: ExcludeSemantics(
-                    child: SvgPicture.asset(
-                      'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
-                      fit: BoxFit.cover,
-                      alignment: artAlignment,
-                    ),
+                    child: muted
+                        ? ColorFiltered(
+                            colorFilter: const ColorFilter.matrix(_grey),
+                            child: picture,
+                          )
+                        : picture,
                   ),
                 ),
                 Positioned.fill(
@@ -94,27 +128,28 @@ class DeskSplit extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 30,
-                  top: 30,
-                  child: DeskHover(
-                    semanticsLabel: 'Back',
-                    onTap: back,
-                    builder: (context, hover) => Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: hover
-                            ? d.surface
-                            : d.surface.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: d.line),
+                if (showBack)
+                  Positioned(
+                    left: 30,
+                    top: 30,
+                    child: DeskHover(
+                      semanticsLabel: 'Back',
+                      onTap: back,
+                      builder: (context, hover) => Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: hover
+                              ? d.surface
+                              : d.surface.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: d.line),
+                        ),
+                        alignment: Alignment.center,
+                        child: DeskIcon(DeskIcons.back, color: d.ink),
                       ),
-                      alignment: Alignment.center,
-                      child: DeskIcon(DeskIcons.back, color: d.ink),
                     ),
                   ),
-                ),
               ],
             );
           },
