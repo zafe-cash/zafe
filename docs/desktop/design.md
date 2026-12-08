@@ -1,7 +1,7 @@
 # Zafe desktop: design
 
 Approved by the user on 2026-12-07 ("looks good, build it out"). Mockups:
-[mockups/index.html](mockups/index.html) (29 real 1280×800 windows plus the keeper's moods;
+[mockups/index.html](mockups/index.html) (34 real 1280×800 windows, two phone boards plus the keeper's moods;
 open it in a browser, the lock screen is interactive, a button switches light and dark).
 The rejected first attempt and its state coverage: [design-v1.md](design-v1.md).
 
@@ -156,6 +156,13 @@ ours:
 29. **Your seat is on another device** (approved 2026-12-08): a Needs-you card when this device
     sees an entry signed with its key that it didn't make; signing pauses, reading doesn't. **Use
     this computer** / **Remove from this computer**.
+
+30–34 and P1–P2. **Linked computer** (proposed 2026-12-08): link by QR on the computer with the
+    new `link_window` art (a window into the vault, not the join door), four words checked on
+    the phone, Home in view mode ("Approve on your phone", **Draft a payment**), **Send to
+    phone** as a ZIP 321 QR, and Unlinked. Phone: Signers › Linked computer (none / linked),
+    the link confirmation, the words check, and two Needs-you cards (a draft from your
+    computer; a computer you didn't link).
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.

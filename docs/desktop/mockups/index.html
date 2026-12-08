@@ -351,6 +351,24 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 .cam .acts{display:flex;gap:10px;margin-top:18px}
 .cam .acts .btn.sec{background:#1B2321;color:#E6EFEE;box-shadow:inset 0 0 0 1px #2A3533}
 .devsel{display:flex;align-items:center;gap:8px;color:#9DA9A7;font-size:12.5px;margin-left:auto}
+
+.ph{width:390px;height:844px;border-radius:46px;background:var(--win);box-shadow:0 0 0 10px #111,0 0 0 11px #333,var(--shadow2);position:relative;overflow:hidden;flex:none;font-size:15px}
+.ph .sb{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font:600 14px DM;color:var(--ink)}
+.ph .pg{padding:8px 18px}
+.ph .pt{font:600 26px/1.15 SG;letter-spacing:-.01em;margin:6px 4px 16px}
+.ph .pc{background:var(--surf);border-radius:22px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px}
+.ph .pc h5{font:600 17px SG;display:flex;align-items:center;gap:10px}
+.ph .pc p{color:var(--ink2);margin-top:6px;line-height:1.4}
+.ph .pb{display:block;width:100%;height:50px;border-radius:14px;border:0;background:var(--brand);color:#fff;font:600 16px DM;margin-top:14px}
+.ph .pb.sec{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.ph .pb.txt{background:transparent;color:var(--ink);height:40px}
+.ph .pwd{font:600 25px/1.25 SG;letter-spacing:-.01em;margin-top:2px}
+.ph .chk{display:flex;align-items:center;justify-content:space-between;border-radius:16px;box-shadow:inset 0 0 0 2px var(--ink);padding:14px 16px;margin-top:14px;font-weight:500}
+.ph .chk i{width:24px;height:24px;border-radius:50%;background:var(--ink);display:grid;place-items:center}
+.ph .art{height:190px;border-radius:22px;background:var(--win) url(art/link_window_light.svg) center 44%/cover no-repeat;margin-bottom:14px}
+.ph .nav{position:absolute;left:14px;right:14px;bottom:26px;height:62px;border-radius:24px;background:var(--surf);box-shadow:var(--shadow);display:flex;justify-content:space-around;align-items:center;color:var(--mute)}
+.board{width:1280px;padding:30px 0 40px;display:flex;gap:34px;justify-content:center;background:var(--surf2);border-radius:18px}
+.qrlink{width:236px;height:236px;padding:18px;background:#fff;border-radius:22px;box-shadow:var(--shadow2)}
 </style>
 </head>
 <body>
@@ -672,6 +690,78 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 <div class="feed" data-feed="3"></div>
 </div></main></div>
 
+
+<div class="cap">30 · Link to your phone <span>A computer that won’t hold a seat links to the member’s phone instead. The new window art: it looks into the vault, it doesn’t walk in. The code lives two minutes.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/link_window_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">Link to your phone</div><div class="sub" style="font-size:15px;margin-top:8px">This computer will see the vault and draft payments. Your phone approves.</div>
+<div style="display:flex;gap:22px;align-items:center;margin-top:24px"><svg class="qrlink" viewBox="0 0 25 25" data-qr="zafe-link-v1"></svg>
+<div><div style="font-weight:600">On your phone</div><div style="color:var(--ink2);margin-top:4px;line-height:1.5">Signers › Linked computer › Link, then scan this.</div><div style="color:var(--mute);margin-top:14px;font-size:13px">Expires in 1:58</div></div></div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:24px"><span style="color:var(--mute);font-size:13px">Server · relay.zafe.cash</span><span style="color:var(--brand);font-weight:500;margin-left:auto">Change</span></div>
+</div></div></div>
+
+<div class="cap">31 · Check the words <span>The same four words appear on both screens. The phone has the button; the computer only shows them.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="keys" style="background:radial-gradient(50% 50% at 50% 46%,color-mix(in srgb,var(--brand) 10%,var(--win)),var(--win))"></div>
+<div style="position:absolute;left:0;right:0;top:170px;text-align:center"><div class="h1" style="font-size:30px">Check these on your phone</div><div class="sub" style="font-size:15px">Tap Words match there only if they’re the same.</div></div>
+<div style="position:absolute;left:0;right:0;top:310px"><div class="words"><div class="word"><i>1</i>lamp</div><div class="word"><i>2</i>river</div><div class="word"><i>3</i>onion</div><div class="word"><i>4</i>quiz</div></div>
+<div style="text-align:center;margin-top:34px;color:var(--mute)"><span class="pulse" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>Waiting for your phone</div></div></div>
+
+<div class="cap">32 · Home on a linked computer <span>The same Home, minus signing. The sidebar says whose phone approves; a request says where to approve. New payment drafts for the phone.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home" data-linked="1"></aside>
+<main class="main fade"><div class="page">
+<div class="hero"><img class="art" src="art/welcome_vault_dark.svg" alt=""><div class="veil"></div><div class="in">
+<div class="lbl"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Ops fund · shielded</div>
+<div class="bal">42.3748<span class="zec">ZEC</span></div><div class="fiat">≈ $5,668.30</div>
+<div class="sig"><i></i><i></i><i class="o"></i>2 of 3 signers send a payment</div>
+</div><div class="acts"><button class="btn t">Receive</button></div></div>
+<div class="sect"><h2>Waiting</h2></div>
+<div class="ask" style="opacity:.98"><div><div class="who"><span class="tile" data-k="alice"></span>Treasurer Alice asks to send</div>
+<div class="amt">12.50<span class="zec">ZEC</span></div><div class="memo">Grant: Q4 audit milestone</div>
+<div class="meta">To <span class="mono">u1k3v8m…f6d8s0a</span> · expires in 6 days</div></div>
+<div class="go"><div class="prog"><i></i><i class="o"></i>1 of 2 approved</div><span style="color:var(--mute);font-weight:500">Approve on your phone</span></div></div>
+<div class="sect"><h2>Recent</h2><a>All activity</a></div>
+<div class="feed" data-feed="3"></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Draft a payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">33 · Send to phone <span>The composer is the same; its button hands the draft over as a payment request the phone scans and reads in full. Nothing new on the wire.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="home" data-linked="1"></aside>
+<main class="main" style="filter:saturate(.9)"><div class="page" style="padding-top:80px;opacity:.55"><div class="hero" style="height:220px"></div></div></main>
+<div class="scrim"><div class="dlg" style="width:520px"><div class="in" style="text-align:center">
+<h3>Scan with Zafe on your phone</h3><p>Your phone shows the full address and amount before you propose.</p>
+<svg class="qrlink" style="margin:18px auto 0;display:block" viewBox="0 0 25 25" data-qr="zcash:u1k3v8m"></svg>
+<div style="margin-top:14px;font:500 26px SG">12.50 <span class="zec" style="font-size:14px">ZEC</span></div><div class="mono" style="color:var(--mute);font-size:13px;margin-top:4px">to u1k3v8m…f6d8s0a</div>
+<div class="acts" style="justify-content:center"><button class="btn sec">Done<span class="kbd">Esc</span></button></div></div></div></div></div>
+
+<div class="cap">34 · Unlinked <span>After Unlink on the phone, or a seat move, the computer says so once and keeps nothing it can’t keep.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/link_window_light.svg);filter:grayscale(.85) opacity(.8)"></div><div class="panel">
+<div class="t2">Unlinked on 9 Dec</div><div class="sub" style="font-size:15px;margin-top:8px">Ops fund no longer reaches this computer. What it already saw stays readable to whoever has it.</div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:26px"><button class="btn pri lg">Link again</button><button class="btn ghost">Remove vault</button></div>
+</div></div></div>
+
+<div class="cap">P1 · Phone: Linked computer <span>A row under Signers opens this screen. Before: one button. After: what it is and when it was last seen.</span></div>
+<div class="board">
+<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Linked computer</div>
+<div class="art"></div>
+<div class="pc"><h5>None</h5><p>See the vault and draft payments on a computer. Approving stays on this phone.</p><button class="pb">Link</button></div></div></div>
+<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Linked computer</div>
+<div class="pc"><h5><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Linux laptop</h5><p>Linked 6 Dec · seen today</p><button class="pb sec">Unlink</button></div>
+<p style="color:var(--mute);margin:4px 6px;font-size:13.5px;line-height:1.45">Unlinking stops new payments reaching it. What it already saw can’t be taken back.</p></div></div>
+<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Link this computer to Ops fund?</div>
+<div class="art"></div>
+<div class="pc"><p style="margin-top:0">It will see the balance, history and payments, for good.</p><p>It can’t approve or send.</p><button class="pb">Link</button><button class="pb txt">Cancel</button></div></div></div>
+</div>
+
+<div class="cap">P2 · Phone: words and the new cards <span>The phone holds the decision. Two Needs-you cards: a draft from your computer, and a computer you didn’t link.</span></div>
+<div class="board">
+<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Same words on your computer?</div>
+<div class="pc"><div class="pwd">lamp · river<br>onion · quiz</div><p>Read them side by side.</p><div class="chk">The computer shows these words<i><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.2l2.2 2.2 4.8-4.8" fill="none" stroke="#fff" stroke-width="2"/></svg></i></div><button class="pb">Link</button><button class="pb txt">They differ</button></div></div></div>
+<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Ops fund</div>
+<div class="pc" style="box-shadow:inset 3px 0 0 var(--goldglow),var(--shadow)"><h5><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>From your computer</h5><div class="pwd" style="font-size:26px;margin-top:8px">12.50 <span class="zec" style="font-size:13px">ZEC</span></div><p class="mono" style="font-size:13px">to u1k3v8m…f6d8s0a</p><button class="pb">Review</button></div>
+<div class="pc" style="box-shadow:inset 3px 0 0 var(--bad),var(--shadow)"><h5>A computer you didn’t link is reading Ops fund</h5><p>If this wasn’t you, unlink it now.</p><button class="pb sec">Unlink</button></div></div>
+<div class="nav"><span>⌂</span><span>◷</span><span>☺</span><span>⚙</span></div></div>
+</div>
+
 <script>
 {
 const ic={home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',act:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4M12 7v5l3 2"/>',sig:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',up:'<path d="M7 17L17 7M9 7h8v8"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>'};
@@ -727,6 +817,14 @@ pwi.addEventListener('blur',()=>{hungry=false;tgt=[0,0];put({eyes:'open',open:0}
 function gulp(){const l=K.querySelector('.lump');again(KW,'jolt');if(RM)return;l.animate([{r:0,cx:30},{r:1.6,cx:38,offset:.25},{r:1.4,cx:66,offset:.8},{r:0,cx:74}],{duration:520,easing:'ease-in'})}
 pwi.addEventListener('input',e=>{const now=Date.now(),fast=now-lastKey<170;lastKey=now;last=now;hint.style.display=pwi.value?'none':'';if(e.inputType&&e.inputType.startsWith('delete'))return;tgt=[-.4,1.6];put({open:fast?.9:.8,eyes:'wide'});if(RM){later(120,()=>{put({open:0,eyes:'closed'});later(150,()=>{if(hungry)put({open:.45,eyes:'wide'})})});return}const f=pwi.getBoundingClientRect(),r=KW.getBoundingClientRect(),c=document.createElement('span');c.className='crumb2';const x0=f.left+18+Math.min((pwi.value.length-1)*15,f.width-50),y0=f.top+21;c.style.left=x0+scrollX+'px';c.style.top=y0+scrollY+'px';document.body.appendChild(c);const tx=r.left+r.width*.5-x0,ty=r.top+r.height*.47-y0;c.animate([{transform:'translate(0,0) scale(1)'},{transform:`translate(${tx*.45}px,${ty*.45-54}px) scale(1.15)`},{transform:`translate(${tx}px,${ty}px) scale(.3)`,opacity:.35}],{duration:330,easing:'cubic-bezier(.35,.6,.4,1)'}).onfinish=()=>{c.remove();clearTimeout(shut);shut=later(fast?140:0,()=>{if(Date.now()-lastKey<140&&hungry)return;put({open:0,eyes:'closed'});gulp();clearTimeout(ct);ct=later(230,()=>{if(hungry)put({open:.45,eyes:'wide'})})})}});
 document.getElementById('unl').addEventListener('click',()=>{busy=true;hungry=false;const ok=pwi.value.trim().toLowerCase()=='zafe';if(ok){put({eyes:'squint',open:.1});later(120,()=>{put({eyes:'happy',open:1.35});again(KW,'lift')});lockn.textContent='Welcome back.';later(1600,()=>{busy=false;put({eyes:'open',open:0})})}else{const r=KW.getBoundingClientRect(),n=Math.min(pwi.value.length||3,8);put({open:.75,eyes:'squint'});if(!RM)for(let i=0;i<n;i++){const c=document.createElement('span');c.className='crumb2';c.style.left=r.left+r.width*.5+scrollX+'px';c.style.top=r.top+r.height*.47+scrollY+'px';document.body.appendChild(c);c.animate([{transform:'translate(0,0)'},{transform:`translate(${(i-n/2)*24}px,${-34-Math.random()*24}px)`},{transform:`translate(${(i-n/2)*30}px,170px)`,opacity:0}],{duration:680+i*40,easing:'cubic-bezier(.2,.6,.6,1)'}).onfinish=()=>c.remove()}later(240,()=>{put({open:0,eyes:'flat'});again(KW,'nope');again(field,'fshake')});lockn.textContent='Wrong password';pwi.value='';hint.style.display='';later(1800,()=>{busy=false;put({eyes:'open'})})}});
+}
+</script>
+
+<script>
+{
+function h(s){let x=2166136261;for(const c of s){x^=c.charCodeAt(0);x=Math.imul(x,16777619)}return x>>>0}
+document.querySelectorAll('[data-qr]').forEach(e=>{const k=h(e.dataset.qr);let r='';for(let y=0;y<25;y++)for(let x=0;x<25;x++){const fd=(a,b)=>{const fx=a,fy=b;return fx==0||fy==0||fx==6||fy==6||(fx>1&&fx<5&&fy>1&&fy<5)};let on;if(x<7&&y<7)on=fd(x,y);else if(x>17&&y<7)on=fd(x-18,y);else if(x<7&&y>17)on=fd(x,y-18);else on=((h(x+':'+y)^k)%5)<2;if(on)r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}e.innerHTML=`<g fill="#0C1211">${r}</g>`});
+document.querySelectorAll('[data-linked]').forEach(s=>{const f=s.querySelector('.foot');if(f)f.innerHTML='<span class="dot"></span>Linked to your phone'});
 }
 </script>
 </body>
