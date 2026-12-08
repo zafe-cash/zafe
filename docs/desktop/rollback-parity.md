@@ -660,7 +660,7 @@ app work. The Windows sleep clock under Modern Standby is unverified.
   process): a VM or an uncertain verdict refuses every computer store, TPM or not
   (`signing_store::select`, tested with fake verdicts), and `anchor_state()` carries the
   verdict for the VM screen. Then the anchored store when the record opens (Windows
-  `%ProgramData%\Zafe\anchors\<SID>-<app id>.bin`, else `<root>/anchor.bin`; `open_anchor`:
+  `{app}\anchors\<SID>-<app id>.bin` in the checked install folder, else `<root>/anchor.bin`; `open_anchor`:
   bound record, install id readable, per-user key loaded or created), the memory store when the
   record is absent or its counter or key is gone, and **unavailable, retried on the next call**
   when the TPM is busy or fails (never cached as memory). Before `init_signing` (Dart, both
@@ -676,8 +676,8 @@ app work. The Windows sleep clock under Modern Standby is unverified.
   proposal in the history.
 - **Fix 7:** computers ask for the base pool target (no note count), and the memory pool
   publishes only while the sleep hooks are armed and the window is in front: focused and not
-  locked (`set_window_shown`, set only on focus, cleared on blur, minimize, hide, the app lock
-  and every sleep wipe); `top_up_pool` still logs the `PoolReset` a lost pool needs
+  locked (`set_window_shown`, set only on focus, cleared on blur, minimize, hide, the app lock,
+  including a launch that starts locked, and every sleep wipe); `top_up_pool` still logs the `PoolReset` a lost pool needs
   (`PoolStore::publishes`).
 - **Sleep hooks (fixes 5, 8):** the runners call `zafe_signing_wipe`/`zafe_signing_wake`
   (C ABI in `power.rs`) from the OS callback: Windows `WM_POWERBROADCAST` with
@@ -692,10 +692,11 @@ app work. The Windows sleep clock under Modern Standby is unverified.
   evidence wins; physical needs readable, clean firmware strings and either no hypervisor or
   the Hyper-V root partition. A Windows guest with VBS is itself a Hyper-V root that hides
   VMware or VirtualBox from CPUID, and SMBIOS can be copied from the host, so the root branch
-  also needs readable ACPI tables with no VM OEM, table or creator ID (VBOX, VMWARE, BOCHS,
-  BXPC, QEMU, PRLS, XEN; `GetSystemFirmwareTable('ACPI')`) and a readable PCI device list
+  also needs every ACPI table readable with no VM OEM, table or creator ID (VBOX, VMWARE,
+  BOCHS, BXPC, QEMU, PRLS, XEN, and Hyper-V's own guest IDs VRTUAL and MSFTVM, which on a root
+  mean a nested guest; `GetSystemFirmwareTable('ACPI')`) and a readable PCI device list
   (`HKLM\SYSTEM\CurrentControlSet\Enum\PCI`) with no VM vendor (15AD, 80EE, 1AF4, 1AB8,
-  5853); unreadable means uncertain (CPUID 0x40000003 EBX with CreatePartitions, bit 0, and
+  5853, QEMU's 1234 and 1B36); any unreadable table or list means uncertain (CPUID 0x40000003 EBX with CreatePartitions, bit 0, and
   CpuManagement, bit 12, as `HV_CREATE_PARTITIONS` and `HV_CPU_MANAGEMENT` in Linux 6.8
   `include/asm-generic/hyperv-tlfs.h`, "Group B"). Results: this WSL2 guest says **vm** (EBX
   `0x003b8030`, a WSL kernel); the Windows 11 laptop host with VBS and WSL2 says **physical**
@@ -722,30 +723,39 @@ the user can write.** The wrapped store key (`signing/anchored.key`, PCP key or 
 is per user: the app creates it as the standard user the first time it opens a record
 (`signing_store::open_anchor`), never the elevated step.
 
-- **Windows: a per-machine install** (`PrivilegesRequired=admin`, Program Files, one UAC
-  prompt at install), so the helper lives in an admin-only folder. After installing it asks
-  once per machine (`HKLM\Software\Zafe\<app id>`, never in silent installs) and runs
-  `zafe-tpm-setup define --app-id <app id>` (already elevated). The record goes to
-  `%ProgramData%\Zafe\anchors\<user SID>-<app id>.bin`, never to the user's folders. The
-  helper locks that folder down before writing: it refuses links and reparse points, takes
-  ownership for Administrators, resets the ACL and grants only Administrators and SYSTEM full
-  and Users read and execute, inheritance off (ProgramData's default lets Users create files),
-  and also locks `%ProgramData%\Zafe` itself. The record is written with `create_new` after
-  removing any old one, refusing reparse points. The user is the **logged-on user of the
-  installer's session** (`WTSQuerySessionInformation`, then `LookupAccountName`):
-  `WTSQueryUserToken` needs SYSTEM's TCB privilege, which an elevated installer doesn't have,
-  and the session user is the right one for an over-the-shoulder elevation too. **Secure this
-  computer** (bridge `secure_this_computer`) passes the app's own SID, and elevates only the
-  helper next to the app when the app is under Program Files and its folder is not writable by
-  this user (a write probe); a per-user copy is refused. The helper refuses to run unelevated.
-  Uninstall runs `undefine-all --app-id <app id>`: every user's record for this app is
-  undefined and removed. The per-user PCP key is deleted only when the elevated uninstaller runs
-  as that same user (the usual consent prompt); after an over-the-shoulder uninstall the other
-  users' PCP keys stay behind, orphaned and useless (their counters are gone), and
-  `anchored.key` files in user folders are never touched by an elevated process.
+- **Windows: a per-machine install** (`PrivilegesRequired=admin`, `{commonpf}`, the folder
+  page disabled, one UAC prompt at install), so the helper lives in an admin-only folder. The
+  installer and the uninstaller run the helper only when `{app}` is under `{commonpf}` (an admin
+  who forced `C:\Zafe` with `/DIR` gets no TPM step). After installing it asks once per
+  machine (`HKLM\Software\Zafe\<app id>`, never in silent installs) and runs
+  `zafe-tpm-setup define --app-id <app id>` (already elevated). **The anchor records live in
+  the install folder**, `{app}\anchors\<user SID>-<app id>.bin`: the installer creates
+  `anchors` with the normal Program Files ACL, which only administrators can ever create or
+  change, so no user can pre-create it, own it or plant a link in it. (An earlier build used
+  `%ProgramData%\Zafe\anchors` and fixed its ACL with `icacls`; a standard user can
+  pre-create that folder and own it, and `icacls /T` then walks through a planted junction, so
+  that code is gone.) The helper only runs from an install folder under Program Files
+  (`SHGetKnownFolderPath(FOLDERID_ProgramFiles)`) whose owner is Administrators, SYSTEM or
+  TrustedInstaller and whose DACL gives no write, create, delete, `WRITE_DAC` or `WRITE_OWNER`
+  right to Users, Authenticated Users, Everyone or Interactive (`anchors::trusted_folder`); it
+  checks `anchors` the same way, then writes the record with `create_new`, refusing reparse
+  points, and refuses to run unelevated. The app applies the same checks before it reads its
+  record. The user is the **logged-on user of the installer's session**
+  (`WTSQuerySessionInformation`, then `LookupAccountName`): `WTSQueryUserToken` needs SYSTEM's
+  TCB privilege, which an elevated installer doesn't have, and the session user is the right
+  one for an over-the-shoulder elevation too. **Secure this computer** (bridge
+  `secure_this_computer`) passes the app's own SID and elevates only that checked helper.
+  Uninstall runs `undefine-all --app-id <app id>` (every user's record for this app), then
+  removes `{app}\anchors`. The per-user PCP key is deleted only when the elevated uninstaller
+  runs as that same user (the usual consent prompt); after an over-the-shoulder uninstall the
+  other users' PCP keys stay behind, orphaned and useless (their counters are gone), and
+  `anchored.key` files in user folders are never touched by an elevated process. Checked on
+  the laptop as a standard user: Program Files, `Windows Defender` and `Common Files` pass;
+  `ProgramData` (Users may create) and `C:\Users\Public` (Interactive may write) are refused.
 - **Linux `.deb`:** the helper is at `/usr/lib/<pkg>/zafe-tpm-setup` (root-owned), and the app
   runs `pkexec` only on that path after checking the file and its folder are root-owned and not
-  writable by others. The helper opens the TPM as root, then drops to `PKEXEC_UID` (or
+  writable by others, through `/usr/bin/pkexec` by absolute path. The helper opens the TPM as
+  root, then drops to `PKEXEC_UID` (or
   `SUDO_UID`) before touching any file, and refuses to run as root with neither. The record
   stays `<state dir>/anchor.bin`, written as the user. The package ships one udev rule,
   `/usr/lib/udev/rules.d/70-<pkg>-tpm.rules`:

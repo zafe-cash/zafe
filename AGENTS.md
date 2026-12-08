@@ -692,8 +692,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   from the OS sleep callback, never over a channel.
 - **Elevated helper** (`zafe-tpm-setup`, rollback-parity §6b): runs only from an admin-only
   path and writes nothing a user can write. Windows is a **per-machine install** (Program
-  Files); anchor records live in `%ProgramData%\Zafe\anchors\<user SID>-<app id>.bin`
-  (folder locked down by the helper), never in the user's folders. Linux `.deb` keeps it in
+  Files, folder page off, helper run only when `{app}` is under `{commonpf}`); anchor records
+  live in the install folder, `{app}\anchors\<user SID>-<app id>.bin` (Program Files ACL;
+  `anchors::trusted_folder` checks owner and DACL before the helper writes or the app reads),
+  never in ProgramData or the user's folders, and no `icacls`. Linux `.deb` keeps it in
   `/usr/lib/<pkg>/` and the helper drops to `PKEXEC_UID` before writing. The AppImage has no
   elevated step and runs on the memory anchor.
 - **Paths**: Windows state is in `%LOCALAPPDATA%\Zafe\<app id>` (`ZafePaths`), never
