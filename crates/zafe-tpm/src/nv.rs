@@ -420,48 +420,63 @@ pub fn uninstall_handles(
 }
 
 pub fn install_in(tpm: &mut Tpm, dir: &Path, log: Log<'_>) -> Result<AnchorRecord, TpmError> {
-    let path = dir.join(ANCHOR_FILE);
-    if let Some(old) = AnchorRecord::load(&path)? {
-        match check_counter(tpm, old.counter) {
-            Ok(()) => {
-                return Err(TpmError::fatal(format!(
-                    "already secured: {} and its counter {:#010x} exist",
-                    path.display(),
-                    old.counter
-                )))
+    fs::create_dir_all(dir).map_err(|e| TpmError::fatal(format!("{}: {e}", dir.display())))?;
+    install_record(tpm, &dir.join(ANCHOR_FILE), log)
+}
+
+pub fn install_record(tpm: &mut Tpm, path: &Path, log: Log<'_>) -> Result<AnchorRecord, TpmError> {
+    match AnchorRecord::load(path) {
+        Ok(None) => {}
+        Ok(Some(old)) => {
+            match check_counter(tpm, old.counter) {
+                Ok(()) => {
+                    return Err(TpmError::fatal(format!(
+                        "already secured: {} and its counter {:#010x} exist",
+                        path.display(),
+                        old.counter
+                    )))
+                }
+                Err(e) if e.class == Class::Gone => {}
+                Err(e) => return Err(e),
             }
-            Err(e) if e.class == Class::Gone => {}
-            Err(e) => return Err(e),
+            let left = remove_install_id(
+                tpm,
+                old.install_id_index,
+                old.counter,
+                Some(&old.install_id),
+            )?;
+            log(format!(
+                "old install id {:#010x}: {left:?}",
+                old.install_id_index
+            ));
         }
-        let left = remove_install_id(
-            tpm,
-            old.install_id_index,
-            old.counter,
-            Some(&old.install_id),
-        )?;
-        log(format!(
-            "old install id {:#010x}: {left:?}",
-            old.install_id_index
-        ));
+        Err(e) if e.class == Class::Fatal => log(format!("replacing an unreadable record: {e}")),
+        Err(e) => return Err(e),
     }
     let record = install(tpm, &mut rand::rngs::OsRng, log)?;
-    let written = fs::create_dir_all(dir).and_then(|()| durable::write(&path, &record.encode()));
-    if let Err(e) = written {
+    if let Err(e) = crate::anchors::write_record(path, &record.encode()) {
         log(format!("could not write {}: {e}", path.display()));
         log(format!("undo: {:?}", uninstall(tpm, &record)));
-        return Err(TpmError::fatal(format!("{}: {e}", path.display())));
+        return Err(e);
     }
     log(format!("wrote {}", path.display()));
     Ok(record)
 }
 
 pub fn uninstall_in(tpm: &mut Tpm, dir: &Path) -> Result<Option<(Removed, Removed)>, TpmError> {
-    let path = dir.join(ANCHOR_FILE);
-    let Some(record) = AnchorRecord::load(&path)? else {
+    uninstall_record(tpm, &dir.join(ANCHOR_FILE))
+}
+
+pub fn uninstall_record(
+    tpm: &mut Tpm,
+    path: &Path,
+) -> Result<Option<(Removed, Removed)>, TpmError> {
+    let Some(record) = AnchorRecord::load(path)? else {
         return Ok(None);
     };
     let removed = uninstall(tpm, &record)?;
-    durable::remove(&path).map_err(|e| TpmError::fatal(format!("{}: {e}", path.display())))?;
+    crate::anchors::refuse_link(path)?;
+    durable::remove(path).map_err(|e| TpmError::fatal(format!("{}: {e}", path.display())))?;
     Ok(Some(removed))
 }
 

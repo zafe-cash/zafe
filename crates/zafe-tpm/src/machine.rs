@@ -31,6 +31,18 @@ pub enum Cpu {
 pub struct Probe {
     pub cpu: Cpu,
     pub firmware: Option<Vec<(String, String)>>,
+    pub acpi: Option<Vec<String>>,
+    pub pci_vendors: Option<Vec<u16>>,
+    pub markers: Vec<String>,
+    pub platform_vm: Option<bool>,
+    pub raw: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OsFacts {
+    pub firmware: Option<Vec<(String, String)>>,
+    pub acpi: Option<Vec<String>>,
+    pub pci_vendors: Option<Vec<u16>>,
     pub markers: Vec<String>,
     pub platform_vm: Option<bool>,
     pub raw: Vec<String>,
@@ -87,6 +99,21 @@ pub fn firmware_marker(value: &str) -> Option<&'static str> {
                 .find(|p| lower.contains(&p.to_ascii_lowercase()))
         })
         .copied()
+}
+
+const ACPI_MARKERS: [&str; 7] = ["VBOX", "VMWARE", "BOCHS", "BXPC", "QEMU", "PRLS", "XEN"];
+
+pub const VM_PCI_VENDORS: [(u16, &str); 5] = [
+    (0x15AD, "VMware"),
+    (0x80EE, "VirtualBox"),
+    (0x1AF4, "virtio"),
+    (0x1AB8, "Parallels"),
+    (0x5853, "Xen"),
+];
+
+pub fn acpi_marker(id: &str) -> Option<&'static str> {
+    let id = id.trim().to_ascii_uppercase();
+    ACPI_MARKERS.iter().find(|m| id.starts_with(*m)).copied()
 }
 
 pub fn hyperv_root(privileges_high: u32) -> bool {
@@ -147,6 +174,25 @@ pub fn judge(probe: &Probe) -> Machine {
         Cpu::Hypervisor { vendor, .. } => vm.push(format!("CPUID: hypervisor {vendor:?}")),
     }
 
+    for id in probe.acpi.iter().flatten() {
+        if let Some(marker) = acpi_marker(id) {
+            vm.push(format!("an ACPI table from {id:?} ({marker})"));
+        }
+    }
+    for vendor in probe.pci_vendors.iter().flatten() {
+        if let Some((_, name)) = VM_PCI_VENDORS.iter().find(|(v, _)| v == vendor) {
+            vm.push(format!("a PCI device from vendor {vendor:04X} ({name})"));
+        }
+    }
+    if matches!(&probe.cpu, Cpu::Hypervisor { privileges_high: Some(high), vendor } if vendor == HYPERV_VENDOR && hyperv_root(*high))
+    {
+        if probe.acpi.is_none() {
+            gaps.push("a Hyper-V root, but the ACPI tables could not be read".to_string());
+        }
+        if probe.pci_vendors.is_none() {
+            gaps.push("a Hyper-V root, but the PCI devices could not be listed".to_string());
+        }
+    }
     vm.extend(probe.markers.iter().cloned());
 
     match probe.platform_vm {
@@ -175,13 +221,15 @@ pub fn detect() -> Machine {
 
 pub fn probe() -> Probe {
     let (cpu, mut raw) = cpu::probe();
-    let (firmware, markers, platform_vm, more) = os::probe();
-    raw.extend(more);
+    let facts = os::probe();
+    raw.extend(facts.raw);
     Probe {
         cpu,
-        firmware,
-        markers,
-        platform_vm,
+        firmware: facts.firmware,
+        acpi: facts.acpi,
+        pci_vendors: facts.pci_vendors,
+        markers: facts.markers,
+        platform_vm: facts.platform_vm,
         raw,
     }
 }
@@ -255,18 +303,33 @@ mod cpu {
     }
 }
 
-type OsProbe = (
-    Option<Vec<(String, String)>>,
-    Vec<String>,
-    Option<bool>,
-    Vec<String>,
-);
+pub fn acpi_ids(table: &[u8]) -> Option<Vec<String>> {
+    let header = table.get(..36)?;
+    let text = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .trim_matches(|c: char| c == '\0' || c.is_whitespace())
+            .to_string()
+    };
+    Some(
+        [&header[10..16], &header[16..24], &header[28..32]]
+            .into_iter()
+            .map(text)
+            .filter(|id| !id.is_empty())
+            .collect(),
+    )
+}
+
+pub fn pci_vendor_of(name: &str) -> Option<u16> {
+    let upper = name.to_ascii_uppercase();
+    let at = upper.find("VEN_")? + 4;
+    u16::from_str_radix(upper.get(at..at + 4)?, 16).ok()
+}
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod os {
     use std::{fs, path::Path};
 
-    use super::OsProbe;
+    use super::OsFacts;
 
     const DMI: &str = "/sys/class/dmi/id";
     const DMI_FIELDS: [&str; 6] = [
@@ -288,7 +351,32 @@ mod os {
         fs::read_to_string(path).ok().map(|s| s.trim().to_string())
     }
 
-    pub fn probe() -> OsProbe {
+    fn pci_vendors() -> Option<Vec<u16>> {
+        let mut vendors: Vec<u16> = fs::read_dir("/sys/bus/pci/devices")
+            .ok()?
+            .filter_map(Result::ok)
+            .filter_map(|d| read(&d.path().join("vendor")))
+            .filter_map(|v| u16::from_str_radix(v.trim_start_matches("0x"), 16).ok())
+            .collect();
+        vendors.sort_unstable();
+        vendors.dedup();
+        Some(vendors)
+    }
+
+    fn acpi() -> Option<Vec<String>> {
+        let mut ids = Vec::new();
+        for entry in fs::read_dir("/sys/firmware/acpi/tables").ok()? {
+            let path = entry.ok()?.path();
+            if path.is_file() {
+                ids.extend(super::acpi_ids(&fs::read(path).ok()?)?);
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        Some(ids)
+    }
+
+    pub fn probe() -> OsFacts {
         let fields: Vec<(String, String)> = DMI_FIELDS
             .iter()
             .filter_map(|f| Some((f.to_string(), read(&Path::new(DMI).join(f))?)))
@@ -315,39 +403,149 @@ mod os {
                 });
             }
         }
-        (firmware, markers, None, raw)
+        let acpi = acpi();
+        let pci_vendors = pci_vendors();
+        let mut raw: Vec<String> = raw;
+        raw.push(format!("acpi ids: {acpi:?}"));
+        raw.push(format!(
+            "pci vendors: {:?}",
+            pci_vendors
+                .iter()
+                .flatten()
+                .map(|v| format!("{v:04X}"))
+                .collect::<Vec<_>>()
+        ));
+        OsFacts {
+            firmware,
+            acpi,
+            pci_vendors,
+            markers,
+            platform_vm: None,
+            raw,
+        }
     }
 }
 
 #[cfg(windows)]
 mod os {
-    use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+    use windows_sys::Win32::System::{
+        Registry::{RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ},
+        SystemInformation::{EnumSystemFirmwareTables, GetSystemFirmwareTable},
+    };
 
-    use super::{smbios, OsProbe};
+    use super::{acpi_ids, pci_vendor_of, smbios, OsFacts};
 
     const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
+    const ACPI: u32 = u32::from_be_bytes(*b"ACPI");
+    const PCI_ENUM: &str = "SYSTEM\\CurrentControlSet\\Enum\\PCI";
 
-    fn table() -> Option<Vec<u8>> {
-        let size = unsafe { GetSystemFirmwareTable(RSMB, 0, std::ptr::null_mut(), 0) };
+    fn table(provider: u32, id: u32) -> Option<Vec<u8>> {
+        let size = unsafe { GetSystemFirmwareTable(provider, id, std::ptr::null_mut(), 0) };
         if size == 0 {
             return None;
         }
         let mut buf = vec![0u8; size as usize];
-        let got = unsafe { GetSystemFirmwareTable(RSMB, 0, buf.as_mut_ptr(), size) };
+        let got = unsafe { GetSystemFirmwareTable(provider, id, buf.as_mut_ptr(), size) };
         (got != 0 && got <= size).then(|| {
             buf.truncate(got as usize);
             buf
         })
     }
 
-    pub fn probe() -> OsProbe {
-        let fields = table().and_then(|t| smbios::fields(&t));
-        let raw = fields
+    fn acpi() -> Option<Vec<String>> {
+        let size = unsafe { EnumSystemFirmwareTables(ACPI, std::ptr::null_mut(), 0) };
+        if size == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; size as usize];
+        let got = unsafe { EnumSystemFirmwareTables(ACPI, buf.as_mut_ptr(), size) };
+        if got == 0 || got > size {
+            return None;
+        }
+        buf.truncate(got as usize);
+        let mut ids = Vec::new();
+        for chunk in buf.chunks_exact(4) {
+            let id = u32::from_ne_bytes(chunk.try_into().expect("4 bytes"));
+            if let Some(found) = table(ACPI, id).and_then(|t| acpi_ids(&t)) {
+                ids.extend(found);
+            }
+        }
+        if ids.is_empty() {
+            return None;
+        }
+        ids.sort();
+        ids.dedup();
+        Some(ids)
+    }
+
+    fn pci_vendors() -> Option<Vec<u16>> {
+        let path: Vec<u16> = PCI_ENUM.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut key: HKEY = std::ptr::null_mut();
+        if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, KEY_READ, &mut key) } != 0 {
+            return None;
+        }
+        let mut vendors = Vec::new();
+        let mut index = 0;
+        let ok = loop {
+            let mut name = [0u16; 256];
+            let mut len = name.len() as u32;
+            let rc = unsafe {
+                RegEnumKeyExW(
+                    key,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut len,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            match rc {
+                0 => {
+                    let name = String::from_utf16_lossy(&name[..len as usize]);
+                    vendors.extend(pci_vendor_of(&name));
+                    index += 1;
+                }
+                259 => break true,
+                _ => break false,
+            }
+        };
+        unsafe { RegCloseKey(key) };
+        if !ok || vendors.is_empty() {
+            return None;
+        }
+        vendors.sort_unstable();
+        vendors.dedup();
+        Some(vendors)
+    }
+
+    pub fn probe() -> OsFacts {
+        let firmware = table(RSMB, 0).and_then(|t| smbios::fields(&t));
+        let acpi = acpi();
+        let pci_vendors = pci_vendors();
+        let mut raw: Vec<String> = firmware
             .iter()
             .flatten()
             .map(|(f, v)| format!("smbios {f}: {v:?}"))
             .collect();
-        (fields, Vec::new(), None, raw)
+        raw.push(format!("acpi ids: {acpi:?}"));
+        raw.push(format!(
+            "pci vendors: {:?}",
+            pci_vendors
+                .iter()
+                .flatten()
+                .map(|v| format!("{v:04X}"))
+                .collect::<Vec<_>>()
+        ));
+        OsFacts {
+            firmware,
+            acpi,
+            pci_vendors,
+            markers: Vec::new(),
+            platform_vm: None,
+            raw,
+        }
     }
 }
 
@@ -355,7 +553,7 @@ mod os {
 mod os {
     use std::ffi::CString;
 
-    use super::OsProbe;
+    use super::OsFacts;
 
     extern "C" {
         fn sysctlbyname(
@@ -416,19 +614,19 @@ mod os {
         Some(String::from_utf8_lossy(&buf[..end]).into_owned())
     }
 
-    pub fn probe() -> OsProbe {
+    pub fn probe() -> OsFacts {
         let present = int("kern.hv_vmm_present");
         let model = text("hw.model");
         let raw = vec![
             format!("sysctl kern.hv_vmm_present: {present:?}"),
             format!("sysctl hw.model: {model:?}"),
         ];
-        (
-            model.map(|m| vec![("hw.model".to_string(), m)]),
-            Vec::new(),
-            present.map(|p| p != 0),
+        OsFacts {
+            firmware: model.map(|m| vec![("hw.model".to_string(), m)]),
+            platform_vm: present.map(|p| p != 0),
             raw,
-        )
+            ..OsFacts::default()
+        }
     }
 }
 
@@ -439,10 +637,10 @@ mod os {
     windows
 )))]
 mod os {
-    use super::OsProbe;
+    use super::OsFacts;
 
-    pub fn probe() -> OsProbe {
-        (None, Vec::new(), None, Vec::new())
+    pub fn probe() -> OsFacts {
+        OsFacts::default()
     }
 }
 
@@ -528,6 +726,8 @@ mod tests {
                     .map(|(f, v)| (f.to_string(), v.to_string()))
                     .collect(),
             ),
+            acpi: Some(vec!["_ASUS_".into(), "Notebook".into(), "INTL".into()]),
+            pci_vendors: Some(vec![0x8086, 0x10DE]),
             markers: Vec::new(),
             platform_vm: None,
             raw: Vec::new(),
@@ -555,6 +755,45 @@ mod tests {
     fn a_vbs_host_is_the_hyperv_root_and_physical() {
         let m = judge(&probe(hyperv(CREATE_PARTITIONS | CPU_MANAGEMENT), &LAPTOP));
         assert_eq!(m.verdict, Verdict::Physical, "{:?}", m.reasons);
+    }
+
+    #[test]
+    fn a_vbs_guest_is_caught_by_its_acpi_tables_or_pci_devices() {
+        let root = || hyperv(CREATE_PARTITIONS | CPU_MANAGEMENT);
+        let mut vbox = probe(root(), &LAPTOP);
+        vbox.acpi = Some(vec!["VBOX".into(), "VBOXXSDT".into()]);
+        assert_eq!(judge(&vbox).verdict, Verdict::Vm);
+        let mut vmware = probe(root(), &LAPTOP);
+        vmware.pci_vendors = Some(vec![0x8086, 0x15AD]);
+        assert_eq!(judge(&vmware).verdict, Verdict::Vm);
+        let mut unread = probe(root(), &LAPTOP);
+        unread.acpi = None;
+        assert_eq!(judge(&unread).verdict, Verdict::Uncertain);
+        let mut unlisted = probe(root(), &LAPTOP);
+        unlisted.pci_vendors = None;
+        assert_eq!(judge(&unlisted).verdict, Verdict::Uncertain);
+        let mut bare = probe(Cpu::Bare, &LAPTOP);
+        bare.acpi = None;
+        bare.pci_vendors = None;
+        assert_eq!(judge(&bare).verdict, Verdict::Physical);
+    }
+
+    #[test]
+    fn acpi_headers_and_pci_keys_parse() {
+        let mut table = vec![0u8; 36];
+        table[..4].copy_from_slice(b"FACP");
+        table[10..16].copy_from_slice(b"BOCHS ");
+        table[16..24].copy_from_slice(b"BXPC    ");
+        table[28..32].copy_from_slice(b"BXPC");
+        assert_eq!(acpi_ids(&table).unwrap(), ["BOCHS", "BXPC", "BXPC"]);
+        assert_eq!(acpi_ids(&table[..30]), None);
+        assert_eq!(acpi_marker("BOCHS"), Some("BOCHS"));
+        assert_eq!(acpi_marker("_ASUS_"), None);
+        assert_eq!(
+            pci_vendor_of("VEN_80EE&DEV_CAFE&SUBSYS_00000000&REV_00"),
+            Some(0x80EE)
+        );
+        assert_eq!(pci_vendor_of("ACPI"), None);
     }
 
     #[test]
@@ -634,6 +873,8 @@ mod tests {
         let mac = Probe {
             cpu: Cpu::NoCpuid,
             firmware: Some(vec![("hw.model".into(), "Mac14,2".into())]),
+            acpi: None,
+            pci_vendors: None,
             markers: Vec::new(),
             platform_vm: Some(false),
             raw: Vec::new(),

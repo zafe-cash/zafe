@@ -1,4 +1,13 @@
-use std::{ffi::OsStr, path::Path};
+use std::{
+    ffi::{OsStr, OsString},
+    path::{Path, PathBuf},
+};
+
+pub const SETUP_HELPER: &str = if cfg!(windows) {
+    "zafe-tpm-setup.exe"
+} else {
+    "zafe-tpm-setup"
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Elevated {
@@ -99,7 +108,10 @@ pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
         .status()
         .map_err(|e| format!("pkexec: {e}"))?;
     match status.code() {
-        Some(PKEXEC_DISMISSED | PKEXEC_NOT_AUTHORIZED) => Ok(Elevated::Declined),
+        Some(PKEXEC_DISMISSED) => Ok(Elevated::Declined),
+        Some(PKEXEC_NOT_AUTHORIZED) => {
+            Err("pkexec refused: not authorized, or no authentication agent".into())
+        }
         Some(code) => Ok(Elevated::Exited(code)),
         None => Err("pkexec was stopped by a signal".into()),
     }
@@ -110,9 +122,136 @@ pub fn run(_program: &Path, _args: &[&OsStr]) -> Result<Elevated, String> {
     Err("no elevated step on this platform".into())
 }
 
+pub fn not_user_writable(dir: &Path) -> Result<(), String> {
+    let probe = dir.join(format!(".zafe-write-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            Err(format!(
+                "{} is writable by this user, so its helper can't be trusted elevated",
+                dir.display()
+            ))
+        }
+        Err(_) => Ok(()),
+    }
+}
+
+#[cfg(windows)]
+pub fn record_path(_root: &Path, app_id: &str) -> Result<PathBuf, String> {
+    let sid = crate::anchors::current_sid().map_err(|e| e.to_string())?;
+    crate::anchors::record_path(&sid, app_id).map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+pub fn record_path(root: &Path, _app_id: &str) -> Result<PathBuf, String> {
+    Ok(root.join(crate::ANCHOR_FILE))
+}
+
+#[cfg(windows)]
+pub fn define_args(app_id: &str, _root: &Path) -> Result<Vec<OsString>, String> {
+    let sid = crate::anchors::current_sid().map_err(|e| e.to_string())?;
+    Ok(vec![
+        "define".into(),
+        "--app-id".into(),
+        app_id.into(),
+        "--sid".into(),
+        sid.into(),
+    ])
+}
+
+#[cfg(not(windows))]
+pub fn define_args(_app_id: &str, root: &Path) -> Result<Vec<OsString>, String> {
+    Ok(vec![
+        "define".into(),
+        "--dir".into(),
+        root.as_os_str().into(),
+    ])
+}
+
+#[cfg(windows)]
+pub fn trusted_helper(_app_id: &str) -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("this app's path: {e}"))?;
+    let dir = exe.parent().ok_or("this app has no folder")?.to_path_buf();
+    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    let under_program_files = ["ProgramFiles", "ProgramW6432"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .any(|pf| lower(&dir).starts_with(&format!("{}\\", lower(&pf))));
+    if !under_program_files {
+        return Err(format!(
+            "{} is not under Program Files: install Zafe for all users",
+            dir.display()
+        ));
+    }
+    not_user_writable(&dir)?;
+    let helper = dir.join(SETUP_HELPER);
+    if helper.is_file() {
+        Ok(helper)
+    } else {
+        Err(format!("{} is not installed", helper.display()))
+    }
+}
+
+pub fn linux_package(app_id: &str) -> Option<&'static str> {
+    match app_id {
+        "cash.zafe.Zafe" => Some("zafe"),
+        "cash.zafe.Zafe.Testnet" => Some("zafe-testnet"),
+        "cash.zafe.Zafe.Regtest" => Some("zafe-regtest"),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn root_owned(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+        return Err(format!(
+            "{} is not owned by root or is writable by others",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub fn trusted_helper(app_id: &str) -> Result<PathBuf, String> {
+    if std::env::var_os("APPIMAGE").is_some() {
+        return Err("an AppImage has no elevated step: it keeps signing nonces in memory".into());
+    }
+    let package = linux_package(app_id).ok_or("no package for this app id")?;
+    let dir = Path::new("/usr/lib").join(package);
+    let helper = dir.join(SETUP_HELPER);
+    root_owned(&dir)?;
+    root_owned(&helper)?;
+    not_user_writable(&dir)?;
+    Ok(helper)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn trusted_helper(_app_id: &str) -> Result<PathBuf, String> {
+    Err("this computer has no TPM step".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::quote_windows_arg;
+
+    #[test]
+    fn a_folder_this_user_can_write_is_never_trusted() {
+        let dir = std::env::temp_dir();
+        assert!(super::not_user_writable(&dir).is_err());
+        assert!(super::trusted_helper("cash.zafe.Zafe.Unknown").is_err());
+        assert_eq!(
+            super::linux_package("cash.zafe.Zafe.Testnet"),
+            Some("zafe-testnet")
+        );
+    }
 
     #[test]
     fn windows_arguments_survive_command_line_parsing() {

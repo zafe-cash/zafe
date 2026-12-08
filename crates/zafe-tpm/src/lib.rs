@@ -1,4 +1,5 @@
 pub mod anchor;
+pub mod anchors;
 pub mod command;
 pub mod durable;
 pub mod elevate;

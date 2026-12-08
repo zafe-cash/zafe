@@ -1,29 +1,33 @@
-use std::{
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::{collections::BTreeMap, process::ExitCode};
 
-use zafe_tpm::{nv, transport::Tpm, TpmError, ANCHOR_FILE};
+use zafe_tpm::TpmError;
 
+#[cfg(windows)]
+const USAGE: &str = "usage: zafe-tpm-setup define|undefine --app-id <app id> [--sid <user SID>]\n       zafe-tpm-setup undefine-all --app-id <app id>";
+#[cfg(not(windows))]
 const USAGE: &str = "usage: zafe-tpm-setup define|undefine --dir <state dir>";
 
-fn parse(args: &[String]) -> Option<(&str, PathBuf)> {
-    match args {
-        [mode, flag, dir] if flag == "--dir" && !dir.is_empty() => {
-            Some((mode.as_str(), PathBuf::from(dir)))
-        }
-        _ => None,
+const ALLOWED: [&str; 3] = ["--dir", "--app-id", "--sid"];
+
+fn parse(args: &[String]) -> Option<(&str, BTreeMap<&str, &str>)> {
+    let (mode, rest) = args.split_first()?;
+    if rest.len() % 2 != 0 {
+        return None;
     }
+    let mut flags = BTreeMap::new();
+    for pair in rest.chunks(2) {
+        let (flag, value) = (pair[0].as_str(), pair[1].as_str());
+        if !ALLOWED.contains(&flag) || value.is_empty() || flags.insert(flag, value).is_some() {
+            return None;
+        }
+    }
+    Some((mode.as_str(), flags))
 }
 
-fn checked_dir(dir: &Path) -> Result<(), TpmError> {
-    match std::fs::symlink_metadata(dir) {
-        Ok(meta) if meta.is_dir() => Ok(()),
-        Ok(_) => Err(TpmError::fatal(format!(
-            "{} is not a plain directory",
-            dir.display()
-        ))),
-        Err(e) => Err(TpmError::fatal(format!("{}: {e}", dir.display()))),
+fn print_removed(removed: Option<impl std::fmt::Debug>, what: &str) {
+    match removed {
+        None => println!("no {what}"),
+        Some(removed) => println!("removed: {removed:?}"),
     }
 }
 
@@ -38,7 +42,9 @@ fn drop_to_caller() -> Result<(), TpmError> {
         return Ok(());
     }
     let Some(uid) = caller("PKEXEC_UID").or_else(|| caller("SUDO_UID")) else {
-        return Ok(());
+        return Err(TpmError::fatal(
+            "run through pkexec or sudo: root without a calling user writes nothing",
+        ));
     };
     let pw = unsafe { libc::getpwuid(uid) };
     if pw.is_null() {
@@ -57,20 +63,20 @@ fn drop_to_caller() -> Result<(), TpmError> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
-fn drop_to_caller() -> Result<(), TpmError> {
-    Ok(())
-}
+#[cfg(not(windows))]
+fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
+    use std::path::PathBuf;
 
-fn run(mode: &str, dir: &Path) -> Result<(), TpmError> {
+    use zafe_tpm::{nv, transport::Tpm, ANCHOR_FILE};
+
+    let dir = PathBuf::from(flags.get("--dir").ok_or_else(|| TpmError::fatal(USAGE))?);
     let mut tpm = Tpm::open()?;
+    #[cfg(target_os = "linux")]
     drop_to_caller()?;
+    zafe_tpm::anchors::refuse_link(&dir)?;
     match mode {
         "define" => {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| TpmError::fatal(format!("{}: {e}", dir.display())))?;
-            checked_dir(dir)?;
-            let record = nv::install_in(&mut tpm, dir, &mut |line| println!("{line}"))?;
+            let record = nv::install_in(&mut tpm, &dir, &mut |line| println!("{line}"))?;
             println!(
                 "defined counter {:#010x} and install id {:#010x}",
                 record.counter, record.install_id_index
@@ -78,28 +84,79 @@ fn run(mode: &str, dir: &Path) -> Result<(), TpmError> {
             Ok(())
         }
         "undefine" => {
-            checked_dir(dir)?;
-            match nv::uninstall_in(&mut tpm, dir)? {
-                None => println!("no {ANCHOR_FILE} in {}", dir.display()),
-                Some((counter, install_id)) => {
-                    println!("counter: {counter:?}");
-                    println!("install id: {install_id:?}");
-                }
+            print_removed(nv::uninstall_in(&mut tpm, &dir)?, ANCHOR_FILE);
+            Ok(())
+        }
+        _ => Err(TpmError::fatal(USAGE)),
+    }
+}
+
+#[cfg(windows)]
+fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
+    use zafe_tpm::{anchors, nv, transport::Tpm, TpmSecret};
+
+    if flags.contains_key("--dir") {
+        return Err(TpmError::fatal(USAGE));
+    }
+    let app_id = *flags
+        .get("--app-id")
+        .ok_or_else(|| TpmError::fatal(USAGE))?;
+    if !anchors::elevated() {
+        return Err(TpmError::fatal("run elevated (as administrator)"));
+    }
+    let sid = match flags.get("--sid") {
+        Some(sid) => sid.to_string(),
+        None => anchors::session_user_sid()?,
+    };
+    let me = anchors::current_sid()?;
+    let forget_key = |sid: &str| {
+        if sid == me {
+            match TpmSecret::delete_key(app_id) {
+                Ok(()) => println!("deleted this user's wrapping key"),
+                Err(e) => println!("could not delete this user's wrapping key: {e}"),
+            }
+        }
+    };
+    let mut tpm = Tpm::open()?;
+    match mode {
+        "define" => {
+            let dir = anchors::prepare_anchors_dir()?;
+            let path = dir.join(anchors::record_name(&sid, app_id)?);
+            let record = nv::install_record(&mut tpm, &path, &mut |line| println!("{line}"))?;
+            println!(
+                "defined counter {:#010x} and install id {:#010x} for {sid}",
+                record.counter, record.install_id_index
+            );
+            Ok(())
+        }
+        "undefine" => {
+            let path = anchors::record_path(&sid, app_id)?;
+            print_removed(nv::uninstall_record(&mut tpm, &path)?, "anchor record");
+            forget_key(&sid);
+            Ok(())
+        }
+        "undefine-all" => {
+            let dir = anchors::anchors_dir()?;
+            let records = anchors::records_for(&dir, app_id)
+                .map_err(|e| TpmError::fatal(format!("{}: {e}", dir.display())))?;
+            for (sid, path) in records {
+                println!("{sid}:");
+                print_removed(nv::uninstall_record(&mut tpm, &path)?, "anchor record");
+                forget_key(&sid);
             }
             Ok(())
         }
-        _ => unreachable!("checked by parse"),
+        _ => Err(TpmError::fatal(USAGE)),
     }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some((mode, dir)) = parse(&args).filter(|(m, _)| matches!(*m, "define" | "undefine"))
-    else {
+    let Some((mode, flags)) = parse(&args) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(mode, &dir) {
+    match run(mode, &flags) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{mode} failed: {e}");

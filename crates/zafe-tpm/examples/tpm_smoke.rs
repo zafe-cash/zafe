@@ -390,6 +390,16 @@ fn main() -> ExitCode {
     let dir = arg(1).map(PathBuf::from);
     let outcome = match (arg(0), &dir) {
         (Some("probe"), _) => probe(&mut smoke),
+        #[cfg(windows)]
+        (Some("whoami"), _) => {
+            let me = zafe_tpm::anchors::current_sid();
+            let session = zafe_tpm::anchors::session_user_sid();
+            smoke.check(me.is_ok(), format!("this process: {me:?}"));
+            smoke.check(session.is_ok(), format!("this session's user: {session:?}"));
+            let path = me.and_then(|sid| zafe_tpm::anchors::record_path(&sid, SMOKE_APP_ID));
+            smoke.check(path.is_ok(), format!("anchor record: {path:?}"));
+            Ok(())
+        }
         (Some("vm"), _) => {
             let machine = zafe_tpm::machine::detect();
             machine.raw.iter().for_each(|line| smoke.note(line));
@@ -411,7 +421,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: tpm_smoke probe | vm | define <dir> | undefine <dir> | \
+                "usage: tpm_smoke probe | vm | whoami | define <dir> | undefine <dir> | \
                  undefine-handles <dir> <counter> <install id> | exercise <dir>"
             );
             return ExitCode::from(2);
