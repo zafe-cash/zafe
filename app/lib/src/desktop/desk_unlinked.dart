@@ -18,8 +18,17 @@ const _unlinkedPrefix = 'zafe_unlinked_';
 bool isUnlinkedError(Object? e) =>
     e is ZafeError && e.kind == ZafeErrorKind.unlinked;
 
-bool isNotLinkedHere(Object? e) =>
-    e is ZafeError && e.kind == ZafeErrorKind.notLinkedHere;
+(String, String)? linkWait(Object? e) => switch (e) {
+  ZafeError(kind: ZafeErrorKind.notLinkedHere) => (
+    'Not linked on this server',
+    'Open Zafe on your phone.',
+  ),
+  ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => (
+    'This vault moved servers',
+    'Open Zafe on your phone.',
+  ),
+  _ => null,
+};
 
 class UnlinkedDays extends Notifier<Map<String, DateTime>> {
   @override

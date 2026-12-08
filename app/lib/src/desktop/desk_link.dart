@@ -12,6 +12,7 @@ import '../core/theme/app_theme.dart';
 import '../features/settings/relay_picker.dart';
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
 import '../providers/endpoints_provider.dart';
+import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
@@ -53,13 +54,11 @@ Future<void> dropPendingLink() async {
   try {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     final pinned = json['pinned'] as String?;
-    if (pinned != null) {
-      await linked_api.abandonLink(
-        seeds: base64Decode(json['seeds'] as String),
-        code: json['code'] as String,
-        pinned: base64Decode(pinned),
-      );
-    }
+    await linked_api.abandonLink(
+      seeds: base64Decode(json['seeds'] as String),
+      code: json['code'] as String,
+      pinned: pinned == null ? null : base64Decode(pinned),
+    );
   } catch (e) {
     if (_offline(e)) return;
     debugPrint('dropping a pending link: $e');
@@ -366,6 +365,7 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
   }
 
   void _newCode({String? note, bool error = false}) {
+    _abandonCurrent();
     _gen++;
     final gen = _gen;
     linked_api.PendingLinkInfo? info;
@@ -514,33 +514,34 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
     }
     _done = true;
     _gen++;
+    ref.invalidate(proposalsProvider);
     await ref.read(unlinkedDaysProvider.notifier).clear(id);
     await _store.writePendingLink(null);
     if (mounted) context.go('/home');
   }
 
-  void _fail(String note) {
-    _abandonCurrent();
-    _newCode(note: note, error: true);
-  }
+  void _fail(String note) => _newCode(note: note, error: true);
 
   void _abandonCurrent() {
     final info = _info;
-    final hello = _hello;
-    if (info != null && hello != null) unawaited(_abandon(info, hello));
+    if (info != null) unawaited(_abandon(info, _hello));
   }
 
   Future<void> _abandon(
     linked_api.PendingLinkInfo info,
-    linked_api.LinkHello hello,
+    linked_api.LinkHello? hello,
   ) async {
     try {
       await linked_api.abandonLink(
         seeds: info.seeds,
         code: info.code,
-        pinned: hello.pinned,
+        pinned: hello?.pinned,
       );
-      await _store.writePendingLink(null);
+      final stored = await _store.readPendingLink();
+      if (stored != null &&
+          (jsonDecode(stored) as Map<String, dynamic>)['code'] == info.code) {
+        await _store.writePendingLink(null);
+      }
     } catch (e) {
       debugPrint('abandoning the link failed: $e');
     }
@@ -550,7 +551,6 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
     _gen++;
     _abandonCurrent();
     _done = true;
-    if (_hello == null) unawaited(_store.writePendingLink(null));
     final router = GoRouter.of(context);
     if (router.canPop()) {
       router.pop();
@@ -567,7 +567,6 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
       askToken: false,
     );
     if (choice == null || !mounted || choice.url == _server) return;
-    _abandonCurrent();
     _server = choice.url;
     _newCode();
   }

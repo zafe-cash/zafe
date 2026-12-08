@@ -270,10 +270,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
 
   const serverRoutes = ['/pick-server', '/zcash-server'];
   final routes = <RouteBase>[
-    GoRoute(
-      path: '/link',
-      pageBuilder: (_, _) => page(const DeskLinkScreen(), desk: true),
-    ),
+    if (isDesktopPlatform)
+      GoRoute(
+        path: '/link',
+        pageBuilder: (_, _) => page(const DeskLinkScreen(), desk: true),
+      ),
     GoRoute(
       path: '/welcome',
       pageBuilder: (_, _) => const CupertinoPage(child: WelcomeScreen()),

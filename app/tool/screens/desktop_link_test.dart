@@ -235,6 +235,13 @@ class _Unlinked extends UnlinkedDays {
 
   @override
   Map<String, DateTime> build() => days;
+
+  @override
+  Future<void> mark(String vaultId) async {
+    if (!state.containsKey(vaultId)) {
+      state = {...state, vaultId: DateTime(2026, 12, 9)};
+    }
+  }
 }
 
 class _Api implements RustLibApi {
@@ -616,6 +623,32 @@ void main() {
 
     for (final (name, overrides) in [
       (
+        'link-34-from-error',
+        _base(
+          linked: true,
+          items: _proposals,
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.unlinked,
+            message: 'revoked',
+            endpoint: ZafeEndpoint.relay,
+            members: [],
+          ),
+        ),
+      ),
+      (
+        'link-32-moved',
+        _base(
+          linked: true,
+          items: _proposals,
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultMoved,
+            message: 'moved',
+            endpoint: ZafeEndpoint.relay,
+            members: [],
+          ),
+        ),
+      ),
+      (
         'link-34-frame',
         _base(linked: true, unlinked: {'v': DateTime(2026, 12, 9)}),
       ),
@@ -653,12 +686,20 @@ void main() {
         await _settle(tester);
         collect('$name-$theme');
         final texts = _texts(tester);
-        if (name == 'link-34-frame' && !texts.contains('Link again')) {
+        if (name.startsWith('link-34') && !texts.contains('Link again')) {
           problems.add('$name: no Unlinked screen');
         }
         if (name == 'link-32-not-here' &&
             !texts.any((t) => t.startsWith('Not linked on this server'))) {
           problems.add('$name: no Not linked strip');
+        }
+        if (name == 'link-32-moved' &&
+            !texts.any((t) => t.startsWith('This vault moved servers'))) {
+          problems.add('$name: no moved strip');
+        }
+        if (name.startsWith('link-32') &&
+            texts.contains('Server not answering')) {
+          problems.add('$name: reads as Server not answering');
         }
         await _save(tester, boundary, File('${out.path}/$name-$theme.png'));
       }

@@ -490,8 +490,9 @@ class _SidebarFootState extends ConsumerState<_SidebarFoot> {
     final d = context.desk;
     final state = deskSyncState(ref);
     final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
-    final sync = deskNotLinkedHere(ref) && state.tone != SyncTone.warn
-        ? const DeskSyncState('Not linked on this server', SyncTone.warn, null)
+    final wait = deskLinkWait(ref);
+    final sync = wait != null && state.tone != SyncTone.warn
+        ? DeskSyncState(wait.$1, SyncTone.warn, null)
         : linked && state.tone == SyncTone.ok
         ? DeskSyncState('Linked to your phone', SyncTone.ok, state.failure)
         : state;
@@ -581,17 +582,17 @@ class DeskSyncState {
   final SyncFailure? failure;
 }
 
-bool deskNotLinkedHere(WidgetRef ref) {
+(String, String)? deskLinkWait(WidgetRef ref) {
   final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
-  if (!linked) return false;
-  return isNotLinkedHere(ref.watch(proposalsProvider.select((p) => p.error)));
+  if (!linked) return null;
+  return linkWait(ref.watch(proposalsProvider.select((p) => p.error)));
 }
 
-SyncFailure? _deskFailure(WidgetRef ref) {
+SyncFailure? deskFailure(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
   if (vault.isLinked) {
     final relayError = ref.watch(proposalsProvider.select((p) => p.error));
-    if (isNotLinkedHere(relayError) || isUnlinkedError(relayError)) {
+    if (linkWait(relayError) != null || isUnlinkedError(relayError)) {
       return homeSyncFailure(syncError: vault.syncError);
     }
   }
@@ -600,7 +601,7 @@ SyncFailure? _deskFailure(WidgetRef ref) {
 
 DeskSyncState deskSyncState(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
-  final failure = _deskFailure(ref);
+  final failure = deskFailure(ref);
   final tor = ref.watch(torProvider);
   final torLabel = tor.homeLabel;
   final failing =

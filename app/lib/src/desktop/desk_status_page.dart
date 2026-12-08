@@ -3,7 +3,7 @@ part of '../features/home/sync_status_screen.dart';
 extension _DeskStatus on _SyncStatusScreenState {
   Widget _desk() {
     final d = context.desk;
-    final failure = currentSyncFailure(ref);
+    final failure = deskFailure(ref);
     final vault = ref.watch(vaultProvider);
     final endpoints = ref.watch(endpointsProvider);
     final canSign = vault.canSign;

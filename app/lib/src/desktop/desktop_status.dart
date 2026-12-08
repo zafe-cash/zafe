@@ -20,11 +20,9 @@ class DeskStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final failure = deskSyncState(ref).failure;
-    if (failure == null && deskNotLinkedHere(ref)) {
-      return const DeskNotice(
-        title: 'Not linked on this server',
-        body: 'Open Zafe on your phone.',
-      );
+    final wait = deskLinkWait(ref);
+    if (failure == null && wait != null) {
+      return DeskNotice(title: wait.$1, body: wait.$2);
     }
     if (failure == null) return const SizedBox.shrink();
     return DeskNotice(

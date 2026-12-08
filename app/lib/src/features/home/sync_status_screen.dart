@@ -26,7 +26,8 @@ import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
 import '../../core/security/desktop_secrets.dart';
-import '../../desktop/desktop_frame.dart' show DeskLocation, SyncTone;
+import '../../desktop/desktop_frame.dart'
+    show DeskLocation, SyncTone, deskFailure;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 import '../../desktop/desktop_status.dart' show DeskNotice, deskVaultRelayUrl;
