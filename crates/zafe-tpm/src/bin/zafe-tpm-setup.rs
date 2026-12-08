@@ -3,11 +3,18 @@ use std::{collections::BTreeMap, process::ExitCode};
 use zafe_tpm::TpmError;
 
 #[cfg(windows)]
-const USAGE: &str = "usage: zafe-tpm-setup define|undefine --app-id <app id> [--sid <user SID>]\n       zafe-tpm-setup undefine-all --app-id <app id>\n       zafe-tpm-setup install-update --source <setup.exe> --sha256 <hex>";
+const USAGE: &str = "usage: zafe-tpm-setup define|undefine --app-id <app id> [--sid <user SID>]\n       zafe-tpm-setup undefine-all --app-id <app id>\n       zafe-tpm-setup install-update --source <setup.exe> --feed <latest.json> --signature <latest.json.sig>";
 #[cfg(not(windows))]
 const USAGE: &str = "usage: zafe-tpm-setup define|undefine --dir <state dir>";
 
-const ALLOWED: [&str; 5] = ["--dir", "--app-id", "--sid", "--source", "--sha256"];
+const ALLOWED: [&str; 6] = [
+    "--dir",
+    "--app-id",
+    "--sid",
+    "--source",
+    "--feed",
+    "--signature",
+];
 
 fn parse(args: &[String]) -> Option<(&str, BTreeMap<&str, &str>)> {
     let (mode, rest) = args.split_first()?;
@@ -160,16 +167,14 @@ fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
 
 #[cfg(windows)]
 fn update(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
-    use std::path::Path;
-
-    use zafe_tpm::update::{self, flags_exactly, parse_sha256};
+    use zafe_tpm::update::{self, flags_exactly};
 
     if mode == update::INSTALL_UPDATE {
-        let values = flags_exactly(flags, &["--source", "--sha256"])?;
-        update::install_update(Path::new(values[0]), &parse_sha256(values[1])?)
+        let values = flags_exactly(flags, &["--source", "--feed", "--signature"])?;
+        update::install_update(values[0], values[1], values[2])
     } else {
-        let values = flags_exactly(flags, &["--dir", "--sha256"])?;
-        update::run_update(Path::new(values[0]), &parse_sha256(values[1])?)
+        flags_exactly(flags, &[])?;
+        update::run_update()
     }
 }
 
@@ -188,7 +193,10 @@ fn main() -> ExitCode {
     };
     let result = match mode {
         zafe_tpm::update::INSTALL_UPDATE | zafe_tpm::update::RUN_UPDATE => update(mode, &flags),
-        _ if flags.contains_key("--source") || flags.contains_key("--sha256") => {
+        _ if ["--source", "--feed", "--signature"]
+            .iter()
+            .any(|f| flags.contains_key(f)) =>
+        {
             Err(TpmError::fatal(USAGE))
         }
         _ => run(mode, &flags),

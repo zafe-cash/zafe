@@ -46,7 +46,7 @@ jobs:
       link_host: ${{ steps.version.outputs.link_host }}
       signed: ${{ steps.keys.outputs.signed }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Version
         id: version
@@ -145,7 +145,8 @@ jobs:
           [ -n "$UPDATE_KEY" ] || { echo "::error::Set the desktop-release environment secret ZAFE_UPDATE_SIGNING_KEY (docs/desktop/release.md), or dispatch a dry run"; missing=1; }
           [ -n "$APT_KEY" ] || { echo "::error::Set the desktop-release environment secret ZAFE_APT_SIGNING_KEY (docs/desktop/release.md), or dispatch a dry run"; missing=1; }
           [ -f app/desktop/zafe-archive-keyring.asc ] || { echo "::error::Commit the apt public key as app/desktop/zafe-archive-keyring.asc"; missing=1; }
-          grep -q '\[0x' crates/zafe-core/src/update.rs || { echo "::error::FEED_KEYS in crates/zafe-core/src/update.rs is empty: this build would never update"; missing=1; }
+          python3 -c 'import re,sys; t=open("crates/zafe-update/src/lib.rs").read(); m=re.search(r"pub const FEED_KEYS: &\[\[u8; 32\]\] = &\[(.*?)\];", t, re.S); sys.exit(0 if m and re.search(r"\[\s*0x", m.group(1)) else 1)' \
+            || { echo "::error::FEED_KEYS in crates/zafe-update/src/lib.rs is empty: this build would never update"; missing=1; }
           [ "$missing" = 0 ] && echo "signed=true" >> "$GITHUB_OUTPUT"
           exit $missing
 
@@ -161,7 +162,7 @@ jobs:
       ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
       ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: System packages
         run: |
           sudo apt-get update
@@ -228,7 +229,7 @@ jobs:
       RELEASE_DIR: app/build/windows/x64/runner/Release
       SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@stable
       - uses: subosito/flutter-action@v2
         with:
@@ -251,13 +252,20 @@ jobs:
         run: |
           cargo build --release -p zafe-tpm --bin zafe-tpm-setup
           cp target/release/zafe-tpm-setup.exe "$RELEASE_DIR/"
-      - name: Inno Setup (pinned)
-        shell: bash
+      - name: Inno Setup (pinned by sha256)
+        shell: pwsh
         run: |
-          choco install innosetup --version 6.7.1 --allow-downgrade --force --no-progress -y
-          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
-          [ -f "$iscc" ] || { echo "::error::$iscc is missing"; exit 1; }
-          echo "ISCC=$iscc" >> "$GITHUB_ENV"
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe'
+          $want = '4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0'
+          $exe = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.1.exe'
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $got = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          if ($got -ne $want) { throw "innosetup-6.7.1.exe has sha256 $got, not $want" }
+          Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          $version = (Get-Item $iscc).VersionInfo.ProductVersion
+          if (-not $version.StartsWith('6.7.1')) { throw "ISCC is $version, not 6.7.1" }
+          'ISCC=/c/Program Files (x86)/Inno Setup 6/ISCC.exe' | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Version resources
         shell: pwsh
         run: |
@@ -366,7 +374,7 @@ jobs:
       ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
       ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@stable
       - uses: subosito/flutter-action@v2
         with:
@@ -413,8 +421,8 @@ jobs:
       SIGNED: ${{ needs.prepare.outputs.signed }}
       VALID_DAYS: 90
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: release-*
           path: dist

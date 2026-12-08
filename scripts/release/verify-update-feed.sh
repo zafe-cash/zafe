@@ -3,7 +3,7 @@ set -euo pipefail
 feed="${1:?usage: $0 <latest.json> <latest.json.sig> [update.rs with FEED_KEYS]}"
 sig="${2:?signature}"
 here="$(cd "$(dirname "$0")" && pwd)"
-source_rs="${3:-$here/../../crates/zafe-core/src/update.rs}"
+source_rs="${3:-$here/../../crates/zafe-update/src/lib.rs}"
 [ "$(wc -c < "$sig")" -eq 64 ] || { echo "$sig is not a 64-byte Ed25519 signature" >&2; exit 1; }
 keys="$(python3 - "$source_rs" <<'PY'
 import re, sys

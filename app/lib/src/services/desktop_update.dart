@@ -77,20 +77,21 @@ class DesktopUpdateCard {
   final String? action;
 }
 
+DesktopUpdateCard? desktopStaleCard(DesktopUpdate update) {
+  final since = dayOf(update.staleSince);
+  if (since == null) return null;
+  return DesktopUpdateCard(
+    title: 'Couldn\'t check for updates',
+    memo: 'Since $since',
+  );
+}
+
 DesktopUpdateCard? desktopUpdateCard(
   DesktopUpdate update, {
   required bool sending,
 }) {
   final offer = update.offer;
-  if (offer == null) {
-    final since = dayOf(update.staleSince);
-    return since == null
-        ? null
-        : DesktopUpdateCard(
-            title: 'Couldn\'t check for updates',
-            memo: 'Since $since',
-          );
-  }
+  if (offer == null) return null;
   final title = update.mandatory
       ? 'Update Zafe to ${offer.version}'
       : 'Zafe ${offer.version} is out';

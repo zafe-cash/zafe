@@ -8236,6 +8236,7 @@ dependencies = [
  "zafe-proto",
  "zafe-relay",
  "zafe-tpm",
+ "zafe-update",
  "zcash_address",
  "zcash_client_backend",
  "zcash_client_sqlite",
@@ -8292,6 +8293,7 @@ dependencies = [
 name = "zafe-tpm"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "embed-resource",
  "libc",
  "rand 0.8.8",
@@ -8300,7 +8302,20 @@ dependencies = [
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
  "zafe-proto",
+ "zafe-update",
  "zeroize",
+]
+
+[[package]]
+name = "zafe-update"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "hex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zafe-proto",
 ]
 
 [[package]]

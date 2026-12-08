@@ -810,6 +810,8 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           onAction: () =>
               unawaited(ref.read(appUpdateProvider.notifier).restart()),
         ),
+      if (desktopStaleCard(desktopUpdate) case final stale?)
+        DeskAsk(who: stale.title, memo: stale.memo),
       if (desktopCard case final card?)
         DeskAsk(
           who: card.title,

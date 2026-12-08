@@ -24,13 +24,20 @@ void main() {
 
   test('no offer, no card; a feed past its expiry says so', () {
     expect(desktopUpdateCard(const DesktopUpdate(), sending: false), isNull);
-    final stale = desktopUpdateCard(
+    expect(desktopStaleCard(const DesktopUpdate()), isNull);
+    final stale = desktopStaleCard(
       DesktopUpdate(staleSince: BigInt.from(1772776000)),
-      sending: false,
     )!;
     expect(stale.title, 'Couldn\'t check for updates');
     expect(stale.memo, startsWith('Since '));
     expect(stale.action, isNull);
+    final cached = DesktopUpdate(
+      phase: DesktopUpdatePhase.available,
+      offer: offer(UpdateMethod.download),
+      staleSince: BigInt.from(1772776000),
+    );
+    expect(desktopStaleCard(cached), isNotNull);
+    expect(desktopUpdateCard(cached, sending: false)!.action, 'Download');
   });
 
   test('the installer waits for a payment being sent', () {

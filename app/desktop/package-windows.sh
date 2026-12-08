@@ -31,6 +31,8 @@ cat > "$iss" <<ISS
 #define ZafeAppId "$id"
 #define ZafeHelper "$helper"
 #define ZafeName "$name"
+#define ZafeNetwork "$network"
+#define ZafeVersion "$version"
 [Setup]
 AppId={{$guid}
 AppName=$name
@@ -67,6 +69,7 @@ Name: "{app}\\anchors"
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\\anchors"
 Type: filesandordirs; Name: "{app}\\update"
+Type: files; Name: "{app}\\zafe-release.txt"
 
 [Icons]
 Name: "{autoprograms}\\$name"; Filename: "{app}\\zafe.exe"
@@ -127,7 +130,12 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Asked: Cardinal;
 begin
-  if (CurStep <> ssPostInstall) or WizardSilent or AnchorExists then
+  if CurStep <> ssPostInstall then
+    Exit;
+  if not SaveStringToFile(ExpandConstant('{app}\zafe-release.txt'),
+      'network={#ZafeNetwork}' + #13#10 + 'version={#ZafeVersion}' + #13#10, False) then
+    Log('zafe-release.txt could not be written');
+  if WizardSilent or AnchorExists then
     Exit;
   if RegQueryDWordValue(HKLM, AskedKey, 'TpmSetupAsked', Asked) and (Asked = 1) then
     Exit;

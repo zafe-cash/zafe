@@ -16,7 +16,7 @@ cat <<MSG
 
 Wrote $out/zafe-update-key.pem (private) and $out/zafe-update-key.pub.pem.
 
-1. Compile the public key into the app, in crates/zafe-core/src/update.rs:
+1. Compile the public key into the app, in crates/zafe-update/src/lib.rs:
 
    pub const FEED_KEYS: &[[u8; 32]] = &[[$array]];
 

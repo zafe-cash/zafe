@@ -111,6 +111,8 @@ crates/zafe-core    keys (ZIP 2005), keygen (DKG + sk), signing, tx (PCZT), veri
 crates/zafe-tpm     TPM anchors (no Zcash deps, cross-builds for Windows): TPM2 marshalling,
                     TBS / `/dev/tpmrm0` transport, NV counter + install id, wrapped store
                     secret (PCP key / sealed object), `anchor` traits, `durable`
+crates/zafe-update  desktop update feed: format, `FEED_KEYS`, signature, version, expiry
+                    (no Zcash deps: the elevated `zafe-tpm-setup` checks feeds too)
 crates/zafe-proto   identities, signed/HPKE envelopes, vault log, relay API types, `version`
                     (no Zcash deps, so the relay can use it)
 crates/zafe-relay   blind axum relay on SQLite (ZAFE_RELAY_DB): FCM push, long polls,
@@ -817,13 +819,18 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   WAVs (Vorbis isn't a built-in codec there) from `scripts/sounds/sounds.py` at build time (Python 3).
 - **Updates and releases** ([docs/desktop/release.md](docs/desktop/release.md)): tags
   `desktop-v*` / `desktop-mainnet-v*` make a **draft** release (a human publishes). The feed
-  (`zafe_core::update`) is checked against compiled-in `FEED_KEYS` (empty = updates off),
+  (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in
+  `FEED_KEYS` (empty = updates off),
   the network, a never-lower sequence and each file's sha256; it never offers an equal or
   older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
   update never starts during a send. On Windows the elevated `zafe-tpm-setup install-update`
-  copies and checks the setup in `{app}\update\` before running it (never run a user-writable
-  setup elevated), and reopens Zafe with the shell's unelevated token; the setup skips the TPM
-  step when an anchor record exists. Release secrets live only in the `desktop-release`
+  takes the setup **and the signed feed**, copies them into an admin-only
+  `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
+  installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,
+  hasn't expired and lists that setup's sha256 (never run a user-writable or unsigned-for setup
+  elevated: the prompt names our helper). It reopens Zafe with the shell's unelevated token
+  only when that token is unelevated and the session user's. The setup skips the TPM step
+  when an anchor record exists. Release secrets live only in the `desktop-release`
   environment; the apt public key is committed (`app/desktop/zafe-archive-keyring.asc`).
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
   (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead

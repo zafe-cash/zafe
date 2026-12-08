@@ -1,112 +1,28 @@
 use std::{
-    collections::BTreeMap,
-    fmt,
     fs::File,
     io::{Read, Write},
     path::Path,
-    str::FromStr,
     time::Duration,
 };
 
-use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use zafe_proto::version::{self, Format, UnsupportedVersion};
+use zafe_proto::version::UnsupportedVersion;
 
 use crate::net::NetFailure;
 use crate::tor::{self, Purpose, Route};
 
-pub const FEED_KEYS: &[[u8; 32]] = &[];
 pub const FEED_BASE: &str = "https://zafe.cash/desktop";
 pub const FEED_FILE: &str = "latest.json";
 pub const SIGNATURE_SUFFIX: &str = ".sig";
 pub const MAX_FEED_BYTES: u64 = 64 * 1024;
-pub const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
 pub const CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 5;
 pub const DIRECT_TIMEOUT: Duration = Duration::from_secs(120);
 pub const TOR_TIMEOUT: Duration = Duration::from_secs(150);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Version(pub u32, pub u32, pub u32);
-
-impl FromStr for Version {
-    type Err = UpdateError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let bad = || UpdateError::Malformed(format!("version {s:?} is not like 1.2.3"));
-        let mut parts = s.split('.');
-        let mut next = || -> Result<u32, UpdateError> {
-            let part = parts.next().ok_or_else(bad)?;
-            if part.is_empty()
-                || part.len() > 9
-                || !part.bytes().all(|b| b.is_ascii_digit())
-                || (part.len() > 1 && part.starts_with('0'))
-            {
-                return Err(bad());
-            }
-            part.parse().map_err(|_| bad())
-        };
-        let version = Version(next()?, next()?, next()?);
-        if parts.next().is_some() {
-            return Err(bad());
-        }
-        Ok(version)
-    }
-}
-
-impl fmt::Display for Version {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}.{}.{}", self.0, self.1, self.2)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    WindowsX64,
-    LinuxAppImage,
-    LinuxDeb,
-    MacosArm64,
-}
-
-impl Platform {
-    pub const fn key(self) -> &'static str {
-        match self {
-            Platform::WindowsX64 => "windows-x64",
-            Platform::LinuxAppImage => "linux-x64-appimage",
-            Platform::LinuxDeb => "linux-x64-deb",
-            Platform::MacosArm64 => "macos-arm64",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FeedFile {
-    pub url: String,
-    pub sha256: [u8; 32],
-    pub size: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Feed {
-    pub network: String,
-    pub sequence: u64,
-    pub expires: u64,
-    pub version: Version,
-    pub minimum: Version,
-    pub critical: bool,
-    pub notes: String,
-    pub files: BTreeMap<String, FeedFile>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Offer {
-    pub version: Version,
-    pub required: bool,
-    pub notes: String,
-    pub sequence: u64,
-    pub file: Option<FeedFile>,
-}
+pub use zafe_update::{
+    stale_since, Feed, FeedError, FeedFile, Offer, Platform, Version, FEED_KEYS, MAX_DOWNLOAD_BYTES,
+};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum UpdateError {
@@ -141,103 +57,27 @@ fn file_error(what: &Path, e: std::io::Error) -> UpdateError {
     UpdateError::File(format!("{}: {e}", what.display()))
 }
 
-#[derive(Deserialize)]
-struct FormatOnly {
-    format: u16,
-}
-
-#[derive(Deserialize)]
-struct RawFile {
-    url: String,
-    sha256: String,
-    size: u64,
-}
-
-#[derive(Deserialize)]
-struct RawFeed {
-    network: String,
-    sequence: u64,
-    expires: u64,
-    version: String,
-    minimum: String,
-    critical: bool,
-    notes: String,
-    files: BTreeMap<String, RawFile>,
-}
-
-fn https(url: &str) -> bool {
-    url.starts_with("https://")
-        && url.len() > "https://".len()
-        && !url.contains(char::is_whitespace)
+impl From<FeedError> for UpdateError {
+    fn from(e: FeedError) -> Self {
+        match e {
+            FeedError::NoKey => UpdateError::NoKey,
+            FeedError::BadSignature => UpdateError::BadSignature,
+            FeedError::Unsupported(v) => UpdateError::Unsupported(v),
+            FeedError::Malformed(m) => UpdateError::Malformed(m),
+            FeedError::WrongNetwork { expected, found } => {
+                UpdateError::WrongNetwork { expected, found }
+            }
+            FeedError::OlderFeed { found, seen } => UpdateError::OlderFeed { found, seen },
+        }
+    }
 }
 
 pub fn parse_feed(bytes: &[u8]) -> Result<Feed, UpdateError> {
-    let malformed = |e: serde_json::Error| UpdateError::Malformed(e.to_string());
-    let FormatOnly { format } = serde_json::from_slice(bytes).map_err(malformed)?;
-    version::check(Format::UpdateFeed, format)?;
-    let raw: RawFeed = serde_json::from_slice(bytes).map_err(malformed)?;
-    if !https(&raw.notes) {
-        return Err(UpdateError::Malformed(
-            "notes must be an https:// link".into(),
-        ));
-    }
-    if raw.expires <= raw.sequence {
-        return Err(UpdateError::Malformed(
-            "expires must come after the sequence".into(),
-        ));
-    }
-    let mut files = BTreeMap::new();
-    for (key, file) in raw.files {
-        if !https(&file.url) {
-            return Err(UpdateError::Malformed(format!(
-                "{key}: url must be https://"
-            )));
-        }
-        let sha256: [u8; 32] = hex::decode(&file.sha256)
-            .ok()
-            .and_then(|b| b.try_into().ok())
-            .ok_or_else(|| UpdateError::Malformed(format!("{key}: sha256 is not 64 hex digits")))?;
-        if file.size == 0 || file.size > MAX_DOWNLOAD_BYTES {
-            return Err(UpdateError::Malformed(format!(
-                "{key}: size {} is out of range",
-                file.size
-            )));
-        }
-        files.insert(
-            key,
-            FeedFile {
-                url: file.url,
-                sha256,
-                size: file.size,
-            },
-        );
-    }
-    Ok(Feed {
-        network: raw.network,
-        sequence: raw.sequence,
-        expires: raw.expires,
-        version: raw.version.parse()?,
-        minimum: raw.minimum.parse()?,
-        critical: raw.critical,
-        notes: raw.notes,
-        files,
-    })
+    Ok(zafe_update::parse_feed(bytes)?)
 }
 
 pub fn verify_feed(bytes: &[u8], signature: &[u8], keys: &[[u8; 32]]) -> Result<Feed, UpdateError> {
-    if keys.is_empty() {
-        return Err(UpdateError::NoKey);
-    }
-    let signature = Signature::from_slice(signature).map_err(|_| UpdateError::BadSignature)?;
-    let signed = keys.iter().any(|key| {
-        VerifyingKey::from_bytes(key)
-            .map(|key| key.verify_strict(bytes, &signature).is_ok())
-            .unwrap_or(false)
-    });
-    if !signed {
-        return Err(UpdateError::BadSignature);
-    }
-    parse_feed(bytes)
+    Ok(zafe_update::verify_feed(bytes, signature, keys)?)
 }
 
 pub fn offer(
@@ -247,32 +87,13 @@ pub fn offer(
     seen_sequence: u64,
     platform: Option<Platform>,
 ) -> Result<Option<Offer>, UpdateError> {
-    if feed.network != network {
-        return Err(UpdateError::WrongNetwork {
-            expected: network.into(),
-            found: feed.network.clone(),
-        });
-    }
-    if feed.sequence < seen_sequence {
-        return Err(UpdateError::OlderFeed {
-            found: feed.sequence,
-            seen: seen_sequence,
-        });
-    }
-    if feed.version <= current {
-        return Ok(None);
-    }
-    Ok(Some(Offer {
-        version: feed.version,
-        required: feed.critical || current < feed.minimum,
-        notes: feed.notes.clone(),
-        sequence: feed.sequence,
-        file: platform.and_then(|p| feed.files.get(p.key()).cloned()),
-    }))
-}
-
-pub fn stale_since(feed: &Feed, now: u64) -> Option<u64> {
-    (now >= feed.expires).then_some(feed.expires)
+    Ok(zafe_update::offer(
+        feed,
+        network,
+        current,
+        seen_sequence,
+        platform,
+    )?)
 }
 
 pub fn feed_url(network: &str) -> Option<String> {
@@ -442,15 +263,33 @@ async fn get_ok(url: &str, cap: u64) -> Result<Vec<u8>, UpdateError> {
     Ok(reply.body)
 }
 
-pub async fn fetch_feed(network: &str, keys: &[[u8; 32]]) -> Result<Feed, UpdateError> {
+pub struct SignedFeed {
+    pub feed: Feed,
+    pub bytes: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+pub async fn fetch_signed_feed(
+    network: &str,
+    keys: &[[u8; 32]],
+) -> Result<SignedFeed, UpdateError> {
     if keys.is_empty() {
         return Err(UpdateError::NoKey);
     }
     let url = feed_url(network).ok_or_else(|| UpdateError::NoFeed(network.into()))?;
     let signature_url = format!("{url}{SIGNATURE_SUFFIX}");
-    let (feed, signature) =
+    let (bytes, signature) =
         tokio::join!(get_ok(&url, MAX_FEED_BYTES), get_ok(&signature_url, 1024));
-    verify_feed(&feed?, &signature?, keys)
+    let (bytes, signature) = (bytes?, signature?);
+    Ok(SignedFeed {
+        feed: verify_feed(&bytes, &signature, keys)?,
+        bytes,
+        signature,
+    })
+}
+
+pub async fn fetch_feed(network: &str, keys: &[[u8; 32]]) -> Result<Feed, UpdateError> {
+    Ok(fetch_signed_feed(network, keys).await?.feed)
 }
 
 pub fn accept_chunk(

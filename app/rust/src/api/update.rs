@@ -40,7 +40,7 @@ pub struct DownloadedInstaller {
     pub sha256: String,
 }
 
-const INSTALLER_NAME: &str = "zafe-setup.exe";
+const INSTALLER_NAME: &str = zafe_tpm::update::SETUP_NAME;
 
 fn update_error(e: UpdateError) -> ZafeError {
     let kind = match &e {
@@ -98,7 +98,11 @@ fn current(version: &str) -> Result<Version, ZafeError> {
     })
 }
 
-type Offered = (u64, Option<u64>, Option<(update::Offer, UpdateMethod)>);
+type Offered = (
+    update::SignedFeed,
+    Option<u64>,
+    Option<(update::Offer, UpdateMethod)>,
+);
 
 async fn offered(
     network: &str,
@@ -107,20 +111,22 @@ async fn offered(
 ) -> Result<Offered, ZafeError> {
     let current = current(current_version)?;
     let (platform, method) = platform(network);
-    let feed = update::fetch_feed(network, update::FEED_KEYS)
+    let signed = update::fetch_signed_feed(network, update::FEED_KEYS)
         .await
         .map_err(update_error)?;
+    let feed = &signed.feed;
     let offer =
-        update::offer(&feed, network, current, seen_sequence, platform).map_err(update_error)?;
+        update::offer(feed, network, current, seen_sequence, platform).map_err(update_error)?;
+    let stale = update::stale_since(
+        feed,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
     Ok((
-        feed.sequence,
-        update::stale_since(
-            &feed,
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0),
-        ),
+        signed,
+        stale,
         offer.map(|o| {
             let method = match (method, &o.file) {
                 (UpdateMethod::Installer | UpdateMethod::AppImage, None) => UpdateMethod::Download,
@@ -140,10 +146,10 @@ pub fn check_update(
     current_version: String,
     seen_sequence: u64,
 ) -> Result<UpdateCheck, ZafeError> {
-    let (sequence, stale_since, offered) =
+    let (signed, stale_since, offered) =
         runtime().block_on(offered(&network, &current_version, seen_sequence))?;
     Ok(UpdateCheck {
-        sequence,
+        sequence: signed.feed.sequence,
         stale_since,
         offer: offered.map(|(o, method)| UpdateOffer {
             version: o.version.to_string(),
@@ -160,17 +166,19 @@ async fn update_file(
     current_version: &str,
     seen_sequence: u64,
     wanted: UpdateMethod,
-) -> Result<update::FeedFile, ZafeError> {
-    let (_, _, Some((offer, method))) = offered(network, current_version, seen_sequence).await?
+) -> Result<(update::FeedFile, update::SignedFeed), ZafeError> {
+    let (signed, _, Some((offer, method))) =
+        offered(network, current_version, seen_sequence).await?
     else {
         return Err(ZafeError::invalid("no newer version to install"));
     };
     if method != wanted {
         return Err(ZafeError::invalid("this computer updates another way"));
     }
-    offer
+    let file = offer
         .file
-        .ok_or_else(|| ZafeError::invalid("no file for this computer in the update"))
+        .ok_or_else(|| ZafeError::invalid("no file for this computer in the update"))?;
+    Ok((file, signed))
 }
 
 pub fn download_installer(
@@ -179,7 +187,7 @@ pub fn download_installer(
     seen_sequence: u64,
 ) -> Result<DownloadedInstaller, ZafeError> {
     runtime().block_on(async {
-        let file = update_file(
+        let (file, signed) = update_file(
             &network,
             &current_version,
             seen_sequence,
@@ -187,6 +195,12 @@ pub fn download_installer(
         )
         .await?;
         let dir = update::fresh_dir(&std::env::temp_dir(), "zafe-update-").map_err(update_error)?;
+        let write = |name: &str, bytes: &[u8]| {
+            std::fs::write(dir.join(name), bytes)
+                .map_err(|e| ZafeError::new(ZafeErrorKind::Other, format!("{name}: {e}")))
+        };
+        write(zafe_tpm::update::FEED_NAME, &signed.bytes)?;
+        write(zafe_tpm::update::SIGNATURE_NAME, &signed.signature)?;
         let setup = dir.join(INSTALLER_NAME);
         update::download(&file, &setup)
             .await
@@ -204,7 +218,7 @@ pub fn replace_app_image(
     seen_sequence: u64,
 ) -> Result<(), ZafeError> {
     runtime().block_on(async {
-        let file = update_file(
+        let (file, _) = update_file(
             &network,
             &current_version,
             seen_sequence,
@@ -231,14 +245,22 @@ pub fn start_installer(path: String, sha256: String) -> Result<bool, ZafeError> 
     drop(update::open_verified(&setup, &digest).map_err(update_error)?);
     let helper = zafe_tpm::elevate::trusted_helper("cash.zafe.Zafe")
         .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
-    let args: Vec<&OsStr> = [
+    let dir = setup
+        .parent()
+        .ok_or_else(|| ZafeError::invalid("the installer has no folder"))?;
+    let (feed, signature) = (
+        dir.join(zafe_tpm::update::FEED_NAME),
+        dir.join(zafe_tpm::update::SIGNATURE_NAME),
+    );
+    let args: Vec<&OsStr> = vec![
         OsStr::new(zafe_tpm::update::INSTALL_UPDATE),
         OsStr::new("--source"),
         setup.as_os_str(),
-        OsStr::new("--sha256"),
-        OsStr::new(&sha256),
-    ]
-    .to_vec();
+        OsStr::new("--feed"),
+        feed.as_os_str(),
+        OsStr::new("--signature"),
+        signature.as_os_str(),
+    ];
     let started = zafe_tpm::elevate::start(&helper, &args)
         .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
     Ok(matches!(started, zafe_tpm::elevate::Elevated::Exited(_)))

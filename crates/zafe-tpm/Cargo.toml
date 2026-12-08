@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 zafe-proto = { path = "../zafe-proto" }
+zafe-update = { path = "../zafe-update" }
 serde.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
@@ -29,6 +30,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_TpmBaseServices",
+    "Win32_Storage_FileSystem",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -36,3 +38,6 @@ windows-sys = { version = "0.61", features = [
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 libc = "0.2"
+
+[dev-dependencies]
+ed25519-dalek.workspace = true

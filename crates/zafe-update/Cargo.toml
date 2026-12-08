@@ -1,0 +1,15 @@
+[package]
+name = "zafe-update"
+version = "0.1.0"
+description = "Zafe desktop update feed: format, Ed25519 signature, version and expiry checks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+zafe-proto = { path = "../zafe-proto" }
+ed25519-dalek.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+thiserror.workspace = true

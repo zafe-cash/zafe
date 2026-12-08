@@ -100,6 +100,21 @@ pub fn write_record(path: &Path, bytes: &[u8]) -> Result<(), TpmError> {
     crate::durable::sync_dir(path).map_err(fail)
 }
 
+pub const TRUSTED_OWNERS: [&str; 3] = [
+    "S-1-5-32-544",
+    "S-1-5-18",
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+];
+pub const BROAD: [&str; 4] = ["S-1-5-32-545", "S-1-5-11", "S-1-1-0", "S-1-5-4"];
+pub const OWNER_RIGHTS: &str = "S-1-3-4";
+pub const WRITE_RIGHTS: u32 =
+    0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x1_0000 | 0x4_0000 | 0x8_0000 | 0x1000_0000 | 0x4000_0000;
+
+pub fn untrusted_writer(who: &str, mask: u32, current_user: &str, owner: &str) -> bool {
+    let personal = (who == current_user || who == owner) && !TRUSTED_OWNERS.contains(&who);
+    mask & WRITE_RIGHTS != 0 && (BROAD.contains(&who) || who == OWNER_RIGHTS || personal)
+}
+
 #[cfg(windows)]
 pub use windows::{
     current_sid, elevated, install_dir, program_files, record_path, records_dir, session_user_sid,
@@ -136,24 +151,9 @@ mod windows {
     use super::{record_name, refuse_link, ANCHORS_DIR};
     use crate::error::TpmError;
 
-    const TRUSTED_OWNERS: [&str; 3] = [
-        "S-1-5-32-544",
-        "S-1-5-18",
-        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
-    ];
-    const BROAD: [&str; 4] = ["S-1-5-32-545", "S-1-5-11", "S-1-1-0", "S-1-5-4"];
+    use super::{untrusted_writer, TRUSTED_OWNERS};
     const ACCESS_ALLOWED: u8 = 0;
     const ACCESS_ALLOWED_OTHER: [u8; 3] = [5, 9, 11];
-    const WRITE_RIGHTS: u32 = 0x2
-        | 0x4
-        | 0x10
-        | 0x40
-        | 0x100
-        | 0x1_0000
-        | 0x4_0000
-        | 0x8_0000
-        | 0x1000_0000
-        | 0x4000_0000;
 
     fn wide_string(ptr: *const u16) -> String {
         if ptr.is_null() {
@@ -231,6 +231,7 @@ mod windows {
         }
         let verdict = (|| -> Result<(), String> {
             let owner = sid_string(owner).map_err(|e| e.to_string())?;
+            let current = current_sid().map_err(|e| e.to_string())?;
             if !TRUSTED_OWNERS.contains(&owner.as_str()) {
                 return Err(format!("owned by {owner}, not an administrator"));
             }
@@ -257,7 +258,7 @@ mod windows {
                 let mask = unsafe { (*allowed).Mask };
                 let sid = unsafe { std::ptr::addr_of!((*allowed).SidStart) } as PSID;
                 let who = sid_string(sid).map_err(|e| e.to_string())?;
-                if BROAD.contains(&who.as_str()) && mask & WRITE_RIGHTS != 0 {
+                if untrusted_writer(&who, mask, &current, &owner) {
                     return Err(format!("{who} may write to it (mask {mask:#x})"));
                 }
             }
@@ -408,6 +409,29 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_its_owner_or_this_user_can_write_is_untrusted() {
+        let me = "S-1-5-21-1-2-3-1001";
+        let admins = "S-1-5-32-544";
+        let full = 0x1F_01FF;
+        assert!(untrusted_writer(me, full, me, admins));
+        assert!(untrusted_writer(me, 0x4_0000, me, admins));
+        assert!(untrusted_writer(me, 0x40, me, admins));
+        assert!(untrusted_writer(me, 0x4, me, admins));
+        assert!(untrusted_writer(
+            "S-1-5-21-9-9-9-500",
+            full,
+            me,
+            "S-1-5-21-9-9-9-500"
+        ));
+        assert!(untrusted_writer(OWNER_RIGHTS, 0x8_0000, me, admins));
+        assert!(untrusted_writer("S-1-5-11", 0x2, me, admins));
+        assert!(!untrusted_writer(admins, full, me, admins));
+        assert!(!untrusted_writer("S-1-5-18", full, "S-1-5-18", "S-1-5-18"));
+        assert!(!untrusted_writer(me, 0x12_00A9, me, admins));
+        assert!(!untrusted_writer("S-1-5-21-7-7-7-1002", full, me, admins));
+    }
 
     #[test]
     fn record_names_take_only_a_sid_and_an_app_id() {

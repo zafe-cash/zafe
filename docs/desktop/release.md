@@ -72,7 +72,7 @@ Repository variables already used by phone releases: `ZAFE_RELAY_URL`,
 scripts/release/make-update-key.sh /media/usb/zafe-update-key
 ```
 
-It prints the `FEED_KEYS` line for `crates/zafe-core/src/update.rs` (commit it; an app
+It prints the `FEED_KEYS` line for `crates/zafe-update/src/lib.rs` (commit it; an app
 built before that line has updates off) and the `gh secret set ZAFE_UPDATE_SIGNING_KEY`
 command. Keep two offline copies. To rotate: add the new key to `FEED_KEYS`, release, wait
 until users have it, then sign with the new key and drop the old one.
@@ -121,20 +121,30 @@ sudo apt update && sudo apt install zafe-testnet
 - Checks on start, every six hours and on unlock, only in builds with `ZAFE_VERSION`, through
   the Tor route when Tor is on. A required update (below `minimum`, `critical`, or the server's
   `UpdateRequired`) opens a dialog once per version; never while a payment is being sent.
-- **Windows:** downloads the setup to a fresh folder in `%TEMP%` (`download_installer`);
-  if a payment started meanwhile, it waits for the send to end. `start_installer` checks the
-  sha256 and starts the **installed** `zafe-tpm-setup.exe install-update --source <file>
-  --sha256 <hex>` elevated (only from a trusted Program Files folder), and Zafe quits. The
-  elevated helper opens the download without following reparse points, copies it into a
-  fresh `{app}\update\<random>` folder (admin-only, checked), checks the sha256 of the copy,
-  copies itself there and runs `run-update` from the copy (so the setup can replace the
-  installed helper). That runs the setup with `/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART
-  /CLOSEAPPLICATIONS`, waits, deletes it, and opens `zafe.exe` with the desktop shell's
-  unelevated token (`CreateProcessWithTokenW`); if that fails it says "Open Zafe again".
-  Zafe never runs elevated. Why the copy: Inno's elevated `setup.tmp` reopens the setup by
-  path, so a user-writable file could be swapped after the UAC prompt. The setup upgrades in
-  place (no uninstaller, so no TPM undefine) and skips the TPM step (silent, asked flag, or an
-  anchor record for this app id). Inno Setup is pinned (6.7.1) in CI.
+- **Windows:** `download_installer` puts the setup and the exact signed feed bytes
+  (`latest.json`, `latest.json.sig`) in a fresh folder in `%TEMP%`; if a payment started
+  meanwhile, it waits for the send to end. `start_installer` starts the **installed**
+  `zafe-tpm-setup install-update --source --feed --signature` elevated (only from a trusted
+  Program Files folder), and Zafe quits. The helper takes only plain local drive paths (no
+  UNC or device paths, no streams), opens them without following reparse points, creates
+  `{app}\update\<random>` with a protected DACL (Administrators and SYSTEM, no inheritance),
+  copies the three files there with an exclusive share mode, and checks them there: the feed
+  verifies against `FEED_KEYS`, is for the installed network and names a version above the
+  installed one (both from `{app}\zafe-release.txt`, which the setup writes), hasn't expired,
+  and its `windows-x64` sha256 equals the copy's. It then copies itself there and runs
+  `run-update`, which takes no arguments: it derives its folder from its own path, refuses
+  anything but `<Program Files>\<app>\update\<16 hex>`, checks the feed again, and runs the
+  setup with an empty environment except the system variables and `TMP`/`TEMP` in an
+  admin-only `tmp` (`/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`). After a
+  clean exit it deletes the setup (retried, reported if it stays) and opens `zafe.exe` with the
+  desktop shell's token, only if that token is unelevated and belongs to the session user;
+  otherwise it says "Open Zafe again". Zafe never runs elevated. `trusted_folder` refuses
+  write, append, delete, WRITE_DAC and WRITE_OWNER for Users, Authenticated Users, Everyone,
+  Interactive, OWNER RIGHTS, the folder's owner and the current user (unless they are
+  Administrators, SYSTEM or TrustedInstaller). The setup upgrades in place (no uninstaller, so
+  no TPM undefine) and skips the TPM step (silent, asked flag, or an anchor record). Inno
+  Setup 6.7.1 is downloaded from its GitHub release and checked by sha256 in CI.
+  **To do once SignPath signs:** the helper also pins the setup's Authenticode signer.
 - **AppImage:** downloads next to `$APPIMAGE`, checks the sha256, renames over it, offers
   Restart. No zsync: a full download keeps one code path. Not writable: the card says so.
 - **.deb:** "Update with your system updater" when the apt source is installed, else the
