@@ -12,6 +12,8 @@ import 'api/desktop_store.dart';
 import 'api/endpoints.dart';
 import 'api/error.dart';
 import 'api/history.dart';
+import 'api/link.dart';
+import 'api/linked.dart';
 import 'api/mempool.dart';
 import 'api/names.dart';
 import 'api/price.dart';
@@ -83,6 +85,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
+
+  @protected
   MachineCheck dco_decode_box_autoadd_machine_check(dynamic raw);
 
   @protected
@@ -128,6 +133,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo dco_decode_invite_info(dynamic raw);
 
   @protected
+  LinkCodeInfo dco_decode_link_code_info(dynamic raw);
+
+  @protected
+  LinkDevice dco_decode_link_device(dynamic raw);
+
+  @protected
+  LinkDraft dco_decode_link_draft(dynamic raw);
+
+  @protected
+  LinkHello dco_decode_link_hello(dynamic raw);
+
+  @protected
+  LinkedComputer dco_decode_linked_computer(dynamic raw);
+
+  @protected
+  LinkedVaultInfo dco_decode_linked_vault_info(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -135,6 +158,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
+
+  @protected
+  List<LinkDraft> dco_decode_list_link_draft(dynamic raw);
+
+  @protected
+  List<LinkedComputer> dco_decode_list_linked_computer(dynamic raw);
 
   @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
@@ -206,6 +235,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
+
+  @protected
   MachineCheck? dco_decode_opt_box_autoadd_machine_check(dynamic raw);
 
   @protected
@@ -234,6 +266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaymentInput dco_decode_payment_input(dynamic raw);
+
+  @protected
+  PendingLinkInfo dco_decode_pending_link_info(dynamic raw);
 
   @protected
   PendingSeatMove dco_decode_pending_seat_move(dynamic raw);
@@ -418,6 +453,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
+
+  @protected
   MachineCheck sse_decode_box_autoadd_machine_check(
     SseDeserializer deserializer,
   );
@@ -471,6 +509,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
 
   @protected
+  LinkCodeInfo sse_decode_link_code_info(SseDeserializer deserializer);
+
+  @protected
+  LinkDevice sse_decode_link_device(SseDeserializer deserializer);
+
+  @protected
+  LinkDraft sse_decode_link_draft(SseDeserializer deserializer);
+
+  @protected
+  LinkHello sse_decode_link_hello(SseDeserializer deserializer);
+
+  @protected
+  LinkedComputer sse_decode_linked_computer(SseDeserializer deserializer);
+
+  @protected
+  LinkedVaultInfo sse_decode_linked_vault_info(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -480,6 +536,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LinkDraft> sse_decode_list_link_draft(SseDeserializer deserializer);
+
+  @protected
+  List<LinkedComputer> sse_decode_list_linked_computer(
     SseDeserializer deserializer,
   );
 
@@ -571,6 +635,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkHello? sse_decode_opt_box_autoadd_link_hello(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MachineCheck? sse_decode_opt_box_autoadd_machine_check(
     SseDeserializer deserializer,
   );
@@ -607,6 +676,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaymentInput sse_decode_payment_input(SseDeserializer deserializer);
+
+  @protected
+  PendingLinkInfo sse_decode_pending_link_info(SseDeserializer deserializer);
 
   @protected
   PendingSeatMove sse_decode_pending_seat_move(SseDeserializer deserializer);
@@ -804,6 +876,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_link_hello(
+    LinkHello self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_machine_check(
     MachineCheck self,
     SseSerializer serializer,
@@ -867,6 +945,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_link_code_info(LinkCodeInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_device(LinkDevice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_draft(LinkDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_hello(LinkHello self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_computer(
+    LinkedComputer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_linked_vault_info(
+    LinkedVaultInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -878,6 +980,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_desktop_store_entry(
     List<DesktopStoreEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_link_draft(
+    List<LinkDraft> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_linked_computer(
+    List<LinkedComputer> self,
     SseSerializer serializer,
   );
 
@@ -993,6 +1107,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_link_hello(
+    LinkHello? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_machine_check(
     MachineCheck? self,
     SseSerializer serializer,
@@ -1039,6 +1159,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_payment_input(PaymentInput self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pending_link_info(
+    PendingLinkInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pending_seat_move(

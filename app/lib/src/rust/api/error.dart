@@ -85,4 +85,13 @@ enum ZafeErrorKind {
   seatElsewhere,
   seatUnchecked,
   deviceStorageFull,
+  linkBadCode,
+  linkExpired,
+  linkOtherServer,
+  linkContested,
+  linkTaken,
+  linkBadMaterial,
+  tooManyReaders,
+  unlinked,
+  notLinkedHere,
 }

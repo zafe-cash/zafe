@@ -190,7 +190,7 @@ fn memo_bytes(text: &str) -> Result<Option<MemoBytes>, ZafeError> {
         .map_err(|_| ZafeError::invalid("Message is too long"))
 }
 
-fn memo_text(bytes: &[u8]) -> String {
+pub(crate) fn memo_text(bytes: &[u8]) -> String {
     MemoBytes::from_bytes(bytes)
         .ok()
         .and_then(|b| Memo::try_from(b).ok())
@@ -748,7 +748,7 @@ fn pending_seat_moves(
         .collect()
 }
 
-fn backed_up(state: &VaultState) -> Vec<String> {
+pub(crate) fn backed_up(state: &VaultState) -> Vec<String> {
     state
         .backups
         .iter()
@@ -757,7 +757,7 @@ fn backed_up(state: &VaultState) -> Vec<String> {
         .collect()
 }
 
-fn shared_names(state: &VaultState) -> Vec<SignerName> {
+pub(crate) fn shared_names(state: &VaultState) -> Vec<SignerName> {
     let folded = |name: &str| name.trim().to_lowercase();
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
     for name in state.names.values() {

@@ -4,6 +4,8 @@ pub mod desktop_store;
 pub mod endpoints;
 pub mod error;
 pub mod history;
+pub mod link;
+pub mod linked;
 pub mod mempool;
 pub mod names;
 pub mod price;
