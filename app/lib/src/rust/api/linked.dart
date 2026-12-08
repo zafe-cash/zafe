@@ -36,7 +36,7 @@ Future<Uint8List?> awaitLinkMaterial({
 Future<void> abandonLink({
   required List<int> seeds,
   required String code,
-  required List<int> pinned,
+  Uint8List? pinned,
 }) => RustLib.instance.api.crateApiLinkedAbandonLink(
   seeds: seeds,
   code: code,

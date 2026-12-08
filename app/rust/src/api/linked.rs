@@ -136,18 +136,12 @@ pub fn await_link_material(
         .transpose()
 }
 
-pub fn abandon_link(seeds: Vec<u8>, code: String, pinned: Vec<u8>) -> Result<()> {
-    let me = identity(&seeds)?;
+pub fn abandon_link(seeds: Vec<u8>, code: String, pinned: Option<Vec<u8>>) -> Result<()> {
+    identity(&seeds)?;
     let link = pending(&seeds, &code)?;
-    let label = self::pinned(&pinned)?.ids.label;
+    let pinned = pinned.as_deref().map(self::pinned).transpose()?;
     let relay = RelayClient::pooled(link.code().server.clone());
-    match runtime().block_on(relay.revoke_reader(&me, label, me.public().sig_pk)) {
-        Ok(())
-        | Err(RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. }) => {
-            Ok(())
-        }
-        Err(e) => Err(e.into()),
-    }
+    Ok(runtime().block_on(computer::abandon(&relay, &link, pinned.as_ref()))?)
 }
 
 #[flutter_rust_bridge::frb(sync)]

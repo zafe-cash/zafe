@@ -19,26 +19,62 @@ fn kind<T>(r: Result<T, ZafeError>) -> ZafeErrorKind {
 
 struct Phone {
     url: String,
+    dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
 }
 
 impl Phone {
     fn of(url: &str, id: &Identity, m: &zafe_core::node::VaultMaterial) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "zafe-link-bridge-phone-{}-{}",
+            std::process::id(),
+            hex::encode(&id.public().sig_pk[..6])
+        ));
         Self {
             url: url.to_owned(),
+            dir: dir.to_string_lossy().into_owned(),
             seeds: id.seeds().to_bytes(),
             material: m.to_bytes().unwrap(),
         }
     }
 
-    fn grant(&self, code: &str) -> Result<String, ZafeError> {
+    fn grant(&self, code: &str) -> Result<(), ZafeError> {
         link::link_grant(
             self.url.clone(),
+            self.dir.clone(),
             self.seeds.clone(),
             self.material.clone(),
             code.into(),
         )
+    }
+
+    fn words(&self, code: &str) -> String {
+        for _ in 0..100 {
+            if let Some(w) = link::link_words(
+                self.url.clone(),
+                self.seeds.clone(),
+                self.material.clone(),
+                code.into(),
+            )
+            .unwrap()
+            {
+                return w;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("no words");
+    }
+
+    fn refuse(&self, code: &str) {
+        link::link_refuse(
+            self.url.clone(),
+            self.dir.clone(),
+            self.seeds.clone(),
+            self.material.clone(),
+            code.into(),
+        )
+        .unwrap();
     }
 
     fn listed(&self) -> Vec<String> {
@@ -100,13 +136,8 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         phone.listed().contains(&reader_of(&refused)),
         "the grant is posted before the person taps They match"
     );
-    link::refuse_pending_link(
-        url.clone(),
-        phone.seeds.clone(),
-        phone.material.clone(),
-        reader_of(&refused),
-    )
-    .unwrap();
+    assert_eq!(phone.words(&refused.code), hello_refused.words);
+    phone.refuse(&refused.code);
     assert!(!phone.listed().contains(&reader_of(&refused)));
     assert_eq!(
         kind(linked::await_link_material(
@@ -117,18 +148,33 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         ZafeErrorKind::Unlinked,
         "a refused computer gets nothing and says so"
     );
-    link::refuse_pending_link(
-        url.clone(),
-        phone.seeds.clone(),
-        phone.material.clone(),
-        reader_of(&refused),
-    )
-    .unwrap();
+    phone.refuse(&refused.code);
+
+    let left = linked::new_link_code(url.clone()).unwrap();
+    phone.grant(&left.code).unwrap();
+    assert!(phone.listed().contains(&reader_of(&left)));
+    assert_eq!(
+        link::revoke_pending_links(
+            url.clone(),
+            phone.dir.clone(),
+            phone.seeds.clone(),
+            phone.material.clone(),
+        )
+        .unwrap(),
+        1,
+        "a grant left pending from an earlier run is revoked at launch"
+    );
+    assert!(!phone.listed().contains(&reader_of(&left)));
 
     let abandoned = linked::new_link_code(url.clone()).unwrap();
     phone.grant(&abandoned.code).unwrap();
     let h = hello(&abandoned);
-    linked::abandon_link(abandoned.seeds.clone(), abandoned.code.clone(), h.pinned).unwrap();
+    linked::abandon_link(
+        abandoned.seeds.clone(),
+        abandoned.code.clone(),
+        Some(h.pinned),
+    )
+    .unwrap();
     assert!(
         !phone.listed().contains(&reader_of(&abandoned)),
         "a computer that backs out frees its slot"
@@ -149,14 +195,15 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         "a computer another member granted first can't be taken"
     );
     let code = linked::new_link_code(url.clone()).unwrap();
-    let words = phone.grant(&code.code).unwrap();
+    phone.grant(&code.code).unwrap();
     let h = hello(&code);
-    assert_eq!(h.words, words);
+    assert_eq!(h.words, phone.words(&code.code));
     assert_eq!(h.member_hex, hex::encode(ids[0].public().sig_pk));
     let mut sent = false;
     for _ in 0..100 {
         if link::link_send_material(
             url.clone(),
+            phone.dir.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
             code.code.clone(),
@@ -192,13 +239,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         kind(phone.grant(&fourth.code)),
         ZafeErrorKind::TooManyReaders
     );
-    link::refuse_pending_link(
-        url.clone(),
-        phone.seeds.clone(),
-        phone.material.clone(),
-        reader_of(&third),
-    )
-    .unwrap();
+    phone.refuse(&third.code);
 
     let uri = "zcash:u1draft?amount=1.25";
     linked::send_draft(code.seeds.clone(), view.clone(), uri.into()).unwrap();

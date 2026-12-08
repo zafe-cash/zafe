@@ -128,6 +128,8 @@ String zafeErrorMessage(
     ZafeErrorKind.unlinked => 'This computer was unlinked.',
     ZafeErrorKind.notLinkedHere =>
       'Not linked on this server. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultMoved =>
+      'This vault moved servers. Open Zafe on your phone.',
     ZafeErrorKind.other => fallback,
   };
 }

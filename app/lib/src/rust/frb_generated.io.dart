@@ -24,6 +24,7 @@ import 'api/seat.dart';
 import 'api/signing.dart';
 import 'api/spends.dart';
 import 'api/tor.dart';
+import 'api/update.dart';
 import 'api/vault.dart';
 import 'api/watch.dart';
 import 'dart:async';
@@ -99,6 +100,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UpdateOffer dco_decode_box_autoadd_update_offer(dynamic raw);
 
   @protected
   ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
@@ -251,6 +255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UpdateOffer? dco_decode_opt_box_autoadd_update_offer(dynamic raw);
+
+  @protected
   ZafeError? dco_decode_opt_box_autoadd_zafe_error(dynamic raw);
 
   @protected
@@ -386,6 +393,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UpdateCheck dco_decode_update_check(dynamic raw);
+
+  @protected
+  UpdateMethod dco_decode_update_method(dynamic raw);
+
+  @protected
+  UpdateOffer dco_decode_update_offer(dynamic raw);
+
+  @protected
+  UpdateStarted dco_decode_update_started(dynamic raw);
+
+  @protected
   VaultActivity dco_decode_vault_activity(dynamic raw);
 
   @protected
@@ -473,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UpdateOffer sse_decode_box_autoadd_update_offer(SseDeserializer deserializer);
 
   @protected
   ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
@@ -659,6 +681,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  UpdateOffer? sse_decode_opt_box_autoadd_update_offer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ZafeError? sse_decode_opt_box_autoadd_zafe_error(
     SseDeserializer deserializer,
   );
@@ -798,6 +825,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UpdateCheck sse_decode_update_check(SseDeserializer deserializer);
+
+  @protected
+  UpdateMethod sse_decode_update_method(SseDeserializer deserializer);
+
+  @protected
+  UpdateOffer sse_decode_update_offer(SseDeserializer deserializer);
+
+  @protected
+  UpdateStarted sse_decode_update_started(SseDeserializer deserializer);
+
+  @protected
   VaultActivity sse_decode_vault_activity(SseDeserializer deserializer);
 
   @protected
@@ -902,6 +941,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_update_offer(
+    UpdateOffer self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_zafe_error(
@@ -1135,6 +1180,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_update_offer(
+    UpdateOffer? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_zafe_error(
     ZafeError? self,
     SseSerializer serializer,
@@ -1319,6 +1370,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_check(UpdateCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_method(UpdateMethod self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_offer(UpdateOffer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_started(UpdateStarted self, SseSerializer serializer);
 
   @protected
   void sse_encode_vault_activity(VaultActivity self, SseSerializer serializer);

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/zafe_error_copy.dart';
+import '../core/storage/zafe_paths.dart';
 import '../features/link/link_records.dart';
 import '../rust/api/link.dart' as rust_link;
 import 'endpoints_provider.dart';
@@ -95,20 +96,22 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
 
   Future<void> sweepPendingLinks() async {
     final vaults = ref.read(vaultProvider).vaults.where((v) => v.ready);
+    final paths = await ZafePaths.get();
     for (final v in vaults) {
-      for (final r in await LinkRecords.read(v.id)) {
-        if (r.linked || grantedThisRun.contains(r.reader)) continue;
-        try {
-          await rust_link.refusePendingLink(
-            relayUrl: ref.read(endpointsProvider).relayUrl,
-            seeds: v.identity!,
-            material: v.material!,
-            readerHex: r.reader,
-          );
-          await LinkRecords.drop(v.id, r.reader);
-        } catch (e) {
-          debugPrint('pending link not revoked yet: ${describeError(e)}');
+      try {
+        await rust_link.revokePendingLinks(
+          relayUrl: ref.read(endpointsProvider).relayUrl,
+          stateDir: await paths.stateDir(v.id),
+          seeds: v.identity!,
+          material: v.material!,
+        );
+        for (final r in await LinkRecords.read(v.id)) {
+          if (!r.linked && !grantedThisRun.contains(r.reader)) {
+            await LinkRecords.drop(v.id, r.reader);
+          }
         }
+      } catch (e) {
+        debugPrint('pending links not revoked yet: ${describeError(e)}');
       }
     }
   }

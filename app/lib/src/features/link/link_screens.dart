@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
+import '../../core/storage/zafe_paths.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_confirm.dart';
@@ -495,13 +496,35 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
       ),
     );
     try {
-      final words = await rust_link.linkGrant(
+      final stateDir = await _stateDir();
+      await rust_link.linkGrant(
         relayUrl: ref.read(endpointsProvider).relayUrl,
+        stateDir: stateDir,
         seeds: vault.identity!,
         material: vault.material!,
         code: widget.code,
       );
-      if (!mounted) {
+      String? words;
+      while (words == null && mounted && _stage == _Stage.granting) {
+        words = await rust_link.linkWords(
+          relayUrl: ref.read(endpointsProvider).relayUrl,
+          seeds: vault.identity!,
+          material: vault.material!,
+          code: widget.code,
+        );
+        if (words == null) {
+          if (info.expiresAt <
+              BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
+            await _refuse();
+            return _fail(
+              'Not linked',
+              'That code expired. Scan the new one on your computer.',
+            );
+          }
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      }
+      if (!mounted || words == null) {
         await _refuse();
         return;
       }
@@ -528,16 +551,20 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     }
   }
 
+  Future<String> _stateDir() async =>
+      (await ZafePaths.get()).stateDir(_vaultId);
+
   Future<void> _refuse() async {
     final info = _info;
     if (info == null) return;
     final vault = ref.read(vaultProvider);
     try {
-      await rust_link.refusePendingLink(
+      await rust_link.linkRefuse(
         relayUrl: ref.read(endpointsProvider).relayUrl,
+        stateDir: await _stateDir(),
         seeds: vault.identity!,
         material: vault.material!,
-        readerHex: info.readerHex,
+        code: widget.code,
       );
       await LinkRecords.drop(_vaultId, info.readerHex);
     } catch (_) {}
@@ -563,6 +590,7 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
       while (!sent && DateTime.now().isBefore(deadline)) {
         sent = await rust_link.linkSendMaterial(
           relayUrl: ref.read(endpointsProvider).relayUrl,
+          stateDir: await _stateDir(),
           seeds: vault.identity!,
           material: vault.material!,
           code: widget.code,

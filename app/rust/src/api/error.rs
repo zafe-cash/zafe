@@ -60,6 +60,7 @@ pub enum ZafeErrorKind {
     TooManyReaders,
     Unlinked,
     NotLinkedHere,
+    LinkedVaultMoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,6 +216,7 @@ impl From<NodeError> for ZafeError {
                 LinkError::WrongKey | LinkError::BadMaterial(_) => ZafeErrorKind::LinkBadMaterial,
                 LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
                 LinkError::BadDraft => ZafeErrorKind::InvalidInput,
+                LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
             },
             NodeError::Relay(RelayClientError::TooManyReaders) => ZafeErrorKind::TooManyReaders,
             NodeError::Relay(RelayClientError::ReaderRevoked) => ZafeErrorKind::Unlinked,
@@ -228,6 +230,7 @@ impl From<NodeError> for ZafeError {
         let message = match &e {
             NodeError::VaultMoved { url } | NodeError::MoveUnconfirmed { url } => url.clone(),
             NodeError::Link(LinkError::OtherServer { vault, .. }) => vault.clone(),
+            NodeError::Link(LinkError::Moved { to }) => to.clone(),
             e => e.to_string(),
         };
         Self {

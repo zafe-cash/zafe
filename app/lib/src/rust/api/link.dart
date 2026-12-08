@@ -15,12 +15,26 @@ bool isLinkCode({required String text}) =>
 LinkCodeInfo parseLinkCode({required String text}) =>
     RustLib.instance.api.crateApiLinkParseLinkCode(text: text);
 
-Future<String> linkGrant({
+Future<void> linkGrant({
   required String relayUrl,
+  required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkGrant(
+  relayUrl: relayUrl,
+  stateDir: stateDir,
+  seeds: seeds,
+  material: material,
+  code: code,
+);
+
+Future<String?> linkWords({
+  required String relayUrl,
+  required List<int> seeds,
+  required List<int> material,
+  required String code,
+}) => RustLib.instance.api.crateApiLinkLinkWords(
   relayUrl: relayUrl,
   seeds: seeds,
   material: material,
@@ -29,14 +43,42 @@ Future<String> linkGrant({
 
 Future<bool> linkSendMaterial({
   required String relayUrl,
+  required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkSendMaterial(
   relayUrl: relayUrl,
+  stateDir: stateDir,
   seeds: seeds,
   material: material,
   code: code,
+);
+
+Future<void> linkRefuse({
+  required String relayUrl,
+  required String stateDir,
+  required List<int> seeds,
+  required List<int> material,
+  required String code,
+}) => RustLib.instance.api.crateApiLinkLinkRefuse(
+  relayUrl: relayUrl,
+  stateDir: stateDir,
+  seeds: seeds,
+  material: material,
+  code: code,
+);
+
+Future<int> revokePendingLinks({
+  required String relayUrl,
+  required String stateDir,
+  required List<int> seeds,
+  required List<int> material,
+}) => RustLib.instance.api.crateApiLinkRevokePendingLinks(
+  relayUrl: relayUrl,
+  stateDir: stateDir,
+  seeds: seeds,
+  material: material,
 );
 
 Future<void> unlinkComputer({
@@ -45,18 +87,6 @@ Future<void> unlinkComputer({
   required List<int> material,
   required String readerHex,
 }) => RustLib.instance.api.crateApiLinkUnlinkComputer(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  material: material,
-  readerHex: readerHex,
-);
-
-Future<void> refusePendingLink({
-  required String relayUrl,
-  required List<int> seeds,
-  required List<int> material,
-  required String readerHex,
-}) => RustLib.instance.api.crateApiLinkRefusePendingLink(
   relayUrl: relayUrl,
   seeds: seeds,
   material: material,

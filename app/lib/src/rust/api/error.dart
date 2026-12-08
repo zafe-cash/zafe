@@ -94,4 +94,5 @@ enum ZafeErrorKind {
   tooManyReaders,
   unlinked,
   notLinkedHere,
+  linkedVaultMoved,
 }

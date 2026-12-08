@@ -1,4 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use zafe_core::{
     link::{self, draft, phone, Device, LinkCode, CODE_PREFIX},
@@ -76,21 +79,43 @@ fn grant_error(e: NodeError) -> ZafeError {
 
 pub fn link_grant(
     relay_url: String,
+    state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<String> {
+) -> Result<()> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
     let relay = vault_relay(&relay_url, &m);
     runtime()
-        .block_on(phone::grant(&relay, &me, &m, &code, now()))
+        .block_on(phone::grant(
+            &relay,
+            &me,
+            &m,
+            &code,
+            Path::new(&state_dir),
+            now(),
+        ))
         .map_err(grant_error)
+}
+
+pub fn link_words(
+    relay_url: String,
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+    code: String,
+) -> Result<Option<String>> {
+    let me = identity(&seeds)?;
+    let m = self::material(&material)?;
+    let code = LinkCode::decode(&code)?;
+    let relay = vault_relay(&relay_url, &m);
+    Ok(runtime().block_on(phone::await_words(&relay, &me, &m, &code))?)
 }
 
 pub fn link_send_material(
     relay_url: String,
+    state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
@@ -99,7 +124,58 @@ pub fn link_send_material(
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
     let relay = vault_relay(&relay_url, &m);
-    Ok(runtime().block_on(phone::send_material(&relay, &me, &m, &code))?)
+    Ok(runtime().block_on(phone::send_material(
+        &relay,
+        &me,
+        &m,
+        &code,
+        Path::new(&state_dir),
+    ))?)
+}
+
+pub fn link_refuse(
+    relay_url: String,
+    state_dir: String,
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+    code: String,
+) -> Result<()> {
+    let me = identity(&seeds)?;
+    let m = self::material(&material)?;
+    let code = LinkCode::decode(&code)?;
+    let relay = vault_relay(&relay_url, &m);
+    match runtime().block_on(phone::refuse(&relay, &me, &m, &code, Path::new(&state_dir))) {
+        Ok(()) => Ok(()),
+        Err(NodeError::Relay(
+            RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. },
+        )) => runtime()
+            .block_on(phone::revoke_pending(
+                &relay,
+                &me,
+                &m,
+                Path::new(&state_dir),
+            ))
+            .map(|_| ())
+            .map_err(Into::into),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn revoke_pending_links(
+    relay_url: String,
+    state_dir: String,
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+) -> Result<u32> {
+    let me = identity(&seeds)?;
+    let m = self::material(&material)?;
+    let relay = vault_relay(&relay_url, &m);
+    Ok(runtime().block_on(phone::revoke_pending(
+        &relay,
+        &me,
+        &m,
+        Path::new(&state_dir),
+    ))? as u32)
 }
 
 fn reader_key(hex_key: &str) -> Result<[u8; 32]> {
@@ -121,25 +197,6 @@ pub fn unlink_computer(
     let relay = vault_relay(&relay_url, &m);
     match runtime().block_on(phone::unlink(&relay, &me, &m, &reader)) {
         Ok(()) | Err(NodeError::Relay(RelayClientError::ReaderRevoked)) => Ok(()),
-        Err(e) => Err(e.into()),
-    }
-}
-
-pub fn refuse_pending_link(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    reader_hex: String,
-) -> Result<()> {
-    let me = identity(&seeds)?;
-    let m = self::material(&material)?;
-    let reader = reader_key(&reader_hex)?;
-    let relay = vault_relay(&relay_url, &m);
-    match runtime().block_on(phone::unlink(&relay, &me, &m, &reader)) {
-        Ok(())
-        | Err(NodeError::Relay(
-            RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. },
-        )) => Ok(()),
         Err(e) => Err(e.into()),
     }
 }
