@@ -146,14 +146,14 @@ ours:
 24. **Received** as a smaller document; the **viewing key** opens blurred in a dialog with
     what it reveals, Close (Esc), Reveal and copy.
 
-25. **Status: the security chip** (proposed 2026-12-08, awaiting approval): a fourth Status card
+25. **Status: the security chip** (approved 2026-12-08): a fourth Status card
     says where signing secrets live; not set up, it offers **Secure this computer**.
 26. **Secure this computer**: one dialog, one sentence of why, Windows asks once.
 27. **In a virtual machine**: create, join, restore and recover stop before anything is made;
     the way forward is the linked computer.
 28. **Decline after a restart**: Decline is off and the bar says why in one line.
 
-29. **Your seat is on another device** (proposed 2026-12-08): a Needs-you card when this device
+29. **Your seat is on another device** (approved 2026-12-08): a Needs-you card when this device
     sees an entry signed with its key that it didn't make; signing pauses, reading doesn't. **Use
     this computer** / **Remove from this computer**.
 
