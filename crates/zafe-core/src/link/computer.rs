@@ -51,8 +51,14 @@ impl PendingLink {
             secret,
             server,
             expires,
+            device: super::Device::Other,
         };
         Ok(Self { identity, code })
+    }
+
+    pub fn with_device(mut self, device: super::Device) -> Self {
+        self.code.device = device;
+        self
     }
 
     pub fn identity(&self) -> &Identity {

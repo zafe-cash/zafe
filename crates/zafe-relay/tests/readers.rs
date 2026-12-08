@@ -144,18 +144,22 @@ impl World {
         to: Recipient,
         to_identity: Option<&IdentityPublic>,
     ) -> (StatusCode, Vec<u8>) {
+        self.send_kind(from, to, to_identity, Kind::LinkSync).await
+    }
+
+    async fn send_kind(
+        &mut self,
+        from: &Identity,
+        to: Recipient,
+        to_identity: Option<&IdentityPublic>,
+        kind: Kind,
+    ) -> (StatusCode, Vec<u8>) {
         self.seq += 1;
         let envelope = match (to, to_identity) {
-            (Recipient::One(_), Some(id)) => Envelope::sealed(
-                from,
-                id,
-                VAULT,
-                self.seq,
-                Kind::LinkSync,
-                &[0u8; 64],
-                &mut self.rng,
-            )
-            .unwrap(),
+            (Recipient::One(_), Some(id)) => {
+                Envelope::sealed(from, id, VAULT, self.seq, kind, &[0u8; 64], &mut self.rng)
+                    .unwrap()
+            }
             _ => Envelope::public(from, VAULT, self.seq, Kind::Approval, &[0u8; 64]).unwrap(),
         };
         let envelope = envelope.to_bytes().unwrap();
@@ -823,22 +827,23 @@ async fn a_reader_never_extends_a_mailboxs_life_nor_changes_its_counters() {
 }
 
 #[tokio::test]
-async fn a_readers_sends_fill_only_its_own_pair() {
+async fn a_readers_drafts_fill_only_its_own_pair() {
     let mut w = world_with(Quotas::hosted(), Expiry::none(), 9).await;
     let owner = w.ids[0].clone_for_test();
     let reader = w.readers[0].clone_for_test();
     assert_eq!(w.grant(&owner, &reader).await.0, StatusCode::OK);
     let owner_pub = *owner.public();
+    let to = Recipient::One(owner_pub.sig_pk);
     for _ in 0..256 {
         assert_eq!(
-            w.send(&reader, Recipient::One(owner_pub.sig_pk), Some(&owner_pub))
+            w.send_kind(&reader, to, Some(&owner_pub), Kind::Draft)
                 .await
                 .0,
             StatusCode::OK
         );
     }
     let (status, body) = w
-        .send(&reader, Recipient::One(owner_pub.sig_pk), Some(&owner_pub))
+        .send_kind(&reader, to, Some(&owner_pub), Kind::Draft)
         .await;
     assert_eq!(status, StatusCode::INSUFFICIENT_STORAGE);
     assert_eq!(body, zafe_proto::relay::RECIPIENT_FULL.as_bytes());

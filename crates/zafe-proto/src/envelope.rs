@@ -46,6 +46,7 @@ pub enum Kind {
     LinkHello,
     LinkMaterial,
     LinkSync,
+    Draft,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

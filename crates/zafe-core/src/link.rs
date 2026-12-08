@@ -11,6 +11,7 @@ use crate::{
 };
 
 pub mod computer;
+pub mod draft;
 pub mod phone;
 
 pub const CODE_PREFIX: &str = "zafe-link-v";
@@ -38,6 +39,17 @@ pub enum LinkError {
     BadMaterial(String),
     #[error("the phone this computer is linked to no longer holds a seat in the vault")]
     OwnerLeft,
+    #[error("not a payment request this phone can take as a draft")]
+    BadDraft,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Device {
+    #[default]
+    Other,
+    Windows,
+    Mac,
+    Linux,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +59,7 @@ pub struct LinkCode {
     pub secret: [u8; 32],
     pub server: String,
     pub expires: u64,
+    pub device: Device,
 }
 
 impl core::fmt::Debug for LinkCode {
@@ -172,6 +185,10 @@ pub enum LinkMessage {
     Sync {
         names: Vec<([u8; 32], String)>,
     },
+    Draft {
+        uri: String,
+        created_at: u64,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -186,6 +203,7 @@ impl LinkMessage {
             LinkMessage::Hello { .. } | LinkMessage::Key { .. } => Kind::LinkHello,
             LinkMessage::Material { .. } => Kind::LinkMaterial,
             LinkMessage::Sync { .. } => Kind::LinkSync,
+            LinkMessage::Draft { .. } => Kind::Draft,
         }
     }
 
@@ -211,7 +229,10 @@ impl LinkMessage {
 }
 
 pub fn is_link_kind(kind: Kind) -> bool {
-    matches!(kind, Kind::LinkHello | Kind::LinkMaterial | Kind::LinkSync)
+    matches!(
+        kind,
+        Kind::LinkHello | Kind::LinkMaterial | Kind::LinkSync | Kind::Draft
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -313,6 +334,7 @@ mod tests {
             secret: [5; 32],
             server: "https://relay.example".into(),
             expires: 1000,
+            device: Device::Linux,
         }
     }
 
@@ -386,6 +408,10 @@ mod tests {
             },
             LinkMessage::Material {
                 sealed: vec![1; 3000],
+            },
+            LinkMessage::Draft {
+                uri: "zcash:u1x?amount=1".repeat(100),
+                created_at: 7,
             },
         ];
         for m in messages {

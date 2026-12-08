@@ -555,3 +555,95 @@ async fn only_the_pinned_phone_is_read() {
     let label: MailboxId = pinned.ids.label;
     assert_eq!(label, materials[0].label());
 }
+
+#[tokio::test]
+async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
+    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (me, m) = (&ids[0], &materials[0]);
+    let linked = link_computer(&relay, me, m, dir.path()).await;
+    let reader = *linked.pending.identity().public();
+    let uri = "zcash:u1draftaddress?amount=12.5&memo=R3JhbnQ";
+    link::draft::send_draft(
+        &linked.computer,
+        linked.pending.identity(),
+        &linked.view.owner,
+        linked.view.label(),
+        uri,
+        now(),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        link::draft::send_draft(
+            &linked.computer,
+            linked.pending.identity(),
+            &linked.view.owner,
+            linked.view.label(),
+            "zafe-link-v1:00",
+            now(),
+        )
+        .await,
+        Err(NodeError::Link(LinkError::BadDraft))
+    ));
+
+    let before = relay.inbox(me, m.label(), 0).await.unwrap();
+    let (drafts, _) = link::draft::drafts(&relay, me, m.label(), &reader, now())
+        .await
+        .unwrap();
+    assert_eq!(drafts.live.len(), 1);
+    assert_eq!(drafts.live[0].uri, uri);
+    let mut store = MemoryNonceStore::default();
+    let mut rng = StdRng::seed_from_u64(46);
+    respond(
+        &relay,
+        me,
+        m,
+        &common::nu6_3_network(),
+        100,
+        &mut store,
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    let after = relay.inbox(me, m.label(), 0).await.unwrap();
+    let drafts_in = |inbox: &[(u64, zafe_proto::Envelope)]| {
+        inbox
+            .iter()
+            .filter(|(_, e)| e.header.kind == zafe_proto::Kind::Draft)
+            .map(|(c, _)| *c)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(drafts_in(&before), vec![drafts.live[0].cursor]);
+    assert_eq!(
+        drafts_in(&before),
+        drafts_in(&after),
+        "reading drafts and respond leave the draft where it is"
+    );
+
+    let (late, _) = link::draft::drafts(
+        &relay,
+        me,
+        m.label(),
+        &reader,
+        now() + link::draft::DRAFT_LIFETIME_SECS,
+    )
+    .await
+    .unwrap();
+    assert!(late.live.is_empty());
+    assert_eq!(late.stale, vec![drafts.live[0].cursor]);
+
+    link::draft::clear(&relay, me, m.label(), &[drafts.live[0].cursor])
+        .await
+        .unwrap();
+    let (gone, _) = link::draft::drafts(&relay, me, m.label(), &reader, now())
+        .await
+        .unwrap();
+    assert!(gone.live.is_empty() && gone.stale.is_empty());
+    assert!(
+        !phone::send_material(&relay, me, m, &linked.pending.code().clone())
+            .await
+            .unwrap(),
+        "the link flow never takes a draft for the computer's key"
+    );
+}
