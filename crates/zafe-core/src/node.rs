@@ -3608,6 +3608,7 @@ pub async fn reject<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<(), NodeError> {
     let (mut chain, mut state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
     let my_pk = me.public().sig_pk;
     let p = state
         .proposals

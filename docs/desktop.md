@@ -123,7 +123,10 @@ These came out of the research. The user still has to decide the items under "Op
    (Dart); a parked device's push token stays on the relay until it leaves; `at` is when this
    device noticed (entries carry no time); an unreadable journal's only way out is remove and
    restore; the seat-move test covers a full repair but not an old key writing between the
-   log's switch and the relay's finish.
+   log's switch and the relay's finish; a wiped log directory (copy, journal and `.seeded`
+   together) reads as a first run, so "a missing journal is an error" holds only while
+   `.seeded` survives; the journal is never pruned and every check lists it; no test makes
+   `respond`'s own load the detecting one.
 5. **Restore says it moves the seat.** One line on the restore screen. No desktop restore is
    offered as a way to "use both".
 6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a

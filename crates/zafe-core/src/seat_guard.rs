@@ -57,8 +57,14 @@ fn create_empty(path: &Path) -> io::Result<()> {
     }
 }
 
+#[cfg(unix)]
 fn sync_dir(dir: &Path) -> io::Result<()> {
-    crate::durable::sync_dir(&dir.join("."))
+    fs::File::open(dir)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 fn unix_now() -> u64 {
