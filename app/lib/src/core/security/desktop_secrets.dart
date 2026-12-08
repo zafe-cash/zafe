@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../rust/api/desktop_store.dart' as rust;
 import '../../rust/api/error.dart';
 import '../config/network_config.dart';
-import '../layout/app_column.dart';
 import '../storage/zafe_paths.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
@@ -84,7 +83,6 @@ class _SealedStoreApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildMaterialLightTheme(),
       darkTheme: buildMaterialDarkTheme(),
-      builder: (context, child) => create ? AppColumn(child: child!) : child!,
       home: create
           ? ProtectComputerScreen(path: path, onOpen: onOpen)
           : UnlockComputerScreen(path: path, onOpen: onOpen),
