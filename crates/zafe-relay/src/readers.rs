@@ -118,20 +118,33 @@ pub(crate) fn active_reader_of(
 fn drop_inbox(tx: &Connection, id: &MailboxId, reader: &[u8; 32]) -> Result<(), RelayError> {
     let gone = {
         let mut stmt = tx.prepare_cached(
-            "DELETE FROM deliveries WHERE mailbox = ?1 AND recipient = ?2
-             RETURNING sender, length(envelope)",
+            "DELETE FROM deliveries WHERE mailbox = ?1 AND (recipient = ?2 OR sender = ?2)
+             RETURNING recipient, sender, length(envelope)",
         )?;
         let rows = stmt.query_map(params![&id[..], &reader[..]], |r| {
             Ok(Gone {
                 mailbox: id.to_vec(),
-                recipient: reader.to_vec(),
-                sender: r.get(0)?,
-                bytes: r.get(1)?,
+                recipient: r.get(0)?,
+                sender: r.get(1)?,
+                bytes: r.get(2)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
-    uncount(tx, &gone)
+    uncount(tx, &gone)?;
+    tx.execute(
+        "DELETE FROM sender_seqs WHERE mailbox = ?1 AND sender = ?2",
+        params![&id[..], &reader[..]],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn charged_sender(
+    db: &Connection,
+    id: &MailboxId,
+    sender: &[u8; 32],
+) -> Result<[u8; 32], RelayError> {
+    Ok(active_reader_of(db, id, sender)?.unwrap_or(*sender))
 }
 
 pub(crate) fn drop_readers_of(
@@ -194,11 +207,11 @@ pub(crate) async fn grant(State(relay): State<Relay>, body: Bytes) -> RelayResul
     let mut db = relay.db.lock().expect("lock");
     let tx = db.transaction()?;
     let mb = mailbox(&tx, &p.mailbox)?;
-    if mb.vault_id.unwrap_or(p.mailbox) != p.vault_id {
-        return Err(RelayError::OtherVault);
-    }
     if !mb.sealed || member(&tx, &p.mailbox, &owner)?.is_none() {
         return Err(RelayError::Forbidden);
+    }
+    if mb.vault_id.unwrap_or(p.mailbox) != p.vault_id {
+        return Err(RelayError::OtherVault);
     }
     if member(&tx, &p.mailbox, &p.reader.sig_pk)?.is_some()
         || pending_member(&tx, &p.mailbox, &p.reader.sig_pk)?.is_some()

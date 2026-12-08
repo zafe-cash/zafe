@@ -1042,11 +1042,13 @@ fn check_delivery_quotas(
     }
     if let Some(cap) = quotas.delivery_bytes {
         let adding = len.saturating_mul(recipients.len() as u64);
+        let charged = readers::charged_sender(tx, mailbox, sender)?;
         let (total, mine): (i64, i64) = tx.query_row(
             "SELECT (SELECT delivery_bytes FROM mailboxes WHERE id = ?1),
                     (SELECT COALESCE(SUM(bytes), 0) FROM inbox_counts
-                     WHERE mailbox = ?1 AND sender = ?2)",
-            params![&mailbox[..], &sender[..]],
+                     WHERE mailbox = ?1 AND (sender = ?2 OR sender IN
+                         (SELECT reader_sig FROM readers WHERE mailbox = ?1 AND member = ?2)))",
+            params![&mailbox[..], &charged[..]],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let sender_cap = quota::sender_delivery_cap(cap, quotas.pair_bytes);

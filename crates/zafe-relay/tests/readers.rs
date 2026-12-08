@@ -154,11 +154,22 @@ impl World {
         to_identity: Option<&IdentityPublic>,
         kind: Kind,
     ) -> (StatusCode, Vec<u8>) {
+        self.send_sized(from, to, to_identity, kind, 64).await
+    }
+
+    async fn send_sized(
+        &mut self,
+        from: &Identity,
+        to: Recipient,
+        to_identity: Option<&IdentityPublic>,
+        kind: Kind,
+        len: usize,
+    ) -> (StatusCode, Vec<u8>) {
         self.seq += 1;
+        let body = vec![0u8; len];
         let envelope = match (to, to_identity) {
             (Recipient::One(_), Some(id)) => {
-                Envelope::sealed(from, id, VAULT, self.seq, kind, &[0u8; 64], &mut self.rng)
-                    .unwrap()
+                Envelope::sealed(from, id, VAULT, self.seq, kind, &body, &mut self.rng).unwrap()
             }
             _ => Envelope::public(from, VAULT, self.seq, Kind::Approval, &[0u8; 64]).unwrap(),
         };
@@ -927,4 +938,204 @@ async fn a_vault_only_its_readers_use_still_expires() {
         assert_eq!(w.signed("/v1/wait", &reader, wait).await.0, StatusCode::OK);
     }
     assert_eq!(w.relay.expire().unwrap(), 1, "readers keep nothing alive");
+}
+
+const BIG: usize = 900 * 1024;
+
+async fn fill_pair(w: &mut World, from: &Identity, to: &IdentityPublic, kind: Kind) -> u64 {
+    let mut sent = 0;
+    loop {
+        let (status, _) = w
+            .send_sized(from, Recipient::One(to.sig_pk), Some(to), kind, BIG)
+            .await;
+        match status {
+            StatusCode::OK => sent += 1,
+            StatusCode::INSUFFICIENT_STORAGE => return sent,
+            other => panic!("{other}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn churned_readers_leave_nothing_behind_and_never_fill_the_vault() {
+    let mut w = world_with(Quotas::hosted(), Expiry::none(), 11).await;
+    let owner = w.ids[0].clone_for_test();
+    let owner_pub = *owner.public();
+    let cap = Quotas::hosted().delivery_bytes.unwrap();
+    let rounds = cap / Quotas::hosted().pair_bytes.unwrap() + 2;
+    for round in 0..rounds {
+        let reader = Identity::generate(&mut w.rng);
+        let reader_pub = *reader.public();
+        assert_eq!(w.grant(&owner, &reader).await.0, StatusCode::OK);
+        let kind = match round % 2 {
+            0 => Kind::Draft,
+            _ => Kind::LinkHello,
+        };
+        assert!(fill_pair(&mut w, &reader, &owner_pub, kind).await > 0);
+        assert!(fill_pair(&mut w, &owner, &reader_pub, Kind::LinkMaterial).await > 0);
+        let by = match round % 2 {
+            0 => &owner,
+            _ => &reader,
+        };
+        assert_eq!(w.revoke(by, &reader).await, StatusCode::OK);
+        let usage = w.relay.usage(&VAULT).unwrap();
+        assert_eq!(usage.deliveries, 0, "round {round}");
+        assert_eq!(usage.delivery_bytes, 0, "round {round}");
+    }
+    let counts: i64 = w.sql("SELECT COUNT(*) FROM inbox_counts");
+    assert_eq!(counts, 0);
+    let seqs: i64 = w.sql("SELECT COUNT(*) FROM sender_seqs");
+    assert_eq!(seqs, 1, "only the owner's own sends keep a seq");
+    let other = w.ids[1].clone_for_test();
+    assert_eq!(
+        w.send_sized(
+            &other,
+            Recipient::One(owner_pub.sig_pk),
+            Some(&owner_pub),
+            Kind::Approval,
+            BIG
+        )
+        .await
+        .0,
+        StatusCode::OK,
+        "every member still writes"
+    );
+}
+
+#[tokio::test]
+async fn a_readers_sends_count_against_its_members_share() {
+    let pair = 4 * (BIG as u64 + 4096);
+    let quotas = Quotas {
+        envelopes_per_pair: None,
+        pair_bytes: Some(pair),
+        delivery_bytes: Some(3 * pair),
+        log_bytes: None,
+        mailboxes_per_key: None,
+        db_bytes: None,
+    };
+    let mut w = world_with(quotas, Expiry::none(), 12).await;
+    let owner = w.ids[0].clone_for_test();
+    let owner_pub = *owner.public();
+    let (a, b) = (w.readers[0].clone_for_test(), w.readers[1].clone_for_test());
+    for r in [&a, &b] {
+        assert_eq!(w.grant(&owner, r).await.0, StatusCode::OK);
+    }
+    let from_a = fill_pair(&mut w, &a, &owner_pub, Kind::Draft).await;
+    let from_b = fill_pair(&mut w, &b, &owner_pub, Kind::Draft).await;
+    assert_eq!(from_a, 4);
+    assert_eq!(from_b, 2, "the second reader meets its member's half");
+    let other_pub = *w.ids[1].public();
+    let (status, _) = w
+        .send_sized(
+            &owner,
+            Recipient::One(other_pub.sig_pk),
+            Some(&other_pub),
+            Kind::Approval,
+            BIG,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::INSUFFICIENT_STORAGE,
+        "nor can the member itself go past it"
+    );
+    let three = w.ids[2].clone_for_test();
+    assert_eq!(
+        w.send_sized(
+            &three,
+            Recipient::One(other_pub.sig_pk),
+            Some(&other_pub),
+            Kind::Approval,
+            BIG
+        )
+        .await
+        .0,
+        StatusCode::OK,
+        "another member keeps its own half"
+    );
+}
+
+#[tokio::test]
+async fn pruning_an_unseen_reader_takes_its_messages_and_counters() {
+    let mut w = world(13).await;
+    let owner = w.ids[0].clone_for_test();
+    let owner_pub = *owner.public();
+    let reader = w.readers[0].clone_for_test();
+    let reader_pub = *reader.public();
+    assert_eq!(w.grant(&owner, &reader).await.0, StatusCode::OK);
+    assert_eq!(
+        w.send(&reader, Recipient::One(owner_pub.sig_pk), Some(&owner_pub))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        w.send(&owner, Recipient::One(reader_pub.sig_pk), Some(&reader_pub))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    w.advance(91 * DAY);
+    w.relay.prune().unwrap();
+    let usage = w.relay.usage(&VAULT).unwrap();
+    assert_eq!((usage.deliveries, usage.delivery_bytes), (0, 0));
+    let counts: i64 = w.sql("SELECT COUNT(*) FROM inbox_counts");
+    assert_eq!(counts, 0);
+    let seqs: i64 = w.sql("SELECT COUNT(*) FROM sender_seqs");
+    assert_eq!(seqs, 1, "only the owner's seq is left");
+    let readers: i64 = w.sql("SELECT COUNT(*) FROM readers");
+    assert_eq!(readers, 0);
+}
+
+#[tokio::test]
+async fn a_reader_neither_sets_the_threshold_nor_touches_a_members_push_token() {
+    let w = world(14).await;
+    let owner = w.ids[0].clone_for_test();
+    let reader = w.readers[0].clone_for_test();
+    assert_eq!(w.grant(&owner, &reader).await.0, StatusCode::OK);
+    let threshold = SetThreshold {
+        mailbox: VAULT,
+        threshold: 1,
+    };
+    assert_eq!(
+        w.signed("/v1/mailbox/threshold", &reader, threshold)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let push = RegisterPush {
+        mailbox: VAULT,
+        platform: PushPlatform::Fcm,
+        token: "phone".into(),
+    };
+    assert_eq!(
+        w.signed("/v1/push/register", &owner, push).await.0,
+        StatusCode::OK
+    );
+    let forget = zafe_proto::relay::ForgetPush {
+        mailbox: VAULT,
+        timestamp: w.now(),
+    };
+    w.signed("/v1/push/forget", &reader, forget).await;
+    let tokens: i64 = w.sql("SELECT COUNT(*) FROM push_tokens");
+    assert_eq!(tokens, 1, "forget removes only the signer's own token");
+}
+
+#[tokio::test]
+async fn a_non_member_learns_nothing_about_the_vault_id_from_a_grant() {
+    let w = world(15).await;
+    let stranger = w.readers[2].clone_for_test();
+    let reader = w.readers[0].clone_for_test();
+    for vault_id in [VAULT, [9; 16]] {
+        let grant = ReaderGrant {
+            mailbox: VAULT,
+            vault_id,
+            reader: *reader.public(),
+            timestamp: w.now(),
+        };
+        assert_eq!(
+            w.signed("/v1/reader/grant", &stranger, grant).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
 }
