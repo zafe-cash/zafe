@@ -563,11 +563,15 @@ class SetupSafetyWordsCard extends StatelessWidget {
     super.key,
     required this.words,
     required this.waiting,
+    this.note =
+        'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
   });
 
   final String? words;
 
   final int waiting;
+
+  final String note;
 
   @override
   Widget build(BuildContext context) {
@@ -629,11 +633,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
-              textAlign: TextAlign.center,
-              style: muted,
-            ),
+            Text(note, textAlign: TextAlign.center, style: muted),
           ],
         ],
       ),
