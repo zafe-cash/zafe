@@ -33,6 +33,7 @@ AppPublisher=Zafe contributors
 AppPublisherURL=https://zafe.cash
 AppSupportURL=https://zafe.cash/support
 DefaultDirName={autopf}\\$name
+DisableDirPage=yes
 DefaultGroupName=$name
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -49,6 +50,12 @@ CloseApplications=yes
 
 [Files]
 Source: "$release\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Dirs]
+Name: "{app}\\anchors"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\\anchors"
 
 [Icons]
 Name: "{autoprograms}\\$name"; Filename: "{app}\\zafe.exe"
@@ -74,10 +81,21 @@ begin
   Result := 'Software\Zafe\{#ZafeAppId}';
 end;
 
+function AppUnderProgramFiles: Boolean;
+begin
+  Result := Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf}'))),
+    Lowercase(AddBackslash(ExpandConstant('{app}')))) = 1;
+end;
+
 procedure RunHelper(const Params: String);
 var
   Code: Integer;
 begin
+  if not AppUnderProgramFiles then
+  begin
+    Log('{#ZafeHelper} not run: ' + ExpandConstant('{app}') + ' is not under Program Files');
+    Exit;
+  end;
   if not Exec(ExpandConstant('{app}\{#ZafeHelper}'), Params, '', SW_HIDE,
       ewWaitUntilTerminated, Code) then
     Log('{#ZafeHelper} ' + Params + ' did not run: ' + SysErrorMessage(Code))

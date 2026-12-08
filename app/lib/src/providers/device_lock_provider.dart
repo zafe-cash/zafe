@@ -37,8 +37,11 @@ class AppLockedNotifier extends Notifier<bool> {
   @override
   bool build() {
     final boot = ref.read(vaultBootstrapProvider);
-    return !usesSealedStore &&
+    final locked =
+        !usesSealedStore &&
         lockOnLaunch(delay: boot.appLock, hasVaults: boot.vaults.isNotEmpty);
+    computerLocked(locked);
+    return locked;
   }
 
   void lock() {
