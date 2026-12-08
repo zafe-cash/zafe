@@ -36,8 +36,10 @@ ENTRY
 
 deb="$work/deb"
 mkdir -p "$deb/DEBIAN" "$deb/opt/$pkg" "$deb/usr/bin" "$deb/usr/share/applications" \
-  "$deb/usr/share/icons/hicolor/256x256/apps" "$deb/usr/lib/udev/rules.d"
+  "$deb/usr/share/icons/hicolor/256x256/apps" "$deb/usr/lib/udev/rules.d" "$deb/usr/lib/$pkg"
 cp -a "$bundle/." "$deb/opt/$pkg/"
+mv "$deb/opt/$pkg/zafe-tpm-setup" "$deb/usr/lib/$pkg/zafe-tpm-setup"
+chmod 0755 "$deb/usr/lib/$pkg" "$deb/usr/lib/$pkg/zafe-tpm-setup"
 ln -s "/opt/$pkg/zafe" "$deb/usr/bin/$pkg"
 desktop_entry "/opt/$pkg/zafe" > "$deb/usr/share/applications/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$deb/usr/share/icons/hicolor/256x256/apps/$id.png"
@@ -78,6 +80,7 @@ fi
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/bin"
 cp -a "$bundle/." "$appdir/usr/bin/"
+rm -f "$appdir/usr/bin/zafe-tpm-setup"
 desktop_entry zafe > "$appdir/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$appdir/$id.png"
 cat > "$appdir/AppRun" <<'RUN'

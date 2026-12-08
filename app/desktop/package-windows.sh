@@ -32,10 +32,10 @@ AppVersion=$version
 AppPublisher=Zafe contributors
 AppPublisherURL=https://zafe.cash
 AppSupportURL=https://zafe.cash/support
-DefaultDirName={localappdata}\\Programs\\$name
+DefaultDirName={autopf}\\$name
 DefaultGroupName=$name
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=$out
@@ -58,10 +58,10 @@ Name: "{autodesktop}\\$name"; Filename: "{app}\\zafe.exe"; Tasks: desktopicon
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Registry]
-Root: HKCU; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: ""; ValueData: "URL:$name"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\\Classes\\$scheme\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\zafe.exe,0"
-Root: HKCU; Subkey: "Software\\Classes\\$scheme\\shell\\open\\command"; ValueType: string; ValueName: ""; ValueData: """{app}\\zafe.exe"" ""%1"""
+Root: HKA; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: ""; ValueData: "URL:$name"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\\Classes\\$scheme"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\\Classes\\$scheme\\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\\zafe.exe,0"
+Root: HKA; Subkey: "Software\\Classes\\$scheme\\shell\\open\\command"; ValueType: string; ValueName: ""; ValueData: """{app}\\zafe.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\\zafe.exe"; Description: "Open $name"; Flags: nowait postinstall skipifsilent
@@ -69,25 +69,20 @@ ISS
 cat >> "$iss" <<'ISS'
 
 [Code]
-function StateDir: String;
-begin
-  Result := ExpandConstant('{localappdata}\Zafe\{#ZafeAppId}');
-end;
-
 function AskedKey: String;
 begin
   Result := 'Software\Zafe\{#ZafeAppId}';
 end;
 
-procedure RunHelper(const Mode: String);
+procedure RunHelper(const Params: String);
 var
   Code: Integer;
 begin
-  if not ShellExec('runas', ExpandConstant('{app}\{#ZafeHelper}'),
-      Mode + ' --dir "' + StateDir + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log('{#ZafeHelper} ' + Mode + ' did not run: ' + SysErrorMessage(Code))
+  if not Exec(ExpandConstant('{app}\{#ZafeHelper}'), Params, '', SW_HIDE,
+      ewWaitUntilTerminated, Code) then
+    Log('{#ZafeHelper} ' + Params + ' did not run: ' + SysErrorMessage(Code))
   else if Code <> 0 then
-    Log('{#ZafeHelper} ' + Mode + ' failed with exit code ' + IntToStr(Code));
+    Log('{#ZafeHelper} ' + Params + ' failed with exit code ' + IntToStr(Code));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -96,26 +91,22 @@ var
 begin
   if (CurStep <> ssPostInstall) or WizardSilent then
     Exit;
-  if FileExists(StateDir + '\anchor.bin') then
+  if RegQueryDWordValue(HKLM, AskedKey, 'TpmSetupAsked', Asked) and (Asked = 1) then
     Exit;
-  if RegQueryDWordValue(HKCU, AskedKey, 'TpmSetupAsked', Asked) and (Asked = 1) then
-    Exit;
-  ForceDirectories(StateDir);
-  RegWriteDWordValue(HKCU, AskedKey, 'TpmSetupAsked', 1);
+  RegWriteDWordValue(HKLM, AskedKey, 'TpmSetupAsked', 1);
   if MsgBox('Keep one-tap approvals after a restart?' + #13#10#13#10 +
-      '{#ZafeName} can keep its signing state in this computer''s security chip (TPM). ' +
-      'Windows asks for administrator rights once. You can do this later in Settings.',
+      '{#ZafeName} can keep its signing state in this computer''s security chip (TPM) ' +
+      'for the user signed in to Windows now.',
       mbConfirmation, MB_YESNO) = IDYES then
-    RunHelper('define');
+    RunHelper('define --app-id {#ZafeAppId}');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
-  if FileExists(StateDir + '\anchor.bin') then
-    RunHelper('undefine');
-  RegDeleteKeyIncludingSubkeys(HKCU, AskedKey);
+  RunHelper('undefine-all --app-id {#ZafeAppId}');
+  RegDeleteKeyIncludingSubkeys(HKLM, AskedKey);
 end;
 ISS
 iscc="${ISCC:-iscc}"
