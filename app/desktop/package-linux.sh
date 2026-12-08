@@ -12,6 +12,10 @@ case "$network" in
   regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
+if [ ! -x "$bundle/zafe-tpm-setup" ]; then
+  echo "zafe-tpm-setup is missing from $bundle: build it with cargo build --release -p zafe-tpm --bin zafe-tpm-setup" >&2
+  exit 1
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -32,11 +36,26 @@ ENTRY
 
 deb="$work/deb"
 mkdir -p "$deb/DEBIAN" "$deb/opt/$pkg" "$deb/usr/bin" "$deb/usr/share/applications" \
-  "$deb/usr/share/icons/hicolor/256x256/apps"
+  "$deb/usr/share/icons/hicolor/256x256/apps" "$deb/usr/lib/udev/rules.d"
 cp -a "$bundle/." "$deb/opt/$pkg/"
 ln -s "/opt/$pkg/zafe" "$deb/usr/bin/$pkg"
 desktop_entry "/opt/$pkg/zafe" > "$deb/usr/share/applications/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$deb/usr/share/icons/hicolor/256x256/apps/$id.png"
+cat > "$deb/usr/lib/udev/rules.d/70-$pkg-tpm.rules" <<'RULE'
+SUBSYSTEM=="tpmrm", KERNEL=="tpmrm[0-9]*", TAG+="uaccess"
+RULE
+for script in postinst postrm; do
+  cat > "$deb/DEBIAN/$script" <<'SCRIPT'
+#!/bin/sh
+set -e
+if command -v udevadm >/dev/null 2>&1; then
+  udevadm control --reload-rules || true
+  udevadm trigger --subsystem-match=tpmrm --action=change || true
+fi
+exit 0
+SCRIPT
+  chmod 0755 "$deb/DEBIAN/$script"
+done
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: $pkg
 Version: $version
@@ -59,6 +78,7 @@ fi
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/bin"
 cp -a "$bundle/." "$appdir/usr/bin/"
+rm -f "$appdir/usr/bin/zafe-tpm-setup"
 desktop_entry zafe > "$appdir/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$appdir/$id.png"
 cat > "$appdir/AppRun" <<'RUN'

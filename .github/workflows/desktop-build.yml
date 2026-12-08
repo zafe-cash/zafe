@@ -48,6 +48,10 @@ jobs:
           flutter pub get
           flutter build linux --release --dart-define=ZAFE_NETWORK=test \
             --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
+      - name: TPM setup helper
+        run: |
+          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
+          cp target/release/zafe-tpm-setup app/build/linux/x64/release/bundle/
       - name: Package (deb, AppImage)
         run: app/desktop/package-linux.sh test app/build/linux/x64/release/bundle dist
       - uses: actions/upload-artifact@v4
@@ -78,6 +82,11 @@ jobs:
           flutter pub get
           flutter build windows --release --dart-define=ZAFE_NETWORK=test \
             --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
+      - name: TPM setup helper
+        shell: bash
+        run: |
+          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
+          cp target/release/zafe-tpm-setup.exe app/build/windows/x64/runner/Release/
       - name: Package (installer)
         shell: bash
         run: |
