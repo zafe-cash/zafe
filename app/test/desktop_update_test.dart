@@ -22,8 +22,15 @@ void main() {
     expect(desktopUpdatesActive, isFalse);
   });
 
-  test('no offer, no card', () {
+  test('no offer, no card; a feed past its expiry says so', () {
     expect(desktopUpdateCard(const DesktopUpdate(), sending: false), isNull);
+    final stale = desktopUpdateCard(
+      DesktopUpdate(staleSince: BigInt.from(1772776000)),
+      sending: false,
+    )!;
+    expect(stale.title, 'Couldn\'t check for updates');
+    expect(stale.memo, startsWith('Since '));
+    expect(stale.action, isNull);
   });
 
   test('the installer waits for a payment being sent', () {

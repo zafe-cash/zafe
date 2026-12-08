@@ -91,6 +91,7 @@ pub struct FeedFile {
 pub struct Feed {
     pub network: String,
     pub sequence: u64,
+    pub expires: u64,
     pub version: Version,
     pub minimum: Version,
     pub critical: bool,
@@ -156,6 +157,7 @@ struct RawFile {
 struct RawFeed {
     network: String,
     sequence: u64,
+    expires: u64,
     version: String,
     minimum: String,
     critical: bool,
@@ -177,6 +179,11 @@ pub fn parse_feed(bytes: &[u8]) -> Result<Feed, UpdateError> {
     if !https(&raw.notes) {
         return Err(UpdateError::Malformed(
             "notes must be an https:// link".into(),
+        ));
+    }
+    if raw.expires <= raw.sequence {
+        return Err(UpdateError::Malformed(
+            "expires must come after the sequence".into(),
         ));
     }
     let mut files = BTreeMap::new();
@@ -208,6 +215,7 @@ pub fn parse_feed(bytes: &[u8]) -> Result<Feed, UpdateError> {
     Ok(Feed {
         network: raw.network,
         sequence: raw.sequence,
+        expires: raw.expires,
         version: raw.version.parse()?,
         minimum: raw.minimum.parse()?,
         critical: raw.critical,
@@ -261,6 +269,10 @@ pub fn offer(
         sequence: feed.sequence,
         file: platform.and_then(|p| feed.files.get(p.key()).cloned()),
     }))
+}
+
+pub fn stale_since(feed: &Feed, now: u64) -> Option<u64> {
+    (now >= feed.expires).then_some(feed.expires)
 }
 
 pub fn feed_url(network: &str) -> Option<String> {

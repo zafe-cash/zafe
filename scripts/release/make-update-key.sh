@@ -20,8 +20,9 @@ Wrote $out/zafe-update-key.pem (private) and $out/zafe-update-key.pub.pem.
 
    pub const FEED_KEYS: &[[u8; 32]] = &[[$array]];
 
-2. Create the GitHub secret ZAFE_UPDATE_SIGNING_KEY (repository or the desktop-release
-   environment) with the whole content of zafe-update-key.pem, BEGIN and END lines included:
+2. Create ZAFE_UPDATE_SIGNING_KEY as a secret of the desktop-release ENVIRONMENT, never a
+   repository secret (create the environment first, with required reviewers and only
+   desktop-* tags allowed), holding all of zafe-update-key.pem, BEGIN and END lines included:
 
    gh secret set ZAFE_UPDATE_SIGNING_KEY --env desktop-release < $out/zafe-update-key.pem
 

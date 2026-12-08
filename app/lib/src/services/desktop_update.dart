@@ -11,6 +11,7 @@ import '../core/errors/sync_failure.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/platform/desktop_window.dart';
 import '../core/security/desktop_secrets.dart' show isDesktopOs;
+import '../features/signers/keep_seat.dart' show dayOf;
 import '../providers/device_lock_provider.dart' show appLockedProvider;
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
@@ -35,6 +36,7 @@ class DesktopUpdate {
     this.error,
     this.relayRequires = false,
     this.installer,
+    this.staleSince,
   });
 
   final DesktopUpdatePhase phase;
@@ -42,6 +44,7 @@ class DesktopUpdate {
   final String? error;
   final bool relayRequires;
   final rust.DownloadedInstaller? installer;
+  final BigInt? staleSince;
 
   bool get mandatory => (offer?.mandatory ?? false) || relayRequires;
 
@@ -58,6 +61,7 @@ class DesktopUpdate {
     error: clearError ? null : (error ?? this.error),
     relayRequires: relayRequires ?? this.relayRequires,
     installer: installer ?? this.installer,
+    staleSince: staleSince,
   );
 }
 
@@ -78,7 +82,15 @@ DesktopUpdateCard? desktopUpdateCard(
   required bool sending,
 }) {
   final offer = update.offer;
-  if (offer == null) return null;
+  if (offer == null) {
+    final since = dayOf(update.staleSince);
+    return since == null
+        ? null
+        : DesktopUpdateCard(
+            title: 'Couldn\'t check for updates',
+            memo: 'Since $since',
+          );
+  }
   final title = update.mandatory
       ? 'Update Zafe to ${offer.version}'
       : 'Zafe ${offer.version} is out';
@@ -220,6 +232,7 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
             : DesktopUpdatePhase.available,
         offer: offer,
         relayRequires: state.relayRequires,
+        staleSince: result.staleSince,
       );
     } catch (e) {
       debugPrint('desktop update check: ${describeError(e)}');

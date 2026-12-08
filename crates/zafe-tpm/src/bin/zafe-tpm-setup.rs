@@ -3,11 +3,11 @@ use std::{collections::BTreeMap, process::ExitCode};
 use zafe_tpm::TpmError;
 
 #[cfg(windows)]
-const USAGE: &str = "usage: zafe-tpm-setup define|undefine --app-id <app id> [--sid <user SID>]\n       zafe-tpm-setup undefine-all --app-id <app id>";
+const USAGE: &str = "usage: zafe-tpm-setup define|undefine --app-id <app id> [--sid <user SID>]\n       zafe-tpm-setup undefine-all --app-id <app id>\n       zafe-tpm-setup install-update --source <setup.exe> --sha256 <hex>";
 #[cfg(not(windows))]
 const USAGE: &str = "usage: zafe-tpm-setup define|undefine --dir <state dir>";
 
-const ALLOWED: [&str; 3] = ["--dir", "--app-id", "--sid"];
+const ALLOWED: [&str; 5] = ["--dir", "--app-id", "--sid", "--source", "--sha256"];
 
 fn parse(args: &[String]) -> Option<(&str, BTreeMap<&str, &str>)> {
     let (mode, rest) = args.split_first()?;
@@ -158,13 +158,42 @@ fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
     }
 }
 
+#[cfg(windows)]
+fn update(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
+    use std::path::Path;
+
+    use zafe_tpm::update::{self, flags_exactly, parse_sha256};
+
+    if mode == update::INSTALL_UPDATE {
+        let values = flags_exactly(flags, &["--source", "--sha256"])?;
+        update::install_update(Path::new(values[0]), &parse_sha256(values[1])?)
+    } else {
+        let values = flags_exactly(flags, &["--dir", "--sha256"])?;
+        update::run_update(Path::new(values[0]), &parse_sha256(values[1])?)
+    }
+}
+
+#[cfg(not(windows))]
+fn update(_mode: &str, _flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
+    Err(TpmError::fatal(
+        "updates through this helper are for Windows",
+    ))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((mode, flags)) = parse(&args) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(mode, &flags) {
+    let result = match mode {
+        zafe_tpm::update::INSTALL_UPDATE | zafe_tpm::update::RUN_UPDATE => update(mode, &flags),
+        _ if flags.contains_key("--source") || flags.contains_key("--sha256") => {
+            Err(TpmError::fatal(USAGE))
+        }
+        _ => run(mode, &flags),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{mode} failed: {e}");

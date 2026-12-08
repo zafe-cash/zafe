@@ -820,8 +820,11 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   (`zafe_core::update`) is checked against compiled-in `FEED_KEYS` (empty = updates off),
   the network, a never-lower sequence and each file's sha256; it never offers an equal or
   older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
-  update never starts during a send; the Windows setup upgrades in place and skips the TPM
-  step when an anchor record exists.
+  update never starts during a send. On Windows the elevated `zafe-tpm-setup install-update`
+  copies and checks the setup in `{app}\update\` before running it (never run a user-writable
+  setup elevated), and reopens Zafe with the shell's unelevated token; the setup skips the TPM
+  step when an anchor record exists. Release secrets live only in the `desktop-release`
+  environment; the apt public key is committed (`app/desktop/zafe-archive-keyring.asc`).
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
   (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
   (`lockWhenIdle`, at least 1 minute).

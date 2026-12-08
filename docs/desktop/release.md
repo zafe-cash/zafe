@@ -12,7 +12,10 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
    critical: apps open the update dialog) and `minimum: 1.2.3` (older apps must update).
    Without the file: optional, minimum 0.0.0.
 3. Tag testnet: `git tag desktop-v<version> && git push origin desktop-v<version>`. Or run
-   the workflow by hand (network, version): the tag is made when the draft is published.
+   the workflow by hand (network, version): the tag is made when the draft is published. A
+   tag run fails unless the update key, the apt key, the committed apt public key and
+   `FEED_KEYS` are all there; only a dispatch with **dry run** builds unsigned (no feed, no
+   apt repository).
 4. Approve the `desktop-release` environment, and each SignPath request when SignPath is on
    (three per release: our files, then the setup).
 5. Review the draft: the files, `SHA256SUMS`, `latest.json`. Install it on a clean machine.
@@ -27,23 +30,30 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
 | File | Made by |
 | --- | --- |
 | `<pkg>-<v>-windows-x64-setup.exe` | Inno Setup; signed by SignPath when configured |
-| `<pkg>-<v>-amd64.deb`, `<pkg>-<v>-x86_64.AppImage` | `package-linux.sh`; the .deb carries the apt source and keyring when the apt key is set |
+| `<pkg>-<v>-amd64.deb`, `<pkg>-<v>-x86_64.AppImage` | `package-linux.sh`; the .deb carries the apt source and the committed public keyring (`app/desktop/zafe-archive-keyring.asc`); the build job never sees a private key |
 | `<pkg>-<v>-macos-arm64.dmg` | `package-macos.sh`, ad-hoc signed, not notarized |
-| `latest.json`, `latest.json.sig` | `make-update-feed.py` + `sign-update-feed.sh` (update key) |
-| `apt-<net>.tar.gz` | `make-apt-repo.sh` (apt key): `InRelease`, `Release(.gpg)`, `Packages(.gz)`, keyring, redirect line |
+| `latest.json`, `latest.json.sig` | `make-update-feed.py` + `sign-update-feed.sh` (update key), checked by `verify-update-feed.sh` against `FEED_KEYS` |
+| `apt-<net>.tar.gz` | `make-apt-repo.sh` (apt key, checked against the committed public key): `InRelease`, `Release(.gpg)`, `Packages(.gz)`, keyring, redirect line |
+
+**Expiry.** The feed carries a signed `expires` and `InRelease` a `Valid-Until`, both release
++ 90 days (`VALID_DAYS`). Past it, apps show "Couldn't check for updates, since <day>" (they
+still work), and `apt update` refuses the repository. Release, or re-run the workflow for the
+same version, at least every 90 days.
 | `SHA256SUMS` | over every file above, after the last signature |
 
 Every file gets a GitHub build attestation (`gh attestation verify <file> -R zafe-cash/zafe`).
 
 ## Secrets and variables to create
 
-In the **`desktop-release` environment** (Settings, Environments; add required reviewers and
-a tag rule for `desktop-v*` and `desktop-mainnet-v*`):
+**First create the `desktop-release` environment** (Settings, Environments), before any
+secret: required reviewers, and deployment branches and tags limited to `desktop-*` tags (plus
+the branch you dispatch dry runs from). Every secret below is an **environment secret**, never
+a repository secret: a repository secret reaches any workflow on any branch.
 
 | Name | Kind | What | Without it |
 | --- | --- | --- | --- |
-| `ZAFE_UPDATE_SIGNING_KEY` | secret | the update key's private PEM (below) | no feed: apps never hear of the release |
-| `ZAFE_APT_SIGNING_KEY` | secret | an armored GPG private key, no passphrase, used only for the apt repository | no apt repository; the .deb has no apt source |
+| `ZAFE_UPDATE_SIGNING_KEY` | secret | the update key's private PEM (below) | tag runs fail |
+| `ZAFE_APT_SIGNING_KEY` | secret | an armored GPG private key, no passphrase, used only for the apt repository; its public key is committed as `app/desktop/zafe-archive-keyring.asc` | tag runs fail |
 | `SIGNPATH_API_TOKEN` | secret | SignPath CI user token | (needed only with the variable below) |
 | `SIGNPATH_ORGANIZATION_ID` | variable | turns the three SignPath passes on | unsigned installer, with a notice |
 | `SIGNPATH_PROJECT_SLUG` | variable | e.g. `zafe` | |
@@ -67,13 +77,13 @@ built before that line has updates off) and the `gh secret set ZAFE_UPDATE_SIGNI
 command. Keep two offline copies. To rotate: add the new key to `FEED_KEYS`, release, wait
 until users have it, then sign with the new key and drop the old one.
 
-**Apt key** (GPG):
+**Apt key** (GPG); commit the exported public key:
 
 ```bash
 export GNUPGHOME="$(mktemp -d)"
 gpg --batch --passphrase '' --quick-gen-key "Zafe apt repository <support@zafe.cash>" ed25519 sign 5y
 gpg --armor --export-secret-keys | gh secret set ZAFE_APT_SIGNING_KEY --env desktop-release
-gpg --armor --export > zafe-apt-public.asc    # keep; the release also serves it as a keyring
+gpg --armor --export > app/desktop/zafe-archive-keyring.asc
 ```
 
 **SignPath**: after the first unsigned testnet release (their terms need a released
@@ -112,11 +122,19 @@ sudo apt update && sudo apt install zafe-testnet
   the Tor route when Tor is on. A required update (below `minimum`, `critical`, or the server's
   `UpdateRequired`) opens a dialog once per version; never while a payment is being sent.
 - **Windows:** downloads the setup to a fresh folder in `%TEMP%` (`download_installer`);
-  if a payment started meanwhile, it waits for the send to end. Then `start_installer`
-  checks the sha256 again, holds the file open without write sharing, starts it elevated with `/SILENT /SP- /SUPPRESSMSGBOXES
-  /NORESTART /CLOSEAPPLICATIONS /relaunch=1`, and quits. The setup upgrades in place (no
-  uninstaller, so no TPM undefine), skips the TPM step (silent, asked flag, or an anchor
-  record for this app id) and reopens Zafe as the signed-in user.
+  if a payment started meanwhile, it waits for the send to end. `start_installer` checks the
+  sha256 and starts the **installed** `zafe-tpm-setup.exe install-update --source <file>
+  --sha256 <hex>` elevated (only from a trusted Program Files folder), and Zafe quits. The
+  elevated helper opens the download without following reparse points, copies it into a
+  fresh `{app}\update\<random>` folder (admin-only, checked), checks the sha256 of the copy,
+  copies itself there and runs `run-update` from the copy (so the setup can replace the
+  installed helper). That runs the setup with `/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART
+  /CLOSEAPPLICATIONS`, waits, deletes it, and opens `zafe.exe` with the desktop shell's
+  unelevated token (`CreateProcessWithTokenW`); if that fails it says "Open Zafe again".
+  Zafe never runs elevated. Why the copy: Inno's elevated `setup.tmp` reopens the setup by
+  path, so a user-writable file could be swapped after the UAC prompt. The setup upgrades in
+  place (no uninstaller, so no TPM undefine) and skips the TPM step (silent, asked flag, or an
+  anchor record for this app id). Inno Setup is pinned (6.7.1) in CI.
 - **AppImage:** downloads next to `$APPIMAGE`, checks the sha256, renames over it, offers
   Restart. No zsync: a full download keeps one code path. Not writable: the card says so.
 - **.deb:** "Update with your system updater" when the apt source is installed, else the
@@ -127,8 +145,10 @@ sudo apt update && sudo apt install zafe-testnet
 
 ## Not run yet
 
-- The workflow itself (no push). Windows: the installer launch, `/relaunch`, the anchor
-  check and the version resources were compiled (mingw for `zafe-tpm-setup.exe`), not run.
-  Test on Windows 11: install 0.x, publish 0.y to a test feed, Install from the card, check
-  the TPM anchor survives (`zafe-tpm-setup` not re-run, `anchors\` unchanged) and Zafe reopens.
+- The workflow itself (no push). Windows: `install-update` / `run-update`, the unelevated
+  reopen, the anchor check and the version resources were compiled (mingw), not run. Test on
+  Windows 11, also with over-the-shoulder UAC (a standard user, an admin's password): install
+  0.x, publish 0.y to a test feed, Install from the card; check the setup ran from
+  `{app}\update\`, the TPM anchor survives (`anchors\` unchanged) and Zafe reopens as the
+  standard user, not elevated.
 - SignPath passes (needs acceptance), and Smart App Control with the unsigned Flutter DLLs.

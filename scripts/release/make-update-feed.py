@@ -32,6 +32,7 @@ def main() -> None:
     p.add_argument("--minimum", required=True)
     p.add_argument("--critical", required=True, choices=["true", "false"])
     p.add_argument("--sequence", required=True, type=int)
+    p.add_argument("--expires", required=True, type=int)
     p.add_argument("--notes", required=True)
     p.add_argument("--base-url", required=True)
     p.add_argument("--file", action="append", default=[], metavar="PLATFORM=PATH")
@@ -44,6 +45,8 @@ def main() -> None:
             sys.exit(f"{url!r} is not a plain https:// URL")
     if a.sequence <= 0:
         sys.exit("sequence must be positive")
+    if a.expires <= a.sequence:
+        sys.exit("expires must come after the sequence")
     files = {}
     for spec in a.file:
         platform, _, path = spec.partition("=")
@@ -63,6 +66,7 @@ def main() -> None:
         "format": FEED_FORMAT,
         "network": a.network,
         "sequence": a.sequence,
+        "expires": a.expires,
         "version": a.version,
         "minimum": a.minimum,
         "critical": a.critical == "true",

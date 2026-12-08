@@ -69,12 +69,13 @@ class DownloadedInstaller {
 
 class UpdateCheck {
   final BigInt sequence;
+  final BigInt? staleSince;
   final UpdateOffer? offer;
 
-  const UpdateCheck({required this.sequence, this.offer});
+  const UpdateCheck({required this.sequence, this.staleSince, this.offer});
 
   @override
-  int get hashCode => sequence.hashCode ^ offer.hashCode;
+  int get hashCode => sequence.hashCode ^ staleSince.hashCode ^ offer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -82,6 +83,7 @@ class UpdateCheck {
       other is UpdateCheck &&
           runtimeType == other.runtimeType &&
           sequence == other.sequence &&
+          staleSince == other.staleSince &&
           offer == other.offer;
 }
 

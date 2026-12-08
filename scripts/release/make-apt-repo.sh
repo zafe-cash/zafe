@@ -29,6 +29,7 @@ gzip -9nkf "$out/Packages"
   -o APT::FTPArchive::Release::Suite="$network" \
   -o APT::FTPArchive::Release::Architectures=amd64 \
   -o APT::FTPArchive::Release::Description="Zafe desktop ($network)" \
+  -o APT::FTPArchive::Release::ValidTime="$(( ${ZAFE_APT_VALID_DAYS:-90} * 86400 ))" \
   release .) > "$work/Release"
 mv "$work/Release" "$out/Release"
 gpg --batch --yes --digest-algo SHA512 --clearsign -o "$out/InRelease" "$out/Release"

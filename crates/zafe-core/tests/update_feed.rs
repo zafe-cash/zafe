@@ -22,7 +22,7 @@ const SCRIPT_KEY: [u8; 32] = [
     0xff, 0xf4, 0x71, 0xad, 0x17, 0xab, 0x5c, 0xa8, 0x0b, 0x6d, 0x36, 0xf9, 0x23, 0x03, 0x0f, 0x9c,
     0xf9, 0xd4, 0xc1, 0x31, 0xc7, 0x32, 0x11, 0x03, 0x1a, 0xf8, 0x73, 0x7a, 0xc1, 0x79, 0x7e, 0xec,
 ];
-const SCRIPT_SIGNATURE: &str = "3ee18b4eba4f97d2ab21471fa6065a6cd1773e240553814605fd902c3602c247ccc2f3691c4f5642905b39fc6df673b75c62e2b13733df2ef1f4ecb61e32d00a";
+const SCRIPT_SIGNATURE: &str = "075002dfd963b2fb430c53791caa72e263f705eb7bebb9622832bff907384b97bb93ba1d32c72c474a8fdfd8c57890cf7d7a0ccba225711eec69b66a1ce24309";
 const SCRIPT_FEED: &[u8] = include_bytes!("data/update_feed.json");
 
 fn v(s: &str) -> Version {
@@ -37,7 +37,8 @@ fn feed_json(
     critical: bool,
 ) -> Vec<u8> {
     format!(
-        r#"{{"format":{UPDATE_FEED},"network":"{network}","sequence":{sequence},"version":"{version}","minimum":"{minimum}","critical":{critical},"notes":"https://github.com/zafe-cash/zafe/releases/tag/desktop-v{version}","files":{{"windows-x64":{{"url":"https://github.com/zafe-cash/zafe/releases/download/desktop-v{version}/setup.exe","sha256":"{}","size":10}}}}}}"#,
+        r#"{{"format":{UPDATE_FEED},"network":"{network}","sequence":{sequence},"expires":{},"version":"{version}","minimum":"{minimum}","critical":{critical},"notes":"https://github.com/zafe-cash/zafe/releases/tag/desktop-v{version}","files":{{"windows-x64":{{"url":"https://github.com/zafe-cash/zafe/releases/download/desktop-v{version}/setup.exe","sha256":"{}","size":10}}}}}}"#,
+        sequence + 1000,
         "ab".repeat(32)
     )
     .into_bytes()
@@ -53,6 +54,12 @@ fn a_feed_signed_by_the_release_scripts_verifies() {
     let feed = verify_feed(SCRIPT_FEED, &signature, &[SCRIPT_KEY]).unwrap();
     assert_eq!(feed.network, "test");
     assert_eq!(feed.version, v("0.2.0"));
+    assert_eq!(feed.expires, 1_772_776_000);
+    assert_eq!(update::stale_since(&feed, 1_772_775_999), None);
+    assert_eq!(
+        update::stale_since(&feed, 1_772_776_000),
+        Some(1_772_776_000)
+    );
     assert_eq!(feed.files[Platform::WindowsX64.key()].size, 3_000_000);
     let offered = offer(&feed, "test", v("0.1.0"), 0, Some(Platform::WindowsX64))
         .unwrap()
@@ -184,6 +191,13 @@ fn feeds_and_versions_are_parsed_strictly() {
         );
     assert!(matches!(
         parse_feed(plain.as_bytes()),
+        Err(UpdateError::Malformed(_))
+    ));
+    let backwards = String::from_utf8(feed_json("test", 1, "0.2.0", "0.1.0", false))
+        .unwrap()
+        .replace("\"expires\":1001", "\"expires\":1");
+    assert!(matches!(
+        parse_feed(backwards.as_bytes()),
         Err(UpdateError::Malformed(_))
     ));
     let short = String::from_utf8(feed_json("test", 1, "0.2.0", "0.1.0", false))

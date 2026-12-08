@@ -1,5 +1,6 @@
 {
   "critical": false,
+  "expires": 1772776000,
   "files": {
     "linux-x64-appimage": {
       "sha256": "93186cfb87a4bfb00a80082e273e2bfc53e9daa1188c3856926226d23d089ef9",

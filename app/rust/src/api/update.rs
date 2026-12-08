@@ -30,6 +30,7 @@ pub struct UpdateOffer {
 #[derive(Clone, Debug)]
 pub struct UpdateCheck {
     pub sequence: u64,
+    pub stale_since: Option<u64>,
     pub offer: Option<UpdateOffer>,
 }
 
@@ -40,15 +41,6 @@ pub struct DownloadedInstaller {
 }
 
 const INSTALLER_NAME: &str = "zafe-setup.exe";
-
-const INSTALLER_ARGS: [&str; 6] = [
-    "/SILENT",
-    "/SP-",
-    "/SUPPRESSMSGBOXES",
-    "/NORESTART",
-    "/CLOSEAPPLICATIONS",
-    "/relaunch=1",
-];
 
 fn update_error(e: UpdateError) -> ZafeError {
     let kind = match &e {
@@ -106,7 +98,7 @@ fn current(version: &str) -> Result<Version, ZafeError> {
     })
 }
 
-type Offered = (u64, Option<(update::Offer, UpdateMethod)>);
+type Offered = (u64, Option<u64>, Option<(update::Offer, UpdateMethod)>);
 
 async fn offered(
     network: &str,
@@ -122,6 +114,13 @@ async fn offered(
         update::offer(&feed, network, current, seen_sequence, platform).map_err(update_error)?;
     Ok((
         feed.sequence,
+        update::stale_since(
+            &feed,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        ),
         offer.map(|o| {
             let method = match (method, &o.file) {
                 (UpdateMethod::Installer | UpdateMethod::AppImage, None) => UpdateMethod::Download,
@@ -141,10 +140,11 @@ pub fn check_update(
     current_version: String,
     seen_sequence: u64,
 ) -> Result<UpdateCheck, ZafeError> {
-    let (sequence, offered) =
+    let (sequence, stale_since, offered) =
         runtime().block_on(offered(&network, &current_version, seen_sequence))?;
     Ok(UpdateCheck {
         sequence,
+        stale_since,
         offer: offered.map(|(o, method)| UpdateOffer {
             version: o.version.to_string(),
             mandatory: o.required,
@@ -161,7 +161,8 @@ async fn update_file(
     seen_sequence: u64,
     wanted: UpdateMethod,
 ) -> Result<update::FeedFile, ZafeError> {
-    let (_, Some((offer, method))) = offered(network, current_version, seen_sequence).await? else {
+    let (_, _, Some((offer, method))) = offered(network, current_version, seen_sequence).await?
+    else {
         return Err(ZafeError::invalid("no newer version to install"));
     };
     if method != wanted {
@@ -223,14 +224,22 @@ pub fn start_installer(path: String, sha256: String) -> Result<bool, ZafeError> 
     if setup.file_name().and_then(|n| n.to_str()) != Some(INSTALLER_NAME) {
         return Err(ZafeError::invalid("not a downloaded Zafe installer"));
     }
-    let sha256: [u8; 32] = hex::decode(&sha256)
+    let digest: [u8; 32] = hex::decode(&sha256)
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or_else(|| ZafeError::invalid("sha256 is not 64 hex digits"))?;
-    let held = update::open_verified(&setup, &sha256).map_err(update_error)?;
-    let args: Vec<&OsStr> = INSTALLER_ARGS.iter().map(OsStr::new).collect();
-    let started = zafe_tpm::elevate::start(&setup, &args)
-        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e));
-    drop(held);
-    Ok(matches!(started?, zafe_tpm::elevate::Elevated::Exited(_)))
+    drop(update::open_verified(&setup, &digest).map_err(update_error)?);
+    let helper = zafe_tpm::elevate::trusted_helper("cash.zafe.Zafe")
+        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
+    let args: Vec<&OsStr> = [
+        OsStr::new(zafe_tpm::update::INSTALL_UPDATE),
+        OsStr::new("--source"),
+        setup.as_os_str(),
+        OsStr::new("--sha256"),
+        OsStr::new(&sha256),
+    ]
+    .to_vec();
+    let started = zafe_tpm::elevate::start(&helper, &args)
+        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
+    Ok(matches!(started, zafe_tpm::elevate::Elevated::Exited(_)))
 }

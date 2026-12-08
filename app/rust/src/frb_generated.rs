@@ -6871,9 +6871,11 @@ impl SseDecode for crate::api::update::UpdateCheck {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_sequence = <u64>::sse_decode(deserializer);
+        let mut var_staleSince = <Option<u64>>::sse_decode(deserializer);
         let mut var_offer = <Option<crate::api::update::UpdateOffer>>::sse_decode(deserializer);
         return crate::api::update::UpdateCheck {
             sequence: var_sequence,
+            stale_since: var_staleSince,
             offer: var_offer,
         };
     }
@@ -8754,6 +8756,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::update::UpdateCheck {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.sequence.into_into_dart().into_dart(),
+            self.stale_since.into_into_dart().into_dart(),
             self.offer.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -10177,6 +10180,7 @@ impl SseEncode for crate::api::update::UpdateCheck {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u64>::sse_encode(self.sequence, serializer);
+        <Option<u64>>::sse_encode(self.stale_since, serializer);
         <Option<crate::api::update::UpdateOffer>>::sse_encode(self.offer, serializer);
     }
 }

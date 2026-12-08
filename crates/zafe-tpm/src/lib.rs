@@ -10,6 +10,7 @@ pub mod nv;
 pub mod pcp;
 pub mod sleep;
 pub mod transport;
+pub mod update;
 pub mod wrap;
 
 pub use anchor::{AnchorError, Counter, WrappedSecret};

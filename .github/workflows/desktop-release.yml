@@ -13,6 +13,10 @@ on:
       version:
         description: Version (1.2.3); the release is tagged desktop-v<version> or desktop-mainnet-v<version> when published
         required: true
+      dry_run:
+        description: Dry run, allowed unsigned (no update feed, no apt repository)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ jobs:
     name: Version and checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: desktop-release
     outputs:
       network: ${{ steps.version.outputs.network }}
       label: ${{ steps.version.outputs.label }}
@@ -39,6 +44,7 @@ jobs:
       minimum: ${{ steps.class.outputs.minimum }}
       relay: ${{ steps.version.outputs.relay }}
       link_host: ${{ steps.version.outputs.link_host }}
+      signed: ${{ steps.keys.outputs.signed }}
     steps:
       - uses: actions/checkout@v5
 
@@ -60,7 +66,7 @@ jobs:
               *) echo "::error::Unexpected tag $GITHUB_REF_NAME"; exit 1 ;;
             esac
           fi
-          if ! echo "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+          if ! [[ "$v" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]; then
             echo "::error::Version '$v' is not like 1.2.3 (the update feed takes only that form)"; exit 1
           fi
           case "$label" in
@@ -75,8 +81,10 @@ jobs:
 
       - name: Release class
         id: class
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          f="docs/releases/desktop-${{ steps.version.outputs.version }}.md"
+          f="docs/releases/desktop-$VERSION.md"
           class=optional; minimum=0.0.0
           if [ -f "$f" ]; then
             class=$(sed -n 's/^class: *//p' "$f" | head -1)
@@ -121,12 +129,31 @@ jobs:
           esac
           exit $missing
 
+      - name: Release keys
+        id: keys
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          UPDATE_KEY: ${{ secrets.ZAFE_UPDATE_SIGNING_KEY }}
+          APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            echo "::notice::Dry run: no update feed and no apt repository"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=0
+          [ -n "$UPDATE_KEY" ] || { echo "::error::Set the desktop-release environment secret ZAFE_UPDATE_SIGNING_KEY (docs/desktop/release.md), or dispatch a dry run"; missing=1; }
+          [ -n "$APT_KEY" ] || { echo "::error::Set the desktop-release environment secret ZAFE_APT_SIGNING_KEY (docs/desktop/release.md), or dispatch a dry run"; missing=1; }
+          [ -f app/desktop/zafe-archive-keyring.asc ] || { echo "::error::Commit the apt public key as app/desktop/zafe-archive-keyring.asc"; missing=1; }
+          grep -q '\[0x' crates/zafe-core/src/update.rs || { echo "::error::FEED_KEYS in crates/zafe-core/src/update.rs is empty: this build would never update"; missing=1; }
+          [ "$missing" = 0 ] && echo "signed=true" >> "$GITHUB_OUTPUT"
+          exit $missing
+
   linux:
     name: Linux (x64)
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    environment: desktop-release
     env:
       NETWORK: ${{ needs.prepare.outputs.network }}
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -156,25 +183,19 @@ jobs:
           [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
           flutter build linux --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
             --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
-            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+            --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
       - name: TPM setup helper
         run: |
           cargo build --release -p zafe-tpm --bin zafe-tpm-setup
           cp target/release/zafe-tpm-setup app/build/linux/x64/release/bundle/
-      - name: Apt keyring (when the apt signing key is set)
+      - name: Apt keyring (the committed public key)
         id: apt
-        env:
-          APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
         run: |
-          if [ -z "$APT_KEY" ]; then
-            echo "::notice::No ZAFE_APT_SIGNING_KEY: the .deb carries no apt source, so it never updates through apt"
+          if [ ! -f app/desktop/zafe-archive-keyring.asc ]; then
+            echo "::notice::No app/desktop/zafe-archive-keyring.asc: the .deb carries no apt source"
             exit 0
           fi
-          export GNUPGHOME="$RUNNER_TEMP/apt-gnupg"
-          mkdir -m 700 "$GNUPGHOME"
-          printf '%s\n' "$APT_KEY" | gpg --batch --import
-          gpg --batch --export > "$RUNNER_TEMP/apt-keyring.gpg"
-          rm -rf "$GNUPGHOME"
+          gpg --dearmor < app/desktop/zafe-archive-keyring.asc > "$RUNNER_TEMP/apt-keyring.gpg"
           echo "keyring=$RUNNER_TEMP/apt-keyring.gpg" >> "$GITHUB_OUTPUT"
       - name: Package (deb, AppImage)
         env:
@@ -224,18 +245,19 @@ jobs:
           [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
           flutter build windows --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
             --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
-            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+            --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
       - name: TPM setup helper
         shell: bash
         run: |
           cargo build --release -p zafe-tpm --bin zafe-tpm-setup
           cp target/release/zafe-tpm-setup.exe "$RELEASE_DIR/"
-      - name: Inno Setup
+      - name: Inno Setup (pinned)
         shell: bash
         run: |
-          if ! command -v iscc >/dev/null && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
-            choco install innosetup --no-progress -y
-          fi
+          choco install innosetup --version 6.7.1 --allow-downgrade --force --no-progress -y
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$iscc" ] || { echo "::error::$iscc is missing"; exit 1; }
+          echo "ISCC=$iscc" >> "$GITHUB_ENV"
       - name: Version resources
         shell: pwsh
         run: |
@@ -361,7 +383,7 @@ jobs:
           [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
           flutter build macos --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
             --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
-            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+            --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
       - name: Package (dmg)
         run: |
           app/desktop/package-macos.sh "$NETWORK" app/build/macos/Build/Products/Release dist
@@ -388,6 +410,8 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAG: ${{ needs.prepare.outputs.tag }}
       PKG: ${{ needs.prepare.outputs.pkg }}
+      SIGNED: ${{ needs.prepare.outputs.signed }}
+      VALID_DAYS: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -397,7 +421,6 @@ jobs:
           merge-multiple: true
 
       - name: Files
-        id: files
         run: |
           cd dist
           rm -f ./*.sha256 SHA256SUMS
@@ -408,47 +431,46 @@ jobs:
           for f in "$setup" "$deb" "$appimage" "$dmg"; do
             [ -f "$f" ] || { echo "::error::$f is missing"; ls -la; exit 1; }
           done
-          { echo "setup=$setup"; echo "deb=$deb"; echo "appimage=$appimage"; echo "dmg=$dmg"; } >> "$GITHUB_OUTPUT"
+          { echo "SETUP=$setup"; echo "DEB=$deb"; echo "APPIMAGE=$appimage"; echo "DMG=$dmg"; } >> "$GITHUB_ENV"
           ls -la
 
-      - name: Update feed (when the update key is set)
+      - name: Update feed
+        if: env.SIGNED == 'true'
         env:
           KEY: ${{ secrets.ZAFE_UPDATE_SIGNING_KEY }}
           CRITICAL: ${{ needs.prepare.outputs.critical }}
           MINIMUM: ${{ needs.prepare.outputs.minimum }}
         run: |
-          if [ -z "$KEY" ]; then
-            echo "::notice::No ZAFE_UPDATE_SIGNING_KEY: no update feed, so installed apps won't offer this version"
-            exit 0
-          fi
           umask 077
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/update-key.pem"
           trap 'rm -f "$RUNNER_TEMP/update-key.pem"' EXIT
+          now=$(date +%s)
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           python3 scripts/release/make-update-feed.py --network "$NETWORK" --version "$VERSION" \
-            --minimum "$MINIMUM" --critical "$CRITICAL" --sequence "$(date +%s)" \
+            --minimum "$MINIMUM" --critical "$CRITICAL" --sequence "$now" \
+            --expires "$((now + VALID_DAYS * 86400))" \
             --notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" --base-url "$base" \
-            --file "windows-x64=dist/${{ steps.files.outputs.setup }}" \
-            --file "linux-x64-deb=dist/${{ steps.files.outputs.deb }}" \
-            --file "linux-x64-appimage=dist/${{ steps.files.outputs.appimage }}" \
-            --file "macos-arm64=dist/${{ steps.files.outputs.dmg }}" \
+            --file "windows-x64=dist/$SETUP" --file "linux-x64-deb=dist/$DEB" \
+            --file "linux-x64-appimage=dist/$APPIMAGE" --file "macos-arm64=dist/$DMG" \
             --out dist/latest.json
           scripts/release/sign-update-feed.sh "$RUNNER_TEMP/update-key.pem" dist/latest.json
+          scripts/release/verify-update-feed.sh dist/latest.json dist/latest.json.sig
           cat dist/latest.json
 
-      - name: Apt repository (when the apt signing key is set)
+      - name: Apt repository
+        if: env.SIGNED == 'true'
         env:
           APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
         run: |
-          if [ -z "$APT_KEY" ]; then
-            echo "::notice::No ZAFE_APT_SIGNING_KEY: no apt repository for this release"
-            exit 0
-          fi
           export GNUPGHOME="$RUNNER_TEMP/apt-gnupg"
           mkdir -m 700 "$GNUPGHOME"
           trap 'rm -rf "$GNUPGHOME"' EXIT
           printf '%s\n' "$APT_KEY" | gpg --batch --import
-          scripts/release/make-apt-repo.sh "$NETWORK" "dist/${{ steps.files.outputs.deb }}" \
+          committed=$(gpg --batch --with-colons --show-keys app/desktop/zafe-archive-keyring.asc | awk -F: '$1 == "fpr" {print $10; exit}')
+          secret=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" {print $10; exit}')
+          [ -n "$committed" ] && [ "$committed" = "$secret" ] \
+            || { echo "::error::ZAFE_APT_SIGNING_KEY is not the key in app/desktop/zafe-archive-keyring.asc"; exit 1; }
+          ZAFE_APT_VALID_DAYS="$VALID_DAYS" scripts/release/make-apt-repo.sh "$NETWORK" "dist/$DEB" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" "$RUNNER_TEMP/apt"
           tar -C "$RUNNER_TEMP/apt" -czf "dist/apt-$NETWORK.tar.gz" .
 
@@ -471,16 +493,17 @@ jobs:
               echo "Zafe $VERSION for computers, **Zcash mainnet** (ZEC), **beta**. The code has not had its"
               echo "external security audit yet: only use money you can afford to lose."
             fi
+            [ "$SIGNED" = true ] || { echo; echo "**Dry run:** no update feed and no apt repository."; }
             echo
-            echo "- **Windows 10/11 (x64):** \`${{ steps.files.outputs.setup }}\`"
-            echo "- **Linux (x64):** \`${{ steps.files.outputs.deb }}\` or \`${{ steps.files.outputs.appimage }}\`"
-            echo "- **macOS (Apple silicon, not notarized):** \`${{ steps.files.outputs.dmg }}\`"
+            echo "- **Windows 10/11 (x64):** \`$SETUP\`"
+            echo "- **Linux (x64):** \`$DEB\` or \`$APPIMAGE\`"
+            echo "- **macOS (Apple silicon, not notarized):** \`$DMG\`"
             echo
             echo "Verify: \`sha256sum -c SHA256SUMS --ignore-missing\`, and that GitHub built the file:"
             echo "\`gh attestation verify <file> -R $GITHUB_REPOSITORY\`."
           } > "$RUNNER_TEMP/notes.md"
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}

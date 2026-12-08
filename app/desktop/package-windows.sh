@@ -66,6 +66,7 @@ Name: "{app}\\anchors"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\\anchors"
+Type: filesandordirs; Name: "{app}\\update"
 
 [Icons]
 Name: "{autoprograms}\\$name"; Filename: "{app}\\zafe.exe"
@@ -82,7 +83,6 @@ Root: HKA; Subkey: "Software\\Classes\\$scheme\\shell\\open\\command"; ValueType
 
 [Run]
 Filename: "{app}\\zafe.exe"; Description: "Open $name"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\\zafe.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 ISS
 cat >> "$iss" <<'ISS'
 
@@ -90,11 +90,6 @@ cat >> "$iss" <<'ISS'
 function AskedKey: String;
 begin
   Result := 'Software\Zafe\{#ZafeAppId}';
-end;
-
-function RelaunchAfterUpdate: Boolean;
-begin
-  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
 end;
 
 function AnchorExists: Boolean;
