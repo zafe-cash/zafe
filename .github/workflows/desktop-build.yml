@@ -100,6 +100,45 @@ jobs:
           path: dist/
           retention-days: 14
 
+  windows-msix:
+    name: Windows MSIX (x64, testnet, test-signed)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: app
+        shell: bash
+        run: |
+          desktop/use-desktop-deps.sh on
+          flutter pub get
+          flutter build windows --release --dart-define=ZAFE_NETWORK=test \
+            --dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL" --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST"
+      - name: TPM setup helper
+        shell: bash
+        run: |
+          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
+          cp target/release/zafe-tpm-setup.exe app/build/windows/x64/runner/Release/
+      - name: Package (MSIX)
+        shell: bash
+        env:
+          ZAFE_MSIX_TEST_SIGN: '1'
+        run: app/desktop/package-msix.sh test app/build/windows/x64/runner/Release dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zafe-testnet-windows-x64-msix
+          path: dist/
+          retention-days: 14
+
   macos:
     name: macOS (arm64, testnet, unsigned)
     runs-on: macos-latest

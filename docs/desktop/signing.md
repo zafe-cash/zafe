@@ -13,14 +13,15 @@ download page go live with that release. The application answers are drafted (fo
 read 2026-12-08: project name, repository, homepage, download and privacy URLs, tagline,
 category, description, reputation, maintainer type, build system, contact). Mainnet may stay on
 SignPath or move to an own OV certificate (about 209 EUR a year) later. Microsoft Store (MSIX)
-is being spiked as a free channel with no SmartScreen at all (`msix-store.md`).
+was spiked 2026-12-08: not before the company exists, and without the TPM step
+([msix-store.md](msix-store.md)).
 
 ## 1. Summary
 
 - **Nothing you can buy removes the SmartScreen warning on day one.** Since 2024 OV, EV and
   Microsoft's Artifact Signing all build reputation the same way. The one exception is an MSIX
-  that the Microsoft Store re-signs, and Zafe's elevated TPM helper may not fit MSIX (not
-  checked).
+  that the Microsoft Store re-signs, but a wallet needs a Company Store account and the
+  TPM helper doesn't fit the Store ([msix-store.md](msix-store.md)).
 - **Signing still pays off at once, in three places:** the UAC prompt (the installer and the
   helper both elevate) turns from yellow "unknown publisher" to grey "verified publisher";
   Smart App Control on Windows 11 lets a validly signed binary run; and SmartScreen names the
@@ -98,12 +99,12 @@ Facts behind the table:
 ### Microsoft Store
 
 An MSIX submitted to the Store is re-signed by Microsoft, and "Users will never see a
-SmartScreen warning for a Store-installed app". Registration is free for individuals (September
-2025); a May 2026 Microsoft post reportedly made company accounts free too (seen only in search
-results, unverified). An EXE or MSI submitted to
-the Store must still be signed by us. **Not checked:** whether an MSIX can install the TPM
-helper and define the TPM index the way the per-machine Inno installer does. That needs its own
-spike before the Store counts as an option.
+SmartScreen warning for a Store-installed app". Registration is free for both account types
+(account page, 2026-10-29). An EXE or MSI submitted to the Store must still be signed by us.
+**Checked 2026-12-08 ([msix-store.md](msix-store.md)): not for now.** Store Policies 7.20
+require a Company account for a crypto wallet (10.2.6, 10.8.3), the Store refuses apps that
+need elevation unless `allowElevation` is approved under strict criteria, and the current
+app can't sign inside a package (its folder check refuses the package ACL).
 
 ## 3. Options for an individual in India today
 
@@ -113,7 +114,7 @@ spike before the Store counts as an option.
 | **Certum Open Source Code Signing**, cloud (SimplySign) | "Open Source Developer" + your legal name | 49 € listed for cloud (25 € code for your own card, 69 € card + reader set) | ID (automatic, notary or photo), a utility bill, a public project page | 1-5 days (Certum's standard issue time) | unofficial: a long-lived TOTP seed in `ssign` (0.1.x, not affiliated with Certum) | fallback; personal name is public; revoked if "used to sign software distributed commercially" |
 | **SSL.com IV** + eSigner cloud | your legal name | 129 US$ certificate + 180 US$ eSigner (tier 1: 20 signings a month) | government ID | fast once the ID is validated (per SSL.com) | yes: official action, TOTP secret | works, but buys reputation for a certificate that mainnet won't use |
 | Artifact Signing | n/a | 9.99 US$/month | n/a | 1-30 business days (if eligible) | yes | **not eligible** (India) |
-| Microsoft Store (MSIX) | Microsoft re-signs | free | Store account | Store certification per release | n/a | only if the TPM helper fits MSIX (unchecked) |
+| Microsoft Store (MSIX) | Microsoft re-signs | free | Company account (wallets, Policy 10.2.6) | Store certification per release | n/a | later, company stage, memory anchor only ([msix-store.md](msix-store.md)) |
 | DigiCert | | KeyLocker is end of sale; Software Trust Manager from about 1,000 US$ a year | | not checked | yes | too expensive for this stage |
 | eMudhra (Indian CA in Microsoft's root program) | your name | no public price found | | not checked | unknown | worth a quote only for the company stage |
 | Azure Key Vault (Premium or Managed HSM) | whoever the CA's OV certificate names | Key Vault cost plus the certificate; SSL.com charges an attestation fee (seen only in a search summary); no price found | the CA's, for the certificate | the CA's | yes, through AzureSignTool (no GitHub Actions guide found) | a key store, not a certificate source; Standard tier is not accepted |

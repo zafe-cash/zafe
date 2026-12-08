@@ -347,6 +347,14 @@ Never checked on a real phone:
       AppImage elevated step, key-only
       loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
       of the sleep clock and hooks.
+- [ ] Windows: a record path that fails `trusted_folder` (install outside Program Files,
+      `flutter run`, an MSIX package) makes `signing::chosen` error, so the app has no
+      computer store at all instead of the memory anchor
+      ([desktop/msix-store.md](desktop/msix-store.md) §2.1, found 2026-12-08).
+- [ ] Microsoft Store (MSIX): deferred to the company stage (wallets need a Company account,
+      Policy 10.2.6), memory anchor only unless `allowElevation` is approved; test build
+      `app/desktop/package-msix.sh` + `windows-msix` dispatch job, not run yet
+      ([desktop/msix-store.md](desktop/msix-store.md)).
 - [ ] Desktop: tray + keep running, Windows capture exclusion ([desktop.md](desktop.md)).
 - [ ] Desktop payment sounds, built 2026-12-08 ([desktop.md](desktop.md) blocker 6): the Linux
       app played to the end through WSLg's PulseAudio, and `PlaySoundW` took every WAV on a
