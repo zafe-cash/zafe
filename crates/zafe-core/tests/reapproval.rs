@@ -1413,3 +1413,34 @@ async fn a_tap_keeps_its_answer_when_the_add_cannot_run() {
         "the background adds once the phone is synced"
     );
 }
+
+#[tokio::test]
+async fn a_computer_that_may_not_publish_retires_its_pool_and_adds_none() {
+    let (relay, ids, ms, _) = vault(2, 2, false).await;
+    let c = 1;
+    let computer = Session::new(&ms[c]);
+    let own = computer.client(&relay);
+    let (_, pool) = computer.stores();
+    let mut pool = zafe_core::signing_store::Pool::Session(pool, true);
+    let published = top_up_pool(&own, &ids[c], &ms[c], &mut pool, false, None, &mut rng(20))
+        .await
+        .unwrap();
+    assert!(published > 0);
+
+    computer.lose();
+    let (_, pool) = computer.stores();
+    let mut pool = zafe_core::signing_store::Pool::Session(pool, false);
+    let added = top_up_pool(&own, &ids[c], &ms[c], &mut pool, false, None, &mut rng(21))
+        .await
+        .unwrap();
+    assert_eq!(added, 0);
+    let state = state_of(&own, &ids[c], &ms[c]).await;
+    assert_eq!(
+        state
+            .pools
+            .get(&ids[c].public().sig_pk)
+            .map_or(0, |p| p.available()),
+        0,
+        "the lost pool is reset and nothing new is published"
+    );
+}

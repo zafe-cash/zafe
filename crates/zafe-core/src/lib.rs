@@ -19,6 +19,7 @@ pub mod sas;
 pub mod session;
 pub mod session_store;
 pub mod signing;
+pub mod signing_store;
 pub mod spend_watch;
 pub mod state_dir;
 pub mod tor;

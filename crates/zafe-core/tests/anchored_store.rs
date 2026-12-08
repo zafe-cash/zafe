@@ -526,3 +526,50 @@ fn one_snapshot_answers_every_query_without_moving_the_counter() {
     assert!(store.contains(&P1, &H) && pool.contains(&pooled_c));
     assert_eq!(computer.counter.increments(), before);
 }
+
+#[test]
+fn batch_forgets_take_one_step_and_never_move_the_counter() {
+    let computer = Computer::new();
+    let (mut store, mut pool) = computer.settled();
+    store.put(P1, H, vec![nonces(1)], None).unwrap();
+    store.put(P2, H, vec![nonces(2)], None).unwrap();
+    let (a, b) = (nonces(3), nonces(4));
+    let (ca, cb) = (commitment(&a), commitment(&b));
+    pool.put_batch(vec![(ca.clone(), a), (cb.clone(), b)])
+        .unwrap();
+    let before = computer.counter.increments();
+
+    assert_eq!(store.discard_all(&[(P1, H), ([9; 16], H)]), 1);
+    assert!(!store.contains(&P1, &H) && store.contains(&P2, &H));
+    assert!(!store.claimed(&P1, &H, 0), "a discard is not a release");
+    assert_eq!(pool.forget_all(&[ca.clone(), ca.clone(), vec![1, 2]]), 1);
+    assert!(!pool.contains(&ca) && pool.contains(&cb));
+    assert_eq!(store.discard_all(&[]), 0);
+    assert_eq!(pool.forget_all(&[]), 0);
+    assert_eq!(computer.counter.increments(), before);
+}
+
+#[test]
+fn status_reports_fail_closed_and_a_gone_anchor_as_data() {
+    let computer = Computer::new();
+    let store = AnchoredStore::new(
+        computer.dir.path(),
+        Arc::new(computer.counter.clone()),
+        computer.secret.clone(),
+    );
+    let first = store.status().unwrap();
+    assert!(
+        first.fail_closed,
+        "a store that never existed starts fail-closed"
+    );
+    assert!(!store.gone());
+
+    computer.counter.bump();
+    let after = store.status().unwrap();
+    assert!(after.fail_closed);
+    assert_eq!(after.generation, computer.counter.value());
+
+    computer.counter.remove();
+    assert!(store.status().is_err());
+    assert!(store.gone());
+}

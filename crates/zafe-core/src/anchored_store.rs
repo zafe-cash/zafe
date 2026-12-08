@@ -2,7 +2,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
 };
 
 use chacha20poly1305::{
@@ -82,6 +85,14 @@ pub struct AnchoredStore {
     counter: Arc<dyn Counter>,
     secret: Arc<dyn WrappedSecret>,
     unwrapped: Mutex<Option<Zeroizing<[u8; 32]>>>,
+    gone: AtomicBool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnchoredStatus {
+    pub generation: u64,
+    pub fail_closed: bool,
+    pub lost_vaults: Vec<[u8; 16]>,
 }
 
 #[derive(Clone)]
@@ -204,6 +215,21 @@ impl AnchoredStore {
             counter,
             secret,
             unwrapped: Mutex::new(None),
+            gone: AtomicBool::new(false),
+        })
+    }
+
+    pub fn gone(&self) -> bool {
+        self.gone.load(Ordering::SeqCst)
+    }
+
+    pub fn status(&self) -> Result<AnchoredStatus, SessionError> {
+        let _step = lock(&STEP);
+        let opened = self.open()?;
+        Ok(AnchoredStatus {
+            generation: opened.g,
+            fail_closed: opened.contents.destroyed,
+            lost_vaults: opened.contents.dropped.iter().copied().collect(),
         })
     }
 
@@ -238,6 +264,7 @@ impl AnchoredStore {
             Err(AnchorError::Transient(e)) => Err(storage(format!("anchor busy: {e}"))),
             Err(AnchorError::Fatal(e)) => Err(storage(format!("anchor failed: {e}"))),
             Err(AnchorError::Gone(e)) => {
+                self.gone.store(true, Ordering::SeqCst);
                 *lock(&self.unwrapped) = None;
                 match crate::durable::remove(&self.path) {
                     Ok(()) => {}
@@ -503,6 +530,24 @@ impl NonceStore for AnchoredNonces {
             .unwrap_or(false)
     }
 
+    fn discard_all(&mut self, keys: &[(ProposalId, [u8; 32])]) -> usize {
+        if keys.is_empty() {
+            return 0;
+        }
+        self.store
+            .step(&self.scope, |store, opened, scope| {
+                let removed = keys
+                    .iter()
+                    .filter(|key| scope.interactive.remove(key).is_some())
+                    .count();
+                if removed > 0 {
+                    store.commit(opened, &self.scope, scope)?;
+                }
+                Ok(removed)
+            })
+            .unwrap_or(0)
+    }
+
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool {
         self.store
             .step(&self.scope, |_, opened, scope| {
@@ -617,6 +662,24 @@ impl PoolStore for AnchoredPool {
         });
     }
 
+    fn forget_all(&mut self, commitments: &[Vec<u8>]) -> usize {
+        if commitments.is_empty() {
+            return 0;
+        }
+        self.store
+            .step(&self.scope, |store, opened, scope| {
+                let removed = commitments
+                    .iter()
+                    .filter(|c| scope.pool.remove(*c).is_some())
+                    .count();
+                if removed > 0 {
+                    store.commit(opened, &self.scope, scope)?;
+                }
+                Ok(removed)
+            })
+            .unwrap_or(0)
+    }
+
     fn reset_needed(&self, unassigned: &[Vec<u8>]) -> bool {
         self.store
             .step(&self.scope, |_, _, scope| {
@@ -643,6 +706,7 @@ impl PoolStore for AnchoredPool {
     }
 }
 
+#[derive(Clone)]
 pub struct AnchoredSnapshot {
     present: BTreeSet<(ProposalId, [u8; 32])>,
     interactive: BTreeMap<(ProposalId, [u8; 32]), Held>,

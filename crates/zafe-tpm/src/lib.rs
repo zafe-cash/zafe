@@ -1,6 +1,7 @@
 pub mod anchor;
 pub mod command;
 pub mod durable;
+pub mod elevate;
 pub mod error;
 pub mod machine;
 pub mod nv;

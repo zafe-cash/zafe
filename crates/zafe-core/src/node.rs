@@ -3229,6 +3229,9 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
     if retired_reset {
         pool_reset_logged(relay, &vault)?;
     }
+    if !pool.publishes() {
+        return Ok(0);
+    }
     let available = state
         .pools
         .get(&me.public().sig_pk)
@@ -3270,7 +3273,7 @@ pub fn forget_closed(
     tip_height: Option<u32>,
     pool: &mut impl PoolStore,
 ) -> usize {
-    let mut n = 0;
+    let mut closed_commitments = Vec::new();
     for p in state.proposals.values() {
         let expired = p.expiry_height > 0 && tip_height.is_some_and(|tip| tip >= p.expiry_height);
         let closed = expired
@@ -3285,15 +3288,12 @@ pub fn forget_closed(
         for g in pre.groups_of(me) {
             for j in 0..usize::from(p.signing_spends) {
                 if let Some(c) = pre.commitment(g, j, me) {
-                    if pool.contains(c) {
-                        pool.forget(c);
-                        n += 1;
-                    }
+                    closed_commitments.push(c.to_vec());
                 }
             }
         }
     }
-    n
+    pool.forget_all(&closed_commitments)
 }
 
 pub fn forget_closed_nonces(
@@ -3301,7 +3301,7 @@ pub fn forget_closed_nonces(
     tip_height: Option<u32>,
     store: &mut impl NonceStore,
 ) -> usize {
-    state
+    let closed: Vec<(ProposalId, [u8; 32])> = state
         .proposals
         .values()
         .filter(|p| {
@@ -3315,8 +3315,9 @@ pub fn forget_closed_nonces(
                         | ProposalStatus::Cancelled
                 )
         })
-        .filter(|p| store.discard(&p.id, &p.pczt_hash))
-        .count()
+        .map(|p| (p.id, p.pczt_hash))
+        .collect();
+    store.discard_all(&closed)
 }
 
 pub fn is_ready(state: &VaultState, proposal: &ProposalId) -> bool {

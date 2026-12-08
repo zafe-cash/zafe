@@ -108,6 +108,11 @@ pub trait NonceStore {
     fn discard(&mut self, proposal: &ProposalId, pczt_hash: &[u8; 32]) -> bool {
         self.take(proposal, pczt_hash).is_some()
     }
+    fn discard_all(&mut self, keys: &[(ProposalId, [u8; 32])]) -> usize {
+        keys.iter()
+            .filter(|(proposal, pczt_hash)| self.discard(proposal, pczt_hash))
+            .count()
+    }
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool;
     fn settle_destroyed(&mut self, _log_len: u64) {}
     fn lost_unreleased(
@@ -138,6 +143,21 @@ pub trait PoolStore {
         commitments: &[Vec<u8>],
     ) -> Option<Vec<SigningNonces>>;
     fn forget(&mut self, commitment: &[u8]);
+    fn forget_all(&mut self, commitments: &[Vec<u8>]) -> usize {
+        commitments
+            .iter()
+            .filter(|c| {
+                let held = self.contains(c);
+                if held {
+                    self.forget(c);
+                }
+                held
+            })
+            .count()
+    }
+    fn publishes(&self) -> bool {
+        true
+    }
     fn reset_needed(&self, _unassigned: &[Vec<u8>]) -> bool {
         false
     }
