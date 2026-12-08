@@ -38,8 +38,10 @@ import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
 import '../rust/api/proposals.dart' as rust;
 import '../services/app_update.dart';
+import '../services/desktop_update.dart';
 import 'desk_activity_parts.dart';
 import 'desk_machine_gate.dart' show seatAllowedHere;
+import 'desktop_dialog.dart' show showDeskConfirm;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -553,6 +555,36 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   final _sending = <String>{};
   bool _usingHere = false;
   String? _seatError;
+  String? _askedUpdate;
+
+  void _askForUpdate(DesktopUpdate update, bool sending) {
+    final version = update.offer?.version;
+    if (!update.mandatory ||
+        version == null ||
+        sending ||
+        update.phase != DesktopUpdatePhase.available ||
+        _askedUpdate == version) {
+      return;
+    }
+    final card = desktopUpdateCard(update, sending: false);
+    final action = card?.action;
+    if (card == null || action == null) return;
+    _askedUpdate = version;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final ok = await showDeskConfirm(
+        context,
+        title: card.title,
+        body: update.relayRequires
+            ? 'Your vault\'s server needs a newer Zafe.'
+            : 'This update is required.',
+        confirmLabel: action,
+        cancelLabel: 'Later',
+        destructive: false,
+      );
+      if (ok) unawaited(ref.read(desktopUpdateProvider.notifier).act());
+    });
+  }
 
   Future<void> _useHere() async {
     if (_usingHere) return;
@@ -651,6 +683,9 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final mySeat = proposals.myPendingSeat(me);
     final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
     final sendingNow = proposals.sends.values.any((s) => s.running);
+    final desktopUpdate = ref.watch(desktopUpdateProvider);
+    final desktopCard = desktopUpdateCard(desktopUpdate, sending: sendingNow);
+    _askForUpdate(desktopUpdate, sendingNow);
     for (final p in proposals.items) {
       if (p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) {
         ref.watch(proposalReviewProvider(p.id));
@@ -760,6 +795,15 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           action: sendingNow ? null : 'Restart',
           onAction: () =>
               unawaited(ref.read(appUpdateProvider.notifier).restart()),
+        ),
+      if (desktopCard case final card?)
+        DeskAsk(
+          who: card.title,
+          memo: card.memo,
+          action: card.action,
+          busy: desktopUpdate.phase == DesktopUpdatePhase.working,
+          onAction: () =>
+              unawaited(ref.read(desktopUpdateProvider.notifier).act()),
         ),
       if (ref.watch(proposalsProvider.select((p) => p.newerVersionEntries)) > 0)
         const DeskAsk(
