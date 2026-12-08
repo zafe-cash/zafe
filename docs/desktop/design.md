@@ -135,8 +135,9 @@ ours:
     inviter, server), your name, Join <vault>.
 19. **Restore**: drop the backup file anywhere (or paste text), the 12 words as a numbered
     3×4 grid that autocompletes, Restore vault. Says it moves the seat.
-20. **First-run password**: the keeper (happy) above Protect Zafe on this computer, two fields,
-    a live "Matches · N characters" line.
+20. **First-run password**: the welcome scene (`DeskWelcomeScene`: vault art, the keeper, "A vault your whole team holds.") with "First, protect Zafe on this computer", two fields and a
+    live "Matches · N characters" line under the title; once set, only the right column
+    changes to the welcome's actions. It is the first screen a new desktop user sees.
 21. **Back up**: steps Words · Check · Save, the 12 words in the same grid, I saved them, Copy
     words.
 22. **Recover your seat**: the seat link with Copy, one row per co-signer with their four

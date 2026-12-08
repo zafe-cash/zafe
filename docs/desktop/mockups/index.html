@@ -616,15 +616,9 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 <button class="btn pri lg" style="margin-top:20px;opacity:.5">Restore vault</button>
 </div></div></div>
 
-<div class="cap">20 · First run: protect this computer <span>The keeper watches you choose a password; it covers nothing, it just approves when both fields match.</span></div>
-<div class="win"><div class="caption" data-c></div>
-<div class="lockwrap"><div class="lockc" style="width:400px"><div class="kw" style="width:120px;height:120px"><svg class="keeper" id="keeper2" viewBox="0 0 100 106" width="120" height="128"></svg></div>
-<h2 style="margin-top:22px">Protect Zafe on this computer</h2>
-<div style="width:100%"><div class="lab" style="margin-top:4px">Password</div><div class="inp f" style="letter-spacing:.3em;font:500 18px JB">••••••••••••<span class="r"><span class="chip">Show</span></span></div>
-<div class="lab">Again</div><div class="inp" style="letter-spacing:.3em;font:500 18px JB;color:var(--ink)">••••••••••••</div>
-<div style="color:var(--ok);font-size:13px;margin-top:8px">Matches · 12 characters</div></div>
-<button class="btn pri lg unl">Set password</button><small>Zafe asks for it when it opens and before you approve. Forgot it? Restore from your backup or ask your co-signers to move your seat.</small>
-</div></div></div>
+<div class="cap">20 · First run: protect this computer <span>The welcome scene with the password under its title; once set, only the right column changes. Rendered from the app (tool/screens/desktop_states_test.dart).</span></div>
+<div class="win"><img src="desktop/first_run_dark.png" alt="First run, dark" style="display:block;width:100%"></div>
+<div class="win"><img src="desktop/first_run_light.png" alt="First run, light" style="display:block;width:100%"></div>
 
 <div class="cap">21 · Back up <span>The seal art on the left; the 12 words as a numbered grid, then three are checked, then the file is saved.</span></div>
 <div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/backup_seal_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
@@ -820,7 +814,7 @@ const moods=[['The logo','at rest',{}],['Dozing','locked, nobody near',{eyes:'cl
 const sheet=document.getElementById('sheet');sheet.innerHTML=moods.map(([t,s])=>`<figure><svg class="keeper" viewBox="0 0 100 106" width="118" height="125"></svg><figcaption>${t}<small>${s}</small></figcaption></figure>`).join('');
 sheet.querySelectorAll('svg').forEach((sv,i)=>{keeper(sv);pose(sv,moods[i][2])});
 document.getElementById('keeper').setAttribute('viewBox','0 0 100 106');
-const K2=keeper(document.getElementById('keeper2'));pose(K2,{eyes:'happy'});
+
 const K=keeper(document.getElementById('keeper')),KW=document.getElementById('kw'),pwi=document.getElementById('pwi'),hint=document.getElementById('hint'),lockn=document.getElementById('lockn'),field=pwi.closest('.pw');
 let st={eyes:'none',look:[0,0],open:0},tgt=[0,0],cur=[0,0],last=0,hungry=false,busy=false,ct,lastKey=0,shut;
 const put=o=>{st={...st,...o};pose(K,{...st,look:cur})};

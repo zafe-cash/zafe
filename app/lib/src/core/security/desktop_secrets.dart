@@ -15,6 +15,8 @@ import 'device_auth.dart';
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
+import '../../desktop/desk_welcome.dart'
+    show DeskWelcomeScene, DeskWelcomeTitle;
 import '../../desktop/desktop_lock.dart';
 import '../../desktop/keeper.dart';
 
@@ -153,101 +155,85 @@ class _ProtectComputerScreenState extends State<ProtectComputerScreen> {
         : _ready
         ? 'Matches · $count characters'
         : 'At least $_min characters.';
-    return Material(
-      color: d.window,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -0.16),
-            radius: 0.85,
-            colors: [Color.lerp(d.window, d.brandText, 0.10)!, d.window],
-          ),
-        ),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: SizedBox(
-              width: 380,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: SizedBox.square(
-                      dimension: 120,
-                      child: CustomPaint(
-                        painter: KeeperPainter(
-                          logo: d.logo,
-                          pose: KeeperPose(
-                            eyes: _ready ? KeeperEyes.happy : KeeperEyes.open,
-                            look: const Offset(0, 1.2),
-                          ),
-                        ),
-                      ),
-                    ),
+    return DeskWelcomeScene(
+      panel: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox.square(
+              dimension: 64,
+              child: CustomPaint(
+                painter: KeeperPainter(
+                  logo: d.logo,
+                  pose: KeeperPose(
+                    eyes: _ready ? KeeperEyes.happy : KeeperEyes.open,
+                    look: const Offset(0, 1.2),
                   ),
-                  const SizedBox(height: 18),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      'Protect Zafe on this computer',
-                      textAlign: TextAlign.center,
-                      style: DesktopType.lockTitle.copyWith(color: d.ink),
-                    ),
-                  ),
-                  const DeskLabel('Password'),
-                  DeskInput(
-                    controller: _password,
-                    focusNode: _passwordFocus,
-                    autofocus: true,
-                    obscure: !_show,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => _againFocus.requestFocus(),
-                    trailing: [
-                      DeskChip(
-                        _show ? 'Hide' : 'Show',
-                        onTap: () => setState(() => _show = !_show),
-                      ),
-                    ],
-                  ),
-                  const DeskLabel('Again'),
-                  DeskInput(
-                    controller: _again,
-                    focusNode: _againFocus,
-                    obscure: !_show,
-                    invalid: mismatch,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) {
-                      if (_ready) unawaited(_submit());
-                    },
-                  ),
-                  DeskNote(
-                    status,
-                    color: mismatch
-                        ? d.destructiveText
-                        : _ready
-                        ? d.okText
-                        : d.muted,
-                  ),
-                  const SizedBox(height: 18),
-                  DeskButton(
-                    label: _creating ? 'Protecting...' : 'Set password',
-                    large: true,
-                    expand: true,
-                    busy: _creating,
-                    onPressed: _ready ? () => unawaited(_submit()) : null,
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Zafe asks for it when it opens and before you approve. Forgot '
-                    'it? Restore from your backup or ask your co-signers to move '
-                    'your seat.',
-                    style: DesktopType.body.copyWith(color: d.muted),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 18),
+          const DeskWelcomeTitle(),
+          const SizedBox(height: 30),
+          Semantics(
+            header: true,
+            child: Text(
+              'First, protect Zafe on this computer',
+              style: DesktopType.bodyStrong.copyWith(color: d.ink),
+            ),
+          ),
+          const DeskLabel('Password'),
+          DeskInput(
+            controller: _password,
+            focusNode: _passwordFocus,
+            autofocus: true,
+            obscure: !_show,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _againFocus.requestFocus(),
+            trailing: [
+              DeskChip(
+                _show ? 'Hide' : 'Show',
+                onTap: () => setState(() => _show = !_show),
+              ),
+            ],
+          ),
+          const DeskLabel('Again'),
+          DeskInput(
+            controller: _again,
+            focusNode: _againFocus,
+            obscure: !_show,
+            invalid: mismatch,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (_ready) unawaited(_submit());
+            },
+          ),
+          DeskNote(
+            status,
+            color: mismatch
+                ? d.destructiveText
+                : _ready
+                ? d.okText
+                : d.muted,
+          ),
+          const SizedBox(height: 18),
+          DeskButton(
+            label: _creating ? 'Protecting...' : 'Set password',
+            large: true,
+            expand: true,
+            busy: _creating,
+            onPressed: _ready ? () => unawaited(_submit()) : null,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Zafe asks for it when it opens and before you approve. Forgot '
+            'it? Restore from your backup or ask your co-signers to move '
+            'your seat.',
+            style: DesktopType.body.copyWith(color: d.muted),
+          ),
+        ],
       ),
     );
   }
