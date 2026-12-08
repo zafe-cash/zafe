@@ -11,6 +11,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 flutter_rust_bridge = "=2.11.1"
 zafe-core = { path = "../../crates/zafe-core" }
 zafe-proto = { path = "../../crates/zafe-proto" }
+zafe-tpm = { path = "../../crates/zafe-tpm" }
 anyhow.workspace = true
 tokio.workspace = true
 rand.workspace = true
@@ -37,6 +38,7 @@ rxing = { version = "0.9", default-features = false, features = ["qrcode", "deco
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
 [dev-dependencies]
+reddsa.workspace = true
 zafe-relay = { path = "../../crates/zafe-relay" }
 futures = "0.3"
 tempfile = "3"

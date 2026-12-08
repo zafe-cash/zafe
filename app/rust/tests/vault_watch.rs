@@ -121,6 +121,11 @@ fn assert_ended(rx: &Receiver<VaultActivity>) {
 fn vault_watch_reports_activity_and_stops() {
     let log_dir = std::env::temp_dir().join(format!("zafe-vault-watch-{}", std::process::id()));
     rust_lib_zafe::api::app::init_log_cache(log_dir.to_string_lossy().into_owned());
+    rust_lib_zafe::api::signing::init_signing(
+        log_dir.join("computer").to_string_lossy().into_owned(),
+        "cash.zafe.Zafe.Test".into(),
+    );
+    rust_lib_zafe::power::zafe_signing_hooks(1);
     let rt = tokio::runtime::Runtime::new().unwrap();
     let url = serve(
         &rt,

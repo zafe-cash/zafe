@@ -116,6 +116,11 @@ fn payment_flow_through_bridge() {
     let lwd = format!("http://127.0.0.1:{LWD_PORT}");
     let tmp = std::env::temp_dir().join(format!("zafe-bridge-{}", std::process::id()));
     rust_lib_zafe::api::app::init_log_cache(tmp.join("log").to_string_lossy().into_owned());
+    rust_lib_zafe::api::signing::init_signing(
+        tmp.join("computer").to_string_lossy().into_owned(),
+        "cash.zafe.Zafe.Test".into(),
+    );
+    rust_lib_zafe::power::zafe_signing_hooks(1);
     start_relay();
 
     let seeds: Vec<Vec<u8>> = (0..3).map(|_| vault::generate_identity().seeds).collect();

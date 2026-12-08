@@ -11,6 +11,7 @@ import '../../notifications/vault_watch.dart' show checkVaultAndNotify;
 import '../../providers/vault_provider.dart' show kActiveVaultKey;
 import '../config/network_config.dart';
 import '../security/desktop_secrets.dart' show isDesktopOs, rootNavigatorKey;
+import '../storage/computer_signing.dart';
 import '../widgets/app_confirm.dart';
 
 const kKeepRunningKey = 'zafe_keep_running';
@@ -38,7 +39,14 @@ class DesktopWindow with WindowListener, TrayListener {
   static final instance = DesktopWindow._();
 
   bool _started = false;
-  bool _visible = true;
+  bool _shown = true;
+
+  bool get _visible => _shown;
+
+  set _visible(bool shown) {
+    _shown = shown;
+    computerWindowShown(shown);
+  }
   bool _quitting = false;
   Timer? _checks;
 

@@ -13,6 +13,7 @@ pub mod received;
 pub mod relay_log;
 pub mod relay_move;
 pub mod repair;
+pub mod signing;
 pub mod spends;
 pub mod tor;
 pub mod vault;

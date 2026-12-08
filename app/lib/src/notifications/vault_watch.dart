@@ -16,6 +16,7 @@ import '../core/errors/sync_failure.dart' show fromUnixSeconds;
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../core/network/tor_setting.dart';
+import '../core/storage/computer_signing.dart';
 import '../core/storage/member_names.dart';
 import '../core/storage/vault_name.dart';
 import '../core/storage/vault_summaries.dart';
@@ -276,6 +277,7 @@ Future<void> _ensureRust() async {
     await RustLib.init();
   } catch (_) {}
   initLogCache(dir: (await ZafePaths.get()).logDir);
+  await initComputerSigning();
   _rustReady = true;
 }
 

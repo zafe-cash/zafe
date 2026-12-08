@@ -21,6 +21,7 @@ import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
 import 'api/repair.dart';
+import 'api/signing.dart';
 import 'api/spends.dart';
 import 'api/tor.dart';
 import 'api/vault.dart';
@@ -61,6 +62,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AddressCheck dco_decode_address_check(dynamic raw);
+
+  @protected
+  AnchorKind dco_decode_anchor_kind(dynamic raw);
+
+  @protected
+  AnchorState dco_decode_anchor_state(dynamic raw);
 
   @protected
   ApproveResult dco_decode_approve_result(dynamic raw);
@@ -169,6 +176,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
+
+  @protected
+  MachineCheck dco_decode_machine_check(dynamic raw);
+
+  @protected
+  MachineVerdict dco_decode_machine_verdict(dynamic raw);
 
   @protected
   MempoolEvent dco_decode_mempool_event(dynamic raw);
@@ -369,6 +382,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck sse_decode_address_check(SseDeserializer deserializer);
 
   @protected
+  AnchorKind sse_decode_anchor_kind(SseDeserializer deserializer);
+
+  @protected
+  AnchorState sse_decode_anchor_state(SseDeserializer deserializer);
+
+  @protected
   ApproveResult sse_decode_approve_result(SseDeserializer deserializer);
 
   @protected
@@ -503,6 +522,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UnapprovedSpendInfo> sse_decode_list_unapproved_spend_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  MachineCheck sse_decode_machine_check(SseDeserializer deserializer);
+
+  @protected
+  MachineVerdict sse_decode_machine_verdict(SseDeserializer deserializer);
 
   @protected
   MempoolEvent sse_decode_mempool_event(SseDeserializer deserializer);
@@ -723,6 +748,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_address_check(AddressCheck self, SseSerializer serializer);
 
   @protected
+  void sse_encode_anchor_kind(AnchorKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_anchor_state(AnchorState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_approve_result(ApproveResult self, SseSerializer serializer);
 
   @protected
@@ -887,6 +918,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_unapproved_spend_info(
     List<UnapprovedSpendInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_machine_check(MachineCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_machine_verdict(
+    MachineVerdict self,
     SseSerializer serializer,
   );
 
