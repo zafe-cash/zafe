@@ -10,6 +10,11 @@ import 'package:zafe/src/core/security/desktop_secrets.dart'
     show ProtectComputerScreen;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
+import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/seat_provider.dart';
+import 'package:zafe/src/rust/api/seat.dart' as seat_api;
 import 'package:zafe/src/desktop/desk_review.dart'
     show DeclineRefusals, declineRefusedProvider;
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
@@ -157,6 +162,31 @@ class _Refused extends DeclineRefusals {
   Map<String, AnchorKind> build() => const {'p1': AnchorKind.memory};
 }
 
+class _NoProposals extends ProposalsNotifier {
+  @override
+  ProposalsState build() => const ProposalsState(loaded: true);
+
+  @override
+  Future<void> refresh() async {}
+}
+
+class _Received extends ReceivedNotifier {
+  @override
+  ReceivedState build() => const ReceivedState(loaded: true);
+}
+
+seat_api.SeatInfo _seat(seat_api.SeatState state) => seat_api.SeatInfo(
+  state: state,
+  entryIndex: BigInt.from(214),
+  at: BigInt.from(
+    DateTime.now()
+            .copyWith(hour: 7, minute: 42, second: 0)
+            .millisecondsSinceEpoch ~/
+        1000,
+  ),
+  reason: state == seat_api.SeatState.unchecked ? 'journal unreadable' : '',
+);
+
 class _Privacy extends PrivacyModeNotifier {
   @override
   bool build() => false;
@@ -278,6 +308,83 @@ void main() {
     final errors = <FlutterErrorDetails>[];
     final previous = FlutterError.onError;
     FlutterError.onError = errors.add;
+    for (final (name, seat) in [
+      ('home-seat', _seat(seat_api.SeatState.elsewhere)),
+      ('home-seat-unchecked', _seat(seat_api.SeatState.unchecked)),
+    ]) {
+      if (only != null && !name.startsWith(only)) continue;
+      for (final (size, scale, tag) in [
+        (const Size(1280, 800), 1.0, ''),
+        (const Size(940, 560), 2.0, '-min-200'),
+      ]) {
+        for (final (theme, data) in [
+          ('light', AppThemeData.light),
+          ('dark', AppThemeData.dark),
+        ]) {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          final boundary = GlobalKey();
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey('$name$tag$theme'),
+              overrides: [
+                vaultProvider.overrideWith(_Vault.new),
+                proposalsProvider.overrideWith(_NoProposals.new),
+                receivedProvider.overrideWith(_Received.new),
+                privacyModeProvider.overrideWith(_Privacy.new),
+                signerNamesProvider.overrideWithValue(SignerNames.none),
+                seatProvider.overrideWith((ref) async => seat),
+              ],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                builder: (context, app) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                    disableAnimations: true,
+                  ),
+                  child: app!,
+                ),
+                home: RepaintBoundary(
+                  key: boundary,
+                  child: AppTheme(
+                    data: data,
+                    child: Builder(
+                      builder: (context) => Material(
+                        color: context.desk.window,
+                        child: const DeskHome(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          for (var i = 0; i < 4; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 30)),
+            );
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          for (final e in errors) {
+            final text = e.exceptionAsString();
+            if (text.contains('overflowed')) {
+              problems.add('$name$tag-$theme: ${text.split('\n').first}');
+            }
+          }
+          errors.clear();
+          final image =
+              await (boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final bytes = await tester.runAsync(
+            () => image.toByteData(format: ui.ImageByteFormat.png),
+          );
+          File(
+            '${out.path}/state-$name$tag-$theme.png',
+          ).writeAsBytesSync(bytes!.buffer.asUint8List());
+        }
+      }
+    }
     for (final MapEntry(key: name, value: (p, review, send)) in cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [

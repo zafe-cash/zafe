@@ -14,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/animated_keyed_column.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -21,11 +22,13 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/relay_move_provider.dart';
+import '../../providers/seat_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_status.dart';
 import '../signers/keep_seat.dart';
+import 'seat_elsewhere.dart';
 
 class Declines {
   const Declines({this.pending = const {}, this.failed = const {}});
@@ -110,6 +113,36 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
   bool _keeping = false;
   String? _keepError;
 
+  bool _usingHere = false;
+  String? _seatError;
+
+  Future<void> _useHere() async {
+    if (_usingHere) return;
+    setState(() {
+      _usingHere = true;
+      _seatError = null;
+    });
+    final error = await useThisDeviceTapped(context, ref);
+    if (mounted) {
+      setState(() {
+        _usingHere = false;
+        _seatError = error;
+      });
+    }
+  }
+
+  Future<void> _explainSeat(SeatCopy copy) async {
+    final use = await showAppConfirm(
+      context,
+      title: copy.who,
+      body: '${copy.memo} ${copy.meta}',
+      confirmLabel: useThisDeviceLabel,
+      cancelLabel: 'Not now',
+      destructive: false,
+    );
+    if (use && mounted) await _useHere();
+  }
+
   Future<void> _keep() async {
     if (_keeping) return;
     setState(() {
@@ -176,7 +209,10 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         '';
     final move = moveRequest(ref.watch(relayMoveProvider));
     final mySeat = proposals.myPendingSeat(me);
+    final seat = ref.watch(seatProvider).value;
+    final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final waiting =
+        (seatText == null ? 0 : 1) +
         (move == null ? 0 : 1) +
         (mySeat == null ? 0 : 1) +
         proposals.items
@@ -208,6 +244,19 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       }
     }
     final cards = <Widget>[
+      if (seatText != null)
+        RequestCard(
+          key: const ValueKey('seat-here'),
+          tileKey: me ?? '',
+          who: seatText.who,
+          detail: seatText.short,
+          action: _usingHere ? 'Switching...' : useThisDeviceLabel,
+          onTap: tap(() => unawaited(_explainSeat(seatText))),
+          onAction: _useHere,
+          onDecline: () => unawaited(removeSeatHere(context, ref)),
+          declineLabel: 'Remove',
+          error: _seatError,
+        ),
       if (mySeat case final m?)
         RequestCard(
           key: ValueKey('keep:${m.replacement}'),

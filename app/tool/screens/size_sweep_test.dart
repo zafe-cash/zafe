@@ -26,6 +26,8 @@ import 'package:zafe/src/core/widgets/mobile/mobile_list_row.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/features/home/needs_you.dart' show RequestCard;
+import 'package:zafe/src/features/home/seat_elsewhere.dart';
+import 'package:zafe/src/rust/api/seat.dart' show SeatInfo, SeatState;
 import 'package:zafe/src/features/home/home_screen.dart'
     show BalanceCard, NoticeCard;
 import 'package:zafe/src/features/backup/export_screen.dart';
@@ -166,6 +168,19 @@ final _cases = <(String, String?, Widget)>[
           myKeyHex: _key,
           confirmed: true,
         ),
+      ],
+    ),
+  ),
+  (
+    'seat_here',
+    'Home',
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final state in [SeatState.elsewhere, SeatState.unchecked]) ...[
+          _seatCard(state),
+          const SizedBox(height: 12),
+        ],
       ],
     ),
   ),
@@ -672,6 +687,7 @@ void main() {
           final keep =
               (sizeName == '320x568' && scale == 2.0) ||
               (sizeName == '360x640' && scale == 1.3) ||
+              (sizeName == '360x640' && name == 'seat_here') ||
               (!phone && scale == 1.0);
           if (keep || errors.isNotEmpty || checks.isNotEmpty) {
             for (final s in tester.stateList<ScrollableState>(
@@ -708,5 +724,32 @@ void main() {
 }
 
 void _noop() {}
+
+Widget _seatCard(SeatState state) {
+  final copy = seatCopy(
+    SeatInfo(
+      state: state,
+      entryIndex: BigInt.from(214),
+      at: BigInt.from(
+        DateTime.now()
+                .copyWith(hour: 7, minute: 42, second: 0)
+                .millisecondsSinceEpoch ~/
+            1000,
+      ),
+      reason: '',
+    ),
+    'Ops fund',
+  );
+  return RequestCard(
+    tileKey: _key,
+    who: copy.who,
+    detail: copy.short,
+    action: useThisDeviceLabel,
+    onTap: _noop,
+    onAction: _noop,
+    onDecline: _noop,
+    declineLabel: 'Remove',
+  );
+}
 
 Future<void> _keepSeat() async {}

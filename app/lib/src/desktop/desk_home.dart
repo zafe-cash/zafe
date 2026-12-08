@@ -20,6 +20,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
+import '../features/home/seat_elsewhere.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
 import '../features/signers/keep_seat.dart';
@@ -30,6 +31,7 @@ import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/received_provider.dart';
 import '../providers/relay_move_provider.dart';
+import '../providers/seat_provider.dart';
 import '../providers/unapproved_spends_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
@@ -379,157 +381,156 @@ class DeskAsk extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     final problem = error ?? blocked;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DeskHover(
-        semanticsLabel: [who, ?amount, ?memo].join(', '),
-        onTap: onTap,
-        builder: (context, hover) => AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          decoration: BoxDecoration(
-            color: d.surface,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: hover ? deskRaisedShadow(d) : deskCardShadow(d),
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (tileKey != null) ...[
+              SignerTile(keyHex: tileKey!, size: 28),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(
+                who,
+                style: DesktopType.body.copyWith(
+                  color: amount == null ? d.ink : d.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (amount != null) ...[
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Zec(
+              amount: amount!,
+              style: DesktopType.askAmount,
+              tickerStyle: DesktopType.askTicker,
+            ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: IntrinsicHeight(
+          const SizedBox(height: 6),
+        ],
+        if (memo != null && memo!.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: amount == null ? 8 : 0),
+            child: Text(
+              memo!,
+              style: DesktopType.body.copyWith(color: d.inkSecondary),
+            ),
+          ),
+        if (meta != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              meta!,
+              style: DesktopType.body.copyWith(color: d.muted),
+            ),
+          ),
+      ],
+    );
+    final side = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        ?progress,
+        if (progress != null) const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (secondary != null)
+              DeskButton(
+                label: secondary!,
+                kind: DeskButtonKind.ghost,
+                onPressed: onSecondary,
+              ),
+            if (action != null)
+              DeskButton(
+                label: action!,
+                busy: busy,
+                onPressed: blocked != null ? null : onAction,
+              ),
+            if (asyncAction case (final label, final run))
+              DeskActionButton(label: label, onPressed: run),
+          ],
+        ),
+        if (problem != null) ...[
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 260),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(width: 4, color: d.goldGlow),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 24, 22),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  if (tileKey != null) ...[
-                                    SignerTile(keyHex: tileKey!, size: 28),
-                                    const SizedBox(width: 10),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      who,
-                                      style: DesktopType.body.copyWith(
-                                        color: amount == null ? d.ink : d.muted,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (amount != null) ...[
-                                const SizedBox(height: 10),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Zec(
-                                    amount: amount!,
-                                    style: DesktopType.askAmount,
-                                    tickerStyle: DesktopType.askTicker,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                              ],
-                              if (memo != null && memo!.isNotEmpty)
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    top: amount == null ? 8 : 0,
-                                  ),
-                                  child: Text(
-                                    memo!,
-                                    style: DesktopType.body.copyWith(
-                                      color: d.inkSecondary,
-                                    ),
-                                  ),
-                                ),
-                              if (meta != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    meta!,
-                                    style: DesktopType.body.copyWith(
-                                      color: d.muted,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 20),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            ?progress,
-                            if (progress != null) const SizedBox(height: 10),
-                            Wrap(
-                              alignment: WrapAlignment.end,
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                if (secondary != null)
-                                  DeskButton(
-                                    label: secondary!,
-                                    kind: DeskButtonKind.ghost,
-                                    onPressed: onSecondary,
-                                  ),
-                                if (action != null)
-                                  DeskButton(
-                                    label: action!,
-                                    busy: busy,
-                                    onPressed: blocked != null
-                                        ? null
-                                        : onAction,
-                                  ),
-                                if (asyncAction case (final label, final run))
-                                  DeskActionButton(
-                                    label: label,
-                                    onPressed: run,
-                                  ),
-                              ],
-                            ),
-                            if (problem != null) ...[
-                              const SizedBox(height: 8),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 260,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    DeskIcon(
-                                      DeskIcons.warn,
-                                      size: 14,
-                                      color: d.destructiveText,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        problem,
-                                        style: DesktopType.body.copyWith(
-                                          color: d.destructiveText,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
+                DeskIcon(DeskIcons.warn, size: 14, color: d.destructiveText),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    problem,
+                    style: DesktopType.body.copyWith(color: d.destructiveText),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final roomy =
+              box.maxWidth >= 640 * MediaQuery.textScalerOf(context).scale(1);
+          return DeskHover(
+            semanticsLabel: [who, ?amount, ?memo].join(', '),
+            onTap: onTap,
+            builder: (context, hover) => AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              decoration: BoxDecoration(
+                color: d.surface,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: hover ? deskRaisedShadow(d) : deskCardShadow(d),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(width: 4, color: d.goldGlow),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 22, 24, 22),
+                        child: roomy
+                            ? Row(
+                                children: [
+                                  Expanded(child: text),
+                                  const SizedBox(width: 20),
+                                  side,
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  text,
+                                  const SizedBox(height: 16),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: side,
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -548,6 +549,23 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   bool _following = false;
   String? _followError;
   final _sending = <String>{};
+  bool _usingHere = false;
+  String? _seatError;
+
+  Future<void> _useHere() async {
+    if (_usingHere) return;
+    setState(() {
+      _usingHere = true;
+      _seatError = null;
+    });
+    final error = await useThisDeviceTapped(context, ref);
+    if (mounted) {
+      setState(() {
+        _usingHere = false;
+        _seatError = error;
+      });
+    }
+  }
 
   Future<void> _keep() async {
     if (_keeping) return;
@@ -640,7 +658,22 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
         height == null || p.expiryHeight <= 0 || height >= p.expiryHeight
         ? ''
         : ' · expires in ${expiresIn(p, height).replaceFirst('about ', '')}';
+    final seat = ref.watch(seatProvider).value;
+    final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final cards = <Widget>[
+      if (seatText != null)
+        DeskAsk(
+          tileKey: me,
+          who: seatText.who,
+          memo: seatText.memo,
+          meta: seatText.meta,
+          secondary: removeFromThisDeviceLabel,
+          onSecondary: () => unawaited(removeSeatHere(context, ref)),
+          action: useThisDeviceLabel,
+          busy: _usingHere,
+          onAction: _useHere,
+          error: _seatError,
+        ),
       if (unapproved.spends.isNotEmpty)
         DeskAsk(
           who: 'Money left without approval',
