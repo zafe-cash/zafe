@@ -1,7 +1,11 @@
 use std::{fs, io, path::Path, sync::Arc};
 
 use reddsa::frost::redpallas::round1::SigningNonces;
-use zafe_tpm::{nv::AnchorRecord, Class, Counter, TpmCounter, TpmError, TpmSecret};
+use zafe_tpm::{
+    machine::{Machine, Verdict},
+    nv::AnchorRecord,
+    AnchorError, Class, Counter, TpmCounter, TpmError, TpmSecret,
+};
 
 use crate::{
     anchored_store::{AnchoredNonces, AnchoredPool, AnchoredSnapshot, AnchoredStore},
@@ -207,8 +211,29 @@ pub fn clear_stale_files(state_dir: &Path) -> io::Result<usize> {
 
 pub enum AnchorOpen {
     NotSecured,
-    Unusable(String),
+    Gone(String),
+    Busy(String),
+    Failed(String),
     Ready(Arc<AnchoredStore>),
+}
+
+impl AnchorOpen {
+    fn from_error(what: &str, class: Class, e: impl std::fmt::Display) -> Self {
+        let reason = format!("{what}: {e}");
+        match class {
+            Class::Gone => AnchorOpen::Gone(reason),
+            Class::Transient => AnchorOpen::Busy(reason),
+            Class::Fatal => AnchorOpen::Failed(reason),
+        }
+    }
+}
+
+fn anchor_class(e: &AnchorError) -> Class {
+    match e {
+        AnchorError::Transient(_) => Class::Transient,
+        AnchorError::Gone(_) => Class::Gone,
+        AnchorError::Fatal(_) => Class::Fatal,
+    }
 }
 
 fn wrapped_secret(path: &Path, app_id: &str) -> Result<TpmSecret, TpmError> {
@@ -221,25 +246,60 @@ fn wrapped_secret(path: &Path, app_id: &str) -> Result<TpmSecret, TpmError> {
     }
 }
 
-pub fn open_anchor(root: &Path, app_id: &str) -> AnchorOpen {
-    let record = match AnchorRecord::load(&root.join(state_dir::ANCHOR)) {
+pub fn open_anchor(record: &Path, root: &Path, app_id: &str) -> AnchorOpen {
+    let record = match AnchorRecord::load(record) {
         Ok(None) => return AnchorOpen::NotSecured,
         Ok(Some(record)) => record,
-        Err(e) => return AnchorOpen::Unusable(format!("{}: {e}", state_dir::ANCHOR)),
+        Err(e) => return AnchorOpen::from_error("the anchor record", e.class, &e),
     };
     let counter = TpmCounter::new(record);
     if let Err(e) = counter.install_id() {
-        return AnchorOpen::Unusable(format!("the TPM counter: {e}"));
+        return AnchorOpen::from_error("the TPM counter", anchor_class(&e), &e);
     }
     let key = root.join(state_dir::SIGNING).join(state_dir::ANCHORED_KEY);
     let secret = match wrapped_secret(&key, app_id) {
         Ok(secret) => secret,
-        Err(e) => return AnchorOpen::Unusable(format!("the wrapped store key: {e}")),
+        Err(e) => return AnchorOpen::from_error("the wrapped store key", e.class, &e),
     };
     let store = AnchoredStore::new(root, Arc::new(counter), Arc::new(secret));
     match store.status() {
         Ok(_) => AnchorOpen::Ready(store),
-        Err(e) => AnchorOpen::Unusable(e.to_string()),
+        Err(e) if store.gone() => AnchorOpen::Gone(e.to_string()),
+        Err(e) => AnchorOpen::Busy(e.to_string()),
+    }
+}
+
+pub enum Selection {
+    Anchored(Arc<AnchoredStore>),
+    Memory(String),
+    Retry(String),
+    Refused(String),
+}
+
+pub fn select(machine: &Machine, open: impl FnOnce() -> AnchorOpen) -> Selection {
+    match machine.verdict {
+        Verdict::Physical => {}
+        Verdict::Vm => {
+            return Selection::Refused(format!(
+                "this computer is a virtual machine: {}",
+                machine.reasons.join("; ")
+            ))
+        }
+        Verdict::Uncertain => {
+            return Selection::Refused(format!(
+                "this computer may be a virtual machine: {}",
+                machine.reasons.join("; ")
+            ))
+        }
+    }
+    match open() {
+        AnchorOpen::Ready(store) => Selection::Anchored(store),
+        AnchorOpen::NotSecured => {
+            Selection::Memory("this computer is not secured with its TPM".into())
+        }
+        AnchorOpen::Gone(reason) => Selection::Memory(reason),
+        AnchorOpen::Busy(reason) => Selection::Retry(reason),
+        AnchorOpen::Failed(reason) => Selection::Refused(reason),
     }
 }
 
@@ -273,15 +333,58 @@ mod tests {
     #[test]
     fn a_computer_without_anchor_bin_is_not_secured() {
         let dir = tempfile::tempdir().unwrap();
+        let record = dir.path().join(state_dir::ANCHOR);
         assert!(matches!(
-            open_anchor(dir.path(), "cash.zafe.Zafe.Test"),
+            open_anchor(&record, dir.path(), "cash.zafe.Zafe.Test"),
             AnchorOpen::NotSecured
         ));
-        fs::write(dir.path().join(state_dir::ANCHOR), b"\x09\x00junk").unwrap();
+        fs::write(&record, b"\x09\x00junk").unwrap();
         assert!(matches!(
-            open_anchor(dir.path(), "cash.zafe.Zafe.Test"),
-            AnchorOpen::Unusable(_)
+            open_anchor(&record, dir.path(), "cash.zafe.Zafe.Test"),
+            AnchorOpen::Failed(_)
         ));
         assert!(!dir.path().join(state_dir::SIGNING).exists());
+    }
+
+    fn machine(verdict: Verdict) -> Machine {
+        Machine {
+            verdict,
+            reasons: vec!["fake".into()],
+            raw: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_vm_or_an_uncertain_machine_gets_no_computer_store_even_with_a_tpm() {
+        for verdict in [Verdict::Vm, Verdict::Uncertain] {
+            let mut opened = false;
+            let selected = select(&machine(verdict), || {
+                opened = true;
+                AnchorOpen::NotSecured
+            });
+            assert!(matches!(selected, Selection::Refused(_)), "{verdict}");
+            assert!(!opened, "the anchor is never opened for {verdict}");
+        }
+    }
+
+    #[test]
+    fn only_an_absent_or_gone_anchor_picks_memory_and_busy_retries() {
+        let physical = machine(Verdict::Physical);
+        assert!(matches!(
+            select(&physical, || AnchorOpen::NotSecured),
+            Selection::Memory(_)
+        ));
+        assert!(matches!(
+            select(&physical, || AnchorOpen::Gone("counter".into())),
+            Selection::Memory(_)
+        ));
+        assert!(matches!(
+            select(&physical, || AnchorOpen::Busy("TBS busy".into())),
+            Selection::Retry(_)
+        ));
+        assert!(matches!(
+            select(&physical, || AnchorOpen::Failed("newer record".into())),
+            Selection::Refused(_)
+        ));
     }
 }
