@@ -107,7 +107,8 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     Each member can link up to two of their own computers to a vault. The server keeps one
     small row per computer (its public key, whose it is, when it was linked and last seen). A
     linked computer reads the vault’s history and its own messages and writes to nothing but
-    its member’s inbox; it never keeps a vault from expiring. Rows go when the member unlinks
+    its member’s inbox (a payment it drafts travels as one such message); it never keeps a
+    vault from expiring. Rows go when the member unlinks
     the computer (a short record stays so the computer is told), after 90 days unseen, when the
     member’s seat moves, or with the vault. A server from before December 2026 can’t link
     computers: update it.

@@ -466,7 +466,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
     hash>.marks`: hashes of the commitments a computer store made and released),
     `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time),
-    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`), `LINK_MESSAGE` 1 (hello / key + nonce /
+    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`; the device kind appended before release),
+    `LINK_MESSAGE` 1 (hello / key + nonce /
     material / sync / draft, padded to 1 KiB; unreleased, so the key's nonce went in without a
     bump), `VIEW_MATERIAL` 1 (the linked computer's vault data), `LINK_PENDING` 1
     (2026-12-08, `link-pending/<reader>`: a grant the phone made, sealed, until the material
@@ -507,6 +508,20 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `refuse`, revokes a failed hello's grant, and `revoke_pending` runs at launch; the
   computer lets go with `computer::abandon` (reader-signed, every mailbox it's in).
   Grants live only on the relay: a reseed or move doesn't carry them.
+- **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
+  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
+  (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never
+  `material`. **One gate, `canSign`** (the active vault holds `material`, never "is desktop").
+  The phone keeps its own record of computers it linked (`LinkRecords`, written pending
+  before the grant): a listed reader not in it is "a computer you didn't link" (a Home
+  warning, never a one-tap Unlink); pending ones are never unknown. **Link codes are taken
+  only by `ScanLinkScreen`**; every other scanner and paste field answers "Open Signers ›
+  Link a computer to scan this." (`QrScanScreen.linkCodes`). **Drafts** (`link::draft`): read
+  only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
+  card that opens Payment request; never acked, proposed or approved in the background
+  (only Discard or a proposal clears one). A scanned request with an amount opens Payment
+  request too. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
+  unknown or lost mailbox is `NotLinkedHere` (keep everything); `Moved` is `LinkedVaultMoved`.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through
   `node::send_fresh` (re-seal with a fresh seq on 409).

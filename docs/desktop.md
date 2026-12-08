@@ -284,3 +284,27 @@ Open:
   signer's own token row (a reader has none) and seat checks aren't tied to a mailbox, so a
   reader gains nothing there (`tests/readers.rs`).
 
+
+## Linked computer: app (2a and 2b)
+
+Built 2026-12-08 to [linking-ux.md](desktop/linking-ux.md) §10: the bridge (`api/link.rs`
+phone, `api/linked.rs` computer), the phone screens, drafts over the relay and the desktop
+frames 30 to 34. Tests: `app/rust/tests/link_bridge.rs`, `app/test/linked_computer_test.dart`,
+`tool/screens/link_mock_render_test.dart` (the real screens).
+
+Open (built fail-closed):
+- **The computer's kind is in the link code** (`LinkCode.device`, appended before release),
+  so the phone's own rows read "Linux computer". A computer this phone didn't link has no
+  verified kind and reads "Computer" (the mock says "Linux computer").
+- **Unlinked keeps the data until Remove vault** (frame 34). §2d said the computer deletes
+  its data on `READER_REVOKED`; the tombstone is unsigned, so deleting on it lets a relay wipe
+  a computer.
+- **A backup doesn't carry the phone's record of its computers**, so a restored phone shows
+  its own computer as "a computer you didn't link" once (the copy allows for it).
+- **Two pending records**: core's `LINK_PENDING` (what a launch revokes) and the app's
+  `LinkRecords` pending row (so a computer mid-link is never "unknown"). The app drops its row
+  after the launch sweep.
+- **A draft's age is the computer's claim**, bounded by the phone's clock (future-dated
+  beyond the request skew is refused, past ten minutes is dropped).
+- **The delayed "you linked a computer" notification is Android only** (Workmanager); with
+  notifications off it shows once as an in-app notice on Home.
