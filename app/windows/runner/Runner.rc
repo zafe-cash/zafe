@@ -67,7 +67,7 @@ BEGIN
             VALUE "InternalName", "zafe" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Zafe contributors" "\0"
             VALUE "OriginalFilename", "zafe.exe" "\0"
-            VALUE "ProductName", ZAFE_APP_NAME "\0"
+            VALUE "ProductName", "Zafe" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

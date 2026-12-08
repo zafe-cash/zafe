@@ -20,6 +20,12 @@ if [ ! -f "${2}/$helper" ]; then
   exit 1
 fi
 icon="$(winpath "$app/windows/runner/resources")/app_icon.ico"
+signed_uninstaller=""
+if [ -n "${ZAFE_SIGNED_UNINSTALLER_DIR:-}" ]; then
+  mkdir -p "$ZAFE_SIGNED_UNINSTALLER_DIR"
+  signed_uninstaller="SignedUninstaller=yes
+SignedUninstallerDir=$(winpath "$ZAFE_SIGNED_UNINSTALLER_DIR")"
+fi
 iss="$(mktemp --suffix=.iss)"
 cat > "$iss" <<ISS
 #define ZafeAppId "$id"
@@ -47,6 +53,10 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+VersionInfoProductName=Zafe
+VersionInfoDescription=$name setup
+VersionInfoCompany=Zafe contributors
+$signed_uninstaller
 
 [Files]
 Source: "$release\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -72,6 +82,7 @@ Root: HKA; Subkey: "Software\\Classes\\$scheme\\shell\\open\\command"; ValueType
 
 [Run]
 Filename: "{app}\\zafe.exe"; Description: "Open $name"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\\zafe.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 ISS
 cat >> "$iss" <<'ISS'
 
@@ -79,6 +90,20 @@ cat >> "$iss" <<'ISS'
 function AskedKey: String;
 begin
   Result := 'Software\Zafe\{#ZafeAppId}';
+end;
+
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;
+
+function AnchorExists: Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FindFirst(ExpandConstant('{app}\anchors\*-{#ZafeAppId}.bin'), Found);
+  if Result then
+    FindClose(Found);
 end;
 
 function AppUnderProgramFiles: Boolean;
@@ -107,7 +132,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Asked: Cardinal;
 begin
-  if (CurStep <> ssPostInstall) or WizardSilent then
+  if (CurStep <> ssPostInstall) or WizardSilent or AnchorExists then
     Exit;
   if RegQueryDWordValue(HKLM, AskedKey, 'TpmSetupAsked', Asked) and (Asked = 1) then
     Exit;
