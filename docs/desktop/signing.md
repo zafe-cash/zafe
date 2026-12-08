@@ -7,6 +7,14 @@ of scope. The decision it feeds is in [desktop.md](../desktop.md) "Decisions" (P
 Every source is listed at the end with the date it was read; "unverified" marks what I could not
 confirm from a primary source.
 
+**Decided 2026-12-08 (user):** SignPath Foundation for Windows (free). No preview release:
+apply after the desktop release; the "Code signing policy" page and the SignPath line on the
+download page go live with that release. The application answers are drafted (form fields
+read 2026-12-08: project name, repository, homepage, download and privacy URLs, tagline,
+category, description, reputation, maintainer type, build system, contact). Mainnet may stay on
+SignPath or move to an own OV certificate (about 209 EUR a year) later. Microsoft Store (MSIX)
+is being spiked as a free channel with no SmartScreen at all (`msix-store.md`).
+
 ## 1. Summary
 
 - **Nothing you can buy removes the SmartScreen warning on day one.** Since 2024 OV, EV and
