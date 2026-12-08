@@ -115,28 +115,44 @@ pub(crate) fn active_reader_of(
         .map(|r| r.member))
 }
 
-fn drop_inbox(tx: &Connection, id: &MailboxId, reader: &[u8; 32]) -> Result<(), RelayError> {
-    let gone = {
-        let mut stmt = tx.prepare_cached(
-            "DELETE FROM deliveries WHERE mailbox = ?1 AND (recipient = ?2 OR sender = ?2)
-             RETURNING recipient, sender, length(envelope)",
-        )?;
-        let rows = stmt.query_map(params![&id[..], &reader[..]], |r| {
-            Ok(Gone {
-                mailbox: id.to_vec(),
-                recipient: r.get(0)?,
-                sender: r.get(1)?,
-                bytes: r.get(2)?,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>()?
-    };
+fn drop_inbox(
+    tx: &Connection,
+    id: &MailboxId,
+    reader: &[u8; 32],
+    owner: &[u8; 32],
+) -> Result<(), RelayError> {
+    let mut gone = Vec::new();
+    let mut to_reader = tx.prepare_cached(
+        "DELETE FROM deliveries WHERE mailbox = ?1 AND recipient = ?2
+         RETURNING recipient, sender, length(envelope)",
+    )?;
+    for row in to_reader.query_map(params![&id[..], &reader[..]], gone_row(id))? {
+        gone.push(row?);
+    }
+    let mut from_reader = tx.prepare_cached(
+        "DELETE FROM deliveries WHERE mailbox = ?1 AND recipient = ?2 AND sender = ?3
+         RETURNING recipient, sender, length(envelope)",
+    )?;
+    for row in from_reader.query_map(params![&id[..], &owner[..], &reader[..]], gone_row(id))? {
+        gone.push(row?);
+    }
     uncount(tx, &gone)?;
     tx.execute(
         "DELETE FROM sender_seqs WHERE mailbox = ?1 AND sender = ?2",
         params![&id[..], &reader[..]],
     )?;
     Ok(())
+}
+
+fn gone_row(id: &MailboxId) -> impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<Gone> + '_ {
+    move |r| {
+        Ok(Gone {
+            mailbox: id.to_vec(),
+            recipient: r.get(0)?,
+            sender: r.get(1)?,
+            bytes: r.get(2)?,
+        })
+    }
 }
 
 pub(crate) fn charged_sender(
@@ -159,7 +175,7 @@ pub(crate) fn drop_readers_of(
         rows.map(|r| arr32(r?)).collect::<Result<_, _>>()?
     };
     for reader in &readers {
-        drop_inbox(tx, id, reader)?;
+        drop_inbox(tx, id, reader, member)?;
     }
     tx.execute(
         "DELETE FROM readers WHERE mailbox = ?1 AND member = ?2",
@@ -170,24 +186,29 @@ pub(crate) fn drop_readers_of(
 
 pub(crate) fn prune_readers(tx: &Connection, today: i64) -> Result<usize, RelayError> {
     let cutoff = today.saturating_sub(i64::from(READER_IDLE_DAYS));
-    let stale: Vec<(MailboxId, [u8; 32])> = {
+    let stale: Vec<(MailboxId, [u8; 32], [u8; 32])> = {
         let mut stmt = tx.prepare_cached(
-            "SELECT mailbox, reader_sig FROM readers WHERE last_seen_day < ?1 LIMIT ?2",
+            "SELECT mailbox, reader_sig, member FROM readers WHERE last_seen_day < ?1 LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![cutoff, PRUNE_BATCH], |r| {
-            Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, Vec<u8>>(1)?,
+                r.get::<_, Vec<u8>>(2)?,
+            ))
         })?;
         rows.map(|r| {
-            let (mailbox, reader) = r?;
+            let (mailbox, reader, member) = r?;
             Ok((
                 MailboxId::try_from(mailbox).map_err(|_| RelayError::Storage)?,
                 arr32(reader)?,
+                arr32(member)?,
             ))
         })
         .collect::<Result<_, RelayError>>()?
     };
-    for (mailbox, reader) in &stale {
-        drop_inbox(tx, mailbox, reader)?;
+    for (mailbox, reader, member) in &stale {
+        drop_inbox(tx, mailbox, reader, member)?;
         tx.execute(
             "DELETE FROM readers WHERE mailbox = ?1 AND reader_sig = ?2",
             params![&mailbox[..], &reader[..]],
@@ -276,7 +297,7 @@ pub(crate) async fn revoke(State(relay): State<Relay>, body: Bytes) -> RelayResu
          WHERE mailbox = ?1 AND reader_sig = ?2",
         params![&p.mailbox[..], &p.reader[..], relay.today()],
     )?;
-    drop_inbox(&tx, &p.mailbox, &p.reader)?;
+    drop_inbox(&tx, &p.mailbox, &p.reader, &row.member)?;
     tx.execute(
         "DELETE FROM readers WHERE rowid IN
              (SELECT rowid FROM readers WHERE mailbox = ?1 AND member = ?2 AND revoked = 1

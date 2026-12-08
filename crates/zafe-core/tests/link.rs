@@ -870,6 +870,7 @@ async fn a_computer_lets_go_before_it_has_the_material() {
     std::fs::write(
         state
             .join(zafe_core::state_dir::LINK_PENDING)
+            .join(hex::encode(m.descriptor.vault_id))
             .join(hex::encode([7u8; 32])),
         b"garbage",
     )
@@ -1104,4 +1105,71 @@ async fn an_unsigned_hello_with_a_high_seq_never_shadows_the_phones() {
         .await
         .expect("the phone's own hello still pins");
     assert_eq!(pinned.member, *me.public());
+}
+
+#[tokio::test]
+async fn pending_grants_of_two_vaults_share_a_folder() {
+    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let (_, other_ids, other_materials, _) =
+        vault_at(relay.clone(), 2, 2, false, 902, |r, _| r.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let shared = dir.path().join("shared");
+    let mut rng = StdRng::seed_from_u64(50);
+    let mut codes = Vec::new();
+    for (me, m) in [
+        (&ids[0], &materials[0]),
+        (&other_ids[0], &other_materials[0]),
+    ] {
+        let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
+        phone::grant(&relay, me, m, pending.code(), &shared, now())
+            .await
+            .unwrap();
+        codes.push(pending.code().reader);
+    }
+    assert_eq!(
+        phone::pending_grants(&shared, &ids[0], &materials[0]).unwrap(),
+        vec![codes[0]]
+    );
+    assert_eq!(
+        phone::revoke_pending(&relay, &ids[0], &materials[0], &shared)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        phone::pending_grants(&shared, &other_ids[0], &other_materials[0]).unwrap(),
+        vec![codes[1]],
+        "the other vault's record is untouched"
+    );
+}
+
+#[tokio::test]
+async fn a_grant_whose_hello_fails_is_revoked() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("relay.db");
+    let (relay, ids, materials, _) =
+        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 2, false).await;
+    let full = start_relay_with(zafe_relay::Relay::open(&db).unwrap().with_quotas(
+        zafe_relay::quota::Quotas {
+            envelopes_per_pair: Some(0),
+            ..zafe_relay::quota::Quotas::none()
+        },
+    ))
+    .await;
+    let full = RelayClient::new(full.base_url()).with_log_cache(relay.log_cache().cloned());
+    let mut rng = StdRng::seed_from_u64(51);
+    let pending = PendingLink::new(full.base_url(), now(), &mut rng).unwrap();
+    let (me, m) = (&ids[0], &materials[0]);
+    let state = pd(dir.path(), me);
+    let err = phone::grant(&full, me, m, pending.code(), &state, now())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, NodeError::Relay(RelayClientError::StorageFull { .. })),
+        "{err:?}"
+    );
+    let listed = phone::linked(&relay, me, m).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].revoked, "the grant didn't outlive its hello");
+    assert!(phone::pending_grants(&state, me, m).unwrap().is_empty());
 }

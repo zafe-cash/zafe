@@ -275,8 +275,9 @@ Open:
 - **A computer linked before a relay move reads a frozen log.** The switch entry
   (`VaultMoved`) lives only on the new relay, and move notices go to members, so the
   computer can't see the move from the old relay. `load_view` returns `LinkError::Moved`
-  only when its own log names another relay. The fix is the open relay-move notice to the
-  computer (or the phone links it again on the new relay).
+  only when its own log names another relay, which an honest move never produces, so today
+  it can't fire. The fix is the open relay-move notice to the computer (or the phone links
+  it again on the new relay).
 - **Word grinding** (review 2026-12-08): fixed. The words take a nonce the computer derives
   after pinning the hello and sends in its signed `Key`, so the phone shows words only once
   the computer answered it (`phone::await_words`), and a hello can't be ground to match.

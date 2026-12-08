@@ -61,9 +61,18 @@ fn io(e: std::io::Error) -> NodeError {
     NodeError::Io(e.to_string())
 }
 
-fn pending_path(dir: &Path, reader: &[u8; 32]) -> (std::path::PathBuf, String) {
+fn pending_dir(dir: &Path, material: &VaultMaterial) -> std::path::PathBuf {
+    dir.join(state_dir::LINK_PENDING)
+        .join(hex::encode(material.descriptor.vault_id))
+}
+
+fn pending_path(
+    dir: &Path,
+    material: &VaultMaterial,
+    reader: &[u8; 32],
+) -> (std::path::PathBuf, String) {
     let name = hex::encode(reader);
-    (dir.join(state_dir::LINK_PENDING).join(&name), name)
+    (pending_dir(dir, material).join(&name), name)
 }
 
 fn keep_pending(
@@ -72,19 +81,23 @@ fn keep_pending(
     material: &VaultMaterial,
     reader: &IdentityPublic,
 ) -> Result<(), NodeError> {
-    let (path, name) = pending_path(dir, &reader.sig_pk);
+    let (path, name) = pending_path(dir, material, &reader.sig_pk);
     let record = PendingGrant {
         label: material.label(),
         reader: *reader,
     };
     let sealed =
         pending_key(me, material).seal(&name, &version::encode(Format::LinkPending, &record)?);
-    fs::create_dir_all(dir.join(state_dir::LINK_PENDING)).map_err(io)?;
+    fs::create_dir_all(pending_dir(dir, material)).map_err(io)?;
     crate::durable::write(&path, &sealed).map_err(io)
 }
 
-fn forget_pending(dir: &Path, reader: &[u8; 32]) -> Result<(), NodeError> {
-    match crate::durable::remove(&pending_path(dir, reader).0) {
+fn forget_pending(
+    dir: &Path,
+    material: &VaultMaterial,
+    reader: &[u8; 32],
+) -> Result<(), NodeError> {
+    match crate::durable::remove(&pending_path(dir, material, reader).0) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         other => other.map_err(io),
     }
@@ -95,7 +108,7 @@ pub fn pending_grants(
     me: &Identity,
     material: &VaultMaterial,
 ) -> Result<Vec<IdentityPublic>, NodeError> {
-    let folder = dir.join(state_dir::LINK_PENDING);
+    let folder = pending_dir(dir, material);
     let entries = match fs::read_dir(&folder) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -142,7 +155,7 @@ pub async fn revoke_pending(
                 .revoke_reader(me, material.label(), reader.sig_pk)
                 .await?;
         }
-        forget_pending(dir, &reader.sig_pk)?;
+        forget_pending(dir, material, &reader.sig_pk)?;
     }
     Ok(pending.len())
 }
@@ -181,7 +194,7 @@ pub async fn grant(
             .await
             .is_ok()
         {
-            forget_pending(dir, &code.reader.sig_pk)?;
+            forget_pending(dir, material, &code.reader.sig_pk)?;
         }
         return Err(e);
     }
@@ -266,7 +279,7 @@ pub async fn send_material(
         &LinkMessage::Material { sealed },
     )
     .await?;
-    forget_pending(dir, &code.reader.sig_pk)?;
+    forget_pending(dir, material, &code.reader.sig_pk)?;
     ack(relay, me, label, &keys).await?;
     Ok(true)
 }
@@ -279,7 +292,7 @@ pub async fn refuse(
     dir: &Path,
 ) -> Result<(), NodeError> {
     unlink(relay, me, material, &code.reader.sig_pk).await?;
-    forget_pending(dir, &code.reader.sig_pk)
+    forget_pending(dir, material, &code.reader.sig_pk)
 }
 
 pub async fn unlink(
