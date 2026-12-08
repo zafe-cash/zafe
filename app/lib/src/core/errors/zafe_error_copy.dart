@@ -103,6 +103,10 @@ String zafeErrorMessage(
     ZafeErrorKind.wrongPassword => 'Wrong password',
     ZafeErrorKind.moveConflict =>
       'The new server\'s history doesn\'t match this one. Cancel the move and start a new one.',
+    ZafeErrorKind.seatElsewhere =>
+      'Your seat in this vault is in use on another device, so this one stopped signing.',
+    ZafeErrorKind.seatUnchecked =>
+      'This device can\'t check its own record of the vault, so it stopped signing.',
     ZafeErrorKind.alreadySigned =>
       'Your signature is already out, so you can\'t decline this payment. Its proposer can cancel it.',
     ZafeErrorKind.other => fallback,

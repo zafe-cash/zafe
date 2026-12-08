@@ -345,8 +345,10 @@ Never checked on a real phone:
       Next: the Secure this computer and VM screens, the AppImage elevated step, key-only
       loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
       of the sleep clock and hooks.
-- [ ] Desktop: tray + keep running, seat-on-another-device guard, Windows capture
-      exclusion ([desktop.md](desktop.md)).
+- [ ] Desktop: tray + keep running, Windows capture exclusion ([desktop.md](desktop.md)).
+- [ ] Seat-on-another-device guard: core and bridge built 2026-12-08 (phones too); left: the
+      Needs you card with Use this device / Remove from this device (after a mock), push
+      re-registration after Use this device ([desktop.md](desktop.md) blocker 4, "Open").
 - [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
       keeper lock, Home, Activity, Review, composer, Sent, Receive, Signers, Settings,
       Welcome, setup ceremony, scan dialog with webcam, every sheet as a dialog, mock frames

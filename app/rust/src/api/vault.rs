@@ -577,6 +577,7 @@ pub fn register_push(
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or_else(|| ZafeError::invalid("bad vault id"))?;
+    super::seat::here_or_refuse(&vault_id)?;
     let (relay, mailbox) = match (material, invite) {
         (Some(bytes), _) => {
             let m = self::material(&bytes)?;

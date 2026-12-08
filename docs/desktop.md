@@ -106,6 +106,24 @@ These came out of the research. The user still has to decide the items under "Op
      (a fresh one would trust a rolled-back image).
    What a false positive costs: nonce files deleted means the member approves again (liveness,
    not funds; a pinned round dies and the others approve again, as for a lost phone).
+
+   **Core built (2026-12-08), no UI yet.** `zafe_core::seat_guard` and `node/seat.rs`, as
+   traced above: the journal is `<log dir>/<vault id>.journal/` (one empty file per entry
+   hash, written through `journal_own` before every append attempt), seeded once by a
+   verified load (`.seeded`), parked by `.parked` (`SEAT_PARKED` 1: entry index, time of
+   detection). `load_vault` returns the seat as data; parked or unreadable refuses every
+   write, `respond`, approvals, own shares and top-up, and discards the vault's nonces in
+   whichever store is in use (`discard_every`/`forget_every`). Restore and `use_this_device`
+   remove `.seeded`, so the next load trusts what is logged; use this device also discards
+   this device's nonces and asks for a `PoolReset`. Bridge: `seat_status`, `use_this_device`,
+   `forget_seat_guard` (Dart's remove path), `register_push` refuses, `list_proposals`
+   returns the list without writing, `answer_signing_requests` answers nothing. Tests:
+   `crates/zafe-core/tests/seat_guard.rs`. It runs on phones too.
+   Open: the Needs you card (waits for a mock); re-registering push after use this device
+   (Dart); a parked device's push token stays on the relay until it leaves; `at` is when this
+   device noticed (entries carry no time); an unreadable journal's only way out is remove and
+   restore; the seat-move test covers a full repair but not an old key writing between the
+   log's switch and the relay's finish.
 5. **Restore says it moves the seat.** One line on the restore screen. No desktop restore is
    offered as a way to "use both".
 6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a

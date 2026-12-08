@@ -18,6 +18,7 @@ import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
 import 'api/repair.dart';
+import 'api/seat.dart';
 import 'api/signing.dart';
 import 'api/spends.dart';
 import 'api/tor.dart';
@@ -296,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest dco_decode_scanned_request(dynamic raw);
 
   @protected
+  SeatInfo dco_decode_seat_info(dynamic raw);
+
+  @protected
   SeatKeep dco_decode_seat_keep(dynamic raw);
 
   @protected
@@ -303,6 +307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeatMove dco_decode_seat_move(dynamic raw);
+
+  @protected
+  SeatState dco_decode_seat_state(dynamic raw);
 
   @protected
   SecureOutcome dco_decode_secure_outcome(dynamic raw);
@@ -663,6 +670,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest sse_decode_scanned_request(SseDeserializer deserializer);
 
   @protected
+  SeatInfo sse_decode_seat_info(SseDeserializer deserializer);
+
+  @protected
   SeatKeep sse_decode_seat_keep(SseDeserializer deserializer);
 
   @protected
@@ -670,6 +680,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeatMove sse_decode_seat_move(SseDeserializer deserializer);
+
+  @protected
+  SeatState sse_decode_seat_state(SseDeserializer deserializer);
 
   @protected
   SecureOutcome sse_decode_secure_outcome(SseDeserializer deserializer);
@@ -1122,6 +1135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_seat_info(SeatInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_seat_keep(SeatKeep self, SseSerializer serializer);
 
   @protected
@@ -1129,6 +1145,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_seat_move(SeatMove self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_seat_state(SeatState self, SseSerializer serializer);
 
   @protected
   void sse_encode_secure_outcome(SecureOutcome self, SseSerializer serializer);

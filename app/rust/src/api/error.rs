@@ -48,6 +48,8 @@ pub enum ZafeErrorKind {
     MoveUnconfirmed,
     MoveConflict,
     WrongPassword,
+    SeatElsewhere,
+    SeatUnchecked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +194,8 @@ impl From<NodeError> for ZafeError {
             NodeError::MoveCancelled => ZafeErrorKind::MoveCancelled,
             NodeError::MoveUnconfirmed { .. } => ZafeErrorKind::MoveUnconfirmed,
             NodeError::MoveConflict => ZafeErrorKind::MoveConflict,
+            NodeError::SeatElsewhere { .. } => ZafeErrorKind::SeatElsewhere,
+            NodeError::SeatUnchecked(_) => ZafeErrorKind::SeatUnchecked,
             _ => ZafeErrorKind::Other,
         };
         let members = match &e {

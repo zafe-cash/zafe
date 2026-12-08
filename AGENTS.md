@@ -320,6 +320,16 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   approved interactively), members with shares approve again with commitments
   (`needs_reapproval`), so a lost pool never strands a payment. An interactive request may use
   only commitments logged in votes, never a pool commitment.
+- **Seat guard** (`seat_guard`, `node/seat.rs`; [desktop.md](docs/desktop.md) blocker 4): the
+  hash of every own `LogEntry` goes into `<log dir>/<vault id>.journal/` (one empty file per
+  hash, shared by app and background engine without a lock) **before** each `append_entry`
+  attempt, through `journal_own` only (`append_on`, keygen's `Created`, `VaultMoved`); a new
+  creation site must call it. A verified load (`load_state`) seeds the journal with every own
+  entry once (`.seeded`; restore and **use this device** remove it, so the next load seeds),
+  then any own entry not in it writes `.parked` (seat in use elsewhere, data in
+  `load_vault`). Parked or unreadable (`.seeded` without a journal) = no write, `respond`,
+  approval, own shares or top-up; parking discards with `discard_every`/`forget_every`
+  (never `take`: `claimed` stays exact). Never a fresh journal for an unreadable one.
 - **Restore vs one-tap**: backups never carry nonces, so a restore logs `VaultEvent::PoolReset`
   (retires the author's *unassigned* commitments; only on restore, via the `POOL_RESET` marker,
   CLI `zafe pool --reset`). Open proposals already assigned dead commitments need
@@ -446,7 +456,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     whose last 4 bytes are the counter handle),
     `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
     sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
-    hash>.marks`: hashes of the commitments a computer store made and released).
+    hash>.marks`: hashes of the commitments a computer store made and released),
+    `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time).
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for

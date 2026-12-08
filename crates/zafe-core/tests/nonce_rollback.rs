@@ -156,6 +156,20 @@ fn frost_id(m: &VaultMaterial) -> Identifier {
     *m.key_package().unwrap().identifier()
 }
 
+async fn journal_own_entries(disk: &Disk, relay: &RelayClient, me: &Identity, m: &VaultMaterial) {
+    let journal = disk.dir.path().join("log").join(format!(
+        "{}.{}",
+        hex::encode(m.descriptor.vault_id),
+        zafe_core::state_dir::SEAT_JOURNAL_EXT
+    ));
+    let (chain, _) = load_state(relay, me, m).await.unwrap();
+    for entry in chain.entries() {
+        if entry.header.author == me.public().sig_pk {
+            std::fs::write(journal.join(hex::encode(entry.hash().unwrap())), b"").unwrap();
+        }
+    }
+}
+
 async fn logged(
     relay: &RelayClient,
     ids: &[Identity],
@@ -692,6 +706,7 @@ async fn a_sealer_image_on_a_forked_server_signs_a_second_package() {
     approve_with(&relay, &ids, &ms, VICTIM, p, &mut disk.nonces())
         .await
         .unwrap();
+    journal_own_entries(&disk, &relay, &ids[VICTIM], &ms[VICTIM]).await;
     let image = disk.image();
     let round = [
         logged(&relay, &ids, &ms, COSIGNER, p).await,

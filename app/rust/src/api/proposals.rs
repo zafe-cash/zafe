@@ -6,6 +6,7 @@ use zafe_core::{
     node::{self, VaultMaterial},
     relay_client::RelayClient,
     repair,
+    seat_guard::Seat,
     session::{NonceStore, ProposalId},
     signing_store::{Nonces, Pool},
     state_dir,
@@ -275,6 +276,17 @@ pub(crate) fn stores(
         .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))
 }
 
+fn park(state_dir: &str, seeds: &[u8], m: &VaultMaterial) {
+    let parked = stores(state_dir, seeds, m).and_then(|(mut nonces, mut pool)| {
+        node::park_nonces(&mut nonces)?;
+        node::park_pool(&mut pool)?;
+        Ok(())
+    });
+    if let Err(e) = parked {
+        eprintln!("seat elsewhere: {e}");
+    }
+}
+
 fn pool_store(state_dir: &str, seeds: &[u8], m: &VaultMaterial) -> Result<Pool, ZafeError> {
     stores(state_dir, seeds, m).map(|(_, pool)| pool)
 }
@@ -491,8 +503,18 @@ pub fn list_proposals(
     let state = runtime().block_on(async {
         let notes =
             super::vault::note_count(&m.descriptor.vault_id).filter(|_| crate::signing::PHONE);
-        let (mut chain, mut state) = node::load_state(&relay, &me, &m).await?;
+        let node::Loaded {
+            mut chain,
+            mut state,
+            seat,
+        } = node::load_vault(&relay, &me, &m).await?;
         watch.lap("log");
+        if seat != Seat::Here {
+            if matches!(seat, Seat::Elsewhere(_)) {
+                park(&state_dir, &seeds, &m);
+            }
+            return Ok::<_, ZafeError>((state, false));
+        }
         if repair::seat_finishing(&relay, &me, &m, &state).await {
             return Ok::<_, ZafeError>((state, true));
         }
@@ -1438,9 +1460,15 @@ pub fn answer_signing_requests(
     };
     watch.lap("tip");
     let relay = vault_relay(&relay_url, &m);
-    let report = runtime().block_on(node::respond(
+    let report = match runtime().block_on(node::respond(
         &relay, &me, &m, &net, tip, &mut store, &mut OsRng,
-    ))?;
+    )) {
+        Err(node::NodeError::SeatElsewhere { .. }) => {
+            park(&state_dir, &seeds, &m);
+            return Ok(0);
+        }
+        other => other?,
+    };
     watch.lap("relay");
     let due = node::refresh_due(&relay, &m, &me.public().sig_pk, tip, &store);
     match due.map_err(ZafeError::from).and_then(|due| {

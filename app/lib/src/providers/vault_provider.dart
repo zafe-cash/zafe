@@ -19,6 +19,7 @@ import '../core/storage/wallet_key.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../rust/api/vault.dart' as rust;
 import '../rust/api/proposals.dart' as proposals_api;
+import '../rust/api/seat.dart' as seat_api;
 import '../core/security/app_lock.dart';
 import 'device_lock_provider.dart' show kAppLockKey;
 import 'endpoints_provider.dart';
@@ -399,6 +400,11 @@ class VaultNotifier extends Notifier<VaultState> {
   Future<void> removeVault(String id) async {
     await _store.remove(id);
     await (await ZafePaths.get()).deleteVault(id);
+    try {
+      await seat_api.forgetSeatGuard(vaultId: id);
+    } catch (e) {
+      debugPrint('forgetting the seat journal failed: ${describeError(e)}');
+    }
     final rest = state.vaults.where((v) => v.id != id).toList();
     final next = state.activeId == id
         ? (rest.where((v) => v.ready).firstOrNull ?? rest.firstOrNull)?.id
