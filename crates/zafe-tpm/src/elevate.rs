@@ -98,6 +98,55 @@ pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
     Ok(Elevated::Exited(code as i32))
 }
 
+#[cfg(windows)]
+pub fn start(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows_sys::Win32::{
+        Foundation::{GetLastError, ERROR_CANCELLED},
+        UI::{
+            Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    };
+
+    fn wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    let params = args
+        .iter()
+        .map(|a| quote_windows_arg(&a.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let verb = wide(OsStr::new("runas"));
+    let file = wide(program.as_os_str());
+    let params = wide(OsStr::new(&params));
+    let info = &mut SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: verb.as_ptr(),
+        lpFile: file.as_ptr(),
+        lpParameters: params.as_ptr(),
+        nShow: SW_SHOWNORMAL,
+        ..Default::default()
+    };
+    if unsafe { ShellExecuteExW(info) } == 0 {
+        let error = unsafe { GetLastError() };
+        return if error == ERROR_CANCELLED {
+            Ok(Elevated::Declined)
+        } else {
+            Err(format!("ShellExecuteEx failed ({error})"))
+        };
+    }
+    Ok(Elevated::Exited(0))
+}
+
+#[cfg(not(windows))]
+pub fn start(_program: &Path, _args: &[&OsStr]) -> Result<Elevated, String> {
+    Err("no elevated start on this platform".into())
+}
+
 #[cfg(target_os = "linux")]
 pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
     const PKEXEC_DISMISSED: i32 = 126;

@@ -19,5 +19,6 @@ pub mod seat;
 pub mod signing;
 pub mod spends;
 pub mod tor;
+pub mod update;
 pub mod vault;
 pub mod watch;
