@@ -26,6 +26,8 @@ import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/keeper.dart' show ZafeLogoTile;
+import '../../rust/api/link.dart' as rust_link;
+import '../link/link_records.dart' show kLinkCodeElsewhere;
 
 part '../../desktop/desk_join.dart';
 
@@ -201,7 +203,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           )
         else if (_invite.text.trim().isNotEmpty)
           Text(
-            'This doesn\'t look like a Zafe invite.',
+            rust_link.isLinkCode(text: _invite.text)
+                ? kLinkCodeElsewhere
+                : 'This doesn\'t look like a Zafe invite.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.destructive,
             ),

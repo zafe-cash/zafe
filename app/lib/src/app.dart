@@ -60,6 +60,9 @@ import 'desktop/desktop_routes.dart';
 import 'services/app_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
+import 'features/link/link_records.dart'
+    show kDraftPrefix, kLinkedComputersPayload;
+import 'features/link/link_screens.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
   final vault = ref.read(vaultProvider);
@@ -111,6 +114,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
     }
     if (proposalId.startsWith(kUnapprovedPrefix)) {
       router.go('/activity');
+      return;
+    }
+    if (proposalId.startsWith(kDraftPrefix)) {
+      router.go('/home');
+      return;
+    }
+    if (proposalId.startsWith(kLinkedComputersPayload)) {
+      router.go('/signers');
+      router.push('/linked-computers');
       return;
     }
     router.push(
@@ -316,6 +328,23 @@ final _routerProvider = Provider<GoRouter>((ref) {
           page(const SecureScreen(child: ScanRecoveryScreen()), desk: true),
     ),
     GoRoute(
+      path: '/scan-link',
+      pageBuilder: (_, _) => page(const ScanLinkScreen()),
+    ),
+    GoRoute(
+      path: '/linked-computers',
+      pageBuilder: (_, _) => page(const LinkedComputersScreen()),
+    ),
+    GoRoute(
+      path: '/link-check',
+      pageBuilder: (_, state) => switch (state.extra) {
+        final String code => page(
+          SecureScreen(child: LinkCheckScreen(code: code)),
+        ),
+        _ => page(const SizedBox.shrink()),
+      },
+    ),
+    GoRoute(
       path: '/scan-recipient',
       pageBuilder: (_, _) =>
           page(const ScanRecipientScreen(network: kZafeNetwork), desk: true),
@@ -471,6 +500,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/backup-prompt',
         '/scan-recipient',
         '/scan-recovery',
+        '/scan-link',
+        '/linked-computers',
+        '/link-check',
         '/vault-server',
         '/status',
         '/diagnostics',

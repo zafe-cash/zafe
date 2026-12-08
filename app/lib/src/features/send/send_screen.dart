@@ -34,21 +34,32 @@ import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
 import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
+import '../scan/qr_scan_screen.dart' show ScannedRecipient;
+import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
+import '../../providers/linked_computers_provider.dart' show linkDraftsProvider;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
+import '../../rust/api/link.dart' as rust_link;
+import '../link/link_records.dart' show kLinkCodeElsewhere;
 
 part '../../desktop/desk_compose.dart';
 
 enum _Step { recipient, amount, review }
 
 class SendPrefill {
-  const SendPrefill({required this.payments, this.fromLink = false});
+  const SendPrefill({
+    required this.payments,
+    this.fromLink = false,
+    this.draft,
+  });
   final List<rust.PaymentInput> payments;
 
   final bool fromLink;
+
+  final LinkedDraft? draft;
 }
 
 const kMaxRecipients = 50;
@@ -137,6 +148,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     setState(
       () => _check = text.isEmpty
           ? null
+          : rust_link.isLinkCode(text: text)
+          ? const rust.AddressCheck(valid: false, reason: kLinkCodeElsewhere)
           : rust.checkAddress(networkName: kZafeNetwork, address: text),
     );
   }
@@ -157,8 +170,18 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   }
 
   Future<void> _scan() async {
-    final request = await context.push<rust.ScannedRequest>('/scan-recipient');
-    if (request != null && mounted) _apply(request);
+    final scanned = await context.push<ScannedRecipient>('/scan-recipient');
+    if (scanned == null || !mounted) return;
+    if (scanned.hasAmount) {
+      unawaited(
+        context.push(
+          '/payment-request',
+          extra: PendingPaymentLink(scanned.raw, DateTime.now()),
+        ),
+      );
+      return;
+    }
+    _apply(scanned.request);
   }
 
   void _apply(rust.ScannedRequest request) {
@@ -335,6 +358,14 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       final id = await ref
           .read(proposalsProvider.notifier)
           .proposeAndApprove(payments: _payments, autoSend: true);
+      if (widget.prefill?.draft case final draft?) {
+        unawaited(
+          ref
+              .read(linkDraftsProvider.notifier)
+              .clear(draft.cursor)
+              .catchError((Object _) {}),
+        );
+      }
       if (!mounted) return;
       context.pushReplacement('/proposal/$id');
     } finally {
@@ -650,7 +681,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       children: [
         PaymentCard(
-          label: widget.prefill?.fromLink ?? false
+          label: widget.prefill?.draft != null
+              ? widget.prefill!.draft!.from
+              : widget.prefill?.fromLink ?? false
               ? (batch ? 'Batch payment request' : 'Payment request')
               : (batch ? 'New batch payment' : 'New payment'),
           amountText: amount.amountText,

@@ -1,0 +1,269 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/errors/zafe_error_copy.dart';
+import '../features/link/link_records.dart';
+import '../rust/api/link.dart' as rust_link;
+import 'endpoints_provider.dart';
+import 'proposals_provider.dart';
+import 'vault_provider.dart';
+
+final grantedThisRun = <String>{};
+
+class ComputerRow {
+  const ComputerRow({
+    required this.reader,
+    required this.name,
+    required this.linkedDay,
+    required this.lastSeenDay,
+    required this.unknown,
+  });
+
+  final String reader;
+  final String name;
+  final DateTime linkedDay;
+  final int lastSeenDay;
+  final bool unknown;
+
+  String detail(DateTime now) => unknown
+      ? 'Not linked from this phone · ${seenLabel(lastSeenDay, now)}'
+      : 'Linked ${shortDay(linkedDay)} · ${seenLabel(lastSeenDay, now)}';
+}
+
+class LinkedComputersState {
+  const LinkedComputersState({
+    this.rows = const [],
+    this.records = const [],
+    this.loaded = false,
+    this.error,
+  });
+
+  final List<ComputerRow> rows;
+  final List<LinkRecord> records;
+  final bool loaded;
+  final Object? error;
+
+  bool get hasUnknown => rows.any((r) => r.unknown);
+
+  List<ComputerRow> get unknown => [
+    for (final r in rows)
+      if (r.unknown) r,
+  ];
+
+  List<String> get mine => [
+    for (final r in records)
+      if (r.linked) r.reader,
+  ];
+
+  bool get anyLinked =>
+      rows.isNotEmpty || (!loaded && records.any((r) => r.linked));
+}
+
+class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
+  bool _loading = false;
+  static bool _swept = false;
+
+  @override
+  LinkedComputersState build() {
+    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.listen(
+      proposalsProvider.select((p) => p.refreshedAt),
+      (_, _) => unawaited(refresh()),
+    );
+    if (id != null) {
+      unawaited(_loadRecords(id));
+      if (!_swept) {
+        _swept = true;
+        unawaited(sweepPendingLinks());
+      }
+    }
+    return const LinkedComputersState();
+  }
+
+  Future<void> _loadRecords(String id) async {
+    final records = await LinkRecords.read(id);
+    if (ref.read(vaultProvider).activeId != id) return;
+    state = LinkedComputersState(
+      rows: state.rows,
+      records: records,
+      loaded: state.loaded,
+      error: state.error,
+    );
+  }
+
+  Future<void> sweepPendingLinks() async {
+    final vaults = ref.read(vaultProvider).vaults.where((v) => v.ready);
+    for (final v in vaults) {
+      for (final r in await LinkRecords.read(v.id)) {
+        if (r.linked || grantedThisRun.contains(r.reader)) continue;
+        try {
+          await rust_link.refusePendingLink(
+            relayUrl: ref.read(endpointsProvider).relayUrl,
+            seeds: v.identity!,
+            material: v.material!,
+            readerHex: r.reader,
+          );
+          await LinkRecords.drop(v.id, r.reader);
+        } catch (e) {
+          debugPrint('pending link not revoked yet: ${describeError(e)}');
+        }
+      }
+    }
+  }
+
+  Future<void> refresh() async {
+    final vault = ref.read(vaultProvider);
+    final id = vault.activeId;
+    if (!vault.canSign || id == null || _loading) return;
+    _loading = true;
+    try {
+      final records = await LinkRecords.read(id);
+      final listed = await rust_link.linkedComputers(
+        relayUrl: ref.read(endpointsProvider).relayUrl,
+        seeds: vault.identity!,
+        material: vault.material!,
+      );
+      if (ref.read(vaultProvider).activeId != id) return;
+      final byReader = {for (final r in records) r.reader: r};
+      final rows = <ComputerRow>[];
+      for (final c in listed) {
+        final record = byReader[c.readerHex];
+        if (record != null && !record.linked) continue;
+        rows.add(
+          ComputerRow(
+            reader: c.readerHex,
+            name: computerName(record?.device),
+            linkedDay: record?.at ?? relayDay(c.grantedDay),
+            lastSeenDay: c.lastSeenDay,
+            unknown: record == null,
+          ),
+        );
+      }
+      rows.sort((a, b) {
+        if (a.unknown != b.unknown) return a.unknown ? -1 : 1;
+        return a.linkedDay.compareTo(b.linkedDay);
+      });
+      state = LinkedComputersState(rows: rows, records: records, loaded: true);
+    } catch (e) {
+      state = LinkedComputersState(
+        rows: state.rows,
+        records: state.records,
+        loaded: state.loaded,
+        error: e,
+      );
+    } finally {
+      _loading = false;
+    }
+  }
+
+  Future<void> unlink(String reader) async {
+    final vault = ref.read(vaultProvider);
+    await rust_link.unlinkComputer(
+      relayUrl: ref.read(endpointsProvider).relayUrl,
+      seeds: vault.identity!,
+      material: vault.material!,
+      readerHex: reader,
+    );
+    await LinkRecords.drop(vault.activeId!, reader);
+    state = LinkedComputersState(
+      rows: [
+        for (final r in state.rows)
+          if (r.reader != reader) r,
+      ],
+      records: [
+        for (final r in state.records)
+          if (r.reader != reader) r,
+      ],
+      loaded: state.loaded,
+    );
+    unawaited(refresh());
+  }
+
+  Future<void> markNoticeShown(String reader) async {
+    final id = ref.read(vaultProvider).activeId;
+    if (id == null) return;
+    final record = state.records.where((r) => r.reader == reader).firstOrNull;
+    if (record == null) return;
+    await LinkRecords.put(id, record.copyWith(noticeShown: true));
+    await _loadRecords(id);
+  }
+}
+
+final linkedComputersProvider =
+    NotifierProvider<LinkedComputersNotifier, LinkedComputersState>(
+      LinkedComputersNotifier.new,
+    );
+
+class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
+  bool _loading = false;
+
+  @override
+  List<rust_link.LinkDraft> build() {
+    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.listen(
+      proposalsProvider.select((p) => p.refreshedAt),
+      (_, _) => unawaited(refresh()),
+    );
+    return const [];
+  }
+
+  Future<void> refresh() async {
+    final vault = ref.read(vaultProvider);
+    final id = vault.activeId;
+    if (!vault.canSign || id == null || _loading) return;
+    final mine = [
+      for (final r in await LinkRecords.read(id))
+        if (r.linked) r.reader,
+    ];
+    if (mine.isEmpty) {
+      if (state.isNotEmpty) state = const [];
+      return;
+    }
+    _loading = true;
+    try {
+      final drafts = await rust_link.linkDrafts(
+        relayUrl: ref.read(endpointsProvider).relayUrl,
+        seeds: vault.identity!,
+        material: vault.material!,
+        readers: mine,
+        clean: true,
+      );
+      if (ref.read(vaultProvider).activeId == id) state = drafts;
+    } catch (e) {
+      debugPrint('drafts: ${describeError(e)}');
+    } finally {
+      _loading = false;
+    }
+  }
+
+  Future<void> clear(BigInt cursor) async {
+    final vault = ref.read(vaultProvider);
+    if (!vault.canSign) return;
+    state = [
+      for (final d in state)
+        if (d.cursor != cursor) d,
+    ];
+    await rust_link.clearLinkDraft(
+      relayUrl: ref.read(endpointsProvider).relayUrl,
+      seeds: vault.identity!,
+      material: vault.material!,
+      cursor: cursor,
+    );
+  }
+}
+
+final linkDraftsProvider =
+    NotifierProvider<LinkDraftsNotifier, List<rust_link.LinkDraft>>(
+      LinkDraftsNotifier.new,
+    );
+
+bool draftLive(rust_link.LinkDraft d, DateTime now) =>
+    BigInt.from(now.millisecondsSinceEpoch ~/ 1000) < d.expiresAt;
+
+String draftExpiresIn(rust_link.LinkDraft d, DateTime now) {
+  final left = d.expiresAt.toInt() - now.millisecondsSinceEpoch ~/ 1000;
+  final minutes = (left / 60).ceil().clamp(1, 10);
+  return 'expires in $minutes min';
+}

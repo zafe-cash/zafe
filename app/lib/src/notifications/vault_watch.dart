@@ -28,6 +28,8 @@ import '../providers/vault_provider.dart' show kActiveVaultKey;
 import '../rust/api/app.dart' show initLogCache;
 import '../rust/api/proposals.dart' as rust;
 import '../rust/api/received.dart' as rust_received;
+import '../rust/api/link.dart' as rust_link;
+import '../features/link/link_records.dart';
 import '../rust/api/spends.dart' as rust_spends;
 import '../rust/api/tor.dart';
 import '../rust/api/vault.dart' as rust_vault;
@@ -38,6 +40,7 @@ import 'vault_updates.dart';
 import '../core/storage/wallet_key.dart';
 
 const kVaultCheckTask = 'zafe.vault_check';
+const kLinkNoticeTask = 'zafe.link_notice';
 const _channelId = 'vault_activity';
 const _channelName = 'Vault activity';
 
@@ -48,6 +51,10 @@ final notificationTaps = ValueNotifier<String?>(null);
 @pragma('vm:entry-point')
 void workmanagerDispatcher() {
   Workmanager().executeTask((task, input) async {
+    if (task == kLinkNoticeTask) {
+      await notifyLinkedComputer(input);
+      return true;
+    }
     await checkVaultAndNotify();
     return true;
   });
@@ -146,6 +153,118 @@ Future<void> scheduleSoonCheck() async {
     constraints: Constraints(networkType: NetworkType.connected),
     existingWorkPolicy: ExistingWorkPolicy.replace,
   );
+}
+
+Future<void> scheduleLinkNotice({
+  required String vaultId,
+  required String reader,
+  required Duration delay,
+}) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await Workmanager().initialize(workmanagerDispatcher);
+    await Workmanager().registerOneOffTask(
+      'zafe-link-notice-$reader',
+      kLinkNoticeTask,
+      initialDelay: delay,
+      inputData: {'vault': vaultId, 'reader': reader},
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+    );
+  } catch (e) {
+    debugPrint('link notice not scheduled: ${describeError(e)}');
+  }
+}
+
+Future<void> notifyLinkedComputer(Map<String, dynamic>? input) async {
+  final vaultId = input?['vault'];
+  final reader = input?['reader'];
+  if (vaultId is! String || reader is! String) return;
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    await _ensureRust();
+    await _initNotifications();
+    if (!await notificationsEnabled()) return;
+    final record = (await LinkRecords.read(
+      vaultId,
+    )).where((r) => r.reader == reader && r.linked).firstOrNull;
+    if (record == null || record.noticeShown) return;
+    final stored = await ZafeSecureStore.instance.read(vaultId);
+    final material = stored.material;
+    if (material == null) return;
+    final vaultName = VaultName.display(
+      rust_vault.vaultSummary(material: material).name,
+      await VaultName.read(vaultId),
+    );
+    final u = linkedComputerUpdate(
+      vaultName: vaultName,
+      computer: computerName(record.device),
+      when: linkedWhen(record.at, DateTime.now()),
+    );
+    await _notifySetup(vaultId, u.proposalId, u.title, u.body);
+    await LinkRecords.put(vaultId, record.copyWith(noticeShown: true));
+  } catch (e, st) {
+    await _logBackgroundError('link notice', e, st);
+  }
+}
+
+Future<void> _checkLinks(
+  StoredVault v,
+  String vaultName,
+  bool hideAmounts,
+  ZafeEndpoints endpoints,
+  SharedPreferences prefs,
+) async {
+  final records = await LinkRecords.read(v.id);
+  final mine = [
+    for (final r in records)
+      if (r.linked) r.reader,
+  ];
+  final listed = await rust_link.linkedComputers(
+    relayUrl: endpoints.relayUrl,
+    seeds: v.identity!,
+    material: v.material!,
+  );
+  final known = {for (final r in records) r.reader};
+  final unknownKey = 'zafe_unknown_computers_${v.id}';
+  final told = prefs.getStringList(unknownKey) ?? const <String>[];
+  final unknown = [
+    for (final c in listed)
+      if (!known.contains(c.readerHex)) c.readerHex,
+  ];
+  for (final reader in unknown) {
+    if (told.contains(reader)) continue;
+    final u = unknownComputerUpdate(vaultName: vaultName);
+    await _notifySetup(v.id, u.proposalId, u.title, u.body);
+  }
+  await prefs.setStringList(unknownKey, unknown);
+  if (mine.isEmpty) return;
+  final drafts = await rust_link.linkDrafts(
+    relayUrl: endpoints.relayUrl,
+    seeds: v.identity!,
+    material: v.material!,
+    readers: mine,
+    clean: false,
+  );
+  final draftsKey = 'zafe_drafts_told_${v.id}';
+  final toldDrafts = prefs.getStringList(draftsKey) ?? const <String>[];
+  for (final d in drafts) {
+    final cursor = d.cursor.toString();
+    if (toldDrafts.contains(cursor)) continue;
+    final request = rust.parsePaymentRequest(
+      networkName: kZafeNetwork,
+      text: d.uri,
+    );
+    final u = draftUpdate(
+      vaultName: vaultName,
+      cursor: cursor,
+      payments: request.problem.isEmpty ? request.payments : const [],
+      hideAmounts: hideAmounts,
+    );
+    await _notifySetup(v.id, u.proposalId, u.title, u.body);
+  }
+  await prefs.setStringList(draftsKey, [
+    for (final d in drafts) d.cursor.toString(),
+  ]);
 }
 
 bool _listeningInForeground = false;
@@ -348,7 +467,7 @@ Future<void> _check(String? skipVaultId) async {
   for (final v in vaults) {
     if (v.id == skipVaultId) continue;
     if (v.ready) {
-      await _checkVault(v, hideAmounts, endpoints);
+      await _checkVault(v, hideAmounts, endpoints, prefs);
     } else if (v.identity != null && v.invite != null) {
       await _checkSetup(v, prefs, endpoints);
     }
@@ -425,6 +544,7 @@ Future<void> _checkVault(
   StoredVault v,
   bool hideAmounts,
   ZafeEndpoints endpoints,
+  SharedPreferences prefs,
 ) async {
   try {
     final seeds = v.identity!;
@@ -603,6 +723,11 @@ Future<void> _checkVault(
     debugPrint(
       'vault check: ${summary.name}: ${updates.length} notification(s)',
     );
+    try {
+      await _checkLinks(v, vaultName, hideAmounts, endpoints, prefs);
+    } catch (e) {
+      debugPrint('link check failed for ${v.id}: ${describeError(e)}');
+    }
   } catch (e, st) {
     debugPrint('vault check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('vault', e, st);

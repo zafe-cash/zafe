@@ -283,3 +283,38 @@ SeenSnapshot snapshotOf(
 
 int actionableCount(List<rust.ProposalInfo> proposals, {int? height}) =>
     proposals.where((p) => needsMyAction(p, height: height)).length;
+
+VaultUpdate draftUpdate({
+  required String vaultName,
+  required String cursor,
+  required List<rust.ScannedPayment> payments,
+  required bool hideAmounts,
+}) {
+  final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
+  final what = payments.length == 1
+      ? compactAddress(payments.first.address)
+      : '${payments.length} recipients';
+  return VaultUpdate(
+    proposalId: 'draft:$cursor',
+    title: '$vaultName: payment from your computer',
+    body: hideAmounts || payments.isEmpty
+        ? 'Open Zafe to check it.'
+        : '${amountWithTicker(ZecAmount.fromZatoshi(total).activity.amountText, hide: false)} to $what. Open Zafe to check it.',
+  );
+}
+
+VaultUpdate unknownComputerUpdate({required String vaultName}) => VaultUpdate(
+  proposalId: 'linked-computers',
+  title: '$vaultName: a computer you didn\'t link',
+  body: 'It can see the balance and payments. Open Zafe to unlink it.',
+);
+
+VaultUpdate linkedComputerUpdate({
+  required String vaultName,
+  required String computer,
+  required String when,
+}) => VaultUpdate(
+  proposalId: 'linked-computers',
+  title: '$vaultName: you linked a computer',
+  body: '$computer, $when. Not you? Open Zafe to unlink it.',
+);

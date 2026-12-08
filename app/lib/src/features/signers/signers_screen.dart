@@ -16,6 +16,7 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../providers/linked_computers_provider.dart';
 import '../../rust/api/proposals.dart'
     as rust
     show PendingSeatMove, RepairInfo, RepairRestart;
@@ -210,6 +211,22 @@ class SignersScreen extends ConsumerWidget {
                       leading: const AppIcon(AppIcons.renew, size: 20),
                       onPressed: () => context.push('/replace-signer'),
                       child: const Text('Replace a lost device'),
+                    ),
+                  ],
+                  if (vault.canSign) ...[
+                    SizedBox(
+                      height: members.length > 1 ? AppSpacing.s : AppSpacing.md,
+                    ),
+                    AppButton(
+                      expand: true,
+                      variant: AppButtonVariant.secondary,
+                      leading: const AppIcon(AppIcons.monitor, size: 20),
+                      onPressed: () => context.push('/linked-computers'),
+                      child: Text(
+                        ref.watch(linkedComputersProvider).anyLinked
+                            ? 'Linked computer'
+                            : 'Link a computer',
+                      ),
                     ),
                   ],
                 ],

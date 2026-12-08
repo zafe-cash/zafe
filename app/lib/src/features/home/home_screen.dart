@@ -42,6 +42,8 @@ import '../proposals/activity_feed.dart';
 import '../proposals/proposal_status.dart' show needsMyAction;
 import '../../providers/other_vaults_waiting_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../providers/linked_computers_provider.dart';
+import '../link/link_records.dart' show clockTime, computerName, shortDay;
 import '../../providers/vault_relay.dart';
 import '../../providers/zec_price_provider.dart';
 import '../../services/app_update.dart';
@@ -115,6 +117,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  final _linkNoticesShown = <String>{};
+
+  void _linkNotice(LinkedComputersState computers) {
+    if (ref.watch(notificationsEnabledProvider).value != false) return;
+    final now = DateTime.now();
+    for (final r in computers.records) {
+      final at = r.noticeAt;
+      if (!r.linked || r.noticeShown || at == null || now.isBefore(at)) {
+        continue;
+      }
+      if (!_linkNoticesShown.add(r.reader)) continue;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(appNoticesProvider.notifier)
+            .show(
+              AppNotice(
+                id: 'linked:${r.reader}',
+                title: 'You linked a computer',
+                body:
+                    '${computerName(r.device)}, ${shortDay(r.at)} ${clockTime(r.at)}. Not you? Unlink it in Signers.',
+              ),
+            );
+        unawaited(
+          ref.read(linkedComputersProvider.notifier).markNoticeShown(r.reader),
+        );
+      });
+    }
+  }
+
   Future<void> _startWatch() async {
     await startWatchWithPrimer(context);
     if (mounted) ref.invalidate(notificationsEnabledProvider);
@@ -163,6 +195,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final needsBackup = ref.watch(backupStatusProvider).value == false;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
     final unapproved = ref.watch(unapprovedSpendsProvider);
+    final computers = ref.watch(linkedComputersProvider);
+    ref.watch(linkDraftsProvider);
+    _linkNotice(computers);
 
     final failure = currentSyncFailure(ref);
     final tor = ref.watch(torProvider);
@@ -314,6 +349,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
                           ),
                           onTap: () => context.go('/activity'),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (computers.hasUnknown) ...[
+                        NoticeCard(
+                          title: 'A computer you didn’t link',
+                          body:
+                              'It can see ${ref.watch(activeVaultNameProvider) ?? summary.name}’s balance and payments.',
+                          onTap: () => context.push('/linked-computers'),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],

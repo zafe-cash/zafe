@@ -29,6 +29,9 @@ import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_status.dart';
 import '../signers/keep_seat.dart';
 import 'seat_elsewhere.dart';
+import '../../providers/linked_computers_provider.dart';
+import '../link/link_records.dart' show computerName;
+import '../send/payment_link.dart' show LinkedDraft, PendingPaymentLink;
 
 class Declines {
   const Declines({this.pending = const {}, this.failed = const {}});
@@ -209,12 +212,20 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         '';
     final move = moveRequest(ref.watch(relayMoveProvider));
     final mySeat = proposals.myPendingSeat(me);
+    final now = DateTime.now();
+    final linkRecords = ref.watch(linkedComputersProvider).records;
+    final myComputers = linkRecords.where((r) => r.linked).toList();
+    final drafts = [
+      for (final d in ref.watch(linkDraftsProvider))
+        if (draftLive(d, now)) d,
+    ];
     final seat = ref.watch(seatProvider).value;
     final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final waiting =
         (seatText == null ? 0 : 1) +
         (move == null ? 0 : 1) +
         (mySeat == null ? 0 : 1) +
+        drafts.length +
         proposals.items
             .where(
               (p) =>
@@ -271,6 +282,71 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           onAction: _keep,
           error: _keepError,
         ),
+      for (final d in drafts)
+        () {
+          final request = rust.parsePaymentRequest(
+            networkName: kZafeNetwork,
+            text: d.uri,
+          );
+          final payments = request.problem.isEmpty
+              ? request.payments
+              : const <rust.ScannedPayment>[];
+          final total = payments.fold(
+            BigInt.zero,
+            (sum, p) => sum + p.amountZat,
+          );
+          final device = myComputers
+              .where((r) => r.reader == d.readerHex)
+              .firstOrNull
+              ?.device;
+          final from = myComputers.length > 1
+              ? 'From your ${computerName(device)}'
+              : 'From your computer';
+          final first = payments.firstOrNull;
+          final base = first == null
+              ? 'This draft can\'t be paid'
+              : payments.length > 1
+              ? 'To ${payments.length} recipients'
+              : first.memo.isNotEmpty
+              ? first.memo
+              : 'To ${compactAddress(first.address)}';
+          void review() => context.push(
+            '/payment-request',
+            extra: PendingPaymentLink(
+              d.uri,
+              now,
+              draft: LinkedDraft(
+                cursor: d.cursor,
+                vaultId: ref.read(vaultProvider).activeId!,
+                expiresAt: DateTime.fromMillisecondsSinceEpoch(
+                  d.expiresAt.toInt() * 1000,
+                ),
+                from: from,
+              ),
+            ),
+          );
+          return RequestCard(
+            key: ValueKey('draft:${d.cursor}'),
+            tileKey: me ?? '',
+            who: from,
+            amount: payments.isEmpty
+                ? null
+                : hide
+                ? fixedPrivacyMask(length: 3)
+                : ZecAmount.fromZatoshi(total).activity.amountText,
+            detail: '$base · ${draftExpiresIn(d, now)}',
+            action: 'Review',
+            onTap: tap(review),
+            onAction: review,
+            onDecline: () => unawaited(
+              ref
+                  .read(linkDraftsProvider.notifier)
+                  .clear(d.cursor)
+                  .catchError((Object _) {}),
+            ),
+            declineLabel: 'Discard',
+          );
+        }(),
       for (final p in proposals.items)
         if (needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))

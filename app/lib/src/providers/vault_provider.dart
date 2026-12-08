@@ -68,8 +68,7 @@ class VaultBootstrap {
     final saved = prefs.getString(kActiveVaultKey);
     final activeId = vaults.any((v) => v.id == saved)
         ? saved
-        : (vaults.where((v) => v.usable).firstOrNull ?? vaults.firstOrNull)
-              ?.id;
+        : (vaults.where((v) => v.usable).firstOrNull ?? vaults.firstOrNull)?.id;
     return VaultBootstrap(
       vaults: vaults,
       activeId: activeId,
