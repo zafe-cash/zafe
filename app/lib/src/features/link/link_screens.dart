@@ -112,8 +112,10 @@ class ComputerRowView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final row = SizedBox(
-      height: 68,
+    final row = Container(
+      constraints: const BoxConstraints(minHeight: 68),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      alignment: Alignment.centerLeft,
       child: Row(
         children: [
           MobileReviewIconBadge(

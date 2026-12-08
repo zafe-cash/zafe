@@ -366,4 +366,41 @@ void main() {
       }
     }
   });
+
+  testWidgets('linked computer screens fit 360x640 at 200 % text', (
+    tester,
+  ) async {
+    await tester.runAsync(_loadFonts);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    for (final (name, screen) in [
+      ('intro', _intro),
+      ('check', _check),
+      ('linked', _linked),
+      ('unknown', _unknown),
+      ('request', _request),
+    ]) {
+      for (final data in [AppThemeData.dark, AppThemeData.light]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey('fit-$name-${data.hashCode}'),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: AppTheme(data: data, child: screen()),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        final error = tester.takeException();
+        expect(error, isNull, reason: '$name: $error');
+      }
+    }
+  });
 }

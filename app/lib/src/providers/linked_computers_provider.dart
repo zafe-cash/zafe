@@ -69,9 +69,10 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
   @override
   LinkedComputersState build() {
     final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    _listedAt = null;
     ref.listen(
       proposalsProvider.select((p) => p.refreshedAt),
-      (_, _) => unawaited(refresh()),
+      (_, _) => unawaited(refresh(force: false)),
     );
     if (id != null) {
       unawaited(_loadRecords(id));
@@ -116,10 +117,21 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
     }
   }
 
-  Future<void> refresh() async {
+  DateTime? _listedAt;
+
+  static const _listEvery = Duration(minutes: 1);
+
+  Future<void> refresh({bool force = true}) async {
     final vault = ref.read(vaultProvider);
     final id = vault.activeId;
     if (!vault.canSign || id == null || _loading) return;
+    final last = _listedAt;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < _listEvery) {
+      return;
+    }
+    _listedAt = DateTime.now();
     _loading = true;
     try {
       final records = await LinkRecords.read(id);
