@@ -10,6 +10,7 @@ pub const KEYGEN: &str = "keygen.state";
 pub const SAFETY_PIN: &str = "safety.pin";
 pub const SAFETY_SECRET: &str = "safety.secret";
 pub const RECOVERY: &str = "recovery";
+pub const LINK_PENDING: &str = "link-pending";
 pub const REQUEST_EXT: &str = "req";
 pub const OWN_SHARES_EXT: &str = "own";
 pub const SIGNING: &str = "signing";

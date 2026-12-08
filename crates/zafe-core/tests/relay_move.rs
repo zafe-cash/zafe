@@ -1,3 +1,5 @@
+pub mod linking;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -295,6 +297,13 @@ async fn a_move_with_the_old_relay_alive() {
         matches!(&err, NodeError::VaultMoved { url } if *url == started.target.relay),
         "{err:?}"
     );
+    let (computer, linked, view) =
+        linking::link_a_computer(&bob, &w.ids[1], &w.material(1), &w.dir.path().join("pc")).await;
+    assert_eq!(view.relay.url, new);
+    let (_, seen) = zafe_core::link::computer::load_view(&computer, linked.identity(), &view)
+        .await
+        .expect("a computer linked after the move reads the new relay");
+    assert_eq!(seen.moved().unwrap().target, started.target);
     let status = w.follow(2, &started.link).await.unwrap();
     assert!(status.switched);
     w.name(2, "Carol B").await.unwrap();

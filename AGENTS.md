@@ -466,9 +466,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
     hash>.marks`: hashes of the commitments a computer store made and released),
     `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time),
-    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`), `LINK_MESSAGE` 1 (hello / key / material /
-    sync, padded to 1 KiB), `VIEW_MATERIAL` 1 (the linked computer's vault data). Envelope
-    kinds appended: `LinkHello`, `LinkMaterial`, `LinkSync`; `Draft` (2b) comes next.
+    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`), `LINK_MESSAGE` 1 (hello / key + nonce /
+    material / sync / draft, padded to 1 KiB; unreleased, so the key's nonce went in without a
+    bump), `VIEW_MATERIAL` 1 (the linked computer's vault data), `LINK_PENDING` 1
+    (2026-12-08, `link-pending/<reader>`: a grant the phone made, sealed, until the material
+    leaves or the grant is revoked). Envelope kinds appended: `LinkHello`, `LinkMaterial`,
+    `LinkSync`, `Draft`.
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
@@ -486,7 +489,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   append, reseed, push, seat routes, grant. Readers never `touch` (`Access::keeps_alive`);
   their own `last_seen_day` moves once a day and `prune` drops them after 90 days unseen. A
   revoke (the member or the reader) leaves a tombstone answering `READER_REVOKED` (at most 8
-  per member) and takes the reader's inbox with its counters; a seat finish deletes the old
+  per member) and takes the reader's inbox, **its own sends** and its seq with their
+  counters (as do prune and seat finish), so churning readers can't fill a vault; a reader's
+  sends count against its member's half (`charged_sender`); a seat finish deletes the old
   member's readers (a plain 403: the computer learns of the move from the log,
   `LinkError::OwnerLeft`). A grant never moves a key to another member or revives a
   tombstone. The computer holds `ViewMaterial` only (no share, no `sk`, no create token),
@@ -494,6 +499,13 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   wallet is `AccountPurpose::ViewOnly`; `VaultWallet::propose` refuses it (`ViewOnly`). It
   accepts material only after its own Words match (`Pinned::words_match`), refuses a
   second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
+  **The words take the computer's nonce** (in its signed `Key`, keyed from its seeds and the
+  pinned hello), so they're fixed only after the hello is: someone who saw the code can't
+  grind a hello to match, and a phone the computer didn't pin never gets words
+  (`phone::await_words`). **No grant is left open**: the phone records it
+  (`LINK_PENDING`) before `grant_reader`, clears it once the material leaves or on
+  `refuse`, revokes a failed hello's grant, and `revoke_pending` runs at launch; the
+  computer lets go with `computer::abandon` (reader-signed, every mailbox it's in).
   Grants live only on the relay: a reseed or move doesn't carry them.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through

@@ -16,11 +16,13 @@ pub mod phone;
 
 pub const CODE_PREFIX: &str = "zafe-link-v";
 pub const CODE_LIFETIME_SECS: u64 = 120;
-pub const CODE_CLOCK_SKEW_SECS: u64 = zafe_proto::relay::MAX_REQUEST_SKEW_SECS;
+pub const CODE_CLOCK_SKEW_SECS: u64 = 30;
 pub const LINK_PAD_BYTES: usize = 1024;
 
 const MAC_PERSONAL: &[u8; 16] = b"Zafe_LinkHello__";
 const WORDS_PERSONAL: &[u8; 16] = b"Zafe_LinkWords__";
+const NONCE_KEY_PERSONAL: &[u8; 16] = b"Zafe_LinkNonceK_";
+const NONCE_PERSONAL: &[u8; 16] = b"Zafe_LinkNonce__";
 const MATERIAL_CONTEXT: &[u8] = b"Zafe link view material v1";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub enum LinkError {
     OwnerLeft,
     #[error("not a payment request this phone can take as a draft")]
     BadDraft,
+    #[error("the vault moved to {to}: the phone links this computer again there")]
+    Moved { to: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +105,10 @@ impl LinkCode {
     }
 }
 
+fn same_relay(a: &str, b: &str) -> bool {
+    crate::moves::normalize_relay_url(a) == crate::moves::normalize_relay_url(b)
+}
+
 fn binding(personal: &[u8; 16], key: Option<&[u8; 32]>, parts: &[&[u8]]) -> blake2b_simd::Hash {
     let mut params = blake2b_simd::Params::new();
     params.hash_length(32).personal(personal);
@@ -143,16 +151,26 @@ fn hello_mac_ok(code: &LinkCode, member: &IdentityPublic, ids: VaultIds, mac: &[
     bound_to(MAC_PERSONAL, Some(&code.secret), &code.reader, member, ids) == mac[..]
 }
 
-pub fn words(code: &LinkCode, member: &IdentityPublic, ids: VaultIds) -> String {
+pub fn words(code: &LinkCode, member: &IdentityPublic, ids: VaultIds, nonce: &[u8; 32]) -> String {
     let parts = [
         &code.secret[..],
         &code.reader.fingerprint(),
         &member.fingerprint(),
         &ids.vault,
         &ids.label,
+        &nonce[..],
     ];
     let h = binding(WORDS_PERSONAL, None, &parts);
     crate::sas::words_of(h.as_bytes().try_into().expect("32 bytes"))
+}
+
+fn key_nonce(reader: &Identity, member: &IdentityPublic, ids: VaultIds) -> [u8; 32] {
+    let seeds = zeroize::Zeroizing::new(reader.seeds().to_bytes());
+    let key = binding(NONCE_KEY_PERSONAL, None, &[&seeds[..]]);
+    let key: [u8; 32] = key.as_bytes().try_into().expect("32 bytes");
+    let key = zeroize::Zeroizing::new(key);
+    let nonce = bound_to(NONCE_PERSONAL, Some(&key), reader.public(), member, ids);
+    nonce.as_bytes().try_into().expect("32 bytes")
 }
 
 pub fn material_context(
@@ -178,6 +196,7 @@ pub enum LinkMessage {
     },
     Key {
         pq_key: Vec<u8>,
+        nonce: [u8; 32],
     },
     Material {
         sealed: Vec<u8>,
@@ -362,7 +381,8 @@ mod tests {
             vault: [1; 16],
             label: [2; 16],
         };
-        let base = words(&c, &member, ids);
+        let nonce = [8; 32];
+        let base = words(&c, &member, ids, &nonce);
         assert_eq!(base.split(' ').count(), crate::sas::WORDS);
         let other_member = *Identity::generate(&mut rng).public();
         let other_reader = LinkCode {
@@ -382,11 +402,12 @@ mod tests {
             ..ids
         };
         for changed in [
-            words(&c, &other_member, ids),
-            words(&other_reader, &member, ids),
-            words(&other_secret, &member, ids),
-            words(&c, &member, other_vault),
-            words(&c, &member, other_label),
+            words(&c, &other_member, ids, &nonce),
+            words(&other_reader, &member, ids, &nonce),
+            words(&other_secret, &member, ids, &nonce),
+            words(&c, &member, other_vault, &nonce),
+            words(&c, &member, other_label, &nonce),
+            words(&c, &member, ids, &[9; 32]),
         ] {
             assert_ne!(changed, base);
         }
@@ -398,10 +419,35 @@ mod tests {
     }
 
     #[test]
+    fn the_key_nonce_is_the_computers_own_and_binds_the_pinned_hello() {
+        let mut rng = StdRng::seed_from_u64(3);
+        let computer = Identity::generate(&mut rng);
+        let other_computer = Identity::generate(&mut rng);
+        let member = *Identity::generate(&mut rng).public();
+        let ids = VaultIds {
+            vault: [1; 16],
+            label: [2; 16],
+        };
+        let n = key_nonce(&computer, &member, ids);
+        assert_eq!(
+            n,
+            key_nonce(&computer, &member, ids),
+            "the same pin, the same nonce"
+        );
+        let ground = VaultIds {
+            label: [3; 16],
+            ..ids
+        };
+        assert_ne!(n, key_nonce(&computer, &member, ground));
+        assert_ne!(n, key_nonce(&other_computer, &member, ids));
+    }
+
+    #[test]
     fn messages_pad_to_whole_kibibytes() {
         let messages = [
             LinkMessage::Key {
                 pq_key: vec![7; crate::pq::PUBLIC_KEY_LEN],
+                nonce: [4; 32],
             },
             LinkMessage::Sync {
                 names: vec![([1; 32], "Ana".into())],

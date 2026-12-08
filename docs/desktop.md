@@ -268,4 +268,19 @@ Open:
 - **Pending link state at rest**: `PendingLink::from_parts` rebuilds a pending link from its
   seeds and code; the bridge must keep both sealed (the secret `s` is in the code) and drop
   them after 2 minutes or once linked.
+- **A computer linked before a relay move reads a frozen log.** The switch entry
+  (`VaultMoved`) lives only on the new relay, and move notices go to members, so the
+  computer can't see the move from the old relay. `load_view` returns `LinkError::Moved`
+  only when its own log names another relay. The fix is the open relay-move notice to the
+  computer (or the phone links it again on the new relay).
+- **Word grinding** (review 2026-12-08): fixed. The words take a nonce the computer derives
+  after pinning the hello and sends in its signed `Key`, so the phone shows words only once
+  the computer answered it (`phone::await_words`), and a hello can't be ground to match.
+  Bridge order: `grant` (records the grant, posts it and the hello) → poll `await_words` →
+  "They match" → poll `send_material`; mismatch or back-out → `refuse`; launch →
+  `revoke_pending`. Computer: `await_hello` → its own tap → `await_material`; mismatch,
+  `Contested`, expiry or back-out → `abandon`.
+- **`/v1/push/forget` and the seat-check routes take any signer**: forget deletes only the
+  signer's own token row (a reader has none) and seat checks aren't tied to a mailbox, so a
+  reader gains nothing there (`tests/readers.rs`).
 

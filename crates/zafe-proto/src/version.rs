@@ -43,6 +43,7 @@ pub const LINK_CODE: u16 = 1;
 pub const LINK_MESSAGE: u16 = 1;
 pub const VIEW_MATERIAL: u16 = 1;
 pub const UPDATE_FEED: u16 = 1;
+pub const LINK_PENDING: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -89,6 +90,7 @@ pub enum Format {
     LinkMessage,
     ViewMaterial,
     UpdateFeed,
+    LinkPending,
 }
 
 impl Format {
@@ -137,6 +139,7 @@ impl Format {
             Format::LinkMessage => LINK_MESSAGE,
             Format::ViewMaterial => VIEW_MATERIAL,
             Format::UpdateFeed => UPDATE_FEED,
+            Format::LinkPending => LINK_PENDING,
         }
     }
 
@@ -185,6 +188,7 @@ impl Format {
             Format::LinkMessage => "link message",
             Format::ViewMaterial => "view material",
             Format::UpdateFeed => "update feed",
+            Format::LinkPending => "pending computer link",
         }
     }
 }

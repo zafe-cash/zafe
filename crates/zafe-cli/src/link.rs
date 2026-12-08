@@ -36,6 +36,8 @@ pub enum LinkCmd {
     },
     Grant {
         code: String,
+        #[arg(long, default_value_t = 120)]
+        timeout_secs: u64,
     },
     Confirm {
         code: String,
@@ -45,6 +47,11 @@ pub enum LinkCmd {
         timeout_secs: u64,
     },
     List,
+    Pending {
+        #[arg(long)]
+        revoke: bool,
+    },
+    Abandon,
     Revoke {
         reader: String,
     },
@@ -89,10 +96,21 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
             words,
             timeout_secs,
         } => Box::pin(accept(home, relay, &words, timeout_secs)).await?,
-        LinkCmd::Grant { code } => {
+        LinkCmd::Grant { code, timeout_secs } => {
             let code = LinkCode::decode(&code)?;
-            let words =
-                phone::grant(relay, &home.identity()?, &home.material()?, &code, now()).await?;
+            let (me, material) = (home.identity()?, home.material()?);
+            phone::grant(relay, &me, &material, &code, &home.0, now()).await?;
+            let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs);
+            let words = loop {
+                if let Some(w) = phone::await_words(relay, &me, &material, &code).await? {
+                    break w;
+                }
+                if std::time::Instant::now() > deadline {
+                    phone::refuse(relay, &me, &material, &code, &home.0).await?;
+                    bail!("the computer hasn't answered (is `zafe link show` running?)");
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            };
             println!("words: {words}");
         }
         LinkCmd::Confirm {
@@ -102,12 +120,13 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
         } => {
             let code = LinkCode::decode(&code)?;
             let (me, material) = (home.identity()?, home.material()?);
-            if sas::normalize(&words) != phone::words_for(&me, &material, &code) {
-                phone::refuse(relay, &me, &material, &code).await?;
+            let shown = phone::await_words(relay, &me, &material, &code).await?;
+            if shown.as_deref() != Some(sas::normalize(&words).as_str()) {
+                phone::refuse(relay, &me, &material, &code, &home.0).await?;
                 bail!("the words differ: the computer is not linked");
             }
             let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs);
-            while !Box::pin(phone::send_material(relay, &me, &material, &code)).await? {
+            while !Box::pin(phone::send_material(relay, &me, &material, &code, &home.0)).await? {
                 if std::time::Instant::now() > deadline {
                     bail!("the computer hasn't answered (is `zafe link show` running?)");
                 }
@@ -125,6 +144,23 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
                     if r.revoked { " (unlinked)" } else { "" }
                 );
             }
+        }
+        LinkCmd::Pending { revoke } => {
+            let (me, material) = (home.identity()?, home.material()?);
+            if revoke {
+                let n = phone::revoke_pending(relay, &me, &material, &home.0).await?;
+                println!("revoked {n} pending link(s)");
+            } else {
+                for r in phone::pending_grants(&home.0, &me, &material)? {
+                    println!("{}", hex::encode(r.sig_pk));
+                }
+            }
+        }
+        LinkCmd::Abandon => {
+            let pinned = read_pinned(home).ok();
+            computer::abandon(relay, &pending(home)?, pinned.as_ref()).await?;
+            forget_link(home);
+            println!("abandoned the link");
         }
         LinkCmd::Revoke { reader } => {
             let reader: [u8; 32] = hex::decode(reader.trim())?
@@ -187,6 +223,17 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
     Ok(())
 }
 
+fn read_pinned(home: &Home) -> Result<Pinned> {
+    Ok(postcard::from_bytes(
+        &fs::read(home.path(LINK_PINNED_FILE)).context("no phone answered the code yet")?,
+    )?)
+}
+
+fn forget_link(home: &Home) {
+    let _ = fs::remove_file(home.path(LINK_CODE_FILE));
+    let _ = fs::remove_file(home.path(LINK_PINNED_FILE));
+}
+
 fn pending(home: &Home) -> Result<PendingLink> {
     let code = LinkCode::decode(
         &fs::read_to_string(home.path(LINK_CODE_FILE)).context("run `zafe link show` first")?,
@@ -213,10 +260,16 @@ async fn show(home: &Home, relay: &RelayClient, timeout_secs: u64) -> Result<()>
     println!("link code: {}", pending.code().encode());
     let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs);
     let pinned = loop {
-        if let Some(p) = computer::await_hello(relay, &pending, now()).await? {
-            break p;
+        match computer::await_hello(relay, &pending, now()).await {
+            Ok(Some(p)) => break p,
+            Ok(None) => {}
+            Err(e) => {
+                computer::abandon(relay, &pending, None).await?;
+                return Err(e.into());
+            }
         }
         if std::time::Instant::now() > deadline {
+            computer::abandon(relay, &pending, None).await?;
             bail!("no phone answered the code");
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -228,15 +281,10 @@ async fn show(home: &Home, relay: &RelayClient, timeout_secs: u64) -> Result<()>
 
 async fn accept(home: &Home, relay: &RelayClient, words: &str, timeout_secs: u64) -> Result<()> {
     let pending = pending(home)?;
-    let pinned: Pinned = postcard::from_bytes(
-        &fs::read(home.path(LINK_PINNED_FILE)).context("no phone answered the code yet")?,
-    )?;
-    let forget = || {
-        let _ = fs::remove_file(home.path(LINK_CODE_FILE));
-        let _ = fs::remove_file(home.path(LINK_PINNED_FILE));
-    };
+    let pinned = read_pinned(home)?;
     if sas::normalize(words) != pinned.words {
-        forget();
+        computer::abandon(relay, &pending, Some(&pinned)).await?;
+        forget_link(home);
         bail!("the words differ: show a new code");
     }
     let confirmed = pinned.words_match();
@@ -246,17 +294,20 @@ async fn accept(home: &Home, relay: &RelayClient, words: &str, timeout_secs: u64
             Ok(Some(v)) => break v,
             Ok(None) => {}
             Err(e) => {
-                forget();
+                computer::abandon(relay, &pending, Some(confirmed.pinned())).await?;
+                forget_link(home);
                 return Err(e.into());
             }
         }
         if std::time::Instant::now() > deadline {
+            computer::abandon(relay, &pending, Some(confirmed.pinned())).await?;
+            forget_link(home);
             bail!("no view material from the phone");
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     };
     fs::write(home.path(VIEW_FILE), view.to_bytes()?)?;
-    forget();
+    forget_link(home);
     println!("linked {}", view.descriptor.name);
     Ok(())
 }

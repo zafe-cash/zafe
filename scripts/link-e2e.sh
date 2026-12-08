@@ -78,6 +78,7 @@ echo "phone: $PHONE_WORDS  computer: $COMPUTER_WORDS"
 member D link accept --words "$PHONE_WORDS" > "$WORK/accept" 2>&1 &
 SHOW_PID=$!
 member A link confirm "$CODE" --words "$COMPUTER_WORDS"
+[[ -z "$(member A link pending)" ]] || { echo "the phone kept a pending link after sending" >&2; exit 1; }
 wait "$SHOW_PID"
 SHOW_PID=
 cat "$WORK/accept"

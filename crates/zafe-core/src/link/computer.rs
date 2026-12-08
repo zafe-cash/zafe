@@ -3,13 +3,13 @@ use serde::{Deserialize, Serialize};
 use zafe_proto::{envelope::ReplayGuard, Chain, Identity, IdentityPublic, IdentitySeeds, Kind};
 
 use super::{
-    ack, hello_mac_ok, material_context, read, send, words, LinkCode, LinkError, LinkMessage,
-    MaterialBody, CODE_LIFETIME_SECS,
+    ack, hello_mac_ok, key_nonce, material_context, read, send, words, LinkCode, LinkError,
+    LinkMessage, MaterialBody, CODE_LIFETIME_SECS,
 };
 use crate::{
     node::{load_log, read_log_verified, save_copy, NodeError, VaultIds},
     pq::PqKeys,
-    relay_client::RelayClient,
+    relay_client::{RelayClient, RelayClientError},
     vault::VaultState,
     view::ViewMaterial,
 };
@@ -118,7 +118,7 @@ async fn scan_hellos(relay: &RelayClient, link: &PendingLink) -> Result<Vec<Hell
                     sig_pk: h.from,
                     enc_pk: [0; 32],
                 };
-                if guard.check_and_record(h).is_err() {
+                if envelope.verify(&claimed).is_err() || guard.check_and_record(h).is_err() {
                     dropped.push(c);
                     continue;
                 }
@@ -193,8 +193,10 @@ pub async fn await_hello(
         return Err(LinkError::BadMaterial("the phone isn't a member of its vault".into()).into());
     }
     let pq = PqKeys::derive(me.seeds());
+    let nonce = key_nonce(me, member, *ids);
     let key = LinkMessage::Key {
         pq_key: pq.public().to_bytes(),
+        nonce,
     };
     send(relay, me, member, ids.label, &key).await?;
     let cursors: Vec<u64> = found.iter().map(|h| h.cursor).collect();
@@ -202,7 +204,7 @@ pub async fn await_hello(
     Ok(Some(Pinned {
         member: *member,
         ids: *ids,
-        words: words(code, member, *ids),
+        words: words(code, member, *ids, &nonce),
     }))
 }
 
@@ -263,6 +265,25 @@ pub async fn await_material(
     Ok(Some(view))
 }
 
+pub async fn abandon(
+    relay: &RelayClient,
+    link: &PendingLink,
+    pinned: Option<&Pinned>,
+) -> Result<(), NodeError> {
+    let me = &link.identity;
+    let mut labels = relay.mailboxes(me).await?;
+    labels.extend(pinned.map(|p| p.ids.label));
+    labels.sort();
+    labels.dedup();
+    for label in labels {
+        match relay.revoke_reader(me, label, me.public().sig_pk).await {
+            Ok(()) | Err(RelayClientError::Status { status: 403, .. }) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
 fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
     match relay.log_cache() {
         Some(_) => Ok(()),
@@ -281,6 +302,15 @@ fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> 
     }
     if !state.member_identities().contains(&view.owner) {
         return Err(LinkError::OwnerLeft.into());
+    }
+    if let Some(moved) = state.moved() {
+        let t = &moved.target;
+        if !(view.relay.label == t.label && crate::link::same_relay(&view.relay.url, &t.relay)) {
+            return Err(LinkError::Moved {
+                to: crate::moves::relay_host(&t.relay),
+            }
+            .into());
+        }
     }
     Ok(())
 }
