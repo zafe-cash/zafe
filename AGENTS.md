@@ -804,6 +804,11 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `Overlay` for its text field.
   Visual checks: `tool/screens/desktop_render_test.dart`, `desktop_states_test.dart`,
   `desktop_pages_test.dart` (fails on overflow; `DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
+  Desktop routes are `DeskRoutePage` (fade + rise): `CupertinoPage` ignores
+  `pageTransitionsTheme` and always slides. Large desktop art draws with
+  `RenderingStrategy.raster` under `RasterScale` (`DeskRasterArt`, `WelcomeArt(raster:)`):
+  Impeller has no picture cache, so vector art redrawn per frame made transitions lag.
+  Test desktop builds locally before pushing (Linux under WSLg: `docs/app-notes.md`).
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:vector_graphics/vector_graphics_compat.dart' show RenderingStrategy;
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/raster_scale.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
 
@@ -54,9 +58,9 @@ class DeskSplit extends StatelessWidget {
     final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
     final back = onBack ?? () => deskBack(context);
-    final picture = SvgPicture.asset(
-      'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
-      fit: BoxFit.cover,
+    final picture = DeskRasterArt(
+      asset: 'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
+      size: const Size(1080, 560),
       alignment: artAlignment,
     );
     return Focus(
@@ -607,4 +611,30 @@ class DeskSteps extends StatelessWidget {
       ),
     );
   }
+}
+
+class DeskRasterArt extends StatelessWidget {
+  const DeskRasterArt({
+    super.key,
+    required this.asset,
+    required this.size,
+    this.alignment = Alignment.center,
+  });
+
+  final String asset;
+  final Size size;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => RasterScale(
+      scale: math.max(box.maxWidth / size.width, box.maxHeight / size.height),
+      child: SvgPicture.asset(
+        asset,
+        fit: BoxFit.cover,
+        alignment: alignment,
+        renderingStrategy: RenderingStrategy.raster,
+      ),
+    ),
+  );
 }

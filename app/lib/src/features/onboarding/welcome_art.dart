@@ -5,8 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:vector_graphics/vector_graphics_compat.dart' show RenderingStrategy;
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/raster_scale.dart';
 import 'onboarding_art.dart';
 
 const _centre = Offset(540, 560);
@@ -24,9 +26,10 @@ Offset _keyAt(int k) {
 }
 
 class WelcomeArt extends StatefulWidget {
-  const WelcomeArt({super.key, this.replay});
+  const WelcomeArt({super.key, this.replay, this.raster = false});
 
   final Listenable? replay;
+  final bool raster;
 
   @override
   State<WelcomeArt> createState() => _WelcomeArtState();
@@ -163,6 +166,9 @@ class _WelcomeArtState extends State<WelcomeArt> with TickerProviderStateMixin {
         width: 1080,
         height: 1240,
         fit: BoxFit.fill,
+        renderingStrategy: widget.raster
+            ? RenderingStrategy.raster
+            : RenderingStrategy.picture,
       ),
     );
     final dark = identical(context.colors, AppColors.dark);
@@ -179,7 +185,7 @@ class _WelcomeArtState extends State<WelcomeArt> with TickerProviderStateMixin {
     ];
     final rim = layer('rim'), glint = layer('glint');
     final wheel = layer('wheel'), top = layer('top');
-    return FittedBox(
+    final art = FittedBox(
       fit: BoxFit.cover,
       child: SizedBox(
         width: 1080,
@@ -215,6 +221,13 @@ class _WelcomeArtState extends State<WelcomeArt> with TickerProviderStateMixin {
             top,
           ],
         ),
+      ),
+    );
+    if (!widget.raster) return art;
+    return LayoutBuilder(
+      builder: (context, box) => RasterScale(
+        scale: math.max(box.maxWidth / 1080, box.maxHeight / 1240),
+        child: art,
       ),
     );
   }

@@ -40,7 +40,9 @@ class DeskWelcomeScene extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ExcludeSemantics(child: WelcomeArt(replay: _doorClicks)),
+                    ExcludeSemantics(
+                      child: WelcomeArt(replay: _doorClicks, raster: true),
+                    ),
                     Align(
                       alignment: const Alignment(0, 560 / 1240 * 2 - 1),
                       child: FractionallySizedBox(
@@ -137,6 +139,7 @@ class DeskWelcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    _warmNextArt(context);
     final d = context.desk;
     final facts = [
       (
@@ -255,6 +258,24 @@ class DeskWelcome extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+const _nextArt = [
+  'create_stones',
+  'join_doorway',
+  'restore_key',
+  'link_window',
+];
+
+void _warmNextArt(BuildContext context) {
+  final theme = context.appTheme == AppThemeData.dark ? 'dark' : 'light';
+  for (final art in _nextArt) {
+    unawaited(
+      SvgAssetLoader(
+        'assets/illustrations/${art}_$theme.svg',
+      ).loadBytes(context),
     );
   }
 }

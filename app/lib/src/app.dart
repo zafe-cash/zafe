@@ -75,7 +75,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
       : '/welcome';
 
   Page<void> page(Widget child, {bool desk = false}) => isDesktopPlatform
-      ? NoTransitionPage(child: desk ? child : DeskLegacyPage(child: child))
+      ? DeskRoutePage(child: desk ? child : DeskLegacyPage(child: child))
       : CupertinoPage(child: AppColumn(child: child));
 
   late final GoRouter router;
@@ -276,7 +276,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/welcome',
       pageBuilder: (_, _) => isDesktopPlatform
-          ? const NoTransitionPage(child: WelcomeScreen())
+          ? DeskRoutePage(child: const WelcomeScreen())
           : const CupertinoPage(child: WelcomeScreen()),
     ),
     GoRoute(

@@ -1121,6 +1121,19 @@ Learned while studying it:
 
 ## Device testing and toolchain
 
+- **Desktop builds under WSLg** (2026-12-09): `app/desktop/use-desktop-deps.sh on`, then
+  `flutter build linux --release --dart-define=ZAFE_NETWORK=test
+  --dart-define=ZAFE_RELAY_URL=https://testnet.relay.zafe.cash
+  --dart-define=ZAFE_LINK_HOST=testnet.zafe.cash` (needs CI's apt list: `libgtk-3-dev`
+  and friends, `.github/workflows/desktop-build.yml`); `use-desktop-deps.sh off` before
+  any commit or Android build, then `git checkout -- app/pubspec.lock` (turning the
+  overrides off re-resolves Firebase to newer versions). Launch with `GALLIUM_DRIVER=d3d12
+  MESA_LOADER_DRIVER_OVERRIDE=d3d12`: WSLg's default Zink driver fails here and Flutter
+  falls back to software, which drew the welcome art as a strip. Frame timing: a
+  `flutter drive --profile -d linux` integration test with `watchPerformance` (needs
+  `flutter_driver` as a dev dependency for the run only). Welcome to Create, average
+  raster per frame on this WSLg: iOS slide + vector art 112 ms, fade + vector art 67 ms,
+  fade + raster art 29 ms, blank pages 26 ms (WSLg's floor).
 - **Toolchain**: `~/android/install-toolchain.sh`, then `source ~/android/env.sh`: JDK 17
   at `~/android/jdk-17`, Android SDK at `~/android/sdk` (platform 36, build-tools 36.0.0).
   env.sh puts `~/flutter` (3.41, too old for `pubspec.yaml`) first; Flutter 3.50 is at

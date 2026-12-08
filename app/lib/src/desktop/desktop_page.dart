@@ -305,3 +305,37 @@ class DeskBarRow extends StatelessWidget {
     );
   }
 }
+
+class DeskRoutePage<T> extends CustomTransitionPage<T> {
+  const DeskRoutePage({super.key, required super.child})
+    : super(
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 160),
+        transitionsBuilder: _rise,
+      );
+
+  static final _offset = Tween(
+    begin: const Offset(0, 0.015),
+    end: Offset.zero,
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
+
+  static Widget _rise(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+      child: SlideTransition(
+        position: animation.drive(_offset),
+        child: RepaintBoundary(child: child),
+      ),
+    );
+  }
+}
