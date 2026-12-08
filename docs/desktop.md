@@ -179,6 +179,10 @@ The first desktop release ships with updates; none exist today (phones use Play 
 - **Rules:** never during a send or signing step; a relay or network upgrade's
   `UpdateRequired` leads straight to the installer.
 - Order: after the linked computer.
+- **Built 2026-12-08, not run** ([desktop/release.md](desktop/release.md)): the release
+  workflow (draft release, `SHA256SUMS`, attestations, SignPath passes off until configured),
+  the signed feed at `zafe.cash/desktop/<net>/latest.json`, the Windows installer and AppImage
+  paths, the flat apt repository. Not yet: winget, zsync, Sparkle (macOS links the release).
 
 ## Phases
 

@@ -1,0 +1,489 @@
+name: Release (desktop)
+
+on:
+  push:
+    tags: ['desktop-v*', 'desktop-mainnet-v*']
+  workflow_dispatch:
+    inputs:
+      network:
+        description: Network
+        type: choice
+        options: [testnet, mainnet]
+        required: true
+      version:
+        description: Version (1.2.3); the release is tagged desktop-v<version> or desktop-mainnet-v<version> when published
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}-${{ inputs.network }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Version and checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      network: ${{ steps.version.outputs.network }}
+      label: ${{ steps.version.outputs.label }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      pkg: ${{ steps.version.outputs.pkg }}
+      critical: ${{ steps.class.outputs.critical }}
+      minimum: ${{ steps.class.outputs.minimum }}
+      relay: ${{ steps.version.outputs.relay }}
+      link_host: ${{ steps.version.outputs.link_host }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        id: version
+        env:
+          INPUT_NETWORK: ${{ inputs.network }}
+          INPUT_VERSION: ${{ inputs.version }}
+          TESTNET_RELAY: ${{ vars.ZAFE_RELAY_URL }}
+          TESTNET_LINK_HOST: ${{ vars.ZAFE_TESTNET_LINK_HOST }}
+          MAINNET_LINK_HOST: ${{ vars.ZAFE_LINK_HOST }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            label="$INPUT_NETWORK"; v="$INPUT_VERSION"
+          else
+            case "$GITHUB_REF_NAME" in
+              desktop-mainnet-v*) label=mainnet; v="${GITHUB_REF_NAME#desktop-mainnet-v}" ;;
+              desktop-v*) label=testnet; v="${GITHUB_REF_NAME#desktop-v}" ;;
+              *) echo "::error::Unexpected tag $GITHUB_REF_NAME"; exit 1 ;;
+            esac
+          fi
+          if ! echo "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::Version '$v' is not like 1.2.3 (the update feed takes only that form)"; exit 1
+          fi
+          case "$label" in
+            testnet) net=test; pkg=zafe-testnet; tag="desktop-v$v"; relay="$TESTNET_RELAY"; link="$TESTNET_LINK_HOST" ;;
+            mainnet) net=main; pkg=zafe; tag="desktop-mainnet-v$v"; relay=""; link="$MAINNET_LINK_HOST" ;;
+            *) echo "::error::Unknown network $label"; exit 1 ;;
+          esac
+          {
+            echo "network=$net"; echo "label=$label"; echo "version=$v"; echo "tag=$tag"; echo "pkg=$pkg"
+            echo "relay=$relay"; echo "link_host=$link"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Release class
+        id: class
+        run: |
+          f="docs/releases/desktop-${{ steps.version.outputs.version }}.md"
+          class=optional; minimum=0.0.0
+          if [ -f "$f" ]; then
+            class=$(sed -n 's/^class: *//p' "$f" | head -1)
+            minimum=$(sed -n 's/^minimum: *//p' "$f" | head -1)
+            minimum="${minimum:-0.0.0}"
+          fi
+          case "$class" in
+            essential) critical=true ;;
+            optional) critical=false ;;
+            *) echo "::error::$f: class must be optional or essential, got '$class'"; exit 1 ;;
+          esac
+          echo "$minimum" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+            || { echo "::error::$f: minimum '$minimum' is not like 1.2.3"; exit 1; }
+          echo "critical=$critical" >> "$GITHUB_OUTPUT"
+          echo "minimum=$minimum" >> "$GITHUB_OUTPUT"
+
+      - name: Check configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ steps.version.outputs.label }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELAY: ${{ steps.version.outputs.relay }}
+          LINK_HOST: ${{ steps.version.outputs.link_host }}
+        run: |
+          missing=0
+          if [ "$LABEL" = testnet ]; then
+            case "$RELAY" in
+              https://*) ;;
+              *) echo "::error::Set the repository variable ZAFE_RELAY_URL to an https:// URL"; missing=1 ;;
+            esac
+          else
+            sha=$(git rev-parse HEAD)
+            staged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/desktop-v" \
+              --jq ".[] | select(.object.sha == \"$sha\") | .ref")
+            [ -n "$staged" ] || { echo "::error::No desktop-v* tag on this commit. Release desktop-v$VERSION (testnet) first, try it, then desktop-mainnet-v$VERSION on the same commit."; missing=1; }
+            [ "$(curl -fsS --max-time 15 https://relay.zafe.cash/health || true)" = ok ] \
+              || { echo "::error::https://relay.zafe.cash/health did not answer ok"; missing=1; }
+          fi
+          case "$LINK_HOST" in
+            '') echo "::error::Set ZAFE_LINK_HOST / ZAFE_TESTNET_LINK_HOST: without it invites are zafe:// links"; missing=1 ;;
+            *[!a-z0-9.-]*|.*|*.|*..*) echo "::error::The link host must be a bare lower-case host like zafe.example"; missing=1 ;;
+          esac
+          exit $missing
+
+  linux:
+    name: Linux (x64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: desktop-release
+    env:
+      NETWORK: ${{ needs.prepare.outputs.network }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_DESKTOP_VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
+      ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: app
+        run: |
+          desktop/use-desktop-deps.sh on
+          flutter pub get
+          relay=()
+          [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
+          flutter build linux --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
+            --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+      - name: TPM setup helper
+        run: |
+          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
+          cp target/release/zafe-tpm-setup app/build/linux/x64/release/bundle/
+      - name: Apt keyring (when the apt signing key is set)
+        id: apt
+        env:
+          APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_KEY" ]; then
+            echo "::notice::No ZAFE_APT_SIGNING_KEY: the .deb carries no apt source, so it never updates through apt"
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/apt-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_KEY" | gpg --batch --import
+          gpg --batch --export > "$RUNNER_TEMP/apt-keyring.gpg"
+          rm -rf "$GNUPGHOME"
+          echo "keyring=$RUNNER_TEMP/apt-keyring.gpg" >> "$GITHUB_OUTPUT"
+      - name: Package (deb, AppImage)
+        env:
+          ZAFE_APT_KEYRING: ${{ steps.apt.outputs.keyring }}
+        run: |
+          app/desktop/package-linux.sh "$NETWORK" app/build/linux/x64/release/bundle dist
+          rm -f dist/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/
+          retention-days: 7
+
+  windows:
+    name: Windows (x64)
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 180
+    environment: desktop-release
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+      NETWORK: ${{ needs.prepare.outputs.network }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_DESKTOP_VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
+      ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
+      RELEASE_DIR: app/build/windows/x64/runner/Release
+      SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: app
+        shell: bash
+        run: |
+          desktop/use-desktop-deps.sh on
+          flutter pub get
+          relay=()
+          [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
+          flutter build windows --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
+            --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+      - name: TPM setup helper
+        shell: bash
+        run: |
+          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
+          cp target/release/zafe-tpm-setup.exe "$RELEASE_DIR/"
+      - name: Inno Setup
+        shell: bash
+        run: |
+          if ! command -v iscc >/dev/null && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+            choco install innosetup --no-progress -y
+          fi
+      - name: Version resources
+        shell: pwsh
+        run: |
+          foreach ($f in 'zafe.exe', 'rust_lib_zafe.dll', 'zafe-tpm-setup.exe') {
+            $info = (Get-Item "$env:RELEASE_DIR\$f").VersionInfo
+            "$f`: $($info.ProductName) $($info.ProductVersion)"
+            if ($info.ProductVersion -notlike "$env:VERSION*") { throw "$f has version '$($info.ProductVersion)', not $env:VERSION" }
+          }
+
+      - name: Package (unsigned)
+        if: env.SIGNPATH != 'true'
+        shell: bash
+        run: |
+          echo "::notice::SignPath is not configured (repository variable SIGNPATH_ORGANIZATION_ID): the installer is unsigned"
+          app/desktop/package-windows.sh "$NETWORK" "$RELEASE_DIR" dist
+          rm -f dist/*.sha256
+
+      - name: 'SignPath 1/3: collect our PE files and the uninstaller'
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        run: |
+          mkdir -p to-sign
+          cp "$RELEASE_DIR"/zafe.exe "$RELEASE_DIR"/rust_lib_zafe.dll "$RELEASE_DIR"/zafe-tpm-setup.exe to-sign/
+          if ZAFE_SIGNED_UNINSTALLER_DIR=to-sign app/desktop/package-windows.sh "$NETWORK" "$RELEASE_DIR" pass1; then
+            echo "::error::ISCC built a setup without a signed uninstaller"; exit 1
+          fi
+          ls to-sign/uninst-*.e32 >/dev/null || { echo "::error::ISCC wrote no uninst-*.e32 to sign"; exit 1; }
+          rm -rf pass1
+      - name: 'SignPath 1/3: upload'
+        id: files
+        if: env.SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: to-sign-files
+          path: to-sign/
+          retention-days: 2
+      - name: 'SignPath 1/3: sign'
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_FILES_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.files.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-files
+      - name: 'SignPath 2/3: build the setup from the signed files'
+        if: env.SIGNPATH == 'true'
+        shell: bash
+        run: |
+          for f in zafe.exe rust_lib_zafe.dll zafe-tpm-setup.exe; do cp "signed-files/$f" "$RELEASE_DIR/$f"; done
+          mkdir -p signed-uninstaller
+          cp signed-files/uninst-*.e32 signed-uninstaller/
+          ZAFE_SIGNED_UNINSTALLER_DIR=signed-uninstaller app/desktop/package-windows.sh "$NETWORK" "$RELEASE_DIR" setup
+          rm -f setup/*.sha256
+      - name: 'SignPath 3/3: upload'
+        id: setup
+        if: env.SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: to-sign-setup
+          path: setup/
+          retention-days: 2
+      - name: 'SignPath 3/3: sign'
+        if: env.SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: dist
+      - name: 'SignPath: check every signature'
+        if: env.SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem dist\*.exe) + @(Get-ChildItem signed-files\*.exe, signed-files\*.dll)
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            "$($f.Name): $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$($f.Name) is not validly signed" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/
+          retention-days: 7
+
+  macos:
+    name: macOS (arm64, unsigned)
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      NETWORK: ${{ needs.prepare.outputs.network }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_DESKTOP_VERSION: ${{ needs.prepare.outputs.version }}
+      ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
+      ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: app
+        run: |
+          desktop/use-desktop-deps.sh on
+          desktop/macos-network.sh "$NETWORK"
+          flutter pub get
+          relay=()
+          [ -z "$ZAFE_RELAY_URL" ] || relay=(--dart-define=ZAFE_RELAY_URL="$ZAFE_RELAY_URL")
+          flutter build macos --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
+            --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}"
+      - name: Package (dmg)
+        run: |
+          app/desktop/package-macos.sh "$NETWORK" app/build/macos/Build/Products/Release dist
+          rm -f dist/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/
+          retention-days: 7
+
+  publish:
+    name: Checksums, feed, attestations and the draft release
+    needs: [prepare, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: desktop-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      NETWORK: ${{ needs.prepare.outputs.network }}
+      LABEL: ${{ needs.prepare.outputs.label }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      PKG: ${{ needs.prepare.outputs.pkg }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Files
+        id: files
+        run: |
+          cd dist
+          rm -f ./*.sha256 SHA256SUMS
+          setup="$PKG-$VERSION-windows-x64-setup.exe"
+          deb="$PKG-$VERSION-amd64.deb"
+          appimage="$PKG-$VERSION-x86_64.AppImage"
+          dmg=$(ls "$PKG-$VERSION"-macos-*.dmg)
+          for f in "$setup" "$deb" "$appimage" "$dmg"; do
+            [ -f "$f" ] || { echo "::error::$f is missing"; ls -la; exit 1; }
+          done
+          { echo "setup=$setup"; echo "deb=$deb"; echo "appimage=$appimage"; echo "dmg=$dmg"; } >> "$GITHUB_OUTPUT"
+          ls -la
+
+      - name: Update feed (when the update key is set)
+        env:
+          KEY: ${{ secrets.ZAFE_UPDATE_SIGNING_KEY }}
+          CRITICAL: ${{ needs.prepare.outputs.critical }}
+          MINIMUM: ${{ needs.prepare.outputs.minimum }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::No ZAFE_UPDATE_SIGNING_KEY: no update feed, so installed apps won't offer this version"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$RUNNER_TEMP/update-key.pem"' EXIT
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          python3 scripts/release/make-update-feed.py --network "$NETWORK" --version "$VERSION" \
+            --minimum "$MINIMUM" --critical "$CRITICAL" --sequence "$(date +%s)" \
+            --notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" --base-url "$base" \
+            --file "windows-x64=dist/${{ steps.files.outputs.setup }}" \
+            --file "linux-x64-deb=dist/${{ steps.files.outputs.deb }}" \
+            --file "linux-x64-appimage=dist/${{ steps.files.outputs.appimage }}" \
+            --file "macos-arm64=dist/${{ steps.files.outputs.dmg }}" \
+            --out dist/latest.json
+          scripts/release/sign-update-feed.sh "$RUNNER_TEMP/update-key.pem" dist/latest.json
+          cat dist/latest.json
+
+      - name: Apt repository (when the apt signing key is set)
+        env:
+          APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_KEY" ]; then
+            echo "::notice::No ZAFE_APT_SIGNING_KEY: no apt repository for this release"
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/apt-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$APT_KEY" | gpg --batch --import
+          scripts/release/make-apt-repo.sh "$NETWORK" "dist/${{ steps.files.outputs.deb }}" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" "$RUNNER_TEMP/apt"
+          tar -C "$RUNNER_TEMP/apt" -czf "dist/apt-$NETWORK.tar.gz" .
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
+      - name: Notes
+        run: |
+          {
+            if [ "$LABEL" = testnet ]; then
+              echo "Zafe $VERSION for computers, **Zcash testnet** (TAZ). Testnet only: don't use real funds."
+            else
+              echo "Zafe $VERSION for computers, **Zcash mainnet** (ZEC), **beta**. The code has not had its"
+              echo "external security audit yet: only use money you can afford to lose."
+            fi
+            echo
+            echo "- **Windows 10/11 (x64):** \`${{ steps.files.outputs.setup }}\`"
+            echo "- **Linux (x64):** \`${{ steps.files.outputs.deb }}\` or \`${{ steps.files.outputs.appimage }}\`"
+            echo "- **macOS (Apple silicon, not notarized):** \`${{ steps.files.outputs.dmg }}\`"
+            echo
+            echo "Verify: \`sha256sum -c SHA256SUMS --ignore-missing\`, and that GitHub built the file:"
+            echo "\`gh attestation verify <file> -R $GITHUB_REPOSITORY\`."
+          } > "$RUNNER_TEMP/notes.md"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Zafe ${{ needs.prepare.outputs.version }} for computers (${{ needs.prepare.outputs.label }})
+          body_path: ${{ runner.temp }}/notes.md
+          draft: true
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: dist/*

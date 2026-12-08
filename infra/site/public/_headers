@@ -27,3 +27,6 @@
 
 /.well-known/security.txt
   Cache-Control: public, max-age=300
+
+/desktop/*
+  Cache-Control: public, max-age=300

@@ -1,0 +1,133 @@
+# Releasing desktop
+
+Status 2026-12-08: built, never run. `.github/workflows/desktop-release.yml` builds Windows,
+Linux and macOS for one network, signs what it has keys for, and leaves a **draft** GitHub
+release. Nothing goes out until a human publishes the draft. Phone releases are separate
+(`v*`, `mainnet-v*` in [../releasing.md](../releasing.md)); the desktop tags never match them.
+
+## Order
+
+1. Run the phone app flows and the desktop checks on the release commit (as for phones).
+2. Optional: `docs/releases/desktop-<version>.md` with `class: essential` (the feed marks it
+   critical: apps open the update dialog) and `minimum: 1.2.3` (older apps must update).
+   Without the file: optional, minimum 0.0.0.
+3. Tag testnet: `git tag desktop-v<version> && git push origin desktop-v<version>`. Or run
+   the workflow by hand (network, version): the tag is made when the draft is published.
+4. Approve the `desktop-release` environment, and each SignPath request when SignPath is on
+   (three per release: our files, then the setup).
+5. Review the draft: the files, `SHA256SUMS`, `latest.json`. Install it on a clean machine.
+6. Publish. `desktop-published.yml` runs the site workflow on `main`, which copies the
+   newest published feed and apt repository to `zafe.cash/desktop/<main|test>/`. Installed
+   apps see the update within six hours.
+7. Mainnet: tag `desktop-mainnet-v<version>` on the **same commit**; the workflow refuses a
+   commit without a `desktop-v*` tag and needs `relay.zafe.cash/health`.
+
+## What a release holds
+
+| File | Made by |
+| --- | --- |
+| `<pkg>-<v>-windows-x64-setup.exe` | Inno Setup; signed by SignPath when configured |
+| `<pkg>-<v>-amd64.deb`, `<pkg>-<v>-x86_64.AppImage` | `package-linux.sh`; the .deb carries the apt source and keyring when the apt key is set |
+| `<pkg>-<v>-macos-arm64.dmg` | `package-macos.sh`, ad-hoc signed, not notarized |
+| `latest.json`, `latest.json.sig` | `make-update-feed.py` + `sign-update-feed.sh` (update key) |
+| `apt-<net>.tar.gz` | `make-apt-repo.sh` (apt key): `InRelease`, `Release(.gpg)`, `Packages(.gz)`, keyring, redirect line |
+| `SHA256SUMS` | over every file above, after the last signature |
+
+Every file gets a GitHub build attestation (`gh attestation verify <file> -R zafe-cash/zafe`).
+
+## Secrets and variables to create
+
+In the **`desktop-release` environment** (Settings, Environments; add required reviewers and
+a tag rule for `desktop-v*` and `desktop-mainnet-v*`):
+
+| Name | Kind | What | Without it |
+| --- | --- | --- | --- |
+| `ZAFE_UPDATE_SIGNING_KEY` | secret | the update key's private PEM (below) | no feed: apps never hear of the release |
+| `ZAFE_APT_SIGNING_KEY` | secret | an armored GPG private key, no passphrase, used only for the apt repository | no apt repository; the .deb has no apt source |
+| `SIGNPATH_API_TOKEN` | secret | SignPath CI user token | (needed only with the variable below) |
+| `SIGNPATH_ORGANIZATION_ID` | variable | turns the three SignPath passes on | unsigned installer, with a notice |
+| `SIGNPATH_PROJECT_SLUG` | variable | e.g. `zafe` | |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | variable | `release-signing` (or `test-signing` first) | |
+| `SIGNPATH_FILES_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP of `zafe.exe`, `rust_lib_zafe.dll`, `zafe-tpm-setup.exe` and `uninst-*.e32` (all PE files: list `*.e32` as a PE file) | |
+| `SIGNPATH_SETUP_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP holding the setup `.exe` | |
+
+Repository variables already used by phone releases: `ZAFE_RELAY_URL`,
+`ZAFE_TESTNET_LINK_HOST`, `ZAFE_LINK_HOST`.
+
+## One-time keys
+
+**Update key** (Ed25519, signs only feeds), on an offline machine:
+
+```bash
+scripts/release/make-update-key.sh /media/usb/zafe-update-key
+```
+
+It prints the `FEED_KEYS` line for `crates/zafe-core/src/update.rs` (commit it; an app
+built before that line has updates off) and the `gh secret set ZAFE_UPDATE_SIGNING_KEY`
+command. Keep two offline copies. To rotate: add the new key to `FEED_KEYS`, release, wait
+until users have it, then sign with the new key and drop the old one.
+
+**Apt key** (GPG):
+
+```bash
+export GNUPGHOME="$(mktemp -d)"
+gpg --batch --passphrase '' --quick-gen-key "Zafe apt repository <support@zafe.cash>" ed25519 sign 5y
+gpg --armor --export-secret-keys | gh secret set ZAFE_APT_SIGNING_KEY --env desktop-release
+gpg --armor --export > zafe-apt-public.asc    # keep; the release also serves it as a keyring
+```
+
+**SignPath**: after the first unsigned testnet release (their terms need a released
+project), apply with the answers drafted in [signing.md](signing.md); create the two
+artifact configurations and the policy, then set the variables above. Until then the
+workflow skips signing with a notice.
+
+## Hosting
+
+- **Update feed:** `https://zafe.cash/desktop/<main|test>/latest.json` (+ `.sig`), copied
+  by the site build from the newest *published* desktop release (`--exclude-drafts`). It needs
+  no new infrastructure: the site already deploys from CI and serves static files. GitHub's
+  `releases/latest/download/` was rejected: it names one release for the whole repository,
+  and phone and desktop, testnet and mainnet releases all live there. The host isn't
+  trusted: the app checks the signature, the network, the sequence and each file's sha256.
+- **Apt repository:** flat repository at `https://zafe.cash/desktop/<net>/apt/`. Cloudflare
+  static assets allow 25 MiB per file, too small for the .deb, so the site serves only the
+  signed metadata and a `_redirects` line sends `/desktop/<net>/apt/<file>.deb` to the
+  release asset on GitHub; apt follows the redirect and checks the sha256 in `Packages`.
+- **Installers:** GitHub release assets.
+
+Users who installed the `.deb` get updates through apt with nothing to set up (the package
+installs `/etc/apt/sources.list.d/<pkg>.sources` and its keyring). Others:
+
+```bash
+sudo curl -fsSLo /usr/share/keyrings/zafe-testnet-archive-keyring.gpg \
+  https://zafe.cash/desktop/test/apt/zafe-archive-keyring.gpg
+printf 'Types: deb\nURIs: https://zafe.cash/desktop/test/apt/\nSuites: ./\nSigned-By: /usr/share/keyrings/zafe-testnet-archive-keyring.gpg\n' \
+  | sudo tee /etc/apt/sources.list.d/zafe-testnet.sources
+sudo apt update && sudo apt install zafe-testnet
+```
+
+## In the app (`services/desktop_update.dart`, bridge `api/update.rs`, core `update.rs`)
+
+- Checks on start, every six hours and on unlock, only in builds with `ZAFE_VERSION`, through
+  the Tor route when Tor is on. A required update (below `minimum`, `critical`, or the server's
+  `UpdateRequired`) opens a dialog once per version; never while a payment is being sent.
+- **Windows:** downloads the setup to a fresh folder in `%TEMP%`, checks its sha256, holds it
+  open without write sharing, starts it elevated with `/SILENT /SP- /SUPPRESSMSGBOXES
+  /NORESTART /CLOSEAPPLICATIONS /relaunch=1`, and quits. The setup upgrades in place (no
+  uninstaller, so no TPM undefine), skips the TPM step (silent, asked flag, or an anchor
+  record for this app id) and reopens Zafe as the signed-in user.
+- **AppImage:** downloads next to `$APPIMAGE`, checks the sha256, renames over it, offers
+  Restart. No zsync: a full download keeps one code path. Not writable: the card says so.
+- **.deb:** "Update with your system updater" when the apt source is installed, else the
+  release page.
+- **macOS:** the card links the release page. Sparkle isn't wired: the build is ad-hoc
+  signed and never run here, and Sparkle's docs ask for Developer ID signing; add it with
+  notarization.
+
+## Not run yet
+
+- The workflow itself (no push). Windows: the installer launch, `/relaunch`, the anchor
+  check and the version resources were compiled (mingw for `zafe-tpm-setup.exe`), not run.
+  Test on Windows 11: install 0.x, publish 0.y to a test feed, Install from the card, check
+  the TPM anchor survives (`zafe-tpm-setup` not re-run, `anchors\` unchanged) and Zafe reopens.
+- SignPath passes (needs acceptance), and Smart App Control with the unsigned Flutter DLLs.

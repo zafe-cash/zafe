@@ -9,7 +9,8 @@ SEO: `docs/seo.md`.
 | Path | Source | Notes |
 |---|---|---|
 | `/` | `pages/index.astro` | One script: `public/assets/js/loops.js` (pause buttons, pauses loops off screen) |
-| `/download`, `/support`, `/privacy` | `pages/<name>.astro` | No script |
+| `/download`, `/support`, `/privacy`, `/code-signing` | `pages/<name>.astro` | No script; `/code-signing` is the policy SignPath requires (goes live with the desktop release) |
+| `/desktop/<net>/` | copied by `build.sh` from the newest published desktop release (`ZAFE_DESKTOP_RELEASES`) | `latest.json` + `.sig` and the apt repository's metadata; its `.deb` files redirect to GitHub (`_redirects`) |
 | `/docs`, `/docs/<slug>` | `pages/docs/`, `docs/pages.ts` | No script; `/docs` is also the docs menu on phones |
 | `/showcase` | `pages/showcase.astro` | The 3D story: `scripts/story.js` → `world.js`, `ui.js`, bundled as same-origin modules |
 | `/join` | `pages/join.astro` (`components/JoinPage.astro`) | Invite page, noindex; loads `public/assets/join.js` as is |

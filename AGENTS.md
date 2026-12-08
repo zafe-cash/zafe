@@ -471,7 +471,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     material / sync / draft, padded to 1 KiB; unreleased, so the key's nonce went in without a
     bump), `VIEW_MATERIAL` 1 (the linked computer's vault data), `LINK_PENDING` 1
     (2026-12-08, `link-pending/<reader>`: a grant the phone made, sealed, until the material
-    leaves or the grant is revoked). Envelope kinds appended: `LinkHello`, `LinkMaterial`,
+    leaves or the grant is revoked), `UPDATE_FEED` 1 (2026-12-08, the desktop update feed's
+    JSON `format` field). Envelope kinds appended: `LinkHello`, `LinkMaterial`,
     `LinkSync`, `Draft`.
 
 ### Relay and client
@@ -811,6 +812,13 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   C++ through `nativeapi` hooks).
   Payment sounds: Linux plays the Android `.ogg` files (GStreamer); Windows and macOS get
   WAVs (Vorbis isn't a built-in codec there) from `scripts/sounds/sounds.py` at build time (Python 3).
+- **Updates and releases** ([docs/desktop/release.md](docs/desktop/release.md)): tags
+  `desktop-v*` / `desktop-mainnet-v*` make a **draft** release (a human publishes). The feed
+  (`zafe_core::update`) is checked against compiled-in `FEED_KEYS` (empty = updates off),
+  the network, a never-lower sequence and each file's sha256; it never offers an equal or
+  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
+  update never starts during a send; the Windows setup upgrades in place and skips the TPM
+  step when an anchor record exists.
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
   (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
   (`lockWhenIdle`, at least 1 minute).

@@ -47,6 +47,34 @@ ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$sour
   npx --no-install astro build --silent
 touch "$out/.nojekyll"
 
+desktop="${ZAFE_DESKTOP_RELEASES:-}"
+if [[ -n "$desktop" ]]; then
+  for net in main test; do
+    src="$desktop/$net"
+    [[ -d "$src" ]] || continue
+    dst="$out/desktop/$net"
+    mkdir -p "$dst"
+    [[ -f "$src/latest.json" && -f "$src/latest.json.sig" ]] || die "$src: latest.json and latest.json.sig go together"
+    [[ "$(wc -c < "$src/latest.json.sig")" -eq 64 ]] || die "$src/latest.json.sig is not a 64-byte signature"
+    python3 -m json.tool "$src/latest.json" > /dev/null || die "invalid JSON: $src/latest.json"
+    cp "$src/latest.json" "$src/latest.json.sig" "$dst/"
+    if [[ -f "$src/apt.tar.gz" ]]; then
+      mkdir -p "$dst/apt"
+      tar -xzf "$src/apt.tar.gz" -C "$dst/apt" --no-same-owner
+      for f in "$dst/apt"/*; do
+        [[ "$(basename "$f")" =~ ^(InRelease|Release|Release\.gpg|Packages|Packages\.gz|zafe-archive-keyring\.gpg|redirects)$ ]] \
+          || die "unexpected file in the apt repository: $f"
+      done
+      while read -r from to code; do
+        [[ "$from" =~ ^/desktop/$net/apt/[a-z0-9.+-]+\.deb$ && "$code" == 302 ]] || die "bad apt redirect: $from"
+        [[ "$to" =~ ^https://github\.com/zafe-cash/zafe/releases/download/[A-Za-z0-9._-]+/[a-z0-9.+-]+\.deb$ ]] || die "bad apt redirect target: $to"
+        printf '%s %s 302\n' "$from" "$to" >> "$out/_redirects"
+      done < "$dst/apt/redirects"
+      rm "$dst/apt/redirects"
+    fi
+  done
+fi
+
 shopt -s nullglob
 pages=("$out"/*.html "$out"/docs/*.html)
 shopt -u nullglob

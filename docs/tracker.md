@@ -338,7 +338,12 @@ Never checked on a real phone:
       the relay (`LinkSync`), relay promotion before the app, the live watch for a linked vault
       (it polls every 15 s), the history CSV on a computer, re-granting after a reseed or move,
       and the items under "Open" in [desktop.md](desktop.md#linked-computer-backend-2a).
-- [ ] Desktop updates (release scope): signed update feed, Windows installer update card + winget, Linux apt repo + AppImage zsync, macOS Sparkle ([desktop.md](desktop.md#updates-release-scope-decided-2026-12-08)). After the linked computer.
+- [ ] Desktop updates and release pipeline: built 2026-12-08, never run
+      ([desktop/release.md](desktop/release.md)). Left: create the update key, apt key and
+      `desktop-release` environment; first run of `desktop-release.yml`; a Windows 11 upgrade
+      test (card, UAC, relaunch, anchor kept); SignPath after the first unsigned release;
+      winget; Sparkle once macOS is Developer ID signed (the card links the release until
+      then); zsync for the AppImage (full download today).
 - [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
       hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). Anchored nonces (TPM
       counter at launch, memory fallback, VM refuses a seat) due before any desktop release
