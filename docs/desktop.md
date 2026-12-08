@@ -164,6 +164,22 @@ to a device secret closes copies to another machine or profile, not snapshots. T
 nothing here: the journal rolls back with everything else, and an interactive share leaves by
 envelope, so a rolled-back copy that only signs writes nothing under its key and never trips it.
 
+## Updates (release scope, decided 2026-12-08)
+
+The first desktop release ships with updates; none exist today (phones use Play in-app updates).
+- **Feed:** a small JSON feed of the latest version per platform and network, signed with a
+  dedicated update key (not the code-signing key), published with each release.
+- **Windows:** the app checks the feed and shows the existing update card; one click downloads
+  the new installer, checks its signature and hash, and runs it (one UAC prompt, per-machine).
+  An in-place upgrade never runs the uninstaller, so the TPM counter and anchor stay. Also list
+  Zafe on winget.
+- **Linux:** the signed apt repository (updates through the system updater); the AppImage gets
+  the update card and zsync deltas.
+- **macOS:** Sparkle with an EdDSA-signed appcast.
+- **Rules:** never during a send or signing step; a relay or network upgrade's
+  `UpdateRequired` leads straight to the installer.
+- Order: after the linked computer.
+
 ## Phases
 
 1. **Desktop member app** (Windows, Linux; macOS written and compiled in CI, never run here).

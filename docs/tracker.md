@@ -329,6 +329,7 @@ Never checked on a real phone:
 - [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
       [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
 - [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
+- [ ] Desktop updates (release scope): signed update feed, Windows installer update card + winget, Linux apt repo + AppImage zsync, macOS Sparkle ([desktop.md](desktop.md#updates-release-scope-decided-2026-12-08)). After the linked computer.
       Backend 2a built 2026-12-08 (relay readers `RELAY_DB` 9, `link`, `view`, `zafe link`,
       `scripts/link-e2e.sh`); left: bridge, screens both sides, site page "Phone and computer",
       relay promotion before the app, 2b (drafts and names over the relay), and the items under
