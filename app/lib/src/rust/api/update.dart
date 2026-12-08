@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `appimage`, `current`, `linux_package`, `offered`, `platform`, `update_error`
+// These functions are ignored because they are not marked as `pub`: `appimage`, `current`, `linux_package`, `offered`, `platform`, `update_error`, `update_file`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<bool> updateChecksEnabled() =>
@@ -23,15 +23,49 @@ Future<UpdateCheck> checkUpdate({
   seenSequence: seenSequence,
 );
 
-Future<UpdateStarted> installUpdate({
+Future<DownloadedInstaller> downloadInstaller({
   required String network,
   required String currentVersion,
   required BigInt seenSequence,
-}) => RustLib.instance.api.crateApiUpdateInstallUpdate(
+}) => RustLib.instance.api.crateApiUpdateDownloadInstaller(
   network: network,
   currentVersion: currentVersion,
   seenSequence: seenSequence,
 );
+
+Future<void> replaceAppImage({
+  required String network,
+  required String currentVersion,
+  required BigInt seenSequence,
+}) => RustLib.instance.api.crateApiUpdateReplaceAppImage(
+  network: network,
+  currentVersion: currentVersion,
+  seenSequence: seenSequence,
+);
+
+Future<bool> startInstaller({required String path, required String sha256}) =>
+    RustLib.instance.api.crateApiUpdateStartInstaller(
+      path: path,
+      sha256: sha256,
+    );
+
+class DownloadedInstaller {
+  final String path;
+  final String sha256;
+
+  const DownloadedInstaller({required this.path, required this.sha256});
+
+  @override
+  int get hashCode => path.hashCode ^ sha256.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadedInstaller &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          sha256 == other.sha256;
+}
 
 class UpdateCheck {
   final BigInt sequence;
@@ -87,5 +121,3 @@ class UpdateOffer {
           sequence == other.sequence &&
           method == other.method;
 }
-
-enum UpdateStarted { installerRunning, replaced, declined }

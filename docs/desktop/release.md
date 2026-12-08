@@ -111,8 +111,9 @@ sudo apt update && sudo apt install zafe-testnet
 - Checks on start, every six hours and on unlock, only in builds with `ZAFE_VERSION`, through
   the Tor route when Tor is on. A required update (below `minimum`, `critical`, or the server's
   `UpdateRequired`) opens a dialog once per version; never while a payment is being sent.
-- **Windows:** downloads the setup to a fresh folder in `%TEMP%`, checks its sha256, holds it
-  open without write sharing, starts it elevated with `/SILENT /SP- /SUPPRESSMSGBOXES
+- **Windows:** downloads the setup to a fresh folder in `%TEMP%` (`download_installer`);
+  if a payment started meanwhile, it waits for the send to end. Then `start_installer`
+  checks the sha256 again, holds the file open without write sharing, starts it elevated with `/SILENT /SP- /SUPPRESSMSGBOXES
   /NORESTART /CLOSEAPPLICATIONS /relaunch=1`, and quits. The setup upgrades in place (no
   uninstaller, so no TPM undefine), skips the TPM step (silent, asked flag, or an anchor
   record for this app id) and reopens Zafe as the signed-in user.
@@ -120,9 +121,9 @@ sudo apt update && sudo apt install zafe-testnet
   Restart. No zsync: a full download keeps one code path. Not writable: the card says so.
 - **.deb:** "Update with your system updater" when the apt source is installed, else the
   release page.
-- **macOS:** the card links the release page. Sparkle isn't wired: the build is ad-hoc
-  signed and never run here, and Sparkle's docs ask for Developer ID signing; add it with
-  notarization.
+- **macOS:** the card links the release page. Sparkle is not integrated: the build is
+  ad-hoc signed and was never run here, Sparkle's docs recommend Developer ID signing, and
+  whether it works with ad-hoc builds is unverified. Add it with notarization.
 
 ## Not run yet
 

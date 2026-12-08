@@ -33,12 +33,13 @@ pub struct UpdateCheck {
     pub offer: Option<UpdateOffer>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UpdateStarted {
-    InstallerRunning,
-    Replaced,
-    Declined,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DownloadedInstaller {
+    pub path: String,
+    pub sha256: String,
 }
+
+const INSTALLER_NAME: &str = "zafe-setup.exe";
 
 const INSTALLER_ARGS: [&str; 6] = [
     "/SILENT",
@@ -154,48 +155,82 @@ pub fn check_update(
     })
 }
 
-pub fn install_update(
+async fn update_file(
+    network: &str,
+    current_version: &str,
+    seen_sequence: u64,
+    wanted: UpdateMethod,
+) -> Result<update::FeedFile, ZafeError> {
+    let (_, Some((offer, method))) = offered(network, current_version, seen_sequence).await? else {
+        return Err(ZafeError::invalid("no newer version to install"));
+    };
+    if method != wanted {
+        return Err(ZafeError::invalid("this computer updates another way"));
+    }
+    offer
+        .file
+        .ok_or_else(|| ZafeError::invalid("no file for this computer in the update"))
+}
+
+pub fn download_installer(
     network: String,
     current_version: String,
     seen_sequence: u64,
-) -> Result<UpdateStarted, ZafeError> {
+) -> Result<DownloadedInstaller, ZafeError> {
     runtime().block_on(async {
-        let (_, Some((offer, method))) = offered(&network, &current_version, seen_sequence).await?
-        else {
-            return Err(ZafeError::invalid("no newer version to install"));
-        };
-        let file = offer
-            .file
-            .ok_or_else(|| ZafeError::invalid("no file for this computer in the update"))?;
-        match method {
-            UpdateMethod::Installer => {
-                let dir = update::fresh_dir(&std::env::temp_dir(), "zafe-update-")
-                    .map_err(update_error)?;
-                let setup = dir.join("zafe-setup.exe");
-                update::download(&file, &setup)
-                    .await
-                    .map_err(update_error)?;
-                let held = update::open_verified(&setup, &file.sha256).map_err(update_error)?;
-                let args: Vec<&OsStr> = INSTALLER_ARGS.iter().map(OsStr::new).collect();
-                let started = zafe_tpm::elevate::start(&setup, &args)
-                    .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e));
-                drop(held);
-                match started? {
-                    zafe_tpm::elevate::Elevated::Declined => Ok(UpdateStarted::Declined),
-                    zafe_tpm::elevate::Elevated::Exited(_) => Ok(UpdateStarted::InstallerRunning),
-                }
-            }
-            UpdateMethod::AppImage => {
-                let target =
-                    appimage().ok_or_else(|| ZafeError::invalid("not running from an AppImage"))?;
-                update::replace_file(&target, &file)
-                    .await
-                    .map_err(update_error)?;
-                Ok(UpdateStarted::Replaced)
-            }
-            UpdateMethod::SystemUpdater | UpdateMethod::Download => Err(ZafeError::invalid(
-                "this computer updates through its system updater or the download page",
-            )),
-        }
+        let file = update_file(
+            &network,
+            &current_version,
+            seen_sequence,
+            UpdateMethod::Installer,
+        )
+        .await?;
+        let dir = update::fresh_dir(&std::env::temp_dir(), "zafe-update-").map_err(update_error)?;
+        let setup = dir.join(INSTALLER_NAME);
+        update::download(&file, &setup)
+            .await
+            .map_err(update_error)?;
+        Ok(DownloadedInstaller {
+            path: setup.to_string_lossy().into_owned(),
+            sha256: hex::encode(file.sha256),
+        })
     })
+}
+
+pub fn replace_app_image(
+    network: String,
+    current_version: String,
+    seen_sequence: u64,
+) -> Result<(), ZafeError> {
+    runtime().block_on(async {
+        let file = update_file(
+            &network,
+            &current_version,
+            seen_sequence,
+            UpdateMethod::AppImage,
+        )
+        .await?;
+        let target =
+            appimage().ok_or_else(|| ZafeError::invalid("not running from an AppImage"))?;
+        update::replace_file(&target, &file)
+            .await
+            .map_err(update_error)
+    })
+}
+
+pub fn start_installer(path: String, sha256: String) -> Result<bool, ZafeError> {
+    let setup = PathBuf::from(&path);
+    if setup.file_name().and_then(|n| n.to_str()) != Some(INSTALLER_NAME) {
+        return Err(ZafeError::invalid("not a downloaded Zafe installer"));
+    }
+    let sha256: [u8; 32] = hex::decode(&sha256)
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("sha256 is not 64 hex digits"))?;
+    let held = update::open_verified(&setup, &sha256).map_err(update_error)?;
+    let args: Vec<&OsStr> = INSTALLER_ARGS.iter().map(OsStr::new).collect();
+    let started = zafe_tpm::elevate::start(&setup, &args)
+        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e));
+    drop(held);
+    Ok(matches!(started?, zafe_tpm::elevate::Elevated::Exited(_)))
 }

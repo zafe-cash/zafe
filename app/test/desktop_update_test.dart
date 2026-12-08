@@ -80,5 +80,12 @@ void main() {
     ).copyWith(phase: DesktopUpdatePhase.restartReady);
     expect(desktopUpdateCard(ready, sending: false)!.action, 'Restart');
     expect(desktopUpdateCard(ready, sending: true)!.action, isNull);
+    final downloaded = available(
+      UpdateMethod.installer,
+    ).copyWith(phase: DesktopUpdatePhase.installReady);
+    expect(desktopUpdateCard(downloaded, sending: false)!.action, 'Install');
+    final waiting = desktopUpdateCard(downloaded, sending: true)!;
+    expect(waiting.action, isNull);
+    expect(waiting.memo, 'Installs after the payment is sent');
   });
 }

@@ -192,8 +192,11 @@ jobs:
     name: Windows (x64)
     needs: prepare
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     environment: desktop-release
+    permissions:
+      contents: read
+      actions: read
     env:
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
       NETWORK: ${{ needs.prepare.outputs.network }}
@@ -280,7 +283,7 @@ jobs:
           artifact-configuration-slug: ${{ vars.SIGNPATH_FILES_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.files.outputs.artifact-id }}
           wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 7200
+          wait-for-completion-timeout-in-seconds: 6000
           output-artifact-directory: signed-files
       - name: 'SignPath 2/3: build the setup from the signed files'
         if: env.SIGNPATH == 'true'
@@ -310,7 +313,7 @@ jobs:
           artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
           wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 7200
+          wait-for-completion-timeout-in-seconds: 6000
           output-artifact-directory: dist
       - name: 'SignPath: check every signature'
         if: env.SIGNPATH == 'true'

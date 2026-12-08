@@ -26,7 +26,7 @@ bool get desktopUpdatesActive =>
     kDesktopVersion.isNotEmpty &&
     (kZafeNetwork == 'main' || kZafeNetwork == 'test');
 
-enum DesktopUpdatePhase { idle, available, working, restartReady }
+enum DesktopUpdatePhase { idle, available, working, installReady, restartReady }
 
 class DesktopUpdate {
   const DesktopUpdate({
@@ -34,12 +34,14 @@ class DesktopUpdate {
     this.offer,
     this.error,
     this.relayRequires = false,
+    this.installer,
   });
 
   final DesktopUpdatePhase phase;
   final rust.UpdateOffer? offer;
   final String? error;
   final bool relayRequires;
+  final rust.DownloadedInstaller? installer;
 
   bool get mandatory => (offer?.mandatory ?? false) || relayRequires;
 
@@ -49,11 +51,13 @@ class DesktopUpdate {
     String? error,
     bool clearError = false,
     bool? relayRequires,
+    rust.DownloadedInstaller? installer,
   }) => DesktopUpdate(
     phase: phase ?? this.phase,
     offer: offer ?? this.offer,
     error: clearError ? null : (error ?? this.error),
     relayRequires: relayRequires ?? this.relayRequires,
+    installer: installer ?? this.installer,
   );
 }
 
@@ -85,6 +89,17 @@ DesktopUpdateCard? desktopUpdateCard(
           ? 'Restarts after the payment is sent'
           : 'Restart Zafe to finish updating',
       action: sending ? null : 'Restart',
+    );
+  }
+  if (update.phase == DesktopUpdatePhase.installReady) {
+    return DesktopUpdateCard(
+      title: title,
+      memo:
+          update.error ??
+          (sending
+              ? 'Installs after the payment is sent'
+              : 'Windows asks to allow the installer, then Zafe restarts'),
+      action: sending ? null : 'Install',
     );
   }
   if (update.phase == DesktopUpdatePhase.working) {
@@ -119,6 +134,7 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
   DateTime? _checkedAt;
   bool _checking = false;
   bool? _enabled;
+  bool _startWhenIdle = false;
 
   @override
   DesktopUpdate build() {
@@ -133,6 +149,17 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
     });
     ref.listen(vaultProvider.select((v) => v.syncError), (_, _) => _relay());
     ref.listen(proposalsProvider.select((p) => p.error), (_, _) => _relay());
+    ref.listen(
+      proposalsProvider.select((p) => p.sends.values.any((s) => s.running)),
+      (_, sending) {
+        if (!sending &&
+            _startWhenIdle &&
+            state.phase == DesktopUpdatePhase.installReady) {
+          _startWhenIdle = false;
+          unawaited(_startInstaller());
+        }
+      },
+    );
     Future.microtask(check);
     return const DesktopUpdate();
   }
@@ -160,6 +187,7 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
     if (!desktopUpdatesActive || _checking) return;
     if (ref.read(appLockedProvider)) return;
     if (state.phase == DesktopUpdatePhase.working ||
+        state.phase == DesktopUpdatePhase.installReady ||
         state.phase == DesktopUpdatePhase.restartReady) {
       return;
     }
@@ -204,6 +232,9 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
     final offer = state.offer;
     if (offer == null || state.phase == DesktopUpdatePhase.working) return;
     if (state.phase == DesktopUpdatePhase.restartReady) return restart();
+    if (state.phase == DesktopUpdatePhase.installReady) {
+      return _startInstaller();
+    }
     switch (offer.method) {
       case rust.UpdateMethod.download:
         await openDownload();
@@ -226,21 +257,25 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
     if (_sending) return;
     state = state.copyWith(phase: DesktopUpdatePhase.working, clearError: true);
     try {
-      final started = await rust.installUpdate(
-        network: kZafeNetwork,
-        currentVersion: kDesktopVersion,
-        seenSequence: BigInt.from(await _seenSequence()),
-      );
-      switch (started) {
-        case rust.UpdateStarted.installerRunning:
-          await DesktopWindow.instance.quit();
-        case rust.UpdateStarted.replaced:
-          state = state.copyWith(phase: DesktopUpdatePhase.restartReady);
-        case rust.UpdateStarted.declined:
-          state = state.copyWith(
-            phase: DesktopUpdatePhase.available,
-            error: 'Windows didn\'t allow the installer. Try again.',
-          );
+      final seen = BigInt.from(await _seenSequence());
+      if (offer.method == rust.UpdateMethod.installer) {
+        final installer = await rust.downloadInstaller(
+          network: kZafeNetwork,
+          currentVersion: kDesktopVersion,
+          seenSequence: seen,
+        );
+        state = state.copyWith(
+          phase: DesktopUpdatePhase.installReady,
+          installer: installer,
+        );
+        await _startInstaller();
+      } else {
+        await rust.replaceAppImage(
+          network: kZafeNetwork,
+          currentVersion: kDesktopVersion,
+          seenSequence: seen,
+        );
+        state = state.copyWith(phase: DesktopUpdatePhase.restartReady);
       }
     } catch (e) {
       state = state.copyWith(
@@ -248,6 +283,38 @@ class DesktopUpdateNotifier extends Notifier<DesktopUpdate> {
         error: zafeErrorMessage(
           e,
           fallback: 'The update didn\'t finish. Try again.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _startInstaller() async {
+    final installer = state.installer;
+    if (installer == null) return;
+    if (_sending) {
+      _startWhenIdle = true;
+      return;
+    }
+    try {
+      final started = await rust.startInstaller(
+        path: installer.path,
+        sha256: installer.sha256,
+      );
+      if (started) {
+        await DesktopWindow.instance.quit();
+      } else {
+        state = state.copyWith(
+          error: 'Windows didn\'t allow the installer. Try again.',
+        );
+      }
+    } catch (e) {
+      state = DesktopUpdate(
+        phase: DesktopUpdatePhase.available,
+        offer: state.offer,
+        relayRequires: state.relayRequires,
+        error: zafeErrorMessage(
+          e,
+          fallback: 'The installer didn\'t start. Try again.',
         ),
       );
     }

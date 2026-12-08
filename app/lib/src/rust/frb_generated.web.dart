@@ -116,6 +116,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
 
   @protected
+  DownloadedInstaller dco_decode_downloaded_installer(dynamic raw);
+
+  @protected
   ExportedBackup dco_decode_exported_backup(dynamic raw);
 
   @protected
@@ -404,9 +407,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateOffer dco_decode_update_offer(dynamic raw);
 
   @protected
-  UpdateStarted dco_decode_update_started(dynamic raw);
-
-  @protected
   VaultActivity dco_decode_vault_activity(dynamic raw);
 
   @protected
@@ -506,6 +506,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DesktopStoreEntry sse_decode_desktop_store_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadedInstaller sse_decode_downloaded_installer(
     SseDeserializer deserializer,
   );
 
@@ -836,9 +841,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateOffer sse_decode_update_offer(SseDeserializer deserializer);
 
   @protected
-  UpdateStarted sse_decode_update_started(SseDeserializer deserializer);
-
-  @protected
   VaultActivity sse_decode_vault_activity(SseDeserializer deserializer);
 
   @protected
@@ -962,6 +964,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_desktop_store_entry(
     DesktopStoreEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_downloaded_installer(
+    DownloadedInstaller self,
     SseSerializer serializer,
   );
 
@@ -1381,9 +1389,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_update_offer(UpdateOffer self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_update_started(UpdateStarted self, SseSerializer serializer);
 
   @protected
   void sse_encode_vault_activity(VaultActivity self, SseSerializer serializer);

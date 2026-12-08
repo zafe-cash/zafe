@@ -59,6 +59,7 @@ import 'desktop/desktop_page.dart';
 import 'desktop/desk_link.dart';
 import 'desktop/desktop_routes.dart';
 import 'services/app_update.dart';
+import 'services/desktop_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
 import 'features/link/link_records.dart'
@@ -547,6 +548,7 @@ class ZafeApp extends ConsumerWidget {
     ref.watch(mempoolWatchProvider);
     ref.watch(torLifecycleProvider);
     ref.watch(appUpdateProvider);
+    ref.watch(desktopUpdateProvider);
     return AppThemeHost(
       themeMode: themeMode,
       child: MaterialApp.router(
