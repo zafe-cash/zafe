@@ -338,6 +338,7 @@ Never checked on a real phone:
       the relay (`LinkSync`), relay promotion before the app, the live watch for a linked vault
       (it polls every 15 s), the history CSV on a computer, re-granting after a reseed or move,
       and the items under "Open" in [desktop.md](desktop.md#linked-computer-backend-2a).
+- [ ] Flake to watch (2026-12-08, `desktop` at 232d332): app flow `backup_restore` failed once in three runs; after Restore vault the "Turn on notifications" prompt was still up 120 s after a "Not now" tap that returned success (tap lost, or the prompt shown twice). Passed twice after. The branch touches restore (seat guard reset).
 - [ ] Desktop updates and release pipeline: built 2026-12-08, never run
       ([desktop/release.md](desktop/release.md)). Left: create the update key, apt key and
       `desktop-release` environment; first run of `desktop-release.yml`; a Windows 11 upgrade
