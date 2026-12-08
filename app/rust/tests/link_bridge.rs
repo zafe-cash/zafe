@@ -277,6 +277,22 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     .unwrap();
     assert!(phone.drafts(&mine, true).is_empty());
 
+    assert_eq!(
+        link::notify_readers_moved(
+            url.clone(),
+            phone.seeds.clone(),
+            phone.material.clone(),
+            phone.material.clone(),
+        )
+        .unwrap(),
+        0,
+        "no switch, nothing to tell the computer"
+    );
+    assert!(
+        linked::follow_linked_move(code.seeds.clone(), view.clone()).is_err(),
+        "a computer follows only a move its phone told it about"
+    );
+
     let mut moved = ViewMaterial::from_bytes(&view).unwrap();
     moved.relay.label = [9; 16];
     assert_eq!(

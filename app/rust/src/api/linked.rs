@@ -356,6 +356,16 @@ pub fn linked_proposals(seeds: Vec<u8>, view: Vec<u8>) -> Result<ProposalList> {
     })
 }
 
+pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>> {
+    let me = identity(&seeds)?;
+    let v = self::view(&view)?;
+    let relay = view_relay(&v);
+    let next = runtime()
+        .block_on(computer::follow_moved(&relay, &me, &v))
+        .map_err(reading)?;
+    Ok(next.to_bytes()?)
+}
+
 pub fn send_draft(seeds: Vec<u8>, view: Vec<u8>, uri: String) -> Result<()> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;

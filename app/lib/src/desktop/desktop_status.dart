@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +12,9 @@ import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
+import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
+import 'desk_unlinked.dart' show followLinkedMove;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -22,7 +26,18 @@ class DeskStrip extends ConsumerWidget {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
     if (failure == null && wait != null) {
-      return DeskNotice(title: wait.$1, body: wait.$2);
+      final moved = switch (ref.watch(
+        proposalsProvider.select((p) => p.error),
+      )) {
+        ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => true,
+        _ => false,
+      };
+      return DeskNotice(
+        title: wait.$1,
+        body: wait.$2,
+        action: moved ? 'Follow' : null,
+        onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
+      );
     }
     if (failure == null) return const SizedBox.shrink();
     return DeskNotice(

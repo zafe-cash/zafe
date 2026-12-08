@@ -291,3 +291,17 @@ pub fn clear_link_draft(
 pub fn link_draft_lifetime_secs() -> u64 {
     draft::DRAFT_LIFETIME_SECS
 }
+
+pub fn notify_readers_moved(
+    relay_url: String,
+    seeds: Vec<u8>,
+    old_material: Vec<u8>,
+    new_material: Vec<u8>,
+) -> Result<u32> {
+    let me = identity(&seeds)?;
+    let from = self::material(&old_material)?;
+    let to = self::material(&new_material)?;
+    let old = vault_relay(&relay_url, &from);
+    let new = vault_relay(&relay_url, &to);
+    Ok(runtime().block_on(phone::notify_readers_moved(&old, &new, &me, &from, &to))? as u32)
+}

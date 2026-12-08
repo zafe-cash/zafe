@@ -132,6 +132,18 @@ Future<void> clearLinkDraft({
 BigInt linkDraftLifetimeSecs() =>
     RustLib.instance.api.crateApiLinkLinkDraftLifetimeSecs();
 
+Future<int> notifyReadersMoved({
+  required String relayUrl,
+  required List<int> seeds,
+  required List<int> oldMaterial,
+  required List<int> newMaterial,
+}) => RustLib.instance.api.crateApiLinkNotifyReadersMoved(
+  relayUrl: relayUrl,
+  seeds: seeds,
+  oldMaterial: oldMaterial,
+  newMaterial: newMaterial,
+);
+
 class LinkCodeInfo {
   final String readerHex;
   final String server;

@@ -19,6 +19,7 @@ import '../core/storage/wallet_key.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../rust/api/vault.dart' as rust;
 import '../rust/api/linked.dart' as linked_api;
+import '../rust/api/link.dart' as link_api;
 import '../rust/api/proposals.dart' as proposals_api;
 import '../rust/api/seat.dart' as seat_api;
 import '../core/security/app_lock.dart';
@@ -212,7 +213,38 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<void> replaceMaterial(String id, List<int> material) async {
+    final before = state.vaults.where((v) => v.id == id).firstOrNull;
     await _store.writeMaterial(id, material);
+    final vaults = await _store.readAll();
+    state = state.copyWith(vaults: vaults);
+    final old = before?.material;
+    final seeds = before?.identity;
+    if (old != null && seeds != null) {
+      unawaited(
+        link_api
+            .notifyReadersMoved(
+              relayUrl: _endpoints.relayUrl,
+              seeds: seeds,
+              oldMaterial: old,
+              newMaterial: material,
+            )
+            .then<void>((_) {})
+            .catchError((Object e) {
+              debugPrint(
+                'linked computers not told of the move: ${describeError(e)}',
+              );
+            }),
+      );
+    }
+  }
+
+  Future<void> replaceView(String id, List<int> view) async {
+    final identity = state.vaults
+        .where((v) => v.id == id)
+        .firstOrNull
+        ?.identity;
+    if (identity == null) return;
+    await _store.addLinked(id: id, identity: identity, view: view);
     final vaults = await _store.readAll();
     state = state.copyWith(vaults: vaults);
   }

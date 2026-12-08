@@ -82,6 +82,14 @@ Future<ProposalList> linkedProposals({
   view: view,
 );
 
+Future<Uint8List> followLinkedMove({
+  required List<int> seeds,
+  required List<int> view,
+}) => RustLib.instance.api.crateApiLinkedFollowLinkedMove(
+  seeds: seeds,
+  view: view,
+);
+
 Future<void> sendDraft({
   required List<int> seeds,
   required List<int> view,

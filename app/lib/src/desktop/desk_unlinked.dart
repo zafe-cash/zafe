@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/errors/zafe_error_copy.dart';
 import '../providers/vault_names_provider.dart';
+import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
@@ -67,6 +68,21 @@ class UnlinkedDays extends Notifier<Map<String, DateTime>> {
 
 final unlinkedDaysProvider =
     NotifierProvider<UnlinkedDays, Map<String, DateTime>>(UnlinkedDays.new);
+
+Future<void> followLinkedMove(WidgetRef ref) async {
+  final vault = ref.read(vaultProvider);
+  final seeds = vault.identity;
+  final view = vault.view;
+  final id = vault.activeId;
+  if (seeds == null || view == null || id == null) return;
+  try {
+    final next = await linked_api.followLinkedMove(seeds: seeds, view: view);
+    await ref.read(vaultProvider.notifier).replaceView(id, next);
+    await ref.read(proposalsProvider.notifier).refreshFresh();
+  } catch (e) {
+    debugPrint('follow move: ${describeError(e)}');
+  }
+}
 
 Future<void> deskUnlink(WidgetRef ref) async {
   final vault = ref.read(vaultProvider);
