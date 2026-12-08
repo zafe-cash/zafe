@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +9,9 @@ import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
 import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
 import 'package:zafe/src/rust/api/proposals.dart' as rust;
 
@@ -30,6 +34,32 @@ rust_link.LinkDraft _draft({required int created, int? expires}) =>
     );
 
 void main() {
+  test('a vault that holds only a view can be shown but never signs', () {
+    final linked = VaultState(
+      vaults: [
+        StoredVault(id: 'aa', identity: Uint8List(32), view: Uint8List(8)),
+      ],
+      activeId: 'aa',
+    );
+    expect(linked.hasVault, isTrue);
+    expect(linked.isLinked, isTrue);
+    expect(linked.canSign, isFalse);
+    expect(linked.material, isNull);
+    final seat = VaultState(
+      vaults: [
+        StoredVault(
+          id: 'aa',
+          identity: Uint8List(32),
+          material: Uint8List(8),
+          view: Uint8List(8),
+        ),
+      ],
+      activeId: 'aa',
+    );
+    expect(seat.canSign, isTrue);
+    expect(seat.isLinked, isFalse, reason: 'a seat wins over a stale view');
+  });
+
   test('a link record survives the store and unknown fields fall back', () {
     final at = DateTime.fromMillisecondsSinceEpoch(1765200000000);
     final record = LinkRecord(

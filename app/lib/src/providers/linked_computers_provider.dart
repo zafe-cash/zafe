@@ -97,12 +97,13 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
 
   Future<void> sweepPendingLinks() async {
     final vaults = ref.read(vaultProvider).vaults.where((v) => v.ready);
-    final paths = await ZafePaths.get();
+    final relayUrl = ref.read(endpointsProvider).relayUrl;
+    var done = true;
     for (final v in vaults) {
       try {
         await rust_link.revokePendingLinks(
-          relayUrl: ref.read(endpointsProvider).relayUrl,
-          stateDir: await paths.stateDir(v.id),
+          relayUrl: relayUrl,
+          stateDir: await (await ZafePaths.get()).stateDir(v.id),
           seeds: v.identity!,
           material: v.material!,
         );
@@ -112,9 +113,11 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
           }
         }
       } catch (e) {
+        done = false;
         debugPrint('pending links not revoked yet: ${describeError(e)}');
       }
     }
+    if (!done) _swept = false;
   }
 
   DateTime? _listedAt;

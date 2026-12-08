@@ -44,7 +44,8 @@ Future<void> startLink(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   final code = await context.push<String>('/scan-link');
   if (code == null || !context.mounted) return;
-  unawaited(context.push('/link-check', extra: code));
+  final again = await context.push<bool>('/link-check', extra: code);
+  if (again == true && context.mounted) await startLink(context, ref);
 }
 
 class LinkIntroView extends StatelessWidget {
@@ -444,9 +445,70 @@ String linkErrorText(Object e, String vaultName) {
   );
 }
 
+class LinkSteps {
+  const LinkSteps({
+    required this.grant,
+    required this.words,
+    required this.send,
+    required this.refuse,
+  });
+
+  final Future<void> Function() grant;
+  final Future<String?> Function() words;
+  final Future<bool> Function() send;
+  final Future<void> Function() refuse;
+
+  static Future<LinkSteps> bridge({
+    required String relayUrl,
+    required String vaultId,
+    required List<int> seeds,
+    required List<int> material,
+    required String code,
+  }) async {
+    final stateDir = await (await ZafePaths.get()).stateDir(vaultId);
+    return LinkSteps(
+      grant: () => rust_link.linkGrant(
+        relayUrl: relayUrl,
+        stateDir: stateDir,
+        seeds: seeds,
+        material: material,
+        code: code,
+      ),
+      words: () => rust_link.linkWords(
+        relayUrl: relayUrl,
+        seeds: seeds,
+        material: material,
+        code: code,
+      ),
+      send: () => rust_link.linkSendMaterial(
+        relayUrl: relayUrl,
+        stateDir: stateDir,
+        seeds: seeds,
+        material: material,
+        code: code,
+      ),
+      refuse: () => rust_link.linkRefuse(
+        relayUrl: relayUrl,
+        stateDir: stateDir,
+        seeds: seeds,
+        material: material,
+        code: code,
+      ),
+    );
+  }
+}
+
 class LinkCheckScreen extends ConsumerStatefulWidget {
-  const LinkCheckScreen({super.key, required this.code});
+  const LinkCheckScreen({
+    super.key,
+    required this.code,
+    this.steps,
+    this.poll = const Duration(seconds: 1),
+  });
   final String code;
+
+  final LinkSteps? steps;
+  final Duration poll;
 
   @override
   ConsumerState<LinkCheckScreen> createState() => _LinkCheckScreenState();
@@ -461,6 +523,26 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
   String _failBody = '';
   rust_link.LinkCodeInfo? _info;
   late final String _vaultId = ref.read(vaultProvider).activeId!;
+  late final String _vaultName =
+      ref.read(activeVaultNameProvider) ??
+      ref.read(vaultProvider).summary?.name ??
+      'This vault';
+  late final LinkedComputersNotifier _computers = ref.read(
+    linkedComputersProvider.notifier,
+  );
+  late final Future<LinkSteps> _steps = () {
+    final given = widget.steps;
+    if (given != null) return Future.value(given);
+    final vault = ref.read(vaultProvider);
+    return LinkSteps.bridge(
+      relayUrl: ref.read(endpointsProvider).relayUrl,
+      vaultId: _vaultId,
+      seeds: vault.identity!,
+      material: vault.material!,
+      code: widget.code,
+    );
+  }();
+  bool _refused = false;
 
   static const _materialWait = Duration(minutes: 2);
 
@@ -470,21 +552,18 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     unawaited(_grant());
   }
 
-  String get _vaultName =>
-      ref.read(activeVaultNameProvider) ??
-      ref.read(vaultProvider).summary?.name ??
-      'This vault';
+  bool _expired(rust_link.LinkCodeInfo info) =>
+      info.expiresAt <=
+      BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
   Future<void> _grant() async {
-    final vault = ref.read(vaultProvider);
     try {
       _info = rust_link.parseLinkCode(text: widget.code);
     } catch (e) {
       return _fail('Not linked', linkErrorText(e, _vaultName));
     }
     final info = _info!;
-    if (info.expiresAt <=
-        BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
+    if (_expired(info)) {
       return _fail(
         'Not linked',
         'That code expired. Scan the new one on your computer.',
@@ -500,36 +579,23 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
         state: LinkState.pending,
       ),
     );
+    final steps = await _steps;
     try {
-      final stateDir = await _stateDir();
-      await rust_link.linkGrant(
-        relayUrl: ref.read(endpointsProvider).relayUrl,
-        stateDir: stateDir,
-        seeds: vault.identity!,
-        material: vault.material!,
-        code: widget.code,
-      );
+      await steps.grant();
       String? words;
       while (words == null && mounted && _stage == _Stage.granting) {
-        words = await rust_link.linkWords(
-          relayUrl: ref.read(endpointsProvider).relayUrl,
-          seeds: vault.identity!,
-          material: vault.material!,
-          code: widget.code,
-        );
-        if (words == null) {
-          if (info.expiresAt <
-              BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
-            await _refuse();
-            return _fail(
-              'Not linked',
-              'That code expired. Scan the new one on your computer.',
-            );
-          }
-          await Future<void>.delayed(const Duration(seconds: 1));
+        words = await steps.words();
+        if (words != null) break;
+        if (_expired(info)) {
+          await _refuse();
+          return _fail(
+            'Not linked',
+            'That code expired. Scan the new one on your computer.',
+          );
         }
+        await Future<void>.delayed(widget.poll);
       }
-      if (!mounted || words == null) {
+      if (!mounted || words == null || _stage != _Stage.granting) {
         await _refuse();
         return;
       }
@@ -556,23 +622,16 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     }
   }
 
-  Future<String> _stateDir() async =>
-      (await ZafePaths.get()).stateDir(_vaultId);
-
   Future<void> _refuse() async {
     final info = _info;
-    if (info == null) return;
-    final vault = ref.read(vaultProvider);
+    if (info == null || _refused) return;
+    _refused = true;
     try {
-      await rust_link.linkRefuse(
-        relayUrl: ref.read(endpointsProvider).relayUrl,
-        stateDir: await _stateDir(),
-        seeds: vault.identity!,
-        material: vault.material!,
-        code: widget.code,
-      );
+      await (await _steps).refuse();
       await LinkRecords.drop(_vaultId, info.readerHex);
-    } catch (_) {}
+    } catch (_) {
+      _refused = false;
+    }
   }
 
   void _fail(String title, String body) {
@@ -588,19 +647,13 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     final info = _info;
     if (info == null || _stage != _Stage.words) return;
     setState(() => _stage = _Stage.sending);
-    final vault = ref.read(vaultProvider);
+    final steps = await _steps;
     final deadline = DateTime.now().add(_materialWait);
     try {
       var sent = false;
       while (!sent && DateTime.now().isBefore(deadline)) {
-        sent = await rust_link.linkSendMaterial(
-          relayUrl: ref.read(endpointsProvider).relayUrl,
-          stateDir: await _stateDir(),
-          seeds: vault.identity!,
-          material: vault.material!,
-          code: widget.code,
-        );
-        if (!sent) await Future<void>.delayed(const Duration(seconds: 1));
+        sent = await steps.send();
+        if (!sent) await Future<void>.delayed(widget.poll);
       }
       if (!sent) {
         await _refuse();
@@ -629,7 +682,7 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
         ),
       );
       _stage = _Stage.linked;
-      await ref.read(linkedComputersProvider.notifier).refresh();
+      unawaited(_computers.refresh());
       if (mounted) context.pop();
     } catch (e) {
       await _refuse();
@@ -646,22 +699,13 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
   }
 
   void _leave() {
-    if (_stage == _Stage.words || _stage == _Stage.granting) {
-      unawaited(_refuse());
-    }
+    if (_stage == _Stage.words) unawaited(_refuse());
     if (_stage != _Stage.sending) context.pop();
-  }
-
-  void _scanAgain() {
-    context.pop();
-    unawaited(startLink(context, ref));
   }
 
   @override
   void dispose() {
-    if (_stage == _Stage.words || _stage == _Stage.granting) {
-      unawaited(_refuse());
-    }
+    if (_stage == _Stage.words) unawaited(_refuse());
     super.dispose();
   }
 
@@ -671,7 +715,7 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
       return LinkFailedView(
         title: _failTitle,
         body: _failBody,
-        onScanAgain: _scanAgain,
+        onScanAgain: () => context.pop(true),
         onBack: () => context.pop(),
       );
     }
