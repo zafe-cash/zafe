@@ -1,0 +1,61 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import { sourceUrl } from '../config';
+
+const people = 'https://github.com/orgs/zafe-cash/people';
+---
+
+<Base
+  title="Code signing policy · Zafe"
+  description="How Zafe's Windows installer is signed, who approves each release, and how to check a download."
+  bodyClass="legal-page"
+>
+  <Nav />
+  <main class="legal">
+    <h1>Code signing policy</h1>
+
+    <p>
+      Free code signing provided by <a href="https://signpath.io">SignPath.io</a>,
+      certificate by <a href="https://signpath.org">SignPath Foundation</a>.
+    </p>
+
+    <h2>What we sign</h2>
+    <p>
+      The Windows installer and the programs in it that we build from
+      <a href={sourceUrl}>Zafe's source code</a>: the app, its core library and the helper
+      that sets up the computer's security chip. Every file is built on GitHub's own servers
+      from a tagged commit, and every release lists its SHA-256 checksums and GitHub build
+      attestations. Libraries built by others, such as Flutter's engine, keep their own
+      signatures or none.
+    </p>
+
+    <h2>Who signs</h2>
+    <ul>
+      <li>
+        Committers and reviewers:
+        <a href={people}>members of the zafe-cash organization</a>.
+      </li>
+      <li>
+        Approvers, who approve each signing request by hand:
+        <a href={people}>owners of the zafe-cash organization</a>.
+      </li>
+    </ul>
+    <p>Everyone in these roles uses multi-factor authentication on GitHub and SignPath.</p>
+
+    <h2>Privacy</h2>
+    <p>
+      Zafe talks to the servers your vault uses (Zafe's own by default, or ones you
+      choose) and, on computers, checks zafe.cash for updates. What it sends, and to whom,
+      is in the <a href="/privacy">privacy policy</a>.
+    </p>
+
+    <h2>Check a download</h2>
+    <p>With the release's <code>SHA256SUMS</code> file:</p>
+    <pre><code>sha256sum -c SHA256SUMS --ignore-missing</code></pre>
+    <p>And that GitHub built it from Zafe's source:</p>
+    <pre><code>gh attestation verify zafe-*-setup.exe -R zafe-cash/zafe</code></pre>
+  </main>
+  <Footer />
+</Base>
