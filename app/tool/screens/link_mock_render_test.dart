@@ -12,10 +12,12 @@ import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
+import 'package:zafe/src/core/widgets/mobile/mobile_review_row.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/point_row.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/onboarding_art.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/vaults/vault_emblem.dart';
@@ -57,46 +59,6 @@ Widget _tabs(int index) => Padding(
     onSelect: (_) {},
   ),
 );
-
-Widget _computerRow(BuildContext context, String title, String detail) {
-  final colors = context.colors;
-  return Row(
-    children: [
-      Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: colors.background.brandAlpha,
-          borderRadius: BorderRadius.circular(AppRadii.medium),
-        ),
-        alignment: Alignment.center,
-        child: AppIcon(AppIcons.monitor, size: 22, color: colors.text.brand),
-      ),
-      const SizedBox(width: AppSpacing.s),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: AppTypography.labelLarge.copyWith(
-                color: colors.text.accent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              detail,
-              style: AppTypography.labelMedium.copyWith(
-                color: colors.text.secondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
 
 Widget _signers() => Builder(
   builder: (context) {
@@ -207,31 +169,81 @@ Widget _intro() => ZafeScreen(
   ],
 );
 
-Widget _confirm() => Builder(
+Widget _computerRow(
+  BuildContext context,
+  String title,
+  String detail, {
+  bool warning = false,
+}) {
+  final colors = context.colors;
+  return SizedBox(
+    height: 68,
+    child: Row(
+      children: [
+        MobileReviewIconBadge(
+          child: AppIcon(
+            warning ? AppIcons.warning : AppIcons.monitor,
+            size: 20,
+            color: warning ? colors.text.warning : colors.icon.regular,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.s),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: AppTypography.labelLarge.copyWith(
+                  color: colors.text.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                detail,
+                style: AppTypography.labelMedium.copyWith(
+                  color: warning ? colors.text.warning : colors.text.secondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        AppIcon(
+          AppIcons.chevronForward,
+          size: 16,
+          color: colors.text.secondary,
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _check() => Builder(
   builder: (context) {
     final colors = context.colors;
-    final section = AppTypography.labelLarge.copyWith(
-      color: colors.text.secondary,
-    );
     return ZafeScreen(
       title: 'Link this computer?',
       onBack: () {},
       bottom: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppButton(expand: true, onPressed: () {}, child: const Text('Link')),
+          AppButton(
+            expand: true,
+            onPressed: () {},
+            child: const Text('They match'),
+          ),
           const SizedBox(height: AppSpacing.xs),
           AppButton(
             expand: true,
             variant: AppButtonVariant.ghost,
             onPressed: () {},
-            child: const Text('Cancel'),
+            child: const Text('They don’t match'),
           ),
         ],
       ),
       children: [
-        Text('Vault', style: section),
-        const SizedBox(height: AppSpacing.xs),
         MobileSurfaceCard(
           cornerRadius: AppRadii.large,
           child: Row(
@@ -261,112 +273,14 @@ Widget _confirm() => Builder(
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Text('Computer', style: section),
-        const SizedBox(height: AppSpacing.xs),
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          child: _computerRow(context, 'Linux computer', 'relay.zafe.cash'),
+        const SetupSafetyWordsCard(
+          words: 'lamp river onion quiz',
+          waiting: 0,
+          note: 'Your computer shows four words.',
         ),
         const SizedBox(height: AppSpacing.md),
-        const MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PointRow(
-                icon: AppIcons.eye,
-                title: 'It sees everything, for good',
-                body:
-                    'Balance, history and payments, past and future. Unlinking stops new payments, not what it already saw.',
-              ),
-              PointRow(
-                icon: AppIcons.lock,
-                title: 'It can’t approve or send',
-                body: 'Only this phone signs for you.',
-                last: true,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  },
-);
-
-Widget _words() => ZafeScreen(
-  title: 'Check the words',
-  onBack: () {},
-  bottom: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      AppButton(
-        expand: true,
-        onPressed: () {},
-        child: const Text('They match'),
-      ),
-      const SizedBox(height: AppSpacing.xs),
-      AppButton(
-        expand: true,
-        variant: AppButtonVariant.ghost,
-        onPressed: () {},
-        child: const Text('They don’t match'),
-      ),
-    ],
-  ),
-  children: const [
-    SetupSafetyWordsCard(
-      words: 'lamp river onion quiz',
-      waiting: 0,
-      note:
-          'Your computer shows four words. If any differs, someone else may have seen its code: don’t link it.',
-    ),
-  ],
-);
-
-Widget _linked() => Builder(
-  builder: (context) {
-    final colors = context.colors;
-    return ZafeScreen(
-      title: 'Linked computer',
-      onBack: () {},
-      bottom: AppButton(
-        expand: true,
-        variant: AppButtonVariant.secondary,
-        onPressed: () {},
-        child: const Text('Unlink this computer'),
-      ),
-      children: [
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          child: _computerRow(
-            context,
-            'Linux computer',
-            'Linked 6 Dec · seen today',
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        const MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PointRow(
-                icon: AppIcons.eye,
-                title: 'Sees Ops fund',
-                body: 'New payments reach it as they happen.',
-              ),
-              PointRow(
-                icon: AppIcons.edit,
-                title: 'Hands you drafts',
-                body: 'They wait on Home, for you to read and approve here.',
-                last: true,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
         Text(
-          'Unlinking stops new payments reaching it. What it already saw can’t be taken back.',
+          'It will see every payment, past and future. Unlinking can’t take that back.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
       ],
@@ -374,69 +288,81 @@ Widget _linked() => Builder(
   },
 );
 
-class HandoffStrip extends StatelessWidget {
-  const HandoffStrip({
-    super.key,
-    required this.from,
-    required this.amount,
-    required this.to,
-  });
-
-  final String from;
-  final String amount;
-  final String to;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.sm,
-        AppSpacing.s,
-        AppSpacing.s,
-        AppSpacing.s,
-      ),
-      decoration: BoxDecoration(
-        color: colors.background.brandAlpha,
-        borderRadius: BorderRadius.circular(AppRadii.large),
-      ),
-      child: Row(
-        children: [
-          AppIcon(AppIcons.monitor, size: 22, color: colors.text.brand),
-          const SizedBox(width: AppSpacing.s),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Continue on this phone',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: colors.text.brand,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  '$amount · from your $from',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.labelMedium.copyWith(
-                    color: colors.text.secondary,
-                  ),
-                ),
-              ],
-            ),
+Widget _linked() => Builder(
+  builder: (context) {
+    return ZafeScreen(
+      title: 'Linked computer',
+      onBack: () {},
+      children: [
+        MobileSurfaceCard(
+          cornerRadius: AppRadii.large,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: _computerRow(
+            context,
+            'Linux computer',
+            'Linked 6 Dec · seen today',
           ),
-          AppButton(
-            size: AppButtonSize.small,
-            onPressed: () {},
-            child: const Text('Review'),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          leading: const AppIcon(AppIcons.plus, size: 20),
+          onPressed: () {},
+          child: const Text('Link another computer'),
+        ),
+      ],
     );
-  }
-}
+  },
+);
+
+Widget _unknown() => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    return ZafeScreen(
+      title: 'Linked computers',
+      onBack: () {},
+      children: [
+        MobileSurfaceCard(
+          cornerRadius: AppRadii.large,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            0,
+            AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _computerRow(
+                context,
+                'Linux computer',
+                'Not linked from this phone · seen today',
+                warning: true,
+              ),
+              Text(
+                'If you restored this phone, this may be your own computer: unlink it and link again. If not, another device may hold your key. Unlink it and tell your co-signers.',
+                style: AppTypography.bodySmall.copyWith(
+                  color: colors.text.secondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        MobileSurfaceCard(
+          cornerRadius: AppRadii.large,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: _computerRow(
+            context,
+            'Windows computer',
+            'Linked 6 Dec · seen today',
+          ),
+        ),
+      ],
+    );
+  },
+);
 
 Widget _home() => Builder(
   builder: (context) {
@@ -490,17 +416,43 @@ Widget _home() => Builder(
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.s),
-                const HandoffStrip(
-                  from: 'Linux computer',
-                  amount: '12.5 ZEC',
-                  to: 'u1k3v8m…f6d8s0a',
-                ),
                 const SizedBox(height: AppSpacing.md),
                 NoticeCard(
-                  title: 'Unknown computer linked',
-                  body: 'A computer you didn’t link reads Ops fund. Unlink it.',
+                  title: 'A computer you didn’t link',
+                  body: 'It can see Ops fund’s balance and payments.',
                   onTap: () {},
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xs,
+                    AppSpacing.s,
+                    AppSpacing.xs,
+                    AppSpacing.s,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Needs you',
+                        style: AppTypography.labelLarge.copyWith(
+                          color: colors.text.brand,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s),
+                      RequestCard(
+                        tileKey: _me,
+                        who: 'From your computer',
+                        amount: '12.5',
+                        detail: 'Grant: Q4 audit milestone · expires in 8 min',
+                        action: 'Review',
+                        onTap: () {},
+                        onDecline: () {},
+                        declineLabel: 'Discard',
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -525,9 +477,9 @@ void main() {
     for (final (name, screen) in [
       ('signers', _signers),
       ('intro', _intro),
-      ('confirm', _confirm),
-      ('words', _words),
+      ('check', _check),
       ('linked', _linked),
+      ('unknown', _unknown),
       ('home', _home),
     ]) {
       for (final (theme, data) in [

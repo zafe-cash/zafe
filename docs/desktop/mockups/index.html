@@ -778,11 +778,12 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 
 
 
-<div class="cap">P1 · Phone: finding and starting a link <span>Rendered from the app’s own widgets (app/tool/screens/link_mock_render_test.dart), so they can’t drift: the Signers tab gains “Link a computer” under “Replace a lost device”; the screen explains it with the window art and the same rows as “How it’s protected”; the confirm screen names the vault and the computer.</span></div>
-<div class="board" style="gap:26px"><img class="psr" src="phone/link_signers_light.png" data-dark="phone/link_signers_dark.png" alt=""><img class="psr" src="phone/link_intro_light.png" data-dark="phone/link_intro_dark.png" alt=""><img class="psr" src="phone/link_confirm_light.png" data-dark="phone/link_confirm_dark.png" alt=""></div>
 
-<div class="cap">P2 · Phone: words, linked, and Home <span>Words use the app’s dark safety-words card. Unlink is a secondary button; the red one appears only in the confirm dialog. On Home, a draft from your own computer is a new handoff strip (“Continue on this phone”), not a co-signer’s request; an unknown reader is a NoticeCard.</span></div>
-<div class="board" style="gap:26px"><img class="psr" src="phone/link_words_light.png" data-dark="phone/link_words_dark.png" alt=""><img class="psr" src="phone/link_linked_light.png" data-dark="phone/link_linked_dark.png" alt=""><img class="psr" src="phone/link_home_light.png" data-dark="phone/link_home_dark.png" alt=""></div>
+<div class="cap">P1 · Phone: starting a link <span>Rendered from the app’s own widgets (app/tool/screens/link_mock_render_test.dart). Following docs/desktop/linking-ux.md (Signal as the main precedent): Signers › Link a computer › intro › scan › one check screen with the vault, the app’s safety-words card and the one lasting consequence.</span></div>
+<div class="board" style="gap:26px"><img class="psr" src="phone/link_signers_light.png" data-dark="phone/link_signers_dark.png" alt=""><img class="psr" src="phone/link_intro_light.png" data-dark="phone/link_intro_dark.png" alt=""><img class="psr" src="phone/link_check_light.png" data-dark="phone/link_check_dark.png" alt=""></div>
+
+<div class="cap">P2 · Phone: linked computers and Home <span>A plain list (tap a row to unlink, behind the confirm dialog); a computer this phone didn’t link comes first with what it may mean. On Home the alarm is the app’s warning NoticeCard, and a draft from your computer is the standard Needs-you request card (Discard / Review) that opens the existing Payment request screen.</span></div>
+<div class="board" style="gap:26px"><img class="psr" src="phone/link_linked_light.png" data-dark="phone/link_linked_dark.png" alt=""><img class="psr" src="phone/link_unknown_light.png" data-dark="phone/link_unknown_dark.png" alt=""><img class="psr" src="phone/link_home_light.png" data-dark="phone/link_home_dark.png" alt=""></div>
 
 <script>
 {
