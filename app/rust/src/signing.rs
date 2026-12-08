@@ -115,7 +115,15 @@ fn chosen(s: &mut Signing) -> Result<Choice, String> {
     if let Some(choice) = &s.choice {
         return Ok(choice.clone());
     }
-    let record = elevate::record_path(&config.root, &config.app_id)?;
+    let record = match elevate::record_path(&config.root, &config.app_id) {
+        Ok(record) => record,
+        Err(reason) if matches!(machine().verdict, Verdict::Physical) => {
+            let choice = Choice::Memory(format!("no trusted anchor folder: {reason}"));
+            s.choice = Some(choice.clone());
+            return Ok(choice);
+        }
+        Err(reason) => return Err(reason),
+    };
     let choice = match signing_store::select(&machine(), || {
         signing_store::open_anchor(&record, &config.root, &config.app_id)
     }) {
