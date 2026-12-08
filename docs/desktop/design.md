@@ -1,7 +1,7 @@
 # Zafe desktop: design
 
 Approved by the user on 2026-12-07 ("looks good, build it out"). Mockups:
-[mockups/index.html](mockups/index.html) (28 real 1280×800 windows plus the keeper's moods;
+[mockups/index.html](mockups/index.html) (29 real 1280×800 windows plus the keeper's moods;
 open it in a browser, the lock screen is interactive, a button switches light and dark).
 The rejected first attempt and its state coverage: [design-v1.md](design-v1.md).
 
@@ -152,6 +152,10 @@ ours:
 27. **In a virtual machine**: create, join, restore and recover stop before anything is made;
     the way forward is the linked computer.
 28. **Decline after a restart**: Decline is off and the bar says why in one line.
+
+29. **Your seat is on another device** (proposed 2026-12-08): a Needs-you card when this device
+    sees an entry signed with its key that it didn't make; signing pauses, reading doesn't. **Use
+    this computer** / **Remove from this computer**.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.
