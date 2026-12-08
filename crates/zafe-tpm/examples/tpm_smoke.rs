@@ -390,6 +390,13 @@ fn main() -> ExitCode {
     let dir = arg(1).map(PathBuf::from);
     let outcome = match (arg(0), &dir) {
         (Some("probe"), _) => probe(&mut smoke),
+        (Some("vm"), _) => {
+            let machine = zafe_tpm::machine::detect();
+            machine.raw.iter().for_each(|line| smoke.note(line));
+            machine.reasons.iter().for_each(|line| smoke.note(line));
+            println!("verdict: {}", machine.verdict);
+            Ok(())
+        }
         (Some("define"), Some(dir)) => define(dir, &mut smoke),
         (Some("undefine"), Some(dir)) => undefine(dir, &mut smoke),
         (Some("undefine-handles"), Some(_)) => {
@@ -404,7 +411,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: tpm_smoke probe | define <dir> | undefine <dir> | \
+                "usage: tpm_smoke probe | vm | define <dir> | undefine <dir> | \
                  undefine-handles <dir> <counter> <install id> | exercise <dir>"
             );
             return ExitCode::from(2);

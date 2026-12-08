@@ -2,6 +2,7 @@ pub mod anchor;
 pub mod command;
 pub mod durable;
 pub mod error;
+pub mod machine;
 pub mod nv;
 #[cfg(windows)]
 pub mod pcp;
