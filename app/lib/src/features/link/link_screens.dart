@@ -375,6 +375,7 @@ class LinkCheckView extends StatelessWidget {
           words: words,
           waiting: words == null ? 1 : 0,
           note: 'Your computer shows four words.',
+          waitingText: 'Waiting for your computer',
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -431,6 +432,8 @@ String linkErrorText(Object e, String vaultName) {
         return '$vaultName is on ${e.message}. Set that server on the computer, then scan again.';
       case ZafeErrorKind.relayOutdated:
         return 'This server can\'t link computers yet.';
+      case ZafeErrorKind.unlinked:
+        return 'Show a new code on your computer.';
       default:
         break;
     }

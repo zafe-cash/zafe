@@ -565,7 +565,10 @@ class SetupSafetyWordsCard extends StatelessWidget {
     required this.waiting,
     this.note =
         'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
+    this.waitingText,
   });
+
+  final String? waitingText;
 
   final String? words;
 
@@ -611,9 +614,10 @@ class SetupSafetyWordsCard extends StatelessWidget {
             AppIcon(AppIcons.loader, size: 24, color: colors.text.darkCard),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              waiting == 1
-                  ? 'Waiting for 1 member.'
-                  : 'Waiting for $waiting members.',
+              waitingText ??
+                  (waiting == 1
+                      ? 'Waiting for 1 member.'
+                      : 'Waiting for $waiting members.'),
               textAlign: TextAlign.center,
               style: muted,
             ),
