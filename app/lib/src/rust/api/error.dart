@@ -84,4 +84,5 @@ enum ZafeErrorKind {
   wrongPassword,
   seatElsewhere,
   seatUnchecked,
+  deviceStorageFull,
 }

@@ -375,6 +375,7 @@ class VaultNotifier extends Notifier<VaultState> {
     await proposals_api.markPoolReset(
       stateDir: await (await ZafePaths.get()).stateDir(vaultId),
     );
+    await seat_api.restartSeatGuard(vaultId: vaultId);
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
     unawaited(sync());

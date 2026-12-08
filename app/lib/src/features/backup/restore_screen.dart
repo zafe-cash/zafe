@@ -89,9 +89,10 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
   Future<void> _restore() async {
     setState(() => _busy = true);
     try {
-      final v = await _open(_data!, _pass.text);
+      final present = [for (final x in ref.read(vaultProvider).vaults) x.id];
+      final v = await _open(_data!, _pass.text, present);
       final notifier = ref.read(vaultProvider.notifier);
-      if (ref.read(vaultProvider).vaults.any((x) => x.id == v.vaultId)) {
+      if (v.alreadyHere) {
         throw UserFacingError('"${v.name}" is already on $thisDevice.');
       }
       final names = MemberNames.fromSigners(v.names);
@@ -109,14 +110,26 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     }
   }
 
-  static Future<rust.ImportedVault> _open(List<int> data, String typed) async {
+  static Future<rust.ImportedVault> _open(
+    List<int> data,
+    String typed,
+    List<String> present,
+  ) async {
     try {
-      return await rust.importVaultBackup(data: data, passphrase: typed);
+      return await rust.importVaultBackup(
+        data: data,
+        passphrase: typed,
+        present: present,
+      );
     } catch (e, st) {
       final tidy = typed.trim().toLowerCase().split(RegExp(r'\s+')).join(' ');
       if (tidy == typed) rethrow;
       try {
-        return await rust.importVaultBackup(data: data, passphrase: tidy);
+        return await rust.importVaultBackup(
+          data: data,
+          passphrase: tidy,
+          present: present,
+        );
       } catch (_) {
         Error.throwWithStackTrace(e, st);
       }

@@ -99,6 +99,11 @@ pub fn use_this_device(
     Ok(seat_info(seat))
 }
 
+pub fn restart_seat_guard(vault_id: String) -> Result<(), ZafeError> {
+    node::restart_seat_guard(&cache()?, &self::vault_id(&vault_id)?)?;
+    Ok(())
+}
+
 pub fn forget_seat_guard(vault_id: String) -> Result<(), ZafeError> {
     node::forget_seat_guard(&cache()?, &self::vault_id(&vault_id)?)?;
     Ok(())

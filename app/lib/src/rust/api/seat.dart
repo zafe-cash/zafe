@@ -25,6 +25,9 @@ Future<SeatInfo> useThisDevice({
   material: material,
 );
 
+Future<void> restartSeatGuard({required String vaultId}) =>
+    RustLib.instance.api.crateApiSeatRestartSeatGuard(vaultId: vaultId);
+
 Future<void> forgetSeatGuard({required String vaultId}) =>
     RustLib.instance.api.crateApiSeatForgetSeatGuard(vaultId: vaultId);
 

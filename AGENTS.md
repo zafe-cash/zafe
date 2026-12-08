@@ -329,7 +329,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   then any own entry not in it writes `.parked` (seat in use elsewhere, data in
   `load_vault`). Parked or unreadable (`.seeded` without a journal) = no write, `respond`,
   approval, own shares or top-up; parking discards with `discard_every`/`forget_every`
-  (never `take`: `claimed` stays exact). Never a fresh journal for an unreadable one.
+  (never `take`: `claimed` stays exact). Never a fresh journal for an unreadable one
+  except through **use this device**. A seeding failure (disk full) loads as Here; a journal
+  write that fails is `SeatJournalFull`, never a park. Reset the guard only after a restored
+  copy is written.
 - **Restore vs one-tap**: backups never carry nonces, so a restore logs `VaultEvent::PoolReset`
   (retires the author's *unassigned* commitments; only on restore, via the `POOL_RESET` marker,
   CLI `zafe pool --reset`). Open proposals already assigned dead commitments need

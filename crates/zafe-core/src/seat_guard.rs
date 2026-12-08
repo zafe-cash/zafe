@@ -46,15 +46,12 @@ fn entry_hash(entry: &LogEntry) -> io::Result<[u8; 32]> {
 }
 
 fn create_empty(path: &Path) -> io::Result<()> {
-    match fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .write(true)
-        .create_new(true)
-        .open(path)
-    {
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(e) => Err(e),
-    }
+        .create(true)
+        .truncate(false)
+        .open(path)?
+        .sync_all()
 }
 
 #[cfg(unix)]
@@ -163,14 +160,10 @@ impl SeatGuard {
         }
         let own = chain.entries().iter().filter(|e| &e.header.author == me);
         if !self.seeded() {
-            fs::create_dir_all(&self.journal)?;
-            for entry in own {
-                create_empty(&self.journal.join(hash_name(&entry_hash(entry)?)))?;
+            if let Err(e) = self.seed(own) {
+                tracing::warn!("seat journal not seeded yet: {e}");
+                return Ok(Seat::Here);
             }
-            sync_dir(&self.journal)?;
-            crate::durable::sync_dir(&self.journal)?;
-            create_empty(&self.seeded)?;
-            crate::durable::sync_dir(&self.seeded)?;
             return Ok(self.status());
         }
         let known = match self.journal_hashes() {
@@ -190,6 +183,17 @@ impl SeatGuard {
             }
         }
         Ok(Seat::Here)
+    }
+
+    fn seed<'a>(&self, own: impl Iterator<Item = &'a LogEntry>) -> io::Result<()> {
+        fs::create_dir_all(&self.journal)?;
+        for entry in own {
+            create_empty(&self.journal.join(hash_name(&entry_hash(entry)?)))?;
+        }
+        sync_dir(&self.journal)?;
+        crate::durable::sync_dir(&self.journal)?;
+        create_empty(&self.seeded)?;
+        crate::durable::sync_dir(&self.seeded)
     }
 
     fn park(&self, bytes: &[u8]) -> io::Result<()> {

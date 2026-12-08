@@ -45,6 +45,21 @@ pub async fn vault_on(
     Vec<VaultMaterial>,
     Vec<MemoryPoolStore>,
 ) {
+    vault_keyed_through(relay, t, n, pools, |relay, _| relay.clone()).await
+}
+
+pub async fn vault_keyed_through(
+    relay: zafe_relay::Relay,
+    t: u16,
+    n: u16,
+    pools: bool,
+    keygen_client: impl Fn(&RelayClient, usize) -> RelayClient,
+) -> (
+    RelayClient,
+    Vec<Identity>,
+    Vec<VaultMaterial>,
+    Vec<MemoryPoolStore>,
+) {
     let relay = start_relay_with(relay).await;
     let mut rng = StdRng::seed_from_u64(70 + u64::from(n));
     let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
@@ -65,8 +80,9 @@ pub async fn vault_on(
         })
         .unwrap();
     let net = nu6_3_network();
+    let clients: Vec<RelayClient> = (0..ids.len()).map(|i| keygen_client(&relay, i)).collect();
     let runs = ids.iter().enumerate().map(|(i, id)| {
-        let (relay, invite, number, net) = (&relay, &invite, &number, &net);
+        let (relay, invite, number, net) = (&clients[i], &invite, &number, &net);
         async move {
             let mut rng = StdRng::seed_from_u64(100 + i as u64);
             let birthday = (i == 0).then_some(2);

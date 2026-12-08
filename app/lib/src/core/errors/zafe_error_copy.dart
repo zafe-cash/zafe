@@ -107,6 +107,8 @@ String zafeErrorMessage(
       'Your seat in this vault is in use on another device, so this one stopped signing.',
     ZafeErrorKind.seatUnchecked =>
       'This device can\'t check its own record of the vault, so it stopped signing.',
+    ZafeErrorKind.deviceStorageFull =>
+      'Not enough space on this device to record your vault entries. Free up space and try again.',
     ZafeErrorKind.alreadySigned =>
       'Your signature is already out, so you can\'t decline this payment. Its proposer can cancel it.',
     ZafeErrorKind.other => fallback,

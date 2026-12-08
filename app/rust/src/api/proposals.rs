@@ -272,17 +272,21 @@ pub(crate) fn stores(
     seeds: &[u8],
     m: &VaultMaterial,
 ) -> Result<(Nonces, Pool), ZafeError> {
-    crate::signing::stores(state_dir, seeds, m.descriptor.vault_id)
-        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))
+    let (mut nonces, mut pool) = crate::signing::stores(state_dir, seeds, m.descriptor.vault_id)
+        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
+    if let Ok(Seat::Elsewhere(_)) = super::seat::seat_of(&m.descriptor.vault_id) {
+        if let Err(e) = node::park_nonces(&mut nonces) {
+            eprintln!("seat elsewhere, nonces not discarded yet: {e}");
+        }
+        if let Err(e) = node::park_pool(&mut pool) {
+            eprintln!("seat elsewhere, pool not discarded yet: {e}");
+        }
+    }
+    Ok((nonces, pool))
 }
 
 fn park(state_dir: &str, seeds: &[u8], m: &VaultMaterial) {
-    let parked = stores(state_dir, seeds, m).and_then(|(mut nonces, mut pool)| {
-        node::park_nonces(&mut nonces)?;
-        node::park_pool(&mut pool)?;
-        Ok(())
-    });
-    if let Err(e) = parked {
+    if let Err(e) = stores(state_dir, seeds, m) {
         eprintln!("seat elsewhere: {e}");
     }
 }
@@ -1453,6 +1457,9 @@ pub fn answer_signing_requests(
     let m = self::material(&material)?;
     let net = network(&m.descriptor.network)?;
     let mut store = nonce_store(&state_dir, &seeds, &m)?;
+    if super::seat::seat_of(&m.descriptor.vault_id)? != Seat::Here {
+        return Ok(0);
+    }
     let mut watch = crate::diag::Stopwatch::new("respond");
     let tip = match tip_height {
         Some(tip) => tip,
@@ -1467,6 +1474,7 @@ pub fn answer_signing_requests(
             park(&state_dir, &seeds, &m);
             return Ok(0);
         }
+        Err(node::NodeError::SeatUnchecked(_)) => return Ok(0),
         other => other?,
     };
     watch.lap("relay");

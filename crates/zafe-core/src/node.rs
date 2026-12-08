@@ -100,6 +100,8 @@ pub enum NodeError {
     SeatElsewhere { index: u64, at: u64 },
     #[error("signing is stopped on this device: {0}")]
     SeatUnchecked(String),
+    #[error("not enough space to record this device's entries: {0}")]
+    SeatJournalFull(String),
 }
 
 fn proto(e: impl core::fmt::Debug) -> NodeError {
@@ -1534,15 +1536,14 @@ pub fn install_log_copy(
     material: &VaultMaterial,
     entries: &[Vec<u8>],
 ) -> Result<u64, NodeError> {
-    crate::seat_guard::SeatGuard::of(cache, &material.descriptor.vault_id)
-        .restart()
-        .map_err(|e| NodeError::SeatUnchecked(e.to_string()))?;
     let parsed = entries
         .iter()
         .map(|b| LogEntry::from_bytes(b).map_err(proto))
         .collect::<Result<Vec<_>, _>>()?;
     let Some((first, rest)) = parsed.split_first() else {
-        return Ok(cache.read(&material.descriptor.vault_id)?.len() as u64);
+        let len = cache.read(&material.descriptor.vault_id)?.len() as u64;
+        restart_seat_guard(cache, &material.descriptor.vault_id)?;
+        return Ok(len);
     };
     let key = material.log_key();
     let (mut chain, mut state) = start_chain(first, material.descriptor.vault_id, &key)?;
@@ -1555,7 +1556,9 @@ pub fn install_log_copy(
         ));
     }
     cache.write(&material.descriptor.vault_id, chain.entries())?;
-    Ok(cache.read(&material.descriptor.vault_id)?.len() as u64)
+    let len = cache.read(&material.descriptor.vault_id)?.len() as u64;
+    restart_seat_guard(cache, &material.descriptor.vault_id)?;
+    Ok(len)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3785,6 +3788,7 @@ pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
     let mut last_refusal = None;
     for _ in 0..=crate::vault::approval_cap(material.descriptor.threshold) + 1 {
         let (mut chain, mut state) = load_state(relay, me, material).await?;
+        seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
         let p = state
             .proposals
             .get(&proposal)

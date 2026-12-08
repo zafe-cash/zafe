@@ -113,20 +113,32 @@ These came out of the research. The user still has to decide the items under "Op
    verified load (`.seeded`), parked by `.parked` (`SEAT_PARKED` 1: entry index, time of
    detection). `load_vault` returns the seat as data; parked or unreadable refuses every
    write, `respond`, approvals, own shares and top-up, and discards the vault's nonces in
-   whichever store is in use (`discard_every`/`forget_every`). Restore and `use_this_device`
-   remove `.seeded`, so the next load trusts what is logged; use this device also discards
-   this device's nonces and asks for a `PoolReset`. Bridge: `seat_status`, `use_this_device`,
-   `forget_seat_guard` (Dart's remove path), `register_push` refuses, `list_proposals`
-   returns the list without writing, `answer_signing_requests` answers nothing. Tests:
-   `crates/zafe-core/tests/seat_guard.rs`. It runs on phones too.
+   whichever store is in use (`discard_every`/`forget_every`; a failed discard never changes
+   the refusal and is retried on the next writable open). Each journal file is fsynced, then
+   its directory (every OS). Restore resets the guard only after the copy is written
+   (`install_log_copy`) and again when Dart adds the restored vault (`restart_seat_guard`,
+   next to the pool-reset mark); a backup of a vault already here installs nothing.
+   `use_this_device` (from parked or unreadable) discards this device's nonces, asks for a
+   `PoolReset`, removes `.seeded` (unreadable: the whole journal), so the next load trusts
+   what is logged. A seeding failure (disk full) still loads, as Here and unseeded; the
+   write after it fails with `SeatJournalFull` ("not enough space to record this device's
+   entries"). Repair help (`help_repairs`) and `request_signatures` check the seat too.
+   Bridge: `seat_status`, `use_this_device`, `restart_seat_guard`, `forget_seat_guard`
+   (Dart's remove path), `register_push` refuses, `list_proposals` returns the list without
+   writing, `answer_signing_requests` answers nothing. CLI: `zafe seat status`,
+   `zafe seat use-this-device`. Tests: `crates/zafe-core/tests/seat_guard.rs`, plus
+   `following_the_relay_keeps_the_seat` in `relay_rollback.rs`. It runs on phones too.
+   **Accepted false negatives** (the guard stays quiet): seeding trusts the log as it is at
+   the first load, so an entry another device wrote before then is never flagged; a wiped log
+   directory (copy, journal and `.seeded` together) is a first run; a device that only
+   responds and never appends is never seen (the canonical-round rules bound what its shares
+   can sign); a relay that forks the log can hide the other device's entries from this one.
    Open: the Needs you card (waits for a mock); re-registering push after use this device
-   (Dart); a parked device's push token stays on the relay until it leaves; `at` is when this
-   device noticed (entries carry no time); an unreadable journal's only way out is remove and
-   restore; the seat-move test covers a full repair but not an old key writing between the
-   log's switch and the relay's finish; a wiped log directory (copy, journal and `.seeded`
-   together) reads as a first run, so "a missing journal is an error" holds only while
-   `.seeded` survives; the journal is never pruned and every check lists it; no test makes
-   `respond`'s own load the detecting one.
+   (Dart); nothing in Dart calls `use_this_device` yet, so a parked phone's way out is remove
+   and restore; a parked device's push token stays on the relay until it leaves; `at` is when
+   this device noticed (entries carry no time); the seat-move test covers a full repair but
+   not an old key writing between the log's switch and the relay's finish; the journal is
+   never pruned and every check lists it.
 5. **Restore says it moves the seat.** One line on the restore screen. No desktop restore is
    offered as a way to "use both".
 6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a

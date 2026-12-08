@@ -160,6 +160,8 @@ enum SeatCmd {
         taker: Option<String>,
     },
     Link,
+    Status,
+    UseThisDevice,
 }
 
 #[derive(Subcommand)]
@@ -276,6 +278,16 @@ async fn tip(home: &Home, material: &VaultMaterial, lwd: &str) -> Result<u32> {
         .await?
         .chain_height()?
         .ok_or_else(|| anyhow!("wallet not synced"))
+}
+
+fn seat_line(seat: &zafe_core::seat_guard::Seat) -> String {
+    match seat {
+        zafe_core::seat_guard::Seat::Here => "here".into(),
+        zafe_core::seat_guard::Seat::Elsewhere(e) => {
+            format!("elsewhere: log entry {} (noticed at {})", e.index, e.at)
+        }
+        zafe_core::seat_guard::Seat::Unreadable(why) => format!("unchecked: {why}"),
+    }
 }
 
 #[tokio::main]
@@ -782,6 +794,22 @@ async fn main() -> Result<()> {
                     )
                     .await?;
                     println!("asked to restart; it starts once every new helper asked");
+                }
+                SeatCmd::Status => {
+                    let loaded = node::load_vault(&relay, &me, &material).await?;
+                    println!("{}", seat_line(&loaded.seat));
+                }
+                SeatCmd::UseThisDevice => {
+                    let key = home.nonce_key(&material)?;
+                    let seat = node::use_this_device(
+                        &relay,
+                        &me,
+                        &material,
+                        &mut FileNonceStore::new(home.path(state_dir::NONCES), key.clone()),
+                        &mut FilePoolStore::new(home.path(state_dir::POOL), key),
+                    )
+                    .await?;
+                    println!("{}", seat_line(&seat));
                 }
                 SeatCmd::Link => {
                     println!(

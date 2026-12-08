@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 556569899;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 287231051;
 
 // Section: executor
 
@@ -1563,11 +1563,15 @@ fn wire__crate__api__backup__import_vault_backup_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_data = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_passphrase = <String>::sse_decode(&mut deserializer);
+            let api_present = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::backup::import_vault_backup(api_data, api_passphrase)?;
+                    let output_ok = crate::api::backup::import_vault_backup(
+                        api_data,
+                        api_passphrase,
+                        api_present,
+                    )?;
                     Ok(output_ok)
                 })())
             }
@@ -2793,6 +2797,39 @@ fn wire__crate__api__vault__renew_invite_impl(
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok =
                         crate::api::vault::renew_invite(api_relay_url, api_seeds, api_invite)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__seat__restart_seat_guard_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "restart_seat_guard",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_vault_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::seat::restart_seat_guard(api_vault_id)?;
                     Ok(output_ok)
                 })())
             }
@@ -4240,6 +4277,7 @@ impl SseDecode for crate::api::backup::ImportedVault {
         let mut var_material = <Vec<u8>>::sse_decode(deserializer);
         let mut var_invite = <String>::sse_decode(deserializer);
         let mut var_names = <Vec<crate::api::names::SignerName>>::sse_decode(deserializer);
+        let mut var_alreadyHere = <bool>::sse_decode(deserializer);
         return crate::api::backup::ImportedVault {
             vault_id: var_vaultId,
             name: var_name,
@@ -4247,6 +4285,7 @@ impl SseDecode for crate::api::backup::ImportedVault {
             material: var_material,
             invite: var_invite,
             names: var_names,
+            already_here: var_alreadyHere,
         };
     }
 }
@@ -5546,6 +5585,7 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             41 => crate::api::error::ZafeErrorKind::WrongPassword,
             42 => crate::api::error::ZafeErrorKind::SeatElsewhere,
             43 => crate::api::error::ZafeErrorKind::SeatUnchecked,
+            44 => crate::api::error::ZafeErrorKind::DeviceStorageFull,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -5679,27 +5719,28 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__relay_move__relay_move_status_impl(port, ptr, rust_vec_len, data_len)
         }
         75 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__proposals__retry_repair_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__proposals__review_proposal_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__seat__seat_status_impl(port, ptr, rust_vec_len, data_len),
-        82 => {
+        76 => wire__crate__api__seat__restart_seat_guard_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__proposals__retry_repair_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__proposals__review_proposal_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__seat__seat_status_impl(port, ptr, rust_vec_len, data_len),
+        83 => {
             wire__crate__api__signing__secure_this_computer_impl(port, ptr, rust_vec_len, data_len)
         }
-        83 => wire__crate__api__proposals__send_proposal_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__proposals__set_my_name_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
-        88 => {
+        84 => wire__crate__api__proposals__send_proposal_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__proposals__set_my_name_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
+        89 => {
             wire__crate__api__relay_move__start_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        89 => wire__crate__api__repair__stop_helping_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__vault__sync_vault_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__spends__unapproved_spends_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__seat__use_this_device_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__mempool__watch_mempool_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__repair__stop_helping_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__vault__sync_vault_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__spends__unapproved_spends_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__seat__use_this_device_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__mempool__watch_mempool_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5745,22 +5786,22 @@ fn pde_ffi_dispatcher_sync_impl(
         63 => wire__crate__api__proposals__payment_request_uri_impl(ptr, rust_vec_len, data_len),
         64 => wire__crate__api__vault__pin_vault_relay_impl(ptr, rust_vec_len, data_len),
         69 => wire__crate__api__repair__recovery_code_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__proposals__restart_signing_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__repair__seat_link_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__signing__set_window_shown_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__mempool__stop_mempool_watch_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__vault__vault_viewing_key_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__vault__wallet_db_key_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__proposals__restart_signing_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__repair__seat_link_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__signing__set_window_shown_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__mempool__stop_mempool_watch_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__vault__vault_viewing_key_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__vault__wallet_db_key_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5972,6 +6013,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::backup::ImportedVault {
             self.material.into_into_dart().into_dart(),
             self.invite.into_into_dart().into_dart(),
             self.names.into_into_dart().into_dart(),
+            self.already_here.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7200,6 +7242,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::WrongPassword => 41.into_dart(),
             Self::SeatElsewhere => 42.into_dart(),
             Self::SeatUnchecked => 43.into_dart(),
+            Self::DeviceStorageFull => 44.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -7388,6 +7431,7 @@ impl SseEncode for crate::api::backup::ImportedVault {
         <Vec<u8>>::sse_encode(self.material, serializer);
         <String>::sse_encode(self.invite, serializer);
         <Vec<crate::api::names::SignerName>>::sse_encode(self.names, serializer);
+        <bool>::sse_encode(self.already_here, serializer);
     }
 }
 
@@ -8362,6 +8406,7 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::WrongPassword => 41,
                 crate::api::error::ZafeErrorKind::SeatElsewhere => 42,
                 crate::api::error::ZafeErrorKind::SeatUnchecked => 43,
+                crate::api::error::ZafeErrorKind::DeviceStorageFull => 44,
                 _ => {
                     unimplemented!("");
                 }

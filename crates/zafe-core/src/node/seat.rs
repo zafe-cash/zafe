@@ -15,6 +15,10 @@ fn journal_error(e: std::io::Error) -> NodeError {
     NodeError::SeatUnchecked(e.to_string())
 }
 
+fn journal_write_error(e: std::io::Error) -> NodeError {
+    NodeError::SeatJournalFull(e.to_string())
+}
+
 pub fn seat(relay: &RelayClient, vault: &MailboxId) -> Seat {
     guard(relay, vault).map_or(Seat::Here, |g| g.status())
 }
@@ -58,7 +62,11 @@ pub(crate) fn journal_own(
         )?;
     }
     refuse(g.status())?;
-    g.journal(entry).map_err(journal_error)
+    g.journal(entry).map_err(journal_write_error)
+}
+
+pub(crate) fn seat_here(relay: &RelayClient, vault: &MailboxId) -> Result<(), NodeError> {
+    refuse(seat(relay, vault))
 }
 
 pub fn park_nonces(store: &mut impl NonceStore) -> Result<usize, NodeError> {
@@ -76,7 +84,9 @@ pub(crate) fn seat_here_or_park_nonces(
 ) -> Result<(), NodeError> {
     let seat = seat(relay, vault);
     if matches!(seat, Seat::Elsewhere(_)) {
-        park_nonces(store)?;
+        if let Err(e) = park_nonces(store) {
+            tracing::warn!("seat elsewhere, nonces not discarded yet: {e}");
+        }
     }
     refuse(seat)
 }
@@ -88,7 +98,9 @@ pub(crate) fn seat_here_or_park_pool(
 ) -> Result<(), NodeError> {
     let seat = seat(relay, vault);
     if matches!(seat, Seat::Elsewhere(_)) {
-        park_pool(pool)?;
+        if let Err(e) = park_pool(pool) {
+            tracing::warn!("seat elsewhere, pool not discarded yet: {e}");
+        }
     }
     refuse(seat)
 }
@@ -116,18 +128,29 @@ pub async fn use_this_device(
             "this device keeps no copy of the vault log".into(),
         ));
     };
-    match g.status() {
+    let unreadable = match g.status() {
         Seat::Here => return Ok(Seat::Here),
-        Seat::Unreadable(why) => return Err(NodeError::SeatUnchecked(why)),
-        Seat::Elsewhere(_) => {}
-    }
+        Seat::Unreadable(_) => true,
+        Seat::Elsewhere(_) => false,
+    };
     park_nonces(store)?;
     park_pool(pool)?;
     if let Some(cache) = relay.log_cache() {
         cache.update_retired(&vault, |r| r.pool_reset = true)?;
     }
-    g.restart().map_err(journal_error)?;
+    match unreadable {
+        true => g.forget(),
+        false => g.restart(),
+    }
+    .map_err(journal_error)?;
     Ok(load_vault(relay, me, material).await?.seat)
+}
+
+pub fn restart_seat_guard(
+    cache: &crate::log_cache::LogCache,
+    vault: &MailboxId,
+) -> Result<(), NodeError> {
+    SeatGuard::of(cache, vault).restart().map_err(journal_error)
 }
 
 pub fn forget_seat_guard(

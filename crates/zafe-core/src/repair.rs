@@ -719,6 +719,7 @@ pub async fn help_repairs<R: RngCore + CryptoRng>(
     wait: std::time::Duration,
     rng: &mut R,
 ) -> Result<RepairReport, NodeError> {
+    crate::node::seat_here(relay, &material.descriptor.vault_id)?;
     let my_pk = me.public().sig_pk;
     let vault_id = state.descriptor.vault_id;
     let now = unix_now();

@@ -4,10 +4,12 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     log_cache::LogCache,
     node::{
-        create_vault, follow_relay, install_log_copy, join_vault, load_state, reseed_relay,
-        run_keygen, seal, set_name, Invite, KeygenOptions, NodeError, Reseeded, VaultMaterial,
+        create_vault, follow_relay, install_log_copy, join_vault, load_state, load_vault,
+        reseed_relay, run_keygen, seal, set_name, Invite, KeygenOptions, NodeError, Reseeded,
+        VaultMaterial,
     },
     relay_client::RelayClient,
+    seat_guard::Seat,
     wallet::regtest_network,
 };
 use zafe_proto::Identity;
@@ -512,6 +514,41 @@ async fn a_forked_device_can_discard_its_copy_and_follow_the_relay() {
         len(&w, 0, &w.url).await,
         Err(NodeError::RelayForked { .. })
     ));
+}
+
+#[tokio::test]
+async fn following_the_relay_keeps_the_seat() {
+    let w = world().await;
+    name(&w, 0, &w.url, "Alice").await;
+    let old = rewound(&w, "seat-follow").await;
+    name(&w, 0, &w.url, "Alice dropped").await;
+    name(&w, 1, &w.url, "Bob").await;
+    len(&w, 0, &w.url).await.unwrap();
+    let bare = RelayClient::new(&old).with_log_cache(None);
+    for (i, text) in [(1, "Yan"), (2, "Zoe")] {
+        set_name(
+            &bare,
+            &w.vault.ids[i],
+            &w.vault.material[i],
+            text,
+            &mut StdRng::seed_from_u64(6),
+        )
+        .await
+        .unwrap();
+    }
+    assert!(matches!(
+        len(&w, 0, &old).await,
+        Err(NodeError::RelayForked { .. })
+    ));
+    let (me, m) = (&w.vault.ids[0], &w.vault.material[0]);
+    let out = follow_relay(&w.client(0, &old), me, m.ids(), &m.log_key())
+        .await
+        .unwrap();
+    assert_eq!(out.dropped, 2);
+    let client = w.client(0, &old);
+    assert_eq!(load_vault(&client, me, m).await.unwrap().seat, Seat::Here);
+    name(&w, 0, &old, "Alice again").await;
+    assert_eq!(load_vault(&client, me, m).await.unwrap().seat, Seat::Here);
 }
 
 #[tokio::test]

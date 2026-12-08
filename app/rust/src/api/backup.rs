@@ -126,9 +126,14 @@ pub struct ImportedVault {
     pub material: Vec<u8>,
     pub invite: String,
     pub names: Vec<SignerName>,
+    pub already_here: bool,
 }
 
-pub fn import_vault_backup(data: Vec<u8>, passphrase: String) -> Result<ImportedVault, ZafeError> {
+pub fn import_vault_backup(
+    data: Vec<u8>,
+    passphrase: String,
+    present: Vec<String>,
+) -> Result<ImportedVault, ZafeError> {
     let bytes = match std::str::from_utf8(&data) {
         Ok(text) if text.trim_start().starts_with("zafe-backup-v1:") => backup::from_text(text)?,
         _ => data,
@@ -141,14 +146,19 @@ pub fn import_vault_backup(data: Vec<u8>, passphrase: String) -> Result<Imported
             "the log copy is not set up (init_log_cache was not called)",
         )
     })?;
-    zafe_core::node::install_log_copy(&cache, &material, &contents.log)?;
+    let vault_id = hex::encode(material.descriptor.vault_id);
+    let already_here = present.contains(&vault_id);
+    if !already_here {
+        zafe_core::node::install_log_copy(&cache, &material, &contents.log)?;
+    }
     Ok(ImportedVault {
-        vault_id: hex::encode(material.descriptor.vault_id),
+        vault_id,
         name: material.descriptor.name.clone(),
         identity_seeds: contents.identity_seeds.clone(),
         material: contents.material.clone(),
         invite: contents.invite.clone(),
         names: from_map(&contents.names),
+        already_here,
     })
 }
 

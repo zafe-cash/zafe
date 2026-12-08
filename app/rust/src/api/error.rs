@@ -50,6 +50,7 @@ pub enum ZafeErrorKind {
     WrongPassword,
     SeatElsewhere,
     SeatUnchecked,
+    DeviceStorageFull,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +197,7 @@ impl From<NodeError> for ZafeError {
             NodeError::MoveConflict => ZafeErrorKind::MoveConflict,
             NodeError::SeatElsewhere { .. } => ZafeErrorKind::SeatElsewhere,
             NodeError::SeatUnchecked(_) => ZafeErrorKind::SeatUnchecked,
+            NodeError::SeatJournalFull(_) => ZafeErrorKind::DeviceStorageFull,
             _ => ZafeErrorKind::Other,
         };
         let members = match &e {
