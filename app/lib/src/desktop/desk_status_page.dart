@@ -162,6 +162,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ? SyncTone.busy
                   : SyncTone.ok,
             ),
+            const DeskSecurityChip(),
             if (suggested != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),

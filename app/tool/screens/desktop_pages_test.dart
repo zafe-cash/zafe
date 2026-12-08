@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_security_chip.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
@@ -19,6 +22,7 @@ import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/received.dart' as rust;
+import 'package:zafe/src/rust/api/signing.dart' as signing;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -99,6 +103,54 @@ class _Privacy extends PrivacyModeNotifier {
   bool build() => false;
 }
 
+const _physical = signing.MachineCheck(
+  verdict: signing.MachineVerdict.physical,
+  reasons: ['no hypervisor flag'],
+);
+
+signing.AnchorState _anchor(
+  signing.AnchorKind kind, {
+  bool oneTap = true,
+  List<String> reasons = const [],
+  signing.MachineCheck machine = _physical,
+}) => signing.AnchorState(
+  kind: kind,
+  reasons: reasons,
+  oneTap: oneTap,
+  failClosed: kind != signing.AnchorKind.tpm,
+  machine: machine,
+);
+
+List<Override> _chip(
+  signing.AnchorState state, [
+  ChipHost host = ChipHost.windows,
+]) => [
+  anchorStateProvider.overrideWith((ref) async => state),
+  chipHostProvider.overrideWithValue(host),
+];
+
+Widget _overStatus(Widget dialog) => Builder(
+  builder: (context) => Stack(
+    children: [
+      const SyncStatusScreen(),
+      Positioned.fill(child: ColoredBox(color: context.desk.scrim)),
+      Center(
+        child: Padding(padding: const EdgeInsets.all(24), child: dialog),
+      ),
+    ],
+  ),
+);
+
+Widget _secureDialog({String? error, ChipHost host = ChipHost.windows}) =>
+    _overStatus(
+      DeskSecureDialog(
+        host: host,
+        initialError: error,
+        secure: () async => throw StateError('not in a test'),
+        onClose: (_) {},
+      ),
+    );
+
 void main() {
   testWidgets('render desktop onboarding and detail pages', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -108,21 +160,73 @@ void main() {
       Platform.environment['DESKTOP_PREVIEW_OUT'] ?? 'build/desktop_preview',
     )..createSync(recursive: true);
     addTearDown(tester.view.reset);
-    final pages = <String, Widget Function()>{
-      'create': () => const CreateVaultScreen(),
-      'join': () => const JoinVaultScreen(),
-      'restore': () => const RestoreScreen(),
-      'export': () => const ExportScreen(),
-      'status': () => const SyncStatusScreen(),
-      'received': () => const ReceivedScreen(txid: _txid),
-      'status-down': () => const SyncStatusScreen(),
+    final memory = _anchor(
+      signing.AnchorKind.memory,
+      reasons: const ['this computer is not secured with its TPM'],
+    );
+    final pages = <String, (Widget Function(), List<Override>)>{
+      'create': (() => const CreateVaultScreen(), const []),
+      'join': (() => const JoinVaultScreen(), const []),
+      'restore': (() => const RestoreScreen(), const []),
+      'export': (() => const ExportScreen(), const []),
+      'status': (() => const SyncStatusScreen(), _chip(memory)),
+      'status-chip-on': (
+        () => const SyncStatusScreen(),
+        _chip(_anchor(signing.AnchorKind.tpm)),
+      ),
+      'status-chip-mac': (
+        () => const SyncStatusScreen(),
+        _chip(memory, ChipHost.mac),
+      ),
+      'status-chip-appimage': (
+        () => const SyncStatusScreen(),
+        _chip(memory, ChipHost.appImage),
+      ),
+      'status-chip-vm': (
+        () => const SyncStatusScreen(),
+        _chip(
+          _anchor(
+            signing.AnchorKind.unavailable,
+            oneTap: false,
+            reasons: const ['this computer is a virtual machine: hypervisor'],
+            machine: const signing.MachineCheck(
+              verdict: signing.MachineVerdict.vm,
+              reasons: ['hypervisor'],
+            ),
+          ),
+        ),
+      ),
+      'status-chip-unavailable': (
+        () => const SyncStatusScreen(),
+        _chip(
+          _anchor(
+            signing.AnchorKind.unavailable,
+            oneTap: false,
+            reasons: const ['this OS gives no sleep clock'],
+          ),
+        ),
+      ),
+      'secure-dialog': (() => _secureDialog(), _chip(memory)),
+      'secure-dialog-linux': (
+        () => _secureDialog(host: ChipHost.linux),
+        _chip(memory, ChipHost.linux),
+      ),
+      'secure-dialog-error': (
+        () => _secureDialog(
+          error:
+              'Couldn\'t set up the security chip: the setup step failed (exit code 1).',
+        ),
+        _chip(memory),
+      ),
+      'received': (() => const ReceivedScreen(txid: _txid), const []),
+      'status-down': (() => const SyncStatusScreen(), _chip(memory)),
     };
     final only = Platform.environment['DESKTOP_ONLY'];
     final problems = <String>[];
     final errors = <FlutterErrorDetails>[];
     final previous = FlutterError.onError;
     FlutterError.onError = errors.add;
-    for (final MapEntry(key: name, value: build) in pages.entries) {
+    for (final MapEntry(key: name, value: (build, extra)) in pages.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
         (const Size(1280, 800), 1.0, ''),
@@ -150,6 +254,7 @@ void main() {
                 ),
                 receivedProvider.overrideWith(_Received.new),
                 privacyModeProvider.overrideWith(_Privacy.new),
+                ...extra,
               ],
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,

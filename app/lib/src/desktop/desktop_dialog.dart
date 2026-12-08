@@ -77,6 +77,8 @@ class DeskDialog extends StatelessWidget {
     this.art,
     this.warning = false,
     this.warningIcon = DeskIcons.warn,
+    this.icon,
+    this.iconTone = DeskDialogTone.brand,
     required this.actions,
     this.onEscape,
     this.onEnter,
@@ -91,6 +93,8 @@ class DeskDialog extends StatelessWidget {
   final Widget? art;
   final bool warning;
   final String warningIcon;
+  final String? icon;
+  final DeskDialogTone iconTone;
   final List<Widget> actions;
   final VoidCallback? onEscape;
   final VoidCallback? onEnter;
@@ -146,30 +150,19 @@ class DeskDialog extends StatelessWidget {
                       Padding(
                         padding: EdgeInsets.fromLTRB(
                           26,
-                          warning ? 26 : 22,
+                          warning || icon != null ? 26 : 22,
                           26,
                           24,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (warning) ...[
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: Color.lerp(
-                                    d.surface,
-                                    d.destructiveText,
-                                    0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                alignment: Alignment.center,
-                                child: DeskIcon(
-                                  warningIcon,
-                                  color: d.destructiveText,
-                                ),
+                            if (warning || icon != null) ...[
+                              _IconTile(
+                                icon: warning ? warningIcon : icon!,
+                                tone: warning
+                                    ? DeskDialogTone.destructive
+                                    : iconTone,
                               ),
                               const SizedBox(height: 14),
                             ],
@@ -210,6 +203,39 @@ class DeskDialog extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+enum DeskDialogTone { brand, gold, destructive }
+
+class _IconTile extends StatelessWidget {
+  const _IconTile({required this.icon, required this.tone});
+
+  final String icon;
+  final DeskDialogTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final (ink, fill, mix) = switch (tone) {
+      DeskDialogTone.brand => (d.brandText, d.brandText, 0.12),
+      DeskDialogTone.gold => (d.goldText, d.goldGlow, 0.16),
+      DeskDialogTone.destructive => (
+        d.destructiveText,
+        d.destructiveText,
+        0.12,
+      ),
+    };
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Color.lerp(d.surface, fill, mix),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.center,
+      child: DeskIcon(icon, color: ink),
     );
   }
 }
