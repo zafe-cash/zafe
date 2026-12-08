@@ -141,6 +141,12 @@ async fn a_computer_links_end_to_end_and_reads_the_vault() {
         .unwrap()
         .is_empty());
 
+    let bare = RelayClient::new(relay.base_url()).with_log_cache(None);
+    assert!(
+        computer::load_view(&bare, me, view).await.is_err(),
+        "no copy, no rollback check: refused"
+    );
+
     phone::unlink(&relay, &ids[0], &materials[0], &me.public().sig_pk)
         .await
         .unwrap();

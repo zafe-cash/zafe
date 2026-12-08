@@ -218,7 +218,7 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
 - **`alpha` rule amended for the linked computer**: `alpha` never leaves the vault's members
   *and their linked computers* (a UFVK holder learns nothing from it). The linked computer still
   never holds seeds, a key share or `sk`.
-- **Linked computer, 2a choices**: co-signers don't see links yet (needs a log event, phase 3);
+- **Linked computer, 2a choices** (2026-12-08): co-signers don't see links yet (needs a log event, phase 3);
   drafts by QR in 2a, over the relay in 2b; the link check is the QR secret, four words and a
   2-minute expiry (not the commit-reveal of seat recovery); 2 readers per member, pruned
   after 90 days unseen.

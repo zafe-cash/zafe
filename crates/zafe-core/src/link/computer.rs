@@ -207,6 +207,7 @@ pub async fn await_material(
 ) -> Result<Option<ViewMaterial>, NodeError> {
     let pinned = confirmed.pinned();
     check_server(relay, &link.code)?;
+    needs_copy(relay)?;
     let again = scan_hellos(relay, link).await?;
     if again
         .iter()
@@ -256,6 +257,15 @@ pub async fn await_material(
     Ok(Some(view))
 }
 
+fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
+    match relay.log_cache() {
+        Some(_) => Ok(()),
+        None => Err(NodeError::Protocol(
+            "a linked computer keeps its own copy of the vault log".into(),
+        )),
+    }
+}
+
 fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> {
     let d = &state.descriptor;
     if d.group_public_key != view.descriptor.group_public_key || d.ufvk != view.descriptor.ufvk {
@@ -274,6 +284,7 @@ pub async fn load_view(
     me: &Identity,
     view: &ViewMaterial,
 ) -> Result<(Chain, VaultState), NodeError> {
+    needs_copy(relay)?;
     let (chain, state) = load_log(relay, me, view.ids(), &view.log_key()).await?;
     check_view(view, &state)?;
     Ok((chain, state))

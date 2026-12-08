@@ -106,7 +106,8 @@ Commits end with the attribution lines the harness gives. Never commit unless th
 crates/zafe-core    keys (ZIP 2005), keygen (DKG + sk), signing, tx (PCZT), verify (§9.3),
                     session, vault (descriptor, events, replay), wallet (zcash_client_sqlite),
                     relay_client, node (orchestration; node/relay_move), moves, log_cache,
-                    backup, spend_watch, mempool, repair, sas, tor, net, price
+                    backup, spend_watch, mempool, repair, sas, tor, net, price, link (linked
+                    computer: code, words, view material; link/phone, link/computer), view
 crates/zafe-tpm     TPM anchors (no Zcash deps, cross-builds for Windows): TPM2 marshalling,
                     TBS / `/dev/tpmrm0` transport, NV counter + install id, wrapped store
                     secret (PCP key / sealed object), `anchor` traits, `durable`
@@ -115,7 +116,8 @@ crates/zafe-proto   identities, signed/HPKE envelopes, vault log, relay API type
 crates/zafe-relay   blind axum relay on SQLite (ZAFE_RELAY_DB): FCM push, long polls,
                     limits, quotas, expiry, pruning
 crates/zafe-cli     `zafe` binary: headless member for tests (dev-only plain-file state);
-                    `zafe interop`: a vault shared with frost-zec through its v0 files
+                    `zafe interop`: a vault shared with frost-zec through its v0 files;
+                    `zafe link`: either end of a linked computer
 app/                Flutter app; app/rust = bridge crate `rust_lib_zafe` (workspace member)
 infra/regtest       regtest through `ths` (up.sh / fund.sh / down.sh)
 infra/relay         Dockerfile, vps/ (Compose + Caddy + backups, bootstrap.sh, deploy.sh)
@@ -201,7 +203,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   §9.5.1). **`alpha` links `rk` to `ak`: it never leaves the vault's key holders (members and
   their linked computers)**; anything exporting a PCZT or signing package must strip it. A
   linked computer reads every PCZT in the log, but it holds the UFVK, which already marks
-  every vault action (user decision 2026-12-08). Uses deprecated `frost_rerandomized::sign` in one wrapper.
+  every vault action (user decision). Uses deprecated `frost_rerandomized::sign` in one wrapper.
 - **What to sign**: every Ironwood action whose `spend_auth_sig` is `None`; never filter by
   value (zero-value vault spends exist). Reject any unsigned Orchard-pool spend.
 - **Member verification** (`verify::verify_pczt`) before approving and again before signing:
@@ -491,7 +493,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). Its
   wallet is `AccountPurpose::ViewOnly`; `VaultWallet::propose` refuses it (`ViewOnly`). It
   accepts material only after its own Words match (`Pinned::words_match`), refuses a
-  second valid hello until then (`Contested`), and checks the anchor before saving its copy.
+  second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
   Grants live only on the relay: a reseed or move doesn't carry them.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through

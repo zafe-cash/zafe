@@ -894,3 +894,32 @@ async fn reader_signatures_are_checked_before_the_mailbox_is_looked_up() {
         )
     );
 }
+
+#[tokio::test]
+async fn a_vault_only_its_readers_use_still_expires() {
+    let w = world_with(
+        Quotas::none(),
+        Expiry {
+            idle_days: Some(30),
+            unused_days: None,
+        },
+        11,
+    )
+    .await;
+    let owner = w.ids[0].clone_for_test();
+    let reader = w.readers[0].clone_for_test();
+    assert_eq!(w.grant(&owner, &reader).await.0, StatusCode::OK);
+    for _ in 0..4 {
+        w.advance(10 * DAY);
+        assert_eq!(w.read_log(&reader).await.0, StatusCode::OK);
+        let wait = WaitRequest {
+            mailbox: VAULT,
+            log_len: 0,
+            inbox_after: 0,
+            max_wait_secs: 0,
+            timestamp: w.now(),
+        };
+        assert_eq!(w.signed("/v1/wait", &reader, wait).await.0, StatusCode::OK);
+    }
+    assert_eq!(w.relay.expire().unwrap(), 1, "readers keep nothing alive");
+}
