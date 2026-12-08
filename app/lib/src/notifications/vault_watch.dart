@@ -231,6 +231,7 @@ Future<void> _checkLinks(
     for (final c in listed)
       if (!known.contains(c.readerHex)) c.readerHex,
   ];
+
   for (final reader in unknown) {
     if (told.contains(reader)) continue;
     final u = unknownComputerUpdate(vaultName: vaultName);

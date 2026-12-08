@@ -81,6 +81,7 @@ impl Phone {
         link::linked_computers(self.url.clone(), self.seeds.clone(), self.material.clone())
             .unwrap()
             .into_iter()
+            .filter(|c| !c.revoked)
             .map(|c| c.reader_hex)
             .collect()
     }
@@ -159,6 +160,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
             phone.dir.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
+            vec![],
         )
         .unwrap(),
         1,

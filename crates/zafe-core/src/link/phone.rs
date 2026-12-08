@@ -141,12 +141,26 @@ pub async fn revoke_pending(
     material: &VaultMaterial,
     dir: &Path,
 ) -> Result<usize, NodeError> {
+    settle_pending(relay, me, material, dir, &[]).await
+}
+
+pub async fn settle_pending(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    dir: &Path,
+    linked: &[[u8; 32]],
+) -> Result<usize, NodeError> {
     let pending = pending_grants(dir, me, material)?;
     if pending.is_empty() {
         return Ok(0);
     }
     let listed = relay.readers(me, material.label()).await?;
     for reader in &pending {
+        if linked.contains(&reader.sig_pk) {
+            forget_pending(dir, material, &reader.sig_pk)?;
+            continue;
+        }
         if listed
             .iter()
             .any(|r| r.reader.sig_pk == reader.sig_pk && !r.revoked)
@@ -279,8 +293,12 @@ pub async fn send_material(
         &LinkMessage::Material { sealed },
     )
     .await?;
-    forget_pending(dir, material, &code.reader.sig_pk)?;
-    ack(relay, me, label, &keys).await?;
+    if let Err(e) = forget_pending(dir, material, &code.reader.sig_pk) {
+        eprintln!("link: the pending grant stays until the next sweep: {e}");
+    }
+    if let Err(e) = ack(relay, me, label, &keys).await {
+        eprintln!("link: the computer's key stays in the inbox: {e}");
+    }
     Ok(true)
 }
 

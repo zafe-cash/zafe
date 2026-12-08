@@ -637,6 +637,7 @@ abstract class RustLibApi extends BaseApi {
     required String stateDir,
     required List<int> seeds,
     required List<int> material,
+    required List<String> linked,
   });
 
   String crateApiRepairSeatLink({
@@ -4497,6 +4498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String stateDir,
     required List<int> seeds,
     required List<int> material,
+    required List<String> linked,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4506,6 +4508,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(stateDir, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(material, serializer);
+          sse_encode_list_String(linked, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4518,7 +4521,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiLinkRevokePendingLinksConstMeta,
-        argValues: [relayUrl, stateDir, seeds, material],
+        argValues: [relayUrl, stateDir, seeds, material, linked],
         apiImpl: this,
       ),
     );
@@ -4527,7 +4530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLinkRevokePendingLinksConstMeta =>
       const TaskConstMeta(
         debugName: "revoke_pending_links",
-        argNames: ["relayUrl", "stateDir", "seeds", "material"],
+        argNames: ["relayUrl", "stateDir", "seeds", "material", "linked"],
       );
 
   @override
@@ -6143,12 +6146,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LinkedComputer dco_decode_linked_computer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return LinkedComputer(
       readerHex: dco_decode_String(arr[0]),
       grantedDay: dco_decode_u_32(arr[1]),
       lastSeenDay: dco_decode_u_32(arr[2]),
+      revoked: dco_decode_bool(arr[3]),
     );
   }
 
@@ -7423,10 +7427,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_readerHex = sse_decode_String(deserializer);
     var var_grantedDay = sse_decode_u_32(deserializer);
     var var_lastSeenDay = sse_decode_u_32(deserializer);
+    var var_revoked = sse_decode_bool(deserializer);
     return LinkedComputer(
       readerHex: var_readerHex,
       grantedDay: var_grantedDay,
       lastSeenDay: var_lastSeenDay,
+      revoked: var_revoked,
     );
   }
 
@@ -8956,6 +8962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.readerHex, serializer);
     sse_encode_u_32(self.grantedDay, serializer);
     sse_encode_u_32(self.lastSeenDay, serializer);
+    sse_encode_bool(self.revoked, serializer);
   }
 
   @protected

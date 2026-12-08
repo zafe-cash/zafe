@@ -14,7 +14,7 @@ import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
-import 'desk_unlinked.dart' show followLinkedMove;
+import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -32,11 +32,14 @@ class DeskStrip extends ConsumerWidget {
         ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => true,
         _ => false,
       };
+      final followError = moved ? ref.watch(followErrorProvider) : null;
       return DeskNotice(
         title: wait.$1,
-        body: wait.$2,
+        body: followError ?? wait.$2,
         action: moved ? 'Follow' : null,
         onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
+        other: moved ? 'Link again' : null,
+        onOther: moved ? () => context.push('/link') : null,
       );
     }
     if (failure == null) return const SizedBox.shrink();
@@ -56,12 +59,16 @@ class DeskNotice extends StatelessWidget {
     required this.body,
     this.action,
     this.onAction,
+    this.other,
+    this.onOther,
   });
 
   final String title;
   final String body;
   final String? action;
   final VoidCallback? onAction;
+  final String? other;
+  final VoidCallback? onOther;
 
   @override
   Widget build(BuildContext context) {
@@ -99,13 +106,16 @@ class DeskNotice extends StatelessWidget {
                 ),
               ),
             ),
-            if (action != null) ...[
+            for (final (label, tap) in [
+              if (other != null) (other!, onOther),
+              if (action != null) (action!, onAction),
+            ]) ...[
               const SizedBox(width: 12),
               DeskHover(
-                semanticsLabel: action,
-                onTap: onAction,
+                semanticsLabel: label,
+                onTap: tap,
                 builder: (context, hover) => Text(
-                  action!,
+                  label,
                   style: DesktopType.bodyStrong.copyWith(
                     color: d.brandText,
                     decoration: hover ? TextDecoration.underline : null,

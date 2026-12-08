@@ -74,11 +74,13 @@ Future<int> revokePendingLinks({
   required String stateDir,
   required List<int> seeds,
   required List<int> material,
+  required List<String> linked,
 }) => RustLib.instance.api.crateApiLinkRevokePendingLinks(
   relayUrl: relayUrl,
   stateDir: stateDir,
   seeds: seeds,
   material: material,
+  linked: linked,
 );
 
 Future<void> unlinkComputer({
@@ -216,16 +218,21 @@ class LinkedComputer {
   final String readerHex;
   final int grantedDay;
   final int lastSeenDay;
+  final bool revoked;
 
   const LinkedComputer({
     required this.readerHex,
     required this.grantedDay,
     required this.lastSeenDay,
+    required this.revoked,
   });
 
   @override
   int get hashCode =>
-      readerHex.hashCode ^ grantedDay.hashCode ^ lastSeenDay.hashCode;
+      readerHex.hashCode ^
+      grantedDay.hashCode ^
+      lastSeenDay.hashCode ^
+      revoked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -234,5 +241,6 @@ class LinkedComputer {
           runtimeType == other.runtimeType &&
           readerHex == other.readerHex &&
           grantedDay == other.grantedDay &&
-          lastSeenDay == other.lastSeenDay;
+          lastSeenDay == other.lastSeenDay &&
+          revoked == other.revoked;
 }

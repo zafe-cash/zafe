@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,9 +85,13 @@ class _Fake {
   int sends = 0;
   String? words = 'lamp river onion quiz';
   bool sendOk = true;
+  Completer<void>? gate;
 
   LinkSteps get steps => LinkSteps(
-    grant: () async => grants++,
+    grant: () async {
+      grants++;
+      await gate?.future;
+    },
     words: () async => words,
     send: () async {
       sends++;
@@ -209,4 +214,23 @@ void main() {
     await _settle(tester);
     expect(fake.refusals, 1, reason: 'a grant left waiting is refused');
   });
+
+  testWidgets(
+    'backing out while the grant is in flight revokes it once it lands',
+    (tester) async {
+      final fake = _Fake()..gate = Completer<void>();
+      await _open(tester, fake);
+      expect(find.text('Waiting for your computer'), findsOneWidget);
+      await tester.tap(find.text('They don’t match'));
+      await _settle(tester);
+      expect(fake.refusals, 0, reason: 'nothing to refuse before the words');
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      fake.gate!.complete();
+      await _settle(tester);
+      expect(fake.refusals, 1);
+      final records = await tester.runAsync(() => LinkRecords.read(_vaultId));
+      expect(records, isEmpty);
+    },
+  );
 }

@@ -41,6 +41,14 @@ bool _offline(Object e) =>
       ZafeErrorKind.torFailed,
     }.contains(e.kind);
 
+bool _same(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 Future<void> dropPendingLink() async {
   final store = ZafeSecureStore.instance;
   final String? raw;
@@ -54,8 +62,16 @@ Future<void> dropPendingLink() async {
   try {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     final pinned = json['pinned'] as String?;
+    final seeds = base64Decode(json['seeds'] as String);
+    final kept = (await store.readAll()).any(
+      (v) => v.identity != null && _same(v.identity!, seeds),
+    );
+    if (kept) {
+      await store.writePendingLink(null);
+      return;
+    }
     await linked_api.abandonLink(
-      seeds: base64Decode(json['seeds'] as String),
+      seeds: seeds,
       code: json['code'] as String,
       pinned: pinned == null ? null : base64Decode(pinned),
     );

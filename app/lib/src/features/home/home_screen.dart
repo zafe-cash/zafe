@@ -356,7 +356,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         NoticeCard(
                           title: 'A computer you didn’t link',
                           body:
-                              'It can see ${ref.watch(activeVaultNameProvider) ?? summary.name}’s balance and payments.',
+                              'It can see ${ref.watch(activeVaultNameProvider) ?? summary.name}’s balance and payments. If you restored this phone, it may be your own computer.',
                           onTap: () => context.push('/linked-computers'),
                         ),
                         const SizedBox(height: AppSpacing.md),

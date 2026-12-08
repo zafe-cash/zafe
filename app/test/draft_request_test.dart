@@ -1,0 +1,212 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/features/scan/qr_scan_screen.dart';
+import 'package:zafe/src/features/send/payment_link.dart';
+import 'package:zafe/src/features/send/payment_request_screen.dart';
+import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/vault.dart' as rust_vault;
+import 'package:zafe/src/rust/frb_generated.dart';
+
+const _vaultId = 'aa';
+const _address = 'u1draftaddress';
+
+rust.ScannedRequest _request({int payments = 1}) => rust.ScannedRequest(
+  payments: [
+    for (var i = 0; i < payments; i++)
+      rust.ScannedPayment(
+        address: _address,
+        amountZat: BigInt.from(1250000000),
+        memo: '',
+        label: '',
+        message: '',
+      ),
+  ],
+  problem: '',
+);
+
+class _Api implements RustLibApi {
+  @override
+  rust.ScannedRequest crateApiProposalsParsePaymentRequest({
+    required String networkName,
+    required String text,
+  }) => _request();
+
+  @override
+  rust_vault.VaultSummary crateApiVaultVaultSummary({
+    required List<int> material,
+  }) => const rust_vault.VaultSummary(
+    vaultId: _vaultId,
+    name: 'Ops fund',
+    network: 'regtest',
+    address: 'u1vault',
+    threshold: 2,
+    members: ['a', 'b', 'c'],
+    birthdayHeight: 2,
+  );
+
+  final store = <String, String>{};
+
+  @override
+  Future<String?> crateApiDesktopStoreDesktopStoreRead({
+    required String key,
+  }) async => store[key];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Vault extends VaultNotifier {
+  @override
+  VaultState build() => VaultState(
+    vaults: [
+      StoredVault(
+        id: _vaultId,
+        identity: Uint8List(32),
+        material: Uint8List(8),
+      ),
+    ],
+    activeId: _vaultId,
+  );
+}
+
+void main() {
+  setUpAll(() => RustLib.initMock(api: _Api()));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'a draft opened at minute 9 is refused on Continue at minute 11',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final created = DateTime(2026, 12, 8, 14);
+      var now = created.add(const Duration(minutes: 9));
+      final pushed = <String>[];
+      final router = GoRouter(
+        initialLocation: '/request',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (_, _) {
+              pushed.add('/home');
+              return const SizedBox.shrink();
+            },
+          ),
+          GoRoute(
+            path: '/send',
+            builder: (_, _) {
+              pushed.add('/send');
+              return const SizedBox.shrink();
+            },
+          ),
+          GoRoute(
+            path: '/request',
+            builder: (_, _) => PaymentRequestScreen(
+              clock: () => now,
+              link: PendingPaymentLink(
+                'zcash:$_address?amount=12.5',
+                created,
+                draft: LinkedDraft(
+                  cursor: BigInt.one,
+                  vaultId: _vaultId,
+                  expiresAt: created.add(const Duration(minutes: 10)),
+                  from: 'From your computer',
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [vaultProvider.overrideWith(_Vault.new)],
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: (_, child) =>
+                AppTheme(data: AppThemeData.light, child: child!),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('From your computer'), findsOneWidget);
+      await tester.tap(find.text('The address and amount are what I expect'));
+      await tester.pump();
+      now = created.add(const Duration(minutes: 11));
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(pushed, isEmpty, reason: 'nothing is proposed from a stale draft');
+      expect(find.text('This draft can\'t be paid'), findsOneWidget);
+      expect(find.text(kDraftExpiredMessage), findsOneWidget);
+    },
+  );
+
+  test('a scanned amount opens Payment request only with no batch started', () {
+    final scanned = ScannedRecipient(raw: 'zcash:x', request: _request());
+    expect(scanOpensRequest(scanned, added: 0), isTrue);
+    expect(
+      scanOpensRequest(scanned, added: 2),
+      isFalse,
+      reason: 'a batch in progress keeps the scan',
+    );
+    final bare = ScannedRecipient(
+      raw: _address,
+      request: rust.ScannedRequest(
+        payments: [
+          rust.ScannedPayment(
+            address: _address,
+            amountZat: BigInt.zero,
+            memo: '',
+            label: '',
+            message: '',
+          ),
+        ],
+        problem: '',
+      ),
+    );
+    expect(scanOpensRequest(bare, added: 0), isFalse);
+  });
+
+  testWidgets('a draft with several payments keeps the count in its heading', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppTheme(
+          data: AppThemeData.light,
+          child: PaymentRequestView(
+            from: 'From your computer',
+            payments: _request(payments: 3).payments,
+            problem: '',
+            vaults: const [
+              PayFromVault(
+                id: _vaultId,
+                name: 'Ops fund',
+                threshold: 2,
+                members: 3,
+              ),
+            ],
+            selectedId: _vaultId,
+            onSelect: (_) {},
+            confirmed: false,
+            onConfirm: () {},
+            onContinue: () {},
+            onDecline: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('From your computer (3)'), findsOneWidget);
+  });
+}

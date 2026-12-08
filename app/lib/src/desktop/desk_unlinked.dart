@@ -69,18 +69,43 @@ class UnlinkedDays extends Notifier<Map<String, DateTime>> {
 final unlinkedDaysProvider =
     NotifierProvider<UnlinkedDays, Map<String, DateTime>>(UnlinkedDays.new);
 
+class FollowError extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(vaultProvider.select((v) => v.activeId));
+    return null;
+  }
+
+  void set(String? message) => state = message;
+}
+
+final followErrorProvider = NotifierProvider<FollowError, String?>(
+  FollowError.new,
+);
+
+const kFollowNotYet =
+    'Your phone hasn\'t sent the move yet. Open Zafe on your phone, then try again.';
+
 Future<void> followLinkedMove(WidgetRef ref) async {
   final vault = ref.read(vaultProvider);
   final seeds = vault.identity;
   final view = vault.view;
   final id = vault.activeId;
   if (seeds == null || view == null || id == null) return;
+  ref.read(followErrorProvider.notifier).set(null);
   try {
     final next = await linked_api.followLinkedMove(seeds: seeds, view: view);
     await ref.read(vaultProvider.notifier).replaceView(id, next);
     await ref.read(proposalsProvider.notifier).refreshFresh();
   } catch (e) {
     debugPrint('follow move: ${describeError(e)}');
+    ref
+        .read(followErrorProvider.notifier)
+        .set(
+          e is ZafeError && e.kind == ZafeErrorKind.other
+              ? kFollowNotYet
+              : zafeErrorMessage(e, fallback: kFollowNotYet),
+        );
   }
 }
 

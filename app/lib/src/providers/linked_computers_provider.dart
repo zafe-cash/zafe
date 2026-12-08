@@ -20,6 +20,7 @@ class ComputerRow {
     required this.linkedDay,
     required this.lastSeenDay,
     required this.unknown,
+    this.revoked = false,
   });
 
   final String reader;
@@ -28,7 +29,11 @@ class ComputerRow {
   final int lastSeenDay;
   final bool unknown;
 
-  String detail(DateTime now) => unknown
+  final bool revoked;
+
+  String detail(DateTime now) => revoked
+      ? 'Unlinked · not linked from this phone'
+      : unknown
       ? 'Not linked from this phone · ${seenLabel(lastSeenDay, now)}'
       : 'Linked ${shortDay(linkedDay)} · ${seenLabel(lastSeenDay, now)}';
 }
@@ -46,11 +51,11 @@ class LinkedComputersState {
   final bool loaded;
   final Object? error;
 
-  bool get hasUnknown => rows.any((r) => r.unknown);
+  bool get hasUnknown => rows.any((r) => r.unknown && !r.revoked);
 
   List<ComputerRow> get unknown => [
     for (final r in rows)
-      if (r.unknown) r,
+      if (r.unknown && !r.revoked) r,
   ];
 
   List<String> get mine => [
@@ -59,7 +64,7 @@ class LinkedComputersState {
   ];
 
   bool get anyLinked =>
-      rows.isNotEmpty || (!loaded && records.any((r) => r.linked));
+      rows.any((r) => !r.revoked) || (!loaded && records.any((r) => r.linked));
 }
 
 class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
@@ -106,6 +111,10 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
           stateDir: await (await ZafePaths.get()).stateDir(v.id),
           seeds: v.identity!,
           material: v.material!,
+          linked: [
+            for (final r in await LinkRecords.read(v.id))
+              if (r.linked) r.reader,
+          ],
         );
         for (final r in await LinkRecords.read(v.id)) {
           if (!r.linked && !grantedThisRun.contains(r.reader)) {
@@ -149,6 +158,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
       for (final c in listed) {
         final record = byReader[c.readerHex];
         if (record != null && !record.linked) continue;
+        if (c.revoked && record != null) continue;
         rows.add(
           ComputerRow(
             reader: c.readerHex,
@@ -156,9 +166,15 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
             linkedDay: record?.at ?? relayDay(c.grantedDay),
             lastSeenDay: c.lastSeenDay,
             unknown: record == null,
+            revoked: c.revoked,
           ),
         );
       }
+      unawaited(
+        ref
+            .read(vaultProvider.notifier)
+            .retryReadersMoved(id, linked: records.any((r) => r.linked)),
+      );
       rows.sort((a, b) {
         if (a.unknown != b.unknown) return a.unknown ? -1 : 1;
         return a.linkedDay.compareTo(b.linkedDay);

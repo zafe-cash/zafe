@@ -26,7 +26,8 @@ import '../vaults/vault_emblem.dart';
 import 'payment_link.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../../core/widgets/line_icon.dart';
-import 'send_screen.dart' show SendPrefill, kMaxRecipients;
+import 'send_screen.dart'
+    show SendPrefill, kDraftExpiredMessage, kMaxRecipients;
 
 class PayFromVault {
   const PayFromVault({
@@ -51,8 +52,14 @@ BigInt requestedTotal(List<rust.ScannedPayment> payments) =>
     payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
 
 class PaymentRequestScreen extends ConsumerStatefulWidget {
-  const PaymentRequestScreen({super.key, required this.link});
+  const PaymentRequestScreen({
+    super.key,
+    required this.link,
+    this.clock = DateTime.now,
+  });
   final PendingPaymentLink link;
+
+  final DateTime Function() clock;
 
   @override
   ConsumerState<PaymentRequestScreen> createState() =>
@@ -109,6 +116,10 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
   Future<void> _continue() async {
     final id = _vaultId;
     if (id == null || !_confirmed || _busy) return;
+    if (widget.link.draft?.expired(widget.clock()) ?? false) {
+      setState(() {});
+      return;
+    }
     setState(() => _busy = true);
     final router = GoRouter.of(context);
     final vaults = ref.read(vaultProvider);
@@ -171,7 +182,7 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
       _vaultId = vaults.where((v) => !short(v)).firstOrNull?.id ?? _vaultId;
     }
     final tooMany = _request.payments.length > kMaxRecipients;
-    final expired = draft != null && draft.expired(DateTime.now());
+    final expired = draft != null && draft.expired(widget.clock());
     return PaymentRequestView(
       payments: _request.payments,
       from: draft?.from,
@@ -279,7 +290,7 @@ class PaymentRequestView extends StatelessWidget {
           if (expired)
             const _Callout(
               title: 'This draft can\'t be paid',
-              body: 'It expired. Send it from your computer again.',
+              body: kDraftExpiredMessage,
             )
           else if (fromComputer)
             _Callout(
@@ -340,13 +351,12 @@ class PaymentRequestView extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        Text(
-          from ??
-              (payments.length == 1
-                  ? 'Requested payment'
-                  : 'Requested payments (${payments.length})'),
-          style: sectionStyle,
-        ),
+        Text(switch ((from, payments.length)) {
+          (final f?, 1) => f,
+          (final f?, final n) => '$f ($n)',
+          (null, 1) => 'Requested payment',
+          (null, final n) => 'Requested payments ($n)',
+        }, style: sectionStyle),
         const SizedBox(height: AppSpacing.xs),
         for (var i = 0; i < payments.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.s),

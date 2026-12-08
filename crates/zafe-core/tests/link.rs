@@ -1225,3 +1225,31 @@ async fn only_the_pinned_phone_can_say_the_vault_moved() {
         "no log on the named server shows the move: the computer stays"
     );
 }
+
+#[tokio::test]
+async fn a_sweep_forgets_a_grant_the_app_saw_linked_and_never_revokes_it() {
+    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rng = StdRng::seed_from_u64(48);
+    let (me, m) = (&ids[0], &materials[0]);
+    let state = pd(dir.path(), me);
+    let done = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
+    let open = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
+    for link in [&done, &open] {
+        phone::grant(&relay, me, m, link.code(), &state, now())
+            .await
+            .unwrap();
+    }
+    let kept = done.identity().public().sig_pk;
+    assert_eq!(
+        phone::settle_pending(&relay, me, m, &state, &[kept])
+            .await
+            .unwrap(),
+        2
+    );
+    assert!(phone::pending_grants(&state, me, m).unwrap().is_empty());
+    let listed = phone::linked(&relay, me, m).await.unwrap();
+    let revoked = |pk: [u8; 32]| listed.iter().any(|r| r.reader.sig_pk == pk && r.revoked);
+    assert!(!revoked(kept), "a link the app recorded stays");
+    assert!(revoked(open.identity().public().sig_pk));
+}

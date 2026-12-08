@@ -197,7 +197,7 @@ class LinkedComputersView extends StatelessWidget {
           if (i > 0) const SizedBox(height: AppSpacing.s),
           MobileSurfaceCard(
             cornerRadius: AppRadii.large,
-            padding: rows[i].unknown
+            padding: rows[i].unknown && !rows[i].revoked
                 ? const EdgeInsets.fromLTRB(
                     AppSpacing.sm,
                     0,
@@ -213,9 +213,9 @@ class LinkedComputersView extends StatelessWidget {
                   detail: rows[i].detail(now),
                   warning: rows[i].unknown,
                   error: errors[rows[i].reader],
-                  onTap: () => onUnlink(rows[i]),
+                  onTap: rows[i].revoked ? null : () => onUnlink(rows[i]),
                 ),
-                if (rows[i].unknown)
+                if (rows[i].unknown && !rows[i].revoked)
                   Text(
                     'If you restored this phone, this may be your own computer: unlink it and link again. If not, another device may hold your key. Unlink it and tell your co-signers.',
                     style: AppTypography.bodySmall.copyWith(
@@ -226,7 +226,7 @@ class LinkedComputersView extends StatelessWidget {
             ),
           ),
         ],
-        if (rows.length < 2) ...[
+        if (rows.where((r) => !r.revoked).length < 2) ...[
           const SizedBox(height: AppSpacing.md),
           AppButton(
             expand: true,
@@ -335,7 +335,7 @@ class LinkCheckView extends StatelessWidget {
           AppButton(
             expand: true,
             variant: AppButtonVariant.ghost,
-            onPressed: busy ? null : onMismatch,
+            onPressed: ready ? onMismatch : null,
             child: const Text('They don’t match'),
           ),
         ],
@@ -543,6 +543,7 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     );
   }();
   bool _refused = false;
+  bool _grantSettled = false;
 
   static const _materialWait = Duration(minutes: 2);
 
@@ -581,7 +582,11 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     );
     final steps = await _steps;
     try {
-      await steps.grant();
+      try {
+        await steps.grant();
+      } finally {
+        _grantSettled = true;
+      }
       String? words;
       while (words == null && mounted && _stage == _Stage.granting) {
         words = await steps.words();
@@ -625,7 +630,8 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
   Future<void> _refuse() async {
     final info = _info;
     if (info == null || _refused) return;
-    _refused = true;
+    final settled = _grantSettled;
+    _refused = settled;
     try {
       await (await _steps).refuse();
       await LinkRecords.drop(_vaultId, info.readerHex);

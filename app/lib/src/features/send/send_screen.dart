@@ -49,6 +49,11 @@ part '../../desktop/desk_compose.dart';
 
 enum _Step { recipient, amount, review }
 
+const kDraftExpiredMessage = 'It expired. Send it from your computer again.';
+
+bool scanOpensRequest(ScannedRecipient scanned, {required int added}) =>
+    added == 0 && scanned.hasAmount;
+
 class SendPrefill {
   const SendPrefill({
     required this.payments,
@@ -172,7 +177,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Future<void> _scan() async {
     final scanned = await context.push<ScannedRecipient>('/scan-recipient');
     if (scanned == null || !mounted) return;
-    if (scanned.hasAmount) {
+    if (scanOpensRequest(scanned, added: _added.length)) {
       unawaited(
         context.push(
           '/payment-request',
@@ -352,6 +357,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       action: 'Propose',
     )) {
       throw const ActionCancelled();
+    }
+    if (widget.prefill?.draft?.expired(DateTime.now()) ?? false) {
+      throw const UserFacingError(kDraftExpiredMessage);
     }
     setState(() => _busy = true);
     try {

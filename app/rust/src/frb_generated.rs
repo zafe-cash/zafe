@@ -3972,6 +3972,7 @@ fn wire__crate__api__link__revoke_pending_links_impl(
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_linked = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -3981,6 +3982,7 @@ fn wire__crate__api__link__revoke_pending_links_impl(
                             api_state_dir,
                             api_seeds,
                             api_material,
+                            api_linked,
                         )?;
                         Ok(output_ok)
                     })(),
@@ -5654,10 +5656,12 @@ impl SseDecode for crate::api::link::LinkedComputer {
         let mut var_readerHex = <String>::sse_decode(deserializer);
         let mut var_grantedDay = <u32>::sse_decode(deserializer);
         let mut var_lastSeenDay = <u32>::sse_decode(deserializer);
+        let mut var_revoked = <bool>::sse_decode(deserializer);
         return crate::api::link::LinkedComputer {
             reader_hex: var_readerHex,
             granted_day: var_grantedDay,
             last_seen_day: var_lastSeenDay,
+            revoked: var_revoked,
         };
     }
 }
@@ -7685,6 +7689,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::link::LinkedComputer {
             self.reader_hex.into_into_dart().into_dart(),
             self.granted_day.into_into_dart().into_dart(),
             self.last_seen_day.into_into_dart().into_dart(),
+            self.revoked.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9282,6 +9287,7 @@ impl SseEncode for crate::api::link::LinkedComputer {
         <String>::sse_encode(self.reader_hex, serializer);
         <u32>::sse_encode(self.granted_day, serializer);
         <u32>::sse_encode(self.last_seen_day, serializer);
+        <bool>::sse_encode(self.revoked, serializer);
     }
 }
 

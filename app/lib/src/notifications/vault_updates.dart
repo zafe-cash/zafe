@@ -306,7 +306,8 @@ VaultUpdate draftUpdate({
 VaultUpdate unknownComputerUpdate({required String vaultName}) => VaultUpdate(
   proposalId: 'linked-computers',
   title: '$vaultName: a computer you didn\'t link',
-  body: 'It can see the balance and payments. Open Zafe to unlink it.',
+  body:
+      'It can see the balance and payments. If you restored this phone, it may be your own computer. Open Zafe to check.',
 );
 
 VaultUpdate linkedComputerUpdate({

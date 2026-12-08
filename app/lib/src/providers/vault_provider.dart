@@ -218,22 +218,33 @@ class VaultNotifier extends Notifier<VaultState> {
     final vaults = await _store.readAll();
     state = state.copyWith(vaults: vaults);
     final old = before?.material;
-    final seeds = before?.identity;
-    if (old != null && seeds != null) {
-      unawaited(
-        link_api
-            .notifyReadersMoved(
-              relayUrl: _endpoints.relayUrl,
-              seeds: seeds,
-              oldMaterial: old,
-              newMaterial: material,
-            )
-            .then<void>((_) {})
-            .catchError((Object e) {
-              debugPrint(
-                'linked computers not told of the move: ${describeError(e)}',
-              );
-            }),
+    if (old != null && await _store.readMovedFrom(id) == null) {
+      await _store.writeMovedFrom(id, old);
+    }
+    unawaited(retryReadersMoved(id));
+  }
+
+  Future<void> retryReadersMoved(String id, {bool linked = true}) async {
+    final from = await _store.readMovedFrom(id);
+    if (from == null) return;
+    final v = state.vaults.where((v) => v.id == id).firstOrNull;
+    final seeds = v?.identity;
+    final material = v?.material;
+    if (seeds == null || material == null || !linked) {
+      await _store.writeMovedFrom(id, null);
+      return;
+    }
+    try {
+      await link_api.notifyReadersMoved(
+        relayUrl: _endpoints.relayUrl,
+        seeds: seeds,
+        oldMaterial: from,
+        newMaterial: material,
+      );
+      await _store.writeMovedFrom(id, null);
+    } catch (e) {
+      debugPrint(
+        'linked computers not told of the move yet: ${describeError(e)}',
       );
     }
   }
@@ -458,11 +469,21 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<void> removeVault(String id) async {
-    final linkedView = state.vaults
+    final linkedVault = state.vaults
         .where((v) => v.id == id && v.linked)
-        .firstOrNull
-        ?.view;
+        .firstOrNull;
+    final linkedView = linkedVault?.view;
     if (linkedView != null) {
+      final seeds = linkedVault?.identity;
+      if (seeds != null) {
+        try {
+          await linked_api
+              .unlinkThisComputer(seeds: seeds, view: linkedView)
+              .timeout(const Duration(seconds: 20));
+        } catch (e) {
+          debugPrint('unlinking before removing failed: ${describeError(e)}');
+        }
+      }
       try {
         await linked_api.forgetLinkedVault(
           dbDir: (await ZafePaths.get()).dbDir,

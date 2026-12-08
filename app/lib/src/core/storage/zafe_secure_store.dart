@@ -115,6 +115,14 @@ class ZafeSecureStore {
     if (!ids.contains(id)) await _writeIds([...ids, id]);
   }
 
+  Future<Uint8List?> readMovedFrom(String id) =>
+      _readBytes(_key(id, 'movedFrom'));
+
+  Future<void> writeMovedFrom(String id, List<int>? material) =>
+      material == null
+      ? _storage.delete(key: _key(id, 'movedFrom'))
+      : _writeBytes(_key(id, 'movedFrom'), material);
+
   Future<String?> readLinks(String id) => _storage.read(key: _key(id, 'links'));
 
   Future<void> writeLinks(String id, String json) =>
@@ -183,6 +191,7 @@ class ZafeSecureStore {
       'createToken',
       'view',
       'links',
+      'movedFrom',
     ]) {
       await _storage.delete(key: _key(id, field));
     }

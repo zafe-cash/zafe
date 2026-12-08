@@ -54,16 +54,18 @@ class VaultActionsMenu extends ConsumerWidget {
             label: 'Rename',
             onTap: () => onVault(() => showRenameVaultSheet(context, ref)),
           ),
-          AppMenuItem(
-            icon: AppIcons.lock,
-            label: 'Back up',
-            onTap: () => onVault(() async => context.push('/export')),
-          ),
-          AppMenuItem(
-            icon: AppIcons.eye,
-            label: 'Viewing key',
-            onTap: () => onVault(() => openViewingKey(context, ref)),
-          ),
+          if (!vault.linked) ...[
+            AppMenuItem(
+              icon: AppIcons.lock,
+              label: 'Back up',
+              onTap: () => onVault(() async => context.push('/export')),
+            ),
+            AppMenuItem(
+              icon: AppIcons.eye,
+              label: 'Viewing key',
+              onTap: () => onVault(() => openViewingKey(context, ref)),
+            ),
+          ],
         ],
         AppMenuItem(
           icon: AppIcons.trash,
@@ -75,6 +77,7 @@ class VaultActionsMenu extends ConsumerWidget {
             vaultId: vaultId,
             name: name,
             threshold: summary?.threshold,
+            linked: vault.linked,
           ),
         ),
       ],
@@ -112,11 +115,14 @@ Future<void> confirmRemoveVault(
   required String vaultId,
   required String name,
   int? threshold,
+  bool linked = false,
 }) async {
   final remove = await showAppConfirm(
     context,
-    title: 'Remove "$name"?',
-    body: threshold == null
+    title: linked ? 'Remove $name from $thisDevice?' : 'Remove "$name"?',
+    body: linked
+        ? 'It can be linked again from your phone.'
+        : threshold == null
         ? '$thisDeviceTitle leaves the setup.'
         : 'This deletes your key share from $thisDevice. If fewer than '
               '$threshold members keep theirs, the funds are lost for good.',

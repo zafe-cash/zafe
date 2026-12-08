@@ -166,15 +166,18 @@ pub fn revoke_pending_links(
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
+    linked: Vec<String>,
 ) -> Result<u32> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&relay_url, &m);
-    Ok(runtime().block_on(phone::revoke_pending(
+    let linked: Vec<[u8; 32]> = linked.iter().filter_map(|r| reader_key(r).ok()).collect();
+    Ok(runtime().block_on(phone::settle_pending(
         &relay,
         &me,
         &m,
         Path::new(&state_dir),
+        &linked,
     ))? as u32)
 }
 
@@ -205,6 +208,7 @@ pub struct LinkedComputer {
     pub reader_hex: String,
     pub granted_day: u32,
     pub last_seen_day: u32,
+    pub revoked: bool,
 }
 
 pub fn linked_computers(
@@ -218,11 +222,11 @@ pub fn linked_computers(
     let readers = runtime().block_on(phone::linked(&relay, &me, &m))?;
     Ok(readers
         .into_iter()
-        .filter(|r| !r.revoked)
         .map(|r| LinkedComputer {
             reader_hex: hex::encode(r.reader.sig_pk),
             granted_day: r.granted_day,
             last_seen_day: r.last_seen_day,
+            revoked: r.revoked,
         })
         .collect())
 }
