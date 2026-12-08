@@ -78,7 +78,6 @@ fi
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/bin"
 cp -a "$bundle/." "$appdir/usr/bin/"
-rm -f "$appdir/usr/bin/zafe-tpm-setup"
 desktop_entry zafe > "$appdir/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$appdir/$id.png"
 cat > "$appdir/AppRun" <<'RUN'

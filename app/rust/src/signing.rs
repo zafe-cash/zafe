@@ -77,6 +77,12 @@ fn memory_publishes() -> bool {
 
 pub fn configure(root: PathBuf, app_id: String) {
     let mut s = signing();
+    if s.config
+        .as_ref()
+        .is_some_and(|c| c.root == root && c.app_id == app_id)
+    {
+        return;
+    }
     s.config = Some(Config { root, app_id });
     s.choice = None;
 }

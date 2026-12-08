@@ -695,7 +695,7 @@ Not run: the runners (Windows and macOS compile only in CI; the Linux hooks file
 the build container), the Inno Setup `[Code]`, the udev rule, an elevated `define` through the
 helper, a real sleep with the hooks.
 
-Open: the AppImage has no way to run the elevated step yet; after a key-only loss
+Open: the AppImage has no working elevated step yet; after a key-only loss
 (`anchored.key` unreadable but the counter there) the computer stays on memory and
 `install_in` refuses ("already secured"), so Secure this computer must learn to recreate the
 key (safe: old images can't decrypt); containers and Flatpak are not detected as VMs; the
@@ -716,8 +716,8 @@ elevated step, so a key made by another account can't be left behind.
   `--dir "%LOCALAPPDATA%\Zafe\<app id>"` expanded by the un-elevated installer: an
   over-the-shoulder elevation runs as another account, whose `%LOCALAPPDATA%` is elsewhere. The
   installer creates the directory first, as the user. Declined or failed: the install
-  continues and the app runs on the memory anchor; Settings will offer **Secure this
-  computer** (bridge `secure_this_computer`, the same helper elevated). Uninstall runs
+  continues and the app runs on the memory anchor; the bridge call `secure_this_computer`
+  runs the same helper elevated (its Settings step is not built yet). Uninstall runs
   `undefine` elevated when `anchor.bin` exists.
 - **Linux `.deb`:** ships one udev rule, `/usr/lib/udev/rules.d/70-<pkg>-tpm.rules`:
   `SUBSYSTEM=="tpmrm", KERNEL=="tpmrm[0-9]*", TAG+="uaccess"`, and `postinst`/`postrm` only
@@ -726,7 +726,8 @@ elevated step, so a key made by another account can't be left behind.
   step comes later). The helper opens the TPM as root, then drops to the `pkexec` caller
   before it touches any file, so a link planted in the user's directory can't make root write
   elsewhere.
-  **What the rule allows:** `uaccess` gives the user of the active local seat an ACL on
+  **What the rule allows** (from the udev, logind and kernel documentation; not yet tried on
+  a Linux machine with a TPM): `uaccess` gives the user of the active local seat an ACL on
   `/dev/tpmrm0`, so any process of that user can send TPM commands through the kernel's
   resource manager (unlike Windows TBS, Linux filters no command). With an empty owner auth
   that includes defining and undefining owner NV indices, and using or exhausting TPM
@@ -736,8 +737,9 @@ elevated step, so a key made by another account can't be left behind.
   hierarchy allows with empty auth, which a `tss` group membership would allow too; the rule
   is per seat rather than permanent. Without the rule the app can't read the counter as a
   standard user, so it is required for the counter anchor on Linux.
-- **AppImage:** no udev rule and no helper (root can't read an AppImage's FUSE mount, so
-  `pkexec` on a helper inside it fails); the memory anchor until a later Settings step.
+- **AppImage:** ships the helper but no udev rule; the memory anchor until a later Settings
+  step. `pkexec` on the helper inside the mounted image is expected to fail (a FUSE mount
+  without `allow_other` is closed to root; untested), so that step must copy it out first.
 - **macOS:** nothing (the iCloud counter is a later, opt-in piece); memory anchor only.
 - **What the step records:** `anchor.bin`, the indices it defined (a restored image brings
   the index back but not the counter value, which is the point).
