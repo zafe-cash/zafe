@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,7 @@ import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
 import 'desktop_dialog.dart';
+import 'desk_machine_gate.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
 
@@ -156,13 +159,13 @@ class DeskWelcome extends StatelessWidget {
                                 DeskButton(
                                   label: 'Create a vault',
                                   large: true,
-                                  onPressed: () => context.push('/create'),
+                                  onPressed: () => _gated(context, '/create'),
                                 ),
                                 DeskButton(
                                   label: 'Join with an invite',
                                   large: true,
                                   kind: DeskButtonKind.secondary,
-                                  onPressed: () => context.push('/join'),
+                                  onPressed: () => _gated(context, '/join'),
                                 ),
                               ],
                             ),
@@ -223,7 +226,14 @@ class DeskWelcome extends StatelessWidget {
   }
 }
 
+Future<void> _gated(BuildContext context, String route) async {
+  if (await seatAllowedHere(context) && context.mounted) {
+    unawaited(context.push(route));
+  }
+}
+
 Future<void> deskAlreadyInAVault(BuildContext context) async {
+  if (!await seatAllowedHere(context) || !context.mounted) return;
   final dark = context.appTheme == AppThemeData.dark;
   final route = await showDeskDialog<String>(
     context,

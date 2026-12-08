@@ -22,6 +22,7 @@ import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart' show DeskSegmented;
 import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_create.dart';

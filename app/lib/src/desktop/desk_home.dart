@@ -37,6 +37,7 @@ import '../providers/zec_price_provider.dart';
 import '../rust/api/proposals.dart' as rust;
 import '../services/app_update.dart';
 import 'desk_activity_parts.dart';
+import 'desk_machine_gate.dart' show seatAllowedHere;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -596,6 +597,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   Future<void> _send(String id) async {
     setState(() => _sending.add(id));
     try {
+      if (!await seatAllowedHere(context) || !mounted) return;
       if (!await confirmUnlock(
         context,
         ref,

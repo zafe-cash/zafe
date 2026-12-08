@@ -1,6 +1,16 @@
 part of '../features/recover/recover_screen.dart';
 
 extension _DeskRecover on _RecoverScreenState {
+  Future<void> _deskStart() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (!await seatAllowedHere(context)) {
+      if (mounted) deskBack(context);
+      return;
+    }
+    await _start();
+  }
+
   Widget _desk() {
     final d = context.desk;
     final found = _found;

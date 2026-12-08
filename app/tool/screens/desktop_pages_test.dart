@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_machine_gate.dart';
 import 'package:zafe/src/desktop/desk_security_chip.dart';
+import 'package:zafe/src/desktop/desk_welcome.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
@@ -129,10 +131,10 @@ List<Override> _chip(
   chipHostProvider.overrideWithValue(host),
 ];
 
-Widget _overStatus(Widget dialog) => Builder(
+Widget _overStatus(Widget dialog, {Widget? under}) => Builder(
   builder: (context) => Stack(
     children: [
-      const SyncStatusScreen(),
+      under ?? const SyncStatusScreen(),
       Positioned.fill(child: ColoredBox(color: context.desk.scrim)),
       Center(
         child: Padding(padding: const EdgeInsets.all(24), child: dialog),
@@ -217,6 +219,23 @@ void main() {
               'Couldn\'t set up the security chip: the setup step failed (exit code 1).',
         ),
         _chip(memory),
+      ),
+      'vm-dialog': (
+        () => _overStatus(
+          under: DeskWelcome(adding: false, onCancel: () {}),
+          DeskVmDialog(verdict: signing.MachineVerdict.vm, onBack: () {}),
+        ),
+        const [],
+      ),
+      'vm-dialog-uncertain': (
+        () => _overStatus(
+          under: DeskWelcome(adding: false, onCancel: () {}),
+          DeskVmDialog(
+            verdict: signing.MachineVerdict.uncertain,
+            onBack: () {},
+          ),
+        ),
+        const [],
       ),
       'received': (() => const ReceivedScreen(txid: _txid), const []),
       'status-down': (() => const SyncStatusScreen(), _chip(memory)),

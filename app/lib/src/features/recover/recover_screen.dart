@@ -28,8 +28,10 @@ import '../../rust/api/vault.dart' as rust_vault;
 
 import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
 import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart' show deskBack;
 
 part '../../desktop/desk_recover.dart';
 
@@ -60,7 +62,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_start());
+    unawaited(isDesktopPlatform ? _deskStart() : _start());
   }
 
   @override

@@ -20,6 +20,7 @@ import '../onboarding/onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/backup.dart' as rust;
 import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_restore.dart';

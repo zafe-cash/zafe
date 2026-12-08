@@ -76,7 +76,10 @@ extension _DeskRestore on _RestoreScreenState {
               busyLabel: 'Decrypting...',
               large: true,
               enabled: _data != null && _pass.text.trim().isNotEmpty,
-              onPressed: _restore,
+              onPressed: () async {
+                await deskSeatGate(context);
+                await _restore();
+              },
             ),
           ),
         ],

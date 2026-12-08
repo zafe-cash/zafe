@@ -35,6 +35,7 @@ import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -317,6 +318,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         'This payment goes to the vault\'s own address. Pick another recipient.',
       );
     }
+    if (isDesktopPlatform && !await seatAllowedHere(context)) {
+      throw const ActionCancelled();
+    }
+    if (!mounted) throw const ActionCancelled();
     if (!await confirmUnlock(
       context,
       ref,

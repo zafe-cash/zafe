@@ -93,7 +93,10 @@ extension _DeskJoin on _JoinVaultScreenState {
               large: true,
               enabled: info != null,
               errorFallback: 'Couldn\'t join. Try again.',
-              onPressed: _join,
+              onPressed: () async {
+                await deskSeatGate(context);
+                await _join();
+              },
             ),
           ),
         ],

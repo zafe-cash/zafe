@@ -25,6 +25,7 @@ import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desk_review.dart';
 import '../../desktop/desktop_frame.dart';
 import '../../desktop/desktop_kit.dart';
@@ -88,6 +89,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   Future<void> _approveRequest() async {
     setState(() => _holdRequest = true);
     try {
+      if (isDesktopPlatform && !await seatAllowedHere(context)) {
+        throw const ActionCancelled();
+      }
+      if (!mounted) throw const ActionCancelled();
       if (!await confirmUnlock(
         context,
         ref,
@@ -141,6 +146,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _startSend() async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) return;
+    if (!mounted) return;
     if (!await confirmUnlock(
       context,
       ref,
@@ -153,6 +160,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _startOver() async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) return;
+    if (!mounted) return;
     if (!await confirmUnlock(
       context,
       ref,
@@ -182,6 +191,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _unlock(String reason, String action) async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) {
+      throw const ActionCancelled();
+    }
+    if (!mounted) throw const ActionCancelled();
     if (!await confirmUnlock(context, ref, reason: reason, action: action)) {
       throw const ActionCancelled();
     }
