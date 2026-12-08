@@ -264,6 +264,14 @@ impl NonceStore for SessionNonces {
             || scope.destroyed_at.is_none_or(|at| log_index < at)
     }
 
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        let mut inner = self.store.settled();
+        let scope = inner.scope(&self.scope);
+        let held = scope.interactive.len();
+        scope.interactive.clear();
+        Ok(held)
+    }
+
     fn settle_destroyed(&mut self, log_len: u64) {
         let mut inner = self.store.settled();
         if inner.sealed {
@@ -343,6 +351,14 @@ impl PoolStore for SessionPool {
     fn forget(&mut self, commitment: &[u8]) {
         let mut inner = self.store.settled();
         inner.scope(&self.scope).pool.remove(commitment);
+    }
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        let mut inner = self.store.settled();
+        let scope = inner.scope(&self.scope);
+        let held = scope.pool.len();
+        scope.pool.clear();
+        Ok(held)
     }
 
     fn reset_needed(&self, unassigned: &[Vec<u8>]) -> bool {

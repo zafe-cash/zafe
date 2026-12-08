@@ -2257,6 +2257,9 @@ impl PoolStore for UnkeptVotes {
     fn forget(&mut self, commitment: &[u8]) {
         self.0.forget(commitment);
     }
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        self.0.forget_every()
+    }
     fn keep_vote(&mut self, _: &ProposalId, _: &[u8; 32], _: &[u8]) -> Result<(), SessionError> {
         Err(SessionError::Storage("disk full".into()))
     }

@@ -114,6 +114,7 @@ pub trait NonceStore {
             .count()
     }
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool;
+    fn discard_every(&mut self) -> Result<usize, SessionError>;
     fn settle_destroyed(&mut self, _log_len: u64) {}
     fn lost_unreleased(
         &self,
@@ -143,6 +144,7 @@ pub trait PoolStore {
         commitments: &[Vec<u8>],
     ) -> Option<Vec<SigningNonces>>;
     fn forget(&mut self, commitment: &[u8]);
+    fn forget_every(&mut self) -> Result<usize, SessionError>;
     fn forget_all(&mut self, commitments: &[Vec<u8>]) -> usize {
         commitments
             .iter()
@@ -215,6 +217,11 @@ impl PoolStore for MemoryPoolStore {
     }
     fn forget(&mut self, commitment: &[u8]) {
         self.0.remove(commitment);
+    }
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        let held = self.0.len();
+        self.0.clear();
+        Ok(held)
     }
 }
 
@@ -307,6 +314,11 @@ impl NonceStore for MemoryNonceStore {
     }
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], _: u64) -> bool {
         self.2.contains(&(*proposal, *pczt_hash))
+    }
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        let held = self.0.len();
+        self.0.clear();
+        Ok(held)
     }
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError> {
         self.1.insert(*request_hash, reply.to_vec());

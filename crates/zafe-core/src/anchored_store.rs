@@ -548,6 +548,17 @@ impl NonceStore for AnchoredNonces {
             .unwrap_or(0)
     }
 
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        self.store.step(&self.scope, |store, opened, scope| {
+            let held = scope.interactive.len();
+            if held > 0 {
+                scope.interactive.clear();
+                store.commit(opened, &self.scope, scope)?;
+            }
+            Ok(held)
+        })
+    }
+
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool {
         self.store
             .step(&self.scope, |_, opened, scope| {
@@ -660,6 +671,17 @@ impl PoolStore for AnchoredPool {
             }
             Ok(())
         });
+    }
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        self.store.step(&self.scope, |store, opened, scope| {
+            let held = scope.pool.len();
+            if held > 0 {
+                scope.pool.clear();
+                store.commit(opened, &self.scope, scope)?;
+            }
+            Ok(held)
+        })
     }
 
     fn forget_all(&mut self, commitments: &[Vec<u8>]) -> usize {
@@ -779,6 +801,10 @@ impl NonceStore for AnchoredSnapshot {
         false
     }
 
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        Err(read_only())
+    }
+
     fn claimed(&self, proposal: &ProposalId, pczt_hash: &[u8; 32], log_index: u64) -> bool {
         self.taken.contains(&(*proposal, *pczt_hash))
             || (self.lost && self.destroyed_at.is_none_or(|at| log_index < at))
@@ -829,6 +855,10 @@ impl PoolStore for AnchoredSnapshot {
     }
 
     fn forget(&mut self, _: &[u8]) {}
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        Err(read_only())
+    }
 
     fn reset_needed(&self, unassigned: &[Vec<u8>]) -> bool {
         unassigned.iter().any(|c| !self.pool.contains(c))

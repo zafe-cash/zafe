@@ -16,6 +16,7 @@ pub mod price;
 pub mod relay_client;
 pub mod repair;
 pub mod sas;
+pub mod seat_guard;
 pub mod session;
 pub mod session_store;
 pub mod signing;

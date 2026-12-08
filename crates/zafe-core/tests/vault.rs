@@ -1086,6 +1086,9 @@ impl zafe_core::session::PoolStore for CountingPool {
     fn forget(&mut self, _: &[u8]) {
         self.0 += 1;
     }
+    fn forget_every(&mut self) -> Result<usize, zafe_core::session::SessionError> {
+        Ok(0)
+    }
 }
 
 #[test]

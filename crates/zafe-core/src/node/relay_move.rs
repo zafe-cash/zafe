@@ -899,6 +899,7 @@ async fn switch_relay<R: RngCore + CryptoRng>(
             .map_err(NodeError::Invalid)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
+        journal_own(new, me, &chain, &entry)?;
         match Box::pin(append_entry(new, me, ids, &entry)).await? {
             AppendResult::Appended { .. } => {
                 chain

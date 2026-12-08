@@ -96,6 +96,10 @@ pub enum NodeError {
     MoveUnconfirmed { url: String },
     #[error("the new relay's history doesn't match the vault's: start the move again")]
     MoveConflict,
+    #[error("this vault's seat is in use on another device (log entry {index})")]
+    SeatElsewhere { index: u64, at: u64 },
+    #[error("signing is stopped on this device: {0}")]
+    SeatUnchecked(String),
 }
 
 fn proto(e: impl core::fmt::Debug) -> NodeError {
@@ -380,6 +384,8 @@ mod relay_move;
 pub use relay_move::*;
 mod rounds;
 pub use rounds::*;
+mod seat;
+pub use seat::*;
 
 fn vault_address(
     fvk: &orchard::keys::FullViewingKey,
@@ -1222,6 +1228,7 @@ pub async fn keygen_step<P: Parameters, R: RngCore + CryptoRng>(
                 rng,
             )
             .map_err(proto)?;
+            journal_own(relay, me, &Chain::new(invite.vault_id), &entry)?;
             append_entry(relay, me, ids, &entry).await?;
             st.sent |= SENT_LOG;
             st.save(&path, key)?;
@@ -1527,6 +1534,9 @@ pub fn install_log_copy(
     material: &VaultMaterial,
     entries: &[Vec<u8>],
 ) -> Result<u64, NodeError> {
+    crate::seat_guard::SeatGuard::of(cache, &material.descriptor.vault_id)
+        .restart()
+        .map_err(|e| NodeError::SeatUnchecked(e.to_string()))?;
     let parsed = entries
         .iter()
         .map(|b| LogEntry::from_bytes(b).map_err(proto))
@@ -1752,6 +1762,7 @@ async fn load_state_inner(
         relay, me, ids.label, &state, members,
     ))
     .await?;
+    observe_seat(relay, me, &chain)?;
     Ok((chain, state))
 }
 
@@ -2028,6 +2039,7 @@ async fn append_on<R: RngCore + CryptoRng>(
             .map_err(NodeError::Invalid)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
+        journal_own(relay, me, chain, &entry)?;
         match append_entry(relay, me, ids, &entry).await? {
             AppendResult::Appended { index } => {
                 chain
@@ -2859,6 +2871,8 @@ pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     intent: Intent,
 ) -> Result<Approved, NodeError> {
     let vault = material.descriptor.vault_id;
+    seat_here_or_park_pool(relay, &vault, pool)?;
+    seat_here_or_park_nonces(relay, &vault, store)?;
     retire_nonces(relay, &vault, store)?;
     store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(state, &proposal)?;
@@ -3203,6 +3217,7 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<usize, NodeError> {
     let vault = material.descriptor.vault_id;
+    seat_here_or_park_pool(relay, &vault, pool)?;
     let retired_reset = retire_pool(relay, &vault, pool)?;
     let unassigned = state
         .pools
@@ -3948,6 +3963,7 @@ pub async fn respond<P: Parameters, R: RngCore + CryptoRng>(
 ) -> Result<RespondReport, NodeError> {
     retire_nonces(relay, &material.descriptor.vault_id, store)?;
     let (chain, state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
     store.settle_destroyed(state.applied);
     let my_pk = me.public().sig_pk;
     let members = members_by_pk(&state);
@@ -4166,6 +4182,7 @@ pub async fn sign_own_shares<P: Parameters>(
     }
     retire_nonces(relay, &material.descriptor.vault_id, store)?;
     let (chain, state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
     store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(&state, &request.proposal)?;
     check_request_canonical(&state, request, &me.public().sig_pk)?;

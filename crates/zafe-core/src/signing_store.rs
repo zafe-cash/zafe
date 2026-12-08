@@ -86,6 +86,10 @@ impl NonceStore for Nonces {
         nonces!(self, s => NonceStore::claimed(s, proposal, pczt_hash, log_index))
     }
 
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        nonces!(self, s => NonceStore::discard_every(s))
+    }
+
     fn settle_destroyed(&mut self, log_len: u64) {
         nonces!(self, s => NonceStore::settle_destroyed(s, log_len))
     }
@@ -144,6 +148,10 @@ impl PoolStore for Pool {
 
     fn forget_all(&mut self, commitments: &[Vec<u8>]) -> usize {
         pool!(self, s => PoolStore::forget_all(s, commitments))
+    }
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        pool!(self, s => PoolStore::forget_every(s))
     }
 
     fn publishes(&self) -> bool {

@@ -38,6 +38,7 @@ pub const ANCHORED_STORE: u16 = 1;
 pub const NONCE_ANCHOR: u16 = 1;
 pub const ANCHORED_KEY: u16 = 1;
 pub const RELEASE_MARKS: u16 = 1;
+pub const SEAT_PARKED: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -79,6 +80,7 @@ pub enum Format {
     NonceAnchor,
     AnchoredKey,
     ReleaseMarks,
+    SeatParked,
 }
 
 impl Format {
@@ -122,6 +124,7 @@ impl Format {
             Format::NonceAnchor => NONCE_ANCHOR,
             Format::AnchoredKey => ANCHORED_KEY,
             Format::ReleaseMarks => RELEASE_MARKS,
+            Format::SeatParked => SEAT_PARKED,
         }
     }
 
@@ -165,6 +168,7 @@ impl Format {
             Format::NonceAnchor => "nonce anchor record",
             Format::AnchoredKey => "anchored store key",
             Format::ReleaseMarks => "nonce release marks",
+            Format::SeatParked => "seat in use elsewhere",
         }
     }
 }

@@ -265,6 +265,27 @@ fn decode_nonces(version: u16, body: &[u8]) -> Option<StoredNonces> {
     Some((nonces, file.pin))
 }
 
+fn remove_nonce_files(dir: &std::path::Path) -> Result<usize, SessionError> {
+    let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(storage(&e)),
+    };
+    let mut removed = 0;
+    for entry in entries {
+        let path = entry.map_err(|e| storage(&e))?.path();
+        if path.extension().is_some_and(|x| x == "bin") {
+            match crate::durable::remove(&path) {
+                Ok(()) => removed += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(storage(&e)),
+            }
+        }
+    }
+    Ok(removed)
+}
+
 impl NonceStore for FileNonceStore {
     fn contains(&self, proposal: &ProposalId, hash: &[u8; 32]) -> bool {
         self.file(proposal, hash).exists()
@@ -330,6 +351,10 @@ impl NonceStore for FileNonceStore {
                     .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".taking"))
             })
         })
+    }
+
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        remove_nonce_files(&self.0)
     }
 
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError> {
@@ -427,6 +452,10 @@ impl PoolStore for FilePoolStore {
 
     fn forget(&mut self, commitment: &[u8]) {
         let _ = fs::remove_file(self.file(commitment));
+    }
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        remove_nonce_files(&self.0)
     }
 
     fn keep_vote(
