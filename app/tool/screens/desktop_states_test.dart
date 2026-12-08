@@ -10,12 +10,15 @@ import 'package:zafe/src/core/security/desktop_secrets.dart'
     show ProtectComputerScreen;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_review.dart'
+    show DeclineRefusals, declineRefusedProvider;
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/signing.dart' show AnchorKind;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -149,6 +152,11 @@ class _Api implements RustLibApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Refused extends DeclineRefusals {
+  @override
+  Map<String, AnchorKind> build() => const {'p1': AnchorKind.memory};
+}
+
 class _Privacy extends PrivacyModeNotifier {
   @override
   bool build() => false;
@@ -166,6 +174,7 @@ void main() {
     final cases = <String, (rust.ProposalInfo, Object?, SendState?)>{
       'check-failed': (_p(), _review(verified: false), null),
       'check-unavailable': (_p(), StateError('offline'), null),
+      'decline-refused': (_p(), _review(), null),
       'expired': (_p(expiryHeight: _height - 10), _review(), null),
       'needs-new-proposal': (
         _p(isMine: true, needsNewProposal: true, myVote: rust.MyVote.approved),
@@ -265,6 +274,10 @@ void main() {
         }
       }
     }
+    final problems = <String>[];
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
     for (final MapEntry(key: name, value: (p, review, send)) in cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
@@ -286,6 +299,8 @@ void main() {
                 proposalsProvider.overrideWith(() => _Proposals(p, send)),
                 privacyModeProvider.overrideWith(_Privacy.new),
                 signerNamesProvider.overrideWithValue(SignerNames.none),
+                if (name == 'decline-refused')
+                  declineRefusedProvider.overrideWith(_Refused.new),
                 proposalReviewProvider.overrideWith((ref, id) async {
                   if (review is rust.ReviewInfo) return review;
                   throw review!;
@@ -323,6 +338,13 @@ void main() {
           final bytes = await tester.runAsync(
             () => image.toByteData(format: ui.ImageByteFormat.png),
           );
+          for (final e in errors) {
+            final text = e.exceptionAsString();
+            if (text.contains('overflowed')) {
+              problems.add('$name$tag-$theme: ${text.split('\n').first}');
+            }
+          }
+          errors.clear();
           File(
             '${out.path}/state-$name$tag-$theme.png',
           ).writeAsBytesSync(bytes!.buffer.asUint8List());
@@ -331,6 +353,8 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
+    FlutterError.onError = previous;
     debugDefaultTargetPlatformOverride = null;
+    expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }

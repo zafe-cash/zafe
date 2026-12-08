@@ -20,6 +20,7 @@ import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
+import '../../core/formatting/member_label.dart';
 import '../../rust/api/proposals.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
@@ -697,7 +698,19 @@ extension on _ProposalScreenState {
   (String?, List<Widget>, bool) _deskRequestBar(rust.ProposalInfo p) {
     final review = ref.watch(proposalReviewProvider(p.id));
     final verified = review.value?.verified == true;
-    final note = review.isLoading
+    final refused = ref.watch(declineRefusedProvider)[p.id];
+    final failed = review.hasValue && !verified;
+    final note = refused != null && !failed
+        ? declineRefusedNote(
+            refused,
+            proposer: memberLabel(
+              p.author,
+              me: ref.read(vaultProvider).myKeyHex,
+              names: ref.watch(signerNamesProvider),
+            ),
+            mine: p.isMine,
+          )
+        : review.isLoading
         ? 'Checking on $thisDevice...'
         : review.hasError
         ? 'Couldn\'t check. Check again before you approve.'
@@ -707,15 +720,22 @@ extension on _ProposalScreenState {
     return (
       note,
       [
-        DeskActionButton(
-          label: 'Decline',
-          kind: DeskButtonKind.ghost,
-          doneLabel: 'Declined',
-          onPressed: _declineRequest,
-          onDone: () {
-            if (mounted) _leave();
-          },
-        ),
+        if (refused != null)
+          const DeskButton(
+            label: 'Decline',
+            kind: DeskButtonKind.ghost,
+            onPressed: null,
+          )
+        else
+          DeskActionButton(
+            label: 'Decline',
+            kind: DeskButtonKind.ghost,
+            doneLabel: 'Declined',
+            onPressed: () => deskDecline(ref, p.id, _declineRequest),
+            onDone: () {
+              if (mounted) _leave();
+            },
+          ),
         DeskActionButton(
           label: 'Approve',
           large: true,
@@ -725,7 +745,7 @@ extension on _ProposalScreenState {
           onDone: _afterApprove,
         ),
       ],
-      review.hasValue && !verified,
+      failed,
     );
   }
 
