@@ -1,0 +1,5 @@
+dependency_overrides:
+  firebase_core:
+    path: desktop/stubs/firebase_core
+  firebase_messaging:
+    path: desktop/stubs/firebase_messaging

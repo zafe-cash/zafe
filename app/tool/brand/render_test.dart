@@ -107,6 +107,19 @@ void main() {
       );
     }
 
+    for (final px in [16, 32, 64, 128, 256, 512, 1024]) {
+      await _emit(
+        'icon_legacy',
+        px,
+        'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_$px.png',
+      );
+    }
+    for (final px in [16, 24, 32, 48, 64, 128, 256]) {
+      await _emit('icon_legacy', px, 'build/brand_desktop/icon_$px.png');
+    }
+    await _emit('icon_legacy', 256, 'linux/runner/resources/app_icon.png');
+    await _emit('icon_legacy', 64, 'assets/tray/tray_icon.png');
+
     await _write(await _sheet(), 'build/brand_preview/brand_sheet.png');
     stdout.writeln('Preview: build/brand_preview/brand_sheet.png');
   });

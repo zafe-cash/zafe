@@ -1,3 +1,5 @@
+pub mod linking;
+
 use std::{collections::BTreeMap, time::Duration};
 
 use pasta_curves::pallas;
@@ -197,6 +199,11 @@ async fn a_lost_seat_moves_to_a_new_device() {
     set_name(&relay, &ids[0], a, "Alice", &mut rng)
         .await
         .unwrap();
+    let (computer, linked, view) =
+        linking::link_a_computer(&relay, &ids[0], a, &dir.join("a")).await;
+    zafe_core::link::computer::load_view(&computer, linked.identity(), &view)
+        .await
+        .expect("the old seat's computer reads the vault");
 
     let fresh = Identity::generate(&mut rng);
     let request = RecoveryRequest {
@@ -285,6 +292,13 @@ async fn a_lost_seat_moves_to_a_new_device() {
     );
     let (_, state) = load_state(&relay, &ids[1], b).await.unwrap();
     assert!(state.descriptor.member(&old).is_none(), "the log switched");
+    let err = zafe_core::link::computer::load_view(&computer, linked.identity(), &view)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, NodeError::Link(zafe_core::link::LinkError::OwnerLeft)),
+        "the old seat's computer learns it from the log: {err:?}"
+    );
     assert!(state.descriptor.member(&fresh.public().sig_pk).is_some());
     assert_eq!(
         state.names[&fresh.public().sig_pk],
@@ -301,6 +315,12 @@ async fn a_lost_seat_moves_to_a_new_device() {
     assert!(
         load_state(&relay, &ids[0], a).await.is_err(),
         "the lost device is out"
+    );
+    assert!(
+        zafe_core::link::computer::load_view(&computer, linked.identity(), &view)
+            .await
+            .is_err(),
+        "and its computer reads nothing once the relay finished the move"
     );
     let again = help(&relay, &ids[1], b, &dir_b).await;
     assert_eq!(again, Default::default());

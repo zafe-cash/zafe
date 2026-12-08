@@ -15,6 +15,9 @@ PassphraseCheck checkBackupPassphrase({required String passphrase}) => RustLib
     .api
     .crateApiBackupCheckBackupPassphrase(passphrase: passphrase);
 
+String? backupWordCompletion({required String prefix}) =>
+    RustLib.instance.api.crateApiBackupBackupWordCompletion(prefix: prefix);
+
 String suggestBackupPassphrase() =>
     RustLib.instance.api.crateApiBackupSuggestBackupPassphrase();
 
@@ -37,9 +40,11 @@ Future<ExportedBackup> exportVaultBackup({
 Future<ImportedVault> importVaultBackup({
   required List<int> data,
   required String passphrase,
+  required List<String> present,
 }) => RustLib.instance.api.crateApiBackupImportVaultBackup(
   data: data,
   passphrase: passphrase,
+  present: present,
 );
 
 class ExportedBackup {
@@ -67,6 +72,7 @@ class ImportedVault {
   final Uint8List material;
   final String invite;
   final List<SignerName> names;
+  final bool alreadyHere;
 
   const ImportedVault({
     required this.vaultId,
@@ -75,6 +81,7 @@ class ImportedVault {
     required this.material,
     required this.invite,
     required this.names,
+    required this.alreadyHere,
   });
 
   @override
@@ -84,7 +91,8 @@ class ImportedVault {
       identitySeeds.hashCode ^
       material.hashCode ^
       invite.hashCode ^
-      names.hashCode;
+      names.hashCode ^
+      alreadyHere.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -96,7 +104,8 @@ class ImportedVault {
           identitySeeds == other.identitySeeds &&
           material == other.material &&
           invite == other.invite &&
-          names == other.names;
+          names == other.names &&
+          alreadyHere == other.alreadyHere;
 }
 
 class PassphraseCheck {

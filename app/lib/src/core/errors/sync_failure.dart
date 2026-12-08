@@ -1,6 +1,7 @@
 library;
 
 import '../../rust/api/error.dart';
+import '../security/desktop_secrets.dart';
 
 enum SyncFailureKind {
   offline,
@@ -85,7 +86,8 @@ class SyncFailure {
     SyncFailureKind.relayRolledBack => 'The server lost part of the vault',
     SyncFailureKind.relayLostVault => 'The server lost the vault',
     SyncFailureKind.relayForked => 'The server shows another history',
-    SyncFailureKind.logCopyInvalid => 'This phone\'s saved history is damaged',
+    SyncFailureKind.logCopyInvalid =>
+      '$thisDeviceTitle\'s saved history is damaged',
     SyncFailureKind.relayMembership => 'The server lists other members',
     SyncFailureKind.torConnecting => 'Connecting to Tor',
     SyncFailureKind.torFailed => 'Tor couldn\'t connect',
@@ -94,7 +96,7 @@ class SyncFailure {
 
   String get explanation => switch (kind) {
     SyncFailureKind.offline =>
-      'Neither the Zcash server nor the vault\'s server answers. Check this phone\'s '
+      'Neither the Zcash server nor the vault\'s server answers. Check $thisDevice\'s '
           'internet connection. Zafe keeps trying.',
     SyncFailureKind.lightwalletdUnreachable =>
       'Can\'t reach the Zcash server. Zafe keeps trying; if it lasts, check its address in Settings.',
@@ -110,7 +112,7 @@ class SyncFailure {
       'The Zcash server serves a different network than this vault. Pick a server '
           'for the right network in Settings.',
     SyncFailureKind.walletDatabase =>
-      'This phone couldn\'t read the vault\'s wallet data. Your keys and funds are safe; the data can be rebuilt.',
+      '$thisDeviceTitle couldn\'t read the vault\'s wallet data. Your keys and funds are safe; the data can be rebuilt.',
     SyncFailureKind.updateRequired =>
       'The server or another member uses a newer version of Zafe. Update the app.',
     SyncFailureKind.relayOutdated =>
@@ -119,11 +121,11 @@ class SyncFailure {
     SyncFailureKind.relayRolledBack =>
       'The server lost part of the vault\'s history, so Zafe ignores it. A member with the full history can restore it.',
     SyncFailureKind.relayLostVault =>
-      'The server lost this vault. Your funds are safe: any member can restore it from their phone.',
+      'The server lost this vault. Your funds are safe: any member can restore it from their device.',
     SyncFailureKind.relayForked =>
-      'The server shows a different history than this phone saw, so Zafe won\'t use it. Check with the other members. If they agree the server is right, you can follow it.',
+      'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other members. If they agree the server is right, you can follow it.',
     SyncFailureKind.logCopyInvalid =>
-      'This phone\'s saved history is damaged. Your funds are safe. If another member\'s app works normally, follow the server to replace it.',
+      '$thisDeviceTitle\'s saved history is damaged. Your funds are safe. If another member\'s app works normally, follow the server to replace it.',
     SyncFailureKind.relayMembership =>
       'The server\'s members or approval rule don\'t match this vault, so Zafe won\'t use it. Your funds are safe. Agree on a new server with the other members.',
     SyncFailureKind.torConnecting =>
@@ -282,9 +284,9 @@ DateTime? fromUnixSeconds(BigInt? secs) => secs == null
 
 const followRelayTitle = 'Follow the server\'s history?';
 
-const followRelayWarning =
-    'This phone replaces its saved history with the server\'s. Anything only this phone saw is lost. Your keys and funds are not touched. Do it only once the other members confirm the server is right.';
+String get followRelayWarning =>
+    '$thisDeviceTitle replaces its saved history with the server\'s. Anything only $thisDevice saw is lost. Your keys and funds are not touched. Do it only once the other members confirm the server is right.';
 
 String followRelayDone(int dropped) => dropped == 0
-    ? 'This phone now follows the server.'
-    : 'This phone now follows the server. $dropped entries only it had were dropped.';
+    ? '$thisDeviceTitle now follows the server.'
+    : '$thisDeviceTitle now follows the server. $dropped entries only it had were dropped.';

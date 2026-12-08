@@ -42,7 +42,9 @@
   }
 
   var value = URL_SAFE.test(invite) ? invite : encodeURIComponent(invite);
-  document.getElementById('open').href = 'zafe://join?invite=' + value;
+  var open = document.getElementById('open');
+  var scheme = open.getAttribute('data-scheme') === 'zafe-testnet' ? 'zafe-testnet' : 'zafe';
+  open.href = scheme + '://join?invite=' + value;
 
   var status = document.getElementById('copied');
   document.getElementById('copy').addEventListener('click', function () {

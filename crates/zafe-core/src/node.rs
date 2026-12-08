@@ -56,7 +56,7 @@ pub enum NodeError {
     InvalidShares(Vec<Identifier>),
     #[error("protocol: {0}")]
     Protocol(String),
-    #[error("this phone's setup state: {0}")]
+    #[error("this device's setup state: {0}")]
     Io(String),
     #[error(transparent)]
     Wallet(#[from] crate::wallet::WalletError),
@@ -78,7 +78,7 @@ pub enum NodeError {
     UnsupportedVersion(#[from] UnsupportedVersion),
     #[error("the vault moved to {url}: move to continue")]
     VaultMoved { url: String },
-    #[error("this phone is already moving the vault to another relay")]
+    #[error("this device is already moving the vault to another relay")]
     MoveInProgress,
     #[error("{} member(s) must update Zafe before the vault can move", .0.len())]
     MembersMustUpdate(Vec<[u8; 32]>),
@@ -96,6 +96,14 @@ pub enum NodeError {
     MoveUnconfirmed { url: String },
     #[error("the new relay's history doesn't match the vault's: start the move again")]
     MoveConflict,
+    #[error("this vault's seat is in use on another device (log entry {index})")]
+    SeatElsewhere { index: u64, at: u64 },
+    #[error("signing is stopped on this device: {0}")]
+    SeatUnchecked(String),
+    #[error("not enough space to record this device's entries: {0}")]
+    SeatJournalFull(String),
+    #[error(transparent)]
+    Link(#[from] crate::link::LinkError),
 }
 
 fn proto(e: impl core::fmt::Debug) -> NodeError {
@@ -129,7 +137,7 @@ fn chain_err(e: zafe_proto::ChainError) -> NodeError {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct VaultIds {
     pub vault: MailboxId,
     pub label: MailboxId,
@@ -378,6 +386,10 @@ impl VaultMaterial {
 
 mod relay_move;
 pub use relay_move::*;
+mod rounds;
+pub use rounds::*;
+mod seat;
+pub use seat::*;
 
 fn vault_address(
     fvk: &orchard::keys::FullViewingKey,
@@ -521,15 +533,15 @@ fn safety_secret(state_dir: &Path, key: &NonceKey, pinned: bool) -> Result<[u8; 
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
-        let plain = key
-            .open(state_dir::SAFETY_SECRET, &bytes)
-            .ok_or_else(|| NodeError::Protocol("this phone's safety value can't be read".into()))?;
+        let plain = key.open(state_dir::SAFETY_SECRET, &bytes).ok_or_else(|| {
+            NodeError::Protocol("this device's safety value can't be read".into())
+        })?;
         Ok(Some(version::decode(Format::SafetySecret, &plain)?))
     };
     match load()? {
         Some(secret) => Ok(secret),
         None if pinned => Err(NodeError::Protocol(
-            "this phone's safety value is gone after it was revealed".into(),
+            "this device's safety value is gone after it was revealed".into(),
         )),
         None => {
             let mut secret = [0u8; 32];
@@ -559,7 +571,7 @@ impl SafetyPin {
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
         let plain = key.open(state_dir::SAFETY_PIN, &bytes).ok_or_else(|| {
-            NodeError::Protocol("this phone's safety word record can't be read".into())
+            NodeError::Protocol("this device's safety word record can't be read".into())
         })?;
         Ok(Some(version::decode(Format::SafetyPin, &plain)?))
     }
@@ -588,7 +600,7 @@ async fn safety_check(
     let my_pk = me.public().sig_pk;
     let changed = |what: &str| {
         NodeError::Verification(format!(
-            "{what} changed after this phone revealed its safety value: stop, and don't \
+            "{what} changed after this device revealed its safety value: stop, and don't \
              make keys for this setup"
         ))
     };
@@ -603,7 +615,7 @@ async fn safety_check(
     let by_pk: BTreeMap<[u8; 32], IdentityPublic> = sorted.iter().map(|m| (m.sig_pk, *m)).collect();
     if !by_pk.contains_key(&my_pk) {
         return Err(NodeError::NotReady(
-            "this phone isn't a member of the setup".into(),
+            "this device isn't a member of the setup".into(),
         ));
     }
     let others: Vec<[u8; 32]> = by_pk.keys().filter(|pk| **pk != my_pk).copied().collect();
@@ -827,7 +839,7 @@ impl KeygenState {
             Err(e) => return Err(NodeError::Io(e.to_string())),
         };
         let plain = key.open(state_dir::KEYGEN, &bytes).ok_or_else(|| {
-            NodeError::Protocol("this phone's key-generation state can't be read".into())
+            NodeError::Protocol("this device's key-generation state can't be read".into())
         })?;
         Ok(Some(version::decode(Format::KeygenState, &plain)?))
     }
@@ -1220,6 +1232,7 @@ pub async fn keygen_step<P: Parameters, R: RngCore + CryptoRng>(
                 rng,
             )
             .map_err(proto)?;
+            journal_own(relay, me, &Chain::new(invite.vault_id), &entry)?;
             append_entry(relay, me, ids, &entry).await?;
             st.sent |= SENT_LOG;
             st.save(&path, key)?;
@@ -1433,17 +1446,9 @@ async fn catch_up(
     let before = chain.len();
     fetch_rest(relay, me, label, key, chain, state).await?;
     if chain.len() > before {
-        save_copy(relay, chain);
+        keep_copy(relay, chain);
     }
     Ok(())
-}
-
-pub(crate) fn save_copy(relay: &RelayClient, chain: &Chain) {
-    if let Some(cache) = relay.log_cache() {
-        if let Err(e) = cache.write(&chain.mailbox(), chain.entries()) {
-            eprintln!("log copy: {e}");
-        }
-    }
 }
 
 fn start_chain(
@@ -1538,7 +1543,9 @@ pub fn install_log_copy(
         .map(|b| LogEntry::from_bytes(b).map_err(proto))
         .collect::<Result<Vec<_>, _>>()?;
     let Some((first, rest)) = parsed.split_first() else {
-        return Ok(cache.read(&material.descriptor.vault_id)?.len() as u64);
+        let len = cache.read(&material.descriptor.vault_id)?.len() as u64;
+        restart_seat_guard(cache, &material.descriptor.vault_id)?;
+        return Ok(len);
     };
     let key = material.log_key();
     let (mut chain, mut state) = start_chain(first, material.descriptor.vault_id, &key)?;
@@ -1551,7 +1558,9 @@ pub fn install_log_copy(
         ));
     }
     cache.write(&material.descriptor.vault_id, chain.entries())?;
-    Ok(cache.read(&material.descriptor.vault_id)?.len() as u64)
+    let len = cache.read(&material.descriptor.vault_id)?.len() as u64;
+    restart_seat_guard(cache, &material.descriptor.vault_id)?;
+    Ok(len)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1758,6 +1767,7 @@ async fn load_state_inner(
         relay, me, ids.label, &state, members,
     ))
     .await?;
+    observe_seat(relay, me, &chain)?;
     Ok((chain, state))
 }
 
@@ -1778,8 +1788,9 @@ pub async fn follow_relay(
             "this device keeps no copy to discard".into(),
         ));
     };
+    let mut ours_state = None;
     let ours: Vec<LogEntry> = match load_copy(relay, ids.vault, key) {
-        Ok(Some((copy, _))) => {
+        Ok(Some((copy, copy_state))) => {
             match Box::pin(load_log(relay, me, ids, key)).await {
                 Err(NodeError::RelayForked { .. }) => {}
                 Err(e) => return Err(e),
@@ -1789,6 +1800,7 @@ pub async fn follow_relay(
                     ))
                 }
             }
+            ours_state = Some(copy_state);
             copy.entries().to_vec()
         }
         Ok(None) => {
@@ -1807,7 +1819,14 @@ pub async fn follow_relay(
         .zip(theirs.entries())
         .take_while(|(a, b)| matches!((a.hash(), b.hash()), (Ok(x), Ok(y)) if x == y))
         .count() as u64;
-    cache.replace(&ids.vault, theirs.entries())?;
+    let retired = dropped_record(
+        &ours[common as usize..],
+        key,
+        &me.public().sig_pk,
+        ours_state.as_ref(),
+        &state,
+    );
+    replace_copy(cache, &ids.vault, &retired, theirs.entries())?;
     Ok(Followed {
         dropped: ours.len() as u64 - common,
         entries: theirs.len(),
@@ -1822,7 +1841,7 @@ pub async fn load_log(
 ) -> Result<(Chain, VaultState), NodeError> {
     let (chain, state, saved_len) = read_log_verified(relay, me, ids, key).await?;
     if saved_len == 0 || chain.len() > saved_len {
-        save_copy(relay, &chain);
+        keep_copy(relay, &chain);
     }
     Ok((chain, state))
 }
@@ -2025,13 +2044,14 @@ async fn append_on<R: RngCore + CryptoRng>(
             .map_err(NodeError::Invalid)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
+        journal_own(relay, me, chain, &entry)?;
         match append_entry(relay, me, ids, &entry).await? {
             AppendResult::Appended { index } => {
                 chain
                     .append(entry.clone(), &state.log_authors())
                     .map_err(proto)?;
                 state.apply_entry(&entry, &key);
-                save_copy(relay, chain);
+                keep_copy(relay, chain);
                 return Ok(index);
             }
             AppendResult::Conflict { .. } => {
@@ -2057,8 +2077,7 @@ use zafe_proto::ReplayGuard;
 
 use crate::{
     session::{
-        aggregate_request, pczt_hash, Leader, Member, NonceStore, PoolStore, ProposalId,
-        SigningRequest,
+        aggregate_request, pczt_hash, Member, NonceStore, PoolStore, ProposalId, SigningRequest,
     },
     tx,
     vault::{GroupShares, ProposalState, ProposalStatus, ProposedPayment},
@@ -2260,7 +2279,7 @@ pub fn check_vote(
     let scale = state.block_scale(chain.tip);
     if p.tip_height > chain.tip.saturating_add(TIP_LEAD_BLOCKS * scale) {
         return Err(NodeError::NotReady(
-            "this payment was built on newer blocks than this phone has: sync first".into(),
+            "this payment was built on newer blocks than this device has: sync first".into(),
         ));
     }
     if p.tip_height
@@ -2722,7 +2741,7 @@ pub struct Approved {
     pub timings: Vec<(&'static str, u128)>,
 }
 
-struct Laps(Instant, Vec<(&'static str, u128)>);
+pub(crate) struct Laps(Instant, Vec<(&'static str, u128)>);
 
 impl Laps {
     fn new() -> Self {
@@ -2750,8 +2769,55 @@ pub async fn approve<P: Parameters, R: RngCore + CryptoRng>(
     let (mut chain, mut state) = load_state(relay, me, material).await?;
     laps.lap("history");
     approve_loaded(
-        relay, me, material, network, view, proposal, store, pool, rng, &mut chain, &mut state,
+        relay,
+        me,
+        material,
+        network,
+        view,
+        proposal,
+        store,
+        pool,
+        rng,
+        &mut chain,
+        &mut state,
         laps,
+        Intent::Tap,
+    )
+    .await
+}
+
+pub async fn approve_again<P: Parameters, R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    network: &P,
+    view: &ChainView,
+    proposal: ProposalId,
+    store: &mut impl NonceStore,
+    pool: &mut impl PoolStore,
+    rng: &mut R,
+) -> Result<Approved, NodeError> {
+    let mut laps = Laps::new();
+    let (mut chain, mut state) = load_state(relay, me, material).await?;
+    laps.lap("history");
+    let held = state
+        .proposals
+        .get(&proposal)
+        .is_some_and(|p| store.contains(&proposal, &p.pczt_hash));
+    approve_loaded(
+        relay,
+        me,
+        material,
+        network,
+        view,
+        proposal,
+        store,
+        pool,
+        rng,
+        &mut chain,
+        &mut state,
+        laps,
+        if held { Intent::Again } else { Intent::Tap },
     )
     .await
 }
@@ -2782,11 +2848,19 @@ pub async fn approve_after_propose<P: Parameters, R: RngCore + CryptoRng>(
         chain,
         state,
         Laps::new(),
+        Intent::Tap,
     )
     .await
 }
 
-async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Intent {
+    Tap,
+    Again,
+    Auto,
+}
+
+pub(crate) async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     relay: &RelayClient,
     me: &Identity,
     material: &VaultMaterial,
@@ -2799,7 +2873,13 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     chain: &mut Chain,
     state: &mut VaultState,
     mut laps: Laps,
+    intent: Intent,
 ) -> Result<Approved, NodeError> {
+    let vault = material.descriptor.vault_id;
+    seat_here_or_park_pool(relay, &vault, pool)?;
+    seat_here_or_park_nonces(relay, &vault, store)?;
+    retire_nonces(relay, &vault, store)?;
+    store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(state, &proposal)?;
     let expected = expectations(
         network,
@@ -2817,21 +2897,48 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
     let my_pk = me.public().sig_pk;
     let p = &state.proposals[&proposal];
     let (pczt_hash, auto_send, signing_spends) = (p.pczt_hash, p.auto_send, p.signing_spends);
+    let again = intent == Intent::Again || approval_stale(state, p, &my_pk, store);
+    let lost = !again && approval_lost(state, p, &my_pk, store);
 
     let add_commitments = p.shares.contains_key(&my_pk);
     if add_commitments {
         pool.drop_vote(&proposal, &pczt_hash);
-        let needed = p.one_tap_blocked()
-            && (p.approvals.get(&my_pk).is_none_or(Vec::is_empty)
-                || !store.contains(&proposal, &pczt_hash));
-        if !needed {
+        let wanted = commitments_wanted(state, p, &my_pk, store);
+        let needed = again
+            || lost
+            || p.one_tap_blocked()
+                && (p.approvals.get(&my_pk).is_none_or(Vec::is_empty)
+                    || !store.contains(&proposal, &pczt_hash));
+        if !needed && !(wanted && intent == Intent::Auto) {
+            let completed = p.completed_by == Some(my_pk);
+            if wanted {
+                let added = Box::pin(approve_loaded(
+                    relay,
+                    me,
+                    material,
+                    network,
+                    view,
+                    proposal,
+                    store,
+                    pool,
+                    rng,
+                    chain,
+                    state,
+                    Laps::new(),
+                    Intent::Auto,
+                ))
+                .await;
+                if let Err(e) = added {
+                    tracing::warn!("adding commitments to {}: {e}", hex::encode(proposal));
+                }
+            }
             let verified = verify_pczt(&pczt, keys.fvk(), &expected)
                 .map_err(|e| NodeError::Verification(e.to_string()))?;
             laps.lap("sign");
             return Ok(Approved {
                 verified,
                 signed: true,
-                completed: p.completed_by == Some(my_pk),
+                completed,
                 auto_send,
                 timings: laps.1,
             });
@@ -2865,8 +2972,9 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
         pool.drop_vote(&proposal, &pczt_hash);
     }
 
+    retire_pool(relay, &vault, pool)?;
     let one_tap = match &p.preprocessed {
-        Some(pre) if !add_commitments => {
+        Some(pre) if !add_commitments && !again => {
             let mut groups = Vec::new();
             for g in pre.groups_of(&my_pk) {
                 let ids = pre.subsets[g]
@@ -2875,20 +2983,23 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
                     .collect::<Result<Vec<_>, _>>()?;
                 groups.push((g, ids, pre.commitments[g].clone()));
             }
-            let all_here = groups.iter().all(|(g, _, _)| {
-                (0..usize::from(signing_spends)).all(|j| {
-                    pre.commitment(*g, j, &my_pk)
-                        .is_some_and(|c| pool.contains(c))
+            let me = &my_pk;
+            let mine: Option<Vec<&[u8]>> = groups
+                .iter()
+                .flat_map(|(g, _, _)| {
+                    (0..usize::from(signing_spends)).map(move |j| pre.commitment(*g, j, me))
                 })
-            });
+                .collect();
+            let all_here = mine.is_some_and(|mine| pool.contains_all(&mine));
             (all_here && !groups.is_empty()).then_some(groups)
         }
         _ => None,
     };
 
     let (event, verified, signed) = if let Some(groups) = one_tap {
+        save_copy(relay, chain)?;
         let (verified, shares) = member
-            .sign_groups(&pczt, &expected, &groups, pool)
+            .sign_groups(&proposal, &pczt, &expected, &groups, pool)
             .map_err(approve_error)?;
         check_signing_spends(&verified, signing_spends)?;
         let shares = shares
@@ -2905,11 +3016,45 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
             commitments: vec![],
             shares,
         };
-        if let Err(e) = pool.keep_vote(&proposal, &pczt_hash, &event.to_bytes().map_err(proto)?) {
-            tracing::warn!("could not keep the one-tap vote: {e}");
-        }
+        pool.keep_vote(&proposal, &pczt_hash, &event.to_bytes().map_err(proto)?)
+            .map_err(proto)?;
         (event, verified, true)
     } else {
+        let over_cap = !p.next_approval_counts(&my_pk, state.descriptor.threshold);
+        let capped = || {
+            NodeError::NotReady(
+                "this payment has had all the approvals it counts from you: propose it again"
+                    .into(),
+            )
+        };
+        let members: Vec<[u8; 32]> = members_by_pk(state).into_keys().collect();
+        let blocked = !p.may_approve_again(&my_pk, state.descriptor.threshold, &members);
+        let wait = || {
+            NodeError::NotReady(
+                "wait for another approval: approving again now can't complete a round".into(),
+            )
+        };
+        if again {
+            if over_cap {
+                return Err(capped());
+            }
+            if blocked {
+                return Err(wait());
+            }
+            verify_pczt(&pczt, keys.fvk(), &expected)
+                .map_err(|e| NodeError::Verification(e.to_string()))?;
+            if !store.discard(&proposal, &pczt_hash) {
+                return Err(NodeError::NotReady(
+                    "this approval's signing nonces were just used: try again".into(),
+                ));
+            }
+        }
+        if over_cap && !store.contains(&proposal, &pczt_hash) {
+            return Err(capped());
+        }
+        if blocked && !lost && !store.contains(&proposal, &pczt_hash) {
+            return Err(wait());
+        }
         let unlogged = store
             .commitments(&proposal, &pczt_hash)
             .map(|c| {
@@ -2926,8 +3071,22 @@ async fn approve_loaded<P: Parameters, R: RngCore + CryptoRng>(
                 (commitments, verified)
             }
             None => {
+                let sealing = match p.round_to_seal(&my_pk, state.descriptor.threshold) {
+                    Some(others) => {
+                        Some(round_commitments(state, &others, usize::from(signing_spends))?.1)
+                    }
+                    None => None,
+                };
                 let (approval, verified) = member
-                    .approve(proposal, &pczt, &expected, store, rng)
+                    .approve_in_round(
+                        proposal,
+                        &pczt,
+                        &expected,
+                        store,
+                        sealing.as_ref(),
+                        &hedge_context(&vault, &chain.head()),
+                        rng,
+                    )
                     .map_err(approve_error)?;
                 let commitments = approval
                     .commitments
@@ -3062,6 +3221,14 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
     state: &mut VaultState,
     rng: &mut R,
 ) -> Result<usize, NodeError> {
+    let vault = material.descriptor.vault_id;
+    seat_here_or_park_pool(relay, &vault, pool)?;
+    let retired_reset = retire_pool(relay, &vault, pool)?;
+    let unassigned = state
+        .pools
+        .get(&me.public().sig_pk)
+        .map_or(&[][..], |p| &p.commitments[p.next..]);
+    let reset = reset || retired_reset || pool.reset_needed(unassigned);
     if reset
         && state
             .pools
@@ -3079,6 +3246,12 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
         )
         .await?;
     }
+    if retired_reset {
+        pool_reset_logged(relay, &vault)?;
+    }
+    if !pool.publishes() {
+        return Ok(0);
+    }
     let available = state
         .pools
         .get(&me.public().sig_pk)
@@ -3091,8 +3264,14 @@ pub async fn top_up_pool_loaded<R: RngCore + CryptoRng>(
     let mut count = 0;
     while available + count < target {
         let size = (target - available - count).min(crate::vault::MAX_COMMITMENT_BATCH);
-        let batch =
-            crate::session::new_pool_commitments(&key_package, size, pool, rng).map_err(proto)?;
+        let batch = crate::session::new_pool_commitments(
+            &key_package,
+            size,
+            pool,
+            &hedge_context(&vault, &chain.head()),
+            rng,
+        )
+        .map_err(proto)?;
         count += batch.len();
         append_event(
             relay,
@@ -3114,7 +3293,7 @@ pub fn forget_closed(
     tip_height: Option<u32>,
     pool: &mut impl PoolStore,
 ) -> usize {
-    let mut n = 0;
+    let mut closed_commitments = Vec::new();
     for p in state.proposals.values() {
         let expired = p.expiry_height > 0 && tip_height.is_some_and(|tip| tip >= p.expiry_height);
         let closed = expired
@@ -3129,15 +3308,12 @@ pub fn forget_closed(
         for g in pre.groups_of(me) {
             for j in 0..usize::from(p.signing_spends) {
                 if let Some(c) = pre.commitment(g, j, me) {
-                    if pool.contains(c) {
-                        pool.forget(c);
-                        n += 1;
-                    }
+                    closed_commitments.push(c.to_vec());
                 }
             }
         }
     }
-    n
+    pool.forget_all(&closed_commitments)
 }
 
 pub fn forget_closed_nonces(
@@ -3145,7 +3321,7 @@ pub fn forget_closed_nonces(
     tip_height: Option<u32>,
     store: &mut impl NonceStore,
 ) -> usize {
-    state
+    let closed: Vec<(ProposalId, [u8; 32])> = state
         .proposals
         .values()
         .filter(|p| {
@@ -3159,8 +3335,9 @@ pub fn forget_closed_nonces(
                         | ProposalStatus::Cancelled
                 )
         })
-        .filter(|p| store.take(&p.id, &p.pczt_hash).is_some())
-        .count()
+        .map(|p| (p.id, p.pczt_hash))
+        .collect();
+    store.discard_all(&closed)
 }
 
 pub fn is_ready(state: &VaultState, proposal: &ProposalId) -> bool {
@@ -3335,16 +3512,6 @@ async fn send_raw(raw: &[u8], lightwalletd: &mut Client) -> Result<Result<(), St
     })
 }
 
-pub fn order_signers(
-    available: Vec<Identifier>,
-    mine: Identifier,
-    silent: &BTreeSet<Identifier>,
-) -> Vec<Identifier> {
-    let mut ordered = available;
-    ordered.sort_by_key(|id| (*id != mine, silent.contains(id), *id));
-    ordered
-}
-
 pub struct SilentSigners(std::path::PathBuf);
 
 impl SilentSigners {
@@ -3446,22 +3613,24 @@ pub async fn reject<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<(), NodeError> {
     let (mut chain, mut state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
     let my_pk = me.public().sig_pk;
     let p = state
         .proposals
         .get(&proposal)
         .ok_or_else(|| NodeError::Protocol("unknown proposal".into()))?;
-    let pczt_hash = p.pczt_hash;
+    let (pczt_hash, log_index) = (p.pczt_hash, p.log_index);
     if p.shares.contains_key(&my_pk) || pool.kept_vote(&proposal, &pczt_hash).is_some() {
         return Err(NodeError::AlreadySigned);
     }
-    let held = store.take(&proposal, &pczt_hash).is_some();
+    store.settle_destroyed(state.applied);
+    let held = store.discard(&proposal, &pczt_hash);
     let approved_here = p.possibly_signed && p.approvals.get(&my_pk).is_some_and(|c| !c.is_empty());
     let replied = store.kept_replies().iter().any(|bytes| {
         version::decode::<SharesMsg>(Format::SignatureShares, bytes)
             .is_ok_and(|m| m.proposal == proposal)
     });
-    if (approved_here && !held) || store.claimed(&proposal, &pczt_hash) || replied {
+    if (approved_here && !held) || store.claimed(&proposal, &pczt_hash, log_index) || replied {
         return Err(NodeError::AlreadySigned);
     }
     let event = VaultEvent::Vote {
@@ -3558,199 +3727,229 @@ fn undeliverable(e: &RelayClientError) -> bool {
     }
 }
 
+async fn send_round<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    state: &VaultState,
+    request: &SigningRequest,
+    silent: &SilentSigners,
+    rng: &mut R,
+) -> Result<Option<(RelayClientError, Vec<Identifier>)>, NodeError> {
+    let bytes = encode_request(request)?;
+    let silent_now = silent.load();
+    let mut order: Vec<Identifier> = request.signers.iter().copied().collect();
+    order.sort_by_key(|id| !silent_now.contains(id));
+    let mut seq = SeqCounter::default();
+    let mut reached = Vec::new();
+    for id in &order {
+        let to = member_by_frost_id(&state.descriptor, id)?;
+        if to.sig_pk == me.public().sig_pk {
+            continue;
+        }
+        let env = Envelope::sealed(
+            me,
+            &to,
+            material.label(),
+            seq.next_seq(),
+            Kind::SigningRequest,
+            &bytes,
+            rng,
+        )
+        .map_err(proto)?;
+        match relay.send(me, &env).await {
+            Ok(()) => reached.push(*id),
+            Err(e) if undeliverable(&e) => {
+                eprintln!("signing request to a signer not delivered: {e}");
+                silent.update(&[*id], &[]);
+                return Ok(Some((e, reached)));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(None)
+}
+
 pub async fn request_signatures<P: Parameters, R: RngCore + CryptoRng>(
     relay: &RelayClient,
     me: &Identity,
     material: &VaultMaterial,
     network: &P,
-    tip_height: u32,
+    view: &ChainView,
     proposal: ProposalId,
     used: &BTreeSet<[u8; 32]>,
     silent: &SilentSigners,
+    store: &mut impl NonceStore,
+    pool: &mut impl PoolStore,
     rng: &mut R,
 ) -> Result<SentRequest, NodeError> {
-    let (_, state) = load_state(relay, me, material).await?;
-    let p = state
-        .proposals
-        .get(&proposal)
-        .ok_or_else(|| NodeError::Protocol("unknown proposal".into()))?;
-    if p.status != ProposalStatus::Approved {
-        return Err(NodeError::NotReady(format!("proposal is {:?}", p.status)));
-    }
-    let (pczt, payments) = proposal_pczt(&state, &proposal)?;
-    let keys = material.vault_keys()?;
-    let verified = verify_pczt(
-        &pczt,
-        keys.fvk(),
-        &expectations(
-            network,
-            &payments,
-            tip_height,
-            material.descriptor.proposal_expiry_blocks,
-        )?,
-    )
-    .map_err(proto)?;
-    let mut leader =
-        Leader::new(proposal, &pczt, &verified, material.descriptor.threshold).map_err(proto)?;
-
-    let mut hash_of = BTreeMap::new();
-    let mut unusable = Vec::new();
-    for (author, commitments) in &p.approvals {
-        let hash = commitments_hash(commitments);
-        if used.contains(&hash) {
-            continue;
-        }
-        let info = state
-            .descriptor
-            .member(author)
-            .ok_or_else(|| NodeError::Protocol("approval from non-member".into()))?;
-        let member = Identifier::deserialize(&info.frost_id).map_err(proto)?;
-        if commitments.is_empty() {
-            continue;
-        }
-        let parsed = commitments
-            .iter()
-            .map(|c| SigningCommitments::deserialize(c))
-            .collect::<Result<Vec<_>, _>>();
-        let added = parsed.is_ok_and(|commitments| {
-            leader.add_approval(crate::session::Approval {
-                member,
-                proposal,
-                pczt_hash: p.pczt_hash,
-                commitments,
-            })
-        });
-        if !added {
-            unusable.push(member);
-            continue;
-        }
-        hash_of.insert(member, hash);
-    }
-    if !unusable.is_empty() {
-        silent.update(&unusable, &[]);
-    }
-    let threshold = usize::from(material.descriptor.threshold);
-    let mine = *material.key_package()?.identifier();
-    let available = leader.available_signers();
-    let mut refused: BTreeSet<Identifier> = BTreeSet::new();
-    let mut reached_before: Vec<Identifier> = Vec::new();
+    retire_nonces(relay, &material.descriptor.vault_id, store)?;
+    let my_pk = me.public().sig_pk;
+    let mut refused: BTreeSet<usize> = BTreeSet::new();
+    let mut reached_before: Vec<[u8; 32]> = Vec::new();
     let mut last_refusal = None;
-    loop {
-        let silent_now = silent.load();
-        let chosen: Vec<Identifier> = order_signers(
-            available
-                .iter()
-                .copied()
-                .filter(|id| !refused.contains(id) && !reached_before.contains(id))
-                .collect(),
-            mine,
-            &silent_now,
+    for _ in 0..=crate::vault::approval_cap(material.descriptor.threshold) + 1 {
+        let (mut chain, mut state) = load_state(relay, me, material).await?;
+        seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
+        let p = state
+            .proposals
+            .get(&proposal)
+            .ok_or_else(|| NodeError::Protocol("unknown proposal".into()))?;
+        if p.status != ProposalStatus::Approved {
+            return Err(NodeError::NotReady(format!("proposal is {:?}", p.status)));
+        }
+        let (pczt, payments) = proposal_pczt(&state, &proposal)?;
+        let keys = material.vault_keys()?;
+        let verified = verify_pczt(
+            &pczt,
+            keys.fvk(),
+            &expectations(
+                network,
+                &payments,
+                view.tip,
+                material.descriptor.proposal_expiry_blocks,
+            )?,
         )
-        .into_iter()
-        .take(threshold)
-        .collect();
-        if chosen.len() < threshold {
-            if let Some(e) = last_refusal {
-                return Err(NodeError::Relay(e));
-            }
-            return Err(NodeError::NotReady(format!(
-                "{} of {threshold} signers are ready. Signers from the unfinished round need to \
-                 approve again, or more signers need to approve",
-                chosen.len()
-            )));
-        }
-        let request = leader.request(&chosen).map_err(proto)?;
-        let bytes = encode_request(&request)?;
-        let mut order: Vec<Identifier> = request.signers.iter().copied().collect();
-        order.sort_by_key(|id| !silent_now.contains(id));
-        let mut seq = SeqCounter::default();
-        let mut undelivered = None;
-        let mut reached = Vec::new();
-        for id in &order {
-            let to = member_by_frost_id(&state.descriptor, id)?;
-            if to.sig_pk == me.public().sig_pk {
-                continue;
-            }
-            let env = Envelope::sealed(
-                me,
-                &to,
-                material.label(),
-                seq.next_seq(),
-                Kind::SigningRequest,
-                &bytes,
-                rng,
-            )
-            .map_err(proto)?;
-            match relay.send(me, &env).await {
-                Ok(()) => reached.push(*id),
-                Err(e) if undeliverable(&e) => {
-                    eprintln!("signing request to a signer not delivered: {e}");
-                    silent.update(&[*id], &[]);
-                    undelivered = Some((*id, e));
-                    break;
-                }
-                Err(e) => return Err(e.into()),
-            }
-        }
-        match undelivered {
-            Some((id, e)) => {
-                let unsent: Vec<Identifier> = chosen
-                    .iter()
-                    .copied()
-                    .filter(|c| !reached.contains(c))
-                    .collect();
-                leader.release(&unsent);
-                refused.insert(id);
-                reached_before.extend(reached);
-                last_refusal = Some(e);
-            }
-            None => {
-                let used_commitments = chosen
-                    .iter()
-                    .chain(&reached_before)
-                    .map(|id| hash_of[id])
-                    .collect();
-                return Ok(SentRequest {
-                    request,
-                    used_commitments,
-                });
-            }
-        }
-    }
-}
-
-fn check_request_logged(state: &VaultState, request: &SigningRequest) -> Result<(), NodeError> {
-    let unlogged =
-        || NodeError::NotReady("the signing request isn't from approvals in the log".into());
-    let p = state
-        .proposals
-        .get(&request.proposal)
-        .filter(|p| p.pczt_hash == request.pczt_hash)
-        .ok_or_else(unlogged)?;
-    for package in &request.packages {
-        if package
-            .signing_commitments()
-            .keys()
-            .ne(request.signers.iter())
-        {
-            return Err(unlogged());
-        }
-    }
-    for id in &request.signers {
-        let member = member_by_frost_id(&state.descriptor, id)?;
-        let logged = p
+        .map_err(proto)?;
+        let threshold = state.descriptor.threshold;
+        let id_of = |pk: &[u8; 32]| frost_id_of(&state.descriptor, pk).ok();
+        let unusable: Vec<Identifier> = p
             .approvals
-            .get(&member.sig_pk)
-            .filter(|c| c.len() == request.packages.len())
-            .ok_or_else(unlogged)?;
-        for (package, c) in request.packages.iter().zip(logged) {
-            let c = SigningCommitments::deserialize(c).map_err(|_| unlogged())?;
-            if package.signing_commitment(id) != Some(c) {
-                return Err(unlogged());
-            }
+            .iter()
+            .filter(|(pk, c)| **pk != my_pk && !c.is_empty() && p.round_of(pk, c).is_none())
+            .filter_map(|(pk, _)| id_of(pk))
+            .collect();
+        if !unusable.is_empty() {
+            silent.update(&unusable, &[]);
         }
+        let silent_now = silent.load();
+        let quiet = |i: usize| {
+            p.rounds[i]
+                .members
+                .iter()
+                .any(|(pk, _)| *pk != my_pk && id_of(pk).is_some_and(|id| silent_now.contains(&id)))
+        };
+        let candidates: Vec<usize> = (0..p.rounds.len())
+            .filter(|i| {
+                let r = &p.rounds[*i];
+                r.sealed(threshold)
+                    && !r.dead
+                    && !refused.contains(i)
+                    && r.members.iter().all(|(pk, c)| {
+                        state.descriptor.member(pk).is_some()
+                            && p.approvals.contains_key(pk)
+                            && !used.contains(&commitments_hash(c))
+                    })
+            })
+            .collect();
+        let mine = p
+            .approvals
+            .get(&my_pk)
+            .filter(|c| !c.is_empty())
+            .and_then(|c| {
+                p.rounds
+                    .iter()
+                    .position(|r| r.commitments_of(&my_pk) == Some(c))
+            });
+        if (approval_unlogged(p, &my_pk, store)
+            || approval_lost(&state, p, &my_pk, store)
+            || commitments_wanted(&state, p, &my_pk, store))
+            && auto_approval_allowed(&state, p, &my_pk)
+        {
+            Box::pin(approve_loaded(
+                relay,
+                me,
+                material,
+                network,
+                view,
+                proposal,
+                store,
+                pool,
+                rng,
+                &mut chain,
+                &mut state,
+                Laps::new(),
+                Intent::Auto,
+            ))
+            .await?;
+            continue;
+        }
+        let can_step_out =
+            holds_current_round_nonce(p, &my_pk, store) && auto_approval_allowed(&state, p, &my_pk);
+        let mut step_out = can_step_out
+            && mine.is_some_and(|i| candidates.contains(&i) && quiet(i))
+            && p.round_to_seal(&my_pk, threshold).is_some();
+        if !step_out {
+            let (calm, noisy): (Vec<usize>, Vec<usize>) =
+                candidates.iter().partition(|i| !quiet(**i));
+            for i in calm.into_iter().chain(noisy) {
+                let round = &p.rounds[i];
+                let request = round_request(&state, p, round, &verified.sighash)?;
+                match Box::pin(send_round(
+                    relay, me, material, &state, &request, silent, rng,
+                ))
+                .await?
+                {
+                    None => {
+                        let used_commitments = round
+                            .members
+                            .iter()
+                            .map(|(_, c)| commitments_hash(c))
+                            .chain(reached_before.iter().copied())
+                            .collect();
+                        return Ok(SentRequest {
+                            request,
+                            used_commitments,
+                        });
+                    }
+                    Some((e, reached)) => {
+                        refused.insert(i);
+                        reached_before.extend(
+                            round
+                                .members
+                                .iter()
+                                .filter(|(pk, _)| id_of(pk).is_some_and(|id| reached.contains(&id)))
+                                .map(|(_, c)| commitments_hash(c)),
+                        );
+                        last_refusal = Some(e);
+                    }
+                }
+            }
+            step_out = can_step_out
+                && mine.is_some_and(|i| {
+                    p.rounds[i].sealed(threshold) || approval_stale(&state, p, &my_pk, store)
+                });
+        }
+        if !step_out {
+            return Err(match last_refusal {
+                Some(e) => NodeError::Relay(e),
+                None => NodeError::NotReady(
+                    "no signing round is complete: signers from an unfinished round need to \
+                     approve again, or more signers need to approve"
+                        .into(),
+                ),
+            });
+        }
+        Box::pin(approve_loaded(
+            relay,
+            me,
+            material,
+            network,
+            view,
+            proposal,
+            store,
+            pool,
+            rng,
+            &mut chain,
+            &mut state,
+            Laps::new(),
+            Intent::Again,
+        ))
+        .await?;
     }
-    Ok(())
+    Err(NodeError::NotReady(
+        "this payment needs a new approval before it can be signed".into(),
+    ))
 }
 
 #[derive(Debug, Default)]
@@ -3769,7 +3968,11 @@ pub async fn respond<P: Parameters, R: RngCore + CryptoRng>(
     store: &mut impl NonceStore,
     rng: &mut R,
 ) -> Result<RespondReport, NodeError> {
-    let (_, state) = load_state(relay, me, material).await?;
+    retire_nonces(relay, &material.descriptor.vault_id, store)?;
+    let (chain, state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
+    store.settle_destroyed(state.applied);
+    let my_pk = me.public().sig_pk;
     let members = members_by_pk(&state);
     let key_package = material.key_package()?;
     let keys = material.vault_keys()?;
@@ -3838,7 +4041,8 @@ pub async fn respond<P: Parameters, R: RngCore + CryptoRng>(
         let result: Result<Vec<u8>, NodeError> = kept.map(Ok).unwrap_or_else(|| {
             let (pczt, payments) = proposal_pczt(&state, &msg.proposal)?;
             let request = decode_request(&bytes)?;
-            check_request_logged(&state, &request)?;
+            check_request_canonical(&state, &request, &my_pk)?;
+            save_copy(relay, &chain)?;
             let shares = member
                 .sign(
                     &request,
@@ -3983,9 +4187,13 @@ pub async fn sign_own_shares<P: Parameters>(
     if !request.signers.contains(key_package.identifier()) {
         return Ok(None);
     }
-    let (_, state) = load_state(relay, me, material).await?;
+    retire_nonces(relay, &material.descriptor.vault_id, store)?;
+    let (chain, state) = load_state(relay, me, material).await?;
+    seat_here_or_park_nonces(relay, &material.descriptor.vault_id, store)?;
+    store.settle_destroyed(state.applied);
     let (pczt, payments) = proposal_pczt(&state, &request.proposal)?;
-    check_request_logged(&state, request)?;
+    check_request_canonical(&state, request, &me.public().sig_pk)?;
+    save_copy(relay, &chain)?;
     let keys = material.vault_keys()?;
     let member = Member {
         identifier: *key_package.identifier(),
@@ -4154,23 +4362,6 @@ mod tests {
             assert!(seq > last);
             last = seq;
         }
-    }
-
-    #[test]
-    fn the_leader_asks_itself_first_and_silent_signers_last() {
-        use super::{order_signers, Identifier};
-        let id = |n: u16| Identifier::try_from(n).unwrap();
-        let all = vec![id(1), id(2), id(3), id(4)];
-        assert_eq!(
-            order_signers(all.clone(), id(3), &Default::default()),
-            vec![id(3), id(1), id(2), id(4)]
-        );
-        let silent = [id(1)].into_iter().collect();
-        assert_eq!(order_signers(all, id(3), &silent)[..2], [id(3), id(2)]);
-        assert_eq!(
-            order_signers(vec![id(1), id(2)], id(9), &silent),
-            vec![id(2), id(1)]
-        );
     }
 
     #[test]

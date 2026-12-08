@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +17,13 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/backup.dart' as rust;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_restore.dart';
 
 class RestoreScreen extends ConsumerStatefulWidget {
   const RestoreScreen({super.key});
@@ -84,10 +90,11 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
   Future<void> _restore() async {
     setState(() => _busy = true);
     try {
-      final v = await _open(_data!, _pass.text);
+      final present = [for (final x in ref.read(vaultProvider).vaults) x.id];
+      final v = await _open(_data!, _pass.text, present);
       final notifier = ref.read(vaultProvider.notifier);
-      if (ref.read(vaultProvider).vaults.any((x) => x.id == v.vaultId)) {
-        throw UserFacingError('"${v.name}" is already on this phone.');
+      if (v.alreadyHere) {
+        throw UserFacingError('"${v.name}" is already on $thisDevice.');
       }
       final names = MemberNames.fromSigners(v.names);
       if (names.isNotEmpty) await MemberNames.write(v.vaultId, names);
@@ -104,22 +111,37 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     }
   }
 
-  static Future<rust.ImportedVault> _open(List<int> data, String typed) async {
+  static Future<rust.ImportedVault> _open(
+    List<int> data,
+    String typed,
+    List<String> present,
+  ) async {
     try {
-      return await rust.importVaultBackup(data: data, passphrase: typed);
+      return await rust.importVaultBackup(
+        data: data,
+        passphrase: typed,
+        present: present,
+      );
     } catch (e, st) {
       final tidy = typed.trim().toLowerCase().split(RegExp(r'\s+')).join(' ');
       if (tidy == typed) rethrow;
       try {
-        return await rust.importVaultBackup(data: data, passphrase: tidy);
+        return await rust.importVaultBackup(
+          data: data,
+          passphrase: tidy,
+          present: present,
+        );
       } catch (_) {
         Error.throwWithStackTrace(e, st);
       }
     }
   }
 
+  void _deskRefresh() => setState(() {});
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     return ZafeScreen(
       title: 'Restore vault',
@@ -131,6 +153,13 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       ),
       children: [
         const OnboardingBanner('restore_key'),
+        const SizedBox(height: AppSpacing.s),
+        Text(
+          'Restoring moves your seat to this device. Remove the vault from the old one.',
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         AppButton(
           expand: true,

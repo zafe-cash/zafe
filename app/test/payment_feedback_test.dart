@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/feedback/payment_feedback.dart';
@@ -50,6 +51,22 @@ void main() {
     await PaymentFeedback.play(PaymentMoment.ready, sound: true);
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(haptics.length, PaymentFeedback.taps[PaymentMoment.ready]!.length);
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
+  test('a desktop without the native handler stays still', () async {
+    final haptics = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        haptics.add(call.arguments as String);
+      }
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await PaymentFeedback.play(PaymentMoment.sent, sound: true);
+    debugDefaultTargetPlatformOverride = null;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(haptics, isEmpty);
     messenger.setMockMethodCallHandler(SystemChannels.platform, null);
   });
 }

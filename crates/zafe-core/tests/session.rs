@@ -293,3 +293,24 @@ fn bad_request_does_not_burn_nonces() {
         .unwrap();
     f.finalize(&signatures);
 }
+
+#[test]
+fn a_replayed_random_number_generator_gives_each_history_its_own_nonce() {
+    let f = Fixture::new(61);
+    let key = &f.members[0].1.key_package;
+    let commit = |context: &[u8]| {
+        zafe_core::signing::commit_hedged(key, context, &mut StdRng::seed_from_u64(5)).1
+    };
+    assert_eq!(
+        commit(b"vault|head A"),
+        commit(b"vault|head A"),
+        "same randomness, same log: the same nonce, so the same share"
+    );
+    assert_ne!(
+        commit(b"vault|head A"),
+        commit(b"vault|head B"),
+        "same randomness, another log: another nonce"
+    );
+    let plain = zafe_core::signing::commit(key, &mut StdRng::seed_from_u64(5)).1;
+    assert_ne!(plain, commit(b"vault|head A"));
+}

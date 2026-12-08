@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
 import 'package:zafe/src/core/security/device_auth.dart';
 
 class _FakeAuthenticator implements DeviceAuthenticator {

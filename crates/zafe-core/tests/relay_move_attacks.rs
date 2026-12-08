@@ -649,6 +649,62 @@ async fn a_phone_that_wrote_after_the_switch_can_still_follow() {
     );
 }
 
+async fn approve_with_store(
+    relay: &RelayClient,
+    me: &Identity,
+    m: &VaultMaterial,
+    proposal: [u8; 16],
+    store: &mut zafe_core::session::MemoryNonceStore,
+) -> Vec<Vec<u8>> {
+    node::approve(
+        relay,
+        me,
+        m,
+        &nu6_3_network(),
+        &node::ChainView {
+            tip: TIP,
+            spends: Vec::new(),
+            dropped: Vec::new(),
+        },
+        proposal,
+        store,
+        &mut zafe_core::session::MemoryPoolStore::default(),
+        &mut StdRng::seed_from_u64(proposal[0].into()),
+    )
+    .await
+    .unwrap();
+    let (_, state) = load_state(relay, me, m).await.unwrap();
+    state.proposals[&proposal].approvals[&me.public().sig_pk].clone()
+}
+
+#[tokio::test]
+async fn following_a_switch_retires_the_nonce_of_a_dropped_vote() {
+    let w = world(2, 3, 38).await;
+    w.announce_all().await;
+    let id = propose(&w.old(0), &w.ids[0], &w.material[0], 9).await;
+    let new = serve(Relay::new()).await;
+    let started = w.move_to(0, &new).await.unwrap();
+    assert!(w.follow(1, &started.link).await.unwrap().switched);
+    withhold(
+        &w.old,
+        &w.ids[2],
+        w.material[2].label(),
+        Kind::MoveNotice,
+        None,
+    )
+    .await;
+    let mut carol = zafe_core::session::MemoryNonceStore::default();
+    let dropped = approve_with_store(&w.old(2), &w.ids[2], &w.material[2], id, &mut carol).await;
+
+    let status = w.follow(2, &started.link).await;
+    assert!(matches!(status, Ok(ref s) if s.switched), "{status:?}");
+    let again = approve_with_store(&w.here(2), &w.ids[2], &w.material(2), id, &mut carol).await;
+    assert_ne!(
+        again, dropped,
+        "the switch dropped Carol's vote: its nonce is retired, never reposted"
+    );
+}
+
 #[tokio::test]
 async fn a_dropped_part_with_a_possibly_signed_payment_is_never_dropped() {
     let w = world(2, 3, 34).await;

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +10,7 @@ import '../../core/config/network_config.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/security/unlock_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
@@ -222,6 +223,7 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
           context,
           ref,
           reason: 'Confirm it\'s you to change the server',
+          action: 'Confirm',
         )) {
       throw const ActionCancelled();
     }
@@ -310,8 +312,8 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
         ],
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Zafe reads the Zcash blockchain from this server. Every vault on this '
-          'phone uses it.',
+          'Zafe reads the Zcash blockchain from this server. Every vault on '
+          '$thisDevice uses it.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
       ],

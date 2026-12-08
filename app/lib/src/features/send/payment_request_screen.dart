@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,8 +24,10 @@ import '../../rust/api/proposals.dart' as rust;
 import '../../rust/api/vault.dart' as rust_vault;
 import '../vaults/vault_emblem.dart';
 import 'payment_link.dart';
+import '../../providers/linked_computers_provider.dart';
 import '../../core/widgets/line_icon.dart';
-import 'send_screen.dart' show SendPrefill, kMaxRecipients;
+import 'send_screen.dart'
+    show SendPrefill, kDraftExpiredMessage, kMaxRecipients;
 
 class PayFromVault {
   const PayFromVault({
@@ -50,8 +52,14 @@ BigInt requestedTotal(List<rust.ScannedPayment> payments) =>
     payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
 
 class PaymentRequestScreen extends ConsumerStatefulWidget {
-  const PaymentRequestScreen({super.key, required this.link});
+  const PaymentRequestScreen({
+    super.key,
+    required this.link,
+    this.clock = DateTime.now,
+  });
   final PendingPaymentLink link;
+
+  final DateTime Function() clock;
 
   @override
   ConsumerState<PaymentRequestScreen> createState() =>
@@ -74,7 +82,10 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
   void initState() {
     super.initState();
     final state = ref.read(vaultProvider);
-    final ready = state.vaults.where((v) => v.ready).toList();
+    final draft = widget.link.draft;
+    final ready = state.vaults
+        .where((v) => v.ready && (draft == null || v.id == draft.vaultId))
+        .toList();
     _vaultId = ready.any((v) => v.id == state.activeId)
         ? state.activeId
         : ready.firstOrNull?.id;
@@ -89,9 +100,26 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
 
   void _close() => context.canPop() ? context.pop() : context.go('/home');
 
+  Future<void> _discard() async {
+    final draft = widget.link.draft;
+    if (draft != null) {
+      unawaited(
+        ref
+            .read(linkDraftsProvider.notifier)
+            .clear(draft.cursor)
+            .catchError((Object _) {}),
+      );
+    }
+    _close();
+  }
+
   Future<void> _continue() async {
     final id = _vaultId;
     if (id == null || !_confirmed || _busy) return;
+    if (widget.link.draft?.expired(widget.clock()) ?? false) {
+      setState(() {});
+      return;
+    }
     setState(() => _busy = true);
     final router = GoRouter.of(context);
     final vaults = ref.read(vaultProvider);
@@ -112,6 +140,7 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
               ),
           ],
           fromLink: true,
+          draft: widget.link.draft,
         ),
       ),
     );
@@ -121,8 +150,11 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(vaultProvider);
     final names = ref.watch(vaultNamesProvider);
+    final draft = widget.link.draft;
     final vaults = [
-      for (final v in state.vaults.where((v) => v.ready))
+      for (final v in state.vaults.where(
+        (v) => v.ready && (draft == null || v.id == draft.vaultId),
+      ))
         () {
           final summary = rust_vault.vaultSummary(material: v.material!);
           return PayFromVault(
@@ -150,8 +182,11 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
       _vaultId = vaults.where((v) => !short(v)).firstOrNull?.id ?? _vaultId;
     }
     final tooMany = _request.payments.length > kMaxRecipients;
+    final expired = draft != null && draft.expired(widget.clock());
     return PaymentRequestView(
       payments: _request.payments,
+      from: draft?.from,
+      expired: expired,
       problem: tooMany
           ? 'This link asks for more than $kMaxRecipients payments'
           : _request.problem,
@@ -166,7 +201,7 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
       hideBalances: ref.watch(privacyModeProvider),
       busy: _busy,
       onContinue: () => unawaited(_continue()),
-      onDecline: _close,
+      onDecline: draft == null ? _close : () => unawaited(_discard()),
     );
   }
 }
@@ -185,9 +220,15 @@ class PaymentRequestView extends StatelessWidget {
     required this.onDecline,
     this.hideBalances = false,
     this.busy = false,
+    this.from,
+    this.expired = false,
   });
 
   final List<rust.ScannedPayment> payments;
+
+  final String? from;
+
+  final bool expired;
 
   final String problem;
   final List<PayFromVault> vaults;
@@ -234,7 +275,8 @@ class PaymentRequestView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    if (problem.isNotEmpty) {
+    final fromComputer = from != null;
+    if (problem.isNotEmpty || expired) {
       return ZafeScreen(
         title: 'Payment request',
         onBack: onDecline,
@@ -245,10 +287,23 @@ class PaymentRequestView extends StatelessWidget {
           child: const Text('Close'),
         ),
         children: [
-          _Callout(
-            title: 'This link can\'t be paid',
-            body: '$problem. Nothing was sent. Ask the sender for a new link.',
-          ),
+          if (expired)
+            const _Callout(
+              title: 'This draft can\'t be paid',
+              body: kDraftExpiredMessage,
+            )
+          else if (fromComputer)
+            _Callout(
+              title: 'This draft can\'t be paid',
+              body:
+                  '$problem. Nothing was sent. Send it from your computer again.',
+            )
+          else
+            _Callout(
+              title: 'This link can\'t be paid',
+              body:
+                  '$problem. Nothing was sent. Ask the sender for a new link.',
+            ),
         ],
       );
     }
@@ -283,23 +338,25 @@ class PaymentRequestView extends StatelessWidget {
             expand: true,
             variant: AppButtonVariant.ghost,
             onPressed: busy ? null : onDecline,
-            child: const Text('Don\'t pay'),
+            child: Text(fromComputer ? 'Discard' : 'Don\'t pay'),
           ),
         ],
       ),
       children: [
-        const _Callout(
-          title: 'Check who sent this',
-          body:
-              'Zafe can\'t tell who made this payment link. Continue only if you trust where it came from.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          payments.length == 1
-              ? 'Requested payment'
-              : 'Requested payments (${payments.length})',
-          style: sectionStyle,
-        ),
+        if (!fromComputer) ...[
+          const _Callout(
+            title: 'Check who sent this',
+            body:
+                'Zafe can\'t tell who made this payment link. Continue only if you trust where it came from.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        Text(switch ((from, payments.length)) {
+          (final f?, 1) => f,
+          (final f?, final n) => '$f ($n)',
+          (null, 1) => 'Requested payment',
+          (null, final n) => 'Requested payments ($n)',
+        }, style: sectionStyle),
         const SizedBox(height: AppSpacing.xs),
         for (var i = 0; i < payments.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.s),
@@ -358,9 +415,10 @@ class PaymentRequestView extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         _ConfirmBox(
           checked: confirmed,
-          label:
-              'I know who sent this, and the address and amount are what I '
-              'expect',
+          label: fromComputer
+              ? 'The address and amount are what I expect'
+              : 'I know who sent this, and the address and amount are what I '
+                    'expect',
           onTap: busy ? null : onConfirm,
         ),
       ],

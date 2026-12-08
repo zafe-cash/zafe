@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
@@ -25,6 +26,12 @@ import 'invite_link.dart';
 import '../../notifications/notification_primer.dart' show startWatchWithPrimer;
 import 'key_shards_art.dart';
 import 'onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_setup.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
@@ -215,6 +222,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final info = vault.inviteInfo;
     final membership = vault.membership;
     if (info == null) return const SizedBox.shrink();
+    if (isDesktopPlatform) return _desk(vault);
 
     final sealed = membership?.sealed ?? false;
     final isCreator = membership?.isCreator ?? false;
@@ -291,7 +299,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
-                  ? 'The safety check changed after your phone took part. Don\'t '
+                  ? 'The safety check changed after $yourDevice took part. Don\'t '
                         'make keys with this setup: abandon it and start again with a '
                         'new invite.'
                   : _tapError ?? _error)
@@ -555,11 +563,18 @@ class SetupSafetyWordsCard extends StatelessWidget {
     super.key,
     required this.words,
     required this.waiting,
+    this.note =
+        'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
+    this.waitingText,
   });
+
+  final String? waitingText;
 
   final String? words;
 
   final int waiting;
+
+  final String note;
 
   @override
   Widget build(BuildContext context) {
@@ -599,9 +614,10 @@ class SetupSafetyWordsCard extends StatelessWidget {
             AppIcon(AppIcons.loader, size: 24, color: colors.text.darkCard),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              waiting == 1
-                  ? 'Waiting for 1 member.'
-                  : 'Waiting for $waiting members.',
+              waitingText ??
+                  (waiting == 1
+                      ? 'Waiting for 1 member.'
+                      : 'Waiting for $waiting members.'),
               textAlign: TextAlign.center,
               style: muted,
             ),
@@ -621,11 +637,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
-              textAlign: TextAlign.center,
-              style: muted,
-            ),
+            Text(note, textAlign: TextAlign.center, style: muted),
           ],
         ],
       ),
@@ -735,7 +747,7 @@ class CreatingKeysScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           ready
-                              ? 'Your share is on this phone.'
+                              ? 'Your share is on $thisDevice.'
                               : waiting == null
                               ? 'You can close Zafe. It tells you when the vault is ready.'
                               : '$waiting You can close Zafe. It tells you when the vault is ready.',

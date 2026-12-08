@@ -11,7 +11,7 @@ pub const VAULT_MATERIAL: u16 = 2;
 pub const DKG_ROUND1: u16 = 4;
 pub const SIGNING_REQUEST: u16 = 1;
 pub const SIGNATURE_SHARES: u16 = 1;
-pub const NONCES: u16 = 2;
+pub const NONCES: u16 = 3;
 pub const POOL_NONCE: u16 = 2;
 pub const OWN_SHARES: u16 = 1;
 pub const USED_COMMITMENTS: u16 = 1;
@@ -23,7 +23,7 @@ pub const RECOVERY_PIN: u16 = 1;
 pub const SEAT_MOVE_SEEN: u16 = 1;
 pub const LOG_CACHE: u16 = 1;
 pub const BACKUP: u16 = 3;
-pub const RELAY_DB: u16 = 8;
+pub const RELAY_DB: u16 = 9;
 pub const REPAIR: u16 = 4;
 pub const RECOVERY_REQUEST: u16 = 1;
 pub const LOG_KEY_MESSAGE: u16 = 1;
@@ -32,6 +32,18 @@ pub const RELAY_STATUS: u16 = 1;
 pub const MOVE_MESSAGE: u16 = 1;
 pub const MOVE_STATE: u16 = 1;
 pub const MOVE_LINK: u16 = 1;
+pub const DESKTOP_SECRETS: u16 = 1;
+pub const RETIRED_NONCES: u16 = 1;
+pub const ANCHORED_STORE: u16 = 1;
+pub const NONCE_ANCHOR: u16 = 1;
+pub const ANCHORED_KEY: u16 = 1;
+pub const RELEASE_MARKS: u16 = 1;
+pub const SEAT_PARKED: u16 = 1;
+pub const LINK_CODE: u16 = 1;
+pub const LINK_MESSAGE: u16 = 1;
+pub const VIEW_MATERIAL: u16 = 1;
+pub const UPDATE_FEED: u16 = 1;
+pub const LINK_PENDING: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -67,6 +79,18 @@ pub enum Format {
     MoveMessage,
     MoveState,
     MoveLink,
+    DesktopSecrets,
+    RetiredNonces,
+    AnchoredStore,
+    NonceAnchor,
+    AnchoredKey,
+    ReleaseMarks,
+    SeatParked,
+    LinkCode,
+    LinkMessage,
+    ViewMaterial,
+    UpdateFeed,
+    LinkPending,
 }
 
 impl Format {
@@ -104,6 +128,18 @@ impl Format {
             Format::MoveMessage => MOVE_MESSAGE,
             Format::MoveState => MOVE_STATE,
             Format::MoveLink => MOVE_LINK,
+            Format::DesktopSecrets => DESKTOP_SECRETS,
+            Format::RetiredNonces => RETIRED_NONCES,
+            Format::AnchoredStore => ANCHORED_STORE,
+            Format::NonceAnchor => NONCE_ANCHOR,
+            Format::AnchoredKey => ANCHORED_KEY,
+            Format::ReleaseMarks => RELEASE_MARKS,
+            Format::SeatParked => SEAT_PARKED,
+            Format::LinkCode => LINK_CODE,
+            Format::LinkMessage => LINK_MESSAGE,
+            Format::ViewMaterial => VIEW_MATERIAL,
+            Format::UpdateFeed => UPDATE_FEED,
+            Format::LinkPending => LINK_PENDING,
         }
     }
 
@@ -141,6 +177,18 @@ impl Format {
             Format::MoveMessage => "relay move message",
             Format::MoveState => "relay move state",
             Format::MoveLink => "move link",
+            Format::DesktopSecrets => "desktop secrets",
+            Format::RetiredNonces => "retired nonces",
+            Format::AnchoredStore => "anchored nonce store",
+            Format::NonceAnchor => "nonce anchor record",
+            Format::AnchoredKey => "anchored store key",
+            Format::ReleaseMarks => "nonce release marks",
+            Format::SeatParked => "seat in use elsewhere",
+            Format::LinkCode => "link code",
+            Format::LinkMessage => "link message",
+            Format::ViewMaterial => "view material",
+            Format::UpdateFeed => "update feed",
+            Format::LinkPending => "pending computer link",
         }
     }
 }

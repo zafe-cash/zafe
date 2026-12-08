@@ -1,6 +1,7 @@
 import 'app_background_colors.dart';
 import 'app_border_colors.dart';
 import 'app_button_colors.dart';
+import 'app_desktop_colors.dart';
 import 'app_fade_colors.dart';
 import 'app_icon_colors.dart';
 import 'app_macos_utility_colors.dart';
@@ -15,6 +16,7 @@ import 'app_vault_card_colors.dart';
 export 'app_background_colors.dart';
 export 'app_border_colors.dart';
 export 'app_button_colors.dart';
+export 'app_desktop_colors.dart';
 export 'app_fade_colors.dart';
 export 'app_icon_colors.dart';
 export 'app_macos_utility_colors.dart';
@@ -41,6 +43,7 @@ class AppColors {
     required this.sync,
     required this.macosUtility,
     required this.vaultCard,
+    required this.desktop,
   });
 
   final AppBackgroundColors background;
@@ -56,6 +59,7 @@ class AppColors {
   final AppSyncColors sync;
   final AppMacosUtilityColors macosUtility;
   final AppVaultCardColors vaultCard;
+  final AppDesktopColors desktop;
 
   static const dark = AppColors(
     background: AppBackgroundColors.dark,
@@ -71,6 +75,7 @@ class AppColors {
     sync: AppSyncColors.dark,
     macosUtility: AppMacosUtilityColors.dark,
     vaultCard: AppVaultCardColors.dark,
+    desktop: AppDesktopColors.dark,
   );
 
   static const light = AppColors(
@@ -87,5 +92,6 @@ class AppColors {
     sync: AppSyncColors.light,
     macosUtility: AppMacosUtilityColors.light,
     vaultCard: AppVaultCardColors.light,
+    desktop: AppDesktopColors.light,
   );
 }

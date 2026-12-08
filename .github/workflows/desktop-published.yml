@@ -1,0 +1,20 @@
+name: Desktop release published
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  actions: write
+
+jobs:
+  site:
+    name: Refresh the site's update feeds
+    if: startsWith(github.event.release.tag_name, 'desktop-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the site workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

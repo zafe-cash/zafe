@@ -1,8 +1,8 @@
 import 'core/platform/secure_screen.dart';
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoPage;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPage;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -53,9 +53,18 @@ import 'notifications/vault_watch.dart';
 import 'features/vaults/manage_vaults_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
+import 'features/settings/computer_password_screen.dart';
+import 'core/security/desktop_secrets.dart';
+import 'desktop/desktop_page.dart';
+import 'desktop/desk_link.dart';
+import 'desktop/desktop_routes.dart';
 import 'services/app_update.dart';
+import 'services/desktop_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
+import 'features/link/link_records.dart'
+    show kDraftPrefix, kLinkedComputersPayload;
+import 'features/link/link_screens.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
   final vault = ref.read(vaultProvider);
@@ -65,8 +74,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ? '/setup'
       : '/welcome';
 
-  Page<void> page(Widget child) =>
-      CupertinoPage(child: AppColumn(child: child));
+  Page<void> page(Widget child, {bool desk = false}) => CupertinoPage(
+    child: isDesktopPlatform
+        ? (desk ? child : DeskLegacyPage(child: child))
+        : AppColumn(child: child),
+  );
 
   late final GoRouter router;
   Future<void> openTapped() async {
@@ -104,6 +116,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
     }
     if (proposalId.startsWith(kUnapprovedPrefix)) {
       router.go('/activity');
+      return;
+    }
+    if (proposalId.startsWith(kDraftPrefix)) {
+      router.go('/home');
+      return;
+    }
+    if (proposalId.startsWith(kLinkedComputersPayload)) {
+      router.go('/signers');
+      router.push('/linked-computers');
       return;
     }
     router.push(
@@ -156,10 +177,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ref
           .read(appNoticesProvider.notifier)
           .show(
-            const AppNotice(
+            AppNotice(
               id: 'move-link',
               title: 'Move link',
-              body: 'This link is for a vault that isn\'t on this phone.',
+              body: 'This link is for a vault that isn\'t on $thisDevice.',
             ),
           );
       return;
@@ -248,7 +269,223 @@ final _routerProvider = Provider<GoRouter>((ref) {
   });
 
   const serverRoutes = ['/pick-server', '/zcash-server'];
+  final routes = <RouteBase>[
+    if (isDesktopPlatform)
+      GoRoute(
+        path: '/link',
+        pageBuilder: (_, _) => page(const DeskLinkScreen(), desk: true),
+      ),
+    GoRoute(
+      path: '/welcome',
+      pageBuilder: (_, _) => const CupertinoPage(child: WelcomeScreen()),
+    ),
+    GoRoute(
+      path: '/create',
+      pageBuilder: (_, _) => page(const CreateVaultScreen(), desk: true),
+    ),
+    GoRoute(
+      path: '/join',
+      pageBuilder: (_, state) => page(
+        SecureScreen(
+          child: JoinVaultScreen(
+            initialInvite: state.uri.queryParameters['invite'],
+          ),
+        ),
+        desk: true,
+      ),
+    ),
+    GoRoute(
+      path: '/scan-invite',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: ScanInviteScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/scan-relay',
+      pageBuilder: (_, _) => page(const ScanRelayScreen(), desk: true),
+    ),
+    GoRoute(
+      path: '/zcash-server',
+      pageBuilder: (_, _) => page(const ZcashServerScreen()),
+    ),
+    GoRoute(
+      path: '/pick-server',
+      pageBuilder: (_, state) {
+        final args = state.extra as RelayPickerArgs?;
+        return page(
+          args == null
+              ? const RelayPickerScreen(title: 'Server', initialUrl: '')
+              : RelayPickerScreen(
+                  title: args.title,
+                  initialUrl: args.selectedUrl,
+                  currentUrl: args.currentUrl,
+                  initialToken: args.token,
+                  askToken: args.askToken,
+                  confirmLabel: args.confirmLabel,
+                ),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/scan-seat-link',
+      pageBuilder: (_, _) => page(const ScanSeatLinkScreen(), desk: true),
+    ),
+    GoRoute(
+      path: '/scan-recovery',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: ScanRecoveryScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/scan-link',
+      pageBuilder: (_, _) => page(const ScanLinkScreen()),
+    ),
+    GoRoute(
+      path: '/linked-computers',
+      pageBuilder: (_, _) => page(const LinkedComputersScreen()),
+    ),
+    GoRoute(
+      path: '/link-check',
+      pageBuilder: (_, state) => switch (state.extra) {
+        final String code => page(
+          SecureScreen(child: LinkCheckScreen(code: code)),
+        ),
+        _ => page(const SizedBox.shrink()),
+      },
+    ),
+    GoRoute(
+      path: '/scan-recipient',
+      pageBuilder: (_, _) =>
+          page(const ScanRecipientScreen(network: kZafeNetwork), desk: true),
+    ),
+    GoRoute(
+      path: '/setup',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: SetupScreen()), desk: true),
+    ),
+    StatefulShellRoute.indexedStack(
+      builder: (_, _, shell) => isDesktopPlatform
+          ? shell
+          : AppColumn(child: VaultShell(shell: shell)),
+      branches: [
+        for (final (path, screen) in const [
+          ('/home', HomeScreen()),
+          ('/activity', ActivityScreen()),
+          ('/signers', SignersScreen()),
+          ('/settings', SettingsScreen()),
+        ])
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: path,
+                pageBuilder: (_, _) => NoTransitionPage(child: screen),
+              ),
+            ],
+          ),
+      ],
+    ),
+    GoRoute(
+      path: '/receive',
+      pageBuilder: (_, _) => page(const ReceiveScreen(), desk: true),
+    ),
+    GoRoute(
+      path: '/received/:txid',
+      pageBuilder: (_, state) =>
+          page(ReceivedScreen(txid: state.pathParameters['txid']!), desk: true),
+    ),
+    GoRoute(
+      path: '/export',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: ExportScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/backup-prompt',
+      pageBuilder: (_, _) => page(const BackupPromptScreen()),
+    ),
+    GoRoute(
+      path: '/restore',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: RestoreScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/recover',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: RecoverScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/replace-signer',
+      pageBuilder: (_, state) {
+        final args = state.extra as (String, String)?;
+        return page(
+          SecureScreen(
+            child: ReplaceSignerScreen(signer: args?.$1, code: args?.$2),
+          ),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/computer-password',
+      pageBuilder: (_, _) => page(const ComputerPasswordScreen()),
+    ),
+    GoRoute(
+      path: '/diagnostics',
+      pageBuilder: (_, _) => page(const DiagnosticsScreen()),
+    ),
+    GoRoute(
+      path: '/status',
+      pageBuilder: (_, _) => page(const SyncStatusScreen(), desk: true),
+    ),
+    GoRoute(
+      path: '/vault-server',
+      pageBuilder: (_, _) => page(const VaultServerScreen()),
+      routes: [
+        GoRoute(
+          path: 'follow',
+          pageBuilder: (_, state) => page(
+            FollowMoveScreen(link: state.uri.queryParameters['link'] ?? ''),
+          ),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/vaults',
+      pageBuilder: (_, _) => page(const ManageVaultsScreen()),
+    ),
+    GoRoute(
+      path: '/vault-protection',
+      pageBuilder: (_, _) => page(const VaultProtectionScreen()),
+    ),
+    GoRoute(
+      path: '/viewing-key',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: ViewingKeyScreen())),
+    ),
+    GoRoute(
+      path: '/payment-request',
+      pageBuilder: (_, state) => switch (state.extra) {
+        final PendingPaymentLink link => page(PaymentRequestScreen(link: link)),
+        _ => page(const SizedBox.shrink()),
+      },
+    ),
+    GoRoute(
+      path: '/send',
+      pageBuilder: (_, state) =>
+          page(SendScreen(prefill: state.extra as SendPrefill?), desk: true),
+    ),
+    GoRoute(
+      path: '/proposal/:id',
+      pageBuilder: (_, state) =>
+          page(ProposalScreen(id: state.pathParameters['id']!), desk: true),
+      routes: [
+        GoRoute(
+          path: 'send',
+          parentNavigatorKey: isDesktopPlatform ? rootNavigatorKey : null,
+          pageBuilder: (_, state) =>
+              page(SendingScreen(id: state.pathParameters['id']!), desk: true),
+        ),
+      ],
+    ),
+  ];
   return router = GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: initial,
     overridePlatformDefaultLocation: true,
     redirect: (context, state) {
@@ -270,11 +507,26 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/backup-prompt',
         '/scan-recipient',
         '/scan-recovery',
+        '/scan-link',
+        '/linked-computers',
+        '/link-check',
         '/vault-server',
         '/status',
         '/diagnostics',
+        '/computer-password',
       ].any(loc.startsWith);
-      if (loc == '/payment-request') return null;
+      if (loc == '/payment-request' || loc == '/link') return null;
+      if (vault.hasVault &&
+          !vault.canSign &&
+          (const [
+                '/export',
+                '/backup-prompt',
+                '/replace-signer',
+                '/vault-server',
+              ].any(loc.startsWith) ||
+              (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
+        return '/home';
+      }
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
         return null;
       }
@@ -284,189 +536,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
       }
       return null;
     },
-    routes: [
-      GoRoute(
-        path: '/welcome',
-        pageBuilder: (_, _) => const CupertinoPage(child: WelcomeScreen()),
-      ),
-      GoRoute(
-        path: '/create',
-        pageBuilder: (_, _) => page(const CreateVaultScreen()),
-      ),
-      GoRoute(
-        path: '/join',
-        pageBuilder: (_, state) => page(
-          SecureScreen(
-            child: JoinVaultScreen(
-              initialInvite: state.uri.queryParameters['invite'],
-            ),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/scan-invite',
-        pageBuilder: (_, _) =>
-            page(const SecureScreen(child: ScanInviteScreen())),
-      ),
-      GoRoute(
-        path: '/scan-relay',
-        pageBuilder: (_, _) => page(const ScanRelayScreen()),
-      ),
-      GoRoute(
-        path: '/zcash-server',
-        pageBuilder: (_, _) => page(const ZcashServerScreen()),
-      ),
-      GoRoute(
-        path: '/pick-server',
-        pageBuilder: (_, state) {
-          final args = state.extra as RelayPickerArgs?;
-          return page(
-            args == null
-                ? const RelayPickerScreen(title: 'Server', initialUrl: '')
-                : RelayPickerScreen(
-                    title: args.title,
-                    initialUrl: args.selectedUrl,
-                    currentUrl: args.currentUrl,
-                    initialToken: args.token,
-                    askToken: args.askToken,
-                    confirmLabel: args.confirmLabel,
-                  ),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/scan-seat-link',
-        pageBuilder: (_, _) => page(const ScanSeatLinkScreen()),
-      ),
-      GoRoute(
-        path: '/scan-recovery',
-        pageBuilder: (_, _) =>
-            page(const SecureScreen(child: ScanRecoveryScreen())),
-      ),
-      GoRoute(
-        path: '/scan-recipient',
-        pageBuilder: (_, _) =>
-            page(const ScanRecipientScreen(network: kZafeNetwork)),
-      ),
-      GoRoute(
-        path: '/setup',
-        pageBuilder: (_, _) => page(const SecureScreen(child: SetupScreen())),
-      ),
-      StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => AppColumn(child: VaultShell(shell: shell)),
-        branches: [
-          for (final (path, screen) in const [
-            ('/home', HomeScreen()),
-            ('/activity', ActivityScreen()),
-            ('/signers', SignersScreen()),
-            ('/settings', SettingsScreen()),
-          ])
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: path,
-                  pageBuilder: (_, _) => NoTransitionPage(child: screen),
-                ),
-              ],
-            ),
-        ],
-      ),
-      GoRoute(
-        path: '/receive',
-        pageBuilder: (_, _) => page(const ReceiveScreen()),
-      ),
-      GoRoute(
-        path: '/received/:txid',
-        pageBuilder: (_, state) =>
-            page(ReceivedScreen(txid: state.pathParameters['txid']!)),
-      ),
-      GoRoute(
-        path: '/export',
-        pageBuilder: (_, _) => page(const SecureScreen(child: ExportScreen())),
-      ),
-      GoRoute(
-        path: '/backup-prompt',
-        pageBuilder: (_, _) => page(const BackupPromptScreen()),
-      ),
-      GoRoute(
-        path: '/restore',
-        pageBuilder: (_, _) => page(const SecureScreen(child: RestoreScreen())),
-      ),
-      GoRoute(
-        path: '/recover',
-        pageBuilder: (_, _) => page(const SecureScreen(child: RecoverScreen())),
-      ),
-      GoRoute(
-        path: '/replace-signer',
-        pageBuilder: (_, state) {
-          final args = state.extra as (String, String)?;
-          return page(
-            SecureScreen(
-              child: ReplaceSignerScreen(signer: args?.$1, code: args?.$2),
-            ),
-          );
-        },
-      ),
-      GoRoute(
-        path: '/diagnostics',
-        pageBuilder: (_, _) => page(const DiagnosticsScreen()),
-      ),
-      GoRoute(
-        path: '/status',
-        pageBuilder: (_, _) => page(const SyncStatusScreen()),
-      ),
-      GoRoute(
-        path: '/vault-server',
-        pageBuilder: (_, _) => page(const VaultServerScreen()),
-        routes: [
-          GoRoute(
-            path: 'follow',
-            pageBuilder: (_, state) => page(
-              FollowMoveScreen(link: state.uri.queryParameters['link'] ?? ''),
-            ),
-          ),
-        ],
-      ),
-      GoRoute(
-        path: '/vaults',
-        pageBuilder: (_, _) => page(const ManageVaultsScreen()),
-      ),
-      GoRoute(
-        path: '/vault-protection',
-        pageBuilder: (_, _) => page(const VaultProtectionScreen()),
-      ),
-      GoRoute(
-        path: '/viewing-key',
-        pageBuilder: (_, _) =>
-            page(const SecureScreen(child: ViewingKeyScreen())),
-      ),
-      GoRoute(
-        path: '/payment-request',
-        pageBuilder: (_, state) => switch (state.extra) {
-          final PendingPaymentLink link => page(
-            PaymentRequestScreen(link: link),
-          ),
-          _ => page(const SizedBox.shrink()),
-        },
-      ),
-      GoRoute(
-        path: '/send',
-        pageBuilder: (_, state) =>
-            page(SendScreen(prefill: state.extra as SendPrefill?)),
-      ),
-      GoRoute(
-        path: '/proposal/:id',
-        pageBuilder: (_, state) =>
-            page(ProposalScreen(id: state.pathParameters['id']!)),
-        routes: [
-          GoRoute(
-            path: 'send',
-            pageBuilder: (_, state) =>
-                page(SendingScreen(id: state.pathParameters['id']!)),
-          ),
-        ],
-      ),
-    ],
+    routes: isDesktopPlatform ? desktopRoutes(routes) : routes,
   );
 });
 
@@ -479,6 +549,7 @@ class ZafeApp extends ConsumerWidget {
     ref.watch(mempoolWatchProvider);
     ref.watch(torLifecycleProvider);
     ref.watch(appUpdateProvider);
+    ref.watch(desktopUpdateProvider);
     return AppThemeHost(
       themeMode: themeMode,
       child: MaterialApp.router(

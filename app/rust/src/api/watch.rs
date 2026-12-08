@@ -102,16 +102,27 @@ pub fn watch_vault_with(
 ) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    watches().send_modify(|w| w.latest = w.latest.max(watch_id));
-    runtime().spawn(watch_loop(
+    start_watch(
         super::vault::vault_relay(&relay_url, &m),
         me,
         m.label(),
         m.descriptor.vault_id,
         watch_id,
         on_event,
-    ));
+    );
     Ok(())
+}
+
+pub(crate) fn start_watch(
+    relay: RelayClient,
+    me: Identity,
+    mailbox: MailboxId,
+    vault: MailboxId,
+    watch_id: i64,
+    on_event: impl FnMut(VaultActivity) -> bool + Send + 'static,
+) {
+    watches().send_modify(|w| w.latest = w.latest.max(watch_id));
+    runtime().spawn(watch_loop(relay, me, mailbox, vault, watch_id, on_event));
 }
 
 fn backoff(error: &RelayClientError, failures: u32) -> Option<u64> {

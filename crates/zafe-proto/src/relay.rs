@@ -518,6 +518,48 @@ pub struct PostEnvelope {
     pub envelope: Vec<u8>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderGrant {
+    pub mailbox: MailboxId,
+    pub vault_id: MailboxId,
+    pub reader: IdentityPublic,
+    pub timestamp: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderRevoke {
+    pub mailbox: MailboxId,
+    pub reader: [u8; 32],
+    pub timestamp: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderList {
+    pub mailbox: MailboxId,
+    pub timestamp: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderInfo {
+    pub reader: IdentityPublic,
+    pub granted_day: u32,
+    pub last_seen_day: u32,
+    pub revoked: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadersResponse {
+    pub readers: Vec<ReaderInfo>,
+}
+
+pub const READER_REVOKED: &str = "this computer was unlinked from the vault";
+
+pub const TOO_MANY_READERS: &str = "this member already has two linked computers";
+
+pub const MAX_READERS_PER_MEMBER: usize = 2;
+
+pub const READER_IDLE_DAYS: u32 = 90;
+
 pub const CREATE_TOKEN_HEADER: &str = "zafe-create-token";
 
 pub const TOO_MANY_SEAT_MOVES: &str = "too many open moves for this seat";

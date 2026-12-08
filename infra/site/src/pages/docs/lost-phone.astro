@@ -5,60 +5,61 @@ import Doc from '../../layouts/Doc.astro';
 <Doc slug="lost-phone">
   <h2>With your backup</h2>
   <ol class="doc-steps">
-    <li>Install Zafe on the new phone and tap <strong>I’m already in a vault</strong>, then <strong>Yes, restore it</strong>.</li>
+    <li>Install Zafe on the new device and tap <strong>I’m already in a vault</strong>, then <strong>Yes, restore it</strong>.</li>
     <li>Tap <strong>Choose backup file</strong> (or <strong>Paste</strong>), enter the 12 <strong>Backup words</strong> and tap <strong>Restore vault</strong>.</li>
   </ol>
 
   <h2>Without a backup</h2>
-  <p>Your co-signers rebuild your key share on the new phone. Enough of them must take part; the app shows how many.</p>
-  <h3>On the new phone</h3>
+  <p>Your co-signers rebuild your key share on the new device. Enough of them must take part; the app shows how many.</p>
+  <h3>On the new device</h3>
   <ol class="doc-steps">
     <li>Install Zafe and tap <strong>I’m already in a vault</strong>, then <strong>No, ask my co-signers</strong>.</li>
     <li>On <strong>Recover your seat</strong>, tap <strong>Send code to a co-signer</strong>.</li>
     <li>When they send back the vault link, add it with <strong>Paste link</strong> or <strong>Scan</strong>.</li>
-    <li>On the call with each co-signer, find the row with their key. If it shows the same words as their phone, tap <strong>Words match</strong> on it. The phone only takes the vault from a co-signer you confirmed.</li>
+    <li>On the call with each co-signer, find the row with their key. If it shows the same words as their device, tap <strong>Words match</strong> on it. The device only takes the vault from a co-signer you confirmed.</li>
   </ol>
-  <h3>On a co-signer’s phone</h3>
+  <h3>On a co-signer’s device</h3>
   <ol class="doc-steps">
-    <li>Open <strong>Signers</strong> and tap <strong>Replace a lost phone</strong>.</li>
-    <li>Under <strong>Who lost their phone?</strong>, pick them. Paste or scan the <strong>Code from their new phone</strong>.</li>
+    <li>Open <strong>Signers</strong> and tap <strong>Replace a lost device</strong>.</li>
+    <li>Under <strong>Who lost their device?</strong>, pick them. Paste or scan the <strong>Code from their new device</strong>.</li>
     <li>Send them the vault link it shows: <strong>Share</strong> or <strong>Show QR</strong>.</li>
-    <li>Call them or meet. If their new phone shows the same <a href="/docs/safety-words">safety words</a>, tick <strong>Their new phone shows these words</strong> and tap <strong>Approve move</strong>.</li>
+    <li>Call them or meet. If their new device shows the same <a href="/docs/safety-words">safety words</a>, tick <strong>Their new device shows these words</strong> and tap <strong>Approve move</strong>.</li>
   </ol>
   <p>
     The other co-signers see the move under <strong>Needs you</strong> and tap <strong>Compare safety words</strong>
-    to do the same. Once enough approve, the move waits 3 days: each helper’s phone counts them
+    to do the same. Once enough approve, the move waits 3 days: each helper’s device counts them
     from when it saw the last approval, and <strong>Signers</strong> shows the time left. Then their
-    phones rebuild the key share on the new phone. The new phone waits until then.
+    devices rebuild the key share on the new device. The new device waits until then.
   </p>
 
-  <h2>If it’s your seat and you still have the phone</h2>
+  <h2>If it’s your seat and you still have the device</h2>
   <p>
-    Someone may be asking for your seat. Your phone hears first: a notification, and under
+    Someone may be asking for your seat. Your device hears first: a notification, and under
     <strong>Needs you</strong> a card with <strong>Keep my seat</strong>. Tap it and unlock: the move is
     void. Then call your co-signers.
   </p>
   <p>
     Co-signers can ask once more after that, and that second time it can’t be kept. Whoever
-    approves it sees the day your phone kept the seat and is asked to call you first.
+    approves it sees the day your device kept the seat and is asked to call you first.
   </p>
   <p>
-    If you still have your phone and the move is asked again, tell a helper (Signers shows who
+    If you still have your device and the move is asked again, tell a helper (Signers shows who
     helps). Their <strong>Stop helping</strong> stops the move for good while they are named.
   </p>
-  <h3>Back on the new phone</h3>
+  <h3>Back on the new device</h3>
   <ol class="doc-steps">
     <li>Ask a co-signer to read you the end of the vault address (Home, <strong>Receive</strong>).</li>
     <li>If it matches <strong>Vault address ends in</strong>, tap <strong>It matches: save the vault</strong>. If not, tap <strong>It doesn’t match</strong>.</li>
-    <li><a href="/docs/backups">Back up</a> the new phone.</li>
+    <li><a href="/docs/backups">Back up</a> the new device.</li>
   </ol>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>The words differ, or someone you didn’t ask appears</dt><dd>Stop and don’t approve. Start over with a new code.</dd></div>
-    <div><dt>A co-signer’s phone doesn’t do its part</dt><dd>Another co-signer can offer to take over from <strong>Signers</strong> with <strong>Help instead of …</strong>. The rebuild starts over once the other helpers tap <strong>Agree</strong>.</dd></div>
-    <div><dt>A move nobody asked for</dt><dd>On the old phone, tap <strong>Keep my seat</strong> within the 3 days, then call your co-signers. After the wait the key share has already gone to the new phone.</dd></div>
-    <div><dt>The old phone turns up somewhere else</dt><dd>Its key share still works if someone unlocks Zafe on it, though they would still need enough other members. To rule it out, move the funds to a new vault.</dd></div>
+    <div><dt>A co-signer’s device doesn’t do its part</dt><dd>Another co-signer can offer to take over from <strong>Signers</strong> with <strong>Help instead of …</strong>. The rebuild starts over once the other helpers tap <strong>Agree</strong>.</dd></div>
+    <div><dt>A move nobody asked for</dt><dd>On the old device, tap <strong>Keep my seat</strong> within the 3 days, then call your co-signers. After the wait the key share has already gone to the new device.</dd></div>
+    <div><dt>Home says <strong>Your seat is in use on another device</strong></dt><dd>This device saw an entry signed with its key that it didn’t make, so it paused signing. Tap <strong>Use this phone</strong> if it should sign, or <strong>Remove</strong> it. If you didn’t restore your seat elsewhere, call your co-signers first. <a href="/docs/desktop">More</a>.</dd></div>
+    <div><dt>The old device turns up somewhere else</dt><dd>Its key share still works if someone unlocks Zafe on it, though they would still need enough other members. To rule it out, move the funds to a new vault.</dd></div>
   </dl>
-  <p class="doc-note">If more phones are lost than the vault’s rule allows, and none of them had a backup, the funds can’t be recovered.</p>
+  <p class="doc-note">If more devices are lost than the vault’s rule allows, and none of them had a backup, the funds can’t be recovered.</p>
 </Doc>

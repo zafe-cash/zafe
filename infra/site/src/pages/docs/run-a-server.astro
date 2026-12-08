@@ -43,7 +43,7 @@ sudo install -d -o 10001 -g 10001 -m 700 /var/backups/zafe-relay/testnet</code><
       <pre><code>sudo docker compose up -d
 curl https://relay.example.org/health      # ok</code></pre>
     </li>
-    <li>Check it from a phone: on <strong>New vault</strong>, tap <strong>More options</strong>, <strong>Server</strong>, then <strong>Other address</strong>, and enter <code>relay.example.org</code>. <strong>Use this server</strong> turns on once it answers.</li>
+    <li>Check it from a device: on <strong>New vault</strong>, tap <strong>More options</strong>, <strong>Server</strong>, then <strong>Other address</strong>, and enter <code>relay.example.org</code>. <strong>Use this server</strong> turns on once it answers.</li>
   </ol>
 
   <h2>Make it private</h2>
@@ -59,7 +59,7 @@ sudo chmod 600 secrets.env
 sudo docker compose up -d</code></pre>
     </li>
     <li>Give the group the address and token in one piece: <code>relay.example.org#&lt;token&gt;</code>. Pasted or scanned into <strong>Other address</strong>, it fills in the <strong>Create token</strong>.</li>
-    <li>Members’ phones keep the token with the vault and in backups, since restoring the vault needs it. If it leaks, change it in <code>secrets.env</code> and give the group the new one.</li>
+    <li>Members’ devices keep the token with the vault and in backups, since restoring the vault needs it. If it leaks, change it in <code>secrets.env</code> and give the group the new one.</li>
   </ol>
   <Shot
     name="docs_server_list"
@@ -77,7 +77,7 @@ sudo docker compose up -d</code></pre>
   </p>
   <pre><code>sudo docker compose exec backup-testnet sh /backup.sh once</code></pre>
   <p>
-    A lost or old database doesn’t lose funds or vaults: every phone keeps the history,
+    A lost or old database doesn’t lose funds or vaults: every device keeps the history,
     and a member taps <strong>Restore vault on the server</strong> on the Status screen. Restore
     the newest backup anyway; the steps are in the
     <a href={`${repo}/blob/main/infra/relay/README.md#backups`}>relay README</a>.
@@ -103,11 +103,21 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     <div><dt><code>ZAFE_RELAY_IDLE_DAYS</code> · <code>ZAFE_RELAY_UNUSED_DAYS</code></dt><dd>A vault is deleted after 365 days with no member request, or 30 days after it was created if no member but its creator ever connected. <code>ZAFE_RELAY_EXPIRY=off</code> keeps everything.</dd></div>
   </dl>
   <p>Messages waiting for a member are deleted once picked up, and after 30 days in any case.</p>
+  <p>
+    Each member can link up to two of their own computers to a vault. The server keeps one
+    small row per computer (its public key, whose it is, when it was linked and last seen). A
+    linked computer reads the vault’s history and its own messages and writes to nothing but
+    its member’s inbox (a payment it drafts travels as one such message); it never keeps a
+    vault from expiring. Rows go when the member unlinks
+    the computer (a short record stays so the computer is told), after 90 days unseen, when the
+    member’s seat moves, or with the vault. A server from before December 2026 can’t link
+    computers: update it.
+  </p>
 
   <h2>Good to know</h2>
   <ul>
-    <li>No notifications: they need Zafe’s notification key, so only Zafe’s servers send them. Phones check in the background and when Zafe opens.</li>
-    <li>Every member must reach it over HTTPS, with a certificate phones trust. Members who use Tor can’t reach a private network address.</li>
+    <li>No notifications: they need Zafe’s notification key, so only Zafe’s servers send them. Devices check in the background and when Zafe opens.</li>
+    <li>Every member must reach it over HTTPS, with a certificate devices trust. Members who use Tor can’t reach a private network address.</li>
     <li>You see what any server sees: who talks to which vault, when, and from which IP address. The Caddy setup keeps no access log; keep it that way.</li>
     <li>Run one instance per database file. Never two containers on the same data, and no scaling out.</li>
     <li>Want it in the app’s server list? Open a pull request adding it to <a href={`${repo}/blob/main/app/lib/src/core/config/relay_presets.dart`}><code>relay_presets.dart</code></a>, with your name as its operator.</li>

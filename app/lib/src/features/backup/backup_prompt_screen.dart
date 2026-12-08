@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/desktop_secrets.dart' show thisDevice, theDevice;
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/storage/vault_summaries.dart';
 import '../../core/theme/app_theme.dart';
@@ -55,8 +56,8 @@ class BackupPromptScreen extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.s),
         Text(
-          'Your key share exists only on this phone. With a backup, you can restore it '
-          'yourself if the phone is lost.',
+          'Your key share exists only on $thisDevice. With a backup, you can restore it '
+          'yourself if $theDevice is lost.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

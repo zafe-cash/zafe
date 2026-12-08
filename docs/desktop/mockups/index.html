@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zafe desktop, direction 2</title>
+<style>
+/*
+VOICE: a calm private vault room, premium like the phone app, one focus at a time
+IDEA: the vault itself, illustrated, is the room you stand in
+PICTURE: the app's own art at full window size, signer tiles, the Z mark that comes alive
+COLOUR and TYPE: Zafe verdigris, warm ZEC gold, neutral mist; Space Grotesk, DM Sans, JetBrains Mono
+LAYOUT: real 1280x800 windows, a floating sidebar, centred focused content, nothing stacked side by side
+*/
+@font-face{font-family:SG;src:url(fonts/SpaceGrotesk-Medium.ttf);font-weight:500}
+@font-face{font-family:SG;src:url(fonts/SpaceGrotesk-SemiBold.ttf);font-weight:600}
+@font-face{font-family:DM;src:url(fonts/DMSans-Regular.ttf);font-weight:400}
+@font-face{font-family:DM;src:url(fonts/DMSans-Medium.ttf);font-weight:500}
+@font-face{font-family:DM;src:url(fonts/DMSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:JB;src:url(fonts/JetBrainsMono-Regular.ttf);font-weight:400}
+@font-face{font-family:JB;src:url(fonts/JetBrainsMono-Medium.ttf);font-weight:500}
+:root{--win:#F1F5F5;--surf:#FFFFFF;--surf2:#E9EFEE;--line:#DCE3E2;--ink:#131818;--ink2:#3C4645;--mute:#6F7A79;--brand:#00736C;--brand2:#00605A;--deep:#004A46;--mint:#9EF4EC;--mint2:#D9F5F2;--gold:#9A6A00;--goldglow:#F4B728;--bad:#A82571;--ok:#1F7A4A;--shadow:0 1px 2px rgba(9,14,14,.06),0 8px 24px rgba(9,14,14,.06);--shadow2:0 2px 6px rgba(9,14,14,.08),0 24px 64px rgba(9,14,14,.16);--glass:rgba(255,255,255,.72)}
+[data-theme=dark]{--win:#0B100F;--surf:#141A19;--surf2:#1B2221;--line:#252D2C;--ink:#F1F5F5;--ink2:#C4CCCB;--mute:#8C9897;--brand:#2FC3B6;--brand2:#47B9B0;--deep:#063F3B;--mint:#103A36;--mint2:#D9F5F2;--gold:#E8B84A;--bad:#E273AC;--ok:#5FD39A;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25);--shadow2:0 2px 6px rgba(0,0,0,.4),0 24px 64px rgba(0,0,0,.5);--glass:rgba(20,26,25,.72)}
+*{box-sizing:border-box;margin:0}
+body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);padding:40px 0 120px}
+[data-theme=dark] body{background:#050707}
+.lede{width:1280px;margin:0 auto 18px;display:flex;justify-content:space-between;align-items:center;color:#3C4645}
+[data-theme=dark] .lede{color:#9DA9A7}
+.lede h1{font:600 22px SG}.lede button{font:500 14px DM;padding:8px 14px;border-radius:10px;border:1px solid #9aa;background:#fff;cursor:pointer}
+.cap{width:1280px;margin:56px auto 12px;font:500 15px SG;color:#3C4645}.cap span{font:400 13px DM;color:#6F7A79;margin-left:10px}
+[data-theme=dark] .cap{color:#C4CCCB}
+.win{width:1280px;height:800px;margin:0 auto;background:var(--win);border-radius:12px;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.25);border:1px solid rgba(0,0,0,.12)}
+.caption{position:absolute;top:0;right:0;display:flex;z-index:20}.caption i{width:46px;height:36px;display:grid;place-items:center;color:var(--ink2)}
+.caption svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1.2}
+.drag{position:absolute;top:0;left:0;right:0;height:36px;z-index:5}
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.zec{font:500 .62em SG;color:var(--gold);letter-spacing:.02em;margin-left:.18em}
+.mono{font-family:JB;letter-spacing:-.01em}
+.btn{font:600 14px DM;height:40px;padding:0 18px;border-radius:12px;border:0;display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--brand);color:#fff}[data-theme=dark] .btn.pri{color:#04201E}
+.btn.sec{background:var(--surf);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.ghost{background:transparent;color:var(--ink2)}
+.btn.lg{height:48px;padding:0 24px;font-size:15px;border-radius:14px}
+/* sidebar */
+.side{position:absolute;left:10px;top:10px;bottom:10px;width:232px;background:var(--surf);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;padding:14px 10px 10px;z-index:6}
+.vault{display:flex;align-items:center;gap:12px;padding:8px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.vault b{font:600 15px SG;display:block}.vault small{color:var(--mute);font-size:12.5px}
+.chev{margin-left:auto;color:var(--mute)}
+.nav a{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:11px;color:var(--ink2);text-decoration:none;font-weight:500;margin-bottom:2px}
+.nav a.on{background:var(--win);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.nav a.on .ico{color:var(--brand)}
+.side .foot{margin-top:auto;display:flex;align-items:center;gap:8px;padding:10px 8px 4px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
+.lockbtn{margin-left:auto;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--ink2)}
+.main{position:absolute;left:252px;right:0;top:0;bottom:0;overflow:hidden}
+.page{max-width:880px;margin:0 auto;padding:54px 40px 120px}
+.main.fade::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(transparent,var(--win) 75%);pointer-events:none;z-index:6}
+.h1{font:600 26px/1.1 SG;letter-spacing:-.01em}
+.sub{color:var(--mute);margin-top:6px}
+/* emblem and signer tiles */
+.emb{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+.tile{width:28px;height:28px;border-radius:8px;display:inline-block;flex:none;overflow:hidden}
+.tile svg{width:100%;height:100%}
+/* home hero */
+.hero{position:relative;height:270px;border-radius:24px;overflow:hidden;background:linear-gradient(135deg,#004A46,#00605A 55%,#0b6f67);color:#EAFBF9;box-shadow:var(--shadow2)}
+.hero .art{position:absolute;right:-60px;top:-150px;width:520px;opacity:.95;-webkit-mask-image:radial-gradient(60% 60% at 60% 52%,#000 55%,transparent 80%);mask-image:radial-gradient(60% 60% at 60% 52%,#000 55%,transparent 80%)}
+.hero .veil{position:absolute;inset:0;background:linear-gradient(90deg,#004A46 40%,rgba(0,74,70,.35) 70%,rgba(0,74,70,0) 90%)}
+.hero .in{position:relative;padding:30px 34px;height:100%;display:flex;flex-direction:column}
+.hero .lbl{display:flex;align-items:center;gap:8px;color:#9EF4EC;font-weight:500}
+.bal{font:500 64px/1 SG;letter-spacing:-.025em;margin-top:22px}
+.bal .zec{color:#F4C96B}
+.fiat{color:#9EDDD6;margin-top:8px}
+.sig{display:flex;align-items:center;gap:8px;margin-top:auto;color:#BDEFEA;font-size:13px}
+.sig i{width:9px;height:9px;border-radius:50%;background:#9EF4EC}.sig i.o{background:transparent;box-shadow:inset 0 0 0 1.5px #9EF4EC}
+.hero .acts{position:absolute;right:30px;bottom:28px;display:flex;gap:10px}
+.hero .acts .btn{height:44px}
+.hero .acts .w{background:#fff;color:#003C38}
+.fab{position:absolute;right:28px;bottom:26px;z-index:12;height:52px;padding:0 22px 0 18px;border-radius:18px;background:var(--brand);color:#fff;font:600 15px DM;display:flex;align-items:center;gap:10px;box-shadow:0 10px 28px color-mix(in srgb,var(--brand) 40%,transparent),0 2px 6px rgba(9,14,14,.15)}
+[data-theme=dark] .fab{color:#04201E}
+.fab .kbd{color:#C9FFF9;border-color:rgba(255,255,255,.35)}[data-theme=dark] .fab .kbd{color:#04201E;border-color:rgba(4,32,30,.35)}.hero .acts .t{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.sect{display:flex;align-items:baseline;justify-content:space-between;margin:34px 4px 12px}
+.sect h2{font:600 16px SG}.sect a{color:var(--brand);text-decoration:none;font-weight:500}
+.ask{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:22px 24px;display:flex;align-items:center;gap:20px;position:relative;overflow:hidden}
+.ask::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--goldglow)}
+.ask .who{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px}
+.ask .amt{font:500 34px/1 SG;letter-spacing:-.02em;margin:10px 0 6px}
+.ask .memo{color:var(--ink2)}
+.ask .meta{color:var(--mute);font-size:13px;margin-top:4px}
+.ask .go{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.prog{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px}
+.prog i{width:8px;height:8px;border-radius:50%;background:var(--brand)}.prog i.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--mute)}
+.feed{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:6px}
+.row{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px}
+.row.hov{background:var(--win)}
+.ri{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--surf2);color:var(--ink2);flex:none}
+.ri.in{background:color-mix(in srgb,var(--goldglow) 18%,var(--surf));color:var(--gold)}
+.row .t{font-weight:500}.row .s{color:var(--mute);font-size:13px}
+.row .a{margin-left:auto;text-align:right;font:500 17px SG}.row .a small{display:block;font:400 12.5px DM;color:var(--mute)}
+.row .a.plus{color:var(--gold)}
+/* activity */
+.seg{display:inline-flex;background:var(--surf2);border-radius:12px;padding:3px;gap:2px}
+.seg b{font:500 13.5px DM;padding:7px 14px;border-radius:9px;color:var(--ink2)}.seg b.on{background:var(--surf);color:var(--ink);box-shadow:var(--shadow)}
+.day{font:600 13px SG;color:var(--mute);margin:26px 6px 10px;letter-spacing:.01em}
+.tiles{display:inline-flex}.tiles .tile{width:20px;height:20px;border-radius:6px;margin-left:-5px;box-shadow:0 0 0 2px var(--surf)}.tiles .tile:first-child{margin-left:0}
+/* review */
+.crumb{position:absolute;top:0;left:252px;height:56px;display:flex;align-items:center;gap:10px;padding-left:30px;color:var(--mute);z-index:7}
+.crumb .back{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.doc{max-width:720px;margin:66px auto 0;background:var(--surf);border-radius:24px;box-shadow:var(--shadow2);overflow:hidden}
+.doc .top{padding:30px 36px 26px;background:radial-gradient(120% 140% at 100% 0,color-mix(in srgb,var(--goldglow) 16%,transparent),transparent 55%)}
+.doc .amt{font:500 52px/1 SG;letter-spacing:-.025em;margin:14px 0 4px}
+.to{margin:0 36px;padding:16px 18px;border-radius:16px;background:var(--win)}
+.to .l{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12.5px;margin-bottom:8px}
+.to .addr{font:400 13.5px/1.65 JB;color:var(--ink2);word-spacing:.35em}.to .addr b{color:var(--ink);font-weight:500}
+.quote{margin:18px 36px 0;font:500 16px DM;color:var(--ink)}
+.appr{display:flex;align-items:center;gap:12px;margin:24px 36px 0;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.ap{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.ap .tile{width:26px;height:26px}.ap.wait .tile{opacity:.45}
+.ap .chk{width:16px;height:16px;border-radius:50%;background:var(--brand);display:grid;place-items:center;margin-left:-14px;margin-top:16px;box-shadow:0 0 0 2px var(--surf)}
+.ap .chk svg{width:10px;height:10px;stroke:#fff;fill:none;stroke-width:2.4}
+.kv{margin:6px 36px 0;display:grid;grid-template-columns:200px 1fr;row-gap:12px;padding:14px 0 28px}
+.kv dt{color:var(--mute)}.kv dd{text-align:right}
+.bar{position:absolute;left:252px;right:0;bottom:0;height:84px;background:var(--glass);backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;z-index:8}
+.bar .inner{width:720px;display:flex;align-items:center;gap:12px}
+.bar .note{color:var(--mute);font-size:12.5px;max-width:300px}
+/* welcome */
+.full{position:absolute;inset:0;background:var(--win) url(art/welcome_vault_light.svg) no-repeat -170px 46%/auto 132%}
+[data-theme=dark] .full{background-image:url(art/welcome_vault_dark.svg)}
+.full::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(241,245,245,0) 36%,rgba(241,245,245,.9) 51%,#F1F5F5 58%)}
+[data-theme=dark] .full::after{background:linear-gradient(90deg,rgba(11,16,15,0) 36%,rgba(11,16,15,.9) 51%,#0B100F 58%)}
+.wcard{position:absolute;right:70px;top:50%;transform:translateY(-50%);width:420px;z-index:4}
+.logo{width:52px;height:52px;border-radius:15px;background:#004A46;display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,74,70,.35)}
+.facts{margin:26px 0 30px;display:grid;gap:16px}
+.facts div{display:flex;gap:14px}.facts b{display:block;font-weight:600}.facts span{color:var(--mute)}
+.fi{width:34px;height:34px;border-radius:10px;background:var(--surf);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--brand);flex:none}
+/* dialog */
+.scrim{position:absolute;inset:0;background:rgba(9,14,14,.28);backdrop-filter:blur(6px);z-index:30;display:grid;place-items:center}
+.dlg{width:480px;background:var(--surf);border-radius:22px;box-shadow:var(--shadow2);overflow:hidden}
+.dlg .pic{height:170px;background:var(--win) url(art/restore_key_light.svg) center 56%/112% no-repeat}
+[data-theme=dark] .dlg .pic{background-image:url(art/restore_key_dark.svg)}
+.dlg .in{padding:22px 26px 24px}.dlg h3{font:600 20px SG}.dlg p{color:var(--ink2);margin-top:8px}
+.dlg .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
+.kbd{font:500 11.5px DM;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px}
+/* lock */
+.lockwrap{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(60% 70% at 50% 42%,color-mix(in srgb,var(--brand) 10%,var(--win)),var(--win))}
+.lockc{display:flex;flex-direction:column;align-items:center;width:360px}
+/*old*/.zbig{width:132px;height:132px;border-radius:38px;background:#004A46;position:relative;box-shadow:0 24px 60px rgba(0,74,70,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+.zbig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#jaw{transform-origin:22px 27px;transition:transform .16s cubic-bezier(.3,1.6,.5,1)}
+.zbig.open #jaw{transform:rotate(-22deg) translateY(-4px)}
+.zbig .eye{position:absolute;width:9px;height:9px;border-radius:50%;background:#062B28;top:39px;opacity:0;transition:opacity .15s}
+.zbig.alive .eye{opacity:1}
+.chomp{animation:chomp .22s ease}
+@keyframes chomp{50%{transform:scale(1.06,.94)}}
+.lockc h2{font:600 22px SG;margin:30px 0 22px}
+.pw{width:100%;height:48px;border-radius:14px;background:var(--surf);box-shadow:inset 0 0 0 1.5px var(--brand),0 0 0 5px color-mix(in srgb,var(--brand) 14%,transparent);display:flex;align-items:center;padding:0 16px;gap:10px;position:relative}
+.pw input{border:0;outline:0;background:transparent;flex:1;font:500 18px JB;letter-spacing:.3em;color:var(--ink)}
+.pw .hint{position:absolute;left:16px;color:var(--mute);font:400 15px DM;pointer-events:none}
+.flydot{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--ink);z-index:9;pointer-events:none}
+.lockc .unl{width:100%;margin-top:14px;justify-content:center}
+.lockc small{color:var(--mute);margin-top:18px}
+
+.petwrap{position:relative;width:168px;height:190px;display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none}
+#pet{overflow:visible;transform-origin:50% 92%;animation:breathe 3.4s ease-in-out infinite}
+#pet.sleep{animation:breathe 5s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.975)}}
+#body{transform-origin:60px 110px;transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
+.eye{transition:transform .12s}.eye .white,.eye .pupil,.eye .glint{transition:opacity .12s}
+.paw{transition:transform .32s cubic-bezier(.3,1.5,.5,1);transform-box:fill-box;transform-origin:50% 50%}
+#pet.cover #pawL{transform:translate(1px,-62px) rotate(10deg)}#pet.cover #pawR{transform:translate(-1px,-62px) rotate(-10deg)}
+#pet.cover.peek #pawR{transform:translate(2px,-44px) rotate(-22deg)}
+#pet.boop{animation:boop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes boop{0%{transform:scale(1,1)}30%{transform:scale(1.12,.86)}60%{transform:scale(.94,1.08)}100%{transform:scale(1,1)}}
+#pet.hop{animation:hop .7s cubic-bezier(.3,1.4,.5,1)}
+@keyframes hop{0%{transform:translateY(0)}35%{transform:translateY(-26px) scale(.96,1.05)}70%{transform:translateY(0) scale(1.08,.92)}100%{transform:none}}
+#pet.shake{animation:shake .5s}
+@keyframes shake{20%{transform:translateX(-8px) rotate(-4deg)}40%{transform:translateX(7px) rotate(3deg)}60%{transform:translateX(-5px) rotate(-2deg)}80%{transform:translateX(3px)}}
+.shadowpet{width:110px;height:12px;border-radius:50%;background:rgba(9,14,14,.14);margin-top:-6px;filter:blur(3px);transition:transform .3s}
+.zzz{position:absolute;right:-6px;top:6px;width:60px;height:80px;pointer-events:none}
+.zzz b{position:absolute;font:600 18px SG;color:var(--brand);opacity:0;animation:zz 2.6s ease-out forwards}
+@keyframes zz{0%{opacity:0;transform:translate(0,30px) scale(.6)}25%{opacity:.9}100%{opacity:0;transform:translate(26px,-30px) scale(1.2)}}
+.pw .show{font:500 13px DM;color:var(--brand);cursor:pointer}
+
+.zw{position:relative;width:176px;height:176px;cursor:pointer;user-select:none;filter:drop-shadow(0 22px 34px rgba(0,74,70,.32))}
+#z{overflow:visible}
+#upper{transform-origin:78px 30px;transform-box:view-box;transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+#lower{transform-origin:50px 78px;transform-box:view-box;transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+#mouth{opacity:0;transition:opacity .12s}
+#tail{transform-origin:22px 72px;transform-box:view-box;transform:scale(0) rotate(30deg);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.awake #tail{transform:scale(1) rotate(0deg);animation:sway 2.8s ease-in-out infinite}
+.wag #tail{animation:wag .16s ease-in-out 6 alternate}
+@keyframes sway{50%{transform:scale(1) rotate(-8deg)}}
+@keyframes wag{from{transform:scale(1) rotate(-16deg)}to{transform:scale(1) rotate(14deg)}}
+.ze{transition:transform .25s}.ze .pu,.ze .gl{transition:transform .08s,opacity .1s;transform-box:fill-box;transform-origin:center}
+#z:not(.awake) .ze .pu,#z:not(.awake) .ze .gl{transform:scaleY(0)}
+.blink .ze .pu{transform:scaleY(.08)}
+.happy .ze .pu,.happy .ze .gl{opacity:0}.happy .ze .hp{opacity:1}
+.zw.squish{animation:squish .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes squish{30%{transform:scale(1.08,.9)}60%{transform:scale(.96,1.05)}}
+.zw.shake{animation:zshake .45s}
+@keyframes zshake{20%{transform:translateX(-9px) rotate(-3deg)}40%{transform:translateX(8px) rotate(3deg)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+.zw.hop{animation:zhop .6s cubic-bezier(.3,1.4,.5,1)}
+@keyframes zhop{40%{transform:translateY(-22px)}75%{transform:translateY(0) scale(1.06,.94)}}
+.crumb2{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--ink);z-index:40;pointer-events:none}
+
+.mw{position:relative;width:184px;height:184px;cursor:pointer;user-select:none;filter:drop-shadow(0 22px 34px rgba(0,74,70,.32))}
+#m{overflow:visible}
+#mup,#mlo{transition:transform .18s cubic-bezier(.3,1.7,.5,1)}
+#mmouth{opacity:0;transition:opacity .1s}
+.tooth{transition:opacity .12s}
+#meye{transition:transform .32s cubic-bezier(.3,1.8,.5,1)}
+#eyeball{transform:scale(0);transform-origin:0 6px;transition:transform .32s cubic-bezier(.3,1.8,.5,1)}
+#m.awake #eyeball{transform:scale(1)}
+#m.happy #eyeball{transform:scale(0)}#m.happy #mhappy{opacity:1}
+#mhappy{transition:opacity .1s}
+#lid{transition:d .1s}
+.mw.squish{animation:squish .45s cubic-bezier(.3,1.6,.5,1)}
+.mw.shake{animation:zshake .45s}
+.mw.hop{animation:zhop .6s cubic-bezier(.3,1.4,.5,1)}
+.mw.wiggle{animation:wiggle .5s ease-in-out}
+@keyframes wiggle{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+
+.kw{position:relative;width:184px;height:184px;cursor:pointer;user-select:none;filter:drop-shadow(0 22px 34px rgba(0,74,70,.30))}
+.keeper{overflow:visible;display:block}
+.keeper .bolt{transition:transform .22s cubic-bezier(.5,0,.2,1.25)}
+.keeper .tile{transform-origin:50px 96px;transform-box:view-box}
+.kw.breathe .tile{animation:kbreath 4.2s ease-in-out infinite}
+@keyframes kbreath{50%{transform:scale(1.015,.985)}}
+.kw.jolt{animation:jolt .26s cubic-bezier(.3,1.6,.5,1)}
+.kw.jolt .shade{animation:shadeq .26s}
+@keyframes shadeq{40%{transform:scaleX(1.08)}}
+.shade{transform-origin:50px 104px;transform-box:view-box}
+.pw.fshake{animation:nope .45s}
+.pw input{caret-color:var(--brand)}
+@media (prefers-reduced-motion: reduce){.kw,.kw *{animation:none!important;transition:none!important}}
+@keyframes jolt{40%{transform:translateY(3px) scale(1.03,.97)}}
+.kw.nope{animation:nope .5s}
+@keyframes nope{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.kw.giggle .bolt{animation:rattle .09s linear 6 alternate}
+@keyframes rattle{to{transform:translateX(1.2px)}}
+.kw.lift{animation:lift .7s cubic-bezier(.3,1.4,.5,1)}
+@keyframes lift{40%{transform:translateY(-16px)}75%{transform:translateY(0) scale(1.05,.95)}}
+.sheet{width:1280px;margin:0 auto;display:grid;grid-template-columns:repeat(8,1fr);gap:12px;background:var(--win);border-radius:12px;padding:22px 18px;box-shadow:0 30px 80px rgba(0,0,0,.18)}
+.sheet figure{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0}
+.sheet figcaption{font:500 13px DM;color:var(--ink2)}.sheet figcaption small{display:block;text-align:center;font-weight:400;color:var(--mute)}
+
+.comp{max-width:640px;margin:70px auto 0}
+.field{background:var(--surf);border-radius:18px;box-shadow:var(--shadow);padding:16px 18px;margin-bottom:12px}
+.field .l{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12.5px;margin-bottom:8px}
+.field .l .r{margin-left:auto;display:flex;gap:6px}
+.chip{font:500 12.5px DM;color:var(--ink2);background:var(--surf2);border-radius:8px;padding:4px 9px;display:inline-flex;align-items:center;gap:6px}
+.amtin{font:500 46px/1 SG;letter-spacing:-.02em;display:flex;align-items:baseline;gap:6px}
+.amtin .caret{width:2px;height:40px;background:var(--brand);display:inline-block;align-self:center;animation:pl 1s steps(1) infinite}
+.sumline{display:flex;gap:22px;color:var(--mute);font-size:13px;margin:4px 4px 0}.sumline b{color:var(--ink);font-weight:500}
+.addr-in{font:400 14px/1.6 JB;color:var(--ink2);word-spacing:.3em}
+.sentbg{position:absolute;inset:0;background:url(art/sent_slot_light.svg) center -150px/1400px auto no-repeat;-webkit-mask-image:linear-gradient(#000 55%,transparent 80%);mask-image:linear-gradient(#000 55%,transparent 80%)}
+[data-theme=dark] .sentbg{background-image:url(art/sent_slot_dark.svg)}
+.sentstage{position:absolute;left:50%;top:-170px;width:520px;height:1127px;transform:translateX(-50%);-webkit-mask-image:radial-gradient(48% 34% at 50% 46%,#000 60%,transparent 100%);mask-image:radial-gradient(48% 34% at 50% 46%,#000 60%,transparent 100%)}
+.sentstage img{position:absolute;inset:0;width:100%;height:100%}
+.coin{animation:drop 2.4s cubic-bezier(.5,0,.75,0) infinite}
+@keyframes drop{0%{transform:translateY(-120px);opacity:0}15%{opacity:1}70%,100%{transform:translateY(40px);opacity:1}}
+.sentcopy{position:absolute;left:0;right:0;bottom:90px;text-align:center}
+.sentcopy .big{font:500 44px/1 SG;letter-spacing:-.02em;margin-top:10px}
+.qrbig{width:300px;height:300px;margin:0 auto;padding:22px;background:#fff;border-radius:26px;box-shadow:var(--shadow2);position:relative}
+.qrbig .mid{position:absolute;left:50%;top:50%;width:58px;height:58px;transform:translate(-50%,-50%);border-radius:16px;background:#004A46;display:grid;place-items:center;box-shadow:0 0 0 6px #fff}
+.recv{text-align:center;margin-top:46px}
+.recv .addr{max-width:560px;margin:24px auto 0;font:400 14px/1.7 JB;color:var(--ink2);word-spacing:.35em}
+.recv .addr b{color:var(--ink);font-weight:500}
+.rule{display:flex;align-items:center;gap:18px;background:var(--surf);border-radius:22px;box-shadow:var(--shadow);padding:22px 26px;margin-top:22px}
+.rule .big{font:500 40px/1 SG}.rule .big small{font:400 15px DM;color:var(--mute);margin-left:8px}
+.seats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.seat{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:12px}
+.seat .tile{width:52px;height:52px;border-radius:15px}
+.seat b{font:600 16px SG}.seat .k{font:400 12.5px JB;color:var(--mute)}
+.seat .st{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}.seat .st.warn{color:var(--gold)}
+.seat.me{box-shadow:var(--shadow),inset 0 0 0 1.5px var(--brand)}
+.grp{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:6px;margin-top:14px}
+.grp h4{font:600 13px SG;color:var(--mute);margin:12px 14px 6px}
+.srow{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px}
+.srow .v{margin-left:auto;color:var(--mute)}
+.tog{width:38px;height:22px;border-radius:11px;background:var(--surf2);position:relative;margin-left:auto;box-shadow:inset 0 0 0 1px var(--line)}
+.tog::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tog.on{background:var(--brand)}.tog.on::after{left:19px}
+.words{display:grid;grid-template-columns:repeat(4,180px);gap:14px;justify-content:center}
+.word{background:var(--surf);border-radius:20px;box-shadow:var(--shadow2);padding:22px 0;text-align:center;font:600 28px SG;position:relative}
+.word i{position:absolute;left:14px;top:10px;font:500 12px DM;color:var(--mute);font-style:normal}
+.who2{display:flex;justify-content:center;gap:12px;margin-top:30px}
+.strip{position:absolute;left:252px;right:0;top:0;height:46px;display:flex;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,var(--goldglow) 16%,var(--win));color:var(--ink);font-size:13.5px;z-index:9;border-bottom:1px solid color-mix(in srgb,var(--goldglow) 35%,transparent)}
+.strip b{font-weight:600}.strip a{color:var(--brand);font-weight:600;margin-left:6px}
+.dlg.warn .in{padding-top:26px}.dlg .wico{width:44px;height:44px;border-radius:14px;background:color-mix(in srgb,var(--bad) 12%,var(--surf));color:var(--bad);display:grid;place-items:center;margin-bottom:14px}
+.btn.bad{background:var(--bad);color:#fff}
+.ierr{color:var(--bad);font-size:13px;margin:8px 4px 0;display:flex;gap:6px;align-items:center}
+
+.split{position:absolute;inset:0;background:var(--win)}
+.split .art{position:absolute;left:0;top:0;bottom:0;width:60%;background-repeat:no-repeat;background-position:62% 50%;background-size:auto 104%}
+.split .art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 55%,var(--win) 100%)}
+.split .panel{position:absolute;right:60px;top:50%;transform:translateY(-50%);width:440px}
+.split .back{position:absolute;left:28px!important;top:24px;z-index:5;width:36px;height:36px;border-radius:12px;background:var(--glass);backdrop-filter:blur(10px);display:grid;place-items:center;box-shadow:var(--shadow)}
+.t2{font:600 32px/1.08 SG;letter-spacing:-.02em}
+.lab{font:500 13px DM;color:var(--ink2);margin:18px 0 8px}
+.inp{height:46px;border-radius:14px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;padding:0 14px;color:var(--mute);gap:8px}
+.inp.f{box-shadow:inset 0 0 0 1.5px var(--brand),0 0 0 5px color-mix(in srgb,var(--brand) 14%,transparent);color:var(--ink)}
+.inp .r{margin-left:auto;display:flex;gap:6px;letter-spacing:normal;font:500 12.5px DM}
+.step{display:flex;align-items:center;justify-content:space-between;height:52px;border-radius:14px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);padding:0 8px 0 16px}
+.step .ctl{display:flex;align-items:center;gap:4px}.step .ctl b{font:600 17px SG;min-width:34px;text-align:center}
+.step .ctl i{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:500 18px DM;font-style:normal;color:var(--ink2);background:var(--surf2)}
+.drop{border-radius:18px;border:1.5px dashed color-mix(in srgb,var(--brand) 45%,var(--line));background:color-mix(in srgb,var(--brand) 5%,var(--surf));padding:22px;text-align:center;color:var(--ink2)}
+.drop b{display:block;font:600 15px SG;color:var(--ink);margin:8px 0 2px}
+.wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wg{height:42px;border-radius:12px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font:500 15px DM}
+.wg i{font:500 12px DM;color:var(--mute);font-style:normal;width:16px}
+.wg.f{box-shadow:inset 0 0 0 1.5px var(--brand)}
+.wg.e{color:var(--mute)}
+.card2{background:var(--surf);border-radius:20px;box-shadow:var(--shadow);padding:20px 22px}
+.srv{display:flex;align-items:center;gap:14px}
+.srv .ic{width:44px;height:44px;border-radius:14px;background:var(--surf2);display:grid;place-items:center;color:var(--brand)}
+.srv b{font:600 16px SG;display:block}.srv span{color:var(--mute);font-size:13px}
+.srv .stt{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.keybox{font:400 13px/1.7 JB;color:var(--ink2);word-break:break-all;background:var(--win);border-radius:14px;padding:14px 16px;filter:blur(4.5px);user-select:none}
+.co{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.co:last-child{border-bottom:0}.co .wd{font:500 13.5px SG;letter-spacing:.01em;color:var(--ink2)}
+.co .ok{margin-left:auto}
+/* keys */
+.keys{position:absolute;inset:0;background:radial-gradient(42% 52% at 50% 40%,color-mix(in srgb,var(--goldglow) 30%,var(--win)),transparent 70%),repeating-conic-gradient(from 0deg at 50% 40%,color-mix(in srgb,var(--ink) 7%,transparent) 0deg .35deg,transparent .35deg 6deg),var(--win)}
+.keys::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 80% at 50% 40%,transparent 40%,var(--win) 95%);pointer-events:none}
+.keys .stage{position:absolute;left:50%;top:40%;width:1180px;height:780px;transform:translate(-50%,-50%);z-index:2}
+.keys .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pc{animation:converge 3.6s cubic-bezier(.4,0,.2,1) infinite alternate}
+.pc.p1{--dx:-160px;--dy:-60px;--r:-18deg}.pc.p2{--dx:-60px;--dy:90px;--r:14deg}.pc.p3{--dx:120px;--dy:-80px;--r:22deg}.pc.p4{--dx:170px;--dy:70px;--r:-12deg}.pc.p0{--dx:-200px;--dy:30px;--r:9deg}
+@keyframes converge{0%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:.75}70%,100%{transform:none;opacity:1}}
+.steps{position:absolute;top:22px;z-index:4;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;color:var(--mute);font-weight:500;z-index:4}
+.steps .s{display:flex;align-items:center;gap:8px}.steps .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 12px SG;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line)}
+.steps .s.d .n{background:var(--brand);color:#fff;box-shadow:none}.steps .s.c{color:var(--ink)}.steps .s.c .n{box-shadow:inset 0 0 0 2px var(--brand);color:var(--brand)}
+.steps hr{width:34px;border:0;border-top:1px solid var(--line)}
+.kbottom{position:absolute;left:0;right:0;bottom:56px;text-align:center;z-index:3}
+.kbottom h2{font:600 26px SG}.kbottom p{color:var(--mute);margin-top:8px}
+.waiters{display:inline-flex;gap:18px;margin-top:20px}
+.waiter{display:flex;align-items:center;gap:8px;background:var(--surf);padding:6px 12px 6px 6px;border-radius:999px;box-shadow:var(--shadow);font-size:13px}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--goldglow);animation:pl 1.4s infinite}
+@keyframes pl{50%{opacity:.25}}
+/* scan */
+.cam{width:560px;background:#0C1211;border-radius:24px;overflow:hidden;box-shadow:var(--shadow2);color:#E6EFEE}
+.view{height:360px;position:relative;background:radial-gradient(80% 90% at 40% 40%,#3a4a46,#141b1a 70%)}
+.view .me{position:absolute;left:90px;top:70px;width:220px;height:260px;border-radius:50% 50% 46% 46%;background:radial-gradient(60% 50% at 50% 35%,#6f7d78,#2a3532);filter:blur(2px);opacity:.8}
+.view .card{position:absolute;left:250px;top:96px;width:170px;height:170px;background:#f4f7f6;border-radius:10px;transform:rotate(-6deg);box-shadow:0 10px 30px rgba(0,0,0,.4);display:grid;place-items:center}
+.frame{position:absolute;left:236px;top:82px;width:198px;height:198px}
+.frame i{position:absolute;width:30px;height:30px;border:3px solid #51DDD2}
+.frame i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:12px 0 0 0}.frame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 12px 0 0}.frame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 12px}.frame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 12px 0}
+.frame b{position:absolute;left:8px;right:8px;height:2px;background:linear-gradient(90deg,transparent,#51DDD2,transparent);animation:scan 2.2s ease-in-out infinite}
+@keyframes scan{0%,100%{top:10px}50%{top:186px}}
+.cam .in{padding:20px 24px 22px}.cam h3{font:600 18px SG}.cam p{color:#9DA9A7;margin-top:6px}
+.cam .acts{display:flex;gap:10px;margin-top:18px}
+.cam .acts .btn.sec{background:#1B2321;color:#E6EFEE;box-shadow:inset 0 0 0 1px #2A3533}
+.devsel{display:flex;align-items:center;gap:8px;color:#9DA9A7;font-size:12.5px;margin-left:auto}
+
+.ph{width:390px;height:844px;border-radius:46px;background:var(--win);box-shadow:0 0 0 10px #111,0 0 0 11px #333,var(--shadow2);position:relative;overflow:hidden;flex:none;font-size:15px}
+.ph .sb{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font:600 14px DM;color:var(--ink)}
+.ph .pg{padding:8px 18px}
+.ph .pt{font:600 26px/1.15 SG;letter-spacing:-.01em;margin:6px 4px 16px}
+.ph .pc{background:var(--surf);border-radius:22px;padding:18px;box-shadow:var(--shadow);margin-bottom:14px}
+.ph .pc h5{font:600 17px SG;display:flex;align-items:center;gap:10px}
+.ph .pc p{color:var(--ink2);margin-top:6px;line-height:1.4}
+.ph .pb{display:block;width:100%;height:50px;border-radius:14px;border:0;background:var(--brand);color:#fff;font:600 16px DM;margin-top:14px}
+.ph .pb.sec{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.ph .pb.txt{background:transparent;color:var(--ink);height:40px}
+.ph .pwd{font:600 25px/1.25 SG;letter-spacing:-.01em;margin-top:2px}
+.ph .chk{display:flex;align-items:center;justify-content:space-between;border-radius:16px;box-shadow:inset 0 0 0 2px var(--ink);padding:14px 16px;margin-top:14px;font-weight:500}
+.ph .chk i{width:24px;height:24px;border-radius:50%;background:var(--ink);display:grid;place-items:center}
+.ph .art{height:190px;border-radius:22px;background:var(--win) url(art/link_window_light.svg) center 44%/cover no-repeat;margin-bottom:14px}
+.ph .nav{position:absolute;left:14px;right:14px;bottom:26px;height:62px;border-radius:24px;background:var(--surf);box-shadow:var(--shadow);display:flex;justify-content:space-around;align-items:center;color:var(--mute)}
+.board{width:1280px;padding:30px 0 40px;display:flex;gap:34px;justify-content:center;background:var(--surf2);border-radius:18px}
+.qrlink{width:236px;height:236px;padding:18px;background:#fff;border-radius:22px;box-shadow:var(--shadow2)}
+
+.ps{width:390px;height:844px;border-radius:34px;background:var(--win);box-shadow:var(--shadow2);position:relative;overflow:hidden;flex:none;font-size:15px;color:var(--ink)}
+.ps .hd{display:flex;align-items:center;gap:12px;padding:22px 18px 14px}
+.ps .hd .bk{width:36px;height:36px;border-radius:12px;background:var(--surf);box-shadow:var(--shadow);display:grid;place-items:center}
+.ps .hd b{font:600 21px SG;letter-spacing:-.01em}
+.ps .bd{padding:0 18px}
+.ps .cd{background:var(--surf);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow);margin-bottom:12px}
+.ps .lb{font:500 13px DM;color:var(--mute);margin:16px 4px 8px}
+.ps .row{display:flex;gap:14px;align-items:flex-start;padding:10px 0}
+.ps .row .ic{width:26px;height:26px;color:var(--ink);flex:none;margin-top:1px}
+.ps .row b{display:block;font:600 16.5px SG;letter-spacing:-.005em}
+.ps .row span{display:block;color:var(--ink2);margin-top:3px;line-height:1.42;font-size:14.5px}
+.ps .ban{height:178px;border-radius:20px;background:var(--win) url(art/link_window_light.svg) center 40%/cover no-repeat;box-shadow:var(--shadow);margin-bottom:6px}
+.ps .foot{position:absolute;left:18px;right:18px;bottom:26px}
+.ps .pb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;border-radius:14px;border:0;background:var(--brand);color:#fff;font:600 16px DM}
+.ps .pb.off{background:var(--surf2);color:var(--mute)}
+.ps .tb{display:block;text-align:center;font:600 15px DM;margin-top:14px;color:var(--ink)}
+.ps .tb.bad{color:var(--bad)}
+.ps .vrow{display:flex;align-items:center;gap:12px}
+.ps .emb{width:40px;height:40px;border-radius:12px;background:#004A46;display:grid;place-items:center;flex:none}
+.ps .emb.dev{background:var(--surf2);color:var(--ink)}
+.ps .vrow b{font:600 16px SG;display:block}.ps .vrow small{color:var(--mute);font-size:13.5px}
+.ps .big{font:600 30px/1.2 SG;letter-spacing:-.01em;margin-top:4px}
+.ps .cb{display:flex;gap:12px;align-items:center;background:var(--surf);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+.ps .cb i{width:22px;height:22px;border-radius:6px;background:var(--ink);display:grid;place-items:center;flex:none}
+.ps .amt{font:600 34px/1 SG;letter-spacing:-.02em}.ps .amt em{font:600 15px DM;color:var(--gold);font-style:normal;margin-left:4px}
+.ps .addr{display:flex;align-items:center;justify-content:space-between;background:var(--surf2);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px}
+.ps .addr .mono{color:var(--ink2)}
+.ps .chip{background:var(--surf);border-radius:9px;padding:5px 9px;font-weight:600;font-size:12.5px}
+.ps .warn{background:var(--surf);border-radius:20px;padding:16px 18px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 55%,transparent),var(--shadow);margin-bottom:12px}
+.ps .gold{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--goldglow) 70%,transparent),var(--shadow)}
+.ps .nav2{position:absolute;left:14px;right:14px;bottom:22px;height:64px;border-radius:26px;background:color-mix(in srgb,var(--surf) 92%,transparent);box-shadow:var(--shadow2);display:flex;justify-content:space-around;align-items:center;color:var(--mute)}
+.ps .nav2 .on{width:74px;height:48px;border-radius:20px;background:var(--surf2);color:var(--brand);display:grid;place-items:center}
+.ps .top{display:flex;align-items:center;gap:12px;padding:22px 18px 12px}.ps .top b{font:600 21px SG}.ps .top .sy{margin-left:auto;color:var(--ok);font-weight:500}
+.ps .bal{background:var(--surf);border-radius:22px;box-shadow:var(--shadow);padding:16px 18px}
+.ps .bal .n{font:600 40px/1 SG;letter-spacing:-.02em;margin-top:12px}.ps .bal .n em{font:600 16px DM;color:var(--gold);font-style:normal}
+.psr{width:390px;height:844px;border-radius:34px;box-shadow:var(--shadow2);flex:none}
+</style>
+</head>
+<body>
+<div class="lede"><h1>Zafe desktop, direction 2</h1><button id="tg">Dark / light</button></div>
+<p class="lede" style="display:block;color:#55615F">Each frame is a real 1280×800 Windows window. Hover the lock screen's field and type: the Z eats what you type.</p>
+
+<div class="cap">1 · Welcome <span>The vault art fills the window; the choices sit in the light on the right.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="full"></div>
+<div class="wcard">
+<div class="logo" data-logo="40"></div>
+<div style="font:600 40px/1.05 SG;letter-spacing:-.02em;margin-top:22px">A vault your<br>whole team holds.</div>
+<div class="sub" style="font-size:15px;margin-top:10px">A shielded multisig for Zcash.</div>
+<div class="facts">
+<div><span class="fi"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><p><b>Private by default</b><span>Balances, payments and memos stay shielded.</span></p></div>
+<div><span class="fi"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/></svg></span><p><b>Shared control</b><span>Payments go out only when enough members approve.</span></p></div>
+<div><span class="fi"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg></span><p><b>No single key</b><span>Each member holds one share. The full key never exists.</span></p></div>
+</div>
+<div style="display:flex;gap:10px"><button class="btn pri lg">Create a vault</button><button class="btn sec lg">Join with an invite</button></div>
+<button class="btn ghost" style="margin-top:12px;padding:0 4px">I’m already in a vault</button>
+</div></div>
+
+<div class="cap">2 · A dialog, not a sheet <span>Centred, art on top, buttons on the right, Esc and Enter work. Replaces “Do you have your backup?”.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="full"></div>
+<div class="scrim"><div class="dlg"><div class="pic"></div><div class="in">
+<h3>Do you have your backup?</h3>
+<p>Restore it here with its 12 words. Without one, your co-signers can move your seat to this computer.</p>
+<div class="acts"><button class="btn sec">No, ask my co-signers</button><button class="btn pri">Yes, restore it<span class="kbd" style="color:#C9FFF9;border-color:rgba(255,255,255,.35)">Enter</span></button></div>
+</div></div></div></div>
+
+<div class="cap">3 · Locked <span>The keeper: the logo itself. Its eyes are slots cut in the top bar, its mouth is the diagonal, its strokes slide like vault bolts. Come close, poke it, type. “zafe” unlocks.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="lockwrap"><div class="lockc">
+<div class="kw" id="kw"><svg class="keeper" id="keeper" viewBox="0 0 100 100" width="184" height="184" aria-label="Zafe"></svg></div>
+<h2 id="lockt">Zafe is locked</h2>
+<label class="pw"><span class="hint" id="hint">Password</span><input id="pwi" type="password" autocomplete="off"></label>
+<button class="btn pri lg unl" id="unl">Unlock</button>
+<small id="lockn">Come closer, poke it, then type.</small>
+</div></div></div>
+<div class="cap">3b · The keeper’s moods <span>Same parts every time: two slots, one diagonal, two bolts.</span></div>
+<div class="sheet" id="sheet"></div>
+
+<div class="cap">4 · Home <span>One vault card with the art, what needs you, the last few payments. New payment floats bottom right on every vault screen.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<main class="main fade"><div class="page">
+<div class="hero"><img class="art" src="art/welcome_vault_dark.svg" alt=""><div class="veil"></div><div class="in">
+<div class="lbl"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Ops fund · shielded</div>
+<div class="bal">42.3748<span class="zec">ZEC</span></div>
+<div class="fiat">≈ $5,668.30</div>
+<div class="sig"><i></i><i></i><i class="o"></i>2 of 3 signers send a payment</div>
+</div><div class="acts"><button class="btn t">Receive</button></div></div>
+<div class="sect"><h2>Needs you</h2></div>
+<div class="ask"><div><div class="who"><span class="tile" data-k="alice"></span>Treasurer Alice asks you to approve</div>
+<div class="amt">12.50<span class="zec">ZEC</span></div>
+<div class="memo">Grant: Q4 audit milestone</div>
+<div class="meta">To <span class="mono">u1k3v8m…f6d8s0a</span> · expires in 6 days</div></div>
+<div class="go"><div class="prog"><i></i><i class="o"></i>1 of 2 approved</div><button class="btn pri">Review payment</button></div></div>
+<div class="sect"><h2>Recent</h2><a>All activity</a></div>
+<div class="feed" data-feed="3"></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">5 · Activity <span>A calm timeline grouped by day. Signer tiles show who approved. Hover lifts a row; click opens the payment.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="act"></aside>
+<main class="main fade"><div class="page" style="padding-top:44px">
+<div style="display:flex;align-items:center;justify-content:space-between"><div class="h1">Activity</div><div style="display:flex;gap:10px;align-items:center"><div class="seg"><b class="on">All</b><b>Needs you</b><b>Sent</b><b>Received</b></div><button class="btn sec" style="height:36px">Export</button></div></div>
+<div class="day">Today</div><div class="feed" data-feed="0-2"></div>
+<div class="day">Earlier in December</div><div class="feed" data-feed="2-5" data-hov="1"></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">6 · Review a payment <span>One focused document. Full address, who approved, the facts that matter. Decisions stay pinned at the bottom.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Home</div>
+<main class="main" style="overflow:hidden"><div class="doc">
+<div class="top"><div class="who" style="display:flex;align-items:center;gap:10px;color:var(--mute)"><span class="tile" data-k="alice"></span>Treasurer Alice <span class="mono" style="font-size:12.5px">5e17b2…8c9d</span> asks to send</div>
+<div class="amt">12.50<span class="zec">ZEC</span></div><div style="color:var(--mute)">Network fee 0.00015 ZEC</div></div>
+<div class="to"><div class="l"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>To a shielded address<span style="margin-left:auto;color:var(--brand);font-weight:500">Copy</span></div>
+<div class="addr"><b>u1k3v</b> 8m2qa 9xw4t zl0pd 7hn3c r5ye2 jf6g8 suv0m 4x7nq 2w9e5 rt3yp 8kd6l s1ah4 zc7vb 0nm2q j5wx8 ef3gt 6ry9u k4dp7 hs0la 2zv5c n8bm1 qm4ex 7rt0y u3ip6 od9fs 2gh5j k8lz4 kd8sw 2m9xf <b>6d8s0a</b></div></div>
+<div class="quote">“Grant: Q4 audit milestone”</div>
+<div class="appr"><div class="ap"><span class="tile" data-k="alice"></span><span class="chk"><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.2 2.2 4.8-4.8"/></svg></span>Alice</div><div class="ap wait"><span class="tile" data-k="you"></span>You</div><div class="ap wait"><span class="tile" data-k="bob"></span>Bob</div><div class="prog" style="margin-left:auto"><i></i><i class="o"></i>1 of 2 approved</div></div>
+<dl class="kv"><dt>Checked on this computer</dt><dd style="color:var(--ok)">Matches the request</dd><dt>Change back to the vault</dt><dd>2.37485 ZEC</dd><dt>Expires</dt><dd>in 6 days · block 3,612,960</dd></dl>
+</div></main>
+<div class="bar"><div class="inner"><span class="note">Approving signs this payment on this computer. It can’t be withdrawn.</span><button class="btn ghost" style="margin-left:auto">Decline</button><button class="btn pri lg">Approve and sign</button></div></div>
+</div>
+
+<div class="cap">7 · Creating the keys <span>The key art fills the window and its shards come together while members finish.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="keys"><div class="steps"><div class="s d"><span class="n">✓</span>Invite</div><hr><div class="s d"><span class="n">✓</span>Safety words</div><hr><div class="s c"><span class="n">3</span>Create keys</div></div>
+<div class="stage"><img class="pc p0" src="art/key_shards_piece0_light.svg" alt=""><img class="pc p1" src="art/key_shards_piece1_light.svg" alt=""><img class="pc p2" src="art/key_shards_piece2_light.svg" alt=""><img class="pc p3" src="art/key_shards_piece3_light.svg" alt=""><img class="pc p4" src="art/key_shards_piece4_light.svg" alt=""></div>
+<div class="kbottom"><h2>Creating your vault keys</h2><p>Each of you makes a share on your own device. Nothing leaves in one piece.</p>
+<div class="waiters"><span class="waiter"><span class="tile" data-k="you"></span>You · done</span><span class="waiter"><span class="tile" data-k="bob"></span>Bob<span class="pulse"></span></span><span class="waiter"><span class="tile" data-k="cara"></span>Cara<span class="pulse"></span></span></div></div>
+</div></div>
+
+<div class="cap">8 · Scan with your webcam <span>Join, recover and pay links can come from a QR held up to the camera, a pasted link or a dropped image.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="full" style="filter:blur(2px)"></div>
+<div class="scrim"><div class="cam"><div class="view"><div class="me"></div><div class="card"><svg width="120" height="120" viewBox="0 0 21 21" id="qr"></svg></div><div class="frame"><i></i><i></i><i></i><i></i><b></b></div></div>
+<div class="in"><div style="display:flex;align-items:center"><h3>Show the invite to your camera</h3><span class="devsel">Integrated Camera<svg class="ico" style="width:14px" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></div>
+<p>Hold the QR code inside the frame. Zafe reads it on this computer; the picture never leaves.</p>
+<div class="acts"><button class="btn sec">Paste link</button><button class="btn sec">Choose an image</button><button class="btn ghost" style="margin-left:auto;color:#9DA9A7">Cancel</button></div></div></div></div></div>
+
+<div class="cap">9 · New payment <span>One composer, one recipient at a time; add more for a batch. Paste, scan or pick from people you paid before. Errors sit on the line that caused them.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>New payment</div>
+<main class="main"><div class="comp">
+<div class="field"><div class="l">To<span class="r"><span class="chip">Paste</span><span class="chip">Scan</span><span class="chip">Paid before</span></span></div>
+<div class="addr-in">u1z9y8 x7w6v 5u4t3 s2r1q 0p9o8 n7m6l 5k4j3 h2g1f 0e9d8 c7b6a 5z4y3 x2w1v 0u9t8 s7r6q 5p4o3 n2m1l 0k9j8 h7g6f 5e4d3 c2b1a 8c7b6a5</div>
+<div style="display:flex;align-items:center;gap:6px;color:var(--ok);font-size:12.5px;margin-top:8px"><svg class="ico" style="width:14px" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Shielded · Audit Co., paid 3 Dec</div></div>
+<div class="field"><div class="l">Amount<span class="r"><span class="chip">Max 42.3747</span></span></div><div class="amtin">3.00<span class="caret"></span><span class="zec" style="font-size:24px">ZEC</span></div></div>
+<div class="field"><div class="l">Message <span style="margin-left:auto">co-signers and the payee see it</span></div><div style="font-size:15px">Audit, milestone 3</div></div>
+<div class="sumline"><span>Network fee <b>0.0001 ZEC</b></span><span>Needs <b>2 of 3</b> approvals</span><span>Expires in <b>7 days</b></span><span style="margin-left:auto;color:var(--brand);font-weight:500">+ Add another recipient</span></div>
+</div></main>
+<div class="bar"><div class="inner" style="width:640px"><span class="note">You approve it as you propose it. One more signer approves.</span><button class="btn pri lg" style="margin-left:auto">Propose payment<span class="kbd" style="color:#C9FFF9;border-color:rgba(255,255,255,.35)">Ctrl Enter</span></button></div></div></div>
+
+<div class="cap">10 · Sent <span>The coin drops into the slot, full height. The amount and where it went stay on screen; Done returns to Home.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="keys" style="background:radial-gradient(40% 46% at 50% 40%,color-mix(in srgb,var(--goldglow) 26%,var(--win)),var(--win) 72%)"></div>
+<div class="sentbg"></div>
+<div class="sentcopy"><div style="color:var(--ok);font-weight:600">Sent</div><div class="big">3.00<span class="zec">ZEC</span></div><div class="sub">to Audit Co. · <span class="mono">u1z9y8…8c7b6a5</span> · 2 of 3 approved</div><button class="btn sec lg" style="margin-top:22px">Done</button></div></div>
+
+<div class="cap">11 · Receive <span>A big QR with the mark in its centre and the full address under it. Copy, save the picture, or request an amount.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Receive</div>
+<main class="main"><div class="recv"><div class="qrbig"><svg viewBox="0 0 29 29" width="256" height="256" id="qr2"></svg><div class="mid" data-logo="34"></div></div>
+<div class="addr"><b>u1qq3r</b> 8hm2d n4kp7 s9tz2 x6wc4 v8ny3 ra5le 0gf7j q2hu9 m3sd6 b1vx8 k5tz0 wy4pe 7cn2a ul9fg 3jr8m d6qk1 s0hx5 t2wv7 ez4na 8pb3c ym6fr j0kd2 <b>9xw4tz</b></div>
+<div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><button class="btn pri">Copy address</button><button class="btn sec">Save QR image</button><button class="btn sec">Request an amount</button></div>
+<div class="sub" style="margin-top:16px">Shielded address of Ops fund. Anyone can send to it; only the vault can spend.</div></div></main></div>
+
+<div class="cap">12 · Signers <span>The approval rule up top, then each seat as a card with its key-derived tile. Moves and backups read as status, not tables.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="sig"></aside>
+<main class="main fade"><div class="page" style="padding-top:44px">
+<div class="h1">Signers</div>
+<div class="rule"><div class="sig" style="margin:0;gap:10px;color:var(--ink2)"><i style="width:14px;height:14px;background:var(--brand)"></i><i style="width:14px;height:14px;background:var(--brand)"></i><i class="o" style="width:14px;height:14px;box-shadow:inset 0 0 0 2px var(--brand)"></i></div><div class="big">2 of 3<small>approve each payment</small></div><button class="btn sec" style="margin-left:auto">Replace a lost device</button></div>
+<div class="seats">
+<div class="seat me"><span class="tile" data-k="you"></span><div><b>You</b><div class="k">06cd38…a50d</div></div><div class="st"><svg class="ico" style="width:15px;color:var(--ok)" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>Backed up 3 Dec</div></div>
+<div class="seat"><span class="tile" data-k="alice"></span><div><b>Treasurer Alice</b><div class="k">5e17b2…8c9d</div></div><div class="st"><svg class="ico" style="width:15px;color:var(--ok)" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>Backed up</div></div>
+<div class="seat"><span class="tile" data-k="bob"></span><div><b>Bob</b><div class="k">c84d1e…e8d7</div></div><div class="st warn"><svg class="ico" style="width:15px" viewBox="0 0 24 24"><path d="M12 8v5M12 16v.5"/><circle cx="12" cy="12" r="9"/></svg>No backup yet</div></div>
+</div>
+<div class="ask" style="margin-top:16px"><div><div class="who"><span class="tile" data-k="bob"></span>Bob is moving to a new device</div><div class="memo" style="margin-top:8px">Compare safety words with Bob on a call before you approve. 1 of 2 approvals.</div></div><div class="go"><button class="btn pri">Compare words</button></div></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">13 · Settings <span>Calm groups on one page, the important ones first. Each row opens in place or as its own page.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="set"></aside>
+<main class="main fade"><div class="page" style="padding-top:44px;max-width:720px">
+<div class="h1">Settings</div>
+<div class="grp"><h4>Privacy</h4><div class="srow">Connect through Tor<span class="tog on"></span></div><div class="srow">Hide amounts<span class="tog"></span></div></div>
+<div class="grp"><h4>This computer</h4><div class="srow">Password<span class="v">Change</span></div><div class="srow">Lock after<span class="v">5 minutes</span></div><div class="srow">Keep running when closed<span class="tog on"></span></div><div class="srow">Zcash server<span class="v">zec.rocks</span></div></div>
+<div class="grp"><h4>Ops fund</h4><div class="srow">Back up<span class="v">Saved 3 Dec</span></div><div class="srow">Server<span class="v">relay.zafe.cash</span></div><div class="srow">Viewing key<span class="v">Show</span></div></div>
+</div></main></div>
+
+<div class="cap">14 · Setup: safety words <span>Four words across the window. Everyone compares them out loud; each member’s tile lights up when they confirm.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="keys" style="background:radial-gradient(50% 50% at 50% 46%,color-mix(in srgb,var(--brand) 10%,var(--win)),var(--win))"><div class="steps"><div class="s d"><span class="n">✓</span>Invite</div><hr><div class="s c"><span class="n">2</span>Safety words</div><hr><div class="s"><span class="n">3</span>Create keys</div></div></div>
+<div style="position:absolute;left:0;right:0;top:150px;text-align:center"><div class="h1" style="font-size:30px">Say these words out loud</div><div class="sub" style="font-size:15px">On a call or in person. If anyone sees different words, stop.</div></div>
+<div style="position:absolute;left:0;right:0;top:300px"><div class="words"><div class="word"><i>1</i>regular</div><div class="word"><i>2</i>fancy</div><div class="word"><i>3</i>about</div><div class="word"><i>4</i>business</div></div>
+<div class="who2"><span class="waiter"><span class="tile" data-k="you"></span>You · confirmed</span><span class="waiter"><span class="tile" data-k="alice"></span>Alice · confirmed</span><span class="waiter"><span class="tile" data-k="bob"></span>Bob<span class="pulse"></span></span></div>
+<div style="display:flex;justify-content:center;gap:10px;margin-top:34px"><button class="btn ghost">They’re different</button><button class="btn pri lg">They match</button></div></div></div>
+
+<div class="cap">15 · Confirming what can’t be undone <span>A dialog only for irreversible actions: one clear consequence, the safe choice on Esc, the destructive one in its own colour.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<main class="main" style="filter:saturate(.9)"><div class="page" style="padding-top:80px;opacity:.55"><div class="hero" style="height:220px"></div></div></main>
+<div class="scrim"><div class="dlg warn"><div class="in"><div class="wico"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></div>
+<h3>Remove Ops fund from this computer?</h3>
+<p>This deletes your key share here. If fewer than 2 members keep theirs, the funds are lost for good. Your backup still restores it.</p>
+<div class="acts"><button class="btn sec">Keep it<span class="kbd">Esc</span></button><button class="btn bad">Remove from this computer</button></div></div></div></div></div>
+
+<div class="cap">16 · Something is wrong for everyone <span>A quiet strip across the top while the vault’s server is down. Nothing blocks reading; actions that need the server wait and say so where you click them.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home" data-st="down"></aside>
+<div class="strip"><svg class="ico" viewBox="0 0 24 24"><path d="M12 8v5M12 16v.5"/><circle cx="12" cy="12" r="9"/></svg><b>The vault’s server isn’t answering.</b> Payments wait until it’s back; your funds are safe.<a>Details</a></div>
+<main class="main fade"><div class="page" style="padding-top:78px">
+<div class="hero"><img class="art" src="art/welcome_vault_dark.svg" alt=""><div class="veil"></div><div class="in"><div class="lbl">Ops fund · shielded</div><div class="bal">42.3748<span class="zec">ZEC</span></div><div class="fiat">≈ $5,668.30 · balance from 12:04</div><div class="sig"><i></i><i></i><i class="o"></i>2 of 3 signers send a payment</div></div><div class="acts"><button class="btn t">Receive</button></div></div>
+<div class="sect"><h2>Needs you</h2></div>
+<div class="ask"><div><div class="who"><span class="tile" data-k="alice"></span>Treasurer Alice asks you to approve</div><div class="amt">12.50<span class="zec">ZEC</span></div><div class="memo">Grant: Q4 audit milestone</div></div><div class="go"><button class="btn pri" style="opacity:.45">Review payment</button><div class="ierr"><svg class="ico" style="width:14px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg>Approving needs the server</div></div></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">17 · Create a vault <span>Onboarding keeps the welcome composition: this step’s art fills the left, the form sits in the light on the right.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/create_stones_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">A new vault</div><div class="sub" style="font-size:15px;margin-top:8px">You invite the others next. Nobody can spend alone.</div>
+<div class="lab">Vault name</div><div class="inp f" style="color:var(--ink)">Ops fund</div>
+<div class="lab">Your name</div><div class="inp">Shown to the other members</div>
+<div style="display:grid;gap:8px;margin-top:18px"><div class="step"><span>Members</span><span class="ctl"><i>−</i><b>3</b><i>+</i></span></div><div class="step"><span>Signatures to send</span><span class="ctl"><i>−</i><b>2</b><i>+</i></span></div></div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:22px"><button class="btn pri lg">Create vault</button><span style="color:var(--brand);font-weight:500">More options</span></div>
+</div></div></div>
+
+<div class="cap">18 · Join a vault <span>Paste the invite, drop a picture of it, or show it to the webcam.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/join_doorway_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">Join a vault</div><div class="sub" style="font-size:15px;margin-top:8px">Open the invite a co-signer sent you. Next you compare safety words with them.</div>
+<div class="lab">Invite</div><div class="inp f"><span class="mono" style="color:var(--ink);font-size:13px">zafe-invite-v3:6514379217c2e1c5…</span><span class="r"><span class="chip">Paste</span><span class="chip">Scan</span></span></div>
+<div class="card2" style="margin-top:14px;display:flex;align-items:center;gap:12px"><span class="emb" style="background:#004A46" data-logo="24"></span><div><b style="font:600 15px SG">Grants</b><div style="color:var(--mute);font-size:13px">2 of 3 · invited by Treasurer Alice · relay.zafe.cash</div></div></div>
+<div class="lab">Your name</div><div class="inp">Shown to the other members</div>
+<button class="btn pri lg" style="margin-top:22px">Join Grants</button>
+</div></div></div>
+
+<div class="cap">19 · Restore from a backup <span>Drop the backup file anywhere on the window, then the 12 words in a numbered grid that autocompletes.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/restore_key_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="t2">Restore your seat</div><div class="sub" style="font-size:15px;margin-top:8px">Restoring moves your seat to this computer. Remove the vault from the old device.</div>
+<div class="drop" style="margin-top:20px"><svg class="ico" style="width:22px;height:22px;color:var(--brand)" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/></svg><b>Zafe-Grants-2026-12-03.zafebackup</b>Dropped · or paste the backup text</div>
+<div class="lab">Backup words</div>
+<div class="wgrid"><div class="wg"><i>1</i>orbit</div><div class="wg"><i>2</i>velvet</div><div class="wg"><i>3</i>canyon</div><div class="wg"><i>4</i>lantern</div><div class="wg"><i>5</i>meadow</div><div class="wg f"><i>6</i>fl<span style="color:var(--mute)">ame</span></div><div class="wg e"><i>7</i></div><div class="wg e"><i>8</i></div><div class="wg e"><i>9</i></div><div class="wg e"><i>10</i></div><div class="wg e"><i>11</i></div><div class="wg e"><i>12</i></div></div>
+<button class="btn pri lg" style="margin-top:20px;opacity:.5">Restore vault</button>
+</div></div></div>
+
+<div class="cap">20 · First run: protect this computer <span>The keeper watches you choose a password; it covers nothing, it just approves when both fields match.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="lockwrap"><div class="lockc" style="width:400px"><div class="kw" style="width:120px;height:120px"><svg class="keeper" id="keeper2" viewBox="0 0 100 106" width="120" height="128"></svg></div>
+<h2 style="margin-top:22px">Protect Zafe on this computer</h2>
+<div style="width:100%"><div class="lab" style="margin-top:4px">Password</div><div class="inp f" style="letter-spacing:.3em;font:500 18px JB">••••••••••••<span class="r"><span class="chip">Show</span></span></div>
+<div class="lab">Again</div><div class="inp" style="letter-spacing:.3em;font:500 18px JB;color:var(--ink)">••••••••••••</div>
+<div style="color:var(--ok);font-size:13px;margin-top:8px">Matches · 12 characters</div></div>
+<button class="btn pri lg unl">Set password</button><small>Zafe asks for it when it opens and before you approve. Forgot it? Restore from your backup or ask your co-signers to move your seat.</small>
+</div></div></div>
+
+<div class="cap">21 · Back up <span>The seal art on the left; the 12 words as a numbered grid, then three are checked, then the file is saved.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/backup_seal_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="steps" style="position:static;transform:none;justify-content:flex-start;margin-bottom:18px"><div class="s c"><span class="n">1</span>Words</div><hr><div class="s"><span class="n">2</span>Check</div><hr><div class="s"><span class="n">3</span>Save</div></div>
+<div class="t2">Write these 12 words down</div><div class="sub" style="font-size:15px;margin-top:8px">Or keep them in a password manager. Zafe can’t show them again.</div>
+<div class="wgrid" style="margin-top:18px"><div class="wg"><i>1</i>orbit</div><div class="wg"><i>2</i>velvet</div><div class="wg"><i>3</i>canyon</div><div class="wg"><i>4</i>lantern</div><div class="wg"><i>5</i>meadow</div><div class="wg"><i>6</i>flame</div><div class="wg"><i>7</i>harbor</div><div class="wg"><i>8</i>quiet</div><div class="wg"><i>9</i>sketch</div><div class="wg"><i>10</i>tunnel</div><div class="wg"><i>11</i>amber</div><div class="wg"><i>12</i>violin</div></div>
+<div style="display:flex;gap:10px;margin-top:20px"><button class="btn pri lg">I saved them</button><button class="btn sec lg">Copy words</button></div>
+</div></div></div>
+
+<div class="cap">22 · Recover your seat <span>No backup: your co-signers move your seat to this computer. One row per co-signer; each confirms the words on a call.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/join_doorway_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel" style="width:470px">
+<div class="t2">Ask your co-signers</div><div class="sub" style="font-size:15px;margin-top:8px">Send them this link. When each one opens it, compare the words on a call.</div>
+<div class="inp" style="margin-top:18px"><span class="mono" style="color:var(--ink);font-size:13px">zafe-seat-v1:Kq3…9xT</span><span class="r"><span class="chip">Copy</span></span></div>
+<div class="card2" style="margin-top:14px;padding:6px 20px">
+<div class="co"><span class="tile" data-k="alice"></span><div><div style="font-weight:500">Treasurer Alice</div><div class="wd">harbor · quiet · amber · flame</div></div><button class="btn pri ok" style="height:34px">Words match</button></div>
+<div class="co"><span class="tile" data-k="bob"></span><div><div style="font-weight:500">Bob</div><div style="color:var(--mute);font-size:13px">Waiting for Bob to open the link</div></div><span class="pulse ok"></span></div></div>
+<div class="sub" style="margin-top:14px">2 of 3 approve the move. It finishes after 3 days unless your old device keeps the seat.</div>
+</div></div></div>
+
+<div class="cap">23 · Status and servers <span>Two servers as cards with what they last said; Tor on top. Problems explain themselves here, with the fix.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="set"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Settings</div>
+<main class="main"><div class="page" style="padding-top:70px;max-width:720px"><div class="h1">Status</div>
+<div class="card2 srv" style="margin-top:20px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span><div><b>Connected through Tor</b><span>Servers see a Tor exit, not your address</span></div><span class="stt"><span class="dot"></span>On</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg></span><div><b>Vault server · relay.zafe.cash</b><span>History up to entry 214 · checked 12:04</span></div><span class="stt"><span class="dot"></span>Answering</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><div><b>Zcash server · zec.rocks</b><span>Block 3,604,912 · this computer is synced</span></div><span class="stt"><span class="dot"></span>Synced</span></div>
+<div style="display:flex;gap:10px;margin-top:20px"><button class="btn sec">Move to another server</button><button class="btn sec">Diagnostic report</button></div>
+</div></main></div>
+
+<div class="cap">24 · Received and the viewing key <span>A receipt is a smaller document; the viewing key opens blurred in a dialog, with what it reveals said once.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="act"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Activity</div>
+<main class="main"><div class="doc" style="max-width:620px"><div class="top"><div style="color:var(--gold);font-weight:600">Received</div><div class="amt">+0.50<span class="zec">ZEC</span></div><div style="color:var(--mute)">Today, 08:40 · block 3,604,880 · 32 confirmations</div></div>
+<div class="quote" style="margin-bottom:8px">“Grant refund”</div>
+<dl class="kv"><dt>Into</dt><dd>Ops fund · shielded</dd><dt>Transaction</dt><dd class="mono" style="font-size:13px">0fae65…9985 <span style="color:var(--brand)">Copy</span></dd></dl></div></main>
+<div class="scrim" style="background:rgba(9,14,14,.22)"><div class="dlg"><div class="in"><h3>Viewing key</h3><p>Anyone with it sees every payment of Ops fund, past and future. It can’t spend.</p>
+<div class="keybox" style="margin-top:14px">uviewregtest1qdk8y5rz2…f0an3l9kq7v2c3xw8yr5mzt4hp6jd9e2s0gu1qa7wl3nb8vk5yc2xr6tm4ed9pz0sj8hg1uf5qa3wk7lv2nc6by9xd4re0tm8jp5zs</div>
+<div class="acts"><button class="btn sec">Close<span class="kbd">Esc</span></button><button class="btn pri">Reveal and copy</button></div></div></div></div></div>
+
+
+<div class="cap">25 · Status: the security chip <span>A fourth card says where this computer keeps its signing secrets. Not set up: one-tap stops after sleep, and the card offers the fix.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="set"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Settings</div>
+<main class="main"><div class="page" style="padding-top:70px;max-width:720px"><div class="h1">Status</div>
+<div class="card2 srv" style="margin-top:20px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span><div><b>Connected through Tor</b><span>Servers see a Tor exit, not your address</span></div><span class="stt"><span class="dot"></span>On</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg></span><div><b>Vault server · relay.zafe.cash</b><span>History up to entry 214 · checked 12:04</span></div><span class="stt"><span class="dot"></span>Answering</span></div>
+<div class="card2 srv" style="margin-top:12px"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><div><b>Zcash server · zec.rocks</b><span>Block 3,604,912 · this computer is synced</span></div><span class="stt"><span class="dot"></span>Synced</span></div>
+<div class="card2 srv" style="margin-top:12px;box-shadow:inset 3px 0 0 var(--goldglow)"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></span><div><b>Security chip not set up</b><span>One-tap stops each time this computer sleeps</span></div><button class="btn sec" style="margin-left:auto">Secure this computer</button></div>
+<div class="card2 srv" style="margin-top:28px;opacity:.9"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></span><div><b>Security chip · TPM 2.0</b><span>Signing secrets survive sleep; a restored backup can’t bring one back</span></div><span class="stt"><span class="dot"></span>On</span></div>
+<div style="color:var(--mute);font-size:13px;margin-top:6px">The same card once it’s set up.</div>
+</div></main></div>
+
+<div class="cap">26 · Secure this computer <span>One dialog, one sentence of why. Windows asks for permission once; declining changes nothing else.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="set"></aside>
+<main class="main" style="filter:saturate(.9)"><div class="page" style="padding-top:80px;opacity:.55"><div class="h1">Status</div></div></main>
+<div class="scrim"><div class="dlg"><div class="in"><div class="wico" style="color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></div>
+<h3>Secure this computer</h3>
+<p>Zafe keeps a counter in the security chip, so an old backup can’t bring back a used signing secret. One-tap then keeps working after sleep.</p>
+<p style="color:var(--mute);font-size:13px;margin-top:8px">Windows asks for permission once.</p>
+<div class="acts"><button class="btn sec">Not now<span class="kbd">Esc</span></button><button class="btn pri">Continue<span class="kbd" style="color:#C9FFF9;border-color:rgba(255,255,255,.35)">Enter</span></button></div></div></div></div></div>
+
+<div class="cap">27 · In a virtual machine <span>Create, join, restore and recover stop here, before anything is made. A VM can roll back its memory, so it can’t hold a seat; it can still follow a vault.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="full"></div>
+<div class="scrim"><div class="dlg"><div class="in"><div class="wico" style="color:var(--gold);background:color-mix(in srgb,var(--goldglow) 16%,transparent)"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M8 9l2 2-2 2M12 13h4"/></svg></div>
+<h3>This is a virtual machine</h3>
+<p>A virtual machine can be rolled back with its memory, so it can’t hold a seat. Link it to your phone instead: see the vault and draft payments here, approve on the phone.</p>
+<div class="acts"><button class="btn sec">Back<span class="kbd">Esc</span></button><button class="btn pri">Link to my phone</button></div></div></div></div></div>
+
+<div class="cap">28 · Decline after a restart <span>When this computer can’t prove its signature never left, Decline is off and the bar says why in one line; Cancel stays with the proposer.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<div class="crumb"><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>Home</div>
+<main class="main" style="overflow:hidden"><div class="doc">
+<div class="top"><div class="who" style="display:flex;align-items:center;gap:10px;color:var(--mute)"><span class="tile" data-k="alice"></span>Treasurer Alice <span class="mono" style="font-size:12.5px">5e17b2…8c9d</span> asks to send</div>
+<div class="amt">12.50<span class="zec">ZEC</span></div><div style="color:var(--mute)">Network fee 0.00015 ZEC</div></div>
+<div class="appr"><div class="ap"><span class="tile" data-k="you"></span><span class="chk"><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.2 2.2 4.8-4.8"/></svg></span>You</div><div class="ap wait"><span class="tile" data-k="alice"></span>Alice</div><div class="ap wait"><span class="tile" data-k="bob"></span>Bob</div><div class="prog" style="margin-left:auto"><i></i><i class="o"></i>1 of 2 approved</div></div>
+<dl class="kv"><dt>Checked on this computer</dt><dd style="color:var(--ok)">Matches the request</dd><dt>Expires</dt><dd>in 6 days · block 3,612,960</dd></dl>
+</div></main>
+<div class="bar"><div class="inner"><span class="note">This computer restarted after you approved, so it can’t decline. Alice can cancel.</span><button class="btn ghost" style="margin-left:auto" disabled>Decline</button></div></div>
+</div>
+
+
+<div class="cap">29 · Your seat is on another device <span>This computer saw an entry signed with its key that it didn’t make. Signing pauses here until the person picks one device; reading never stops.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home"></aside>
+<main class="main fade"><div class="page">
+<div class="hero"><img class="art" src="art/welcome_vault_dark.svg" alt=""><div class="veil"></div><div class="in">
+<div class="lbl"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Ops fund · shielded</div>
+<div class="bal">42.3748<span class="zec">ZEC</span></div>
+<div class="fiat">≈ $5,668.30</div>
+<div class="sig"><i></i><i></i><i class="o"></i>2 of 3 signers send a payment</div>
+</div><div class="acts"><button class="btn t">Receive</button></div></div>
+<div class="sect"><h2>Needs you</h2></div>
+<div class="ask"><div><div class="who"><span class="tile" data-k="you"></span>Your seat is in use on another device</div>
+<div class="memo" style="margin-top:6px">Another device signed for you in Ops fund at 07:42. Signing is paused here so the two don’t get in each other’s way.</div>
+<div class="meta">If that wasn’t you, call your co-signers.</div></div>
+<div class="go" style="gap:10px"><button class="btn ghost">Remove from this computer</button><button class="btn pri">Use this computer</button></div></div>
+<div class="sect"><h2>Recent</h2><a>All activity</a></div>
+<div class="feed" data-feed="3"></div>
+</div></main></div>
+
+
+<div class="cap">30 · Link to your phone <span>A computer that won’t hold a seat links to the member’s phone instead. The new window art: it looks into the vault, it doesn’t walk in. The code lives two minutes.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/link_window_light.svg)"></div><span class="back"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><div class="panel">
+<div class="t2">Link to your phone</div><div class="sub" style="font-size:15px;margin-top:8px">This computer will see the vault and draft payments. Your phone approves.</div>
+<div style="display:flex;gap:22px;align-items:center;margin-top:24px"><svg class="qrlink" viewBox="0 0 25 25" data-qr="zafe-link-v1"></svg>
+<div><div style="font-weight:600">On your phone</div><div style="color:var(--ink2);margin-top:4px;line-height:1.5">Signers › Linked computer › Link, then scan this.</div><div style="color:var(--mute);margin-top:14px;font-size:13px">Expires in 1:58</div></div></div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:24px"><span style="color:var(--mute);font-size:13px">Server · relay.zafe.cash</span><span style="color:var(--brand);font-weight:500;margin-left:auto">Change</span></div>
+</div></div></div>
+
+<div class="cap">31 · Check the words <span>The same four words appear on both screens. The phone has the button; the computer only shows them.</span></div>
+<div class="win"><div class="caption" data-c></div>
+<div class="keys" style="background:radial-gradient(50% 50% at 50% 46%,color-mix(in srgb,var(--brand) 10%,var(--win)),var(--win))"></div>
+<div style="position:absolute;left:0;right:0;top:170px;text-align:center"><div class="h1" style="font-size:30px">Check these on your phone</div><div class="sub" style="font-size:15px">Tap Words match there only if they’re the same.</div></div>
+<div style="position:absolute;left:0;right:0;top:310px"><div class="words"><div class="word"><i>1</i>lamp</div><div class="word"><i>2</i>river</div><div class="word"><i>3</i>onion</div><div class="word"><i>4</i>quiz</div></div>
+<div style="text-align:center;margin-top:34px;color:var(--mute)"><span class="pulse" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>Waiting for your phone</div></div></div>
+
+<div class="cap">32 · Home on a linked computer <span>The same Home, minus signing. The sidebar says whose phone approves; a request says where to approve. New payment drafts for the phone.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div>
+<aside class="side" data-side="home" data-linked="1"></aside>
+<main class="main fade"><div class="page">
+<div class="hero"><img class="art" src="art/welcome_vault_dark.svg" alt=""><div class="veil"></div><div class="in">
+<div class="lbl"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Ops fund · shielded</div>
+<div class="bal">42.3748<span class="zec">ZEC</span></div><div class="fiat">≈ $5,668.30</div>
+<div class="sig"><i></i><i></i><i class="o"></i>2 of 3 signers send a payment</div>
+</div><div class="acts"><button class="btn t">Receive</button></div></div>
+<div class="sect"><h2>Waiting</h2></div>
+<div class="ask" style="opacity:.98"><div><div class="who"><span class="tile" data-k="alice"></span>Treasurer Alice asks to send</div>
+<div class="amt">12.50<span class="zec">ZEC</span></div><div class="memo">Grant: Q4 audit milestone</div>
+<div class="meta">To <span class="mono">u1k3v8m…f6d8s0a</span> · expires in 6 days</div></div>
+<div class="go"><div class="prog"><i></i><i class="o"></i>1 of 2 approved</div><span style="color:var(--mute);font-weight:500">Approve on your phone</span></div></div>
+<div class="sect"><h2>Recent</h2><a>All activity</a></div>
+<div class="feed" data-feed="3"></div>
+</div></main><div class="fab"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Draft a payment<span class="kbd">Ctrl N</span></div></div>
+
+<div class="cap">33 · Send to phone <span>The composer is the same; its button hands the draft over as a payment request the phone scans and reads in full. Nothing new on the wire.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="drag"></div><aside class="side" data-side="home" data-linked="1"></aside>
+<main class="main" style="filter:saturate(.9)"><div class="page" style="padding-top:80px;opacity:.55"><div class="hero" style="height:220px"></div></div></main>
+<div class="scrim"><div class="dlg" style="width:520px"><div class="in" style="text-align:center">
+<h3>Scan with Zafe on your phone</h3><p>Your phone shows the full address and amount before you propose.</p>
+<svg class="qrlink" style="margin:18px auto 0;display:block" viewBox="0 0 25 25" data-qr="zcash:u1k3v8m"></svg>
+<div style="margin-top:14px;font:500 26px SG">12.50 <span class="zec" style="font-size:14px">ZEC</span></div><div class="mono" style="color:var(--mute);font-size:13px;margin-top:4px">to u1k3v8m…f6d8s0a</div>
+<div class="acts" style="justify-content:center"><button class="btn sec">Done<span class="kbd">Esc</span></button></div></div></div></div></div>
+
+<div class="cap">34 · Unlinked <span>After Unlink on the phone, or a seat move, the computer says so once and keeps nothing it can’t keep.</span></div>
+<div class="win"><div class="caption" data-c></div><div class="split"><div class="art" style="background-image:url(art/link_window_light.svg);filter:grayscale(.85) opacity(.8)"></div><div class="panel">
+<div class="t2">Unlinked on 9 Dec</div><div class="sub" style="font-size:15px;margin-top:8px">Ops fund no longer reaches this computer. What it already saw stays readable to whoever has it.</div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:26px"><button class="btn pri lg">Link again</button><button class="btn ghost">Remove vault</button></div>
+</div></div></div>
+
+
+
+
+<div class="cap">P1 · Phone: starting a link <span>Rendered from the app’s own widgets (app/tool/screens/link_mock_render_test.dart). Following docs/desktop/linking-ux.md (Signal as the main precedent): Signers › Link a computer › intro › scan › one check screen with the vault, the app’s safety-words card and the one lasting consequence.</span></div>
+<div class="board" style="gap:26px"><img class="psr" src="phone/link_signers_light.png" data-dark="phone/link_signers_dark.png" alt=""><img class="psr" src="phone/link_intro_light.png" data-dark="phone/link_intro_dark.png" alt=""><img class="psr" src="phone/link_check_light.png" data-dark="phone/link_check_dark.png" alt=""></div>
+
+<div class="cap">P2 · Phone: linked computers and Home <span>A plain list (tap a row to unlink, behind the confirm dialog); a computer this phone didn’t link comes first with what it may mean. On Home the alarm is the app’s warning NoticeCard, and a draft from your computer is the standard Needs-you request card (Discard / Review) that opens the existing Payment request screen.</span></div>
+<div class="board" style="gap:26px"><img class="psr" src="phone/link_linked_light.png" data-dark="phone/link_linked_dark.png" alt=""><img class="psr" src="phone/link_unknown_light.png" data-dark="phone/link_unknown_dark.png" alt=""><img class="psr" src="phone/link_home_light.png" data-dark="phone/link_home_dark.png" alt=""></div>
+
+<script>
+{
+const ic={home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',act:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4M12 7v5l3 2"/>',sig:'<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',up:'<path d="M7 17L17 7M9 7h8v8"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>'};
+const svg=n=>`<svg class="ico" viewBox="0 0 24 24">${ic[n]}</svg>`;
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function tile(k){const h=hash(k),hue=h%360,bg=`hsl(${hue} 45% 92%)`,fg=`hsl(${hue} 55% 38%)`;let r='';for(let y=0;y<5;y++)for(let x=0;x<3;x++){if((h>>(y*3+x))&1){r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`;if(x<2)r+=`<rect x="${4-x}" y="${y}" width="1" height="1"/>`}}return `<svg viewBox="-1 -1 7 7" style="background:${bg}"><g fill="${fg}">${r}</g></svg>`}
+document.querySelectorAll('[data-k]').forEach(e=>e.innerHTML=tile(e.dataset.k));
+document.querySelectorAll('[data-c]').forEach(e=>e.innerHTML='<i><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></i><i><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></i><i><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></i>');
+const logo='<svg viewBox="0 0 100 100" width="LS" height="LS"><path d="M22 26.66Q22 22 26.66 22L71.6 22Q78 22 78 28.4L78 56.95Q78 58.25 76.7 58.25L49.77 58.25Q48.47 58.25 49.39 57.33L73.55 33.17Q74.47 32.25 73.17 32.25L23.3 32.25Q22 32.25 22 30.95Z" fill="#D9F5F2"/><path d="M22 43.05Q22 41.75 23.3 41.75L50.23 41.75Q51.53 41.75 50.61 42.67L26.45 66.83Q25.53 67.75 26.83 67.75L76.7 67.75Q78 67.75 78 69.05L78 73.34Q78 78 73.34 78L28.4 78Q22 78 22 71.6Z" fill="#51DDD2"/></svg>';
+document.querySelectorAll('[data-logo]').forEach(e=>e.innerHTML=logo.replaceAll('LS',e.dataset.logo));
+const items=[
+{i:'clock',t:'Waiting for approvals',s:'Design retainer, November',k:['alice'],a:'3.20',w:'Today, 09:12'},
+{i:'down',t:'Received',s:'Grant refund · shielded',k:[],a:'+0.50',w:'Today, 08:40',p:1},
+{i:'up',t:'Sent to Audit Co.',s:'Audit, milestone 2',k:['alice','you'],a:'3.00',w:'3 Dec, 16:05'},
+{i:'up',t:'Sent to 3 contributors',s:'Contributor payouts',k:['bob','you'],a:'0.80',w:'1 Dec, 11:30'},
+{i:'x',t:'Declined',s:'Hosting, December',k:['alice'],a:'15.00',w:'28 Nov, 08:14',d:1}];
+document.querySelectorAll('[data-feed]').forEach(f=>{const [a,b]=f.dataset.feed.includes('-')?f.dataset.feed.split('-').map(Number):[0,+f.dataset.feed];f.innerHTML=items.slice(a,b).map((x,j)=>`<div class="row${f.dataset.hov&&j==0?' hov':''}"><span class="ri${x.p?' in':''}">${svg(x.i)}</span><div><div class="t">${x.t}</div><div class="s">${x.s}</div></div><span class="tiles" style="margin-left:auto;margin-right:18px">${x.k.map(k=>`<span class="tile">${tile(k)}</span>`).join('')}</span><div class="a${x.p?' plus':''}" style="margin-left:0;${x.d?'color:var(--mute);text-decoration:line-through':''}">${x.a}<span class="zec">ZEC</span><small>${x.w}</small></div></div>`).join('')});
+document.querySelectorAll('[data-side]').forEach(s=>{const on=s.dataset.side;s.innerHTML=`<div class="vault"><span class="emb" style="background:#004A46">${logo.replaceAll('LS','26')}</span><div><b>Ops fund</b><small>2 of 3 · Shielded</small></div><svg class="ico chev" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></div><nav class="nav">${[['home','Home'],['act','Activity'],['sig','Signers'],['set','Settings']].map(([k,l])=>`<a class="${k==on?'on':''}">${svg(k)}${l}</a>`).join('')}</nav><div class="foot">${s.dataset.st=="down"?'<span class="dot" style="background:var(--goldglow);box-shadow:0 0 0 3px color-mix(in srgb,var(--goldglow) 25%,transparent)"></span>Server not answering':'<span class="dot"></span>Synced'}<span class="lockbtn">${svg('lock')}</span></div>`});
+const q=document.getElementById('qr');let qs='';const qh=hash('zafe-invite');for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);const on=f?((x%6==0||y%6==0||x==20||y==20||(x>1&&x<5&&y>1&&y<5)||(x>15&&x<19&&y>1&&y<5)||(x>1&&x<5&&y>15&&y<19))&&!(x>13&&y>13)):((hash(x+':'+y)^qh)&3)==0;if(on)qs+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}q.innerHTML=`<g fill="#0C1211">${qs}</g>`;
+const q2=document.getElementById('qr2');let qs2='';for(let y=0;y<29;y++)for(let x=0;x<29;x++){const f=(x<7&&y<7)||(x>21&&y<7)||(x<7&&y>21);let on;if(f){const fx=x>21?x-22:x,fy=y>21?y-22:y;on=fx==0||fy==0||fx==6||fy==6||(fx>1&&fx<5&&fy>1&&fy<5)}else on=((hash(x*31+':'+y*17)>>3)&1)==1&&!(x>10&&x<18&&y>10&&y<18);if(on)qs2+=`<rect x="${x}" y="${y}" width="1" height="1" rx=".3"/>`}q2.innerHTML=`<g fill="#0C1211">${qs2}</g>`;
+document.querySelectorAll('[data-logo]').forEach(e=>{if(!e.innerHTML)e.innerHTML=logo.replaceAll('LS',e.dataset.logo)});
+document.getElementById('tg').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme=='dark'?'light':'dark'};
+const UP='M22 26.66Q22 22 26.66 22L71.6 22Q78 22 78 28.4L78 56.95Q78 58.25 76.7 58.25L49.77 58.25Q48.47 58.25 49.39 57.33L73.55 33.17Q74.47 32.25 73.17 32.25L23.3 32.25Q22 32.25 22 30.95Z',LO='M22 43.05Q22 41.75 23.3 41.75L50.23 41.75Q51.53 41.75 50.61 42.67L26.45 66.83Q25.53 67.75 26.83 67.75L76.7 67.75Q78 67.75 78 69.05L78 73.34Q78 78 73.34 78L28.4 78Q22 78 22 71.6Z';
+let kid=0;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function notches(x1,y1,x2,y2,dir,n,fill){let h='';for(let i=0;i<n;i++){const a=(i+.2)/n,b=(i+.8)/n,m=(i+.5)/n,p=t=>[x1+(x2-x1)*t,y1+(y2-y1)*t];const [ax,ay]=p(a),[bx,by]=p(b),[mx,my]=p(m);h+=`<path d="M${ax} ${ay}L${mx+dir*3.8} ${my+dir*3.8}L${bx} ${by}Z" fill="${fill}" stroke="${fill}" stroke-width=".8" stroke-linejoin="round"/>`}return h}
+function keeper(svg){const id='k'+(kid++);svg.innerHTML=`<defs><clipPath id="c${id}"><rect x="22" y="22" width="56" height="56" rx="6"/></clipPath><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><g class="eyes" fill="#000" stroke="#000" stroke-linecap="round"></g></mask></defs><ellipse class="shade" cx="50" cy="104" rx="36" ry="3.2" fill="#062B28" opacity=".18"/><g class="tile"><rect width="100" height="100" rx="28" fill="#004A46"/><rect width="100" height="100" rx="28" fill="url(#sh${id})"/><path class="throat" d="M86 28L56 58L16 70L46 40Z" fill="#021A18" opacity="0" clip-path="url(#c${id})"/><g class="bolt lo"><g class="teeth" opacity="0">${notches(48.4,44.8,28.6,64.6,1,3,'#51DDD2')}</g><path d="${LO}" fill="#51DDD2"/><circle class="lump" cx="30" cy="72.9" r="0" fill="#9EF4EC"/></g><g class="bolt up"><g class="teeth" opacity="0">${notches(71.4,35.3,51.6,55.1,-1,3,'#D9F5F2')}</g><path d="${UP}" fill="#D9F5F2" mask="url(#${id})"/><g class="glints" fill="#9EF4EC"></g></g></g><defs><linearGradient id="sh${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;return svg}
+const EX=[44,57],EY=27.1;
+function eyeShape(kind,lx,ly){return EX.map(x=>{const cx=x+lx,cy=EY+ly;switch(kind){case'closed':return `<path d="M${cx-2.8} ${cy+.6}Q${cx} ${cy+1.9} ${cx+2.8} ${cy+.6}" fill="none" stroke-width="1.3"/>`;case'squint':return `<rect x="${cx-2.8}" y="${cy-.9}" width="5.6" height="2.6" rx="1.3" stroke="none"/>`;case'happy':return `<path d="M${cx-2.8} ${cy+1.4}Q${cx} ${cy-2.4} ${cx+2.8} ${cy+1.4}" fill="none" stroke-width="1.6"/>`;case'flat':return `<rect x="${cx-2.8}" y="${cy-.2}" width="5.6" height="2.2" rx="1.1" stroke="none"/>`;case'yawn':return `<path d="M${cx-2.6} ${cy}L${cx+2.6} ${cy}" fill="none" stroke-width="1.2"/>`;case'wide':return `<rect x="${cx-2.9}" y="${cy-3.6}" width="5.8" height="7.2" rx="2.9" stroke="none"/>`;case'open':return `<rect x="${cx-2.6}" y="${cy-3.1}" width="5.2" height="6.2" rx="2.6" stroke="none"/>`;default:return ''}}).join('')}
+function glints(kind,lx,ly){if(kind!='open'&&kind!='wide')return '';const big=kind=='wide';return EX.map(x=>`<circle cx="${x+lx-1+lx*.25}" cy="${EY+ly-(big?1.7:1.3)+ly*.25}" r="${big?.95:.8}"/>`).join('')}
+function pose(svg,{eyes='none',look=[0,0],open=0}={}){svg.querySelector('.eyes').innerHTML=eyeShape(eyes,look[0],look[1]);svg.querySelector('.glints').innerHTML=glints(eyes,look[0],look[1]);svg.querySelector('.up').style.transform=`translateX(${open*7.5}px)`;svg.querySelector('.lo').style.transform=`translateX(${-open*7.5}px)`;svg.querySelector('.throat').setAttribute('opacity',open>.06?1:0);svg.querySelectorAll('.teeth').forEach(t=>t.setAttribute('opacity',open>.25?1:0))}
+const moods=[['The logo','at rest',{}],['Dozing','locked, nobody near',{eyes:'closed'}],['Curious','you came close',{eyes:'wide',look:[-1.4,.6]}],['Watching','follows your cursor',{eyes:'open',look:[1.6,-.4]}],['Hungry','password field focused',{eyes:'wide',look:[-.8,1.4],open:.45}],['Gulp','each character',{eyes:'closed',open:0}],['Giggling','you poked it',{eyes:'happy',open:.2}],['Unimpressed','wrong password',{eyes:'flat',open:0}]];
+const sheet=document.getElementById('sheet');sheet.innerHTML=moods.map(([t,s])=>`<figure><svg class="keeper" viewBox="0 0 100 106" width="118" height="125"></svg><figcaption>${t}<small>${s}</small></figcaption></figure>`).join('');
+sheet.querySelectorAll('svg').forEach((sv,i)=>{keeper(sv);pose(sv,moods[i][2])});
+document.getElementById('keeper').setAttribute('viewBox','0 0 100 106');
+const K2=keeper(document.getElementById('keeper2'));pose(K2,{eyes:'happy'});
+const K=keeper(document.getElementById('keeper')),KW=document.getElementById('kw'),pwi=document.getElementById('pwi'),hint=document.getElementById('hint'),lockn=document.getElementById('lockn'),field=pwi.closest('.pw');
+let st={eyes:'none',look:[0,0],open:0},tgt=[0,0],cur=[0,0],last=0,hungry=false,busy=false,ct,lastKey=0,shut;
+const put=o=>{st={...st,...o};pose(K,{...st,look:cur})};
+const again=(el,c)=>{el.classList.remove(c);void el.getBoundingClientRect();el.classList.add(c)};
+const later=(ms,f)=>setTimeout(f,ms);
+(function loop(){cur=[cur[0]+(tgt[0]-cur[0])*.18,cur[1]+(tgt[1]-cur[1])*.18];if(Math.abs(tgt[0]-cur[0])+Math.abs(tgt[1]-cur[1])>.01)pose(K,{...st,look:cur});requestAnimationFrame(loop)})();
+KW.classList.add('breathe');put({});later(2200,()=>{if(st.eyes=='none')put({eyes:'closed'})});
+function blink(){if(busy||!['open','wide'].includes(st.eyes))return;const keep=st.eyes;put({eyes:'closed'});later(110,()=>{if(st.eyes=='closed'&&!busy)put({eyes:keep})});if(Math.random()<.25)later(260,()=>{if(st.eyes==keep&&!busy){put({eyes:'closed'});later(100,()=>{if(!busy)put({eyes:keep})})}})}
+(function bl(){later(2600+Math.random()*3600,()=>{blink();bl()})})();
+function wakeUp(){if(st.eyes=='closed'||st.eyes=='none'){put({eyes:'squint'});later(90,()=>{put({eyes:'wide'});later(380,()=>{if(!busy&&!hungry&&st.eyes=='wide')put({eyes:'open'})})})}}
+function yawn(){busy=true;put({eyes:'yawn',open:.55});later(900,()=>{put({open:0,eyes:'closed'});busy=false})}
+setInterval(()=>{if(busy||hungry)return;const idle=Date.now()-last;if(st.eyes=='open'&&idle>4500&&idle<9000&&Math.random()<.35){tgt=[(Math.random()<.5?-1:1)*1.8,(Math.random()-.5)*.8];later(700,()=>tgt=[0,0])}if(st.eyes=='open'&&idle>9000)yawn();else if(st.eyes=='closed'&&idle>32000)put({eyes:'none'})},900);
+addEventListener('mousemove',ev=>{const r=KW.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight||busy)return;const dx=ev.clientX-(r.left+r.width*.52),dy=ev.clientY-(r.top+r.height*.27),d=Math.hypot(dx,dy);if(d<420){last=Date.now();wakeUp()}if(['open','wide'].includes(st.eyes)){const k=Math.min(1,d/240);tgt=[dx/(d||1)*1.8*k,dy/(d||1)*1*k]}});
+KW.addEventListener('click',()=>{if(busy)return;busy=true;last=Date.now();put({eyes:'happy',open:.18});again(KW,'giggle');later(720,()=>{busy=false;put({eyes:hungry?'wide':'open',open:hungry?.45:0})})});
+pwi.addEventListener('focus',()=>{last=Date.now();hungry=true;tgt=[-.6,1.4];put({eyes:'squint',open:.1});later(110,()=>put({eyes:'wide',open:.45}))});
+pwi.addEventListener('blur',()=>{hungry=false;tgt=[0,0];put({eyes:'open',open:0})});
+function gulp(){const l=K.querySelector('.lump');again(KW,'jolt');if(RM)return;l.animate([{r:0,cx:30},{r:1.6,cx:38,offset:.25},{r:1.4,cx:66,offset:.8},{r:0,cx:74}],{duration:520,easing:'ease-in'})}
+pwi.addEventListener('input',e=>{const now=Date.now(),fast=now-lastKey<170;lastKey=now;last=now;hint.style.display=pwi.value?'none':'';if(e.inputType&&e.inputType.startsWith('delete'))return;tgt=[-.4,1.6];put({open:fast?.9:.8,eyes:'wide'});if(RM){later(120,()=>{put({open:0,eyes:'closed'});later(150,()=>{if(hungry)put({open:.45,eyes:'wide'})})});return}const f=pwi.getBoundingClientRect(),r=KW.getBoundingClientRect(),c=document.createElement('span');c.className='crumb2';const x0=f.left+18+Math.min((pwi.value.length-1)*15,f.width-50),y0=f.top+21;c.style.left=x0+scrollX+'px';c.style.top=y0+scrollY+'px';document.body.appendChild(c);const tx=r.left+r.width*.5-x0,ty=r.top+r.height*.47-y0;c.animate([{transform:'translate(0,0) scale(1)'},{transform:`translate(${tx*.45}px,${ty*.45-54}px) scale(1.15)`},{transform:`translate(${tx}px,${ty}px) scale(.3)`,opacity:.35}],{duration:330,easing:'cubic-bezier(.35,.6,.4,1)'}).onfinish=()=>{c.remove();clearTimeout(shut);shut=later(fast?140:0,()=>{if(Date.now()-lastKey<140&&hungry)return;put({open:0,eyes:'closed'});gulp();clearTimeout(ct);ct=later(230,()=>{if(hungry)put({open:.45,eyes:'wide'})})})}});
+document.getElementById('unl').addEventListener('click',()=>{busy=true;hungry=false;const ok=pwi.value.trim().toLowerCase()=='zafe';if(ok){put({eyes:'squint',open:.1});later(120,()=>{put({eyes:'happy',open:1.35});again(KW,'lift')});lockn.textContent='Welcome back.';later(1600,()=>{busy=false;put({eyes:'open',open:0})})}else{const r=KW.getBoundingClientRect(),n=Math.min(pwi.value.length||3,8);put({open:.75,eyes:'squint'});if(!RM)for(let i=0;i<n;i++){const c=document.createElement('span');c.className='crumb2';c.style.left=r.left+r.width*.5+scrollX+'px';c.style.top=r.top+r.height*.47+scrollY+'px';document.body.appendChild(c);c.animate([{transform:'translate(0,0)'},{transform:`translate(${(i-n/2)*24}px,${-34-Math.random()*24}px)`},{transform:`translate(${(i-n/2)*30}px,170px)`,opacity:0}],{duration:680+i*40,easing:'cubic-bezier(.2,.6,.6,1)'}).onfinish=()=>c.remove()}later(240,()=>{put({open:0,eyes:'flat'});again(KW,'nope');again(field,'fshake')});lockn.textContent='Wrong password';pwi.value='';hint.style.display='';later(1800,()=>{busy=false;put({eyes:'open'})})}});
+}
+</script>
+
+<script>
+{
+function h(s){let x=2166136261;for(const c of s){x^=c.charCodeAt(0);x=Math.imul(x,16777619)}return x>>>0}
+document.querySelectorAll('[data-qr]').forEach(e=>{const k=h(e.dataset.qr);let r='';for(let y=0;y<25;y++)for(let x=0;x<25;x++){const fd=(a,b)=>{const fx=a,fy=b;return fx==0||fy==0||fx==6||fy==6||(fx>1&&fx<5&&fy>1&&fy<5)};let on;if(x<7&&y<7)on=fd(x,y);else if(x>17&&y<7)on=fd(x-18,y);else if(x<7&&y>17)on=fd(x,y-18);else on=((h(x+':'+y)^k)%5)<2;if(on)r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}e.innerHTML=`<g fill="#0C1211">${r}</g>`});
+document.querySelectorAll('img[data-dark]').forEach(i=>{const l=i.getAttribute('src');new MutationObserver(()=>{i.src=document.documentElement.dataset.theme=='dark'?i.dataset.dark:l}).observe(document.documentElement,{attributes:true})});
+document.querySelectorAll('[data-linked]').forEach(s=>{const f=s.querySelector('.foot');if(f)f.innerHTML='<span class="dot"></span>Linked to your phone'});
+}
+</script>
+</body>
+</html>

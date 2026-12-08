@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -13,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/animated_keyed_column.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -20,11 +22,16 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/relay_move_provider.dart';
+import '../../providers/seat_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_status.dart';
 import '../signers/keep_seat.dart';
+import 'seat_elsewhere.dart';
+import '../../providers/linked_computers_provider.dart';
+import '../link/link_records.dart' show computerName;
+import '../send/payment_link.dart' show LinkedDraft, PendingPaymentLink;
 
 class Declines {
   const Declines({this.pending = const {}, this.failed = const {}});
@@ -72,7 +79,14 @@ class NeedsYou extends ConsumerStatefulWidget {
     WidgetRef ref,
     String id,
   ) async {
-    if (!await confirmUnlock(context, ref, reason: 'Send this payment')) return;
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Send this payment',
+      action: 'Send',
+    )) {
+      return;
+    }
     if (context.mounted) unawaited(context.push('/proposal/$id/send'));
   }
 
@@ -102,6 +116,36 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
   bool _keeping = false;
   String? _keepError;
 
+  bool _usingHere = false;
+  String? _seatError;
+
+  Future<void> _useHere() async {
+    if (_usingHere) return;
+    setState(() {
+      _usingHere = true;
+      _seatError = null;
+    });
+    final error = await useThisDeviceTapped(context, ref);
+    if (mounted) {
+      setState(() {
+        _usingHere = false;
+        _seatError = error;
+      });
+    }
+  }
+
+  Future<void> _explainSeat(SeatCopy copy) async {
+    final use = await showAppConfirm(
+      context,
+      title: copy.who,
+      body: '${copy.memo} ${copy.meta}',
+      confirmLabel: useThisDeviceLabel,
+      cancelLabel: 'Not now',
+      destructive: false,
+    );
+    if (use && mounted) await _useHere();
+  }
+
   Future<void> _keep() async {
     if (_keeping) return;
     setState(() {
@@ -123,6 +167,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       context,
       ref,
       reason: 'Move $vaultName to $host',
+      action: 'Move',
     )) {
       return;
     }
@@ -167,9 +212,20 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         '';
     final move = moveRequest(ref.watch(relayMoveProvider));
     final mySeat = proposals.myPendingSeat(me);
+    final now = DateTime.now();
+    final linkRecords = ref.watch(linkedComputersProvider).records;
+    final myComputers = linkRecords.where((r) => r.linked).toList();
+    final drafts = [
+      for (final d in ref.watch(linkDraftsProvider))
+        if (draftLive(d, now)) d,
+    ];
+    final seat = ref.watch(seatProvider).value;
+    final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final waiting =
+        (seatText == null ? 0 : 1) +
         (move == null ? 0 : 1) +
         (mySeat == null ? 0 : 1) +
+        drafts.length +
         proposals.items
             .where(
               (p) =>
@@ -199,11 +255,24 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       }
     }
     final cards = <Widget>[
+      if (seatText != null)
+        RequestCard(
+          key: const ValueKey('seat-here'),
+          tileKey: me ?? '',
+          who: seatText.who,
+          detail: seatText.short,
+          action: _usingHere ? 'Switching...' : useThisDeviceLabel,
+          onTap: tap(() => unawaited(_explainSeat(seatText))),
+          onAction: _useHere,
+          onDecline: () => unawaited(removeSeatHere(context, ref)),
+          declineLabel: 'Remove',
+          error: _seatError,
+        ),
       if (mySeat case final m?)
         RequestCard(
           key: ValueKey('keep:${m.replacement}'),
           tileKey: m.newKeyHex,
-          who: 'Your seat is moving to a new phone',
+          who: 'Your seat is moving to a new device',
           detail: switch (timeLeft(m.completesAt)) {
             final left? => 'Every approval is in · moves in $left',
             null => 'Every approval is in',
@@ -213,6 +282,71 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           onAction: _keep,
           error: _keepError,
         ),
+      for (final d in drafts)
+        () {
+          final request = rust.parsePaymentRequest(
+            networkName: kZafeNetwork,
+            text: d.uri,
+          );
+          final payments = request.problem.isEmpty
+              ? request.payments
+              : const <rust.ScannedPayment>[];
+          final total = payments.fold(
+            BigInt.zero,
+            (sum, p) => sum + p.amountZat,
+          );
+          final device = myComputers
+              .where((r) => r.reader == d.readerHex)
+              .firstOrNull
+              ?.device;
+          final from = myComputers.length > 1
+              ? 'From your ${computerName(device)}'
+              : 'From your computer';
+          final first = payments.firstOrNull;
+          final base = first == null
+              ? 'This draft can\'t be paid'
+              : payments.length > 1
+              ? 'To ${payments.length} recipients'
+              : first.memo.isNotEmpty
+              ? first.memo
+              : 'To ${compactAddress(first.address)}';
+          void review() => context.push(
+            '/payment-request',
+            extra: PendingPaymentLink(
+              d.uri,
+              now,
+              draft: LinkedDraft(
+                cursor: d.cursor,
+                vaultId: ref.read(vaultProvider).activeId!,
+                expiresAt: DateTime.fromMillisecondsSinceEpoch(
+                  d.expiresAt.toInt() * 1000,
+                ),
+                from: from,
+              ),
+            ),
+          );
+          return RequestCard(
+            key: ValueKey('draft:${d.cursor}'),
+            tileKey: me ?? '',
+            who: from,
+            amount: payments.isEmpty
+                ? null
+                : hide
+                ? fixedPrivacyMask(length: 3)
+                : ZecAmount.fromZatoshi(total).activity.amountText,
+            detail: '$base · ${draftExpiresIn(d, now)}',
+            action: 'Review',
+            onTap: tap(review),
+            onAction: review,
+            onDecline: () => unawaited(
+              ref
+                  .read(linkDraftsProvider.notifier)
+                  .clear(d.cursor)
+                  .catchError((Object _) {}),
+            ),
+            declineLabel: 'Discard',
+          );
+        }(),
       for (final p in proposals.items)
         if (needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))
@@ -226,14 +360,14 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? fixedPrivacyMask(length: 3)
                 : ZecAmount.fromZatoshi(p.totalZat).activity.amountText,
             detail: NeedsYou._detail(p, height),
-            onTap: tap(() => context.push('/proposal/${p.id}')),
+            onTap: tap(() => openProposal(context, p.id)),
             action: p.stage == rust.ProposalStage.approved && !p.needsReapproval
                 ? 'Send now'
                 : 'Approve',
             onAction:
                 p.stage == rust.ProposalStage.approved && !p.needsReapproval
                 ? () => NeedsYou._send(context, ref, p.id)
-                : () => context.push('/proposal/${p.id}'),
+                : () => openProposal(context, p.id),
             onDecline:
                 p.stage == rust.ProposalStage.open &&
                     p.myVote == rust.MyVote.none
@@ -277,9 +411,10 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             tileKey: m.oldKeyHex,
             who: memberLabel(m.oldKeyHex, me: me, names: names),
             detail: switch (dayOf(m.keptAt)) {
-              final day? => 'Old phone kept the seat on $day · call them first',
+              final day? =>
+                'Old device kept the seat on $day · call them first',
               null =>
-                'Moving to a new phone · ${m.approvals.length} of ${m.needed} approved',
+                'Moving to a new device · ${m.approvals.length} of ${m.needed} approved',
             },
             action: 'Compare safety words',
             onTap: tap(

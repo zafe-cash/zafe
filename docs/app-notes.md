@@ -6,6 +6,14 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
 
 ## Android platform
 
+- **Flutter 3.50.2 (2026-12-07)**: moved from 3.47.7 because the macOS release build died in
+  gen_snapshot ("Class with illegal cid, full-aot", `_window_macos.dart` `_Rect`,
+  flutter#191575; the Dart VM fix is in Dart 3.14, not in any 3.47.x). 3.50 deprecates the
+  framework's `material.dart` and `cupertino.dart` for the hosted `material_ui` 1.12 and
+  `cupertino_ui` 1.1, which are copies with their own classes, so every import moved at once.
+  The phone size sweep (900 renders) was pixel-identical to 3.47.7 before and after the move.
+  `material_ui` 1.12 defaults barrier scrims to `ColorScheme.scrim` at 32 %; every barrier of
+  ours sets its colour, so nothing changed.
 - **Android build on Flutter 3.47 (2026-10-22)**: AGP 9.1.1, Gradle 9.3.1, Kotlin Gradle plugin 2.4.0, set up
   as Flutter 3.47's own template (`android.newDsl=false`, `android.builtInKotlin=false`: Flutter applies
   `kotlin-android`; the app's Gradle file has `kotlin { compilerOptions }`, no `kotlinOptions`). Built-in
@@ -361,7 +369,7 @@ that Zafe **not look like a copy**. Zafe's visual identity, keep it when resynci
   (2026-11-16); no build shipped desktop.
 
 What still follows Vizor:
-Flutter (pinned **3.47.7** via fvm since 2026-10-22, was 3.41.6) + `flutter_rust_bridge` **2.11.1** + Rust core; Riverpod
+Flutter (pinned **3.50.2** via fvm since 2026-12-07, was 3.47.7 from 2026-10-22 and 3.41.6 before) + `flutter_rust_bridge` **2.11.1** + Rust core; Riverpod
 + go_router; `flutter_secure_storage`; design tokens (mobile set only); sentence-case copy; Rust API surface
 limited to primitives/flat structs (complex types stay behind it); bootstrap snapshot before
 the first frame; broadcast-before-store for PCZT sends. Zafe's vault account is exactly
@@ -1115,8 +1123,8 @@ Learned while studying it:
 
 - **Toolchain**: `~/android/install-toolchain.sh`, then `source ~/android/env.sh`: JDK 17
   at `~/android/jdk-17`, Android SDK at `~/android/sdk` (platform 36, build-tools 36.0.0).
-  env.sh puts `~/flutter` (3.41, too old for `pubspec.yaml`) first; Flutter 3.47 is at
-  `~/flutter-3.47` (no `fvm` binary on this machine). Commands: `AGENTS.md` "Commands".
+  env.sh puts `~/flutter` (3.41, too old for `pubspec.yaml`) first; Flutter 3.50 is at
+  `~/flutter-3.50` (no `fvm` binary on this machine; `~/flutter-3.47` stays for old worktrees). Commands: `AGENTS.md` "Commands".
 - **Fresh worktree**: plain `flutter analyze` reports ~50 errors in
   `rust_builder/cargokit/build_tool` until `dart pub get` runs there; `flutter analyze lib
   test` checks the app alone.

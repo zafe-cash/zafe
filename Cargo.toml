@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/zafe-core", "crates/zafe-proto", "crates/zafe-relay", "crates/zafe-cli", "app/rust"]
+members = ["crates/zafe-core", "crates/zafe-proto", "crates/zafe-tpm", "crates/zafe-update", "crates/zafe-relay", "crates/zafe-cli", "app/rust"]
 
 [workspace.package]
 edition = "2021"

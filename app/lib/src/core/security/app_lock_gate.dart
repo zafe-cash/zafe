@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +10,10 @@ import '../layout/app_column.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/mobile_text_field.dart';
+import '../../desktop/desktop_lock.dart';
 import 'app_lock.dart';
+import 'desktop_secrets.dart';
 import 'device_auth.dart';
 
 class AppLockGate extends ConsumerStatefulWidget {
@@ -32,6 +35,26 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   bool _covered = false;
 
   bool? _topResumed;
+  DateTime _lastInput = DateTime.now();
+  Timer? _idleTimer;
+
+  void _touched([Object? _]) => _lastInput = DateTime.now();
+
+  bool _onKey(KeyEvent _) {
+    _touched();
+    return false;
+  }
+
+  void _checkIdle() {
+    if (!mounted || ref.read(appLockedProvider)) return;
+    final lock = lockWhenIdle(
+      delay: ref.read(appLockDelayProvider),
+      hasVaults: ref.read(vaultProvider).vaults.isNotEmpty,
+      idle: DateTime.now().difference(_lastInput),
+    );
+    if (lock && !DeviceAuth.prompting) _lock();
+  }
+
   AppLifecycleState _state = AppLifecycleState.resumed;
 
   static const _privacy = MethodChannel('xyz.zafe/privacy');
@@ -41,12 +64,13 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   }
 
   void _updateCover() => _cover(
-    privacyCoverFor(
-          _state,
-          prompting: DeviceAuth.prompting,
-          topResumed: _topResumed,
-        ) ==
-        CoverMode.now,
+    !isDesktopPlatform &&
+        privacyCoverFor(
+              _state,
+              prompting: DeviceAuth.prompting,
+              topResumed: _topResumed,
+            ) ==
+            CoverMode.now,
   );
 
   Future<void> _onPrivacyCall(MethodCall call) async {
@@ -76,7 +100,14 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     WidgetsBinding.instance.addObserver(this);
     _privacy.setMethodCallHandler(_onPrivacyCall);
     unawaited(_readTopResumed());
-    if (ref.read(appLockedProvider)) {
+    if (isDesktopPlatform) {
+      HardwareKeyboard.instance.addHandler(_onKey);
+      _idleTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => _checkIdle(),
+      );
+    }
+    if (ref.read(appLockedProvider) && !usesSealedStore) {
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_unlock()));
     }
   }
@@ -85,6 +116,8 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _privacy.setMethodCallHandler(null);
+    _idleTimer?.cancel();
+    if (isDesktopPlatform) HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
 
@@ -109,7 +142,9 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
           duringPrompt: _awayDuringPrompt,
         );
         if (lock) _lock();
-        if (ref.read(appLockedProvider) && !_awayDuringPrompt) {
+        if (ref.read(appLockedProvider) &&
+            !_awayDuringPrompt &&
+            !usesSealedStore) {
           unawaited(_unlock());
         }
       case AppLifecycleState.inactive || AppLifecycleState.detached:
@@ -147,10 +182,16 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     if (outcome.allowed) ref.read(appLockedProvider.notifier).unlock();
   }
 
+  Future<bool> _unlockWithPassword(String password) async {
+    final ok = await checkSealedStorePassword(password);
+    if (ok && mounted) ref.read(appLockedProvider.notifier).unlock();
+    return ok;
+  }
+
   @override
   Widget build(BuildContext context) {
     final locked = ref.watch(appLockedProvider);
-    return Stack(
+    final gate = Stack(
       fit: StackFit.expand,
       children: [
         ExcludeFocus(
@@ -161,13 +202,37 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
           ),
         ),
         if (_covered && !locked) const PrivacyCover(),
-        if (locked)
+        if (locked && isDesktopPlatform)
+          DeskLockScreen(
+            busy: _prompting,
+            message: _message,
+            check: usesSealedStore
+                ? (password) async => (
+                    await checkSealedStorePassword(password)
+                        ? UnlockResult.ok
+                        : UnlockResult.wrong,
+                    null,
+                  )
+                : null,
+            onUnlock: usesSealedStore
+                ? () => ref.read(appLockedProvider.notifier).unlock()
+                : () => unawaited(_unlock()),
+          )
+        else if (locked)
           LockScreen(
             busy: _prompting,
             message: _message,
             onUnlock: () => unawaited(_unlock()),
+            checkPassword: usesSealedStore ? _unlockWithPassword : null,
           ),
       ],
+    );
+    if (!isDesktopPlatform) return gate;
+    return Listener(
+      onPointerDown: _touched,
+      onPointerHover: _touched,
+      onPointerSignal: _touched,
+      child: gate,
     );
   }
 }
@@ -208,6 +273,7 @@ class LockScreen extends StatelessWidget {
     required this.onUnlock,
     this.busy = false,
     this.message,
+    this.checkPassword,
   });
 
   final VoidCallback onUnlock;
@@ -215,9 +281,12 @@ class LockScreen extends StatelessWidget {
 
   final String? message;
 
+  final Future<bool> Function(String password)? checkPassword;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final check = checkPassword;
     return Material(
       color: colors.background.window,
       child: AppColumn(
@@ -253,12 +322,15 @@ class LockScreen extends StatelessWidget {
                           ),
                         ],
                         const Spacer(),
-                        AppButton(
-                          expand: true,
-                          leading: const AppIcon(AppIcons.unlock, size: 20),
-                          onPressed: busy ? null : onUnlock,
-                          child: const Text('Unlock'),
-                        ),
+                        if (check != null)
+                          _PasswordUnlock(check: check)
+                        else
+                          AppButton(
+                            expand: true,
+                            leading: const AppIcon(AppIcons.unlock, size: 20),
+                            onPressed: busy ? null : onUnlock,
+                            child: const Text('Unlock'),
+                          ),
                       ],
                     ),
                   ),
@@ -268,6 +340,99 @@ class LockScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PasswordUnlock extends StatefulWidget {
+  const _PasswordUnlock({required this.check});
+
+  final Future<bool> Function(String password) check;
+
+  @override
+  State<_PasswordUnlock> createState() => _PasswordUnlockState();
+}
+
+class _PasswordUnlockState extends State<_PasswordUnlock> {
+  final _password = TextEditingController();
+  final _focus = FocusNode();
+  final _waits = PasswordWaits();
+  bool _busy = false;
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _password.text.isEmpty) return;
+    final wait = _waits.remaining();
+    if (wait > Duration.zero) {
+      setState(
+        () => _problem = 'Wait ${wait.inSeconds + 1} s, then try again.',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    final ok = await widget.check(_password.text);
+    if (!mounted) return;
+    if (!ok) _waits.failed();
+    _password.clear();
+    setState(() {
+      _busy = false;
+      _problem = ok ? null : 'Wrong password';
+    });
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MobileTextField(
+          secret: true,
+          obscure: true,
+          controller: _password,
+          focusNode: _focus,
+          enabled: !_busy,
+          hintText: 'Password',
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => unawaited(_submit()),
+        ),
+        if (_problem != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _problem!,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMedium.copyWith(
+              color: colors.text.destructive,
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.s),
+        AppButton(
+          expand: true,
+          leading: const AppIcon(AppIcons.unlock, size: 20),
+          onPressed: _busy || _password.text.isEmpty
+              ? null
+              : () => unawaited(_submit()),
+          child: const Text('Unlock'),
+        ),
+      ],
     );
   }
 }

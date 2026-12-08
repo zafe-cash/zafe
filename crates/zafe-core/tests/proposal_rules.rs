@@ -325,10 +325,12 @@ async fn a_released_signature_is_never_rejected() {
         &ids[0],
         &ms[0],
         &nu6_3_network(),
-        TIP,
+        &view(),
         p,
         &BTreeSet::new(),
         &silent,
+        &mut s0,
+        &mut MemoryPoolStore::default(),
         &mut rng,
     )
     .await
@@ -358,7 +360,7 @@ async fn a_released_signature_is_never_rejected() {
     let hash = state.proposals[&p].pczt_hash;
     let file = dir2.join(format!("{}-{}.bin", hex::encode(p), hex::encode(hash)));
     std::fs::copy(&file, file.with_extension("bin.00112233aabbccdd.taking")).unwrap();
-    assert!(s2.claimed(&p, &hash));
+    assert!(s2.claimed(&p, &hash, 0));
     let err = reject(&relay, &ids[2], &ms[2], p, &mut s2, &no_pool, &mut rng)
         .await
         .unwrap_err();
@@ -373,7 +375,7 @@ async fn a_released_signature_is_never_rejected() {
         .await
         .unwrap();
     assert_eq!(rejections(&relay, &ids[0], &ms[0], p).await, 1);
-    assert!(!s0.contains(&p, &hash) && !s0.claimed(&p, &hash));
+    assert!(!s0.contains(&p, &hash) && !s0.claimed(&p, &hash, 0));
 }
 
 #[tokio::test]
@@ -453,10 +455,12 @@ async fn a_leader_drops_a_signer_with_a_bad_share() {
         &ids[0],
         &ms[0],
         &nu6_3_network(),
-        TIP,
+        &view(),
         p,
         &BTreeSet::new(),
         &silent,
+        &mut s0,
+        &mut MemoryPoolStore::default(),
         &mut rng,
     )
     .await
@@ -681,7 +685,7 @@ async fn one_logged_share_vote_and_an_unlogged_one_sign() {
     };
     let plan = vec![(g, group_ids.clone(), pre.commitments[g].clone())];
     let (verified, mine) = dishonest
-        .sign_groups(&pczt, &expected, &plan, &mut pools[2])
+        .sign_groups(&p, &pczt, &expected, &plan, &mut pools[2])
         .unwrap();
 
     let logged = prop.shares[&pk1]
@@ -710,30 +714,30 @@ async fn one_logged_share_vote_and_an_unlogged_one_sign() {
 }
 
 #[tokio::test]
-async fn a_leader_skips_a_signer_the_relay_wont_deliver_to() {
+async fn a_leader_steps_out_of_a_round_the_relay_wont_deliver() {
     let relay = zafe_relay::Relay::new().with_quotas(zafe_relay::quota::Quotas {
         envelopes_per_pair: Some(100),
         ..zafe_relay::quota::Quotas::none()
     });
     let (relay, ids, ms, _) = vault_on(relay, 2, 3, false).await;
     let p = propose(&relay, &ids[0], &ms[0], 1, note(&ms[0], 0)).await;
-    for member in [0, 1, 2] {
-        approve_with(
-            &relay,
-            &ids,
-            &ms,
-            member,
-            p,
-            &mut MemoryNonceStore::default(),
-        )
+    let mut leader = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, 0, p, &mut leader)
         .await
         .unwrap();
-    }
-    let (full, other) = if frost_id(&ms[1]) < frost_id(&ms[2]) {
-        (1, 2)
-    } else {
-        (2, 1)
-    };
+    approve_with(&relay, &ids, &ms, 1, p, &mut MemoryNonceStore::default())
+        .await
+        .unwrap();
+    let mut third = MemoryNonceStore::default();
+    approve_with(&relay, &ids, &ms, 2, p, &mut third)
+        .await
+        .unwrap();
+    let (full, other) = (1, 2);
+    let (_, before) = load_state(&relay, &ids[0], &ms[0]).await.unwrap();
+    let first_round = before.proposals[&p].rounds[0].clone();
+    assert!(
+        first_round.holds(&ids[0].public().sig_pk) && first_round.holds(&ids[full].public().sig_pk)
+    );
     let mut rng = StdRng::seed_from_u64(11);
     let mut seq = SeqCounter::default();
     let refused = loop {
@@ -767,26 +771,50 @@ async fn a_leader_skips_a_signer_the_relay_wont_deliver_to() {
         &ids[0],
         &ms[0],
         &nu6_3_network(),
-        TIP,
+        &view(),
         p,
         &BTreeSet::new(),
         &silent,
+        &mut leader,
+        &mut MemoryPoolStore::default(),
         &mut rng,
     )
     .await
-    .expect("an undeliverable signer is replaced");
-    assert!(silent.load().contains(&frost_id(&ms[full])), "asked last");
+    .expect("the leader steps out and seals the next round");
+    assert!(silent.load().contains(&frost_id(&ms[full])));
     assert_eq!(
         sent.request.signers,
         BTreeSet::from([frost_id(&ms[0]), frost_id(&ms[other])])
+    );
+    let (_, after) = load_state(&relay, &ids[0], &ms[0]).await.unwrap();
+    let prop = &after.proposals[&p];
+    let me = ids[0].public().sig_pk;
+    assert_eq!(
+        after.applied,
+        before.applied + 1,
+        "stepping out is one log entry"
+    );
+    assert_eq!(prop.charged_approvals(&me), 2);
+    assert!(
+        prop.rounds[0].dead,
+        "the leader's new approval ends round 1"
+    );
+    assert!(
+        prop.rounds[1].sealed(2) && prop.rounds[1].holds(&me),
+        "and seals round 2 with the third approver"
+    );
+    assert_ne!(
+        leader.commitments(&p, &prop.pczt_hash).unwrap()[0]
+            .serialize()
+            .unwrap(),
+        first_round.commitments_of(&me).unwrap()[0],
+        "the unreleased nonce of round 1 is gone"
     );
     let inbox = zafe_core::node::read_inbox(
         &relay,
         &ids[other],
         ms[other].label(),
-        &zafe_core::node::members_by_pk(
-            &load_state(&relay, &ids[other], &ms[other]).await.unwrap().1,
-        ),
+        &zafe_core::node::members_by_pk(&after),
         0,
     )
     .await
@@ -799,44 +827,16 @@ async fn a_leader_skips_a_signer_the_relay_wont_deliver_to() {
         1,
         "one request, for the round that can complete"
     );
-    let short = request_signatures(
-        &relay,
-        &ids[0],
-        &ms[0],
-        &nu6_3_network(),
-        TIP,
-        p,
-        &BTreeSet::from([sent.used_commitments[0]]),
-        &silent,
-        &mut rng,
-    )
-    .await;
-    assert!(
-        matches!(
-            short.as_ref().err(),
-            Some(NodeError::Relay(
-                zafe_core::relay_client::RelayClientError::StorageFull { .. }
-            ))
-        ),
-        "{:?}",
-        short.err()
-    );
-    let inbox = zafe_core::node::read_inbox(
+    let report = respond(
         &relay,
         &ids[other],
-        ms[other].label(),
-        &zafe_core::node::members_by_pk(
-            &load_state(&relay, &ids[other], &ms[other]).await.unwrap().1,
-        ),
-        0,
+        &ms[other],
+        &nu6_3_network(),
+        TIP,
+        &mut third,
+        &mut rng,
     )
     .await
     .unwrap();
-    assert_eq!(
-        inbox
-            .iter()
-            .filter(|(_, _, env)| env.header.kind == Kind::SigningRequest)
-            .count(),
-        1
-    );
+    assert_eq!(report.answered, vec![p], "{:?}", report.skipped);
 }

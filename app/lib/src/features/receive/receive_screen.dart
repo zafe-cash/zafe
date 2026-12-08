@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/layout/mobile/zafe_screen.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_receive.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/copy_button.dart';
 import '../../core/widgets/app_button.dart';
@@ -17,6 +19,7 @@ class ReceiveScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const DeskReceive();
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();

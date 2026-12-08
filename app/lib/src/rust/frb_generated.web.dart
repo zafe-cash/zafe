@@ -8,19 +8,26 @@
 
 import 'api/app.dart';
 import 'api/backup.dart';
+import 'api/desktop_store.dart';
 import 'api/endpoints.dart';
 import 'api/error.dart';
 import 'api/history.dart';
+import 'api/link.dart';
+import 'api/linked.dart';
 import 'api/mempool.dart';
 import 'api/names.dart';
 import 'api/price.dart';
 import 'api/proposals.dart';
+import 'api/qr.dart';
 import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
 import 'api/repair.dart';
+import 'api/seat.dart';
+import 'api/signing.dart';
 import 'api/spends.dart';
 import 'api/tor.dart';
+import 'api/update.dart';
 import 'api/vault.dart';
 import 'api/watch.dart';
 import 'dart:async';
@@ -61,6 +68,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck dco_decode_address_check(dynamic raw);
 
   @protected
+  AnchorKind dco_decode_anchor_kind(dynamic raw);
+
+  @protected
+  AnchorState dco_decode_anchor_state(dynamic raw);
+
+  @protected
   ApproveResult dco_decode_approve_result(dynamic raw);
 
   @protected
@@ -71,6 +84,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw);
+
+  @protected
+  LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  MachineCheck dco_decode_box_autoadd_machine_check(dynamic raw);
 
   @protected
   RelayMoveNotice dco_decode_box_autoadd_relay_move_notice(dynamic raw);
@@ -85,10 +104,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UpdateOffer dco_decode_box_autoadd_update_offer(dynamic raw);
+
+  @protected
   ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
 
   @protected
   CosignerWords dco_decode_cosigner_words(dynamic raw);
+
+  @protected
+  DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
+
+  @protected
+  DownloadedInstaller dco_decode_downloaded_installer(dynamic raw);
 
   @protected
   ExportedBackup dco_decode_exported_backup(dynamic raw);
@@ -112,10 +140,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo dco_decode_invite_info(dynamic raw);
 
   @protected
+  LinkCodeInfo dco_decode_link_code_info(dynamic raw);
+
+  @protected
+  LinkDevice dco_decode_link_device(dynamic raw);
+
+  @protected
+  LinkDraft dco_decode_link_draft(dynamic raw);
+
+  @protected
+  LinkHello dco_decode_link_hello(dynamic raw);
+
+  @protected
+  LinkedComputer dco_decode_linked_computer(dynamic raw);
+
+  @protected
+  LinkedVaultInfo dco_decode_linked_vault_info(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<CosignerWords> dco_decode_list_cosigner_words(dynamic raw);
+
+  @protected
+  List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
+
+  @protected
+  List<LinkDraft> dco_decode_list_link_draft(dynamic raw);
+
+  @protected
+  List<LinkedComputer> dco_decode_list_linked_computer(dynamic raw);
 
   @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
@@ -163,6 +218,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
 
   @protected
+  MachineCheck dco_decode_machine_check(dynamic raw);
+
+  @protected
+  MachineVerdict dco_decode_machine_verdict(dynamic raw);
+
+  @protected
   MempoolEvent dco_decode_mempool_event(dynamic raw);
 
   @protected
@@ -181,6 +242,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  MachineCheck? dco_decode_opt_box_autoadd_machine_check(dynamic raw);
+
+  @protected
   RelayMoveNotice? dco_decode_opt_box_autoadd_relay_move_notice(dynamic raw);
 
   @protected
@@ -191,6 +258,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UpdateOffer? dco_decode_opt_box_autoadd_update_offer(dynamic raw);
 
   @protected
   ZafeError? dco_decode_opt_box_autoadd_zafe_error(dynamic raw);
@@ -206,6 +276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaymentInput dco_decode_payment_input(dynamic raw);
+
+  @protected
+  PendingLinkInfo dco_decode_pending_link_info(dynamic raw);
 
   @protected
   PendingSeatMove dco_decode_pending_seat_move(dynamic raw);
@@ -271,6 +344,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest dco_decode_scanned_request(dynamic raw);
 
   @protected
+  SeatInfo dco_decode_seat_info(dynamic raw);
+
+  @protected
   SeatKeep dco_decode_seat_keep(dynamic raw);
 
   @protected
@@ -278,6 +354,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeatMove dco_decode_seat_move(dynamic raw);
+
+  @protected
+  SeatState dco_decode_seat_state(dynamic raw);
+
+  @protected
+  SecureOutcome dco_decode_secure_outcome(dynamic raw);
 
   @protected
   SendProgress dco_decode_send_progress(dynamic raw);
@@ -314,6 +396,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateCheck dco_decode_update_check(dynamic raw);
+
+  @protected
+  UpdateMethod dco_decode_update_method(dynamic raw);
+
+  @protected
+  UpdateOffer dco_decode_update_offer(dynamic raw);
 
   @protected
   VaultActivity dco_decode_vault_activity(dynamic raw);
@@ -361,6 +452,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck sse_decode_address_check(SseDeserializer deserializer);
 
   @protected
+  AnchorKind sse_decode_anchor_kind(SseDeserializer deserializer);
+
+  @protected
+  AnchorState sse_decode_anchor_state(SseDeserializer deserializer);
+
+  @protected
   ApproveResult sse_decode_approve_result(SseDeserializer deserializer);
 
   @protected
@@ -371,6 +468,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApproveResult sse_decode_box_autoadd_approve_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
+
+  @protected
+  MachineCheck sse_decode_box_autoadd_machine_check(
     SseDeserializer deserializer,
   );
 
@@ -391,10 +496,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  UpdateOffer sse_decode_box_autoadd_update_offer(SseDeserializer deserializer);
+
+  @protected
   ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
 
   @protected
   CosignerWords sse_decode_cosigner_words(SseDeserializer deserializer);
+
+  @protected
+  DesktopStoreEntry sse_decode_desktop_store_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadedInstaller sse_decode_downloaded_installer(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ExportedBackup sse_decode_exported_backup(SseDeserializer deserializer);
@@ -418,10 +536,41 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
 
   @protected
+  LinkCodeInfo sse_decode_link_code_info(SseDeserializer deserializer);
+
+  @protected
+  LinkDevice sse_decode_link_device(SseDeserializer deserializer);
+
+  @protected
+  LinkDraft sse_decode_link_draft(SseDeserializer deserializer);
+
+  @protected
+  LinkHello sse_decode_link_hello(SseDeserializer deserializer);
+
+  @protected
+  LinkedComputer sse_decode_linked_computer(SseDeserializer deserializer);
+
+  @protected
+  LinkedVaultInfo sse_decode_linked_vault_info(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<CosignerWords> sse_decode_list_cosigner_words(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LinkDraft> sse_decode_list_link_draft(SseDeserializer deserializer);
+
+  @protected
+  List<LinkedComputer> sse_decode_list_linked_computer(
     SseDeserializer deserializer,
   );
 
@@ -487,6 +636,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineCheck sse_decode_machine_check(SseDeserializer deserializer);
+
+  @protected
+  MachineVerdict sse_decode_machine_verdict(SseDeserializer deserializer);
+
+  @protected
   MempoolEvent sse_decode_mempool_event(SseDeserializer deserializer);
 
   @protected
@@ -507,6 +662,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkHello? sse_decode_opt_box_autoadd_link_hello(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MachineCheck? sse_decode_opt_box_autoadd_machine_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RelayMoveNotice? sse_decode_opt_box_autoadd_relay_move_notice(
     SseDeserializer deserializer,
   );
@@ -521,6 +686,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UpdateOffer? sse_decode_opt_box_autoadd_update_offer(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ZafeError? sse_decode_opt_box_autoadd_zafe_error(
@@ -538,6 +708,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaymentInput sse_decode_payment_input(SseDeserializer deserializer);
+
+  @protected
+  PendingLinkInfo sse_decode_pending_link_info(SseDeserializer deserializer);
 
   @protected
   PendingSeatMove sse_decode_pending_seat_move(SseDeserializer deserializer);
@@ -603,6 +776,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest sse_decode_scanned_request(SseDeserializer deserializer);
 
   @protected
+  SeatInfo sse_decode_seat_info(SseDeserializer deserializer);
+
+  @protected
   SeatKeep sse_decode_seat_keep(SseDeserializer deserializer);
 
   @protected
@@ -610,6 +786,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeatMove sse_decode_seat_move(SseDeserializer deserializer);
+
+  @protected
+  SeatState sse_decode_seat_state(SseDeserializer deserializer);
+
+  @protected
+  SecureOutcome sse_decode_secure_outcome(SseDeserializer deserializer);
 
   @protected
   SendProgress sse_decode_send_progress(SseDeserializer deserializer);
@@ -648,6 +830,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateCheck sse_decode_update_check(SseDeserializer deserializer);
+
+  @protected
+  UpdateMethod sse_decode_update_method(SseDeserializer deserializer);
+
+  @protected
+  UpdateOffer sse_decode_update_offer(SseDeserializer deserializer);
 
   @protected
   VaultActivity sse_decode_vault_activity(SseDeserializer deserializer);
@@ -705,6 +896,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_address_check(AddressCheck self, SseSerializer serializer);
 
   @protected
+  void sse_encode_anchor_kind(AnchorKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_anchor_state(AnchorState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_approve_result(ApproveResult self, SseSerializer serializer);
 
   @protected
@@ -716,6 +913,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_approve_result(
     ApproveResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_link_hello(
+    LinkHello self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_machine_check(
+    MachineCheck self,
     SseSerializer serializer,
   );
 
@@ -738,6 +947,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_update_offer(
+    UpdateOffer self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_zafe_error(
     ZafeError self,
     SseSerializer serializer,
@@ -745,6 +960,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_cosigner_words(CosignerWords self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_desktop_store_entry(
+    DesktopStoreEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_downloaded_installer(
+    DownloadedInstaller self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_exported_backup(
@@ -771,11 +998,53 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_link_code_info(LinkCodeInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_device(LinkDevice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_draft(LinkDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_link_hello(LinkHello self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_computer(
+    LinkedComputer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_linked_vault_info(
+    LinkedVaultInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_cosigner_words(
     List<CosignerWords> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_desktop_store_entry(
+    List<DesktopStoreEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_link_draft(
+    List<LinkDraft> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_linked_computer(
+    List<LinkedComputer> self,
     SseSerializer serializer,
   );
 
@@ -861,6 +1130,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_machine_check(MachineCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_machine_verdict(
+    MachineVerdict self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_mempool_event(MempoolEvent self, SseSerializer serializer);
 
   @protected
@@ -882,6 +1160,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_link_hello(
+    LinkHello? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_machine_check(
+    MachineCheck? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_relay_move_notice(
     RelayMoveNotice? self,
     SseSerializer serializer,
@@ -898,6 +1188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_update_offer(
+    UpdateOffer? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_zafe_error(
@@ -922,6 +1218,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_payment_input(PaymentInput self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pending_link_info(
+    PendingLinkInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pending_seat_move(
@@ -1020,6 +1322,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_seat_info(SeatInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_seat_keep(SeatKeep self, SseSerializer serializer);
 
   @protected
@@ -1027,6 +1332,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_seat_move(SeatMove self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_seat_state(SeatState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_secure_outcome(SecureOutcome self, SseSerializer serializer);
 
   @protected
   void sse_encode_send_progress(SendProgress self, SseSerializer serializer);
@@ -1069,6 +1380,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_check(UpdateCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_method(UpdateMethod self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_offer(UpdateOffer self, SseSerializer serializer);
 
   @protected
   void sse_encode_vault_activity(VaultActivity self, SseSerializer serializer);

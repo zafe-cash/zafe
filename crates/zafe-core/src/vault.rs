@@ -67,6 +67,11 @@ pub enum VaultError {
 pub const MAX_COMMITMENT_BATCH: usize = 256;
 pub const MAX_POOL_OUTSTANDING: usize = 4096;
 pub const MAX_PREPROCESSED_SUBSETS: usize = 64;
+pub const EXTRA_COUNTED_APPROVALS: usize = 2;
+
+pub fn approval_cap(threshold: u16) -> usize {
+    usize::from(threshold) + EXTRA_COUNTED_APPROVALS
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pool {
@@ -420,9 +425,148 @@ pub struct ProposalState {
     pub completed_by: Option<[u8; 32]>,
     pub possibly_signed: bool,
     pub signed_tx: Option<Vec<u8>>,
+    pub rounds: Vec<Round>,
+    pub charged: BTreeMap<[u8; 32], usize>,
+}
+
+pub type RoundMember = ([u8; 32], Vec<Vec<u8>>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Round {
+    pub members: Vec<RoundMember>,
+    pub dead: bool,
+    pub ended_by: Option<[u8; 32]>,
+    pub seat_moved: bool,
+}
+
+impl Round {
+    pub fn holds(&self, member: &[u8; 32]) -> bool {
+        self.members.iter().any(|(m, _)| m == member)
+    }
+
+    pub fn commitments_of(&self, member: &[u8; 32]) -> Option<&Vec<Vec<u8>>> {
+        self.members
+            .iter()
+            .find(|(m, _)| m == member)
+            .map(|(_, c)| c)
+    }
+
+    pub fn sealed(&self, threshold: u16) -> bool {
+        self.members.len() == usize::from(threshold)
+    }
+
+    fn end(&mut self, by: [u8; 32]) {
+        if !self.dead {
+            self.dead = true;
+            self.ended_by = Some(by);
+        }
+    }
 }
 
 impl ProposalState {
+    pub fn round_of(&self, member: &[u8; 32], commitments: &[Vec<u8>]) -> Option<&Round> {
+        self.rounds
+            .iter()
+            .find(|r| r.commitments_of(member).is_some_and(|c| c == commitments))
+    }
+
+    pub fn current_round(&self, member: &[u8; 32]) -> Option<&Round> {
+        let mine = self.approvals.get(member).filter(|c| !c.is_empty())?;
+        self.round_of(member, mine)
+    }
+
+    pub fn charged_approvals(&self, member: &[u8; 32]) -> usize {
+        self.charged.get(member).copied().unwrap_or(0)
+    }
+
+    pub fn next_approval_free(&self, member: &[u8; 32]) -> bool {
+        self.current_round(member)
+            .is_some_and(|r| r.dead && r.ended_by.is_some_and(|by| by != *member))
+    }
+
+    pub fn next_approval_counts(&self, member: &[u8; 32], threshold: u16) -> bool {
+        self.next_approval_free(member) || self.charged_approvals(member) < approval_cap(threshold)
+    }
+
+    pub fn may_approve_again(
+        &self,
+        member: &[u8; 32],
+        threshold: u16,
+        members: &[[u8; 32]],
+    ) -> bool {
+        if self.next_approval_free(member) {
+            return true;
+        }
+        let Some(mine) = self.current_round(member) else {
+            return true;
+        };
+        self.round_to_seal(member, threshold).is_some()
+            || members.iter().all(|m| m == member || mine.holds(m))
+    }
+
+    pub fn round_to_seal(&self, member: &[u8; 32], threshold: u16) -> Option<Vec<RoundMember>> {
+        if !self.next_approval_counts(member, threshold) {
+            return None;
+        }
+        let t = usize::from(threshold);
+        match self
+            .rounds
+            .iter()
+            .find(|r| r.members.len() < t && !r.holds(member))
+        {
+            Some(r) if r.members.len() + 1 == t => Some(r.members.clone()),
+            Some(_) => None,
+            None if t == 1 => Some(Vec::new()),
+            None => None,
+        }
+    }
+
+    fn count_approval(&mut self, author: [u8; 32], commitments: &[Vec<u8>], threshold: u16) {
+        use reddsa::frost::redpallas::round1::SigningCommitments;
+        let fresh = !commitments.is_empty()
+            && commitments.len() == usize::from(self.signing_spends)
+            && commitments
+                .iter()
+                .all(|c| SigningCommitments::deserialize(c).is_ok())
+            && self.round_of(&author, commitments).is_none();
+        let free = self.next_approval_free(&author);
+        if fresh && !free && self.charged_approvals(&author) >= approval_cap(threshold) {
+            return;
+        }
+        for r in &mut self.rounds {
+            if r.commitments_of(&author).is_some_and(|c| c != commitments) {
+                r.end(author);
+            }
+        }
+        if !fresh {
+            return;
+        }
+        if !free {
+            *self.charged.entry(author).or_default() += 1;
+        }
+        let t = usize::from(threshold);
+        let entry = (author, commitments.to_vec());
+        match self
+            .rounds
+            .iter_mut()
+            .find(|r| r.members.len() < t && !r.holds(&author))
+        {
+            Some(r) => r.members.push(entry),
+            None => self.rounds.push(Round {
+                members: vec![entry],
+                ..Round::default()
+            }),
+        }
+    }
+
+    fn end_rounds_of(&mut self, member: &[u8; 32]) {
+        for r in &mut self.rounds {
+            if r.holds(member) {
+                r.end(*member);
+            }
+        }
+    }
+
     pub fn one_tap_blocked(&self) -> bool {
         let Some(pre) = &self.preprocessed else {
             return false;
@@ -623,7 +767,8 @@ impl VaultState {
         if self.descriptor.member(&author).is_none() {
             return Err(VaultError::NotAMember(index));
         }
-        let threshold = usize::from(self.descriptor.threshold);
+        let round_size = self.descriptor.threshold;
+        let threshold = usize::from(round_size);
         let rejection_threshold = self.descriptor.rejection_threshold();
         match event {
             VaultEvent::Created { .. } => return Err(VaultError::DuplicateCreated),
@@ -696,6 +841,8 @@ impl VaultState {
                         completed_by: None,
                         possibly_signed: false,
                         signed_tx: None,
+                        rounds: Vec::new(),
+                        charged: BTreeMap::new(),
                     },
                 );
             }
@@ -752,9 +899,11 @@ impl VaultState {
                     }
                 }
                 if approve {
+                    p.count_approval(author, &commitments, round_size);
                     p.rejections.remove(&author);
                     p.approvals.insert(author, commitments);
                 } else {
+                    p.end_rounds_of(&author);
                     p.approvals.remove(&author);
                     p.rejections.insert(author, ());
                 }
@@ -1215,6 +1364,11 @@ impl VaultState {
         let threshold = usize::from(self.descriptor.threshold);
         for p in self.proposals.values_mut() {
             rekey(&mut p.author);
+            for r in p.rounds.iter_mut().filter(|r| r.holds(&old)) {
+                r.end(old);
+                r.seat_moved = true;
+                r.members.iter_mut().for_each(|(m, _)| rekey(m));
+            }
             if let Some(v) = p.approvals.remove(&old) {
                 if v.is_empty() || p.shares.contains_key(&old) {
                     p.approvals.insert(new.sig_pk, Vec::new());

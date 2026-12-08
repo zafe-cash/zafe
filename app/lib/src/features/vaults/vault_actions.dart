@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +14,8 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
 import '../home/rename_sheet.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_received.dart' show showDeskViewingKey;
 
 class VaultActionsMenu extends ConsumerWidget {
   const VaultActionsMenu({super.key, required this.vaultId});
@@ -28,8 +30,8 @@ class VaultActionsMenu extends ConsumerWidget {
         .where((v) => v.id == vaultId)
         .firstOrNull;
     if (vault == null) return const SizedBox.shrink();
-    final ready = vault.ready;
-    final summary = ready ? rust.vaultSummary(material: vault.material!) : null;
+    final ready = vault.usable;
+    final summary = storedSummary(vault);
     final name =
         ref.watch(vaultNamesProvider)[vaultId] ??
         summary?.name ??
@@ -52,20 +54,22 @@ class VaultActionsMenu extends ConsumerWidget {
             label: 'Rename',
             onTap: () => onVault(() => showRenameVaultSheet(context, ref)),
           ),
-          AppMenuItem(
-            icon: AppIcons.lock,
-            label: 'Back up',
-            onTap: () => onVault(() async => context.push('/export')),
-          ),
-          AppMenuItem(
-            icon: AppIcons.eye,
-            label: 'Viewing key',
-            onTap: () => onVault(() => openViewingKey(context, ref)),
-          ),
+          if (!vault.linked) ...[
+            AppMenuItem(
+              icon: AppIcons.lock,
+              label: 'Back up',
+              onTap: () => onVault(() async => context.push('/export')),
+            ),
+            AppMenuItem(
+              icon: AppIcons.eye,
+              label: 'Viewing key',
+              onTap: () => onVault(() => openViewingKey(context, ref)),
+            ),
+          ],
         ],
         AppMenuItem(
           icon: AppIcons.trash,
-          label: 'Remove from this phone',
+          label: 'Remove from $thisDevice',
           destructive: true,
           onTap: () => confirmRemoveVault(
             context,
@@ -73,6 +77,7 @@ class VaultActionsMenu extends ConsumerWidget {
             vaultId: vaultId,
             name: name,
             threshold: summary?.threshold,
+            linked: vault.linked,
           ),
         ),
       ],
@@ -92,7 +97,13 @@ class VaultActionsMenu extends ConsumerWidget {
 }
 
 Future<void> openViewingKey(BuildContext context, WidgetRef ref) async {
-  if (!await confirmUnlock(context, ref, reason: 'Show the viewing key')) {
+  if (isDesktopPlatform) return showDeskViewingKey(context);
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Show the viewing key',
+    action: 'Show',
+  )) {
     return;
   }
   if (context.mounted) unawaited(context.push('/viewing-key'));
@@ -104,19 +115,29 @@ Future<void> confirmRemoveVault(
   required String vaultId,
   required String name,
   int? threshold,
+  bool linked = false,
 }) async {
   final remove = await showAppConfirm(
     context,
-    title: 'Remove "$name"?',
-    body: threshold == null
-        ? 'This phone leaves the setup.'
-        : 'This deletes your key share from this phone. If fewer than '
+    title: linked ? 'Remove $name from $thisDevice?' : 'Remove "$name"?',
+    body: linked
+        ? 'It can be linked again from your phone.'
+        : threshold == null
+        ? '$thisDeviceTitle leaves the setup.'
+        : 'This deletes your key share from $thisDevice. If fewer than '
               '$threshold members keep theirs, the funds are lost for good.',
-    confirmLabel: 'Remove from this phone',
+    confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );
   if (!remove || !context.mounted) return;
-  if (!await confirmUnlock(context, ref, reason: 'Remove this vault')) return;
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Remove this vault',
+    action: 'Remove',
+  )) {
+    return;
+  }
   await ref.read(vaultProvider.notifier).removeVault(vaultId);
   if (!context.mounted) return;
   final next = ref.read(vaultProvider);

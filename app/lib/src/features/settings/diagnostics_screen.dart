@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -7,6 +7,7 @@ import '../../core/diagnostics/crash_log.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/security/desktop_secrets.dart';
 
 class DiagnosticsScreen extends StatefulWidget {
   const DiagnosticsScreen({super.key, this.log});
@@ -23,7 +24,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   CrashLog? get _log => widget.log ?? CrashLog.instance;
 
   Future<String> _load() async =>
-      await _log?.report(network: kZafeNetwork) ?? 'No log on this phone.';
+      await _log?.report(network: kZafeNetwork) ?? 'No log on $thisDevice.';
 
   Future<void> _clear() async {
     await _log?.clear();
@@ -78,7 +79,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
           ),
           children: [
             Text(
-              'Zafe sends no analytics. Errors stay on this phone, with personal details removed.',
+              'Zafe sends no analytics. Errors stay on $thisDevice, with personal details removed.',
               style: AppTypography.bodyMedium.copyWith(
                 color: colors.text.secondary,
               ),

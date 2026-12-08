@@ -40,7 +40,7 @@ fn move_dir(relay: &RelayClient) -> Result<std::path::PathBuf, NodeError> {
     relay
         .log_cache()
         .map(|c| c.dir().to_path_buf())
-        .ok_or_else(|| NodeError::Protocol("a relay move needs this phone's log copy".into()))
+        .ok_or_else(|| NodeError::Protocol("a relay move needs this device's log copy".into()))
 }
 
 pub fn move_state(relay: &RelayClient, material: &VaultMaterial) -> Option<MoveState> {
@@ -98,7 +98,7 @@ async fn state_here(
             | NodeError::RelayLostVault { .. }
             | NodeError::RelayMembership(_),
         ) => load_copy(relay, material.descriptor.vault_id, &material.log_key())?
-            .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into())),
+            .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into())),
         Err(e) => Err(e),
     }
 }
@@ -480,7 +480,7 @@ async fn new_relay_history(
     }
     let relay_len = theirs.len();
     let switched = switched_by(&their_state, &link.move_id);
-    let mut replace = false;
+    let mut replace = None;
     let (chain, state) = match load_copy(old, ids.vault, &key)? {
         None => (theirs, their_state),
         Some((ours, our_state)) => {
@@ -513,19 +513,25 @@ async fn new_relay_history(
                     ) {
                         return Err(NodeError::RelayForked { index: i });
                     }
-                    replace = true;
+                    replace = Some(dropped_record(
+                        &ours.entries()[i as usize..],
+                        &key,
+                        &me.public().sig_pk,
+                        Some(&our_state),
+                        &their_state,
+                    ));
                     (theirs, their_state)
                 }
             }
         }
     };
     Box::pin(check_relay_membership(&bare, me, link.label, &state)).await?;
-    if replace {
+    if let Some(retired) = &replace {
         if let Some(cache) = old.log_cache() {
-            cache.replace(&ids.vault, chain.entries())?;
+            replace_copy(cache, &ids.vault, retired, chain.entries())?;
         }
     } else if switched && chain.len() == relay_len {
-        save_copy(old, &chain);
+        keep_copy(old, &chain);
     }
     Ok((chain, state, relay_len, new))
 }
@@ -590,9 +596,10 @@ pub async fn follow_move<R: RngCore + CryptoRng>(
     if let Err(NodeError::TwoMoves) = Box::pin(move_notice(relay, me, material)).await {
         return Err(NodeError::TwoMoves);
     }
-    let (copy, copy_state) =
-        load_copy(relay, material.descriptor.vault_id, &material.log_key())?
-            .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+    let (copy, copy_state) = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
+        .ok_or_else(|| {
+        NodeError::Protocol("this device has no copy of the vault log".into())
+    })?;
     if copy_state
         .moves
         .iter()
@@ -714,7 +721,7 @@ async fn status_of(
         .ok_or_else(|| NodeError::Protocol("no move in progress".into()))?;
     let state = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
         .map(|(_, s)| s)
-        .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+        .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into()))?;
     let mut arrived = Vec::new();
     if let Some(m) = state
         .moves
@@ -892,19 +899,20 @@ async fn switch_relay<R: RngCore + CryptoRng>(
             .map_err(NodeError::Invalid)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
+        journal_own(new, me, &chain, &entry)?;
         match Box::pin(append_entry(new, me, ids, &entry)).await? {
             AppendResult::Appended { .. } => {
                 chain
                     .append(entry.clone(), &state.log_authors())
                     .map_err(proto)?;
                 state.apply_entry(&entry, &key);
-                save_copy(new, &chain);
+                keep_copy(new, &chain);
                 entry_bytes = Some(entry.to_bytes().map_err(proto)?);
                 break;
             }
             AppendResult::Conflict { .. } => {
                 Box::pin(fetch_rest(new, me, ids.label, &key, &mut chain, &mut state)).await?;
-                save_copy(new, &chain);
+                keep_copy(new, &chain);
             }
         }
     }
@@ -947,7 +955,7 @@ pub async fn cancel_move<R: RngCore + CryptoRng>(
     }
     let state = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
         .map(|(_, s)| s)
-        .ok_or_else(|| NodeError::Protocol("this phone has no copy of the vault log".into()))?;
+        .ok_or_else(|| NodeError::Protocol("this device has no copy of the vault log".into()))?;
     ms.cancelled = true;
     save_move(relay, material, &ms)?;
     let msg = MoveMessage::Cancelled {

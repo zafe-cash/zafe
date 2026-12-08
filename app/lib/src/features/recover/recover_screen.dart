@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,8 +22,18 @@ import '../../core/widgets/dot_qr_shape.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/repair.dart' as rust;
 import '../../rust/api/vault.dart' as rust_vault;
+
+import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
+import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart' show deskBack;
+
+part '../../desktop/desk_recover.dart';
 
 class RecoverScreen extends ConsumerStatefulWidget {
   const RecoverScreen({super.key});
@@ -52,7 +62,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_start());
+    unawaited(isDesktopPlatform ? _deskStart() : _start());
   }
 
   @override
@@ -168,7 +178,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
     final notifier = ref.read(vaultProvider.notifier);
     try {
       if (ref.read(vaultProvider).vaults.any((v) => v.id == p.vaultId)) {
-        throw UserFacingError('"${p.name}" is already on this phone.');
+        throw UserFacingError('"${p.name}" is already on $thisDevice.');
       }
       await notifier.addRestoredVault(
         vaultId: p.vaultId,
@@ -191,7 +201,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
       context,
       title: 'Start over?',
       body:
-          'This phone makes a new code. Send it to your co-signers; approvals of the old one won\'t count.',
+          '$thisDeviceTitle makes a new code. Send it to your co-signers; approvals of the old one won\'t count.',
       confirmLabel: 'Start over',
     );
     if (ok) {
@@ -216,6 +226,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final found = _found;
     if (found != null) {
       final summary = rust_vault.vaultSummary(material: found.material);
@@ -246,8 +257,8 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
               onPressed: () => SharePlus.instance.share(
                 ShareParams(
                   text:
-                      'Please move my Zafe seat to my new phone: in Zafe, open Signers, '
-                      '"Replace a lost phone", paste this code and send me the vault '
+                      'Please move my Zafe seat to my new device: in Zafe, open Signers, '
+                      '"Replace a lost device", paste this code and send me the vault '
                       'link it shows. I\'ll call to compare safety words.\n\n${code.code}',
                 ),
               ),
@@ -325,18 +336,18 @@ class RecoverBody extends StatelessWidget {
         'Approved. Tap Words match for a co-signer you compared words with.',
       rust.RecoveryStage.repairing =>
         needed == 0
-            ? 'Approved. Your co-signers\' phones are rebuilding your key.'
+            ? 'Approved. Your co-signers\' devices are rebuilding your key.'
             : 'Approved. Rebuilding your key: $received of $needed co-signers done.',
-      rust.RecoveryStage.done => 'Done. Saving the vault on this phone.',
+      rust.RecoveryStage.done => 'Done. Saving the vault on $thisDevice.',
       rust.RecoveryStage.pending =>
-        'Your co-signers wait up to 3 days before finishing, in case the old phone still works.',
+        'Your co-signers wait up to 3 days before finishing, in case the old device still works.',
       _ => 'Waiting for your co-signers to approve.',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Send this code to a co-signer and add the vault link they send back. Once enough approve, their phones rebuild your key here.',
+          'Send this code to a co-signer and add the vault link they send back. Once enough approve, their devices rebuild your key here.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

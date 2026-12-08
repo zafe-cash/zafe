@@ -68,8 +68,10 @@ impl Fixture {
         let mut pools: Vec<MemoryPoolStore> = (0..3).map(|_| MemoryPoolStore::default()).collect();
         let mut published: Vec<Vec<Vec<u8>>> = Vec::new();
         for (i, pool) in pools.iter_mut().enumerate() {
-            published
-                .push(new_pool_commitments(&members[i].1.key_package, 2, pool, &mut rng).unwrap());
+            published.push(
+                new_pool_commitments(&members[i].1.key_package, 2, pool, b"vault", &mut rng)
+                    .unwrap(),
+            );
         }
         let groups = vec![vec![0, 1], vec![0, 2], vec![1, 2]];
         let mut next = [0usize; 3];
@@ -118,8 +120,13 @@ impl Fixture {
             key_package: &out.key_package,
             vault_fvk: out.vault_keys.fvk(),
         };
-        let (_, shares) =
-            signer.sign_groups(&self.pczt, &self.expected, &plan, &mut self.pools[member])?;
+        let (_, shares) = signer.sign_groups(
+            &[0; 16],
+            &self.pczt,
+            &self.expected,
+            &plan,
+            &mut self.pools[member],
+        )?;
         Ok(shares
             .into_iter()
             .map(|(g, s)| (g, s.iter().map(|x| x.serialize()).collect()))
@@ -223,7 +230,7 @@ fn a_bad_plan_consumes_nothing() {
         vault_fvk: out.vault_keys.fvk(),
     };
     let err = signer
-        .sign_groups(&f.pczt, &f.expected, &plan, &mut f.pools[0])
+        .sign_groups(&[0; 16], &f.pczt, &f.expected, &plan, &mut f.pools[0])
         .unwrap_err();
     assert!(matches!(err, SessionError::NoNonces));
     assert!(f.pools[0].contains(&f.commitments[0][0][0]));

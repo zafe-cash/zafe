@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,6 +27,17 @@ import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
 import 'backup_prompt_screen.dart' show backupStatusProvider;
 import '../../rust/api/backup.dart' as rust;
+
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+
+import '../../core/errors/zafe_error_copy.dart' show UserFacingError;
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_export.dart';
 
 class ExportScreen extends ConsumerStatefulWidget {
   const ExportScreen({super.key});
@@ -76,7 +87,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       [for (var i = 0; i < 3; i++) _matches(i)].every((m) => m);
 
   Future<void> _export() async {
-    if (!await confirmUnlock(context, ref, reason: 'Export a backup')) {
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Export a backup',
+      action: 'Export',
+    )) {
       throw const ActionCancelled();
     }
     final vault = ref.read(vaultProvider);
@@ -131,8 +147,11 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     await _saved();
   }
 
+  void _deskSet(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
     if (_done != null) {

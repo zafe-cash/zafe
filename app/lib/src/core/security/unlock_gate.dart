@@ -6,11 +6,13 @@ import '../../providers/device_lock_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../widgets/app_confirm.dart';
+import 'desktop_secrets.dart' show PasswordAuthenticator, yourDevice;
 
 Future<bool> confirmUnlock(
   BuildContext context,
   WidgetRef ref, {
   required String reason,
+  String action = 'Confirm',
   bool checkSeat = true,
 }) async {
   final pending = checkSeat
@@ -22,10 +24,10 @@ Future<bool> confirmUnlock(
     final left = timeLeft(pending.completesAt);
     final keep = await showAppConfirm(
       context,
-      title: 'Your seat is moving to a new phone',
+      title: 'Your seat is moving to a new device',
       body:
           'Your co-signers approved moving it${left == null ? '' : '; it moves in $left'}. '
-          'If this is your phone, keep your seat and call them.',
+          'If this is $yourDevice, keep your seat and call them.',
       confirmLabel: 'Keep my seat',
       cancelLabel: 'Not now',
       destructive: false,
@@ -33,6 +35,7 @@ Future<bool> confirmUnlock(
     if (keep && context.mounted) await keepMySeat(context, ref);
     if (!context.mounted) return false;
   }
+  PasswordAuthenticator.nextAction = action;
   final outcome = await ref
       .read(deviceAuthProvider)
       .unlock(required: true, reason: reason);

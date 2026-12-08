@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart'
@@ -31,6 +31,19 @@ import 'tor_setting_row.dart';
 import '../../core/widgets/app_segmented.dart';
 import '../../core/widgets/app_switch.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../core/platform/desktop_window.dart' show hasDesktopTray;
+import '../../providers/keep_running_provider.dart';
+import '../../providers/proposals_provider.dart';
+import '../../providers/tor_provider.dart';
+import '../../desktop/desk_activity.dart' show DeskSegmented;
+import '../../desktop/desk_unlinked.dart' show deskUnlink;
+import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
+import '../../desktop/desktop_status.dart' show deskVaultRelayUrl;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+
+part '../../desktop/desk_settings.dart';
 
 const _rowHeight = 44.0;
 
@@ -44,6 +57,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const _DeskSettings();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
@@ -51,6 +65,7 @@ class SettingsScreen extends ConsumerWidget {
     final paymentSounds = ref.watch(paymentSoundsProvider);
     final themeMode = ref.watch(themeModeProvider);
     final appLock = ref.watch(appLockDelayProvider);
+    final keepRunning = ref.watch(keepRunningProvider).value ?? false;
     final hasScreenLock = ref.watch(hasScreenLockProvider).value;
     final endpoints = ref.watch(endpointsProvider);
     final vaultRelay = ref.watch(activeVaultRelayProvider);
@@ -126,15 +141,17 @@ class SettingsScreen extends ConsumerWidget {
                       AppMenu(
                         items: [
                           for (final d in AppLockDelay.values)
-                            AppMenuItem(
-                              icon: d == AppLockDelay.off
-                                  ? AppIcons.unlock
-                                  : AppIcons.lock,
-                              label: d.label,
-                              selected: d == appLock,
-                              onTap: () =>
-                                  _setAppLock(context, ref, appLock, d),
-                            ),
+                            if (!isDesktopPlatform ||
+                                d != AppLockDelay.immediately)
+                              AppMenuItem(
+                                icon: d == AppLockDelay.off
+                                    ? AppIcons.unlock
+                                    : AppIcons.lock,
+                                label: d.label,
+                                selected: d == appLock,
+                                onTap: () =>
+                                    _setAppLock(context, ref, appLock, d),
+                              ),
                         ],
                         builder: (context, open) => row(
                           icon: appLock == AppLockDelay.off
@@ -146,6 +163,13 @@ class SettingsScreen extends ConsumerWidget {
                           onTap: open,
                         ),
                       ),
+                      if (usesSealedStore)
+                        row(
+                          icon: AppIcons.key,
+                          label: 'Password',
+                          chevron: true,
+                          onTap: () => context.push('/computer-password'),
+                        ),
                       if (hasScreenLock == false) const _NoScreenLockNote(),
                     ],
                   ),
@@ -191,7 +215,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _Group(
-                    title: 'This phone',
+                    title: isDesktopPlatform ? 'This computer' : 'This phone',
                     rows: [
                       row(
                         icon: AppIcons.globe,
@@ -200,24 +224,39 @@ class SettingsScreen extends ConsumerWidget {
                         chevron: true,
                         onTap: () => context.push('/zcash-server'),
                       ),
-                      row(
-                        icon: AppIcons.bell,
-                        label: 'Notifications',
-                        value: switch (notifications) {
-                          true => 'On',
-                          false => 'Off',
-                          null => null,
-                        },
-                        chevron: true,
-                        onTap: () async {
-                          if (notifications == true) {
-                            await openAppSettings();
-                          } else {
-                            await enableNotifications(ref);
-                          }
-                          ref.invalidate(notificationsEnabledProvider);
-                        },
-                      ),
+                      if (hasDesktopTray)
+                        row(
+                          icon: AppIcons.bell,
+                          label: 'Keep running when closed',
+                          onTap: () => ref
+                              .read(keepRunningProvider.notifier)
+                              .set(!keepRunning),
+                          trailing: AppSwitch(
+                            value: keepRunning,
+                            semanticsLabel: 'Keep running when closed',
+                            onChanged: (v) =>
+                                ref.read(keepRunningProvider.notifier).set(v),
+                          ),
+                        ),
+                      if (!isDesktopPlatform)
+                        row(
+                          icon: AppIcons.bell,
+                          label: 'Notifications',
+                          value: switch (notifications) {
+                            true => 'On',
+                            false => 'Off',
+                            null => null,
+                          },
+                          chevron: true,
+                          onTap: () async {
+                            if (notifications == true) {
+                              await openAppSettings();
+                            } else {
+                              await enableNotifications(ref);
+                            }
+                            ref.invalidate(notificationsEnabledProvider);
+                          },
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -261,7 +300,9 @@ class SettingsScreen extends ConsumerWidget {
                       row(
                         icon: AppIcons.help,
                         label: 'Diagnostic report',
-                        value: 'Stays on this phone',
+                        value: isDesktopPlatform
+                            ? 'Stays on this computer'
+                            : 'Stays on $thisDevice',
                         chevron: true,
                         onTap: () => context.push('/diagnostics'),
                       ),
@@ -308,6 +349,7 @@ class SettingsScreen extends ConsumerWidget {
           context,
           ref,
           reason: 'Unlock to change the app lock',
+          action: 'Unlock',
         )) {
       return;
     }
@@ -368,7 +410,7 @@ class _NoScreenLockNoteState extends ConsumerState<_NoScreenLockNote> {
             child: Text.rich(
               TextSpan(
                 text:
-                    'Set a screen lock on this phone to protect approvals. '
+                    'Set a screen lock on $thisDevice to protect approvals. '
                     'Until then, Zafe can\'t ask for it. ',
                 children: [
                   TextSpan(

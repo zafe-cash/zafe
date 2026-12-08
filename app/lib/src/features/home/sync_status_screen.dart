@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +25,16 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desktop_frame.dart'
+    show DeskLocation, SyncTone, deskFailure;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+import '../../desktop/desktop_status.dart' show DeskNotice, deskVaultRelayUrl;
+import '../../desktop/desk_onboarding.dart' show DeskNote;
+import '../../desktop/desk_security_chip.dart' show DeskSecurityChip;
+
+part '../../desktop/desk_status_page.dart';
 
 SyncFailure? currentSyncFailure(WidgetRef ref) {
   final syncError = ref.watch(vaultProvider.select((v) => v.syncError));
@@ -91,6 +101,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Restore the vault on the server',
+      action: 'Restore',
     )) {
       throw const ActionCancelled();
     }
@@ -98,7 +109,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     if (!mounted) return;
     setState(
       () => _repaired = entries == 0
-          ? 'The server already has everything this phone has.'
+          ? 'The server already has everything $thisDevice has.'
           : 'Restored $entries entries on the server.',
     );
   }
@@ -117,6 +128,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Follow the server\'s history',
+      action: 'Follow',
     )) {
       throw const ActionCancelled();
     }
@@ -150,6 +162,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
       context,
       ref,
       reason: 'Move $name to ${relayHost(url)}',
+      action: 'Move',
     )) {
       throw const ActionCancelled();
     }
@@ -167,6 +180,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final failure = currentSyncFailure(ref);
     final vault = ref.watch(vaultProvider);

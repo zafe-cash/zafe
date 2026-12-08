@@ -326,7 +326,77 @@ Never checked on a real phone:
 - [ ] One-time ceremony encryption keys (§10.4.4): forward secrecy for DKG, refresh,
       reshare and repair messages; must ship before refresh or reshare.
 - [ ] Migration to a new vault (hostile removal; change t until resharing ships) (§10.3).
-- [ ] Desktop builds (Vizor has desktop layouts).
+- [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
+      [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
+- [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
+      Backend 2a built 2026-12-08 (relay readers `RELAY_DB` 9, `link`, `view`, `zafe link`,
+      `scripts/link-e2e.sh`). Built 2026-12-08: drafts over the relay (2b: `Kind::Draft`,
+      `link::draft`), the bridge both sides (`api/link.rs`, `api/linked.rs`), the phone screens
+      (Signers entry, intro, scanner, check screen, linked computers list, unknown-computer
+      warning, draft card and Payment request, the three notifications), the desktop screens
+      (frames 30 to 34) and the site page "Phone and computer". Left: names and read state over
+      the relay (`LinkSync`), relay promotion before the app, the live watch for a linked vault
+      (it polls every 15 s), the history CSV on a computer, re-granting after a reseed or move,
+      and the items under "Open" in [desktop.md](desktop.md#linked-computer-backend-2a).
+- [ ] Flake to watch (2026-12-08, `desktop` at 232d332): app flow `backup_restore` failed once in three runs; after Restore vault the "Turn on notifications" prompt was still up 120 s after a "Not now" tap that returned success (tap lost, or the prompt shown twice). Passed twice after. The branch touches restore (seat guard reset).
+- [ ] Desktop updates and release pipeline: built 2026-12-08, never run
+      ([desktop/release.md](desktop/release.md)). Left: create the update key, apt key and
+      `desktop-release` environment; first run of `desktop-release.yml`; a Windows 11 upgrade
+      test (card, UAC, relaunch, anchor kept); SignPath after the first unsigned release;
+      winget; Sparkle once macOS is Developer ID signed (the card links the release until
+      then); zsync for the AppImage (full download today).
+- [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
+      hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). Anchored nonces (TPM
+      counter at launch, memory fallback, VM refuses a seat) due before any desktop release
+      ([desktop/rollback-parity.md](desktop/rollback-parity.md) §4.11 build order). Stage 1
+      (core store behind a counter trait with a fake, `tests/anchored_store.rs`) built
+      2026-12-08. Stage 2 (`crates/zafe-tpm`: TPM counter + install id, define/undefine,
+      PCP-wrapped secret, Linux sealed secret, Windows write-through rename) built 2026-12-08;
+      exercised on the Windows laptop as a standard user, the elevated define not yet run;
+      Linux untested on hardware. Stage 4 core (memory anchor store with sleep backstop,
+      release marks + automatic re-approval of a lost unreleased nonce, the phone rule, a
+      one-open anchored snapshot; `tests/reapproval.rs`) built 2026-12-08. Stage 3a wiring
+      (desktop store selection, sleep hooks in the runners, `zafe-tpm-setup` and the installer
+      step, VM detection, rollback-parity §6g) built 2026-12-08, runners and installers not run.
+      Secure this computer and VM screens built 2026-12-08 (design frames 25-27; the decline
+      refusal is detected only after a tap: no bridge field says it in advance). Next: the
+      AppImage elevated step, key-only
+      loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
+      of the sleep clock and hooks.
+- [ ] Windows: a record path that fails `trusted_folder` (install outside Program Files,
+      `flutter run`, an MSIX package) makes `signing::chosen` error, so the app has no
+      computer store at all instead of the memory anchor (traced from the code 2026-12-08,
+      not run; [desktop/msix-store.md](desktop/msix-store.md) §2.1).
+- [ ] Microsoft Store (MSIX), for the user to decide: wallets need a Company account (Policy
+      10.2.6); the spike recommends the Store later, memory anchor only unless
+      `allowElevation` is approved; test build `app/desktop/package-msix.sh` + `windows-msix`
+      dispatch job, not run yet ([desktop/msix-store.md](desktop/msix-store.md)).
+- [ ] Desktop: tray + keep running, Windows capture exclusion ([desktop.md](desktop.md)).
+- [ ] Desktop payment sounds, built 2026-12-08 ([desktop.md](desktop.md) blocker 6): the Linux
+      app played to the end through WSLg's PulseAudio, and `PlaySoundW` took every WAV on a
+      Windows host (a test exe). Left: listen on each OS; macOS and the Windows runner are
+      only built in CI.
+- [ ] Seat-on-another-device guard: core, bridge and the Needs you card (desktop and phone,
+      frame 29) built 2026-12-08; left: the items under "Open" in [desktop.md](desktop.md)
+      blocker 4, and a run on a real second device.
+- [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
+      keeper lock, Home, Activity, Review, composer, Sent, Receive, Signers, Settings,
+      Welcome, setup ceremony, scan dialog with webcam, every sheet as a dialog, mock frames
+      17-24 (create, join, restore, first-run password, backup, recover, status, received,
+      viewing key), 25-29 (security chip, Secure this computer, VM dialog, decline after a
+      restart, seat on another device). Unmocked pages (password change, server and move pages, diagnostics,
+      replace a device, backup prompt) are phone content in `DeskSubPage`. Not built: drag
+      and drop of a backup file (`desktop_drop` also ships Android and iOS code), ghost-text
+      word completion in restore (completion runs on space and blur), search. Webcam view
+      unverified on a real camera, macOS and Windows.
+- [ ] Desktop copy: docs pages for desktop install and the tray. ("Device" for other members'
+      devices and lost/new/old devices is done in the app, core errors and docs; the device in
+      hand stays `thisDevice`/`yourDevice`. Marketing pages still say phone.)
+- [ ] Release note: co-signers on an older app see "Replace a lost phone", while the recovery
+      message names "Replace a lost device".
+- [ ] Test: a restored phone re-approves a possibly-signed proposal, then rejects it after
+      the old phone released a share ([desktop.md](desktop.md) "Found on the way").
+- [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.
 - [ ] dApp SDK: proposal requests from other apps.
 - [ ] Hardware members (Keystone, Ledger) if they gain FROST support.
 - [ ] Payment disclosures (ZIP 311-style proofs for auditors).

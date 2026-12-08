@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../desktop/desk_welcome.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -15,6 +17,7 @@ import '../../providers/vault_provider.dart';
 import 'onboarding_art.dart';
 import 'welcome_art.dart';
 import '../../core/widgets/line_icon.dart';
+import '../../core/security/desktop_secrets.dart';
 
 final _doorTaps = ValueNotifier<int>(0);
 
@@ -29,6 +32,16 @@ class WelcomeScreen extends ConsumerWidget {
     Future<void> cancel() async {
       await ref.read(vaultProvider.notifier).cancelAddVault();
       if (context.mounted) context.go('/home');
+    }
+
+    if (isDesktopPlatform) {
+      return PopScope(
+        canPop: !adding,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) cancel();
+        },
+        child: DeskWelcome(adding: adding, onCancel: cancel),
+      );
     }
 
     Widget content({double top = 0, required bool centred}) => Padding(
@@ -208,7 +221,7 @@ Future<void> _alreadyInAVault(BuildContext context) async {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Without one, your co-signers can move your seat to this phone.',
+                'Without one, your co-signers can move your seat to $thisDevice.',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyMedium.copyWith(
                   color: colors.text.secondary,

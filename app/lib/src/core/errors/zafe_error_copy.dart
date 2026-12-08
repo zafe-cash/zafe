@@ -1,5 +1,6 @@
 import '../../rust/api/error.dart';
 import '../config/network_config.dart';
+import '../security/desktop_secrets.dart';
 
 class UserFacingError implements Exception {
   const UserFacingError(this.message);
@@ -57,9 +58,9 @@ String zafeErrorMessage(
       'The server no longer has this vault. A member can restore it from the sync '
           'status on Home.',
     ZafeErrorKind.relayForked =>
-      'The server shows a different history than this phone saw, so Zafe ignores it. Check with the other members first.',
+      'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other members first.',
     ZafeErrorKind.logCopyInvalid =>
-      'This phone\'s saved history is damaged. Check with the other members, then follow the server.',
+      '$thisDeviceTitle\'s saved history is damaged. Check with the other members, then follow the server.',
     ZafeErrorKind.relayMembership =>
       'The server\'s members or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
     ZafeErrorKind.tls =>
@@ -73,7 +74,7 @@ String zafeErrorMessage(
     ZafeErrorKind.wrongNetwork =>
       'The Zcash server is on another network. Pick another one in Settings.',
     ZafeErrorKind.walletDatabase =>
-      'This phone couldn\'t read the vault\'s wallet data. Try again.',
+      '$thisDeviceTitle couldn\'t read the vault\'s wallet data. Try again.',
     ZafeErrorKind.torConnecting =>
       'Zafe is still connecting to Tor. Nothing was sent; try again in a moment.',
     ZafeErrorKind.torFailed =>
@@ -99,10 +100,36 @@ String zafeErrorMessage(
     ZafeErrorKind.moveUnconfirmed =>
       'Can\'t reach ${_host(error.message)} to check the move, so nothing was sent. '
           'Try again, or cancel your move to stay on this server.',
+    ZafeErrorKind.wrongPassword => 'Wrong password',
     ZafeErrorKind.moveConflict =>
       'The new server\'s history doesn\'t match this one. Cancel the move and start a new one.',
+    ZafeErrorKind.seatElsewhere =>
+      'Your seat in this vault is in use on another device, so this one stopped signing.',
+    ZafeErrorKind.seatUnchecked =>
+      'This device can\'t check its own record of the vault, so it stopped signing.',
+    ZafeErrorKind.deviceStorageFull =>
+      'Not enough space on this device to record your vault entries. Free up space and try again.',
     ZafeErrorKind.alreadySigned =>
       'Your signature is already out, so you can\'t decline this payment. Its proposer can cancel it.',
+    ZafeErrorKind.linkBadCode =>
+      'That isn\'t a link code. Scan the one Zafe shows on your computer.',
+    ZafeErrorKind.linkExpired =>
+      'That code expired. Scan the new one on your computer.',
+    ZafeErrorKind.linkOtherServer =>
+      'The vault is on ${error.message}. Set that server on the computer, then scan again.',
+    ZafeErrorKind.linkContested =>
+      'More than one phone answered this code. Show a new one and scan again.',
+    ZafeErrorKind.linkTaken =>
+      'Another member\'s phone already linked this computer. Show a new code.',
+    ZafeErrorKind.linkBadMaterial =>
+      'The link didn\'t check out, so nothing was saved. Show a new code and scan again.',
+    ZafeErrorKind.tooManyReaders =>
+      'Two computers are linked. Unlink one first.',
+    ZafeErrorKind.unlinked => 'This computer was unlinked.',
+    ZafeErrorKind.notLinkedHere =>
+      'Not linked on this server. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultMoved =>
+      'This vault moved servers. Open Zafe on your phone.',
     ZafeErrorKind.other => fallback,
   };
 }

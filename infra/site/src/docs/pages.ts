@@ -23,7 +23,7 @@ export const sections: DocSection[] = [
         slug: 'what-is-zafe',
         title: 'What Zafe is',
         label: 'What is Zafe',
-        summary: 'A shielded Zcash wallet that a group controls together from their phones.',
+        summary: 'A shielded Zcash wallet that a group controls together from their devices.',
         related: ['create-a-vault', 'security', 'servers'],
       },
       {
@@ -42,15 +42,28 @@ export const sections: DocSection[] = [
         slug: 'safety-words',
         title: 'Compare safety words',
         label: 'Safety words',
-        summary: 'Four words prove that every phone in the setup talks to the same people.',
+        summary: 'Four words prove that every device in the setup talks to the same people.',
         related: ['create-a-vault', 'join-a-vault', 'lost-phone'],
       },
       {
         slug: 'backups',
         title: 'Back up your key share',
         label: 'Backups',
-        summary: 'An encrypted file and 12 words let you restore your seat on a new phone.',
+        summary: 'An encrypted file and 12 words let you restore your seat on a new device.',
         related: ['lost-phone', 'security', 'create-a-vault'],
+      },
+      {
+        slug: 'desktop',
+        title: 'Zafe on a computer',
+        label: 'Desktop',
+        summary: 'Windows, Linux and macOS: a password protects your share, one seat lives on one device.',
+        related: ['backups', 'security', 'phone-and-computer'],
+      },
+      {
+        slug: 'phone-and-computer',
+        title: 'Phone and computer',
+        summary: 'Link a computer to your phone: it views and drafts, your phone approves.',
+        related: ['desktop', 'send', 'security'],
       },
     ],
   },
@@ -76,7 +89,7 @@ export const sections: DocSection[] = [
         slug: 'approve',
         title: 'Approve a payment',
         label: 'Approve',
-        summary: 'Your phone rebuilds the transaction and checks it before you sign.',
+        summary: 'Your device rebuilds the transaction and checks it before you sign.',
         related: ['send', 'waiting-and-expired', 'security'],
       },
       {
@@ -90,13 +103,13 @@ export const sections: DocSection[] = [
   },
   {
     id: 'phones',
-    title: 'Phones',
+    title: 'Devices',
     pages: [
       {
         slug: 'lost-phone',
-        title: 'Replace a lost phone',
-        label: 'Lost phone',
-        summary: 'Restore your backup, or let your co-signers move your seat to a new phone.',
+        title: 'Replace a lost device',
+        label: 'Lost device',
+        summary: 'Restore your backup, or let your co-signers move your seat to a new device.',
         related: ['backups', 'safety-words', 'security'],
       },
     ],
@@ -138,7 +151,7 @@ export const sections: DocSection[] = [
       {
         slug: 'tor',
         title: 'Use Tor',
-        summary: 'Hide this phone’s IP address from the servers Zafe talks to.',
+        summary: 'Hide this device’s IP address from the servers Zafe talks to.',
         related: ['servers', 'security', 'troubleshooting'],
       },
       {
@@ -158,7 +171,7 @@ export const sections: DocSection[] = [
         slug: 'updates',
         title: 'Update Zafe',
         label: 'Updates',
-        summary: 'Keep every phone in the vault on a current version, before NU7 on November 5.',
+        summary: 'Keep every device in the vault on a current version, before NU7 on November 5.',
         related: ['troubleshooting', 'move-servers'],
       },
       {

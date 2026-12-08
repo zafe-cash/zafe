@@ -4,10 +4,11 @@ use rand::rngs::OsRng;
 use zafe_core::{
     durable,
     node::{self, VaultMaterial},
-    nonce_store::{FileNonceStore, FilePoolStore, NonceKey},
     relay_client::RelayClient,
     repair,
+    seat_guard::Seat,
     session::{NonceStore, ProposalId},
+    signing_store::{Nonces, Pool},
     state_dir,
     vault::{ProposalStatus, ProposedPayment, VaultState},
     wallet::{
@@ -80,6 +81,30 @@ pub struct ScannedPayment {
 pub struct ScannedRequest {
     pub payments: Vec<ScannedPayment>,
     pub problem: String,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn payment_request_uri(
+    address: String,
+    amount_zat: u64,
+    memo: String,
+) -> Result<String, ZafeError> {
+    let recipient = zcash_address::ZcashAddress::try_from_encoded(address.trim())
+        .map_err(|_| ZafeError::invalid("Invalid address"))?;
+    let amount = zcash_protocol::value::Zatoshis::from_u64(amount_zat)
+        .map_err(|_| ZafeError::invalid("Invalid amount"))?;
+    let payment = zip321::Payment::new(
+        recipient,
+        (amount_zat > 0).then_some(amount),
+        memo_bytes(memo.trim())?,
+        None,
+        None,
+        vec![],
+    )
+    .map_err(|_| ZafeError::invalid("This address can't receive this request"))?;
+    zip321::TransactionRequest::new(vec![payment])
+        .map(|request| request.to_uri())
+        .map_err(|_| ZafeError::invalid("This request can't be made"))
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -165,7 +190,7 @@ fn memo_bytes(text: &str) -> Result<Option<MemoBytes>, ZafeError> {
         .map_err(|_| ZafeError::invalid("Message is too long"))
 }
 
-fn memo_text(bytes: &[u8]) -> String {
+pub(crate) fn memo_text(bytes: &[u8]) -> String {
     MemoBytes::from_bytes(bytes)
         .ok()
         .and_then(|b| Memo::try_from(b).ok())
@@ -224,6 +249,7 @@ pub struct ProposalInfo {
     pub maybe_signed: bool,
     pub invalidated_by: Option<String>,
     pub needs_new_proposal: bool,
+    pub can_approve_again: bool,
 }
 
 fn parse_id(hex_id: &str) -> Result<ProposalId, ZafeError> {
@@ -241,22 +267,36 @@ fn request_file(state_dir: &str, id: &ProposalId) -> PathBuf {
     leader_dir(state_dir).join(format!("{}.{}", hex::encode(id), state_dir::REQUEST_EXT))
 }
 
-fn nonce_key(seeds: &[u8], m: &VaultMaterial) -> NonceKey {
-    NonceKey::derive(seeds, &m.descriptor.vault_id)
+pub(crate) fn stores(
+    state_dir: &str,
+    seeds: &[u8],
+    m: &VaultMaterial,
+) -> Result<(Nonces, Pool), ZafeError> {
+    let (mut nonces, mut pool) = crate::signing::stores(state_dir, seeds, m.descriptor.vault_id)
+        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
+    if let Ok(Seat::Elsewhere(_)) = super::seat::seat_of(&m.descriptor.vault_id) {
+        if let Err(e) = node::park_nonces(&mut nonces) {
+            eprintln!("seat elsewhere, nonces not discarded yet: {e}");
+        }
+        if let Err(e) = node::park_pool(&mut pool) {
+            eprintln!("seat elsewhere, pool not discarded yet: {e}");
+        }
+    }
+    Ok((nonces, pool))
 }
 
-fn pool_store(state_dir: &str, seeds: &[u8], m: &VaultMaterial) -> FilePoolStore {
-    FilePoolStore::new(
-        PathBuf::from(state_dir).join(state_dir::POOL),
-        nonce_key(seeds, m),
-    )
+fn park(state_dir: &str, seeds: &[u8], m: &VaultMaterial) {
+    if let Err(e) = stores(state_dir, seeds, m) {
+        eprintln!("seat elsewhere: {e}");
+    }
 }
 
-fn nonce_store(state_dir: &str, seeds: &[u8], m: &VaultMaterial) -> FileNonceStore {
-    FileNonceStore::new(
-        PathBuf::from(state_dir).join(state_dir::NONCES),
-        nonce_key(seeds, m),
-    )
+fn pool_store(state_dir: &str, seeds: &[u8], m: &VaultMaterial) -> Result<Pool, ZafeError> {
+    stores(state_dir, seeds, m).map(|(_, pool)| pool)
+}
+
+fn nonce_store(state_dir: &str, seeds: &[u8], m: &VaultMaterial) -> Result<Nonces, ZafeError> {
+    stores(state_dir, seeds, m).map(|(nonces, _)| nonces)
 }
 
 fn info(
@@ -265,10 +305,11 @@ fn info(
     state_dir: &str,
     seeds: &[u8],
     m: &VaultMaterial,
-) -> Vec<ProposalInfo> {
+) -> Result<Vec<ProposalInfo>, ZafeError> {
     let d = &state.descriptor;
-    let nonces = nonce_store(state_dir, seeds, m);
-    let pool = pool_store(state_dir, seeds, m);
+    let members: Vec<[u8; 32]> = node::members_by_pk(state).into_keys().collect();
+    let (nonces, pool) = stores(state_dir, seeds, m)?;
+    let (nonces, pool) = zafe_core::signing_store::snapshot(nonces, pool);
     let view = super::vault::synced_view(&m.descriptor.vault_id);
     let anyway = view
         .as_ref()
@@ -360,17 +401,24 @@ fn info(
             .map(|q| hex::encode(q.id)),
             needs_reapproval: matches!(p.status, ProposalStatus::Open | ProposalStatus::Approved)
                 && match p.approvals.get(&me) {
-                    Some(c) if !c.is_empty() => !nonces.contains(&p.id, &p.pczt_hash),
+                    Some(c) if !c.is_empty() => {
+                        !nonces.contains(&p.id, &p.pczt_hash)
+                            && p.may_approve_again(&me, d.threshold, &members)
+                            || (node::approval_stale(state, p, &me, &nonces)
+                                || node::approval_unlogged(p, &me, &nonces))
+                                && !node::auto_approval_allowed(state, p, &me)
+                    }
                     Some(_) => p.shares.contains_key(&me) && p.one_tap_blocked(),
                     None => false,
                 },
             needs_new_proposal: node::one_tap_stuck(state, &p.id, &me, &pool),
+            can_approve_again: node::can_approve_again(state, p, &me, &nonces),
         })
         .collect();
     out.sort_by_key(|p| {
         std::cmp::Reverse(state.proposals[&parse_id(&p.id).expect("own id")].log_index)
     });
-    out
+    Ok(out)
 }
 
 pub struct ProposalList {
@@ -452,14 +500,25 @@ pub fn list_proposals(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&relay_url, &m);
-    let mut pool = pool_store(&state_dir, &seeds, &m);
+    let mut pool = pool_store(&state_dir, &seeds, &m)?;
     let reset_marker = PathBuf::from(&state_dir).join(state_dir::POOL_RESET);
     let reset = reset_marker.exists();
     let mut watch = crate::diag::Stopwatch::new("proposals");
     let state = runtime().block_on(async {
-        let notes = super::vault::note_count(&m.descriptor.vault_id);
-        let (mut chain, mut state) = node::load_state(&relay, &me, &m).await?;
+        let notes =
+            super::vault::note_count(&m.descriptor.vault_id).filter(|_| crate::signing::PHONE);
+        let node::Loaded {
+            mut chain,
+            mut state,
+            seat,
+        } = node::load_vault(&relay, &me, &m).await?;
         watch.lap("log");
+        if seat != Seat::Here {
+            if matches!(seat, Seat::Elsewhere(_)) {
+                park(&state_dir, &seeds, &m);
+            }
+            return Ok::<_, ZafeError>((state, false));
+        }
         if repair::seat_finishing(&relay, &me, &m, &state).await {
             return Ok::<_, ZafeError>((state, true));
         }
@@ -521,9 +580,13 @@ pub fn list_proposals(
     watch.finish();
     let (state, seat_finishing) = state?;
     node::forget_closed(&state, &me.public().sig_pk, tip_height, &mut pool);
-    node::forget_closed_nonces(&state, tip_height, &mut nonce_store(&state_dir, &seeds, &m));
+    node::forget_closed_nonces(
+        &state,
+        tip_height,
+        &mut nonce_store(&state_dir, &seeds, &m)?,
+    );
     Ok(ProposalList {
-        items: info(&state, me.public().sig_pk, &state_dir, &seeds, &m),
+        items: info(&state, me.public().sig_pk, &state_dir, &seeds, &m)?,
         newer_version_entries: state.newer_version_entries() as u32,
         shared_names: shared_names(&state),
         backed_up: backed_up(&state),
@@ -685,7 +748,7 @@ fn pending_seat_moves(
         .collect()
 }
 
-fn backed_up(state: &VaultState) -> Vec<String> {
+pub(crate) fn backed_up(state: &VaultState) -> Vec<String> {
     state
         .backups
         .iter()
@@ -694,7 +757,7 @@ fn backed_up(state: &VaultState) -> Vec<String> {
         .collect()
 }
 
-fn shared_names(state: &VaultState) -> Vec<SignerName> {
+pub(crate) fn shared_names(state: &VaultState) -> Vec<SignerName> {
     let folded = |name: &str| name.trim().to_lowercase();
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
     for name in state.names.values() {
@@ -881,8 +944,7 @@ pub fn propose_and_approve(
             return Err(e);
         }
     };
-    let mut store = nonce_store(&state_dir, &seeds, &m);
-    let mut pool = pool_store(&state_dir, &seeds, &m);
+    let (mut store, mut pool) = stores(&state_dir, &seeds, &m)?;
     let approved = runtime().block_on(node::approve_after_propose(
         &relay,
         &me,
@@ -913,7 +975,7 @@ pub fn propose_and_approve(
         id: hex::encode(p.id),
         approved,
         approve_error,
-        items: info(&p.state, me.public().sig_pk, &state_dir, &seeds, &m),
+        items: info(&p.state, me.public().sig_pk, &state_dir, &seeds, &m)?,
     })
 }
 
@@ -1224,6 +1286,7 @@ pub fn approve_proposal(
     seeds: Vec<u8>,
     material: Vec<u8>,
     proposal_id: String,
+    again: bool,
 ) -> Result<ApproveResult, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
@@ -1232,19 +1295,21 @@ pub fn approve_proposal(
     let mut watch = crate::diag::Stopwatch::new("approve");
     let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, None)?;
     watch.lap("tip");
-    let mut store = nonce_store(&state_dir, &seeds, &m);
-    let mut pool = pool_store(&state_dir, &seeds, &m);
-    let approved = runtime().block_on(node::approve(
-        &vault_relay(&relay_url, &m),
-        &me,
-        &m,
-        &net,
-        &view,
-        id,
-        &mut store,
-        &mut pool,
-        &mut OsRng,
-    ))?;
+    let (mut store, mut pool) = stores(&state_dir, &seeds, &m)?;
+    let relay = vault_relay(&relay_url, &m);
+    let approved = runtime().block_on(async {
+        if again {
+            node::approve_again(
+                &relay, &me, &m, &net, &view, id, &mut store, &mut pool, &mut OsRng,
+            )
+            .await
+        } else {
+            node::approve(
+                &relay, &me, &m, &net, &view, id, &mut store, &mut pool, &mut OsRng,
+            )
+            .await
+        }
+    })?;
     watch.steps(&approved.timings);
     watch.finish();
     Ok(ApproveResult {
@@ -1270,8 +1335,8 @@ pub fn reject_proposal(
         &me,
         &m,
         id,
-        &mut nonce_store(&state_dir, &seeds, &m),
-        &pool_store(&state_dir, &seeds, &m),
+        &mut nonce_store(&state_dir, &seeds, &m)?,
+        &pool_store(&state_dir, &seeds, &m)?,
         &mut OsRng,
     ));
     watch.lap("relay");
@@ -1391,25 +1456,47 @@ pub fn answer_signing_requests(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let net = network(&m.descriptor.network)?;
-    let mut store = nonce_store(&state_dir, &seeds, &m);
+    let mut store = nonce_store(&state_dir, &seeds, &m)?;
+    if super::seat::seat_of(&m.descriptor.vault_id)? != Seat::Here {
+        return Ok(0);
+    }
     let mut watch = crate::diag::Stopwatch::new("respond");
     let tip = match tip_height {
         Some(tip) => tip,
         None => local_tip(&db_dir, &db_key, &lightwalletd_url, &m)?,
     };
     watch.lap("tip");
-    let report = runtime().block_on(node::respond(
-        &vault_relay(&relay_url, &m),
-        &me,
-        &m,
-        &net,
-        tip,
-        &mut store,
-        &mut OsRng,
-    ));
+    let relay = vault_relay(&relay_url, &m);
+    let report = match runtime().block_on(node::respond(
+        &relay, &me, &m, &net, tip, &mut store, &mut OsRng,
+    )) {
+        Err(node::NodeError::SeatElsewhere { .. }) => {
+            park(&state_dir, &seeds, &m);
+            return Ok(0);
+        }
+        Err(node::NodeError::SeatUnchecked(_)) => return Ok(0),
+        other => other?,
+    };
     watch.lap("relay");
+    let due = node::refresh_due(&relay, &m, &me.public().sig_pk, tip, &store);
+    match due.map_err(ZafeError::from).and_then(|due| {
+        due.then(|| chain_view(&db_dir, &db_key, &lightwalletd_url, &m, None))
+            .transpose()
+    }) {
+        Ok(None) => {}
+        Ok(Some(view)) => {
+            let mut pool = pool_store(&state_dir, &seeds, &m)?;
+            if let Err(e) = runtime().block_on(Box::pin(node::refresh_dead_rounds(
+                &relay, &me, &m, &net, &view, &mut store, &mut pool, &mut OsRng,
+            ))) {
+                eprintln!("approving again: {e}");
+            }
+        }
+        Err(e) => eprintln!("approving again: {e}"),
+    }
+    watch.lap("rounds");
     watch.finish();
-    Ok(report?.answered.len() as u32)
+    Ok(report.answered.len() as u32)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1547,16 +1634,33 @@ pub fn send_with_progress(
         return Ok(());
     }
 
-    let request = match fs::read(&req_path) {
-        Ok(bytes) => node::decode_request(&bytes)?,
-        Err(_) => {
+    let own_path =
+        leader_dir(&state_dir).join(format!("{}.{}", hex::encode(id), state_dir::OWN_SHARES_EXT));
+    let kept = fs::read(&req_path)
+        .ok()
+        .map(|bytes| node::decode_request(&bytes))
+        .transpose()?;
+    let kept = match kept {
+        Some(request) if node::request_is_live(&state, &request) => Some(request),
+        Some(_) => {
+            let _ = fs::remove_file(&req_path);
+            let _ = fs::remove_file(&own_path);
+            None
+        }
+        None => None,
+    };
+    let request = match kept {
+        Some(request) => request,
+        None => {
             let used_path = leader_dir(&state_dir).join(state_dir::USED_COMMITMENTS);
             let mut used: BTreeSet<[u8; 32]> = match fs::read(&used_path) {
                 Ok(bytes) => node::decode_used_commitments(&bytes)?,
                 Err(_) => BTreeSet::new(),
             };
+            let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, Some(&state))?;
+            let (mut store, mut pool) = stores(&state_dir, &seeds, &m)?;
             let sent = runtime().block_on(Box::pin(node::request_signatures(
-                &relay, &me, &m, &net, tip, id, &used, &silent, &mut OsRng,
+                &relay, &me, &m, &net, &view, id, &used, &silent, &mut store, &mut pool, &mut OsRng,
             )))?;
             used.extend(sent.used_commitments);
             fs::create_dir_all(leader_dir(&state_dir)).map_err(io)?;
@@ -1574,15 +1678,10 @@ pub fn send_with_progress(
     });
 
     runtime().block_on(async {
-        let own_path = leader_dir(&state_dir).join(format!(
-            "{}.{}",
-            hex::encode(id),
-            state_dir::OWN_SHARES_EXT
-        ));
         let own: Option<Vec<Vec<u8>>> = match fs::read(&own_path) {
             Ok(bytes) => Some(node::decode_own_shares(&bytes)?),
             Err(_) => {
-                let mut store = nonce_store(&state_dir, &seeds, &m);
+                let mut store = nonce_store(&state_dir, &seeds, &m)?;
                 let own = Box::pin(node::sign_own_shares(
                     &relay, &me, &m, &net, tip, &request, &mut store,
                 ))
@@ -1661,4 +1760,27 @@ pub fn send_with_progress(
         });
         Ok::<_, ZafeError>(())
     })
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::{parse_payment_request, payment_request_uri};
+
+    const PAYEE: &str = "uregtest1nzfwwkja3v6557qrpahwuw63pg9d4nluv3rnnf0ypha2y3svlt7yssv8jh7ec4gy7nspv0ktqkg3ew2mn369j2daylvwu5dzmq72hydf";
+
+    #[test]
+    fn a_request_reads_back() {
+        let uri = payment_request_uri(PAYEE.into(), 125_000_000, "Invoice 7".into()).unwrap();
+        let parsed = parse_payment_request("regtest".into(), uri);
+        assert!(parsed.problem.is_empty(), "{}", parsed.problem);
+        assert_eq!(parsed.payments.len(), 1);
+        assert_eq!(parsed.payments[0].address, PAYEE);
+        assert_eq!(parsed.payments[0].amount_zat, 125_000_000);
+        assert_eq!(parsed.payments[0].memo, "Invoice 7");
+    }
+
+    #[test]
+    fn junk_addresses_are_refused() {
+        assert!(payment_request_uri("nope".into(), 1, String::new()).is_err());
+    }
 }

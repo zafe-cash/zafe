@@ -1,6 +1,7 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 mod interop;
+mod link;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -19,6 +20,9 @@ use zafe_core::{
 const IDENTITY_FILE: &str = "identity.bin";
 const INVITE_FILE: &str = "invite.txt";
 const VAULT_FILE: &str = "vault.bin";
+const VIEW_FILE: &str = "view.bin";
+const LINK_CODE_FILE: &str = "link-code.txt";
+const LINK_PINNED_FILE: &str = "link-pinned.bin";
 const WALLET_DB_FILE: &str = "wallet.sqlite";
 const WALLET_KEY_FILE: &str = "wallet.key";
 const LOG_DIR: &str = "log";
@@ -60,10 +64,12 @@ enum Command {
     Vault(VaultCmd),
     Sync,
     Propose {
-        #[arg(long)]
-        to: String,
-        #[arg(long)]
-        amount: u64,
+        #[arg(long, required_unless_present = "uri")]
+        to: Option<String>,
+        #[arg(long, required_unless_present = "uri")]
+        amount: Option<u64>,
+        #[arg(long, conflicts_with_all = ["to", "amount", "memo"])]
+        uri: Option<String>,
         #[arg(long)]
         memo: Option<String>,
         #[arg(long)]
@@ -87,6 +93,8 @@ enum Command {
     },
     Approve {
         proposal: String,
+        #[arg(long)]
+        again: bool,
     },
     Reject {
         proposal: String,
@@ -127,6 +135,8 @@ enum Command {
     },
     #[command(subcommand)]
     Interop(interop::InteropCmd),
+    #[command(subcommand)]
+    Link(link::LinkCmd),
 }
 
 #[derive(Subcommand)]
@@ -158,6 +168,8 @@ enum SeatCmd {
         taker: Option<String>,
     },
     Link,
+    Status,
+    UseThisDevice,
 }
 
 #[derive(Subcommand)]
@@ -276,6 +288,16 @@ async fn tip(home: &Home, material: &VaultMaterial, lwd: &str) -> Result<u32> {
         .ok_or_else(|| anyhow!("wallet not synced"))
 }
 
+fn seat_line(seat: &zafe_core::seat_guard::Seat) -> String {
+    match seat {
+        zafe_core::seat_guard::Seat::Here => "here".into(),
+        zafe_core::seat_guard::Seat::Elsewhere(e) => {
+            format!("elsewhere: log entry {} (noticed at {})", e.index, e.at)
+        }
+        zafe_core::seat_guard::Seat::Unreadable(why) => format!("unchecked: {why}"),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -292,7 +314,7 @@ async fn main() -> Result<()> {
     }
     let relay = RelayClient::new(&cli.relay).with_create_token(cli.create_token.as_deref());
     let relay = match home.material() {
-        Ok(m) => followed(&home, &relay, m)?,
+        Ok(m) => followed(&home, &relay, m).await?,
         Err(_) => relay,
     };
     let mut rng = OsRng;
@@ -307,6 +329,7 @@ async fn main() -> Result<()> {
             println!("identity {}", hex::encode(id.public().sig_pk));
         }
         Command::Vault(cmd) => vault(cmd, &home, &relay, &cli.lightwalletd, &mut rng).await?,
+        Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay, &cli.lightwalletd)).await?,
         Command::Interop(cmd) => {
             interop::run(
                 cmd,
@@ -332,6 +355,7 @@ async fn main() -> Result<()> {
         Command::Propose {
             to,
             amount,
+            uri,
             memo,
             auto_send,
         } => {
@@ -340,11 +364,15 @@ async fn main() -> Result<()> {
             let memo = memo
                 .map(|m| Memo::from_bytes(m.as_bytes()).map(|m| m.encode()))
                 .transpose()?;
-            let payments = [PaymentRequest {
-                address: to,
-                amount_zat: amount,
-                memo,
-            }];
+            let payments = match (uri, to, amount) {
+                (Some(uri), _, _) => zafe_core::wallet::payments_from_uri(&uri)?,
+                (None, Some(address), Some(amount_zat)) => vec![PaymentRequest {
+                    address,
+                    amount_zat,
+                    memo,
+                }],
+                _ => bail!("give --to and --amount, or --uri"),
+            };
             let id = node::propose(
                 &relay,
                 &home.identity()?,
@@ -400,7 +428,7 @@ async fn main() -> Result<()> {
                 );
             }
         }
-        Command::Approve { proposal } => {
+        Command::Approve { proposal, again } => {
             let material = home.material()?;
             let (_, state) = node::load_state(&relay, &home.identity()?, &material).await?;
             let view =
@@ -411,18 +439,34 @@ async fn main() -> Result<()> {
                 FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let mut pool =
                 FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?);
-            let approved = node::approve(
-                &relay,
-                &home.identity()?,
-                &material,
-                &network(),
-                &view,
-                parse_proposal(&proposal)?,
-                &mut store,
-                &mut pool,
-                &mut rng,
-            )
-            .await?;
+            let (me, id) = (home.identity()?, parse_proposal(&proposal)?);
+            let approved = if again {
+                node::approve_again(
+                    &relay,
+                    &me,
+                    &material,
+                    &network(),
+                    &view,
+                    id,
+                    &mut store,
+                    &mut pool,
+                    &mut rng,
+                )
+                .await?
+            } else {
+                node::approve(
+                    &relay,
+                    &me,
+                    &material,
+                    &network(),
+                    &view,
+                    id,
+                    &mut store,
+                    &mut pool,
+                    &mut rng,
+                )
+                .await?
+            };
             let verified = &approved.verified;
             println!(
                 "verified and approved{}: {} payment(s), fee {} zat, change {} zat, {} spend(s) to sign",
@@ -543,7 +587,7 @@ async fn main() -> Result<()> {
             let link = zafe_core::moves::MoveLink::decode(&link)?;
             let s = node::follow_move(&relay, &me, &material, &link, &mut rng).await?;
             print_move(&s);
-            followed(&home, &relay, home.material()?)?;
+            followed(&home, &relay, home.material()?).await?;
         }
         Command::Send { proposal } => {
             let material = home.material()?;
@@ -590,22 +634,32 @@ async fn main() -> Result<()> {
         }
         Command::Request { proposal } => {
             let material = home.material()?;
-            let tip = tip(&home, &material, &cli.lightwalletd).await?;
             let id = parse_proposal(&proposal)?;
             let used_path = home.path(REQUESTS_DIR).join(state_dir::USED_COMMITMENTS);
             let mut used = match fs::read(&used_path) {
                 Ok(bytes) => node::decode_used_commitments(&bytes)?,
                 Err(_) => Default::default(),
             };
+            let me = home.identity()?;
+            let (_, state) = node::load_state(&relay, &me, &material).await?;
+            let view =
+                node::ChainView::of(&open_wallet(&home, &material, &cli.lightwalletd).await?)?
+                    .with_mempool(&state, &mut connect(&cli.lightwalletd).await?)
+                    .await?;
+            let tip = view.tip;
+            let mut store =
+                FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let sent = node::request_signatures(
                 &relay,
-                &home.identity()?,
+                &me,
                 &material,
                 &network(),
-                tip,
+                &view,
                 id,
                 &used,
                 &node::SilentSigners::at(home.path(REQUESTS_DIR).join(state_dir::SILENT_SIGNERS)),
+                &mut store,
+                &mut FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?),
                 &mut rng,
             )
             .await?;
@@ -616,8 +670,6 @@ async fn main() -> Result<()> {
                 &home.path(&format!("requests/{proposal}.bin")),
                 &node::encode_request(&sent.request)?,
             )?;
-            let mut store =
-                FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             if let Some(own) = node::sign_own_shares(
                 &relay,
                 &home.identity()?,
@@ -757,6 +809,22 @@ async fn main() -> Result<()> {
                     .await?;
                     println!("asked to restart; it starts once every new helper asked");
                 }
+                SeatCmd::Status => {
+                    let loaded = node::load_vault(&relay, &me, &material).await?;
+                    println!("{}", seat_line(&loaded.seat));
+                }
+                SeatCmd::UseThisDevice => {
+                    let key = home.nonce_key(&material)?;
+                    let seat = node::use_this_device(
+                        &relay,
+                        &me,
+                        &material,
+                        &mut FileNonceStore::new(home.path(state_dir::NONCES), key.clone()),
+                        &mut FilePoolStore::new(home.path(state_dir::POOL), key),
+                    )
+                    .await?;
+                    println!("{}", seat_line(&seat));
+                }
                 SeatCmd::Link => {
                     println!(
                         "{}",
@@ -872,15 +940,17 @@ async fn main() -> Result<()> {
         }
         Command::Respond => {
             let material = home.material()?;
-            let tip = tip(&home, &material, &cli.lightwalletd).await?;
+            let me = home.identity()?;
+            let view =
+                node::ChainView::of(&open_wallet(&home, &material, &cli.lightwalletd).await?)?;
             let mut store =
                 FileNonceStore::new(home.path(state_dir::NONCES), home.nonce_key(&material)?);
             let report = node::respond(
                 &relay,
-                &home.identity()?,
+                &me,
                 &material,
                 &network(),
-                tip,
+                view.tip,
                 &mut store,
                 &mut rng,
             )
@@ -889,6 +959,20 @@ async fn main() -> Result<()> {
                 eprintln!("skipped request for {}: {reason}", hex::encode(proposal));
             }
             println!("answered {} signing request(s)", report.answered.len());
+            let refreshed = node::refresh_dead_rounds(
+                &relay,
+                &me,
+                &material,
+                &network(),
+                &view,
+                &mut store,
+                &mut FilePoolStore::new(home.path(state_dir::POOL), home.nonce_key(&material)?),
+                &mut rng,
+            )
+            .await?;
+            if !refreshed.is_empty() {
+                println!("approved {} payment(s) again", refreshed.len());
+            }
         }
         Command::Finalize { proposal } => {
             let material = home.material()?;
@@ -1081,18 +1165,44 @@ async fn vault(
     Ok(())
 }
 
-fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {
-    let mut material = material;
-    if let Some(relay) = node::followed_relay(&material) {
-        material.relay = relay;
-        fs::write(home.path(VAULT_FILE), material.to_bytes()?)?;
-    }
-    Ok(match &material.relay.url {
+fn client_for(base: &RelayClient, material: &VaultMaterial) -> RelayClient {
+    match &material.relay.url {
         Some(url) if url.trim_end_matches('/') != base.base_url() => base
             .at(url)
             .with_create_token(material.relay.create_token.as_deref()),
         _ => base.clone(),
-    })
+    }
+}
+
+async fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {
+    let Some(relay) = node::followed_relay(&material) else {
+        return Ok(client_for(base, &material));
+    };
+    let old = client_for(base, &material);
+    let mut next = material.clone();
+    next.relay = relay;
+    let new = client_for(base, &next);
+    let switched = node::move_state(&old, &material).is_some_and(|ms| ms.switched);
+    let told = match switched {
+        true => {
+            zafe_core::link::phone::notify_readers_moved(
+                &old,
+                &new,
+                &home.identity()?,
+                &material,
+                &next,
+            )
+            .await
+        }
+        false => Ok(0),
+    };
+    match told {
+        Ok(0) => {}
+        Ok(n) => eprintln!("told {n} linked computer(s) about the new server"),
+        Err(e) => eprintln!("linked computers weren't told about the new server: {e}"),
+    }
+    fs::write(home.path(VAULT_FILE), next.to_bytes()?)?;
+    Ok(new)
 }
 
 fn print_move(s: &node::MoveStatus) {

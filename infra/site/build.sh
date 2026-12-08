@@ -47,6 +47,55 @@ ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$sour
   npx --no-install astro build --silent
 touch "$out/.nojekyll"
 
+desktop="${ZAFE_DESKTOP_RELEASES:-}"
+if [[ -n "$desktop" ]]; then
+  repo_root="$(cd "$here/../.." && pwd)"
+  apt_files=(InRelease Release Release.gpg Packages Packages.gz zafe-archive-keyring.gpg redirects)
+  for net in main test; do
+    src="$desktop/$net"
+    [[ -d "$src" ]] || continue
+    dst="$out/desktop/$net"
+    mkdir -p "$dst"
+    [[ -f "$src/latest.json" && -f "$src/latest.json.sig" ]] || die "$src: latest.json and latest.json.sig go together"
+    "$repo_root/scripts/release/verify-update-feed.sh" "$src/latest.json" "$src/latest.json.sig" \
+      || die "$src/latest.json: not signed by a key in FEED_KEYS"
+    python3 - "$src/latest.json" "$net" <<'PY2' || die "$src/latest.json is for another network"
+import json, sys
+sys.exit(json.load(open(sys.argv[1]))["network"] != sys.argv[2])
+PY2
+    cp "$src/latest.json" "$src/latest.json.sig" "$dst/"
+    [[ -f "$src/apt.tar.gz" ]] || continue
+    while read -r mode _ _ _ _ _ name; do
+      name="${name#./}"
+      [[ "$mode" == d* && -z "$name" ]] && continue
+      [[ "$mode" == -* ]] || die "apt.tar.gz: $name is not a regular file"
+      printf '%s\n' "${apt_files[@]}" | grep -qxF -- "$name" || die "apt.tar.gz: unexpected $name"
+    done < <(tar -tvzf "$src/apt.tar.gz" | awk '{print $1, $2, $3, $4, $5, $6, $NF}')
+    unpack="$(mktemp -d)"
+    tar -xzf "$src/apt.tar.gz" -C "$unpack" --no-same-owner --no-same-permissions
+    [[ -z "$(find "$unpack" -mindepth 1 ! -type f)" ]] || die "apt.tar.gz holds something other than files"
+    for f in "$unpack"/* "$unpack"/.[!.]*; do
+      [[ -e "$f" ]] || continue
+      printf '%s\n' "${apt_files[@]}" | grep -qxF -- "$(basename "$f")" || die "apt.tar.gz: unexpected $(basename "$f")"
+    done
+    keyring="$(mktemp)"
+    gpg --dearmor < "$repo_root/app/desktop/zafe-archive-keyring.asc" > "$keyring" \
+      || die "no committed apt key (app/desktop/zafe-archive-keyring.asc)"
+    gpgv --keyring "$keyring" "$unpack/InRelease" 2>/dev/null || die "$net apt InRelease is not signed by the committed apt key"
+    cmp -s "$keyring" "$unpack/zafe-archive-keyring.gpg" || die "$net apt keyring differs from the committed key"
+    mkdir -p "$dst/apt"
+    for f in "${apt_files[@]}"; do
+      [[ "$f" == redirects ]] || cp "$unpack/$f" "$dst/apt/$f"
+    done
+    while read -r from to code; do
+      [[ "$from" =~ ^/desktop/$net/apt/[a-z0-9.+-]+\.deb$ && "$code" == 302 ]] || die "bad apt redirect: $from"
+      [[ "$to" =~ ^https://github\.com/zafe-cash/zafe/releases/download/[A-Za-z0-9._-]+/[a-z0-9.+-]+\.deb$ ]] || die "bad apt redirect target: $to"
+      printf '%s %s 302\n' "$from" "$to" >> "$out/_redirects"
+    done < "$unpack/redirects"
+    rm -rf "$unpack" "$keyring"
+  done
+fi
+
 shopt -s nullglob
 pages=("$out"/*.html "$out"/docs/*.html)
 shopt -u nullglob

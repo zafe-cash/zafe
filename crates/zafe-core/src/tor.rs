@@ -51,6 +51,7 @@ pub(crate) enum Purpose {
     Relay,
     Lightwalletd,
     Price,
+    Update,
 }
 
 #[derive(Clone)]
@@ -59,6 +60,7 @@ struct Clients {
     relay: Client,
     lightwalletd: Client,
     price: Client,
+    update: Client,
 }
 
 impl Clients {
@@ -67,6 +69,7 @@ impl Clients {
             relay: base.isolated_client(),
             lightwalletd: base.isolated_client(),
             price: base.isolated_client(),
+            update: base.isolated_client(),
             base,
         }
     }
@@ -76,6 +79,7 @@ impl Clients {
             Purpose::Relay => self.relay.clone(),
             Purpose::Lightwalletd => self.lightwalletd.clone(),
             Purpose::Price => self.price.clone(),
+            Purpose::Update => self.update.clone(),
         }
     }
 }

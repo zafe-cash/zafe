@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/storage/my_name.dart';
@@ -19,6 +19,13 @@ import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart';
 import 'onboarding_art.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_activity.dart' show DeskSegmented;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_create.dart';
 
 class CreateVaultScreen extends ConsumerStatefulWidget {
   const CreateVaultScreen({super.key});
@@ -113,8 +120,13 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
     });
   }
 
+  void _deskRefresh() => setState(() {});
+
+  void _deskSet(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final relayUrl = _relayUrl ?? ref.watch(endpointsProvider).relayUrl;
     final valid =
@@ -201,7 +213,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         if (_threshold == _members) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'One phone lost without a backup locks the vault.',
+            'One device lost without a backup locks the vault.',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],

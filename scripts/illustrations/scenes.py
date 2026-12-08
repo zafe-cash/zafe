@@ -562,9 +562,77 @@ def empty(p):
     return svg(W, H, defs(p) + "".join(b), p["dot"])
 
 
+def link(p):
+    W, H = 1080, 560
+    rnd = random.Random(23)
+    cx, cy, ro, ri = 540, 222, 176, 138
+    b = [f'<rect width="{W}" height="{H}" fill="{p["sky1"]}"/>']
+    b.append('<g transform="translate(0 30)">')
+    b.append(stone_wall(p, rnd, 0, -60, W, 440, row_h=54, blk=(100, 180), hole=(cx, cy, ro + 10)))
+    b.append(f'<rect y="-60" width="{W}" height="500" fill="url(#grit)" opacity=".5"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{ro + 14}" fill="{p["stone2"]}" stroke="{p["ink"]}" stroke-width="4"/>')
+    for k in range(14):
+        a0, a1 = math.radians(k * 360 / 14 + 3), math.radians((k + 1) * 360 / 14 - 3)
+        q = [(cx + (ro - 2) * math.cos(a0), cy + (ro - 2) * math.sin(a0)), (cx + (ro + 14) * math.cos(a0), cy + (ro + 14) * math.sin(a0)),
+             (cx + (ro + 14) * math.cos(a1), cy + (ro + 14) * math.sin(a1)), (cx + (ro - 2) * math.cos(a1), cy + (ro - 2) * math.sin(a1))]
+        b.append(f'<polygon points="{pts(q)}" fill="{p["stone"] if k % 2 else p["stone3"]}" stroke="{p["ink"]}" stroke-width="3" stroke-linejoin="round"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{ri + 22}" fill="{p["metal"]}" stroke="{p["ink"]}" stroke-width="5"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{ri + 22}" bb="{cx-ri-22} {cy-ri-22} {cx+ri+22} {cy+ri+22}" fill="url(#hatch2)" opacity=".35"/>')
+    b.append(f'<path d="M{cx-ri-14} {cy-30}A{ri+14} {ri+14} 0 0 1 {cx-30} {cy-ri-14}" fill="none" stroke="{p["hi"]}" stroke-width="3" opacity=".7" stroke-linecap="round"/>')
+    riv = []
+    for k in range(18):
+        a = math.radians(k * 20)
+        riv.append(f'<circle cx="{f(cx + (ri + 11) * math.cos(a))}" cy="{f(cy + (ri + 11) * math.sin(a))}" r="4.5"/>')
+    b.append(f'<g fill="{p["metal2"]}" stroke="{p["ink"]}" stroke-width="2.5">{"".join(riv)}</g>')
+    b.append('<g clip-path="url(#pane)">')
+    b.append(f'<rect x="{cx-ri}" y="{cy-ri}" width="{2*ri}" height="{2*ri}" fill="{p["gold3"]}"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy+10}" r="{ri+40}" fill="url(#glow)"/>')
+    b.append(dial(p, cx, cy - 6, 112, ticks=48, major=4, color=p["gold2"], width=2.5, op=".75", rings=(0, 30, 58)))
+    b.append(f'<circle cx="{cx}" cy="{cy-6}" r="26" fill="{p["gold"]}" stroke="{p["ink"]}" stroke-width="3.5"/>')
+    b.append(f'<circle cx="{cx}" cy="{cy-6}" r="9" fill="{p["brand"]}" stroke="{p["ink"]}" stroke-width="3"/>')
+    b.append(coin(p, cx - 70, cy + 92, 30, 11, -6))
+    b.append(coin(p, cx - 26, cy + 104, 30, 11, 4))
+    b.append(coin(p, cx - 46, cy + 86, 30, 11, -2))
+    b.append(coin(p, cx + 62, cy + 96, 30, 11, 8))
+    b.append(coin(p, cx + 40, cy + 84, 30, 11, -4))
+    b.append(sparks(p, rnd, 6, cx - ri + 20, cy - ri + 30, cx + ri - 20, cy + 40, lo=4, hi_=9, color=p["gold3"] if p["dark"] else "#FFFFFF"))
+    b.append('</g>')
+    mull = (f'<rect x="{cx-6}" y="{cy-ri}" width="12" height="{2*ri}" rx="3"/>'
+            f'<rect x="{cx-ri}" y="{cy-6}" width="{2*ri}" height="12" rx="3"/>')
+    b.append(f'<g fill="{p["metal2"]}" stroke="{p["ink"]}" stroke-width="3.5">{mull}</g>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="13" fill="{p["metal"]}" stroke="{p["ink"]}" stroke-width="3.5"/>')
+    glass = "".join(f'<path d="M{cx-ri+x0} {cy-ri+y0}l{w} -{w}"/>' for x0, y0, w in ((52, 96, 40), (70, 108, 22), (cx - cx + 160, 120, 30)))
+    b.append(f'<g stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity=".75">{glass}</g>')
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{ri}" fill="none" stroke="{p["ink"]}" stroke-width="5"/>')
+    hx, hy = cx + ri + 70, cy - 70
+    b.append(f'<path d="M{hx-14} {hy-8}h28v16h-28z" fill="{p["metal"]}" stroke="{p["ink"]}" stroke-width="3.5"/>')
+    b.append(f'<path d="M{hx} {hy+8}q6 14 0 26" fill="none" stroke="{p["ink"]}" stroke-width="6" stroke-linecap="round"/>')
+    b.append(f'<path d="M{hx} {hy+34}C{hx-30} {hy+90} {hx+40} {hy+120} {hx+6} {hy+172}" fill="none" stroke="{p["ink"]}" stroke-width="9" stroke-linecap="round"/>')
+    b.append(f'<path d="M{hx} {hy+34}C{hx-30} {hy+90} {hx+40} {hy+120} {hx+6} {hy+172}" fill="none" stroke="{p["brand"]}" stroke-width="4.5" stroke-linecap="round"/>')
+    sx, sy = hx + 6, hy + 206
+    b.append(f'<circle cx="{sx}" cy="{sy}" r="34" fill="{p["brand2"]}" stroke="{p["ink"]}" stroke-width="4"/>')
+    b.append(f'<circle cx="{sx}" cy="{sy}" r="24" fill="{p["brand"]}" stroke="{p["ink"]}" stroke-width="3"/>')
+    b.append(f'<path d="M{sx-10} {sy}l7 8l13 -15" fill="none" stroke="{p["gold3"]}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>')
+    b.append(f'<path d="M{sx-20} {sy-16}a26 26 0 0 1 14 -10" fill="none" stroke="{p["hi"] if p["dark"] else "#FFFFFF"}" stroke-width="3" stroke-linecap="round" opacity=".8"/>')
+    b.append(ledge(p, 440, W, H - 30))
+    b.append(f'<path d="M{cx-ri} 440L{cx-ri-120} {H}H{cx+ri+170}L{cx+ri} 440Z" fill="{p["gold"]}" opacity=".22"/>')
+    b.append(f'<path d="M{cx-ri-36} 412h{2*ri+72}l18 28h-{2*ri+108}z" fill="{p["stone2"]}" stroke="{p["ink"]}" stroke-width="4" stroke-linejoin="round"/>')
+    b.append(f'<path d="M{cx-ri-36} 412h{2*ri+72}l18 28h-{2*ri+108}z" bb="{cx-ri-54} 412 {cx+ri+54} 440" fill="url(#hatch)" opacity=".3"/>')
+    for side in (-1, 1):
+        lx = cx + side * 330
+        b.append(f'<circle cx="{lx}" cy="250" r="80" fill="url(#glow)" opacity=".7"/>')
+        b.append(f'<path d="M{lx} 205v18" stroke="{p["ink"]}" stroke-width="4"/>')
+        b.append(f'<path d="M{lx-16} 225h32l-6 50h-20z" fill="{p["gold"]}" stroke="{p["ink"]}" stroke-width="4" stroke-linejoin="round"/>')
+        b.append(f'<path d="M{lx-20} 225h40M{lx-14} 277h28" stroke="{p["ink"]}" stroke-width="5" stroke-linecap="round"/>')
+    b.append("</g>")
+    b.append(f'<rect width="{W}" height="{H}" fill="url(#vig)"/>')
+    pane = f'<clipPath id="pane"><circle cx="{cx}" cy="{cy}" r="{ri}"/></clipPath>'
+    return svg(W, H, defs(p, pane) + "".join(b), p["dot"])
+
+
 SCENES = {"welcome_vault": welcome, "create_stones": create, "join_doorway": join, "key_shards": shards,
           "backup_seal": backup, "restore_key": restore,
-          "sent_slot": sent, "empty_ledger": empty}
+          "sent_slot": sent, "empty_ledger": empty, "link_window": link}
 
 LAYERS = {"welcome_vault": ["bg", "boltsL", "boltsR", "door", "glow0", "glow1", "glow4", "locks",
                             "key0", "key1", "key4", "rim", "glint", "wheel", "top"],

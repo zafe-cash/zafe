@@ -1,7 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_android/local_auth_android.dart';
+import 'package:local_auth_darwin/local_auth_darwin.dart';
+import 'package:local_auth_platform_interface/local_auth_platform_interface.dart';
+
+import 'desktop_secrets.dart' show PasswordAuthenticator, usesSealedStore;
 
 enum UnlockOutcome {
   unlocked,
@@ -29,19 +33,22 @@ abstract interface class DeviceAuthenticator {
 }
 
 class LocalDeviceAuthenticator implements DeviceAuthenticator {
-  LocalDeviceAuthenticator([LocalAuthentication? auth])
-    : _auth = auth ?? LocalAuthentication();
-  final LocalAuthentication _auth;
+  @override
+  Future<bool> hasScreenLock() =>
+      LocalAuthPlatform.instance.isDeviceSupported();
 
   @override
-  Future<bool> hasScreenLock() => _auth.isDeviceSupported();
-
-  @override
-  Future<bool> authenticate(String reason) => _auth.authenticate(
-    localizedReason: reason,
-    biometricOnly: false,
-    persistAcrossBackgrounding: true,
-  );
+  Future<bool> authenticate(String reason) =>
+      LocalAuthPlatform.instance.authenticate(
+        localizedReason: reason,
+        authMessages: const [IOSAuthMessages(), AndroidAuthMessages()],
+        options: const AuthenticationOptions(
+          stickyAuth: true,
+          biometricOnly: false,
+          sensitiveTransaction: true,
+          useErrorDialogs: false,
+        ),
+      );
 }
 
 class StrongDeviceAuthenticator implements DeviceAuthenticator {
@@ -65,7 +72,9 @@ class StrongDeviceAuthenticator implements DeviceAuthenticator {
       LocalAuthExceptionCode.unknownError;
 }
 
-DeviceAuthenticator platformAuthenticator() => Platform.isAndroid
+DeviceAuthenticator platformAuthenticator() => usesSealedStore
+    ? PasswordAuthenticator()
+    : Platform.isAndroid
     ? StrongDeviceAuthenticator()
     : LocalDeviceAuthenticator();
 

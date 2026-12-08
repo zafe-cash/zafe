@@ -77,7 +77,7 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
-    if (!vault.hasVault || _refreshing) return;
+    if (!vault.canSign || _refreshing) return;
     _refreshing = true;
     try {
       final status = await rust.relayMoveStatus(

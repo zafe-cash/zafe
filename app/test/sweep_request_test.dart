@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
@@ -57,6 +57,7 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     maybeSigned: p.maybeSigned,
     invalidatedBy: p.invalidatedBy,
     needsNewProposal: p.needsNewProposal,
+    canApproveAgain: p.canApproveAgain,
   );
   await tester.pumpWidget(
     ProviderScope(

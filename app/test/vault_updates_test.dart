@@ -46,6 +46,7 @@ ProposalInfo proposal(
   maybeSigned: false,
   sentAnyway: sentAnyway,
   needsNewProposal: false,
+  canApproveAgain: false,
 );
 
 ReceivedInfo receipt(String txid, {bool coinbase = false}) => ReceivedInfo(
@@ -258,8 +259,8 @@ void main() {
     test('a new pending move is announced once, by name', () {
       final before = snapshotOf(const [], seatMoves: const []);
       final u = moves(before, [move()]);
-      expect(u.single.title, 'Grants: a signer lost their phone');
-      expect(u.single.body, startsWith('Alice (aa) is moving to a new phone.'));
+      expect(u.single.title, 'Grants: a signer lost their device');
+      expect(u.single.body, startsWith('Alice (aa) is moving to a new device.'));
       expect(u.single.proposalId, startsWith(kSeatMovePrefix));
       final after = snapshotOf(const [], seatMoves: [move()], previous: before);
       expect(moves(after, [move()]), isEmpty);
@@ -301,7 +302,7 @@ void main() {
         final fresh = keeps(null);
         expect(
           fresh.single.title,
-          'Grants: your seat is moving to a new phone',
+          'Grants: your seat is moving to a new device',
         );
         expect(fresh.single.body, contains('Keep my seat'));
         expect(fresh.single.proposalId, startsWith(kKeepSeatPrefix));

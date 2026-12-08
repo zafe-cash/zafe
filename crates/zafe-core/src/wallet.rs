@@ -77,6 +77,8 @@ pub enum WalletError {
     NotesSpent,
     #[error("wallet database: wrong key or not encrypted")]
     WrongKey,
+    #[error("this wallet can view the vault but never spends from it")]
+    ViewOnly,
 }
 
 fn db_err(e: impl core::fmt::Debug) -> WalletError {
@@ -461,6 +463,54 @@ pub struct VaultBalance {
     pub total: u64,
 }
 
+fn transaction_request(payments: &[PaymentRequest]) -> Result<TransactionRequest, WalletError> {
+    TransactionRequest::new(
+        payments
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                Payment::new(
+                    ZcashAddress::from_str(&p.address)
+                        .map_err(|e| WalletError::Payment(format!("#{i}: {e}")))?,
+                    Some(
+                        Zatoshis::from_u64(p.amount_zat)
+                            .map_err(|e| WalletError::Payment(format!("#{i}: {e:?}")))?,
+                    ),
+                    p.memo.clone(),
+                    None,
+                    None,
+                    vec![],
+                )
+                .map_err(|e| WalletError::Payment(format!("#{i}: {e:?}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+    )
+    .map_err(|e| WalletError::Payment(format!("{e:?}")))
+}
+
+pub fn payment_uri(payments: &[PaymentRequest]) -> Result<String, WalletError> {
+    Ok(transaction_request(payments)?.to_uri())
+}
+
+pub fn payments_from_uri(uri: &str) -> Result<Vec<PaymentRequest>, WalletError> {
+    let request = TransactionRequest::from_uri(uri.trim())
+        .map_err(|e| WalletError::Payment(format!("{e:?}")))?;
+    request
+        .payments()
+        .values()
+        .map(|p| {
+            Ok(PaymentRequest {
+                address: p.recipient_address().encode(),
+                amount_zat: p
+                    .amount()
+                    .map(u64::from)
+                    .ok_or_else(|| WalletError::Payment("the request has no amount".into()))?,
+                memo: p.memo().cloned(),
+            })
+        })
+        .collect()
+}
+
 pub const CHANGE_NOTES_TARGET: usize = 4;
 
 pub const CHANGE_NOTE_MIN_ZAT: u64 = 1_000_000;
@@ -498,6 +548,53 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
         birthday_height: u32,
         client: &mut Client,
     ) -> Result<Self, WalletError> {
+        let purpose = AccountPurpose::Spending { derivation: None };
+        Self::create_for(
+            path,
+            key,
+            params,
+            name,
+            ufvk,
+            birthday_height,
+            client,
+            purpose,
+        )
+        .await
+    }
+
+    pub async fn create_view_only(
+        path: &Path,
+        key: &WalletKey,
+        params: P,
+        name: &str,
+        ufvk: &UnifiedFullViewingKey,
+        birthday_height: u32,
+        client: &mut Client,
+    ) -> Result<Self, WalletError> {
+        let purpose = AccountPurpose::ViewOnly;
+        Self::create_for(
+            path,
+            key,
+            params,
+            name,
+            ufvk,
+            birthday_height,
+            client,
+            purpose,
+        )
+        .await
+    }
+
+    async fn create_for(
+        path: &Path,
+        key: &WalletKey,
+        params: P,
+        name: &str,
+        ufvk: &UnifiedFullViewingKey,
+        birthday_height: u32,
+        client: &mut Client,
+        purpose: AccountPurpose,
+    ) -> Result<Self, WalletError> {
         let tip: u32 = client
             .get_latest_block(service::ChainSpec::default())
             .await
@@ -532,13 +629,7 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
             let mut db = open_wallet_db(path, key, params.clone())?;
             init_wallet_db(&mut db, None).map_err(db_err)?;
             let account = db
-                .import_account_ufvk(
-                    name,
-                    ufvk,
-                    &birthday,
-                    AccountPurpose::Spending { derivation: None },
-                    None,
-                )
+                .import_account_ufvk(name, ufvk, &birthday, purpose, None)
                 .map_err(db_err)?
                 .id();
             Ok::<_, WalletError>((db, account))
@@ -825,12 +916,29 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
         })
     }
 
+    pub fn view_only(&self) -> Result<bool, WalletError> {
+        let account = self
+            .db
+            .get_account(self.account)
+            .map_err(db_err)?
+            .ok_or_else(|| WalletError::Db("the wallet's account is missing".into()))?;
+        Ok(account.purpose() == AccountPurpose::ViewOnly)
+    }
+
+    fn ensure_spending(&self) -> Result<(), WalletError> {
+        match self.view_only()? {
+            true => Err(WalletError::ViewOnly),
+            false => Ok(()),
+        }
+    }
+
     pub fn propose(
         &mut self,
         payments: &[PaymentRequest],
         expiry_blocks: u32,
         must_spend: &[Vec<[u8; 32]>],
     ) -> Result<Pczt, WalletError> {
+        self.ensure_spending()?;
         let proposal = self.transfer_proposal(payments, must_spend)?;
         let ovk_policy = self.ovk_policy(true)?;
         create_pczt_from_proposal::<
@@ -880,28 +988,7 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
     > {
         use zcash_client_backend::data_api::wallet::input_selection::InputSelector;
 
-        let request = TransactionRequest::new(
-            payments
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    Payment::new(
-                        ZcashAddress::from_str(&p.address)
-                            .map_err(|e| WalletError::Payment(format!("#{i}: {e}")))?,
-                        Some(
-                            Zatoshis::from_u64(p.amount_zat)
-                                .map_err(|e| WalletError::Payment(format!("#{i}: {e:?}")))?,
-                        ),
-                        p.memo.clone(),
-                        None,
-                        None,
-                        vec![],
-                    )
-                    .map_err(|e| WalletError::Payment(format!("#{i}: {e:?}")))
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .map_err(|e| WalletError::Payment(format!("{e:?}")))?;
+        let request = transaction_request(payments)?;
 
         let confirmations = ConfirmationsPolicy::default();
         let (target_height, anchor_height) = self
@@ -1031,6 +1118,7 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
         recipient: ZcashAddress,
         expiry_blocks: u32,
     ) -> Result<Pczt, WalletError> {
+        self.ensure_spending()?;
         const SWEEP: LockOwner = LockOwner::new(*b"zafe-sweep-temporary-lock-owner!");
         let mut targets: Vec<[u8; 32]> = Vec::new();
         let others: Vec<OutputRef> = {
@@ -1779,6 +1867,68 @@ mod tests {
         assert_eq!(memo_text(&text_memo("hi")), Some("hi".into()));
         assert_eq!(memo_text(&[0xf6]), None);
         assert_eq!(memo_text(&[0xff; 512]), None);
+    }
+
+    #[test]
+    fn a_view_only_wallet_never_builds_a_spend() {
+        let dir = std::env::temp_dir().join(format!("zafe-view-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let net = regtest_network();
+        let ak: [u8; 32] = FullViewingKey::from(&SpendingKey::from_bytes([3u8; 32]).unwrap())
+            .to_bytes()[..32]
+            .try_into()
+            .unwrap();
+        let ufvk = VaultKeys::derive(&VaultSecret::from_bytes([9u8; 32]), &ak)
+            .unwrap()
+            .ufvk()
+            .unwrap();
+        let birthday = AccountBirthday::from_parts(
+            ChainState::empty(BlockHeight::from_u32(1), BlockHash([0; 32])),
+            None,
+        );
+        let payment = PaymentRequest {
+            address: zcash_keys::address::UnifiedAddress::from_receivers(
+                Some(
+                    ufvk.orchard()
+                        .unwrap()
+                        .address_at(0u32, orchard::keys::Scope::External),
+                ),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+            .encode(&net),
+            amount_zat: 1000,
+            memo: None,
+        };
+        for (name, purpose, view_only) in [
+            ("view.sqlite", AccountPurpose::ViewOnly, true),
+            (
+                "spend.sqlite",
+                AccountPurpose::Spending { derivation: None },
+                false,
+            ),
+        ] {
+            let path = dir.join(name);
+            let _ = std::fs::remove_file(&path);
+            let key = WalletKey::random();
+            let mut db = open_wallet_db(&path, &key, net).unwrap();
+            init_wallet_db(&mut db, None).unwrap();
+            db.import_account_ufvk("vault", &ufvk, &birthday, purpose, None)
+                .unwrap();
+            drop(db);
+            let mut wallet = VaultWallet::open(&path, &key, net).unwrap();
+            assert_eq!(wallet.view_only().unwrap(), view_only);
+            let proposed = wallet.propose(std::slice::from_ref(&payment), 1000, &[]);
+            assert_eq!(
+                matches!(proposed, Err(WalletError::ViewOnly)),
+                view_only,
+                "{name}: {proposed:?}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

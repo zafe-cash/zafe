@@ -1,15 +1,16 @@
-use std::{fs, path::PathBuf};
+use std::{collections::BTreeSet, fs, io, path::PathBuf, sync::Mutex};
 
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
 };
 use rand::RngCore;
-use reddsa::frost::redpallas::round1::{SigningCommitments, SigningNonces};
+use reddsa::frost::redpallas::round1::SigningNonces;
+use serde::{Deserialize, Serialize};
 use zafe_proto::version::{self, Format};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-use crate::session::{NonceStore, PoolStore, ProposalId, SessionError};
+use crate::session::{Held, NonceStore, PoolStore, ProposalId, SessionError};
 
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct NonceKey([u8; 32]);
@@ -57,7 +58,11 @@ impl NonceKey {
     }
 }
 
-fn file_body(format: Format, key: &NonceKey, path: &std::path::Path) -> Option<Vec<u8>> {
+const SEALED_FROM: u16 = 2;
+
+const PINNED_FROM: u16 = 3;
+
+fn file_body(format: Format, key: &NonceKey, path: &std::path::Path) -> Option<(u16, Vec<u8>)> {
     file_body_named(format, key, path, path.file_name()?.to_str()?)
 }
 
@@ -66,12 +71,28 @@ fn file_body_named(
     key: &NonceKey,
     path: &std::path::Path,
     name: &str,
-) -> Option<Vec<u8>> {
+) -> Option<(u16, Vec<u8>)> {
     let bytes = fs::read(path).ok()?;
     match version::split(format, &bytes).ok()? {
-        (1, body) => Some(body.to_vec()),
-        (v, body) if v == format.current() => key.open(name, body),
+        (1, body) => Some((1, body.to_vec())),
+        (v, body) if (SEALED_FROM..=format.current()).contains(&v) => {
+            key.open(&associated(format, v, name), body).map(|b| (v, b))
+        }
         _ => None,
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct NonceFile {
+    nonces: Vec<Vec<u8>>,
+    pin: Option<[u8; 32]>,
+}
+
+fn associated(format: Format, version: u16, name: &str) -> String {
+    if format == Format::Nonces && version >= PINNED_FROM {
+        format!("{name}#{version}")
+    } else {
+        name.to_owned()
     }
 }
 
@@ -80,9 +101,11 @@ fn sealed_file(format: Format, key: &NonceKey, path: &std::path::Path, plain: &[
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    version::frame(format, &key.seal(name, plain))
+    let aad = associated(format, format.current(), name);
+    version::frame(format, &key.seal(&aad, plain))
 }
 
+#[derive(Clone)]
 pub struct FileNonceStore(PathBuf, NonceKey);
 
 impl FileNonceStore {
@@ -110,18 +133,157 @@ impl FileNonceStore {
         name.into()
     }
 
-    fn read(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<Vec<SigningNonces>> {
-        let body = file_body(Format::Nonces, &self.1, &self.file(proposal, hash))?;
-        decode_nonces(&body)
+    fn read(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<StoredNonces> {
+        let (version, body) = file_body(Format::Nonces, &self.1, &self.file(proposal, hash))?;
+        decode_nonces(version, &zeroize::Zeroizing::new(body))
+    }
+
+    pub(crate) fn marks(&self) -> ReleaseMarks {
+        ReleaseMarks(self.0.clone())
     }
 }
 
-fn decode_nonces(body: &[u8]) -> Option<Vec<SigningNonces>> {
-    let encoded: Vec<Vec<u8>> = postcard::from_bytes(body).ok()?;
-    encoded
+#[derive(Serialize, Deserialize, Default)]
+struct MarkFile {
+    made: BTreeSet<[u8; 32]>,
+    released: BTreeSet<[u8; 32]>,
+}
+
+pub(crate) struct ReleaseMarks(PathBuf);
+
+static MARKING: Mutex<()> = Mutex::new(());
+
+fn marked_commitments(commitments: &[Vec<u8>]) -> [u8; 32] {
+    let mut state = blake2b_simd::Params::new()
+        .hash_length(32)
+        .personal(b"Zafe_NonceMark__")
+        .to_state();
+    state.update(&(commitments.len() as u64).to_le_bytes());
+    for c in commitments {
+        state.update(&(c.len() as u64).to_le_bytes());
+        state.update(c);
+    }
+    state.finalize().as_bytes().try_into().expect("32 bytes")
+}
+
+fn nonce_commitments(nonces: &[SigningNonces]) -> Result<Vec<Vec<u8>>, SessionError> {
+    nonces
+        .iter()
+        .map(|n| {
+            n.commitments()
+                .serialize()
+                .map_err(|e| SessionError::Storage(format!("{e:?}")))
+        })
+        .collect()
+}
+
+impl ReleaseMarks {
+    fn file(&self, proposal: &ProposalId, hash: &[u8; 32]) -> PathBuf {
+        self.0.join(format!(
+            "{}-{}.marks",
+            hex::encode(proposal),
+            hex::encode(hash)
+        ))
+    }
+
+    fn read(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<MarkFile> {
+        match fs::read(self.file(proposal, hash)) {
+            Ok(bytes) => version::decode(Format::ReleaseMarks, &bytes).ok(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(MarkFile::default()),
+            Err(_) => None,
+        }
+    }
+
+    fn update(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        change: impl FnOnce(&mut MarkFile),
+    ) -> Result<(), SessionError> {
+        let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
+        let _marking = MARKING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut marks = self.read(proposal, hash).unwrap_or_default();
+        change(&mut marks);
+        let bytes = version::encode(Format::ReleaseMarks, &marks).map_err(|e| storage(&e))?;
+        fs::create_dir_all(&self.0).map_err(|e| storage(&e))?;
+        crate::durable::write(&self.file(proposal, hash), &bytes).map_err(|e| storage(&e))
+    }
+
+    pub(crate) fn made(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        nonces: &[SigningNonces],
+    ) -> Result<(), SessionError> {
+        let mark = marked_commitments(&nonce_commitments(nonces)?);
+        self.update(proposal, hash, |m| {
+            m.made.insert(mark);
+        })
+    }
+
+    pub(crate) fn released(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        nonces: &[SigningNonces],
+    ) -> Result<(), SessionError> {
+        let mark = marked_commitments(&nonce_commitments(nonces)?);
+        self.update(proposal, hash, |m| {
+            m.released.insert(mark);
+        })
+    }
+
+    pub(crate) fn lost_unreleased(
+        &self,
+        proposal: &ProposalId,
+        hash: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> bool {
+        let mark = marked_commitments(commitments);
+        let _marking = MARKING.lock().unwrap_or_else(|e| e.into_inner());
+        self.read(proposal, hash)
+            .is_some_and(|m| m.made.contains(&mark) && !m.released.contains(&mark))
+    }
+}
+
+type StoredNonces = (Vec<SigningNonces>, Option<[u8; 32]>);
+
+fn decode_nonces(version: u16, body: &[u8]) -> Option<StoredNonces> {
+    let file = if version >= PINNED_FROM {
+        postcard::from_bytes::<NonceFile>(body).ok()?
+    } else {
+        NonceFile {
+            nonces: postcard::from_bytes(body).ok()?,
+            pin: None,
+        }
+    };
+    let nonces = file
+        .nonces
         .iter()
         .map(|b| SigningNonces::deserialize(b).ok())
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    Some((nonces, file.pin))
+}
+
+fn remove_nonce_files(dir: &std::path::Path) -> Result<usize, SessionError> {
+    let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(storage(&e)),
+    };
+    let mut removed = 0;
+    for entry in entries {
+        let path = entry.map_err(|e| storage(&e))?.path();
+        if path.extension().is_some_and(|x| x == "bin") {
+            match crate::durable::remove(&path) {
+                Ok(()) => removed += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(storage(&e)),
+            }
+        }
+    }
+    Ok(removed)
 }
 
 impl NonceStore for FileNonceStore {
@@ -129,17 +291,12 @@ impl NonceStore for FileNonceStore {
         self.file(proposal, hash).exists()
     }
 
-    fn commitments(
-        &self,
-        proposal: &ProposalId,
-        hash: &[u8; 32],
-    ) -> Option<Vec<SigningCommitments>> {
-        Some(
-            self.read(proposal, hash)?
-                .iter()
-                .map(|n| *n.commitments())
-                .collect(),
-        )
+    fn held(&self, proposal: &ProposalId, hash: &[u8; 32]) -> Option<Held> {
+        let (nonces, pin) = self.read(proposal, hash)?;
+        Some(Held {
+            commitments: nonces.iter().map(|n| *n.commitments()).collect(),
+            pin,
+        })
     }
 
     fn put(
@@ -147,14 +304,20 @@ impl NonceStore for FileNonceStore {
         proposal: ProposalId,
         hash: [u8; 32],
         nonces: Vec<SigningNonces>,
+        pin: Option<[u8; 32]>,
     ) -> Result<(), SessionError> {
         let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
         let encoded = nonces
             .iter()
             .map(|n| n.serialize().map_err(|e| storage(&e)))
             .collect::<Result<Vec<_>, _>>()?;
-        let plain =
-            zeroize::Zeroizing::new(postcard::to_allocvec(&encoded).map_err(|e| storage(&e))?);
+        let file = NonceFile {
+            nonces: encoded,
+            pin,
+        };
+        let plain = zeroize::Zeroizing::new(postcard::to_allocvec(&file).map_err(|e| storage(&e))?);
+        let mut file = file;
+        file.nonces.iter_mut().for_each(|n| n.zeroize());
         let path = self.file(&proposal, &hash);
         let bytes = sealed_file(Format::Nonces, &self.1, &path, &plain);
         fs::create_dir_all(&self.0).map_err(|e| storage(&e))?;
@@ -166,12 +329,13 @@ impl NonceStore for FileNonceStore {
         let claim = self.claim_file(proposal, hash);
         fs::rename(&file, &claim).ok()?;
         let name = file.file_name()?.to_str()?;
-        let body = zeroize::Zeroizing::new(file_body_named(Format::Nonces, &self.1, &claim, name)?);
+        let (version, body) = file_body_named(Format::Nonces, &self.1, &claim, name)?;
+        let body = zeroize::Zeroizing::new(body);
         crate::durable::remove(&claim).ok()?;
-        decode_nonces(&body)
+        decode_nonces(version, &body).map(|(nonces, _)| nonces)
     }
 
-    fn claimed(&self, proposal: &ProposalId, hash: &[u8; 32]) -> bool {
+    fn claimed(&self, proposal: &ProposalId, hash: &[u8; 32], _: u64) -> bool {
         let file = self.file(proposal, hash);
         let Some(prefix) = file
             .file_name()
@@ -187,6 +351,10 @@ impl NonceStore for FileNonceStore {
                     .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".taking"))
             })
         })
+    }
+
+    fn discard_every(&mut self) -> Result<usize, SessionError> {
+        remove_nonce_files(&self.0)
     }
 
     fn keep_reply(&mut self, request_hash: &[u8; 32], reply: &[u8]) -> Result<(), SessionError> {
@@ -217,6 +385,7 @@ impl NonceStore for FileNonceStore {
     }
 }
 
+#[derive(Clone)]
 pub struct FilePoolStore(PathBuf, NonceKey);
 
 impl FilePoolStore {
@@ -243,10 +412,8 @@ impl FilePoolStore {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
-}
 
-impl PoolStore for FilePoolStore {
-    fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError> {
+    pub fn put(&mut self, commitment: &[u8], nonces: SigningNonces) -> Result<(), SessionError> {
         let storage = |e: &dyn std::fmt::Debug| SessionError::Storage(format!("{e:?}"));
         let plain = zeroize::Zeroizing::new(nonces.serialize().map_err(|e| storage(&e))?);
         let path = self.file(commitment);
@@ -255,19 +422,40 @@ impl PoolStore for FilePoolStore {
         crate::durable::write(&path, &bytes).map_err(|e| storage(&e))
     }
 
+    pub fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces> {
+        let path = self.file(commitment);
+        let body = zeroize::Zeroizing::new(file_body(Format::PoolNonce, &self.1, &path)?.1);
+        crate::durable::remove(&path).ok()?;
+        SigningNonces::deserialize(&body).ok()
+    }
+}
+
+impl PoolStore for FilePoolStore {
+    fn put_batch(&mut self, batch: Vec<(Vec<u8>, SigningNonces)>) -> Result<(), SessionError> {
+        batch
+            .into_iter()
+            .try_for_each(|(commitment, nonces)| self.put(&commitment, nonces))
+    }
+
     fn contains(&self, commitment: &[u8]) -> bool {
         self.file(commitment).exists()
     }
 
-    fn take(&mut self, commitment: &[u8]) -> Option<SigningNonces> {
-        let path = self.file(commitment);
-        let body = zeroize::Zeroizing::new(file_body(Format::PoolNonce, &self.1, &path)?);
-        crate::durable::remove(&path).ok()?;
-        SigningNonces::deserialize(&body).ok()
+    fn take_batch(
+        &mut self,
+        _: &ProposalId,
+        _: &[u8; 32],
+        commitments: &[Vec<u8>],
+    ) -> Option<Vec<SigningNonces>> {
+        crate::session::take_each(commitments, |c| self.take(c))
     }
 
     fn forget(&mut self, commitment: &[u8]) {
         let _ = fs::remove_file(self.file(commitment));
+    }
+
+    fn forget_every(&mut self) -> Result<usize, SessionError> {
+        remove_nonce_files(&self.0)
     }
 
     fn keep_vote(
@@ -334,7 +522,7 @@ mod tests {
         let (p, h) = ([1u8; 16], [2u8; 32]);
         for _ in 0..50 {
             FileNonceStore::new(&dir, key())
-                .put(p, h, vec![nonces()])
+                .put(p, h, vec![nonces()], None)
                 .unwrap();
             let barrier = Arc::new(Barrier::new(2));
             let takers: Vec<_> = (0..2)
@@ -355,15 +543,56 @@ mod tests {
         }
 
         let mut store = FileNonceStore::new(&dir, key());
-        store.put(p, h, vec![nonces()]).unwrap();
-        assert!(!store.claimed(&p, &h));
+        store.put(p, h, vec![nonces()], None).unwrap();
+        assert!(!store.claimed(&p, &h, 0));
         let file = store.file(&p, &h);
         std::fs::rename(&file, store.claim_file(&p, &h)).unwrap();
-        assert!(store.claimed(&p, &h) && !store.contains(&p, &h));
+        assert!(store.claimed(&p, &h, 0) && !store.contains(&p, &h));
         assert!(store.take(&p, &h).is_none());
-        store.put(p, h, vec![nonces()]).unwrap();
+        store.put(p, h, vec![nonces()], None).unwrap();
         assert!(store.take(&p, &h).is_some());
-        assert!(store.claimed(&p, &h));
+        assert!(store.claimed(&p, &h, 0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_version_2_nonce_file_still_reads_unpinned() {
+        use zafe_proto::version::Format;
+        let dir = std::env::temp_dir().join(format!("zafe-nonces-v2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = || super::NonceKey::derive(b"seeds", b"vault");
+        let (p, h) = ([3u8; 16], [4u8; 32]);
+        let n = nonces();
+        let commitments = *n.commitments();
+        let store = FileNonceStore::new(&dir, key());
+        let file = store.file(&p, &h);
+        let name = file.file_name().unwrap().to_str().unwrap().to_owned();
+        let body = postcard::to_allocvec(&vec![n.serialize().unwrap()]).unwrap();
+        let mut bytes = 2u16.to_le_bytes().to_vec();
+        bytes.extend(key().seal(&name, &body));
+        assert_eq!(Format::Nonces.current(), 3);
+        std::fs::write(&file, bytes).unwrap();
+
+        let held = store.held(&p, &h).expect("a version 2 file reads");
+        assert_eq!(held.commitments, vec![commitments]);
+        assert_eq!(held.pin, None, "version 2 files carry no pin");
+        let mut store = store;
+        let taken = store.take(&p, &h).expect("and can be taken");
+        assert_eq!(*taken[0].commitments(), commitments);
+
+        store.put(p, h, vec![nonces()], Some([9; 32])).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap()[..2], 3u16.to_le_bytes());
+        assert_eq!(store.held(&p, &h).unwrap().pin, Some([9; 32]));
+
+        let mut downgraded = std::fs::read(&file).unwrap();
+        downgraded[..2].copy_from_slice(&2u16.to_le_bytes());
+        std::fs::write(&file, downgraded).unwrap();
+        assert_eq!(
+            store.held(&p, &h),
+            None,
+            "a version 3 file relabelled as 2 doesn't read, so its pin can't be dropped"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -409,7 +638,6 @@ mod tests {
     #[test]
     fn version_1_plaintext_nonces_are_still_used() {
         use super::{FilePoolStore, NonceKey};
-        use crate::session::PoolStore;
         use zafe_proto::version::{self, Format};
         let dir = std::env::temp_dir().join(format!("zafe-pool-v1-{}", std::process::id()));
         let mut store = FilePoolStore::new(&dir, NonceKey::derive(b"seeds", b"vault"));

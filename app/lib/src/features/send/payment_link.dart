@@ -1,10 +1,28 @@
 library;
 
 class PendingPaymentLink {
-  const PendingPaymentLink(this.raw, this.receivedAt);
+  const PendingPaymentLink(this.raw, this.receivedAt, {this.draft});
 
   final String raw;
   final DateTime receivedAt;
+
+  final LinkedDraft? draft;
+}
+
+class LinkedDraft {
+  const LinkedDraft({
+    required this.cursor,
+    required this.vaultId,
+    required this.expiresAt,
+    required this.from,
+  });
+
+  final BigInt cursor;
+  final String vaultId;
+  final DateTime expiresAt;
+  final String from;
+
+  bool expired(DateTime now) => !now.isBefore(expiresAt);
 }
 
 const kPaymentLinkTtl = Duration(minutes: 10);

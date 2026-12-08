@@ -1,0 +1,79 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="phone-and-computer">
+  <p>
+    Keep your seat on your phone and link a computer to it. The computer shows the vault on a
+    bigger screen and drafts payments; your phone reads each draft and approves it. The
+    computer never holds your key share, so it can’t approve, decline or send.
+  </p>
+
+  <h2>Link a computer</h2>
+  <ol class="doc-steps">
+    <li>On the computer, open Zafe and choose <strong>Link to my phone</strong>. It shows a code for two minutes.</li>
+    <li>On your phone, open the vault, then <strong>Signers</strong> › <strong>Link a computer</strong>, and tap <strong>Scan its code</strong>. Unlock when asked.</li>
+    <li>Both screens show four words; the computer asks <strong>Same words on your phone?</strong> If they’re the same, choose <strong>They match</strong> on both. If not, choose <strong>They don’t match</strong>: nothing is shared, and you start again with a new code.</li>
+  </ol>
+  <p>
+    The computer and the phone must use the same server. If the code names another one, the
+    phone tells you which server to set on the computer.
+  </p>
+  <p>
+    A link code works only in <strong>Link a computer</strong>. Zafe refuses one scanned or
+    pasted anywhere else, because a code someone sends you would link <em>their</em> computer
+    to your vault.
+  </p>
+
+  <h2>What a linked computer sees</h2>
+  <p>
+    The balance, every payment past and future, and who approved what. Unlinking stops new
+    payments reaching it, but what it already saw stays on it: link only computers you
+    control. Each member can link two computers per vault.
+  </p>
+
+  <h2>Draft a payment on the computer</h2>
+  <ol class="doc-steps">
+    <li>On the computer, choose <strong>Draft a payment</strong>, fill it in and choose <strong>Send to phone</strong>.</li>
+    <li>Your phone gets a notification, and Home shows the draft under <strong>Needs you</strong>. Tap <strong>Review</strong>.</li>
+    <li><strong>Payment request</strong> shows the full address, the amount and the memo. Check them against the computer, tick the box and tap <strong>Continue</strong>, then propose as usual.</li>
+  </ol>
+  <p>
+    A draft lasts 10 minutes and is never sent on its own. <strong>Discard</strong> drops it.
+    If the phone can’t take it over the server, <strong>Show a code instead</strong> on the computer and
+    scan it from <strong>New payment</strong> on your phone.
+  </p>
+
+  <h2>See and unlink your computers</h2>
+  <p>
+    <strong>Signers</strong> › <strong>Linked computer</strong> lists each computer with the
+    day you linked it and the day it was last seen. Tap one to unlink it. The computer then
+    shows that it was unlinked and offers <strong>Link again</strong> or <strong>Remove vault</strong>.
+    To unlink from the computer instead, choose <strong>Unlink this computer</strong> in its
+    Settings. Where the phone would approve, the computer says <strong>Approve on your
+    phone</strong>.
+  </p>
+
+  <h2>When the vault moves servers</h2>
+  <p>
+    Your phone tells the computer when it follows the move. Until then the computer shows
+    <strong>This vault moved servers</strong>. Open Zafe on your phone, then choose
+    <strong>Follow</strong> on the computer.
+  </p>
+
+  <h2>A computer you didn’t link</h2>
+  <p>
+    If the server lists a computer this phone has no record of, Home shows
+    <strong>A computer you didn’t link</strong>. If you restored or reset this phone, it may be
+    your own computer: unlink it and link again. If not, another device may hold your key:
+    unlink it and tell your co-signers, who can move your seat to a new key.
+  </p>
+  <p>
+    This warning comes from the list the server keeps, so a dishonest server could hide a
+    computer from it or show one that doesn’t exist.
+  </p>
+  <p>
+    A few hours after you link a computer, your phone reminds you once that you did, in case
+    someone else had your phone.
+  </p>
+</Doc>

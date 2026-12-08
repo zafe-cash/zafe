@@ -2,6 +2,7 @@ import '../core/errors/sync_failure.dart' show formatSince;
 import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/amount_display.dart';
+import '../core/security/desktop_secrets.dart';
 import '../features/proposals/proposal_status.dart' show needsMyAction;
 import '../rust/api/proposals.dart' as rust;
 import '../rust/api/received.dart' as rust;
@@ -57,7 +58,7 @@ String unapprovedSpendText({
       : 'Check with the other members now.';
   return fromCopyAt == null
       ? base
-      : '$base Based on this phone\'s history from ${formatSince(fromCopyAt, now: now)}.';
+      : '$base Based on $thisDevice\'s history from ${formatSince(fromCopyAt, now: now)}.';
 }
 
 String reapprovalKey(String proposalId) => 're:$proposalId';
@@ -103,8 +104,8 @@ List<VaultUpdate> vaultUpdates({
     out.add(
       VaultUpdate(
         proposalId: keepSeatKey(m),
-        title: '$vaultName: your seat is moving to a new phone',
-        body: 'Still your phone? Open Zafe and tap Keep my seat.',
+        title: '$vaultName: your seat is moving to a new device',
+        body: 'Still $yourDevice? Open Zafe and tap Keep my seat.',
       ),
     );
   }
@@ -135,7 +136,7 @@ List<VaultUpdate> vaultUpdates({
           VaultUpdate(
             proposalId: key,
             title: '$vaultName: someone asked to move your seat',
-            body: 'If this is still your phone, call your co-signers now.',
+            body: 'If this is still $yourDevice, call your co-signers now.',
           ),
         );
         continue;
@@ -144,9 +145,9 @@ List<VaultUpdate> vaultUpdates({
       out.add(
         VaultUpdate(
           proposalId: key,
-          title: '$vaultName: a signer lost their phone',
+          title: '$vaultName: a signer lost their device',
           body:
-              '$who is moving to a new phone. Compare safety words with them in '
+              '$who is moving to a new device. Compare safety words with them in '
               'Signers.',
         ),
       );
@@ -282,3 +283,39 @@ SeenSnapshot snapshotOf(
 
 int actionableCount(List<rust.ProposalInfo> proposals, {int? height}) =>
     proposals.where((p) => needsMyAction(p, height: height)).length;
+
+VaultUpdate draftUpdate({
+  required String vaultName,
+  required String cursor,
+  required List<rust.ScannedPayment> payments,
+  required bool hideAmounts,
+}) {
+  final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
+  final what = payments.length == 1
+      ? compactAddress(payments.first.address)
+      : '${payments.length} recipients';
+  return VaultUpdate(
+    proposalId: 'draft:$cursor',
+    title: '$vaultName: payment from your computer',
+    body: hideAmounts || payments.isEmpty
+        ? 'Open Zafe to check it.'
+        : '${amountWithTicker(ZecAmount.fromZatoshi(total).activity.amountText, hide: false)} to $what. Open Zafe to check it.',
+  );
+}
+
+VaultUpdate unknownComputerUpdate({required String vaultName}) => VaultUpdate(
+  proposalId: 'linked-computers',
+  title: '$vaultName: a computer you didn\'t link',
+  body:
+      'It can see the balance and payments. If you restored this phone, it may be your own computer. Open Zafe to check.',
+);
+
+VaultUpdate linkedComputerUpdate({
+  required String vaultName,
+  required String computer,
+  required String when,
+}) => VaultUpdate(
+  proposalId: 'linked-computers',
+  title: '$vaultName: you linked a computer',
+  body: '$computer, $when. Not you? Open Zafe to unlink it.',
+);

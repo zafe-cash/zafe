@@ -3,9 +3,7 @@ use std::{path::PathBuf, sync::OnceLock, time::Duration};
 use rand::rngs::OsRng;
 use zafe_core::{
     node::{self, Invite, VaultMaterial},
-    nonce_store::FilePoolStore,
     relay_client::RelayClient,
-    state_dir,
     wallet::{
         check_server, connect_pooled as connect, latest_height, VaultWallet, WalletKey, ZafeNetwork,
     },
@@ -277,12 +275,21 @@ pub fn setup_step(
                 out.keygen_waiting_for = missing.iter().map(hex::encode).collect();
             }
             node::KeygenProgress::Done(material) => {
-                let mut pool = FilePoolStore::new(dir.join(state_dir::POOL), key.clone());
-                if let Err(e) =
-                    node::top_up_pool(&relay, &me, &material, &mut pool, false, None, &mut OsRng)
+                match crate::signing::stores(
+                    &dir.to_string_lossy(),
+                    &seeds,
+                    material.descriptor.vault_id,
+                ) {
+                    Ok((_, mut pool)) => {
+                        if let Err(e) = node::top_up_pool(
+                            &relay, &me, &material, &mut pool, false, None, &mut OsRng,
+                        )
                         .await
-                {
-                    eprintln!("commitment pool after keygen: {e}");
+                        {
+                            eprintln!("commitment pool after keygen: {e}");
+                        }
+                    }
+                    Err(e) => eprintln!("commitment pool after keygen: {e}"),
                 }
                 watch.lap("pool");
                 out.material = Some(material.to_bytes()?);
@@ -570,6 +577,7 @@ pub fn register_push(
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or_else(|| ZafeError::invalid("bad vault id"))?;
+    super::seat::here_or_refuse(&vault_id)?;
     let (relay, mailbox) = match (material, invite) {
         (Some(bytes), _) => {
             let m = self::material(&bytes)?;

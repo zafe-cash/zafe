@@ -470,6 +470,29 @@ fn database_schema_is_versioned() {
     );
     drop(migrated);
 
+    let eight = rusqlite::Connection::open(&path).unwrap();
+    eight
+        .execute_batch("DROP TABLE readers; PRAGMA user_version = 8;")
+        .unwrap();
+    drop(eight);
+    drop(Relay::open(&path).expect("a schema 8 database opens"));
+    let migrated = rusqlite::Connection::open(&path).unwrap();
+    let has_readers: bool = migrated
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'readers')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let after: u16 = migrated
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert!(
+        has_readers && after == version::RELAY_DB,
+        "schema 8 gains the readers table"
+    );
+    drop(migrated);
+
     let old = dir.join("old.sqlite");
     let _ = std::fs::remove_file(&old);
     rusqlite::Connection::open(&old)

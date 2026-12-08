@@ -15,3 +15,7 @@ pub(crate) fn seat_move_wait() -> Duration {
         secs => Duration::from_secs(secs),
     }
 }
+
+pub fn assume_physical_machine() {
+    crate::signing::assume_physical_machine_in_debug_builds();
+}

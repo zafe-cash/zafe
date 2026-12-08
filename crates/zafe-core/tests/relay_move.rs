@@ -1,3 +1,5 @@
+pub mod linking;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -252,6 +254,13 @@ async fn moving_needs_every_members_app_to_support_it() {
 async fn a_move_with_the_old_relay_alive() {
     let w = world(2, 3, 2).await;
     w.announce_all().await;
+    let (pc, pc_link, pc_view) = linking::link_a_computer(
+        &w.old(1),
+        &w.ids[1],
+        &w.material(1),
+        &w.dir.path().join("pc-before"),
+    )
+    .await;
     let (new, new_hits) = serve_counting(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert_eq!(started.notified.len(), 2, "notices for both other members");
@@ -278,6 +287,48 @@ async fn a_move_with_the_old_relay_alive() {
 
     let bob = w.here(1);
     assert_eq!(bob.base_url(), new);
+    let pc_me = pc_link.identity();
+    let told = zafe_core::link::phone::notify_readers_moved(
+        &w.old(1),
+        &bob,
+        &w.ids[1],
+        &w.material[1],
+        &w.material(1),
+    )
+    .await
+    .unwrap();
+    assert_eq!(told, 1);
+    let again = zafe_core::link::phone::notify_readers_moved(
+        &w.old(1),
+        &bob,
+        &w.ids[1],
+        &w.material[1],
+        &w.material(1),
+    )
+    .await
+    .unwrap();
+    assert_eq!(again, 0, "a reader already granted there isn't told twice");
+    let err = zafe_core::link::computer::load_view(&pc, pc_me, &pc_view)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            NodeError::Link(zafe_core::link::LinkError::Moved { to })
+                if *to == zafe_core::moves::relay_host(&new)
+        ),
+        "the computer linked before the move is told: {err:?}"
+    );
+    let followed = zafe_core::link::computer::follow_moved(&pc, pc_me, &pc_view)
+        .await
+        .unwrap();
+    assert_eq!(followed.relay.url, new);
+    assert_eq!(followed.relay.label, started.target.label);
+    let (_, read) =
+        zafe_core::link::computer::load_view(&pc.at(&followed.relay.url), pc_me, &followed)
+            .await
+            .expect("after its tap the computer reads the new relay");
+    assert_eq!(read.moved().unwrap().target, started.target);
     let (chain, state) = load_state(&bob, &w.ids[1], &w.material(1)).await.unwrap();
     assert_eq!(chain.len(), old_len + 1);
     let moved = state.moved().expect("switched");
@@ -295,6 +346,13 @@ async fn a_move_with_the_old_relay_alive() {
         matches!(&err, NodeError::VaultMoved { url } if *url == started.target.relay),
         "{err:?}"
     );
+    let (computer, linked, view) =
+        linking::link_a_computer(&bob, &w.ids[1], &w.material(1), &w.dir.path().join("pc")).await;
+    assert_eq!(view.relay.url, new);
+    let (_, seen) = zafe_core::link::computer::load_view(&computer, linked.identity(), &view)
+        .await
+        .expect("a computer linked after the move reads the new relay");
+    assert_eq!(seen.moved().unwrap().target, started.target);
     let status = w.follow(2, &started.link).await.unwrap();
     assert!(status.switched);
     w.name(2, "Carol B").await.unwrap();

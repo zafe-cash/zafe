@@ -36,7 +36,7 @@ def main():
                 if re.search(rf"\b{re.escape(name)}\b", line):
                     findings.append(f"{where}: '{name}' isn't a bundled font (stale reference?)")
     text = THEME.read_text()
-    for m in re.finditer(r"fontSize:\s*([0-9.]+)", text):
+    for m in re.finditer(r"(?:fontSize:|_grotesk\(|_sans\()\s*([0-9.]+)", text):
         line = text.count("\n", 0, m.start()) + 1
         if float(m.group(1)) < MIN_SIZE:
             findings.append(f"{THEME.relative_to(ROOT)}:{line}: size {m.group(1)} is under {MIN_SIZE}")

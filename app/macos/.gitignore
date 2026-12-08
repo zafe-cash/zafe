@@ -1,0 +1,6 @@
+**/Flutter/ephemeral/
+**/Pods/
+
+**/dgph
+**/xcuserdata/
+Runner/Configs/Network.xcconfig

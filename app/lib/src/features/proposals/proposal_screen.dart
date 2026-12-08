@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/config/network_upgrade.dart';
@@ -19,10 +20,18 @@ import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
+import '../../core/formatting/member_label.dart';
 import '../../rust/api/proposals.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
 import 'proposal_status.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_home.dart' show linkedAside;
+import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
+import '../../desktop/desk_review.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
 
 class ProposalScreen extends ConsumerStatefulWidget {
   const ProposalScreen({super.key, required this.id});
@@ -54,8 +63,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _reapprove() async {
-    await _unlock('Approve this payment. It can\'t be undone.');
-    final r = await ref.read(proposalsProvider.notifier).approve(widget.id);
+    await _unlock('Approve this payment. It can\'t be undone.', 'Approve');
+    final again = ref
+        .read(proposalsProvider)
+        .items
+        .any((p) => p.id == widget.id && p.canApproveAgain);
+    final r = await ref
+        .read(proposalsProvider.notifier)
+        .approve(widget.id, again: again);
     unawaited(
       PaymentFeedback.play(
         approvalMoment(completed: r.completed),
@@ -76,10 +91,15 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   Future<void> _approveRequest() async {
     setState(() => _holdRequest = true);
     try {
+      if (isDesktopPlatform && !await seatAllowedHere(context)) {
+        throw const ActionCancelled();
+      }
+      if (!mounted) throw const ActionCancelled();
       if (!await confirmUnlock(
         context,
         ref,
         reason: 'Approve this payment. It can\'t be undone.',
+        action: 'Approve',
       )) {
         throw const ActionCancelled();
       }
@@ -128,10 +148,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _startSend() async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) return;
+    if (!mounted) return;
     if (!await confirmUnlock(
       context,
       ref,
       reason: 'Unlock to send this payment',
+      action: 'Unlock',
     )) {
       return;
     }
@@ -139,10 +162,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   Future<void> _startOver() async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) return;
+    if (!mounted) return;
     if (!await confirmUnlock(
       context,
       ref,
       reason: 'Unlock to start a new signing round',
+      action: 'Unlock',
     )) {
       return;
     }
@@ -166,22 +192,26 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     if (mounted) _leave();
   }
 
-  Future<void> _unlock(String reason) async {
-    if (!await confirmUnlock(context, ref, reason: reason)) {
+  Future<void> _unlock(String reason, String action) async {
+    if (isDesktopPlatform && !await seatAllowedHere(context)) {
+      throw const ActionCancelled();
+    }
+    if (!mounted) throw const ActionCancelled();
+    if (!await confirmUnlock(context, ref, reason: reason, action: action)) {
       throw const ActionCancelled();
     }
   }
 
   Future<void> _invalidate(rust.ProposalInfo p) async {
-    await _unlock('Propose moving these funds back to the vault');
+    await _unlock('Propose moving these funds back to the vault', 'Propose');
     final id = await ref.read(proposalsProvider.notifier).invalidate(p.id);
-    if (mounted) unawaited(context.push('/proposal/$id'));
+    if (mounted) openProposal(context, id);
   }
 
   Future<void> _repropose(rust.ProposalInfo p) async {
-    await _unlock('Propose this payment again');
+    await _unlock('Propose this payment again', 'Propose again');
     final id = await ref.read(proposalsProvider.notifier).proposeAgain(p.id);
-    if (mounted) context.pushReplacement('/proposal/$id');
+    if (mounted) openProposal(context, id, replace: true);
   }
 
   void _proposeAgain(rust.ProposalInfo p) {
@@ -208,6 +238,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final p = proposals.byId(widget.id);
     final me = vault.myKeyHex;
     final height = vault.balance?.height;
+
+    if (isDesktopPlatform) return _desk(p, proposals, vault, me, height);
 
     if (p == null) {
       return ZafeScreen(
@@ -377,7 +409,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                 sending
                     ? p.ready
                           ? 'Every signature is in. Building the transaction; keep Zafe open.'
-                          : 'The private transaction proof is built on this phone meanwhile. Keep Zafe open.'
+                          : 'The private transaction proof is built on $thisDevice meanwhile. Keep Zafe open.'
                     : send.error!,
                 style: AppTypography.bodySmall.copyWith(
                   color: sending
@@ -388,7 +420,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ],
           ),
         ),
-        if (!sending && p.needsReapproval) ...[
+        if (!sending && (p.needsReapproval || p.canApproveAgain)) ...[
           const SizedBox(height: AppSpacing.sm),
           ..._approveAgain(note),
         ] else if (!sending) ...[
@@ -468,8 +500,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       return [
         Text(
           p.isMine
-              ? 'A signer\'s phone was replaced, so this payment can\'t be signed. Nothing was sent. Propose it again.'
-              : 'A signer\'s phone was replaced, so this payment can\'t be signed. Nothing was sent. Ask its proposer to propose it again.',
+              ? 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Propose it again.'
+              : 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Ask its proposer to propose it again.',
           textAlign: TextAlign.center,
           style: note,
         ),
@@ -523,6 +555,21 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               p.signingStarted ? 'Resume sending' : 'Collect signatures & send',
             ),
           ),
+          if (p.canApproveAgain) ...[
+            const SizedBox(height: AppSpacing.s),
+            ActionButton(
+              label: 'Approve again',
+              icon: AppIcons.check,
+              variant: AppButtonVariant.ghost,
+              onPressed: _reapprove,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Only if a co-signer isn\'t answering: signs with the others.',
+              textAlign: TextAlign.center,
+              style: note,
+            ),
+          ],
           ...footer,
         ];
       case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
@@ -537,7 +584,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           AppButton(
             expand: true,
             variant: AppButtonVariant.secondary,
-            onPressed: () => context.push('/proposal/${p.invalidatedBy}'),
+            onPressed: () => openProposal(context, p.invalidatedBy!),
             child: const Text('Open that proposal'),
           ),
         ];
@@ -561,6 +608,352 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       case rust.ProposalStage.cancelled:
       case rust.ProposalStage.sent:
         return const [];
+    }
+  }
+}
+
+extension on _ProposalScreenState {
+  Widget _desk(
+    rust.ProposalInfo? p,
+    ProposalsState proposals,
+    VaultState vault,
+    String? me,
+    int? height,
+  ) {
+    final d = context.desk;
+    final crumb = DeskLocation.of(context)?.place.label ?? 'Home';
+    if (p == null) {
+      return DeskPushedPage(
+        title: crumb,
+        child: Center(
+          child: proposals.loaded
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Proposal not found',
+                      style: DesktopType.section.copyWith(color: d.ink),
+                    ),
+                    const SizedBox(height: 14),
+                    DeskButton(
+                      label: 'All activity',
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () => context.go('/activity'),
+                    ),
+                  ],
+                )
+              : const CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    final closed =
+        p.stage == rust.ProposalStage.cancelled ||
+        p.stage == rust.ProposalStage.rejected;
+    final send = closed ? null : proposals.sends[p.id];
+    final sent =
+        p.stage == rust.ProposalStage.sent ||
+        send?.progress?.stage == rust.SendStage.sent;
+    final request =
+        _holdRequest ||
+        !sent &&
+            send == null &&
+            (p.stage == rust.ProposalStage.open ||
+                (p.stage == rust.ProposalStage.approved && !p.ready)) &&
+            p.myVote == rust.MyVote.none &&
+            !p.needsReapproval &&
+            !p.needsNewProposal &&
+            !proposalExpired(p, height);
+    final linked = !vault.canSign;
+    final aside = linked ? linkedAside(p) : null;
+    final (note, actions, warn) = linked
+        ? (
+            proposalExpired(p, height)
+                ? 'This payment expired before it was sent. Nothing left the vault.'
+                : sent
+                ? (p.sentAnyway
+                      ? 'Sent anyway'
+                      : 'Sent. It confirms on-chain shortly.')
+                : null,
+            <Widget>[
+              if (aside != null && !proposalExpired(p, height))
+                Text(
+                  aside,
+                  style: DesktopType.bodyMedium.copyWith(color: d.muted),
+                ),
+            ],
+            false,
+          )
+        : request
+        ? _deskRequestBar(p)
+        : _deskBar(p, sent: sent, send: send, height: height);
+    return PopScope(
+      canPop: !(send?.running ?? false),
+      child: DeskPushedPage(
+        title: crumb,
+        bar: note == null && actions.isEmpty
+            ? null
+            : DeskBarRow(
+                note: note,
+                noteColor: warn ? d.destructiveText : null,
+                actions: actions,
+              ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(40, 66, 40, 40),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: DeskReviewDocument(
+                proposal: p,
+                members: vault.summary!.members,
+                me: me,
+                names: ref.watch(signerNamesProvider),
+                height: height,
+                checkLive: !linked,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  (String?, List<Widget>, bool) _deskRequestBar(rust.ProposalInfo p) {
+    final review = ref.watch(proposalReviewProvider(p.id));
+    final verified = review.value?.verified == true;
+    final refused = ref.watch(declineRefusedProvider)[p.id];
+    final failed = review.hasValue && !verified;
+    final note = refused != null && !failed
+        ? declineRefusedNote(
+            proposer: memberLabel(
+              p.author,
+              me: ref.read(vaultProvider).myKeyHex,
+              names: ref.watch(signerNamesProvider),
+            ),
+            mine: p.isMine,
+          )
+        : review.isLoading
+        ? 'Checking on $thisDevice...'
+        : review.hasError
+        ? 'Couldn\'t check. Check again before you approve.'
+        : !verified
+        ? 'This transaction does not do what the request says. Don\'t approve it.'
+        : 'Approving signs this payment on $thisDevice. It can\'t be withdrawn.';
+    return (
+      note,
+      [
+        if (refused != null)
+          const DeskButton(
+            label: 'Decline',
+            kind: DeskButtonKind.ghost,
+            onPressed: null,
+          )
+        else
+          DeskActionButton(
+            label: 'Decline',
+            kind: DeskButtonKind.ghost,
+            doneLabel: 'Declined',
+            onPressed: () => deskDecline(ref, p.id, _declineRequest),
+            onDone: () {
+              if (mounted) _leave();
+            },
+          ),
+        DeskActionButton(
+          label: 'Approve',
+          large: true,
+          doneLabel: 'Approved',
+          enabled: verified || _holdRequest,
+          onPressed: _approveRequest,
+          onDone: _afterApprove,
+        ),
+      ],
+      failed,
+    );
+  }
+
+  (String?, List<Widget>, bool) _deskBar(
+    rust.ProposalInfo p, {
+    required bool sent,
+    required SendState? send,
+    required int? height,
+  }) {
+    if (sent) {
+      return (
+        p.sentAnyway ? 'Sent anyway' : 'Sent. It confirms on-chain shortly.',
+        const [],
+        false,
+      );
+    }
+    final cancel = p.isMine
+        ? DeskActionButton(
+            label: 'Cancel payment',
+            kind: DeskButtonKind.ghost,
+            onPressed: () => _cancel(p),
+          )
+        : null;
+    final expires = height != null && p.expiryHeight > 0
+        ? 'Expires in ${expiresIn(p, height, nu7Height: nu7ActivationHeight())} if it isn\'t sent.'
+        : null;
+    final again = DeskActionButton(
+      label: 'Approve again',
+      large: true,
+      onPressed: _reapprove,
+    );
+    if (send != null) {
+      final sending = send.running;
+      final progress = send.progress;
+      if (sending) {
+        return (
+          p.ready
+              ? 'Every signature is in. Building the transaction; keep Zafe open.'
+              : progress == null
+              ? 'Asking signers for signatures... The private transaction proof is built on $thisDevice meanwhile. Keep Zafe open.'
+              : 'Signatures ${progress.received} of ${progress.needed}. The private transaction proof is built on $thisDevice meanwhile. Keep Zafe open.',
+          const [],
+          false,
+        );
+      }
+      final failed =
+          '${send.error ?? 'Not sent yet'} Nothing was sent; the vault\'s funds haven\'t moved.';
+      if (p.needsReapproval || p.canApproveAgain) {
+        return (failed, [again], true);
+      }
+      return (
+        failed,
+        [
+          ?cancel,
+          if (send.timedOut && !p.ready)
+            DeskButton(
+              label: 'Start over with other signers',
+              kind: DeskButtonKind.secondary,
+              onPressed: () => unawaited(_startOver()),
+            ),
+          DeskButton(
+            label: 'Try again',
+            large: true,
+            onPressed: () => unawaited(_startSend()),
+          ),
+        ],
+        true,
+      );
+    }
+    if (proposalExpired(p, height)) {
+      return (
+        'This payment expired before it was sent. Nothing left the vault.',
+        [
+          DeskButton(
+            label: 'Propose again',
+            large: true,
+            onPressed: () => _proposeAgain(p),
+          ),
+        ],
+        false,
+      );
+    }
+    if (p.needsReapproval) {
+      return (
+        'Approve again so this payment can be signed.',
+        [?cancel, again],
+        false,
+      );
+    }
+    if (p.needsNewProposal) {
+      return (
+        p.isMine
+            ? 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Propose it again.'
+            : 'A signer\'s device was replaced, so this payment can\'t be signed. Nothing was sent. Ask its proposer to propose it again.',
+        [
+          ?cancel,
+          if (p.isMine)
+            DeskActionButton(
+              label: 'Propose again',
+              large: true,
+              onPressed: () => _repropose(p),
+            ),
+        ],
+        false,
+      );
+    }
+    switch (p.stage) {
+      case rust.ProposalStage.open:
+        final missing = p.threshold - p.approvals.length;
+        final signed = p.oneTap && p.myVote == rust.MyVote.approved;
+        final verb = p.myVote == rust.MyVote.approved
+            ? (signed ? 'approved and signed' : 'approved')
+            : 'rejected';
+        return (
+          'You $verb this payment. Waiting for $missing more approval${missing == 1 ? '' : 's'}.',
+          [?cancel],
+          false,
+        );
+      case rust.ProposalStage.approved when p.ready:
+        return (
+          expires,
+          [
+            ?cancel,
+            DeskButton(
+              label: 'Send now',
+              large: true,
+              onPressed: () => unawaited(_startSend()),
+            ),
+          ],
+          false,
+        );
+      case rust.ProposalStage.approved:
+        return (
+          p.canApproveAgain
+              ? 'Only if a co-signer isn\'t answering, approve again: it signs with the others.'
+              : expires,
+          [
+            ?cancel,
+            if (p.canApproveAgain)
+              DeskActionButton(
+                label: 'Approve again',
+                kind: DeskButtonKind.secondary,
+                onPressed: _reapprove,
+              ),
+            DeskButton(
+              label: p.signingStarted
+                  ? 'Resume sending'
+                  : 'Collect signatures & send',
+              large: true,
+              onPressed: () => unawaited(_startSend()),
+            ),
+          ],
+          false,
+        );
+      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
+          when p.invalidatedBy != null:
+        return (
+          'Being made unsendable: a proposal moves its funds back to the vault.',
+          [
+            DeskButton(
+              label: 'Open that proposal',
+              kind: DeskButtonKind.secondary,
+              onPressed: () => openProposal(context, p.invalidatedBy!),
+            ),
+          ],
+          false,
+        );
+      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
+          when p.stillSendable:
+        return (
+          'It may already be signed, so it can still be sent until it expires. Move its '
+              'funds back to the vault to stop that (needs ${p.threshold} approvals).',
+          [
+            DeskActionButton(
+              label: 'Make it unsendable',
+              large: true,
+              onPressed: () => _invalidate(p),
+            ),
+          ],
+          true,
+        );
+      case rust.ProposalStage.rejected:
+        return ('Rejected. It won\'t be sent.', const [], false);
+      case rust.ProposalStage.cancelled:
+        return ('Cancelled. It won\'t be sent.', const [], false);
+      case rust.ProposalStage.sent:
+        return (null, const [], false);
     }
   }
 }

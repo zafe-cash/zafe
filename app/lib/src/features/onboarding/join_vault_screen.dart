@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/storage/my_name.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +20,16 @@ import '../settings/relay_picker.dart' show relayHost;
 import '../../rust/api/vault.dart' as rust;
 import 'invite_link.dart';
 import 'onboarding_art.dart';
+
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/keeper.dart' show ZafeLogoTile;
+import '../../rust/api/link.dart' as rust_link;
+import '../link/link_records.dart' show kLinkCodeElsewhere;
+
+part '../../desktop/desk_join.dart';
 
 class JoinVaultScreen extends ConsumerStatefulWidget {
   const JoinVaultScreen({super.key, this.initialInvite});
@@ -118,6 +128,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final info = _info;
     return ZafeScreen(
@@ -192,7 +203,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           )
         else if (_invite.text.trim().isNotEmpty)
           Text(
-            'This doesn\'t look like a Zafe invite.',
+            rust_link.isLinkCode(text: _invite.text)
+                ? kLinkCodeElsewhere
+                : 'This doesn\'t look like a Zafe invite.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.destructive,
             ),

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/security/app_lock.dart';
+import '../core/storage/computer_signing.dart';
+import '../core/security/desktop_secrets.dart' show usesSealedStore;
 import '../core/security/device_auth.dart';
 import 'vault_provider.dart';
 
@@ -35,11 +37,22 @@ class AppLockedNotifier extends Notifier<bool> {
   @override
   bool build() {
     final boot = ref.read(vaultBootstrapProvider);
-    return lockOnLaunch(delay: boot.appLock, hasVaults: boot.vaults.isNotEmpty);
+    final locked =
+        !usesSealedStore &&
+        lockOnLaunch(delay: boot.appLock, hasVaults: boot.vaults.isNotEmpty);
+    computerLocked(locked);
+    return locked;
   }
 
-  void lock() => state = true;
-  void unlock() => state = false;
+  void lock() {
+    state = true;
+    computerLocked(true);
+  }
+
+  void unlock() {
+    state = false;
+    computerLocked(false);
+  }
 }
 
 final appLockedProvider = NotifierProvider<AppLockedNotifier, bool>(

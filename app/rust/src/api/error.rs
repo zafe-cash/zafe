@@ -1,6 +1,6 @@
 use zafe_core::{
-    net::NetFailure, node::NodeError, price::PriceError, relay_client::RelayClientError,
-    wallet::WalletError,
+    link::LinkError, net::NetFailure, node::NodeError, price::PriceError,
+    relay_client::RelayClientError, wallet::WalletError,
 };
 use zafe_proto::UnsupportedVersion;
 
@@ -47,6 +47,20 @@ pub enum ZafeErrorKind {
     MoveCancelled,
     MoveUnconfirmed,
     MoveConflict,
+    WrongPassword,
+    SeatElsewhere,
+    SeatUnchecked,
+    DeviceStorageFull,
+    LinkBadCode,
+    LinkExpired,
+    LinkOtherServer,
+    LinkContested,
+    LinkTaken,
+    LinkBadMaterial,
+    TooManyReaders,
+    Unlinked,
+    NotLinkedHere,
+    LinkedVaultMoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,6 +205,21 @@ impl From<NodeError> for ZafeError {
             NodeError::MoveCancelled => ZafeErrorKind::MoveCancelled,
             NodeError::MoveUnconfirmed { .. } => ZafeErrorKind::MoveUnconfirmed,
             NodeError::MoveConflict => ZafeErrorKind::MoveConflict,
+            NodeError::SeatElsewhere { .. } => ZafeErrorKind::SeatElsewhere,
+            NodeError::SeatUnchecked(_) => ZafeErrorKind::SeatUnchecked,
+            NodeError::SeatJournalFull(_) => ZafeErrorKind::DeviceStorageFull,
+            NodeError::Link(l) => match l {
+                LinkError::BadCode => ZafeErrorKind::LinkBadCode,
+                LinkError::Expired => ZafeErrorKind::LinkExpired,
+                LinkError::OtherServer { .. } => ZafeErrorKind::LinkOtherServer,
+                LinkError::Contested => ZafeErrorKind::LinkContested,
+                LinkError::WrongKey | LinkError::BadMaterial(_) => ZafeErrorKind::LinkBadMaterial,
+                LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
+                LinkError::BadDraft => ZafeErrorKind::InvalidInput,
+                LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
+            },
+            NodeError::Relay(RelayClientError::TooManyReaders) => ZafeErrorKind::TooManyReaders,
+            NodeError::Relay(RelayClientError::ReaderRevoked) => ZafeErrorKind::Unlinked,
             _ => ZafeErrorKind::Other,
         };
         let members = match &e {
@@ -200,6 +229,8 @@ impl From<NodeError> for ZafeError {
         };
         let message = match &e {
             NodeError::VaultMoved { url } | NodeError::MoveUnconfirmed { url } => url.clone(),
+            NodeError::Link(LinkError::OtherServer { vault, .. }) => vault.clone(),
+            NodeError::Link(LinkError::Moved { to }) => to.clone(),
             e => e.to_string(),
         };
         Self {

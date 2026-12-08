@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/errors/sync_failure.dart';
+import '../core/theme/app_theme.dart';
+import '../features/settings/zcash_server_screen.dart' show endpointHost;
+import '../providers/endpoints_provider.dart';
+import '../providers/proposals_provider.dart';
+import '../providers/tor_provider.dart';
+import '../providers/vault_provider.dart';
+import '../providers/vault_relay.dart';
+import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
+import '../rust/api/linked.dart' as linked_api;
+import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
+import 'desktop_frame.dart';
+import 'desktop_kit.dart';
+
+class DeskStrip extends ConsumerWidget {
+  const DeskStrip({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final failure = deskSyncState(ref).failure;
+    final wait = deskLinkWait(ref);
+    if (failure == null && wait != null) {
+      final moved = switch (ref.watch(
+        proposalsProvider.select((p) => p.error),
+      )) {
+        ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => true,
+        _ => false,
+      };
+      final followError = moved ? ref.watch(followErrorProvider) : null;
+      return DeskNotice(
+        title: wait.$1,
+        body: followError ?? wait.$2,
+        action: moved ? 'Follow' : null,
+        onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
+        other: moved ? 'Link again' : null,
+        onOther: moved ? () => context.push('/link') : null,
+      );
+    }
+    if (failure == null) return const SizedBox.shrink();
+    return DeskNotice(
+      title: failure.title,
+      body: failure.explanation,
+      action: 'Details',
+      onAction: () => context.push('/status'),
+    );
+  }
+}
+
+class DeskNotice extends StatelessWidget {
+  const DeskNotice({
+    super.key,
+    required this.title,
+    required this.body,
+    this.action,
+    this.onAction,
+    this.other,
+    this.onOther,
+  });
+
+  final String title;
+  final String body;
+  final String? action;
+  final VoidCallback? onAction;
+  final String? other;
+  final VoidCallback? onOther;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
+        decoration: BoxDecoration(
+          color: Color.lerp(d.window, d.goldGlow, 0.16),
+          border: Border(
+            bottom: BorderSide(color: d.goldGlow.withValues(alpha: 0.35)),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            DeskIcon(DeskIcons.warn, color: d.ink),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$title. ',
+                      style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                    ),
+                    TextSpan(
+                      text: body,
+                      style: DesktopType.body.copyWith(color: d.ink),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            for (final (label, tap) in [
+              if (other != null) (other!, onOther),
+              if (action != null) (action!, onAction),
+            ]) ...[
+              const SizedBox(width: 12),
+              DeskHover(
+                semanticsLabel: label,
+                onTap: tap,
+                builder: (context, hover) => Text(
+                  label,
+                  style: DesktopType.bodyStrong.copyWith(
+                    color: d.brandText,
+                    decoration: hover ? TextDecoration.underline : null,
+                    decorationColor: d.brandText,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DeskStatusCard extends ConsumerStatefulWidget {
+  const DeskStatusCard({super.key});
+
+  @override
+  ConsumerState<DeskStatusCard> createState() => _DeskStatusCardState();
+}
+
+class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
+  bool _checking = false;
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    try {
+      await ref.read(proposalsProvider.notifier).refresh();
+      await ref.read(vaultProvider.notifier).sync(force: true);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final vault = ref.watch(vaultProvider);
+    final failure = deskSyncState(ref).failure;
+    final endpoints = ref.watch(endpointsProvider);
+    final relay = deskVaultRelayUrl(ref) ?? endpoints.relayUrl;
+    final syncing = failure == null && (vault.syncing || _checking);
+    final first = syncing && vault.firstSync;
+    final synced = vault.activeId == null
+        ? null
+        : vault.syncedAt[vault.activeId];
+    final tor = ref.watch(torProvider);
+    final rows = <(String, String)>[
+      ('Last synced', formatLastSuccess(synced)),
+      if (vault.balance?.height case final h?) ('Block height', '$h'),
+      ('Zcash server', endpointHost(endpoints.lightwalletdUrl)),
+      ('Server', endpointHost(relay)),
+      if (tor.enabled) ('Tor', tor.statusLabel),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            failure?.title ??
+                (first
+                    ? 'First sync'
+                    : syncing
+                    ? 'Syncing'
+                    : 'Vault in sync'),
+            style: DesktopType.section.copyWith(color: d.ink),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            failure?.explanation ??
+                (first
+                    ? 'The first sync of a new vault can take a few minutes.'
+                    : syncing
+                    ? 'Checking for new activity...'
+                    : 'Everything is up to date.'),
+            style: DesktopType.body.copyWith(color: d.inkSecondary),
+          ),
+          const SizedBox(height: 12),
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: DesktopType.body.copyWith(color: d.muted),
+                    ),
+                  ),
+                  Text(value, style: DesktopType.body.copyWith(color: d.ink)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              DeskButton(
+                label: 'Details',
+                kind: DeskButtonKind.ghost,
+                height: 36,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  context.push('/status');
+                },
+              ),
+              DeskButton(
+                label: failure == null ? 'Check now' : 'Try again',
+                kind: DeskButtonKind.secondary,
+                height: 36,
+                busy: _checking,
+                onPressed: _check,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String? deskVaultRelayUrl(WidgetRef ref) {
+  final view = ref.watch(vaultProvider.select((v) => v.view));
+  if (view != null) {
+    try {
+      return linked_api.linkedVaultInfo(view: view).relayUrl;
+    } catch (_) {
+      return null;
+    }
+  }
+  return ref.watch(activeVaultRelayProvider)?.url;
+}

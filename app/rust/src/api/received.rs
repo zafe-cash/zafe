@@ -25,10 +25,18 @@ pub fn list_received(
     let key = wallet_key(&db_key)?;
     let path = wallet_path(&db_dir, &m);
     let _guard = wallet_lock();
+    received_at(&path, &key, net)
+}
+
+pub(crate) fn received_at(
+    path: &std::path::Path,
+    key: &zafe_core::wallet::WalletKey,
+    net: zafe_core::wallet::ZafeNetwork,
+) -> Result<Vec<ReceivedInfo>, ZafeError> {
     if !path.exists() {
         return Ok(vec![]);
     }
-    let wallet = match VaultWallet::open(&path, &key, net) {
+    let wallet = match VaultWallet::open(path, key, net) {
         Ok(w) => w,
         Err(WalletError::WrongKey) => return Ok(vec![]),
         Err(e) => return Err(e.into()),

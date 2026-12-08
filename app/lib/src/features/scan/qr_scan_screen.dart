@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/security/desktop_secrets.dart'
+    show isDesktopPlatform, yourDevice;
+import '../../desktop/desk_scan.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
@@ -16,6 +20,8 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/proposals.dart' as rust_proposals;
 import '../../rust/api/repair.dart' as rust_repair;
+import '../../rust/api/link.dart' as rust_link;
+import '../link/link_records.dart' show kLinkCodeElsewhere, kLinkScanRejected;
 import '../../rust/api/vault.dart' as rust;
 import '../onboarding/invite_link.dart';
 
@@ -80,7 +86,7 @@ class ScanSeatLinkScreen extends StatelessWidget {
     title: 'Scan vault link',
     rejected:
         'That QR code isn\'t a vault link. Scan the one on your co-signer\'s '
-        '"Replace lost phone" screen.',
+        '"Replace a lost device" screen.',
     accept: (raw) {
       try {
         rust_repair.parseSeatLink(text: raw);
@@ -90,6 +96,14 @@ class ScanSeatLinkScreen extends StatelessWidget {
       }
     },
   );
+}
+
+class ScannedRecipient {
+  const ScannedRecipient({required this.raw, required this.request});
+  final String raw;
+  final rust_proposals.ScannedRequest request;
+
+  bool get hasAmount => request.payments.any((p) => p.amountZat > BigInt.zero);
 }
 
 class ScanRecipientScreen extends StatefulWidget {
@@ -112,7 +126,9 @@ class _ScanRecipientScreenState extends State<ScanRecipientScreen> {
         networkName: widget.network,
         text: raw,
       );
-      if (request.problem.isEmpty) return request;
+      if (request.problem.isEmpty) {
+        return ScannedRecipient(raw: raw.trim(), request: request);
+      }
       if (_problem != request.problem) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => _problem = request.problem);
@@ -123,13 +139,14 @@ class _ScanRecipientScreenState extends State<ScanRecipientScreen> {
   );
 }
 
-class QrScanScreen extends StatefulWidget {
+class QrScanScreen extends StatelessWidget {
   const QrScanScreen({
     super.key,
     required this.title,
     this.prompt = '',
     required this.rejected,
     required this.accept,
+    this.linkCodes = false,
   });
   final String title;
   final String prompt;
@@ -137,17 +154,64 @@ class QrScanScreen extends StatefulWidget {
 
   final Object? Function(String raw) accept;
 
+  final bool linkCodes;
+
+  bool _elsewhere(String raw) => !linkCodes && rust_link.isLinkCode(text: raw);
+
+  Object? _accept(String raw) => _elsewhere(raw) ? null : accept(raw);
+
+  String _rejectedFor(String raw) =>
+      _elsewhere(raw) ? kLinkCodeElsewhere : rejected;
+
   @override
-  State<QrScanScreen> createState() => _QrScanScreenState();
+  Widget build(BuildContext context) => isDesktopPlatform
+      ? DeskScan(title: title, rejected: rejected, accept: _accept)
+      : _PhoneQrScan(
+          title: title,
+          prompt: prompt,
+          rejectedFor: _rejectedFor,
+          accept: _accept,
+        );
 }
 
-class _QrScanScreenState extends State<QrScanScreen>
+class ScanLinkScreen extends StatelessWidget {
+  const ScanLinkScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => QrScanScreen(
+    title: 'Link a computer',
+    prompt: 'Scan the code on your computer',
+    rejected: kLinkScanRejected,
+    linkCodes: true,
+    accept: (raw) => rust_link.isLinkCode(text: raw) ? raw.trim() : null,
+  );
+}
+
+class _PhoneQrScan extends StatefulWidget {
+  const _PhoneQrScan({
+    required this.title,
+    required this.prompt,
+    required this.rejectedFor,
+    required this.accept,
+  });
+  final String title;
+  final String prompt;
+  final String Function(String raw) rejectedFor;
+
+  final Object? Function(String raw) accept;
+
+  @override
+  State<_PhoneQrScan> createState() => _QrScanScreenState();
+}
+
+class _QrScanScreenState extends State<_PhoneQrScan>
     with WidgetsBindingObserver {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
   );
   bool _done = false;
   bool _rejected = false;
+  String _rejectedText = '';
   bool _noCodeInImage = false;
 
   @override
@@ -219,8 +283,16 @@ class _QrScanScreenState extends State<QrScanScreen>
         return;
       }
     }
-    final sawCode = capture.barcodes.any((c) => c.rawValue != null);
-    if (sawCode && !_rejected) setState(() => _rejected = true);
+    final seen = capture.barcodes.map((c) => c.rawValue).nonNulls.firstOrNull;
+    if (seen != null) {
+      final text = widget.rejectedFor(seen);
+      if (!_rejected || text != _rejectedText) {
+        setState(() {
+          _rejected = true;
+          _rejectedText = text;
+        });
+      }
+    }
   }
 
   final _cameraKey = GlobalKey();
@@ -248,7 +320,7 @@ class _QrScanScreenState extends State<QrScanScreen>
         _noCodeInImage
             ? 'No QR code found in that image. Choose a clearer one.'
             : _rejected
-            ? widget.rejected
+            ? _rejectedText
             : widget.prompt,
         textAlign: TextAlign.center,
         style: AppTypography.bodyMedium.copyWith(
@@ -413,7 +485,7 @@ class _ScannerError extends StatelessWidget {
             const SizedBox(height: AppSpacing.xxs),
             Text(
               denied
-                  ? 'Allow camera access in your phone\'s settings, or go back and paste it instead.'
+                  ? 'Allow camera access in $yourDevice\'s settings, or go back and paste it instead.'
                   : 'Try again, or go back and paste it instead.',
               textAlign: TextAlign.center,
               style: AppTypography.bodySmall.copyWith(

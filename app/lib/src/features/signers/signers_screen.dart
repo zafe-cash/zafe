@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,17 +16,28 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/proposals.dart' as rust show RepairInfo, RepairRestart;
+import '../../providers/linked_computers_provider.dart';
+import '../../rust/api/proposals.dart'
+    as rust
+    show PendingSeatMove, RepairInfo, RepairRestart;
 import '../home/rename_sheet.dart';
 import '../../core/widgets/line_icon.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import 'keep_seat.dart';
+import '../../core/security/desktop_secrets.dart'
+    show isDesktopPlatform, yourDeviceTitle;
+import '../../desktop/desk_home.dart' show DeskAsk;
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+
+part '../../desktop/desk_signers.dart';
 
 class SignersScreen extends ConsumerWidget {
   const SignersScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return const _DeskSigners();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
@@ -199,7 +210,23 @@ class SignersScreen extends ConsumerWidget {
                       variant: AppButtonVariant.secondary,
                       leading: const AppIcon(AppIcons.renew, size: 20),
                       onPressed: () => context.push('/replace-signer'),
-                      child: const Text('Replace a lost phone'),
+                      child: const Text('Replace a lost device'),
+                    ),
+                  ],
+                  if (vault.canSign) ...[
+                    SizedBox(
+                      height: members.length > 1 ? AppSpacing.s : AppSpacing.md,
+                    ),
+                    AppButton(
+                      expand: true,
+                      variant: AppButtonVariant.secondary,
+                      leading: const AppIcon(AppIcons.monitor, size: 20),
+                      onPressed: () => context.push('/linked-computers'),
+                      child: Text(
+                        ref.watch(linkedComputersProvider).anyLinked
+                            ? 'Linked computer'
+                            : 'Link a computer',
+                      ),
                     ),
                   ],
                 ],
@@ -222,11 +249,16 @@ Future<void> _stopHelping(
     context,
     title: 'Stop helping move $who\'s seat?',
     body:
-        'Only if $who says they didn\'t lose their phone. You can\'t help this move again.',
+        'Only if $who says they didn\'t lose their device. You can\'t help this move again.',
     confirmLabel: 'Stop helping',
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Stop helping this move')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Stop helping this move',
+    action: 'Stop helping',
+  )) {
     throw const ActionCancelled();
   }
   await ref.read(proposalsProvider.notifier).stopHelping(replacement);
@@ -276,13 +308,18 @@ Future<void> _takeOver(
     context,
     title: 'Help instead of $name?',
     body:
-        'Your phone takes $name\'s place once the other helpers agree, and the rebuild '
+        '$yourDeviceTitle takes $name\'s place once the other helpers agree, and the rebuild '
         'starts over. Only do this if $name can\'t open Zafe for a while.',
     confirmLabel: 'Help instead',
     destructive: false,
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Help rebuild a key')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Help rebuild a key',
+    action: 'Help instead',
+  )) {
     throw const ActionCancelled();
   }
   await ref
@@ -308,7 +345,12 @@ Future<void> _agree(
     destructive: false,
   );
   if (!ok || !context.mounted) throw const ActionCancelled();
-  if (!await confirmUnlock(context, ref, reason: 'Help rebuild a key')) {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Help rebuild a key',
+    action: 'Agree',
+  )) {
     throw const ActionCancelled();
   }
   await ref
@@ -331,16 +373,16 @@ String backupHealthText({
     body =
         '${missing == 1 ? '1 signer hasn\'t' : '$missing signers haven\'t'} saved '
         'a backup yet. The vault keeps working if up to $spare '
-        '${spare == 1 ? 'signer loses their phone' : 'signers lose their phones'}, '
+        '${spare == 1 ? 'signer loses their device' : 'signers lose their devices'}, '
         'but each loss without a backup uses up that margin.';
   } else {
     final who = missing == 1 ? '1 signer hasn\'t' : '$missing signers haven\'t';
     final loss = spare == 0
         ? (missing == 1
-              ? 'If they lose their phone'
-              : 'If any of them loses their phone')
+              ? 'If they lose their device'
+              : 'If any of them loses their device')
         : 'If more than $spare of '
-              '${spare == 1 ? 'them loses their phone' : 'them lose their phones'}';
+              '${spare == 1 ? 'them loses their device' : 'them lose their devices'}';
     body = '$who saved a backup yet. $loss, the funds are lost for good.';
   }
   return body;
@@ -468,7 +510,7 @@ class SeatMoveCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.s),
               Expanded(
                 child: Text(
-                  '$who is moving to a new phone',
+                  '$who is moving to a new device',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                   ),
@@ -479,7 +521,7 @@ class SeatMoveCard extends StatelessWidget {
           if (keptOn case final day?) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'The old phone said it still has this seat on $day: call $who first.',
+              'The old device said it still has this seat on $day: call $who first.',
               style: AppTypography.bodySmall.copyWith(
                 color: colors.text.warning,
               ),
@@ -552,9 +594,9 @@ class PendingSeatCard extends StatelessWidget {
               ? 'Every approval is in. It moves $when unless you keep it.'
               : 'You kept it on $keptOn; your co-signers asked again. Call them.'
         : canKeep
-        ? 'Every approval is in. It moves $when unless their old phone keeps it. '
+        ? 'Every approval is in. It moves $when unless their old device keeps it. '
               'Helpers done: $helped of $helpers.'
-        : 'Asked again after the old phone kept it on $keptOn. It moves $when. '
+        : 'Asked again after the old device kept it on $keptOn. It moves $when. '
               'Helpers done: $helped of $helpers.';
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
@@ -568,8 +610,8 @@ class PendingSeatCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   mine
-                      ? 'Your seat is moving to a new phone'
-                      : '$who is moving to a new phone',
+                      ? 'Your seat is moving to a new device'
+                      : '$who is moving to a new device',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                   ),
@@ -675,9 +717,9 @@ class RepairCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             meHelping
-                ? 'Your phone is a helper, with $names. It does its part whenever '
+                ? '$yourDeviceTitle is a helper, with $names. It does its part whenever '
                       'Zafe runs.'
-                : '$names rebuild it on $who\'s new phone when they open Zafe. If '
+                : '$names rebuild it on $who\'s new device when they open Zafe. If '
                       'one can\'t for a while, help in their place.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,

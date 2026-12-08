@@ -30,6 +30,7 @@ python3 scripts/check_zip2005_vectors.py
 cargo test -p zafe-core --test regtest_e2e -- --ignored --nocapture
 scripts/m0-e2e.sh                       # three `zafe` CLI processes through the relay
 scripts/move-e2e.sh                     # the same three move the vault between two relays
+scripts/link-e2e.sh                     # a CLI member links a CLI computer, pays by ZIP 321 text
 cargo test -p rust_lib_zafe --test bridge_e2e -- --ignored --nocapture   # app flow via the bridge
 
 # Cross-check against frost-tools zcash-sign (build it from ZcashFoundation/frost-tools)
@@ -38,6 +39,10 @@ ZCASH_SIGN_BIN=/path/to/zcash-sign cargo test -p zafe-core --test zcash_sign_cro
 FROST_ZEC_BIN=/path/to/frost-zec cargo test -p zafe-cli --test interop -- --ignored --nocapture
 scripts/android-bench.sh                # phone benchmark over adb
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
+# TPM anchors on the Windows host (standard user; `define`/`undefine` need UAC, run by the user)
+cargo build -p zafe-tpm --example tpm_smoke --target x86_64-pc-windows-gnu
+cp target/x86_64-pc-windows-gnu/debug/examples/tpm_smoke.exe /mnt/c/Users/Public/
+powershell.exe -NoProfile -Command 'C:\Users\Public\tpm_smoke.exe exercise C:\Users\Public\zafe_tpm_test'
 
 # Relay image (repo root); use a spare port, never 8787 (emulator harness)
 docker build -f infra/relay/Dockerfile -t zafe-relay:dev .
@@ -77,7 +82,7 @@ Type: `python3 scripts/check_typography.py` (CI) fails on a `fontSize`/`fontFami
 outside `app_typography.dart` and `material_theme.dart`, a size under 14, the no-op
 `lnum`/`case` features, or a font name that isn't bundled. Use the roles (`hero`, `title`,
 `heading`, `amount`, `amountTicker`, `mono`, body/label styles) and `copyWith` only for
-colour or weight. The app is mobile only (no desktop token set). Research: `docs/brand.md`
+colour or weight. One token set for phone and desktop (no desktop set). Research: `docs/brand.md`
 "Type".
 
 Theme colours: `python3 scripts/check_theme_pairs.py` (CI) flags a token whose dark and
@@ -101,13 +106,20 @@ Commits end with the attribution lines the harness gives. Never commit unless th
 crates/zafe-core    keys (ZIP 2005), keygen (DKG + sk), signing, tx (PCZT), verify (§9.3),
                     session, vault (descriptor, events, replay), wallet (zcash_client_sqlite),
                     relay_client, node (orchestration; node/relay_move), moves, log_cache,
-                    backup, spend_watch, mempool, repair, sas, tor, net, price, durable
+                    backup, spend_watch, mempool, repair, sas, tor, net, price, link (linked
+                    computer: code, words, view material; link/phone, link/computer), view
+crates/zafe-tpm     TPM anchors (no Zcash deps, cross-builds for Windows): TPM2 marshalling,
+                    TBS / `/dev/tpmrm0` transport, NV counter + install id, wrapped store
+                    secret (PCP key / sealed object), `anchor` traits, `durable`
+crates/zafe-update  desktop update feed: format, `FEED_KEYS`, signature, version, expiry
+                    (no Zcash deps: the elevated `zafe-tpm-setup` checks feeds too)
 crates/zafe-proto   identities, signed/HPKE envelopes, vault log, relay API types, `version`
                     (no Zcash deps, so the relay can use it)
 crates/zafe-relay   blind axum relay on SQLite (ZAFE_RELAY_DB): FCM push, long polls,
                     limits, quotas, expiry, pruning
 crates/zafe-cli     `zafe` binary: headless member for tests (dev-only plain-file state);
-                    `zafe interop`: a vault shared with frost-zec through its v0 files
+                    `zafe interop`: a vault shared with frost-zec through its v0 files;
+                    `zafe link`: either end of a linked computer
 app/                Flutter app; app/rust = bridge crate `rust_lib_zafe` (workspace member)
 infra/regtest       regtest through `ths` (up.sh / fund.sh / down.sh)
 infra/relay         Dockerfile, vps/ (Compose + Caddy + backups, bootstrap.sh, deploy.sh)
@@ -190,8 +202,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 ### Signing
 - **Randomizer** = the PCZT's own `alpha` (fixed before round 1 because `rk` feeds the
   sighash). Deviates from ZIP 312 (accepted by ZF, frost#1094, and Daira-Emma Hopwood; spec
-  §9.5.1). **`alpha` links `rk` to `ak`: it never leaves the members**; anything exporting a
-  PCZT or signing package must strip it. Uses deprecated `frost_rerandomized::sign` in one wrapper.
+  §9.5.1). **`alpha` links `rk` to `ak`: it never leaves the vault's key holders (members and
+  their linked computers)**; anything exporting a PCZT or signing package must strip it. A
+  linked computer reads every PCZT in the log, but it holds the UFVK, which already marks
+  every vault action (user decision). Uses deprecated `frost_rerandomized::sign` in one wrapper.
 - **What to sign**: every Ironwood action whose `spend_auth_sig` is `None`; never filter by
   value (zero-value vault spends exist). Reject any unsigned Orchard-pool spend.
 - **Member verification** (`verify::verify_pczt`) before approving and again before signing:
@@ -225,29 +239,75 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Nonces**: one pair per spend, keyed by (proposal, pczt hash); check the request's packages
   against stored commitments **before** consuming; delete before sending a share; never reuse.
   Nonce, pool-nonce, kept-vote and leader files go through `zafe_core::durable` (temp + fsync +
-  rename + fsync dir). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
+  rename + fsync dir; on Windows rename then `FlushFileBuffers`; the temp is `<name>.tmp`). Files are XChaCha20-Poly1305 encrypted with `NonceKey::derive(seeds,
   vault id)`; `put` errors so a failed write never publishes an approval. The directory must be
   excluded from backups/device transfer (Android done; iOS `isExcludedFromBackup` not yet).
+  Nonces are **hedged** (`signing::commit_hedged`): the RNG's bytes are hashed with vault id,
+  log head, proposal, PCZT hash and spend index (pool: log head + batch position), so a
+  replayed RNG on another history still gets another nonce.
   Interactive replies are kept (`keep_reply`) until the relay accepts them; `respond` skips
   closed/expired proposals. `FileNonceStore::take` claims by **renaming** to
   `<file>.<random>.taking` (one of two racing processes wins), reads, then deletes; a leftover
   claim counts as released (`NonceStore::claimed`), never read or renamed back.
-- **A share leaves only for logged votes** (`node::check_request_logged`, in `respond` and
-  `sign_own_shares`): every signer's commitments in a request are its latest logged vote's,
-  nobody else is in the packages. So a signature implies the log reached Approved (rule 5);
-  never a failed append, a vote replaced by a reject, or a pool commitment. An approval whose
-  append failed reposts its stored commitments (`approve`).
+- **A share leaves only for its sealed round** (`docs/desktop/nonce-rollback.md` R1-R3;
+  `node::check_request_canonical`, in `respond` and `sign_own_shares`): replay groups counted
+  approvals (commitments that parse, one per spend, not logged before by that author) into
+  `ProposalState.rounds` in log order; each joins the earliest round that isn't sealed and
+  lacks its author; t members seal it. A request must be exactly the package of the sealed
+  round holding this member's commitments, the proposal Approved, every round member still
+  approving (a dead round still signs: the nonce signs its own round or nothing). So a
+  signature implies the log reached Approved (rule 5); never a failed append, a vote replaced
+  by a reject, or a pool commitment. Derived state only: no replay or version change. An
+  approval whose append failed reposts its stored commitments byte for byte (`approve`).
+  **An approval that seals its round pins the nonce** (`NONCES` 3 stores the package hash;
+  `Member::sign` refuses any other package, `PinnedElsewhere`). A round is **dead** once a
+  member logs another approval, rejects, or loses its seat (`move_seat` rekeys it and sets
+  `seat_moved`: such a round never signs).
+  **The log copy must be on disk before a share leaves** (`save_copy` errors: `respond`,
+  `sign_own_shares`, one-tap `approve`); `keep_copy` only logs, for everything else.
 - **Reject never follows a released signature** (`node::reject` → `AlreadySigned`, nothing
   logged): not with one-tap shares (logged or kept), a kept or sent reply (an interactive
   approval in the log whose nonces aren't here, once the proposal is possibly signed: a
   restored phone may reject before that), or a claimed nonce file. It `take`s this
   phone's nonces first.
 - **Leader**: never messages itself (relay 403); when it is a signer it signs locally
-  (`node::sign_own_shares`, keeps `<id>.own` until broadcast). Asks itself first, then members
-  not in `SilentSigners`, then the silent ones (`node::order_signers`). Persists each request
-  (`<id>.req`) and used commitment sets; **Start over** deletes only `.req`/`.own`, so the
-  next round needs t fresh approvals. A member can re-approve exactly when it holds no nonces
-  for (proposal, pczt hash). `used_commitments.bin` unreadable is an **error**, never empty.
+  (`node::sign_own_shares`, keeps `<id>.own` until broadcast). **Asks only sealed, live
+  rounds, in log order** (`request_signatures`; rounds without `SilentSigners` first), never
+  another signer set. **Steps out** when its own round can't complete (sealed but refused,
+  used or dead, or pinned elsewhere; or holding a silent member while its new approval would
+  seal another round): drops its unreleased nonce and approves again, no tap. Members whose
+  round died approve again in the background (`refresh_dead_rounds`, bridge
+  `answer_signing_requests` when the local copy says `refresh_due`, CLI `respond`). An
+  automatic approval may **add** a fresh nonce after a released share; it never **replaces**
+  one (it replaces only a nonce still held). Two background adds, both charged as usual:
+  **a lost, unreleased nonce** (`approval_lost`: my round is sealed or dead, the store holds
+  nothing, and `NonceStore::lost_unreleased` proves it made exactly those commitments and never
+  released them) approves again, and `request_signatures` does it before asking a round; the
+  **phone rule** (`commitments_wanted`: my vote stands with one-tap shares only, no ready
+  group, and the round my approval would join is live, holds another member and isn't mine)
+  adds interactive commitments, reposting a held unlogged nonce byte for byte. Both stay
+  under the cap; only the lost nonce skips `may_approve_again`. A restored copy whose release
+  mark rolled back may end a round that already has its share: liveness only, bounded by the
+  cap, and the new approval is a fresh nonce, never a reuse. On a tap the phone rule never
+  changes the answer: if the add fails, the vote stands and the background retries.
+  File stores answer `lost_unreleased` no, so phones
+  never re-approve a lost nonce on their own (fail closed: a tap). **Whoever ends a round pays for it**
+  (`Round.ended_by`, `ProposalState.charged`): an approval counts against its author's cap
+  `approval_cap` = t + 2 per proposal, except one made because another member ended the
+  author's round, which is free. Past the cap an approval neither joins nor ends a round, so a
+  member voting again in a loop can't veto a payment or exhaust anyone else's cap; then
+  `needs_reapproval` asks. A charged approval again is made only if it seals a round now or every
+  other member is in the round it leaves (`may_approve_again`); otherwise "wait for another
+  approval", so silence plus Start over can't drain the sender's cap. An approval whose post failed is posted again (`approval_unlogged`);
+  the automatic path takes the old nonce only after the vote checks and stops if it is already
+  gone. Approving again over a live round needs intent: `node::approve_again`, bridge
+  `approve_proposal(.., again)`, CLI `zafe approve --again`; the UI offers it from
+  `ProposalInfo.can_approve_again`; plain `approve` stays `AlreadyApproved`. A kept `.req`
+  that is no longer a signable round is dropped with its `.own` (`request_is_live`). Persists each
+  request (`<id>.req`) and used commitment sets; **Start over** deletes only `.req`/`.own`,
+  so the next round needs t fresh approvals. A member can re-approve when it holds no nonces
+  for (proposal, pczt hash), or when its round is dead or pinned elsewhere (`approval_stale`).
+  `used_commitments.bin` unreadable is an **error**, never empty.
   A share that doesn't verify ends the round (`NodeError::InvalidShares`, FROST names the
   culprit): callers mark it silent and drop `.req`/`.own`; unusable logged commitments are
   skipped and marked silent in `request_signatures`.
@@ -263,10 +323,23 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   interactive when pools are short or C(n, t) > 64. Pools are published at the end of keygen,
   refilled below half by `top_up_pool` (run on every `list_proposals`), and drain when a
   proposal **enters the log**. A signed vote is kept (`PoolStore::keep_vote`) before appending
-  and reposted on retry. Once no group can complete (`ProposalState::one_tap_blocked`: someone
+  and reposted on retry; a failed keep aborts the vote (2026-12-08, phones too). Once no group can complete (`ProposalState::one_tap_blocked`: someone
   approved interactively), members with shares approve again with commitments
   (`needs_reapproval`), so a lost pool never strands a payment. An interactive request may use
   only commitments logged in votes, never a pool commitment.
+- **Seat guard** (`seat_guard`, `node/seat.rs`; [desktop.md](docs/desktop.md) blocker 4): the
+  hash of every own `LogEntry` goes into `<log dir>/<vault id>.journal/` (one empty file per
+  hash, shared by app and background engine without a lock) **before** each `append_entry`
+  attempt, through `journal_own` only (`append_on`, keygen's `Created`, `VaultMoved`); a new
+  creation site must call it. A verified load (`load_state`) seeds the journal with every own
+  entry once (`.seeded`; restore and **use this device** remove it, so the next load seeds),
+  then any own entry not in it writes `.parked` (seat in use elsewhere, data in
+  `load_vault`). Parked or unreadable (`.seeded` without a journal) = no write, `respond`,
+  approval, own shares or top-up; parking discards with `discard_every`/`forget_every`
+  (never `take`: `claimed` stays exact). Never a fresh journal for an unreadable one
+  except through **use this device**. A seeding failure (disk full) loads as Here; a journal
+  write that fails is `SeatJournalFull`, never a park. Reset the guard only after a restored
+  copy is written.
 - **Restore vs one-tap**: backups never carry nonces, so a restore logs `VaultEvent::PoolReset`
   (retires the author's *unassigned* commitments; only on restore, via the `POOL_RESET` marker,
   CLI `zafe pool --reset`). Open proposals already assigned dead commitments need
@@ -372,23 +445,89 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     `seat_moves` + `seat_finishes`, new tables, in `delete_mailbox`; 7: `deliveries.sender`
     (read from each stored envelope), `inbox_counts`, `log_counts` (from each entry's
     author), `deliveries_by_age`; 8: `recovery_pq_keys`, new table, pruned with the
-    recovery values), `RELAY_API` 2 (every
+    recovery values; 9: `readers`, new table, in `delete_mailbox`), `RELAY_API` 2 (every
     body; no version 1 read),
     `REPAIR` 4 (3: sigma carries the helper's `LogAnchor` + create token; 4: sigma payload
     ML-KEM-sealed to the new phone; v2/v3 still read, never sent),
     `INVITE` 3 (2: safety words; 3: vault id + label + relay URL, v2 reads as label = vault
     id on the default relay), `VAULT_MATERIAL` 2 (`relay`; v1 reads as legacy),
-    `NONCES`/`POOL_NONCE` 2 (encrypted; v1 still read), `DKG_ROUND1` 4 (ML-KEM key; v3 refused, so
+    `NONCES` 3 (2026-12-07: optional round pin, version in the AEAD data; v2 reads unpinned, v1 plain), `POOL_NONCE` 2
+    (encrypted; v1 still read), `RETIRED_NONCES` 1 (`<vault id>.retired.bin` beside the log
+    copy), `DKG_ROUND1` 4 (ML-KEM key; v3 refused, so
     there is no classical setup), `LOG_CACHE` 1,
     `LOG_KEY_MESSAGE` 1 (setup log key + create token; the untagged 36-byte payload still
     reads), `SEAT_LINK` 1 (`zafe-seat-v1:`), `RELAY_STATUS` 1, `MOVE_MESSAGE` 1 (arrival /
     notice / cancel payloads, padded to 1 KiB), `MOVE_STATE` 1 (`<vault id>.move`,
     encrypted with a key from the vault secret), `MOVE_LINK` 1 (`zafe.cash/move#` fragment),
-    `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13).
+    `SAFETY_PIN` 1, `SAFETY_SECRET` 1, `RECOVERY_PIN` 1, `SEAT_MOVE_SEEN` 1 (2026-11-13),
+    `DESKTOP_SECRETS` 1 (2026-12-06, the desktop sealed store), `ANCHORED_STORE` 1
+    (2026-12-08, `signing/anchored.bin`; plaintext header `g` + install id, also the AAD),
+    `NONCE_ANCHOR` 1 (2026-12-08, `anchor.bin`: counter and install id handles + install id,
+    whose last 4 bytes are the counter handle),
+    `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
+    sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
+    hash>.marks`: hashes of the commitments a computer store made and released),
+    `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time),
+    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`; the device kind appended before release),
+    `LINK_MESSAGE` 1 (hello / key + nonce /
+    material / sync / draft, padded to 1 KiB; unreleased, so the key's nonce went in without a
+    bump), `VIEW_MATERIAL` 1 (the linked computer's vault data), `LINK_PENDING` 1
+    (2026-12-08, `link-pending/<vault id>/<reader>`: a grant the phone made, sealed, until the material
+    leaves or the grant is revoked), `UPDATE_FEED` 1 (2026-12-08, the desktop update feed's
+    JSON `format` field). Envelope kinds appended: `LinkHello`, `LinkMaterial`,
+    `LinkSync`, `Draft`.
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
-  another mailbox, from non-members, badly signed, or with non-increasing seq.
+  another mailbox, from non-members, badly signed, or with non-increasing seq. **One
+  exception, `link::read`**: exactly one sender (the phone: its own granted reader; the
+  computer: its pinned member), link kinds only, signature and seq checked, the caller acks
+  what it handled. Before pinning, the computer takes only `LinkHello`s whose MAC verifies
+  under the code's secret. `read_inbox` still drops readers, so `respond` never acts on or
+  acks a link message.
+- **Linked computers** (`docs/desktop/research-multidevice.md` §2d; `link`, `view`,
+  `zafe_relay::readers`): a reader key granted by one member (`/v1/reader/grant`, signed by
+  the member, charged to it), at most 2 active per member (409 `TOO_MANY_READERS`). It reads
+  the log, waits, members, info, `/v1/mailboxes` and its own inbox, and sends only to its
+  member (and the member only to its own readers; `Recipient::All` skips them). Never:
+  append, reseed, push, seat routes, grant. Readers never `touch` (`Access::keeps_alive`);
+  their own `last_seen_day` moves once a day and `prune` drops them after 90 days unseen. A
+  revoke (the member or the reader) leaves a tombstone answering `READER_REVOKED` (at most 8
+  per member) and takes the reader's inbox, **its own sends** and its seq with their
+  counters (as do prune and seat finish), so churning readers can't fill a vault; a reader's
+  sends count against its member's half (`charged_sender`); a seat finish deletes the old
+  member's readers (a plain 403: the computer learns of the move from the log,
+  `LinkError::OwnerLeft`). A grant never moves a key to another member or revives a
+  tombstone. The computer holds `ViewMaterial` only (no share, no `sk`, no create token),
+  and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). Its
+  wallet is `AccountPurpose::ViewOnly`; `VaultWallet::propose` refuses it (`ViewOnly`). It
+  accepts material only after its own Words match (`Pinned::words_match`), refuses a
+  second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
+  **The words take the computer's nonce** (in its signed `Key`, keyed from its seeds and the
+  pinned hello), so they're fixed only after the hello is: someone who saw the code can't
+  grind a hello to match, and a phone the computer didn't pin never gets words
+  (`phone::await_words`). **No grant is left open**: the phone records it
+  (`LINK_PENDING`) before `grant_reader`, clears it once the material leaves or on
+  `refuse`, revokes a failed hello's grant, and `revoke_pending` runs at launch; the
+  computer lets go with `computer::abandon` (reader-signed, every mailbox it's in).
+  Grants live only on the relay: a reseed doesn't carry them; after a move the phone
+  re-grants on the new relay and tells each reader through the old one
+  (`phone::notify_readers_moved`, `LinkMessage::Moved`), and the computer switches only on
+  its person's tap, after the new log's `VaultMoved` checks (`computer::follow_moved`).
+- **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
+  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
+  (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never
+  `material`. **One gate, `canSign`** (the active vault holds `material`, never "is desktop").
+  The phone keeps its own record of computers it linked (`LinkRecords`, written pending
+  before the grant): a listed reader not in it is "a computer you didn't link" (a Home
+  warning, never a one-tap Unlink); pending ones are never unknown. **Link codes are taken
+  only by `ScanLinkScreen`**; every other scanner and paste field answers "Open Signers ›
+  Link a computer to scan this." (`QrScanScreen.linkCodes`). **Drafts** (`link::draft`): read
+  only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
+  card that opens Payment request; never acked, proposed or approved in the background
+  (only Discard or a proposal clears one). A scanned request with an amount opens Payment
+  request too. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
+  unknown or lost mailbox is `NotLinkedHere` (keep everything); `Moved` is `LinkedVaultMoved`.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through
   `node::send_fresh` (re-seal with a fresh seq on 409).
@@ -399,6 +538,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `LogCopyInvalid`, never a silent first load. Call `log_cache::configure` once per
   process/isolate (the bridge's `identity()` fails closed otherwise). Restore with
   `reseed_relay`; leave a fork only via `node::follow_relay` (behind a dialog + unlock).
+  **Replacing the copy** (`follow_relay`, a relay-move switch: `node::replace_copy`) first
+  records what it drops (`RETIRED_NONCES`): nonces of proposals with dropped votes (unless this
+  member's round was sealed in the shared part) or proposals are taken before any signing path
+  uses the store (an entry clears only once the nonce is gone), pool nonces a dropped
+  proposal took are forgotten, and a dropped `Proposal`/`Commitments` makes the next
+  `top_up_pool` log `PoolReset`. Unreadable record = error.
   Don't build anything that changes replay of existing entries without a gate.
 - **Relay moves** (`docs/relay-move.md` §4, `node/relay_move.rs`, `moves.rs`): the vault
   switches only by a `VaultMoved` entry carrying m = max(t, n − t + 1) distinct current
@@ -426,7 +571,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   new-relay entries** past it; a new-relay entry that conflicts with the old relay is
   `MoveConflict` (the switch refuses; writes stay on the old relay, never frozen). Following a switch voids the copy's entries after the point they part
   only if `relay_move::droppable` allows (intent only, nothing possibly signed lost;
-  `LogCache::replace`), else `RelayForked`. A move state
+  `node::replace_copy`, which retires what it drops), else `RelayForked`. A move state
   keeps the relay it left from (`MoveState.from`), so starting the next move before the
   app saved the last switch never sends the phone back to an older relay.
 - **Relay membership check**: `reseed` lets the restorer pick members, so
@@ -472,8 +617,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   per (sender, recipient) pair, a sender at most half the vault's messages, an author at
   most half the log (`quota::author_log_cap`, appends only; reseed takes a signed history
   whole but counts it per author, so a move gives no fresh share). Only a pair's 507 names
-  one recipient (`RECIPIENT_FULL`): a leader rebuilds the round without that signer
-  (`node::undeliverable`; never sends a round that can't complete); any other 507 fails it.
+  one recipient (`RECIPIENT_FULL`): a leader marks it silent and tries the next round or
+  steps out (`node::undeliverable`; never swaps a signer); any other 507 fails it.
   Stored items are at most `MAX_ENTRY_BYTES` (< `MAX_BODY_BYTES`, so a reseed fits one).
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
@@ -520,7 +665,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   and the bridge watch, at most once a minute while reachable).
 - **Expiry** (`zafe_relay::expiry`, off in `Relay::new()`): every authenticated mailbox
   request calls `relay.touch` after its membership check (writes at most once a day), except
-  leaving (`/v1/push/forget`). Deletion goes through `delete_mailbox`: add any new
+  leaving (`/v1/push/forget`) and readers. Deletion goes through `delete_mailbox`: add any new
   per-mailbox table there. `GET /v1/info` is JSON so fields can be added without a bump.
 - **Create token** (`ZAFE_RELAY_CREATE_TOKEN`): header `zafe-create-token`, checked only in
   `charge_creation` (create, reseed's create branch), after the per-IP creation bucket.
@@ -542,6 +687,154 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   open is deleted and resynced. Access is serialized by the bridge's `wallet_lock()`.
 - Don't add unmined receipts on top of `get_wallet_summary`: it already counts them once a sync
   recomputes it (0.1.20 double-counted).
+
+## Desktop (Windows, Linux, macOS; plan and decisions: `docs/desktop.md`)
+
+- **Not shipped**: desktop releases wait for the member app *and* the linked computer
+  (user decision 2026-12-06). App ID `cash.zafe.Zafe` (`.Testnet`, `.Regtest`), picked from
+  `ZAFE_NETWORK`: CMake decodes the dart-defines (`app/desktop/zafe_network.cmake`), macOS
+  needs `app/desktop/macos-network.sh <net>` before building; Dart has `kDesktopAppId`.
+- **Firebase never ships on desktop**: `app/desktop/use-desktop-deps.sh on` writes
+  `pubspec_overrides.yaml` (gitignored) swapping in stubs (`app/desktop/stubs/`);
+  `firebase_core`'s Windows CMake would otherwise download the C++ SDK. Run `off` before an
+  Android build. Push registers on Android/iOS only.
+- **Anchored nonces** (`anchor`, `anchored_store`; spec `docs/desktop/rollback-parity.md`
+  §4.3; stage 1 built 2026-12-08, not wired into the bridge): one store per computer, a
+  sealed scope per vault (scope key = wrapped secret + that vault's identity seeds: seeds are
+  per vault); a scope that won't decrypt is dropped alone and marked lost. The fakes
+  (`MemoryCounter`, `MemorySecret`, `image_generation`) need the `test-util` feature, on only
+  in zafe-core's own dev-dependencies. Fix 9 (`approval_lost`) is built. Every take and put moves the counter first and reads back exactly `g + 1`,
+  then writes; anything else destroys (empty store at the counter's value, sticky
+  `destroyed`, `claimed` yes until `settle_destroyed` stamps the log length). A transient
+  error before the increment never destroys; after it the read-back and write are retried
+  (`TRIES`), then the next open destroys, as after a crash there. Removing a nonce without a share is `discard`/`forget`
+  (no step, `claimed` stays exact), never `take`. Pool takes are one `take_batch` per
+  signing step, puts one `put_batch` per pool batch. Queries that can't open answer the
+  stopping way (`contains` yes, `claimed` yes, `held` none). `PoolStore::reset_needed`
+  logs `PoolReset` from state (anchored only; phones keep the marker). Pending the user's
+  review: a missing file counting as destroyed, no pruning of the taken list.
+- **Memory anchor** (`session_store`, stage 4 core built 2026-12-08, not wired;
+  rollback-parity §4.2, fixes 5-8, 12): one `SessionStore` per process, a scope per (vault,
+  identity seeds); nonces and pins only in memory (zeroized on drop), a computer's nonces
+  never touch disk; kept votes, replies, `.req`, `.own` stay files. `wipe()` seals it (empty,
+  epoch + 1); a handle remembers the epoch and the sleep clock when it is built, and its
+  `put`/`take` refuse while sealed or once either moved, so build handles per call. Only
+  `unseal_after_wake()` (wipes again) unseals. **Sleep backstop**: every access compares
+  `SleepClock` (boot minus awake clock: Linux `CLOCK_BOOTTIME` − `CLOCK_MONOTONIC`, Windows
+  `QueryInterruptTime` − `QueryUnbiasedInterruptTime`, macOS `mach_continuous_time` −
+  `mach_absolute_time`; `zafe_tpm::sleep`) with the value at the last wipe and drops every
+  nonce if it moved by more than `SLEEP_TOLERANCE_NANOS`; no clock, no nonce. Every loss
+  resets `destroyed_at` (claimed yes until settled), like the anchored store. **Release
+  marks** (both computer stores, `nonce_store::ReleaseMarks`): `put` marks the commitments
+  made and `take` marks them released before the nonce leaves the store (the memory store
+  writes the mark outside its lock, then re-checks epoch and sleep); unreadable = not
+  provably unreleased. They only allow approving again, never `reject` (a disk restore rolls
+  them back). Fake clock `ManualSleepClock` (`test-util`). Tests: `tests/reapproval.rs`.
+- **TPM backends** (`zafe-tpm`, stage 2 built 2026-12-08, not wired): `TpmCounter` and
+  `TpmSecret` implement the `anchor` traits; core re-exports `anchor` and `durable` from it.
+  **The counter handle is bound**: the write-locked install id is 28 random bytes + the
+  counter handle, `anchor.bin` (user-writable) must name that counter, and both handles are
+  in the store's associated data, so pointing `anchor.bin` at another counter destroys.
+  **`NV_Read`/`NV_Increment` run under an unbound, unsalted HMAC session** whose cpHash holds
+  the index Name computed from an `NV_ReadPublic` just before (shape checked, Name checked
+  against the TPM's), so an index swapped after the check fails auth (`BAD_AUTH`, fatal).
+  Errors: transient (only codes that prove nothing ran are repeated: `NV_RATE` bounded,
+  `RETRY`, `TESTING`, `NV_UNAVAILABLE`; an ambiguous `NV_Increment` is never repeated), gone
+  (`TPM_RC_HANDLE` in a handle slot, not a session; a foreign index; another install id) or
+  fatal (`AnchorError::Fatal`: stops, never destroys; also a missing TPM or device, which
+  proves nothing about the indices). Unwrap is gone only for a missing key, bad data or
+  `INTEGRITY`/`VALUE`; lockout is transient. Indices are random in the TCG owner range
+  `0x01800000-0x01BFFFFF`; define tries each once, logs, undoes a half define; uninstall
+  removes a counter only with its bound install id. The elevated step writes only
+  `anchor.bin`; the PCP key (`PCP_NO_DA_PROTECTION`, never reused: delete first) and
+  `anchored.key` are per user. `NCryptDeleteKey` refuses `NCRYPT_SILENT_FLAG`. Linux
+  sealing is untested on hardware.
+- **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
+  1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
+  a password at launch (`openSealedStore` in `main.dart`, before anything reads
+  `ZafeSecureStore`); the key stays in memory until quit, the lock is a UI gate that
+  re-checks the password. macOS keeps the Keychain. A desktop never runs gated actions
+  without a password or OS auth (`PasswordAuthenticator`).
+- **Signing stores on a computer** (`app/rust/src/signing.rs`, `zafe_core::signing_store`):
+  phones (cfg android/ios) keep the file stores. A desktop needs a physical machine verdict
+  (`zafe_tpm::machine`; VM or uncertain refuses every computer store, `select`), then one
+  process-wide store with a scope per vault: the anchored store when the anchor record opens
+  (`open_anchor` creates the per-user wrapped key on first use), the memory `SessionStore`
+  only when the record is absent or its counter or key is gone; a busy or failing TPM is
+  unavailable and retried, never cached as memory. Never the file stores, and nothing until
+  Dart calls `initSigning`. Build stores only through `signing::stores` (keygen too); `info()`
+  reads one `snapshot`. The memory pool publishes only while the runner's sleep hooks are armed
+  (`zafe_signing_hooks`, C ABI in `power.rs`, the same library instance Dart loaded) and the
+  window is focused and unlocked (fix 7); runners call `zafe_signing_wipe`/`zafe_signing_wake`
+  from the OS sleep callback, never over a channel.
+- **Elevated helper** (`zafe-tpm-setup`, rollback-parity §6b): runs only from an admin-only
+  path and writes nothing a user can write. Windows is a **per-machine install** (Program
+  Files, folder page off, helper run only when `{app}` is under `{commonpf}`); anchor records
+  live in the install folder, `{app}\anchors\<user SID>-<app id>.bin` (Program Files ACL;
+  `anchors::trusted_folder` checks owner and DACL before the helper writes or the app reads),
+  never in ProgramData or the user's folders, and no `icacls`. Linux `.deb` keeps it in
+  `/usr/lib/<pkg>/` and the helper drops to `PKEXEC_UID` before writing. The AppImage has no
+  elevated step and runs on the memory anchor.
+- **VM gate**: anything that makes a seat (create, join, restore, recover before its identity)
+  or signs (approve, propose, send) calls `seatAllowedHere`/`deskSeatGate`
+  (`desk_machine_gate.dart`) first; phones skip it without a bridge call.
+- **Paths**: Windows state is in `%LOCALAPPDATA%\Zafe\<app id>` (`ZafePaths`), never
+  Roaming AppData (it syncs between PCs; nonce files must not).
+- **One process**: Linux GApplication unique + Windows named mutex focus the open window;
+  a Dart file lock (`instance_lock.dart`) is the backstop on every OS.
+- **Desktop look**: build from [docs/desktop/design.md](docs/desktop/design.md) and its
+  approved mockups (`docs/desktop/mockups/index.html`): one focus per screen, no panes side
+  by side, no tables or count badges, art at window size, desktop dialogs (never a sheet),
+  the lock-screen keeper made only of the logo's own parts. New desktop visuals are mocked
+  and iterated by rendering them first; agents build only from approved frames.
+- **Desktop shell** (`app/lib/src/desktop/`): in-vault routes sit in a desktop-only
+  `ShellRoute` (`desktop_routes.dart`) under `DesktopFrame`, so the sidebar stays on pushed
+  pages; dialogs and popovers use the root navigator and cover it. The current path comes
+  from `GoRouter.state` (pushes don't change `currentConfiguration.uri`). Colours live in
+  `AppDesktopColors` (`colors.desktop`), type in `DesktopType`; nothing wraps in
+  `AppColumn` on desktop. With the sealed store the launch password is the only unlock (no second lock).
+  A desktop screen branches at the top of the phone screen's `build` (or a `part` file
+  under `desktop/` when it needs the State's private handlers) and never reimplements
+  approve, send or unlock paths. Desktop-native routes pass `page(.., desk: true)`; any
+  other route is a phone screen whose `ZafeScreen` renders as a desktop sub-page
+  (`DeskSubPage`: back chip, title, content and button in a 720 px column). Onboarding
+  screens use `DeskSplit` (art left, 440 px panel). QR codes from an image or webcam
+  decode in Rust (`app/rust/src/api/qr.rs`: `rqrr`, then `rxing` for the phone's dots),
+  desktop targets only. The lock screen sits above the navigator: it brings its own
+  `Overlay` for its text field.
+  Visual checks: `tool/screens/desktop_render_test.dart`, `desktop_states_test.dart`,
+  `desktop_pages_test.dart` (fails on overflow; `DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
+- **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
+  behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
+  runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:
+  the real OS). Before merging desktop work: the phone tests, the size sweep at phone sizes
+  and an Android build.
+- **Plugin and native gotchas**: the app depends on `local_auth_android`/`_darwin` directly,
+  not `local_auth` (its Windows part compiles with `/await`, which Visual Studio 2026 rejects;
+  Windows unlocks with the password anyway). `liblzma-sys` is forced `static` in the bridge
+  crate: on macOS it otherwise links Homebrew's dylib, which a cargokit static lib can't carry.
+  Tray/window plugins stay on `tray_manager` 0.5 / `window_manager` 0.5 (later lines build
+  C++ through `nativeapi` hooks).
+  Payment sounds: Linux plays the Android `.ogg` files (GStreamer); Windows and macOS get
+  WAVs (Vorbis isn't a built-in codec there) from `scripts/sounds/sounds.py` at build time (Python 3).
+- **Updates and releases** ([docs/desktop/release.md](docs/desktop/release.md)): tags
+  `desktop-v*` / `desktop-mainnet-v*` make a **draft** release (a human publishes). The feed
+  (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in
+  `FEED_KEYS` (empty = updates off),
+  the network, a never-lower sequence and each file's sha256; it never offers an equal or
+  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
+  update never starts during a send. On Windows the elevated `zafe-tpm-setup install-update`
+  takes the setup **and the signed feed**, copies them into an admin-only
+  `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
+  installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,
+  hasn't expired and lists that setup's sha256 (never run a user-writable or unsigned-for setup
+  elevated: the prompt names our helper). It reopens Zafe with the shell's unelevated token
+  only when that token is unelevated and the session user's. The setup skips the TPM step
+  when an anchor record exists. Release secrets live only in the `desktop-release`
+  environment; the apt public key is committed (`app/desktop/zafe-archive-keyring.asc`).
+- Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
+  (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
+  (`lockWhenIdle`, at least 1 minute).
 
 ## Dependency gotchas
 
@@ -572,7 +865,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   arti refuses local addresses (regtest can't use Tor). Full notes: `docs/app-notes.md`.
 - `cargo build -p a -p b --examples` builds only examples. Killing `cargo` leaves `rustc`
   children running: stop builds with Ctrl-C/`TaskStop`; run one cargo at a time (`nice -n 15
-  cargo ... -j 4`). Never `pkill -f` a pattern in your own command line.
+  cargo ... -j 4`). Never `pkill -f` a pattern in your own command line, and never wait with `until ! pgrep -f <pattern>`: the waiting shell's own command line matches, so it loops forever (two such loops ran 48 min, 2026-12-08). Wait on a PID or a task notification instead.
 - A `CARGO_TARGET_DIR` shared between worktrees races (same rlib names): use a private target
   dir when others build. Building `zafe-cli`/`zafe-relay` into `target/` replaces the binaries
   `scripts/app-harness.sh` runs.
@@ -580,6 +873,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   can hold several live ones (a crate's lib test, bin test and bin): after deleting all but
   the newest of each, `touch` the workspace crates' `src/lib.rs`/`main.rs`, or cargo thinks
   them fresh and fails "never executed".
+- Disk: test executables in `target/debug/deps` are 0.7-0.9 GB each, ~50 of them, all current:
+  deleting every executable there (keep `.rlib`/`.so`/`.rmeta`) plus `target/debug/examples`
+  frees ~35 GB and costs only re-linking (then `touch` the crates' `src/lib.rs`/`main.rs`).
 - Disk: `target/` grows past 60 GB (delete `target/debug/incremental`); in CI a bus error or
   "No space left" in a link step means disk, not code.
 
@@ -608,16 +904,22 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/zcashlabs/thus-spoke-zakura/main/install.sh | THS_VERSION=0.4.0 sh`.
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
-  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300. `down.sh` stops it.
+  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400. `down.sh` stops it.
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
   proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.
 
 ## App essentials (details: `docs/app-notes.md`)
 
-- Flutter (fvm, **3.47.7**) + `flutter_rust_bridge` 2.11.1 + Riverpod + go_router, built on
+- Flutter (fvm, **3.50.2**; 3.47 crashed macOS AOT, flutter#191575) + `flutter_rust_bridge`
+  2.11.1 + Riverpod + go_router, built on
   Vizor (chainapsis/vizor-wallet, Apache-2.0) with **Zafe's own look**: keep attribution in
   `app/NOTICE`; no Vizor references in code; never copy Vizor's art, name or IDs.
+- **Material comes from `package:material_ui`, Cupertino from `package:cupertino_ui`**
+  (pinned in `pubspec.yaml`; the framework copies are deprecated from 3.50). They are
+  separate classes, not re-exports: never import `package:flutter/material.dart` or
+  `cupertino.dart` in our code, since a mix fails ancestor lookups (`Material`, `Theme`).
+  `flutter analyze` flags them as deprecated.
 - FRB: write `Result<T, ZafeError>` in public signatures (a type alias becomes anyhow and drops
   the typed error). Streams report failures as events, not `Err`.
 - New in-vault routes go in the `inVault` list in `app.dart`'s redirect. Switch tabs with
@@ -667,7 +969,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   background task.
 - Toolchain: `~/android/install-toolchain.sh`, `source ~/android/env.sh`. env.sh puts
   `~/flutter` (3.41, too old for `pubspec.yaml`) first: then `export
-  PATH=$HOME/flutter-3.47/bin:$PATH` (no `fvm` binary here).
+  PATH=$HOME/flutter-3.50/bin:$PATH` (no `fvm` binary here).
 
 ## Upstream status (check before relying on it)
 
@@ -692,6 +994,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - **Never run `docker system/volume/image prune`**: other projects' data live here. Remove only
   what you created, by name.
 - After a WSL restart run `scripts/app-harness.sh resume`.
+- WSL has 12 GB: run the size sweep and big cargo builds under `systemd-run --user --scope -p
+  MemoryMax=5G` (an uncapped sweep beside other work restarted WSL, 2026-12-07).
 
 ## Fixing a bug
 

@@ -8,7 +8,7 @@ import 'error.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `backed_up`, `catch_up_to`, `catch_up`, `chain_view`, `hidden_char`, `info`, `kept_at`, `leader_dir`, `local_tip`, `memo_bytes`, `memo_text`, `nonce_key`, `nonce_store`, `parse_id`, `payment_requests`, `pending_seat_moves`, `plain_name`, `pool_store`, `propose_inner`, `repairs`, `request_file`, `seat_moves`, `shared_names`, `store_own_send`, `updated_material`, `visible_text`
+// These functions are ignored because they are not marked as `pub`: `backed_up`, `catch_up_to`, `catch_up`, `chain_view`, `hidden_char`, `info`, `kept_at`, `leader_dir`, `local_tip`, `memo_bytes`, `memo_text`, `nonce_store`, `park`, `parse_id`, `payment_requests`, `pending_seat_moves`, `plain_name`, `pool_store`, `propose_inner`, `repairs`, `request_file`, `seat_moves`, `shared_names`, `store_own_send`, `stores`, `updated_material`, `visible_text`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Proposed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `send_with_progress`
@@ -19,6 +19,16 @@ AddressCheck checkAddress({
 }) => RustLib.instance.api.crateApiProposalsCheckAddress(
   networkName: networkName,
   address: address,
+);
+
+String paymentRequestUri({
+  required String address,
+  required BigInt amountZat,
+  required String memo,
+}) => RustLib.instance.api.crateApiProposalsPaymentRequestUri(
+  address: address,
+  amountZat: amountZat,
+  memo: memo,
 );
 
 ScannedRequest parsePaymentRequest({
@@ -190,6 +200,7 @@ Future<ApproveResult> approveProposal({
   required List<int> seeds,
   required List<int> material,
   required String proposalId,
+  required bool again,
 }) => RustLib.instance.api.crateApiProposalsApproveProposal(
   relayUrl: relayUrl,
   lightwalletdUrl: lightwalletdUrl,
@@ -199,6 +210,7 @@ Future<ApproveResult> approveProposal({
   seeds: seeds,
   material: material,
   proposalId: proposalId,
+  again: again,
 );
 
 Future<void> rejectProposal({
@@ -471,6 +483,7 @@ class ProposalInfo {
   final bool maybeSigned;
   final String? invalidatedBy;
   final bool needsNewProposal;
+  final bool canApproveAgain;
 
   const ProposalInfo({
     required this.id,
@@ -498,6 +511,7 @@ class ProposalInfo {
     required this.maybeSigned,
     this.invalidatedBy,
     required this.needsNewProposal,
+    required this.canApproveAgain,
   });
 
   @override
@@ -526,7 +540,8 @@ class ProposalInfo {
       sentAnyway.hashCode ^
       maybeSigned.hashCode ^
       invalidatedBy.hashCode ^
-      needsNewProposal.hashCode;
+      needsNewProposal.hashCode ^
+      canApproveAgain.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -557,7 +572,8 @@ class ProposalInfo {
           sentAnyway == other.sentAnyway &&
           maybeSigned == other.maybeSigned &&
           invalidatedBy == other.invalidatedBy &&
-          needsNewProposal == other.needsNewProposal;
+          needsNewProposal == other.needsNewProposal &&
+          canApproveAgain == other.canApproveAgain;
 }
 
 class ProposalList {

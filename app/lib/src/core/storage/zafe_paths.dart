@@ -2,11 +2,15 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../config/network_config.dart';
+
 class ZafePaths {
   const ZafePaths._(this.dbDir, this._support);
 
   final String dbDir;
   final String _support;
+
+  String get rootDir => _support;
 
   String vaultDir(String vaultId) => '$_support/vaults/$vaultId';
 
@@ -29,13 +33,27 @@ class ZafePaths {
 
   String get diagnosticsDir => '$_support/diagnostics';
 
+  String get notificationsDir => '$_support/notifications';
+
   static ZafePaths? _cached;
 
   static Future<ZafePaths> get() async {
     final cached = _cached;
     if (cached != null) return cached;
-    final support = await getApplicationSupportDirectory();
-    return _cached = ZafePaths._(support.path, support.path);
+    final support = await _supportDir();
+    return _cached = ZafePaths._(support, support);
+  }
+
+  static Future<String> _supportDir() async {
+    final local = Platform.isWindows
+        ? Platform.environment['LOCALAPPDATA']
+        : null;
+    if (local == null || local.isEmpty) {
+      return (await getApplicationSupportDirectory()).path;
+    }
+    final dir = Directory('$local\\Zafe\\$kDesktopAppId');
+    await dir.create(recursive: true);
+    return dir.path;
   }
 
   Future<void> migrateLegacy(String vaultId) async {
