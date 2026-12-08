@@ -1,6 +1,8 @@
 use rand_core::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
-use zafe_proto::{envelope::ReplayGuard, Chain, Identity, IdentityPublic, IdentitySeeds, Kind};
+use zafe_proto::{
+    envelope::ReplayGuard, Chain, Identity, IdentityPublic, IdentitySeeds, Kind, MailboxId,
+};
 
 use super::{
     ack, hello_mac_ok, key_nonce, material_context, read, send, words, LinkCode, LinkError,
@@ -315,12 +317,77 @@ fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> 
     Ok(())
 }
 
+struct MovedNotice {
+    cursor: u64,
+    url: String,
+    label: MailboxId,
+}
+
+async fn moved_notice(
+    relay: &RelayClient,
+    me: &Identity,
+    view: &ViewMaterial,
+) -> Result<Option<MovedNotice>, NodeError> {
+    let inbox = read(relay, me, view.label(), &view.owner).await?;
+    Ok(inbox.messages.iter().rev().find_map(|r| match &r.message {
+        LinkMessage::Moved { to, label } => {
+            let url = crate::moves::normalize_relay_url(to)?;
+            let here = crate::moves::normalize_relay_url(&view.relay.url);
+            (here.as_deref() != Some(url.as_str()) || *label != view.label()).then(|| MovedNotice {
+                cursor: r.cursor,
+                url: url.trim_end_matches('/').to_owned(),
+                label: *label,
+            })
+        }
+        _ => None,
+    }))
+}
+
+pub async fn follow_moved(
+    relay: &RelayClient,
+    me: &Identity,
+    view: &ViewMaterial,
+) -> Result<ViewMaterial, NodeError> {
+    needs_copy(relay)?;
+    let notice = moved_notice(relay, me, view)
+        .await?
+        .ok_or_else(|| NodeError::Protocol("the phone sent no move notice".into()))?;
+    let next = ViewMaterial {
+        relay: crate::view::ViewRelay {
+            url: notice.url.clone(),
+            label: notice.label,
+        },
+        ..view.clone()
+    };
+    let new = relay.at(&notice.url);
+    let (_, state) = load_log(&new, me, next.ids(), &next.log_key()).await?;
+    let switched = state.moved().is_some_and(|m| {
+        m.target.label == notice.label
+            && crate::moves::normalize_relay_url(&m.target.relay)
+                == crate::moves::normalize_relay_url(&notice.url)
+    });
+    if !switched {
+        return Err(NodeError::Protocol(
+            "the new server's log doesn't show the vault moving there".into(),
+        ));
+    }
+    check_view(&next, &state)?;
+    ack(relay, me, view.label(), &[notice.cursor]).await?;
+    Ok(next)
+}
+
 pub async fn load_view(
     relay: &RelayClient,
     me: &Identity,
     view: &ViewMaterial,
 ) -> Result<(Chain, VaultState), NodeError> {
     needs_copy(relay)?;
+    if let Some(notice) = moved_notice(relay, me, view).await? {
+        return Err(LinkError::Moved {
+            to: crate::moves::relay_host(&notice.url),
+        }
+        .into());
+    }
     let (chain, state) = load_log(relay, me, view.ids(), &view.log_key()).await?;
     check_view(view, &state)?;
     Ok((chain, state))

@@ -272,12 +272,16 @@ Open:
 - **Pending link state at rest**: `PendingLink::from_parts` rebuilds a pending link from its
   seeds and code; the bridge must keep both sealed (the secret `s` is in the code) and drop
   them after 2 minutes or once linked.
-- **A computer linked before a relay move reads a frozen log.** The switch entry
-  (`VaultMoved`) lives only on the new relay, and move notices go to members, so the
-  computer can't see the move from the old relay. `load_view` returns `LinkError::Moved`
-  only when its own log names another relay, which an honest move never produces, so today
-  it can't fire. The fix is the open relay-move notice to the computer (or the phone links
-  it again on the new relay).
+- **Relay moves reach the computer** (2026-12-08). When the phone applies a switch it calls
+  `phone::notify_readers_moved`: for each of its live readers not yet granted on the new
+  relay it sends `LinkMessage::Moved { to, label }` through the old relay, then grants
+  there (idempotent; the CLI does it in `followed`). The computer's `load_view` answers
+  `LinkError::Moved { to: host }` while that notice from its pinned phone sits in its
+  inbox; on the person's tap `computer::follow_moved` loads the new relay's log against its
+  copy, needs the log's own `VaultMoved` to name that relay and label, and returns the new
+  `ViewMaterial` for the caller to save. A dead old relay means no notice: link again.
+  Not built: re-granting after a reseed of the same relay (the phone keeps no record of
+  linked readers once the material leaves).
 - **Word grinding** (review 2026-12-08): fixed. The words take a nonce the computer derives
   after pinning the hello and sends in its signed `Key`, so the phone shows words only once
   the computer answered it (`phone::await_words`), and a hello can't be ground to match.

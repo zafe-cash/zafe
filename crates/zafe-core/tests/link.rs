@@ -1173,3 +1173,55 @@ async fn a_grant_whose_hello_fails_is_revoked() {
     assert!(listed[0].revoked, "the grant didn't outlive its hello");
     assert!(phone::pending_grants(&state, me, m).unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn only_the_pinned_phone_can_say_the_vault_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("relay.db");
+    let (relay, ids, materials, _) =
+        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3, false).await;
+    let (me, m) = (&ids[0], &materials[0]);
+    let linked = link_computer(&relay, me, m, dir.path()).await;
+    let reader = *linked.pending.identity().public();
+    let moved = LinkMessage::Moved {
+        to: "http://127.0.0.1:9".into(),
+        label: [0x44; 16],
+    };
+    let stranger = &ids[1];
+    let forged = zafe_proto::Envelope::sealed(
+        stranger,
+        &reader,
+        m.label(),
+        next_seq(),
+        moved.kind(),
+        &moved.to_padded(),
+        &mut rand::rngs::OsRng,
+    )
+    .unwrap()
+    .to_bytes()
+    .unwrap();
+    inject(
+        &db,
+        m.label(),
+        &reader.sig_pk,
+        &stranger.public().sig_pk,
+        &forged,
+    );
+    computer::load_view(&linked.computer, linked.pending.identity(), &linked.view)
+        .await
+        .expect("another member's notice is ignored");
+    send_raw(&relay, me, &reader, m.label(), &moved).await;
+    let err = computer::load_view(&linked.computer, linked.pending.identity(), &linked.view)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, NodeError::Link(LinkError::Moved { to }) if to == "127.0.0.1:9"),
+        "{err:?}"
+    );
+    assert!(
+        computer::follow_moved(&linked.computer, linked.pending.identity(), &linked.view)
+            .await
+            .is_err(),
+        "no log on the named server shows the move: the computer stays"
+    );
+}

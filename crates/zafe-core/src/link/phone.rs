@@ -304,6 +304,37 @@ pub async fn unlink(
     Ok(relay.revoke_reader(me, material.label(), *reader).await?)
 }
 
+pub async fn notify_readers_moved(
+    old: &RelayClient,
+    new: &RelayClient,
+    me: &Identity,
+    from: &VaultMaterial,
+    to: &VaultMaterial,
+) -> Result<usize, NodeError> {
+    let same_url = crate::moves::normalize_relay_url(old.base_url())
+        == crate::moves::normalize_relay_url(new.base_url());
+    if from.label() == to.label() && same_url {
+        return Ok(0);
+    }
+    let here = old.readers(me, from.label()).await?;
+    let there = new.readers(me, to.label()).await?;
+    let notice = LinkMessage::Moved {
+        to: new.base_url().to_owned(),
+        label: to.label(),
+    };
+    let mut moved = 0;
+    for r in here.iter().filter(|r| !r.revoked) {
+        if there.iter().any(|t| t.reader.sig_pk == r.reader.sig_pk) {
+            continue;
+        }
+        send(old, me, &r.reader, from.label(), &notice).await?;
+        new.grant_reader(me, to.label(), to.descriptor.vault_id, r.reader)
+            .await?;
+        moved += 1;
+    }
+    Ok(moved)
+}
+
 pub async fn linked(
     relay: &RelayClient,
     me: &Identity,

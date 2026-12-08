@@ -508,7 +508,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   (`LINK_PENDING`) before `grant_reader`, clears it once the material leaves or on
   `refuse`, revokes a failed hello's grant, and `revoke_pending` runs at launch; the
   computer lets go with `computer::abandon` (reader-signed, every mailbox it's in).
-  Grants live only on the relay: a reseed or move doesn't carry them.
+  Grants live only on the relay: a reseed doesn't carry them; after a move the phone
+  re-grants on the new relay and tells each reader through the old one
+  (`phone::notify_readers_moved`, `LinkMessage::Moved`), and the computer switches only on
+  its person's tap, after the new log's `VaultMoved` checks (`computer::follow_moved`).
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
   `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never

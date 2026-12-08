@@ -208,6 +208,10 @@ pub enum LinkMessage {
         uri: String,
         created_at: u64,
     },
+    Moved {
+        to: String,
+        label: MailboxId,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -221,7 +225,7 @@ impl LinkMessage {
         match self {
             LinkMessage::Hello { .. } | LinkMessage::Key { .. } => Kind::LinkHello,
             LinkMessage::Material { .. } => Kind::LinkMaterial,
-            LinkMessage::Sync { .. } => Kind::LinkSync,
+            LinkMessage::Sync { .. } | LinkMessage::Moved { .. } => Kind::LinkSync,
             LinkMessage::Draft { .. } => Kind::Draft,
         }
     }
@@ -458,6 +462,10 @@ mod tests {
             LinkMessage::Draft {
                 uri: "zcash:u1x?amount=1".repeat(100),
                 created_at: 7,
+            },
+            LinkMessage::Moved {
+                to: "https://relay.example".into(),
+                label: [6; 16],
             },
         ];
         for m in messages {

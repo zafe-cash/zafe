@@ -52,6 +52,7 @@ pub enum LinkCmd {
         revoke: bool,
     },
     Abandon,
+    Follow,
     Revoke {
         reader: String,
     },
@@ -155,6 +156,13 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
                     println!("{}", hex::encode(r.sig_pk));
                 }
             }
+        }
+        LinkCmd::Follow => {
+            let view = home.view()?;
+            let next =
+                computer::follow_moved(&view_relay(relay, &view), &home.identity()?, &view).await?;
+            fs::write(home.path(VIEW_FILE), next.to_bytes()?)?;
+            println!("following the vault to {}", next.relay.url);
         }
         LinkCmd::Abandon => {
             let pinned = read_pinned(home).ok();

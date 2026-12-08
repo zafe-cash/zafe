@@ -314,7 +314,7 @@ async fn main() -> Result<()> {
     }
     let relay = RelayClient::new(&cli.relay).with_create_token(cli.create_token.as_deref());
     let relay = match home.material() {
-        Ok(m) => followed(&home, &relay, m)?,
+        Ok(m) => followed(&home, &relay, m).await?,
         Err(_) => relay,
     };
     let mut rng = OsRng;
@@ -587,7 +587,7 @@ async fn main() -> Result<()> {
             let link = zafe_core::moves::MoveLink::decode(&link)?;
             let s = node::follow_move(&relay, &me, &material, &link, &mut rng).await?;
             print_move(&s);
-            followed(&home, &relay, home.material()?)?;
+            followed(&home, &relay, home.material()?).await?;
         }
         Command::Send { proposal } => {
             let material = home.material()?;
@@ -1165,18 +1165,44 @@ async fn vault(
     Ok(())
 }
 
-fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {
-    let mut material = material;
-    if let Some(relay) = node::followed_relay(&material) {
-        material.relay = relay;
-        fs::write(home.path(VAULT_FILE), material.to_bytes()?)?;
-    }
-    Ok(match &material.relay.url {
+fn client_for(base: &RelayClient, material: &VaultMaterial) -> RelayClient {
+    match &material.relay.url {
         Some(url) if url.trim_end_matches('/') != base.base_url() => base
             .at(url)
             .with_create_token(material.relay.create_token.as_deref()),
         _ => base.clone(),
-    })
+    }
+}
+
+async fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {
+    let Some(relay) = node::followed_relay(&material) else {
+        return Ok(client_for(base, &material));
+    };
+    let old = client_for(base, &material);
+    let mut next = material.clone();
+    next.relay = relay;
+    let new = client_for(base, &next);
+    let switched = node::move_state(&old, &material).is_some_and(|ms| ms.switched);
+    let told = match switched {
+        true => {
+            zafe_core::link::phone::notify_readers_moved(
+                &old,
+                &new,
+                &home.identity()?,
+                &material,
+                &next,
+            )
+            .await
+        }
+        false => Ok(0),
+    };
+    match told {
+        Ok(0) => {}
+        Ok(n) => eprintln!("told {n} linked computer(s) about the new server"),
+        Err(e) => eprintln!("linked computers weren't told about the new server: {e}"),
+    }
+    fs::write(home.path(VAULT_FILE), next.to_bytes()?)?;
+    Ok(new)
 }
 
 fn print_move(s: &node::MoveStatus) {
