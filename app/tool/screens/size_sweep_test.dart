@@ -647,7 +647,10 @@ void main() {
               for (final p in find.byType(RichText).evaluate()) {
                 final box = p.renderObject! as RenderBox;
                 if (!box.hasSize || box.size.isEmpty) continue;
-                var r = box.localToGlobal(Offset.zero) & box.size;
+                var r = MatrixUtils.transformRect(
+                  box.getTransformTo(null),
+                  Offset.zero & box.size,
+                );
                 for (RenderObject? o = box.parent; o != null; o = o.parent) {
                   if (o is RenderBox && o is RenderAbstractViewport) {
                     r = r.intersect(o.localToGlobal(Offset.zero) & o.size);

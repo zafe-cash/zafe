@@ -44,7 +44,10 @@ void main() {
         'Ops fund',
         now: now,
       );
-      expect(earlier.short, contains('noticed on 3 Dec at 09:05'));
+      expect(
+        earlier.short,
+        'Noticed on 3 Dec at 09:05 · signing paused',
+      );
     },
   );
 

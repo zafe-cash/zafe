@@ -46,7 +46,7 @@ SeatCopy seatCopy(seat_api.SeatInfo info, String vaultName, {DateTime? now}) {
           'Its record of what it signed in $vault can\'t be read, so signing is paused here.',
       meta:
           'If your seat may be on another device, call your co-signers first.',
-      short: 'Its signing record can\'t be read · signing is paused',
+      short: 'Record unreadable · signing paused',
     );
   }
   final when = seatNoticed(info.at, now: now);
@@ -56,9 +56,7 @@ SeatCopy seatCopy(seat_api.SeatInfo info, String vaultName, {DateTime? now}) {
         ? 'Another device signed for you in $vault. Signing is paused here so the two don\'t get in each other\'s way.'
         : 'Another device signed for you in $vault, noticed $when. Signing is paused here so the two don\'t get in each other\'s way.',
     meta: 'If that wasn\'t you, call your co-signers.',
-    short: when == null
-        ? 'Another device signed for you · signing is paused'
-        : 'Another device signed for you, noticed $when · signing is paused',
+    short: when == null ? 'Signing paused' : 'Noticed $when · signing paused',
   );
 }
 
