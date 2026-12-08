@@ -74,11 +74,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ? '/setup'
       : '/welcome';
 
-  Page<void> page(Widget child, {bool desk = false}) => CupertinoPage(
-    child: isDesktopPlatform
-        ? (desk ? child : DeskLegacyPage(child: child))
-        : AppColumn(child: child),
-  );
+  Page<void> page(Widget child, {bool desk = false}) => isDesktopPlatform
+      ? NoTransitionPage(child: desk ? child : DeskLegacyPage(child: child))
+      : CupertinoPage(child: AppColumn(child: child));
 
   late final GoRouter router;
   Future<void> openTapped() async {
@@ -277,7 +275,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ),
     GoRoute(
       path: '/welcome',
-      pageBuilder: (_, _) => const CupertinoPage(child: WelcomeScreen()),
+      pageBuilder: (_, _) => isDesktopPlatform
+          ? const NoTransitionPage(child: WelcomeScreen())
+          : const CupertinoPage(child: WelcomeScreen()),
     ),
     GoRoute(
       path: '/create',
