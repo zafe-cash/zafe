@@ -400,6 +400,12 @@ fn main() -> ExitCode {
             smoke.check(path.is_ok(), format!("anchor record: {path:?}"));
             Ok(())
         }
+        #[cfg(windows)]
+        (Some("trusted"), Some(dir)) => {
+            let found = zafe_tpm::anchors::trusted_folder(dir);
+            println!("trusted {}: {found:?}", dir.display());
+            Ok(())
+        }
         (Some("vm"), _) => {
             let machine = zafe_tpm::machine::detect();
             machine.raw.iter().for_each(|line| smoke.note(line));

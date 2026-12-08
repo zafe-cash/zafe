@@ -102,7 +102,7 @@ pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
 pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
     const PKEXEC_DISMISSED: i32 = 126;
     const PKEXEC_NOT_AUTHORIZED: i32 = 127;
-    let status = std::process::Command::new("pkexec")
+    let status = std::process::Command::new("/usr/bin/pkexec")
         .arg(program)
         .args(args)
         .status()
@@ -174,22 +174,9 @@ pub fn define_args(_app_id: &str, root: &Path) -> Result<Vec<OsString>, String> 
 
 #[cfg(windows)]
 pub fn trusted_helper(_app_id: &str) -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("this app's path: {e}"))?;
-    let dir = exe.parent().ok_or("this app has no folder")?.to_path_buf();
-    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
-    let under_program_files = ["ProgramFiles", "ProgramW6432"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(PathBuf::from)
-        .any(|pf| lower(&dir).starts_with(&format!("{}\\", lower(&pf))));
-    if !under_program_files {
-        return Err(format!(
-            "{} is not under Program Files: install Zafe for all users",
-            dir.display()
-        ));
-    }
-    not_user_writable(&dir)?;
+    let dir = crate::anchors::install_dir().map_err(|e| e.to_string())?;
     let helper = dir.join(SETUP_HELPER);
+    crate::anchors::refuse_link(&helper).map_err(|e| e.to_string())?;
     if helper.is_file() {
         Ok(helper)
     } else {

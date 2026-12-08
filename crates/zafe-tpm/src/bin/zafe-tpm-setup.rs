@@ -120,7 +120,12 @@ fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
     let mut tpm = Tpm::open()?;
     match mode {
         "define" => {
-            let dir = anchors::prepare_anchors_dir()?;
+            let dir = anchors::records_dir()?;
+            if !dir.exists() {
+                std::fs::create_dir(&dir)
+                    .map_err(|e| TpmError::fatal(format!("{}: {e}", dir.display())))?;
+            }
+            anchors::trusted_folder(&dir)?;
             let path = dir.join(anchors::record_name(&sid, app_id)?);
             let record = nv::install_record(&mut tpm, &path, &mut |line| println!("{line}"))?;
             println!(
@@ -136,7 +141,10 @@ fn run(mode: &str, flags: &BTreeMap<&str, &str>) -> Result<(), TpmError> {
             Ok(())
         }
         "undefine-all" => {
-            let dir = anchors::anchors_dir()?;
+            let dir = anchors::records_dir()?;
+            if dir.exists() {
+                anchors::trusted_folder(&dir)?;
+            }
             let records = anchors::records_for(&dir, app_id)
                 .map_err(|e| TpmError::fatal(format!("{}: {e}", dir.display())))?;
             for (sid, path) in records {

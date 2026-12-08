@@ -5,7 +5,6 @@ use std::{
 
 use crate::error::TpmError;
 
-pub const ANCHORS_VENDOR_DIR: &str = "Zafe";
 pub const ANCHORS_DIR: &str = "anchors";
 
 pub fn valid_app_id(app_id: &str) -> bool {
@@ -103,25 +102,24 @@ pub fn write_record(path: &Path, bytes: &[u8]) -> Result<(), TpmError> {
 
 #[cfg(windows)]
 pub use windows::{
-    anchors_dir, current_sid, elevated, prepare_anchors_dir, record_path, session_user_sid,
+    current_sid, elevated, install_dir, program_files, record_path, records_dir, session_user_sid,
+    trusted_folder,
 };
 
 #[cfg(windows)]
 mod windows {
-    use std::{
-        ffi::OsString,
-        os::windows::ffi::OsStringExt,
-        path::{Path, PathBuf},
-        process::Command,
-    };
+    use std::path::{Path, PathBuf};
 
     use windows_sys::{
         core::PWSTR,
         Win32::{
             Foundation::{CloseHandle, LocalFree, HANDLE},
             Security::{
-                Authorization::ConvertSidToStringSidW, GetTokenInformation, LookupAccountNameW,
-                TokenElevation, TokenUser, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER,
+                Authorization::{ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT},
+                GetAce, GetTokenInformation, LookupAccountNameW, TokenElevation, TokenUser,
+                ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, INHERIT_ONLY_ACE,
+                OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_ELEVATION,
+                TOKEN_QUERY, TOKEN_USER,
             },
             System::{
                 Com::CoTaskMemFree,
@@ -129,19 +127,33 @@ mod windows {
                     ProcessIdToSessionId, WTSDomainName, WTSFreeMemory,
                     WTSQuerySessionInformationW, WTSUserName, WTS_CURRENT_SERVER_HANDLE,
                 },
-                SystemInformation::GetSystemDirectoryW,
                 Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken},
             },
-            UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath},
+            UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath},
         },
     };
 
-    use super::{record_name, refuse_link, ANCHORS_DIR, ANCHORS_VENDOR_DIR};
+    use super::{record_name, refuse_link, ANCHORS_DIR};
     use crate::error::TpmError;
 
-    const ADMINISTRATORS: &str = "*S-1-5-32-544";
-    const SYSTEM: &str = "*S-1-5-18";
-    const USERS: &str = "*S-1-5-32-545";
+    const TRUSTED_OWNERS: [&str; 3] = [
+        "S-1-5-32-544",
+        "S-1-5-18",
+        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+    ];
+    const BROAD: [&str; 4] = ["S-1-5-32-545", "S-1-5-11", "S-1-1-0", "S-1-5-4"];
+    const ACCESS_ALLOWED: u8 = 0;
+    const ACCESS_ALLOWED_OTHER: [u8; 3] = [5, 9, 11];
+    const WRITE_RIGHTS: u32 = 0x2
+        | 0x4
+        | 0x10
+        | 0x40
+        | 0x100
+        | 0x1_0000
+        | 0x4_0000
+        | 0x8_0000
+        | 0x1000_0000
+        | 0x4000_0000;
 
     fn wide_string(ptr: *const u16) -> String {
         if ptr.is_null() {
@@ -154,28 +166,35 @@ mod windows {
         String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) })
     }
 
-    fn program_data() -> Result<PathBuf, TpmError> {
+    fn wide(path: &Path) -> Vec<u16> {
+        use std::os::windows::ffi::OsStrExt;
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    pub fn program_files() -> Result<PathBuf, TpmError> {
         let mut path: PWSTR = std::ptr::null_mut();
         let hr = unsafe {
-            SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, std::ptr::null_mut(), &mut path)
+            SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut path)
         };
         let found = (hr == 0).then(|| wide_string(path));
         unsafe { CoTaskMemFree(path.cast()) };
         found
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| TpmError::fatal(format!("no ProgramData folder ({hr:#x})")))
+            .ok_or_else(|| TpmError::fatal(format!("no Program Files folder ({hr:#x})")))
     }
 
-    pub fn anchors_dir() -> Result<PathBuf, TpmError> {
-        Ok(program_data()?.join(ANCHORS_VENDOR_DIR).join(ANCHORS_DIR))
+    fn under(dir: &Path, root: &Path) -> bool {
+        let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+        let root = lower(root);
+        let root = root.trim_end_matches('\\');
+        lower(dir).starts_with(&format!("{root}\\"))
     }
 
-    pub fn record_path(sid: &str, app_id: &str) -> Result<PathBuf, TpmError> {
-        Ok(anchors_dir()?.join(record_name(sid, app_id)?))
-    }
-
-    fn sid_string(sid: *mut core::ffi::c_void) -> Result<String, TpmError> {
+    fn sid_string(sid: PSID) -> Result<String, TpmError> {
         let mut text: PWSTR = std::ptr::null_mut();
         if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
             return Err(TpmError::fatal("ConvertSidToStringSid failed"));
@@ -183,6 +202,98 @@ mod windows {
         let out = wide_string(text);
         unsafe { LocalFree(text.cast()) };
         Ok(out)
+    }
+
+    pub fn trusted_folder(dir: &Path) -> Result<(), TpmError> {
+        let refuse = |why: String| Err(TpmError::fatal(format!("{}: {why}", dir.display())));
+        refuse_link(dir)?;
+        if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+            return refuse("not a folder".into());
+        }
+        let name = wide(dir);
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let rc = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut owner,
+                std::ptr::null_mut(),
+                &mut dacl,
+                std::ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if rc != 0 {
+            return refuse(format!("its security could not be read ({rc})"));
+        }
+        let verdict = (|| -> Result<(), String> {
+            let owner = sid_string(owner).map_err(|e| e.to_string())?;
+            if !TRUSTED_OWNERS.contains(&owner.as_str()) {
+                return Err(format!("owned by {owner}, not an administrator"));
+            }
+            if dacl.is_null() {
+                return Err("it has no access list".into());
+            }
+            let count = unsafe { (*dacl).AceCount };
+            for index in 0..u32::from(count) {
+                let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+                if unsafe { GetAce(dacl, index, &mut ace) } == 0 {
+                    return Err("an access entry could not be read".into());
+                }
+                let header = unsafe { *(ace as *const ACE_HEADER) };
+                if u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0 {
+                    continue;
+                }
+                if ACCESS_ALLOWED_OTHER.contains(&header.AceType) {
+                    return Err("it has conditional or object access entries".into());
+                }
+                if header.AceType != ACCESS_ALLOWED {
+                    continue;
+                }
+                let allowed = ace as *const ACCESS_ALLOWED_ACE;
+                let mask = unsafe { (*allowed).Mask };
+                let sid = unsafe { std::ptr::addr_of!((*allowed).SidStart) } as PSID;
+                let who = sid_string(sid).map_err(|e| e.to_string())?;
+                if BROAD.contains(&who.as_str()) && mask & WRITE_RIGHTS != 0 {
+                    return Err(format!("{who} may write to it (mask {mask:#x})"));
+                }
+            }
+            Ok(())
+        })();
+        unsafe { LocalFree(sd.cast()) };
+        verdict.or_else(refuse)
+    }
+
+    pub fn install_dir() -> Result<PathBuf, TpmError> {
+        let exe = std::env::current_exe()
+            .map_err(|e| TpmError::fatal(format!("this program's path: {e}")))?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| TpmError::fatal("this program has no folder"))?
+            .to_path_buf();
+        if !under(&dir, &program_files()?) {
+            return Err(TpmError::fatal(format!(
+                "{} is not under Program Files: install Zafe for all users",
+                dir.display()
+            )));
+        }
+        trusted_folder(&dir)?;
+        Ok(dir)
+    }
+
+    pub fn records_dir() -> Result<PathBuf, TpmError> {
+        Ok(install_dir()?.join(ANCHORS_DIR))
+    }
+
+    pub fn record_path(sid: &str, app_id: &str) -> Result<PathBuf, TpmError> {
+        let dir = records_dir()?;
+        if dir.exists() {
+            trusted_folder(&dir)?;
+        }
+        Ok(dir.join(record_name(sid, app_id)?))
     }
 
     pub fn elevated() -> bool {
@@ -291,67 +402,6 @@ mod windows {
             )));
         }
         sid_string(sid.as_mut_ptr().cast())
-    }
-
-    fn icacls(path: &Path, args: &[&str]) -> Result<(), TpmError> {
-        let mut dir = vec![0u16; 260];
-        let len = unsafe { GetSystemDirectoryW(dir.as_mut_ptr(), dir.len() as u32) } as usize;
-        if len == 0 || len >= dir.len() {
-            return Err(TpmError::fatal("no system folder"));
-        }
-        let exe = PathBuf::from(OsString::from_wide(&dir[..len])).join("icacls.exe");
-        let status = Command::new(exe)
-            .arg(path)
-            .args(args)
-            .arg("/Q")
-            .status()
-            .map_err(|e| TpmError::fatal(format!("icacls: {e}")))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(TpmError::fatal(format!(
-                "icacls {} {args:?} failed ({status})",
-                path.display()
-            )))
-        }
-    }
-
-    fn lock_down(path: &Path, recursive: bool) -> Result<(), TpmError> {
-        refuse_link(path)?;
-        std::fs::create_dir_all(path)
-            .map_err(|e| TpmError::fatal(format!("{}: {e}", path.display())))?;
-        refuse_link(path)?;
-        let tree: &[&str] = if recursive { &["/T"] } else { &[] };
-        icacls(path, &[&["/setowner", ADMINISTRATORS], tree].concat())?;
-        icacls(path, &[&["/reset"], tree].concat())?;
-        let administrators = format!("{ADMINISTRATORS}:(OI)(CI)F");
-        let system = format!("{SYSTEM}:(OI)(CI)F");
-        let users = format!("{USERS}:(OI)(CI)RX");
-        icacls(
-            path,
-            &[
-                "/inheritance:r",
-                "/grant:r",
-                &administrators,
-                &system,
-                &users,
-            ],
-        )?;
-        refuse_link(path)
-    }
-
-    pub fn prepare_anchors_dir() -> Result<PathBuf, TpmError> {
-        if !elevated() {
-            return Err(TpmError::fatal(
-                "the anchor folder needs an elevated process",
-            ));
-        }
-        let vendor = program_data()?.join(ANCHORS_VENDOR_DIR);
-        lock_down(&vendor, false)?;
-        let anchors = vendor.join(ANCHORS_DIR);
-        lock_down(&anchors, true)?;
-        refuse_link(&vendor)?;
-        Ok(anchors)
     }
 }
 

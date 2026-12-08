@@ -101,9 +101,13 @@ pub fn firmware_marker(value: &str) -> Option<&'static str> {
         .copied()
 }
 
-const ACPI_MARKERS: [&str; 7] = ["VBOX", "VMWARE", "BOCHS", "BXPC", "QEMU", "PRLS", "XEN"];
+const ACPI_MARKERS: [&str; 9] = [
+    "VBOX", "VMWARE", "BOCHS", "BXPC", "QEMU", "PRLS", "XEN", "VRTUAL", "MSFTVM",
+];
 
-pub const VM_PCI_VENDORS: [(u16, &str); 5] = [
+pub const VM_PCI_VENDORS: [(u16, &str); 7] = [
+    (0x1234, "QEMU"),
+    (0x1B36, "QEMU (Red Hat)"),
     (0x15AD, "VMware"),
     (0x80EE, "VirtualBox"),
     (0x1AF4, "virtio"),
@@ -466,9 +470,7 @@ mod os {
         let mut ids = Vec::new();
         for chunk in buf.chunks_exact(4) {
             let id = u32::from_ne_bytes(chunk.try_into().expect("4 bytes"));
-            if let Some(found) = table(ACPI, id).and_then(|t| acpi_ids(&t)) {
-                ids.extend(found);
-            }
+            ids.extend(table(ACPI, id).and_then(|t| acpi_ids(&t))?);
         }
         if ids.is_empty() {
             return None;
@@ -766,6 +768,16 @@ mod tests {
         let mut vmware = probe(root(), &LAPTOP);
         vmware.pci_vendors = Some(vec![0x8086, 0x15AD]);
         assert_eq!(judge(&vmware).verdict, Verdict::Vm);
+        let mut nested = probe(root(), &LAPTOP);
+        nested.acpi = Some(vec!["VRTUAL".into(), "MSFTVM".into(), "MSFT".into()]);
+        assert_eq!(
+            judge(&nested).verdict,
+            Verdict::Vm,
+            "a nested Hyper-V guest"
+        );
+        let mut qemu = probe(root(), &LAPTOP);
+        qemu.pci_vendors = Some(vec![0x1B36]);
+        assert_eq!(judge(&qemu).verdict, Verdict::Vm);
         let mut unread = probe(root(), &LAPTOP);
         unread.acpi = None;
         assert_eq!(judge(&unread).verdict, Verdict::Uncertain);
@@ -789,6 +801,9 @@ mod tests {
         assert_eq!(acpi_ids(&table[..30]), None);
         assert_eq!(acpi_marker("BOCHS"), Some("BOCHS"));
         assert_eq!(acpi_marker("_ASUS_"), None);
+        assert_eq!(acpi_marker("MSFT"), None, "the host's own creator id");
+        assert_eq!(acpi_marker("VRTUAL"), Some("VRTUAL"));
+        assert_eq!(acpi_marker("MSFTVM"), Some("MSFTVM"));
         assert_eq!(
             pci_vendor_of("VEN_80EE&DEV_CAFE&SUBSYS_00000000&REV_00"),
             Some(0x80EE)
