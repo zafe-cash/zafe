@@ -712,6 +712,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   never in ProgramData or the user's folders, and no `icacls`. Linux `.deb` keeps it in
   `/usr/lib/<pkg>/` and the helper drops to `PKEXEC_UID` before writing. The AppImage has no
   elevated step and runs on the memory anchor.
+- **VM gate**: anything that makes a seat (create, join, restore, recover before its identity)
+  or signs (approve, propose, send) calls `seatAllowedHere`/`deskSeatGate`
+  (`desk_machine_gate.dart`) first; phones skip it without a bridge call.
 - **Paths**: Windows state is in `%LOCALAPPDATA%\Zafe\<app id>` (`ZafePaths`), never
   Roaming AppData (it syncs between PCs; nonce files must not).
 - **One process**: Linux GApplication unique + Windows named mutex focus the open window;

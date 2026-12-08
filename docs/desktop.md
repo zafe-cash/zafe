@@ -8,9 +8,11 @@ unlock and idle lock, one instance, Local AppData, desktop navigation and list/d
 tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
 compile but were never run here. Anchored nonces are wired in the bridge (2026-12-08:
 TPM counter store when `anchor.bin` exists, memory store otherwise, sleep hooks in the runners,
-the installer step, VM detection; rollback-parity.md §6b and §6g), with no UI yet. Not built
-yet: the "Secure this computer" and VM screens, the linked computer, the seat-on-another-device
-guard. Installers: Windows setup, .deb, AppImage, .dmg
+the installer step, VM detection; rollback-parity.md §6b and §6g). UI built 2026-12-08 (design
+frames 25-29): the Status security chip card and **Secure this computer** dialog
+(`desk_security_chip.dart`), the VM dialog and gate (`desk_machine_gate.dart`), Decline off after
+a fail-closed refusal, and the seat card on desktop and phone (`seat_elsewhere.dart`). Not built
+yet: the linked computer. Installers: Windows setup, .deb, AppImage, .dmg
 (CI). Secret screens are excluded from screen capture on Windows and macOS.
 
 Research behind this plan:
@@ -133,9 +135,11 @@ These came out of the research. The user still has to decide the items under "Op
    directory (copy, journal and `.seeded` together) is a first run; a device that only
    responds and never appends is never seen (the canonical-round rules bound what its shares
    can sign); a relay that forks the log can hide the other device's entries from this one.
-   Open: the Needs you card (waits for a mock); re-registering push after use this device
-   (Dart); nothing in Dart calls `use_this_device` yet, so a parked phone's way out is remove
-   and restore; a parked device's push token stays on the relay until it leaves; `at` is when
+   UI (2026-12-08): a Needs you card on desktop and phone (`seat_elsewhere.dart`,
+   `seat_provider.dart`, status read after each proposals refresh) with **Use this computer** /
+   **Use this phone** (unlock, `use_this_device`, refresh, push registered again) and **Remove
+   from this computer** (the existing remove path); the unreadable journal gets its own wording.
+   Open: a parked device's push token stays on the relay until it leaves; `at` is when
    this device noticed (entries carry no time); the seat-move test covers a full repair but
    not an old key writing between the log's switch and the relay's finish; the journal is
    never pruned and every check lists it.

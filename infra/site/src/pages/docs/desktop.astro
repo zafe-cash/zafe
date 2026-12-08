@@ -28,11 +28,58 @@ import Doc from '../../layouts/Doc.astro';
     Touch ID or your login password confirms approvals.
   </p>
 
+  <h2>Secure this computer (Windows and Linux)</h2>
+  <p>
+    Zafe keeps a counter in the computer’s security chip (TPM 2.0), so an old backup or disk
+    image can’t bring back a signing secret that was already used. Without it, signing secrets
+    live only in memory: one-tap approval stops each time the computer sleeps or restarts, and
+    you approve each payment yourself.
+  </p>
+  <ol class="doc-steps">
+    <li>Open <strong>Settings</strong>, then <strong>Status</strong>. The last card says <strong>Security chip not set up</strong>.</li>
+    <li>Select <strong>Secure this computer</strong>, then <strong>Continue</strong>. Windows asks for permission once; Linux asks for an administrator password once.</li>
+    <li>The card then says <strong>Security chip · TPM 2.0</strong>, <b>On</b>.</li>
+  </ol>
+  <p>
+    The AppImage and macOS keep signing secrets in memory and offer no step; on Linux, install
+    the <code>.deb</code> to use the chip.
+  </p>
+
+  <h2>Virtual machines</h2>
+  <p>
+    A virtual machine can be rolled back with its memory, so it can’t hold a seat. When Zafe
+    detects one, or can’t rule one out, creating, joining, restoring or recovering a vault stops
+    at <strong>This is a virtual machine</strong> before anything is made, and so do approving
+    and sending. Linking a virtual machine to your phone, so it can view and draft while the
+    phone approves, is coming.
+  </p>
+
+  <h2>Declining after a restart</h2>
+  <p>
+    A computer without the security chip can’t tell, after it restarts or sleeps, whether its
+    signature on an earlier payment already left. Declining such a payment is refused: the
+    <strong>Decline</strong> button turns off and the bar says so. Ask the proposer to cancel
+    it, or let it expire.
+  </p>
+
   <h2>One seat, one device</h2>
   <p>
     Your seat lives on one device. Restoring a backup on a computer moves the seat there:
     remove the vault from the old device. Don’t restore a whole computer from a disk image or
     virtual machine snapshot to get Zafe back; restore from your backup file and words instead.
+  </p>
+  <p>
+    If a device sees an entry signed with its key that it didn’t make, Home shows
+    <strong>Your seat is in use on another device</strong> under Needs you, with the time it
+    noticed. Signing pauses on that device; reading doesn’t. Pick one device:
+  </p>
+  <ul>
+    <li><strong>Use this computer</strong> (on a phone, <strong>Use this phone</strong>) makes it the one that signs. The other device then pauses the same way.</li>
+    <li><strong>Remove from this computer</strong> removes the vault there, as Manage vaults does.</li>
+  </ul>
+  <p>
+    If that wasn’t you, call your co-signers before anything else. When a device can’t read its
+    own record of what it signed, the card says it can’t check your seat and offers the same choice.
   </p>
 
   <h2>Notifications</h2>

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/sync_failure.dart' show fromUnixSeconds;
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/security/desktop_secrets.dart'
-    show thisDevice, thisDeviceTitle;
+    show isDesktopPlatform, thisDevice, thisDeviceTitle;
 import '../../core/security/unlock_gate.dart';
 import '../../providers/seat_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -62,9 +62,11 @@ SeatCopy seatCopy(seat_api.SeatInfo info, String vaultName, {DateTime? now}) {
   );
 }
 
-String get useThisDeviceLabel => 'Use $thisDevice';
+String get useThisDeviceLabel =>
+    isDesktopPlatform ? 'Use this computer' : 'Use this phone';
 
-String get removeFromThisDeviceLabel => 'Remove from $thisDevice';
+String get removeFromThisDeviceLabel =>
+    isDesktopPlatform ? 'Remove from this computer' : 'Remove from this phone';
 
 Future<String?> useThisDeviceTapped(BuildContext context, WidgetRef ref) async {
   if (!await confirmUnlock(

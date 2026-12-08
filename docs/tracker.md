@@ -342,18 +342,21 @@ Never checked on a real phone:
       one-open anchored snapshot; `tests/reapproval.rs`) built 2026-12-08. Stage 3a wiring
       (desktop store selection, sleep hooks in the runners, `zafe-tpm-setup` and the installer
       step, VM detection, rollback-parity §6g) built 2026-12-08, runners and installers not run.
-      Next: the Secure this computer and VM screens, the AppImage elevated step, key-only
+      Secure this computer and VM screens built 2026-12-08 (design frames 25-27; the decline
+      refusal is detected only after a tap: no bridge field says it in advance). Next: the
+      AppImage elevated step, key-only
       loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
       of the sleep clock and hooks.
 - [ ] Desktop: tray + keep running, Windows capture exclusion ([desktop.md](desktop.md)).
-- [ ] Seat-on-another-device guard: core and bridge built 2026-12-08 (phones too); left: the
-      Needs you card with Use this device / Remove from this device (after a mock), push
-      re-registration after Use this device ([desktop.md](desktop.md) blocker 4, "Open").
+- [ ] Seat-on-another-device guard: core, bridge and the Needs you card (desktop and phone,
+      frame 29) built 2026-12-08; left: the items under "Open" in [desktop.md](desktop.md)
+      blocker 4, and a run on a real second device.
 - [ ] Desktop look ([desktop/design.md](desktop/design.md)), built 2026-12-07: shell,
       keeper lock, Home, Activity, Review, composer, Sent, Receive, Signers, Settings,
       Welcome, setup ceremony, scan dialog with webcam, every sheet as a dialog, mock frames
       17-24 (create, join, restore, first-run password, backup, recover, status, received,
-      viewing key). Unmocked pages (password change, server and move pages, diagnostics,
+      viewing key), 25-29 (security chip, Secure this computer, VM dialog, decline after a
+      restart, seat on another device). Unmocked pages (password change, server and move pages, diagnostics,
       replace a device, backup prompt) are phone content in `DeskSubPage`. Not built: drag
       and drop of a backup file (`desktop_drop` also ships Android and iOS code), ghost-text
       word completion in restore (completion runs on space and blur), search. Webcam view
