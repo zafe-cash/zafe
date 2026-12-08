@@ -41,6 +41,8 @@ fn a_lost_phone_is_replaced_through_the_bridge() {
         "cash.zafe.Zafe.Test".into(),
     );
     rust_lib_zafe::power::zafe_signing_hooks(1);
+    rust_lib_zafe::testing::assume_physical_machine();
+    rust_lib_zafe::api::signing::set_window_shown(true);
     let seeds: Vec<Vec<u8>> = (0..3).map(|_| vault::generate_identity().seeds).collect();
     let invite =
         vault::create_vault(relay.clone(), seeds[0].clone(), "Grants".into(), 2, 3, None).unwrap();

@@ -29,6 +29,7 @@ fn publishes(state_dir: &str) -> bool {
 
 #[test]
 fn a_computer_without_a_tpm_counter_signs_from_memory_and_fails_closed_before_setup() {
+    rust_lib_zafe::testing::assume_physical_machine();
     let tmp = tempfile::tempdir().unwrap();
     let state_dir = tmp.path().join("vaults").join("v").join("signing");
     let state_dir_str = state_dir.to_string_lossy().into_owned();
@@ -53,6 +54,11 @@ fn a_computer_without_a_tpm_counter_signs_from_memory_and_fails_closed_before_se
     assert!(nonce_dir.join("kept.reply").exists());
 
     zafe_signing_hooks(1);
+    assert!(
+        !publishes(&state_dir_str),
+        "no pool before the window has focus"
+    );
+    set_window_shown(true);
     assert!(publishes(&state_dir_str));
     set_window_shown(false);
     assert!(
@@ -78,6 +84,11 @@ fn a_computer_without_a_tpm_counter_signs_from_memory_and_fails_closed_before_se
     let (mut asleep, _) = stores(&state_dir_str, SEEDS, VAULT).unwrap();
     assert!(asleep.put([1; 16], [2; 32], vec![nonces(2)], None).is_err());
     zafe_signing_wake();
+    assert!(
+        !publishes(&state_dir_str),
+        "a wake publishes nothing until focus"
+    );
+    set_window_shown(true);
     let (mut awake, _) = stores(&state_dir_str, SEEDS, VAULT).unwrap();
     awake.put([1; 16], [2; 32], vec![nonces(3)], None).unwrap();
     assert!(awake.take(&[1; 16], &[2; 32]).is_some());

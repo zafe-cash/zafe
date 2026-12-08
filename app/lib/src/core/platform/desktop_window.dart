@@ -39,14 +39,7 @@ class DesktopWindow with WindowListener, TrayListener {
   static final instance = DesktopWindow._();
 
   bool _started = false;
-  bool _shown = true;
-
-  bool get _visible => _shown;
-
-  set _visible(bool shown) {
-    _shown = shown;
-    computerWindowShown(shown);
-  }
+  bool _visible = true;
   bool _quitting = false;
   Timer? _checks;
 
@@ -59,6 +52,7 @@ class DesktopWindow with WindowListener, TrayListener {
     await windowManager.setMinimumSize(const Size(940, 560));
     await windowManager.setPreventClose(true);
     windowManager.addListener(this);
+    computerWindowFocused(await windowManager.isFocused());
     if (_hasTray) await _startTray();
     _checks = Timer.periodic(kDesktopCheckEvery, (_) => unawaited(_check()));
   }
@@ -101,6 +95,7 @@ class DesktopWindow with WindowListener, TrayListener {
 
   Future<void> _hide() async {
     _visible = false;
+    computerWindowFocused(false);
     await windowManager.hide();
   }
 
@@ -153,7 +148,16 @@ class DesktopWindow with WindowListener, TrayListener {
   }
 
   @override
-  void onWindowFocus() => _visible = true;
+  void onWindowFocus() {
+    _visible = true;
+    computerWindowFocused(true);
+  }
+
+  @override
+  void onWindowBlur() => computerWindowFocused(false);
+
+  @override
+  void onWindowMinimize() => computerWindowFocused(false);
 
   @override
   void onTrayIconMouseDown() => unawaited(show());

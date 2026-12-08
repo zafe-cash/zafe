@@ -12,20 +12,20 @@ use zafe_core::{
     anchored_store::AnchoredStore,
     nonce_store::{FileNonceStore, FilePoolStore, NonceKey},
     session_store::SessionStore,
-    signing_store::{self, AnchorOpen, Nonces, Pool},
+    signing_store::{self, Nonces, Pool, Selection},
     state_dir,
 };
-use zafe_tpm::elevate::{self, Elevated};
-
-pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
-pub const SETUP_HELPER: &str = if cfg!(windows) {
-    "zafe-tpm-setup.exe"
-} else {
-    "zafe-tpm-setup"
+use zafe_tpm::{
+    elevate::{self, Elevated},
+    machine::{self, Machine, Verdict},
 };
 
+pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 static ARMED: AtomicBool = AtomicBool::new(false);
-static SHOWN: AtomicBool = AtomicBool::new(true);
+static SHOWN: AtomicBool = AtomicBool::new(false);
+static ASSUME_PHYSICAL: AtomicBool = AtomicBool::new(false);
+static MACHINE: OnceLock<Machine> = OnceLock::new();
 static MEMORY: OnceLock<Arc<SessionStore>> = OnceLock::new();
 
 struct Config {
@@ -75,6 +75,23 @@ fn memory_publishes() -> bool {
     ARMED.load(Ordering::SeqCst) && SHOWN.load(Ordering::SeqCst)
 }
 
+pub fn assume_physical_machine_in_debug_builds() {
+    if cfg!(debug_assertions) {
+        ASSUME_PHYSICAL.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn machine() -> Machine {
+    if cfg!(debug_assertions) && ASSUME_PHYSICAL.load(Ordering::SeqCst) {
+        return Machine {
+            verdict: Verdict::Physical,
+            reasons: vec!["assumed physical by a debug test".into()],
+            raw: Vec::new(),
+        };
+    }
+    MACHINE.get_or_init(machine::detect).clone()
+}
+
 pub fn configure(root: PathBuf, app_id: String) {
     let mut s = signing();
     if s.config
@@ -89,20 +106,23 @@ pub fn configure(root: PathBuf, app_id: String) {
 
 const NOT_SET_UP: &str = "signing is not set up on this computer (init_signing was not called)";
 const GONE: &str = "the TPM counter or its key is gone";
-const NOT_SECURED: &str = "this computer is not secured with its TPM";
 
 fn chosen(s: &mut Signing) -> Result<Choice, String> {
     let config = s.config.as_ref().ok_or(NOT_SET_UP)?;
     if matches!(&s.choice, Some(Choice::Anchored(store)) if store.gone()) {
         s.choice = Some(Choice::Memory(GONE.into()));
     }
-    let choice = match s.choice.take() {
-        Some(choice) => choice,
-        None => match signing_store::open_anchor(&config.root, &config.app_id) {
-            AnchorOpen::Ready(store) => Choice::Anchored(store),
-            AnchorOpen::NotSecured => Choice::Memory(NOT_SECURED.into()),
-            AnchorOpen::Unusable(reason) => Choice::Memory(reason),
-        },
+    if let Some(choice) = &s.choice {
+        return Ok(choice.clone());
+    }
+    let record = elevate::record_path(&config.root, &config.app_id)?;
+    let choice = match signing_store::select(&machine(), || {
+        signing_store::open_anchor(&record, &config.root, &config.app_id)
+    }) {
+        Selection::Anchored(store) => Choice::Anchored(store),
+        Selection::Memory(reason) => Choice::Memory(reason),
+        Selection::Retry(reason) => return Err(format!("{reason} (trying again)")),
+        Selection::Refused(reason) => return Err(reason),
     };
     s.choice = Some(choice.clone());
     Ok(choice)
@@ -154,6 +174,17 @@ pub struct State {
     pub reasons: Vec<String>,
     pub one_tap: bool,
     pub fail_closed: bool,
+    pub machine: Option<Machine>,
+}
+
+fn unavailable(reasons: Vec<String>, machine: Option<Machine>) -> State {
+    State {
+        kind: Kind::Unavailable,
+        reasons,
+        one_tap: false,
+        fail_closed: true,
+        machine,
+    }
 }
 
 pub fn state() -> State {
@@ -163,18 +194,13 @@ pub fn state() -> State {
             reasons: Vec::new(),
             one_tap: true,
             fail_closed: false,
+            machine: None,
         };
     }
+    let machine = Some(self::machine());
     let choice = match chosen(&mut signing()) {
         Ok(choice) => choice,
-        Err(reason) => {
-            return State {
-                kind: Kind::Unavailable,
-                reasons: vec![reason],
-                one_tap: false,
-                fail_closed: true,
-            }
-        }
+        Err(reason) => return unavailable(vec![reason], machine),
     };
     match choice {
         Choice::Anchored(store) => match store.status() {
@@ -187,6 +213,7 @@ pub fn state() -> State {
                     .collect(),
                 one_tap: true,
                 fail_closed: status.fail_closed,
+                machine,
             },
             Err(_) if store.gone() => state(),
             Err(e) => State {
@@ -194,16 +221,12 @@ pub fn state() -> State {
                 reasons: vec![e.to_string()],
                 one_tap: false,
                 fail_closed: true,
+                machine,
             },
         },
         Choice::Memory(reason) => {
             if OsSleepClock.slept_nanos().is_none() {
-                return State {
-                    kind: Kind::Unavailable,
-                    reasons: vec![reason, "this OS gives no sleep clock".into()],
-                    one_tap: false,
-                    fail_closed: true,
-                };
+                return unavailable(vec![reason, "this OS gives no sleep clock".into()], machine);
             }
             let mut reasons = vec![reason];
             if !ARMED.load(Ordering::SeqCst) {
@@ -214,49 +237,46 @@ pub fn state() -> State {
                 reasons,
                 one_tap: memory_publishes(),
                 fail_closed: true,
+                machine,
             }
         }
     }
 }
 
-pub fn helper_path() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("this app's path: {e}"))?;
-    let helper = exe
-        .parent()
-        .map(|dir| dir.join(SETUP_HELPER))
-        .ok_or("this app has no folder")?;
-    if helper.is_file() {
-        Ok(helper)
-    } else {
-        Err(format!("{} is not installed", helper.display()))
-    }
+pub enum Secured {
+    Done(State),
+    Declined(State),
 }
 
-fn root() -> Result<PathBuf, String> {
-    signing()
-        .config
-        .as_ref()
-        .map(|c| c.root.clone())
-        .ok_or_else(|| NOT_SET_UP.into())
-}
-
-pub fn secure_this_computer() -> Result<State, String> {
+pub fn secure_this_computer() -> Result<Secured, String> {
     if PHONE {
         return Err("phones keep their nonces in app storage".into());
     }
-    let root = root()?;
-    if root.join(state_dir::ANCHOR).exists() {
-        reselect();
-        return Ok(state());
+    let (root, app_id) = {
+        let s = signing();
+        let c = s.config.as_ref().ok_or(NOT_SET_UP)?;
+        (c.root.clone(), c.app_id.clone())
+    };
+    let machine = machine();
+    if machine.verdict != Verdict::Physical {
+        return Err(format!(
+            "this computer is or may be a virtual machine: {}",
+            machine.reasons.join("; ")
+        ));
     }
-    let helper = helper_path()?;
+    if elevate::record_path(&root, &app_id)?.exists() {
+        reselect();
+        return Ok(Secured::Done(state()));
+    }
+    let helper = elevate::trusted_helper(&app_id)?;
     std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-    let dir = root.as_os_str();
-    match elevate::run(&helper, &["define".as_ref(), "--dir".as_ref(), dir])? {
-        Elevated::Declined => Err("the administrator prompt was declined".into()),
+    let args = elevate::define_args(&app_id, &root)?;
+    let args: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_os_str()).collect();
+    match elevate::run(&helper, &args)? {
+        Elevated::Declined => Ok(Secured::Declined(state())),
         Elevated::Exited(0) => {
             reselect();
-            Ok(state())
+            Ok(Secured::Done(state()))
         }
         Elevated::Exited(code) => Err(format!("the setup step failed (exit code {code})")),
     }
@@ -267,6 +287,7 @@ fn reselect() {
 }
 
 pub fn wipe() {
+    SHOWN.store(false, Ordering::SeqCst);
     if let Some(store) = memory_if_made() {
         store.wipe();
     }

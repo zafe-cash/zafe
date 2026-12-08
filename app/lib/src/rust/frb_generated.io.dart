@@ -80,6 +80,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  MachineCheck dco_decode_box_autoadd_machine_check(dynamic raw);
+
+  @protected
   RelayMoveNotice dco_decode_box_autoadd_relay_move_notice(dynamic raw);
 
   @protected
@@ -200,6 +203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  MachineCheck? dco_decode_opt_box_autoadd_machine_check(dynamic raw);
+
+  @protected
   RelayMoveNotice? dco_decode_opt_box_autoadd_relay_move_notice(dynamic raw);
 
   @protected
@@ -299,6 +305,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SeatMove dco_decode_seat_move(dynamic raw);
 
   @protected
+  SecureOutcome dco_decode_secure_outcome(dynamic raw);
+
+  @protected
   SendProgress dco_decode_send_progress(dynamic raw);
 
   @protected
@@ -396,6 +405,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApproveResult sse_decode_box_autoadd_approve_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MachineCheck sse_decode_box_autoadd_machine_check(
     SseDeserializer deserializer,
   );
 
@@ -548,6 +562,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineCheck? sse_decode_opt_box_autoadd_machine_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RelayMoveNotice? sse_decode_opt_box_autoadd_relay_move_notice(
     SseDeserializer deserializer,
   );
@@ -651,6 +670,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeatMove sse_decode_seat_move(SseDeserializer deserializer);
+
+  @protected
+  SecureOutcome sse_decode_secure_outcome(SseDeserializer deserializer);
 
   @protected
   SendProgress sse_decode_send_progress(SseDeserializer deserializer);
@@ -763,6 +785,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_approve_result(
     ApproveResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_machine_check(
+    MachineCheck self,
     SseSerializer serializer,
   );
 
@@ -950,6 +978,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_machine_check(
+    MachineCheck? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_relay_move_notice(
     RelayMoveNotice? self,
     SseSerializer serializer,
@@ -1095,6 +1129,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_seat_move(SeatMove self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_secure_outcome(SecureOutcome self, SseSerializer serializer);
 
   @protected
   void sse_encode_send_progress(SendProgress self, SseSerializer serializer);

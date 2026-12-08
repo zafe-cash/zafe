@@ -1,19 +1,12 @@
 use std::path::PathBuf;
 
-use crate::signing::{self, Kind};
+use crate::signing::{self, Kind, Secured};
 
 pub enum AnchorKind {
     Phone,
     Tpm,
     Memory,
     Unavailable,
-}
-
-pub struct AnchorState {
-    pub kind: AnchorKind,
-    pub reasons: Vec<String>,
-    pub one_tap: bool,
-    pub fail_closed: bool,
 }
 
 pub enum MachineVerdict {
@@ -27,6 +20,30 @@ pub struct MachineCheck {
     pub reasons: Vec<String>,
 }
 
+pub struct AnchorState {
+    pub kind: AnchorKind,
+    pub reasons: Vec<String>,
+    pub one_tap: bool,
+    pub fail_closed: bool,
+    pub machine: Option<MachineCheck>,
+}
+
+pub struct SecureOutcome {
+    pub declined: bool,
+    pub state: AnchorState,
+}
+
+fn machine_check_of(machine: zafe_tpm::machine::Machine) -> MachineCheck {
+    MachineCheck {
+        verdict: match machine.verdict {
+            zafe_tpm::machine::Verdict::Physical => MachineVerdict::Physical,
+            zafe_tpm::machine::Verdict::Vm => MachineVerdict::Vm,
+            zafe_tpm::machine::Verdict::Uncertain => MachineVerdict::Uncertain,
+        },
+        reasons: machine.reasons,
+    }
+}
+
 fn anchor_state_of(state: signing::State) -> AnchorState {
     AnchorState {
         kind: match state.kind {
@@ -38,6 +55,7 @@ fn anchor_state_of(state: signing::State) -> AnchorState {
         reasons: state.reasons,
         one_tap: state.one_tap,
         fail_closed: state.fail_closed,
+        machine: state.machine.map(machine_check_of),
     }
 }
 
@@ -55,20 +73,23 @@ pub fn anchor_state() -> AnchorState {
     anchor_state_of(signing::state())
 }
 
-pub fn secure_this_computer() -> Result<AnchorState, super::error::ZafeError> {
-    signing::secure_this_computer()
-        .map(anchor_state_of)
-        .map_err(|e| super::error::ZafeError::new(super::error::ZafeErrorKind::Other, e))
+pub fn secure_this_computer() -> Result<SecureOutcome, super::error::ZafeError> {
+    match signing::secure_this_computer() {
+        Ok(Secured::Done(state)) => Ok(SecureOutcome {
+            declined: false,
+            state: anchor_state_of(state),
+        }),
+        Ok(Secured::Declined(state)) => Ok(SecureOutcome {
+            declined: true,
+            state: anchor_state_of(state),
+        }),
+        Err(e) => Err(super::error::ZafeError::new(
+            super::error::ZafeErrorKind::Other,
+            e,
+        )),
+    }
 }
 
 pub fn machine_check() -> MachineCheck {
-    let machine = zafe_tpm::machine::detect();
-    MachineCheck {
-        verdict: match machine.verdict {
-            zafe_tpm::machine::Verdict::Physical => MachineVerdict::Physical,
-            zafe_tpm::machine::Verdict::Vm => MachineVerdict::Vm,
-            zafe_tpm::machine::Verdict::Uncertain => MachineVerdict::Uncertain,
-        },
-        reasons: machine.reasons,
-    }
+    machine_check_of(signing::machine())
 }

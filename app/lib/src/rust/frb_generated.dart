@@ -499,7 +499,7 @@ abstract class RustLibApi extends BaseApi {
     required String defaultRelayUrl,
   });
 
-  Future<AnchorState> crateApiSigningSecureThisComputer();
+  Future<SecureOutcome> crateApiSigningSecureThisComputer();
 
   Stream<SendProgress> crateApiProposalsSendProposal({
     required String relayUrl,
@@ -3425,7 +3425,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<AnchorState> crateApiSigningSecureThisComputer() {
+  Future<SecureOutcome> crateApiSigningSecureThisComputer() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3438,7 +3438,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_anchor_state,
+          decodeSuccessData: sse_decode_secure_outcome,
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiSigningSecureThisComputerConstMeta,
@@ -4378,13 +4378,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AnchorState dco_decode_anchor_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return AnchorState(
       kind: dco_decode_anchor_kind(arr[0]),
       reasons: dco_decode_list_String(arr[1]),
       oneTap: dco_decode_bool(arr[2]),
       failClosed: dco_decode_bool(arr[3]),
+      machine: dco_decode_opt_box_autoadd_machine_check(arr[4]),
     );
   }
 
@@ -4427,6 +4428,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_approve_result(raw);
+  }
+
+  @protected
+  MachineCheck dco_decode_box_autoadd_machine_check(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_machine_check(raw);
   }
 
   @protected
@@ -4736,6 +4743,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_approve_result(raw);
+  }
+
+  @protected
+  MachineCheck? dco_decode_opt_box_autoadd_machine_check(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_machine_check(raw);
   }
 
   @protected
@@ -5181,6 +5194,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SecureOutcome dco_decode_secure_outcome(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SecureOutcome(
+      declined: dco_decode_bool(arr[0]),
+      state: dco_decode_anchor_state(arr[1]),
+    );
+  }
+
+  @protected
   SendProgress dco_decode_send_progress(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5429,11 +5454,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_reasons = sse_decode_list_String(deserializer);
     var var_oneTap = sse_decode_bool(deserializer);
     var var_failClosed = sse_decode_bool(deserializer);
+    var var_machine = sse_decode_opt_box_autoadd_machine_check(deserializer);
     return AnchorState(
       kind: var_kind,
       reasons: var_reasons,
       oneTap: var_oneTap,
       failClosed: var_failClosed,
+      machine: var_machine,
     );
   }
 
@@ -5481,6 +5508,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_approve_result(deserializer));
+  }
+
+  @protected
+  MachineCheck sse_decode_box_autoadd_machine_check(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_machine_check(deserializer));
   }
 
   @protected
@@ -5916,6 +5951,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_approve_result(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  MachineCheck? sse_decode_opt_box_autoadd_machine_check(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_machine_check(deserializer));
     } else {
       return null;
     }
@@ -6460,6 +6508,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SecureOutcome sse_decode_secure_outcome(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_declined = sse_decode_bool(deserializer);
+    var var_state = sse_decode_anchor_state(deserializer);
+    return SecureOutcome(declined: var_declined, state: var_state);
+  }
+
+  @protected
   SendProgress sse_decode_send_progress(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_stage = sse_decode_send_stage(deserializer);
@@ -6747,6 +6803,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.reasons, serializer);
     sse_encode_bool(self.oneTap, serializer);
     sse_encode_bool(self.failClosed, serializer);
+    sse_encode_opt_box_autoadd_machine_check(self.machine, serializer);
   }
 
   @protected
@@ -6781,6 +6838,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_approve_result(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_machine_check(
+    MachineCheck self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_machine_check(self, serializer);
   }
 
   @protected
@@ -7178,6 +7244,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_machine_check(
+    MachineCheck? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_machine_check(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_relay_move_notice(
     RelayMoveNotice? self,
     SseSerializer serializer,
@@ -7568,6 +7647,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.needed, serializer);
     sse_encode_String(self.code, serializer);
     sse_encode_opt_box_autoadd_u_64(self.keptAt, serializer);
+  }
+
+  @protected
+  void sse_encode_secure_outcome(SecureOutcome self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.declined, serializer);
+    sse_encode_anchor_state(self.state, serializer);
   }
 
   @protected

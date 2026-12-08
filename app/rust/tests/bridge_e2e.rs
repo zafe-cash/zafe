@@ -121,6 +121,8 @@ fn payment_flow_through_bridge() {
         "cash.zafe.Zafe.Test".into(),
     );
     rust_lib_zafe::power::zafe_signing_hooks(1);
+    rust_lib_zafe::testing::assume_physical_machine();
+    rust_lib_zafe::api::signing::set_window_shown(true);
     start_relay();
 
     let seeds: Vec<Vec<u8>> = (0..3).map(|_| vault::generate_identity().seeds).collect();

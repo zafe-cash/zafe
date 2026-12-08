@@ -4001,11 +4001,13 @@ impl SseDecode for crate::api::signing::AnchorState {
         let mut var_reasons = <Vec<String>>::sse_decode(deserializer);
         let mut var_oneTap = <bool>::sse_decode(deserializer);
         let mut var_failClosed = <bool>::sse_decode(deserializer);
+        let mut var_machine = <Option<crate::api::signing::MachineCheck>>::sse_decode(deserializer);
         return crate::api::signing::AnchorState {
             kind: var_kind,
             reasons: var_reasons,
             one_tap: var_oneTap,
             fail_closed: var_failClosed,
+            machine: var_machine,
         };
     }
 }
@@ -4491,6 +4493,19 @@ impl SseDecode for Option<crate::api::proposals::ApproveResult> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::proposals::ApproveResult>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::signing::MachineCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::signing::MachineCheck>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -5096,6 +5111,18 @@ impl SseDecode for crate::api::proposals::SeatMove {
     }
 }
 
+impl SseDecode for crate::api::signing::SecureOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_declined = <bool>::sse_decode(deserializer);
+        let mut var_state = <crate::api::signing::AnchorState>::sse_decode(deserializer);
+        return crate::api::signing::SecureOutcome {
+            declined: var_declined,
+            state: var_state,
+        };
+    }
+}
+
 impl SseDecode for crate::api::proposals::SendProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5651,6 +5678,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::signing::AnchorState {
             self.reasons.into_into_dart().into_dart(),
             self.one_tap.into_into_dart().into_dart(),
             self.fail_closed.into_into_dart().into_dart(),
+            self.machine.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6637,6 +6665,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::proposals::SeatMove>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::signing::SecureOutcome {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.declined.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::signing::SecureOutcome
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::signing::SecureOutcome>
+    for crate::api::signing::SecureOutcome
+{
+    fn into_into_dart(self) -> crate::api::signing::SecureOutcome {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::proposals::SendProgress {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -7064,6 +7113,7 @@ impl SseEncode for crate::api::signing::AnchorState {
         <Vec<String>>::sse_encode(self.reasons, serializer);
         <bool>::sse_encode(self.one_tap, serializer);
         <bool>::sse_encode(self.fail_closed, serializer);
+        <Option<crate::api::signing::MachineCheck>>::sse_encode(self.machine, serializer);
     }
 }
 
@@ -7440,6 +7490,16 @@ impl SseEncode for Option<crate::api::proposals::ApproveResult> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::proposals::ApproveResult>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::signing::MachineCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::signing::MachineCheck>::sse_encode(value, serializer);
         }
     }
 }
@@ -7839,6 +7899,14 @@ impl SseEncode for crate::api::proposals::SeatMove {
         <u32>::sse_encode(self.needed, serializer);
         <String>::sse_encode(self.code, serializer);
         <Option<u64>>::sse_encode(self.kept_at, serializer);
+    }
+}
+
+impl SseEncode for crate::api::signing::SecureOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.declined, serializer);
+        <crate::api::signing::AnchorState>::sse_encode(self.state, serializer);
     }
 }
 

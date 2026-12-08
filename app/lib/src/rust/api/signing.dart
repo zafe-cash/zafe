@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anchor_state_of`
+// These functions are ignored because they are not marked as `pub`: `anchor_state_of`, `machine_check_of`
 
 void initSigning({required String rootDir, required String appId}) => RustLib
     .instance
@@ -20,7 +20,7 @@ void setWindowShown({required bool shown}) =>
 Future<AnchorState> anchorState() =>
     RustLib.instance.api.crateApiSigningAnchorState();
 
-Future<AnchorState> secureThisComputer() =>
+Future<SecureOutcome> secureThisComputer() =>
     RustLib.instance.api.crateApiSigningSecureThisComputer();
 
 Future<MachineCheck> machineCheck() =>
@@ -33,17 +33,23 @@ class AnchorState {
   final List<String> reasons;
   final bool oneTap;
   final bool failClosed;
+  final MachineCheck? machine;
 
   const AnchorState({
     required this.kind,
     required this.reasons,
     required this.oneTap,
     required this.failClosed,
+    this.machine,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ reasons.hashCode ^ oneTap.hashCode ^ failClosed.hashCode;
+      kind.hashCode ^
+      reasons.hashCode ^
+      oneTap.hashCode ^
+      failClosed.hashCode ^
+      machine.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -53,7 +59,8 @@ class AnchorState {
           kind == other.kind &&
           reasons == other.reasons &&
           oneTap == other.oneTap &&
-          failClosed == other.failClosed;
+          failClosed == other.failClosed &&
+          machine == other.machine;
 }
 
 class MachineCheck {
@@ -75,3 +82,21 @@ class MachineCheck {
 }
 
 enum MachineVerdict { physical, vm, uncertain }
+
+class SecureOutcome {
+  final bool declined;
+  final AnchorState state;
+
+  const SecureOutcome({required this.declined, required this.state});
+
+  @override
+  int get hashCode => declined.hashCode ^ state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SecureOutcome &&
+          runtimeType == other.runtimeType &&
+          declined == other.declined &&
+          state == other.state;
+}

@@ -126,6 +126,8 @@ fn vault_watch_reports_activity_and_stops() {
         "cash.zafe.Zafe.Test".into(),
     );
     rust_lib_zafe::power::zafe_signing_hooks(1);
+    rust_lib_zafe::testing::assume_physical_machine();
+    rust_lib_zafe::api::signing::set_window_shown(true);
     let rt = tokio::runtime::Runtime::new().unwrap();
     let url = serve(
         &rt,
