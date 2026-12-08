@@ -817,7 +817,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   arti refuses local addresses (regtest can't use Tor). Full notes: `docs/app-notes.md`.
 - `cargo build -p a -p b --examples` builds only examples. Killing `cargo` leaves `rustc`
   children running: stop builds with Ctrl-C/`TaskStop`; run one cargo at a time (`nice -n 15
-  cargo ... -j 4`). Never `pkill -f` a pattern in your own command line.
+  cargo ... -j 4`). Never `pkill -f` a pattern in your own command line, and never wait with `until ! pgrep -f <pattern>`: the waiting shell's own command line matches, so it loops forever (two such loops ran 48 min, 2026-12-08). Wait on a PID or a task notification instead.
 - A `CARGO_TARGET_DIR` shared between worktrees races (same rlib names): use a private target
   dir when others build. Building `zafe-cli`/`zafe-relay` into `target/` replaces the binaries
   `scripts/app-harness.sh` runs.
