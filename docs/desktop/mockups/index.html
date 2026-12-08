@@ -369,6 +369,42 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 .ph .nav{position:absolute;left:14px;right:14px;bottom:26px;height:62px;border-radius:24px;background:var(--surf);box-shadow:var(--shadow);display:flex;justify-content:space-around;align-items:center;color:var(--mute)}
 .board{width:1280px;padding:30px 0 40px;display:flex;gap:34px;justify-content:center;background:var(--surf2);border-radius:18px}
 .qrlink{width:236px;height:236px;padding:18px;background:#fff;border-radius:22px;box-shadow:var(--shadow2)}
+
+.ps{width:390px;height:844px;border-radius:34px;background:var(--win);box-shadow:var(--shadow2);position:relative;overflow:hidden;flex:none;font-size:15px;color:var(--ink)}
+.ps .hd{display:flex;align-items:center;gap:12px;padding:22px 18px 14px}
+.ps .hd .bk{width:36px;height:36px;border-radius:12px;background:var(--surf);box-shadow:var(--shadow);display:grid;place-items:center}
+.ps .hd b{font:600 21px SG;letter-spacing:-.01em}
+.ps .bd{padding:0 18px}
+.ps .cd{background:var(--surf);border-radius:20px;padding:16px 18px;box-shadow:var(--shadow);margin-bottom:12px}
+.ps .lb{font:500 13px DM;color:var(--mute);margin:16px 4px 8px}
+.ps .row{display:flex;gap:14px;align-items:flex-start;padding:10px 0}
+.ps .row .ic{width:26px;height:26px;color:var(--ink);flex:none;margin-top:1px}
+.ps .row b{display:block;font:600 16.5px SG;letter-spacing:-.005em}
+.ps .row span{display:block;color:var(--ink2);margin-top:3px;line-height:1.42;font-size:14.5px}
+.ps .ban{height:178px;border-radius:20px;background:var(--win) url(art/link_window_light.svg) center 40%/cover no-repeat;box-shadow:var(--shadow);margin-bottom:6px}
+.ps .foot{position:absolute;left:18px;right:18px;bottom:26px}
+.ps .pb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;border-radius:14px;border:0;background:var(--brand);color:#fff;font:600 16px DM}
+.ps .pb.off{background:var(--surf2);color:var(--mute)}
+.ps .tb{display:block;text-align:center;font:600 15px DM;margin-top:14px;color:var(--ink)}
+.ps .tb.bad{color:var(--bad)}
+.ps .vrow{display:flex;align-items:center;gap:12px}
+.ps .emb{width:40px;height:40px;border-radius:12px;background:#004A46;display:grid;place-items:center;flex:none}
+.ps .emb.dev{background:var(--surf2);color:var(--ink)}
+.ps .vrow b{font:600 16px SG;display:block}.ps .vrow small{color:var(--mute);font-size:13.5px}
+.ps .big{font:600 30px/1.2 SG;letter-spacing:-.01em;margin-top:4px}
+.ps .cb{display:flex;gap:12px;align-items:center;background:var(--surf);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+.ps .cb i{width:22px;height:22px;border-radius:6px;background:var(--ink);display:grid;place-items:center;flex:none}
+.ps .amt{font:600 34px/1 SG;letter-spacing:-.02em}.ps .amt em{font:600 15px DM;color:var(--gold);font-style:normal;margin-left:4px}
+.ps .addr{display:flex;align-items:center;justify-content:space-between;background:var(--surf2);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px}
+.ps .addr .mono{color:var(--ink2)}
+.ps .chip{background:var(--surf);border-radius:9px;padding:5px 9px;font-weight:600;font-size:12.5px}
+.ps .warn{background:var(--surf);border-radius:20px;padding:16px 18px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 55%,transparent),var(--shadow);margin-bottom:12px}
+.ps .gold{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--goldglow) 70%,transparent),var(--shadow)}
+.ps .nav2{position:absolute;left:14px;right:14px;bottom:22px;height:64px;border-radius:26px;background:color-mix(in srgb,var(--surf) 92%,transparent);box-shadow:var(--shadow2);display:flex;justify-content:space-around;align-items:center;color:var(--mute)}
+.ps .nav2 .on{width:74px;height:48px;border-radius:20px;background:var(--surf2);color:var(--brand);display:grid;place-items:center}
+.ps .top{display:flex;align-items:center;gap:12px;padding:22px 18px 12px}.ps .top b{font:600 21px SG}.ps .top .sy{margin-left:auto;color:var(--ok);font-weight:500}
+.ps .bal{background:var(--surf);border-radius:22px;box-shadow:var(--shadow);padding:16px 18px}
+.ps .bal .n{font:600 40px/1 SG;letter-spacing:-.02em;margin-top:12px}.ps .bal .n em{font:600 16px DM;color:var(--gold);font-style:normal}
 </style>
 </head>
 <body>
@@ -739,28 +775,52 @@ body{background:#C9D0CF;font:14px/1.45 DM,system-ui,sans-serif;color:var(--ink);
 <div style="display:flex;align-items:center;gap:12px;margin-top:26px"><button class="btn pri lg">Link again</button><button class="btn ghost">Remove vault</button></div>
 </div></div></div>
 
-<div class="cap">P1 · Phone: Linked computer <span>A row under Signers opens this screen. Before: one button. After: what it is and when it was last seen.</span></div>
-<div class="board">
-<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Linked computer</div>
-<div class="art"></div>
-<div class="pc"><h5>None</h5><p>See the vault and draft payments on a computer. Approving stays on this phone.</p><button class="pb">Link</button></div></div></div>
-<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Linked computer</div>
-<div class="pc"><h5><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Linux laptop</h5><p>Linked 6 Dec · seen today</p><button class="pb sec">Unlink</button></div>
-<p style="color:var(--mute);margin:4px 6px;font-size:13.5px;line-height:1.45">Unlinking stops new payments reaching it. What it already saw can’t be taken back.</p></div></div>
-<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Link this computer to Ops fund?</div>
-<div class="art"></div>
-<div class="pc"><p style="margin-top:0">It will see the balance, history and payments, for good.</p><p>It can’t approve or send.</p><button class="pb">Link</button><button class="pb txt">Cancel</button></div></div></div>
-</div>
 
-<div class="cap">P2 · Phone: words and the new cards <span>The phone holds the decision. Two Needs-you cards: a draft from your computer, and a computer you didn’t link.</span></div>
-<div class="board">
-<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Same words on your computer?</div>
-<div class="pc"><div class="pwd">lamp · river<br>onion · quiz</div><p>Read them side by side.</p><div class="chk">The computer shows these words<i><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.2l2.2 2.2 4.8-4.8" fill="none" stroke="#fff" stroke-width="2"/></svg></i></div><button class="pb">Link</button><button class="pb txt">They differ</button></div></div></div>
-<div class="ph"><div class="sb"><span>9:41</span><span>● ●</span></div><div class="pg"><div class="pt">Ops fund</div>
-<div class="pc" style="box-shadow:inset 3px 0 0 var(--goldglow),var(--shadow)"><h5><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>From your computer</h5><div class="pwd" style="font-size:26px;margin-top:8px">12.50 <span class="zec" style="font-size:13px">ZEC</span></div><p class="mono" style="font-size:13px">to u1k3v8m…f6d8s0a</p><button class="pb">Review</button></div>
-<div class="pc" style="box-shadow:inset 3px 0 0 var(--bad),var(--shadow)"><h5>A computer you didn’t link is reading Ops fund</h5><p>If this wasn’t you, unlink it now.</p><button class="pb sec">Unlink</button></div></div>
-<div class="nav"><span>⌂</span><span>◷</span><span>☺</span><span>⚙</span></div></div>
-</div>
+<div class="cap">P1 · Phone: finding and starting a link <span>A row under the signers opens a screen that says what a linked computer does and doesn’t do, with the window art. Linking starts from one button; the confirm screen names the vault and the computer.</span></div>
+<div class="board" style="gap:26px"><div class="ps"><div class="top"><b>Signers</b></div><div class="bd">
+<div class="cd"><div class="row" style="padding-top:2px"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg><div><b>2 of 3 sign a payment</b><span>Ops fund · 3 signers</span></div></div></div>
+<div class="cd" style="padding:6px 18px">
+<div class="vrow" style="padding:10px 0"><span class="tile" data-k="you"></span><div><b>You</b><small class="mono">a3f09c…6f58</small></div></div>
+<div class="vrow" style="padding:10px 0"><span class="tile" data-k="alice"></span><div><b>Treasurer Alice</b><small class="mono">5e17b2…8c9d</small></div></div>
+<div class="vrow" style="padding:10px 0"><span class="tile" data-k="bob"></span><div><b>Bob</b><small class="mono">c84d1e…e8d7</small></div></div></div>
+<div class="cd"><div class="vrow"><span class="emb dev"><svg class="ico" style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><b>Linked computer</b><small>None</small></div><span style="margin-left:auto;color:var(--mute)"><svg class="ico" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div></div>
+</div><div class="nav2"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4M12 7v5l3 2"/></svg><span class="on"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/></svg></span><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></div></div><div class="ps"><div class="hd"><span class="bk"><svg class="ico" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><b>Linked computer</b></div><div class="bd">
+<div class="ban"></div>
+<div class="cd" style="margin-top:12px">
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><div><b>Sees the vault</b><span>Balance, payments and history on a bigger screen.</span></div></div>
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg><div><b>Drafts payments</b><span>You read and approve them here.</span></div></div>
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><b>Never signs</b><span>Your key stays on this phone.</span></div></div></div>
+</div><div class="foot"><button class="pb"><svg class="ico" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Link a computer</button></div></div><div class="ps"><div class="hd"><span class="bk"><svg class="ico" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><b>Link this computer</b></div><div class="bd">
+<div class="lb">Vault</div>
+<div class="cd"><div class="vrow"><span class="emb"><span data-logo="26"></span></span><div><b>Ops fund</b><small>2 of 3 to approve</small></div></div></div>
+<div class="lb">Computer</div>
+<div class="cd"><div class="vrow"><span class="emb dev"><svg class="ico" style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><b>Linux computer</b><small>Code scanned just now · relay.zafe.cash</small></div></div></div>
+<div class="cd" style="margin-top:16px">
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><div><b>It sees everything, for good</b><span>Balance, history and payments, past and future. Unlinking stops new payments, not what it saw.</span></div></div>
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><b>It can’t approve or send</b><span>Only this phone signs for you.</span></div></div></div>
+</div><div class="foot"><button class="pb">Continue</button><span class="tb">Cancel</span></div></div></div>
+
+<div class="cap">P2 · Phone: words, linked, and the two new cards <span>The phone holds every decision. Words are checked like safety words; Unlink is plain red text. On Home: a draft from your computer reads like a payment, and an unknown reader is a red-outlined warning.</span></div>
+<div class="board" style="gap:26px"><div class="ps"><div class="hd"><span class="bk"><svg class="ico" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><b>Check the words</b></div><div class="bd">
+<div class="cd" style="margin-top:6px"><div style="color:var(--mute);font:500 13px DM">Safety words</div>
+<div class="big">lamp river<br>onion quiz</div>
+<p style="color:var(--ink2);margin-top:10px;line-height:1.45">Your computer shows four words. Read them side by side. If one differs, someone else may have seen its code.</p></div>
+<div class="cb"><i><svg width="13" height="13" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></i><span style="font-weight:500">My computer shows these words</span></div>
+</div><div class="foot"><button class="pb">Link</button><span class="tb">They’re different</span></div></div><div class="ps"><div class="hd"><span class="bk"><svg class="ico" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span><b>Linked computer</b></div><div class="bd">
+<div class="cd" style="margin-top:6px"><div class="vrow"><span class="emb dev"><svg class="ico" style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><b>Linux computer</b><small>Linked 6 Dec · seen today</small></div><span style="margin-left:auto;color:var(--ok);font-weight:500;font-size:13.5px">● Linked</span></div></div>
+<div class="cd">
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><div><b>Sees Ops fund</b><span>It gets new payments as they happen.</span></div></div>
+<div class="row"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg><div><b>Sends you drafts</b><span>They appear in Needs you, to read and approve here.</span></div></div></div>
+<p style="color:var(--mute);margin:8px 6px;font-size:13.5px;line-height:1.45">Unlinking stops new payments reaching it. What it already saw can’t be taken back.</p>
+</div><div class="foot"><span class="tb bad" style="margin-bottom:6px">Unlink this computer</span></div></div><div class="ps"><div class="top"><span class="emb" style="width:36px;height:36px;border-radius:11px"><span data-logo="26"></span></span><b>Ops fund</b><span class="sy">Synced</span></div><div class="bd">
+<div class="lb" style="margin-top:4px">Needs you</div>
+<div class="cd gold"><div style="display:flex;align-items:center;gap:8px;color:var(--mute);font-size:13.5px"><svg class="ico" style="width:18px;height:18px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>From your computer</div>
+<div class="amt" style="margin-top:10px">12.50<em>ZEC</em></div>
+<div class="addr"><span style="display:flex;align-items:center;gap:6px;color:var(--ok);font-weight:500"><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>Shielded</span><span class="mono">u1k3v8m … f6d8s0a</span></div>
+<button class="pb" style="margin-top:14px">Review</button></div>
+<div class="warn"><div style="display:flex;gap:10px;align-items:flex-start"><svg class="ico" style="width:22px;height:22px;color:var(--bad)" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b style="font:600 16px SG">A computer you didn’t link is reading Ops fund</b><p style="color:var(--ink2);margin-top:4px;line-height:1.4">If it isn’t yours, unlink it now.</p></div></div>
+<button class="pb" style="margin-top:12px;background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 55%,transparent)">Unlink</button></div>
+</div><div class="nav2"><span class="on"><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></span><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4M12 7v5l3 2"/></svg><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/></svg><svg class="ico" style="width:24px;height:24px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></div></div></div>
 
 <script>
 {
