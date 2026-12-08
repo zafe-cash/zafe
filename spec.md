@@ -61,6 +61,7 @@ Zcash's shielded pools have no scripts or contracts, so there is no on-chain mul
 | **Relay** | Open-source store-and-forward server for encrypted envelopes, the encrypted vault log and push notifications. The app calls it the **server**. Each vault lives on one relay at a time, chosen at creation (Zafe hosts one; anyone can run one) and movable later (§6.4) |
 | **Vault id / label** | The vault id (16 random bytes) binds keys, the descriptor and log entries. The **label** is the vault's mailbox id on its relay; new vaults get a random label different from the vault id (§6.4) |
 | **Vault log** | Hash-chained, member-signed, encrypted log of every vault event (§6.3) |
+| **Linked computer** | A member's own second device that views the vault: it holds the descriptor (UFVK), the log key and a key of its own, never a share or `sk`. On the relay it is a **reader** of that member: it reads, and sends only to its member. It can't vote, sign or write the log; it drafts payments as ZIP 321 text the phone proposes (`docs/desktop/research-multidevice.md` §2d) |
 
 ### 2.2 Keys held by each member device
 
@@ -239,12 +240,13 @@ They come from a commit-then-reveal exchange after membership is locked (`zafe_c
 - Authenticate every request by identity-key signature. Rate-limit per key and IP, and cap storage per mailbox so no one member can fill it for everyone (per (sender, recipient) inbox caps, a sender's part of the vault's messages, an author's half of the log), and for the whole database, where above 90% only mailboxes older than 30 days write (`zafe_relay::{limits, quota}`). Verify signatures and bound the work before taking the database lock; pages stop at 16 MiB of items; pushes go out at most once per 30 s per device token.
 - Delete mailboxes nobody uses (`zafe_relay::expiry`; hosted relays: no member request for a year, or no member but the creator within 30 days). Each phone keeps its own copy of the log, so the relay's copy is a cache.
 - Optionally require a **create token** (`ZAFE_RELAY_CREATE_TOKEN`) to create or restore a mailbox, so a private relay serves only its own groups.
+- Keep **reader grants** for linked computers (`/v1/reader/grant`, `revoke`, `list`): a member signs a grant for one key, at most 2 per member. A reader reads the log, waits, reads the member list and its own inbox, and sends only to its member; it never appends, reseeds, registers pushes, approves seat moves or keeps a vault alive. A revoke (by the member or the computer) leaves a tombstone the computer is told about; a reader unseen for 90 days is dropped, and a member's readers go when its seat moves. Grants live only on the relay: a reseed or a move doesn't carry them.
 
 ### 6.2 What the relay can see and do
 
 | Can see | Cannot see |
 |---|---|
-| Mailbox ids, member public keys, IP addresses, message timing, sizes, push tokens | Balances, addresses, amounts, recipients, memos, proposals, UFVK, `sk`, shares |
+| Mailbox ids, member public keys, IP addresses, message timing, sizes, push tokens; that a member key has a linked computer (its reader key, its IP and when it is online) | Balances, addresses, amounts, recipients, memos, proposals, UFVK, `sk`, shares; what the phone sends its computer (sealed and padded) |
 
 | Can do (and the mitigation) | Cannot do |
 |---|---|
@@ -825,6 +827,7 @@ Restore the backup, install its log copy (`node::install_log_copy`, verified), t
 | Fewer than t members compromised | Cannot spend. Can see everything (they hold `sk`) |
 | t or more members compromised | Can spend. Rules can be bypassed. This is inherent |
 | Author's device compromised | Can propose malicious PCZTs. Other members' checks in §9.3 catch any mismatch with what they are shown |
+| Linked computer compromised (or lost) | Sees what the UFVK and the log show: balance, history, proposals, for good (a revoke stops new proposals, never the UFVK). **Cannot** spend, vote or write the log. Could send a payment t members already signed, as any log reader can (rule 5). A computer that saw the link code can race the phone; the four words, checked on both screens, catch it |
 | Zafe company | Operates only the relay. Same as "relay compromised" |
 
 ### 13.2 Assumptions
@@ -838,7 +841,7 @@ Restore the backup, install its log copy (`node::install_log_copy`, verified), t
 ### 13.3 What is impossible (tell users plainly)
 
 - On-chain rules, timelocks, or recovery modules.
-- Revoking a former member's view access without migrating.
+- Revoking a former member's view access without migrating, or a linked computer's: unlinking stops new proposals reaching it, never its UFVK.
 - Revoking a kept old key share without migrating: whoever kept old shares can sign at the old threshold (§10.4.4).
 - Recovering funds with fewer than t keys.
 - Showing the public or DAO non-members spending totals without giving someone a viewing key or per-payment disclosures.

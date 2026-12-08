@@ -329,6 +329,10 @@ Never checked on a real phone:
 - [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
       [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
 - [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
+      Backend 2a built 2026-12-08 (relay readers `RELAY_DB` 9, `link`, `view`, `zafe link`,
+      `scripts/link-e2e.sh`); left: bridge, screens both sides, site page "Phone and computer",
+      relay promotion before the app, 2b (drafts and names over the relay), and the items under
+      "Open" in [desktop.md](desktop.md#linked-computer-backend-2a).
 - [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
       hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). Anchored nonces (TPM
       counter at launch, memory fallback, VM refuses a seat) due before any desktop release

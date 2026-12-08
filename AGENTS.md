@@ -30,6 +30,7 @@ python3 scripts/check_zip2005_vectors.py
 cargo test -p zafe-core --test regtest_e2e -- --ignored --nocapture
 scripts/m0-e2e.sh                       # three `zafe` CLI processes through the relay
 scripts/move-e2e.sh                     # the same three move the vault between two relays
+scripts/link-e2e.sh                     # a CLI member links a CLI computer, pays by ZIP 321 text
 cargo test -p rust_lib_zafe --test bridge_e2e -- --ignored --nocapture   # app flow via the bridge
 
 # Cross-check against frost-tools zcash-sign (build it from ZcashFoundation/frost-tools)
@@ -197,8 +198,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 ### Signing
 - **Randomizer** = the PCZT's own `alpha` (fixed before round 1 because `rk` feeds the
   sighash). Deviates from ZIP 312 (accepted by ZF, frost#1094, and Daira-Emma Hopwood; spec
-  §9.5.1). **`alpha` links `rk` to `ak`: it never leaves the members**; anything exporting a
-  PCZT or signing package must strip it. Uses deprecated `frost_rerandomized::sign` in one wrapper.
+  §9.5.1). **`alpha` links `rk` to `ak`: it never leaves the vault's key holders (members and
+  their linked computers)**; anything exporting a PCZT or signing package must strip it. A
+  linked computer reads every PCZT in the log, but it holds the UFVK, which already marks
+  every vault action (user decision 2026-12-08). Uses deprecated `frost_rerandomized::sign` in one wrapper.
 - **What to sign**: every Ironwood action whose `spend_auth_sig` is `None`; never filter by
   value (zero-value vault spends exist). Reject any unsigned Orchard-pool spend.
 - **Member verification** (`verify::verify_pczt`) before approving and again before signing:
@@ -438,7 +441,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     `seat_moves` + `seat_finishes`, new tables, in `delete_mailbox`; 7: `deliveries.sender`
     (read from each stored envelope), `inbox_counts`, `log_counts` (from each entry's
     author), `deliveries_by_age`; 8: `recovery_pq_keys`, new table, pruned with the
-    recovery values), `RELAY_API` 2 (every
+    recovery values; 9: `readers`, new table, in `delete_mailbox`), `RELAY_API` 2 (every
     body; no version 1 read),
     `REPAIR` 4 (3: sigma carries the helper's `LogAnchor` + create token; 4: sigma payload
     ML-KEM-sealed to the new phone; v2/v3 still read, never sent),
@@ -460,11 +463,36 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
     `ANCHORED_KEY` 1 (2026-12-08, `signing/anchored.key`: PCP key name + ciphertext, or a
     sealed object's private/public), `RELEASE_MARKS` 1 (2026-12-08, `nonces/<proposal>-<pczt
     hash>.marks`: hashes of the commitments a computer store made and released),
-    `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time).
+    `SEAT_PARKED` 1 (2026-12-08, `<log dir>/<vault id>.parked`: entry index + time),
+    `LINK_CODE` 1 (2026-12-08, `zafe-link-v1:`), `LINK_MESSAGE` 1 (hello / key / material /
+    sync, padded to 1 KiB), `VIEW_MATERIAL` 1 (the linked computer's vault data). Envelope
+    kinds appended: `LinkHello`, `LinkMaterial`, `LinkSync`; `Draft` (2b) comes next.
 
 ### Relay and client
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
-  another mailbox, from non-members, badly signed, or with non-increasing seq.
+  another mailbox, from non-members, badly signed, or with non-increasing seq. **One
+  exception, `link::read`**: exactly one sender (the phone: its own granted reader; the
+  computer: its pinned member), link kinds only, signature and seq checked, the caller acks
+  what it handled. Before pinning, the computer takes only `LinkHello`s whose MAC verifies
+  under the code's secret. `read_inbox` still drops readers, so `respond` never acts on or
+  acks a link message.
+- **Linked computers** (`docs/desktop/research-multidevice.md` §2d; `link`, `view`,
+  `zafe_relay::readers`): a reader key granted by one member (`/v1/reader/grant`, signed by
+  the member, charged to it), at most 2 active per member (409 `TOO_MANY_READERS`). It reads
+  the log, waits, members, info, `/v1/mailboxes` and its own inbox, and sends only to its
+  member (and the member only to its own readers; `Recipient::All` skips them). Never:
+  append, reseed, push, seat routes, grant. Readers never `touch` (`Access::keeps_alive`);
+  their own `last_seen_day` moves once a day and `prune` drops them after 90 days unseen. A
+  revoke (the member or the reader) leaves a tombstone answering `READER_REVOKED` (at most 8
+  per member) and takes the reader's inbox with its counters; a seat finish deletes the old
+  member's readers (a plain 403: the computer learns of the move from the log,
+  `LinkError::OwnerLeft`). A grant never moves a key to another member or revives a
+  tombstone. The computer holds `ViewMaterial` only (no share, no `sk`, no create token),
+  and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). Its
+  wallet is `AccountPurpose::ViewOnly`; `VaultWallet::propose` refuses it (`ViewOnly`). It
+  accepts material only after its own Words match (`Pinned::words_match`), refuses a
+  second valid hello until then (`Contested`), and checks the anchor before saving its copy.
+  Grants live only on the relay: a reseed or move doesn't carry them.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through
   `node::send_fresh` (re-seal with a fresh seq on 409).
@@ -602,7 +630,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   and the bridge watch, at most once a minute while reachable).
 - **Expiry** (`zafe_relay::expiry`, off in `Relay::new()`): every authenticated mailbox
   request calls `relay.touch` after its membership check (writes at most once a day), except
-  leaving (`/v1/push/forget`). Deletion goes through `delete_mailbox`: add any new
+  leaving (`/v1/push/forget`) and readers. Deletion goes through `delete_mailbox`: add any new
   per-mailbox table there. `GET /v1/info` is JSON so fields can be added without a bump.
 - **Create token** (`ZAFE_RELAY_CREATE_TOKEN`): header `zafe-create-token`, checked only in
   `charge_creation` (create, reseed's create branch), after the per-IP creation bucket.
@@ -826,7 +854,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/zcashlabs/thus-spoke-zakura/main/install.sh | THS_VERSION=0.4.0 sh`.
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
-  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300. `down.sh` stops it.
+  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400. `down.sh` stops it.
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
   proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.

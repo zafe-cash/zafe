@@ -11,8 +11,9 @@ TPM counter store when `anchor.bin` exists, memory store otherwise, sleep hooks 
 the installer step, VM detection; rollback-parity.md §6b and §6g). UI built 2026-12-08 (design
 frames 25-29): the Status security chip card and **Secure this computer** dialog
 (`desk_security_chip.dart`), the VM dialog and gate (`desk_machine_gate.dart`), Decline off after
-a fail-closed refusal, and the seat card on desktop and phone (`seat_elsewhere.dart`). Not built
-yet: the linked computer. Installers: Windows setup, .deb, AppImage, .dmg
+a fail-closed refusal, and the seat card on desktop and phone (`seat_elsewhere.dart`). Linked computer:
+backend built 2026-12-08 (step 2a: relay readers, `link`, `view`, `zafe link`; see "Linked
+computer: backend (2a)" below); bridge and screens not built yet. Installers: Windows setup, .deb, AppImage, .dmg
 (CI). Secret screens are excluded from screen capture on Windows and macOS.
 
 Research behind this plan:
@@ -201,6 +202,10 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
 - **`alpha` rule amended for the linked computer**: `alpha` never leaves the vault's members
   *and their linked computers* (a UFVK holder learns nothing from it). The linked computer still
   never holds seeds, a key share or `sk`.
+- **Linked computer, 2a choices**: co-signers don't see links yet (needs a log event, phase 3);
+  drafts by QR in 2a, over the relay in 2b; the link check is the QR secret, four words and a
+  2-minute expiry (not the commit-reveal of seat recovery); 2 readers per member, pruned
+  after 90 days unseen.
 - **App ID `cash.zafe.Zafe`**, testnet `cash.zafe.Zafe.Testnet`. It names the data directories
   and keychain entries, so it can't change later.
 
@@ -213,3 +218,38 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
   unconfirmed that replay accepts the second approval or that the app offers it. Needs a test
   (tracker).
 - `app/tool/screens/welcome_render_test.dart:68` taps a "Server settings" label that `app/lib` no longer has.
+
+## Linked computer: backend (2a)
+
+Built 2026-12-08 to [research-multidevice.md](desktop/research-multidevice.md) §2d and §3.2
+step 2a: relay readers (`RELAY_DB` 9, `/v1/reader/*`), `zafe_core::link` (code, hello, words,
+sealed view material, `link::read`), `zafe_core::view::ViewMaterial`, a view-only wallet,
+`zafe link` and `scripts/link-e2e.sh`. Tests: `crates/zafe-relay/tests/readers.rs`,
+`crates/zafe-core/tests/link.rs`. Not built: the bridge, the screens, the site page "Phone and
+computer", drafts and names over the relay (2b), the relay-move notice to the computer.
+
+Open:
+- **The computer confirms the words too.** The spec has only the phone tap **Words match**.
+  Someone who photographed the code can race the phone: the computer would pin their hello
+  and take their vault while the phone says the words differ, and the person hands out the
+  wrong receive address. Built fail-closed: the computer takes material only after its own
+  Words match (`Pinned::words_match`), and a second valid hello before that is `Contested`.
+  The computer screens need that tap (frame copy: "Same words on your phone?").
+- **A seat move ends a link with a plain 403**, not `READER_REVOKED` (the relay deletes the
+  rows at seat finish). The computer can tell from its log copy that its owner left
+  (`LinkError::OwnerLeft` in `load_view`) once the log shows the switch; the bridge must
+  show "Unlinked" for that case too.
+- **The tombstone is relay-asserted and unsigned**, so a dishonest relay can make a computer
+  delete its data. Data loss only (the phone can link again); a signed revoke would need the
+  member's signature to travel to the computer.
+- **Grant takeover by another member**: a reader key granted by one member can't be granted
+  by another, so a co-member who saw the code and grants first blocks the honest phone (403):
+  show a new code. Fail-closed, but the phone needs copy for it.
+- **Compile-time split**: core keeps the computer side (`view.rs`, `link/computer.rs`) free of
+  `VaultMaterial` (checked in `tests/link.rs`, with a no-conversion assertion). The proof the
+  spec asks for, no `VaultMaterial` function reachable from the view-mode bridge surface,
+  comes with the bridge.
+- **Pending link state at rest**: `PendingLink::from_parts` rebuilds a pending link from its
+  seeds and code; the bridge must keep both sealed (the secret `s` is in the code) and drop
+  them after 2 minutes or once linked.
+
