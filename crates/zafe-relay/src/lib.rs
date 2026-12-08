@@ -19,6 +19,7 @@ pub mod fcm;
 pub mod limits;
 pub mod push;
 pub mod quota;
+mod readers;
 pub mod wait;
 
 pub use push::PUSH_WINDOW_SECS;
@@ -26,6 +27,7 @@ pub use push::PUSH_WINDOW_SECS;
 use expiry::{day, Expiry};
 use limits::{Buckets, Limits};
 use quota::{Quota, Quotas, Usage};
+use readers::{active_reader_of, read_access, reader_access, Access};
 use wait::Waiters;
 
 use zafe_proto::{
@@ -41,6 +43,7 @@ use zafe_proto::{
         WaitRequest, WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_REQUEST_SKEW_SECS,
         MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
+    relay::{READER_REVOKED, TOO_MANY_READERS},
     version::{self, UnsupportedVersion},
     Envelope, IdentityPublic, LogEntry, MailboxId, ProtoError, Recipient,
 };
@@ -63,6 +66,8 @@ pub const YOUNG_MAILBOX_DAYS: i64 = 30;
 pub const DELIVERY_RETENTION_SECS: u64 = 30 * 24 * 3600;
 
 pub const MAX_MEMBERS: u16 = 64;
+
+pub const MAX_READER_TOMBSTONES: i64 = 8;
 
 type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
@@ -126,6 +131,10 @@ pub enum RelayError {
     Exists,
     #[error("{}", zafe_proto::relay::TOO_MANY_SEAT_MOVES)]
     TooManySeatMoves,
+    #[error("{}", READER_REVOKED)]
+    ReaderRevoked,
+    #[error("{}", TOO_MANY_READERS)]
+    TooManyReaders,
     #[error("request timestamp outside the allowed window")]
     Stale,
     #[error("replayed or reordered envelope")]
@@ -191,12 +200,13 @@ impl IntoResponse for RelayError {
             RelayError::Unauthenticated | RelayError::CreateTokenRequired => {
                 StatusCode::UNAUTHORIZED
             }
-            RelayError::Forbidden => StatusCode::FORBIDDEN,
+            RelayError::Forbidden | RelayError::ReaderRevoked => StatusCode::FORBIDDEN,
             RelayError::NotFound => StatusCode::NOT_FOUND,
             RelayError::InviteExpired => StatusCode::GONE,
-            RelayError::Exists | RelayError::Replay | RelayError::TooManySeatMoves => {
-                StatusCode::CONFLICT
-            }
+            RelayError::Exists
+            | RelayError::Replay
+            | RelayError::TooManySeatMoves
+            | RelayError::TooManyReaders => StatusCode::CONFLICT,
             RelayError::Storage | RelayError::UnsupportedVersion(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
@@ -316,6 +326,19 @@ CREATE TABLE IF NOT EXISTS recovery_pq_keys (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (subject, owner)
 );
+CREATE TABLE IF NOT EXISTS readers (
+    mailbox BLOB NOT NULL,
+    reader_sig BLOB NOT NULL,
+    reader_enc BLOB NOT NULL,
+    member BLOB NOT NULL,
+    granted_day INTEGER NOT NULL,
+    last_seen_day INTEGER NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (mailbox, reader_sig)
+);
+CREATE INDEX IF NOT EXISTS readers_by_key ON readers (reader_sig);
+CREATE INDEX IF NOT EXISTS readers_by_member ON readers (mailbox, member);
+CREATE INDEX IF NOT EXISTS readers_by_seen ON readers (last_seen_day);
 ";
 
 fn system_clock() -> Clock {
@@ -362,7 +385,7 @@ impl Relay {
             |r| r.get(0),
         )?;
         match found {
-            1..=7 => {
+            1..=8 => {
                 if found == 1 {
                     migrate_from_v1(&conn)?;
                 }
@@ -566,6 +589,9 @@ impl Relay {
             .route("/v1/log/append-labelled", post(log_append_labelled))
             .route("/v1/log/read", post(log_read))
             .route("/v1/wait", post(wait))
+            .route("/v1/reader/grant", post(readers::grant))
+            .route("/v1/reader/revoke", post(readers::revoke))
+            .route("/v1/reader/list", post(readers::list))
             .layer(middleware::from_fn_with_state(self.clone(), limit_ip))
             .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
             .with_state(self)
@@ -606,6 +632,15 @@ impl Relay {
             tx.commit()?;
             deleted += rows.len();
             if (rows.len() as i64) < PRUNE_BATCH {
+                break;
+            }
+        }
+        loop {
+            let mut db = self.db.lock().expect("lock");
+            let tx = db.transaction()?;
+            let pruned = readers::prune_readers(&tx, self.today())?;
+            tx.commit()?;
+            if (pruned as i64) < PRUNE_BATCH {
                 break;
             }
         }
@@ -775,6 +810,7 @@ fn delete_mailbox(tx: &Connection, id: &MailboxId) -> Result<(), RelayError> {
         "seat_finishes",
         "inbox_counts",
         "log_counts",
+        "readers",
     ] {
         tx.execute(
             &format!("DELETE FROM {table} WHERE mailbox = ?1"),
@@ -1320,12 +1356,10 @@ async fn members(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
     let members = members_of(&db, &req.payload.mailbox)?;
-    if !members.iter().any(|m| m.sig_pk == req.signer.sig_pk)
-        && pending_member(&db, &req.payload.mailbox, &req.signer.sig_pk)?.is_none()
-    {
-        return Err(RelayError::Forbidden);
+    let access = read_access(&relay, &db, &req.payload.mailbox, &req.signer.sig_pk)?;
+    if access.keeps_alive() {
+        relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     ok(&MembersResponse {
         members,
         sealed: mb.sealed,
@@ -1338,12 +1372,10 @@ async fn mailbox_info(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
     let members = members_of(&db, &req.payload.mailbox)?;
-    if !members.iter().any(|m| m.sig_pk == req.signer.sig_pk)
-        && pending_member(&db, &req.payload.mailbox, &req.signer.sig_pk)?.is_none()
-    {
-        return Err(RelayError::Forbidden);
+    let access = read_access(&relay, &db, &req.payload.mailbox, &req.signer.sig_pk)?;
+    if access.keeps_alive() {
+        relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     let pending = pending_seats(&db, &req.payload.mailbox)?;
     let vault_id = mb.vault_id.unwrap_or(req.payload.mailbox);
     let cancelled = cancelled_seats(&db, &vault_id, &req.payload.mailbox)?;
@@ -1632,6 +1664,7 @@ async fn seat_finish(State(relay): State<Relay>, body: Bytes) -> RelayResult {
             "DELETE FROM push_tokens WHERE mailbox = ?1 AND member = ?2",
             params![&f.mailbox[..], &f.old[..]],
         )?;
+        readers::drop_readers_of(&tx, &f.mailbox, &f.old)?;
         tx.execute(
             "INSERT OR REPLACE INTO members (mailbox, sig_pk, enc_pk) VALUES (?1, ?2, ?3)",
             params![&f.mailbox[..], &row.new.sig_pk[..], &row.new.enc_pk[..]],
@@ -1936,6 +1969,7 @@ async fn mailboxes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let mut stmt = db.prepare(
         "SELECT mailbox FROM members WHERE sig_pk = ?1 AND enc_pk = ?2
          UNION SELECT mailbox FROM seat_moves WHERE new_sig = ?1 AND new_enc = ?2 AND status = ?3
+         UNION SELECT mailbox FROM readers WHERE reader_sig = ?1 AND reader_enc = ?2 AND revoked = 0
          ORDER BY mailbox",
     )?;
     let rows = stmt.query_map(
@@ -2121,25 +2155,35 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let tx = db.transaction()?;
     let mb = mailbox(&tx, &h.mailbox)?;
     let members = members_of(&tx, &h.mailbox)?;
-    let sender = members
-        .iter()
-        .find(|m| m.sig_pk == h.from)
-        .ok_or(RelayError::Forbidden)?;
+    let from_member = members.iter().any(|m| m.sig_pk == h.from);
+    let reader_of = match from_member {
+        true => None,
+        false => match reader_access(&relay, &tx, &h.mailbox, &h.from)? {
+            Access::Reader { member } => Some(member),
+            Access::Member | Access::Pending => return Err(RelayError::Forbidden),
+        },
+    };
+    let sender = h.from;
 
-    let recipients: Vec<[u8; 32]> = match h.to {
-        Recipient::One(pk) if pk != sender.sig_pk && members.iter().any(|m| m.sig_pk == pk) => {
+    let recipients: Vec<[u8; 32]> = match (reader_of, h.to) {
+        (Some(owner), Recipient::One(pk)) if pk == owner => vec![pk],
+        (Some(_), _) => return Err(RelayError::Forbidden),
+        (None, Recipient::One(pk)) if pk != sender && members.iter().any(|m| m.sig_pk == pk) => {
             vec![pk]
         }
-        Recipient::One(pk)
-            if pk != sender.sig_pk && pending_member(&tx, &h.mailbox, &pk)?.is_some() =>
+        (None, Recipient::One(pk))
+            if pk != sender && pending_member(&tx, &h.mailbox, &pk)?.is_some() =>
         {
             vec![pk]
         }
-        Recipient::One(_) => return Err(RelayError::Forbidden),
-        Recipient::All => members
+        (None, Recipient::One(pk)) if active_reader_of(&tx, &h.mailbox, &pk)? == Some(sender) => {
+            vec![pk]
+        }
+        (None, Recipient::One(_)) => return Err(RelayError::Forbidden),
+        (None, Recipient::All) => members
             .iter()
             .map(|m| m.sig_pk)
-            .filter(|pk| *pk != sender.sig_pk)
+            .filter(|pk| *pk != sender)
             .collect(),
     };
 
@@ -2164,11 +2208,13 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
         &tx,
         &relay.quotas,
         &h.mailbox,
-        &sender.sig_pk,
+        &sender,
         &recipients,
         body.len(),
     )?;
-    relay.touch(&tx, &h.mailbox, &mb, &sender.sig_pk)?;
+    if from_member {
+        relay.touch(&tx, &h.mailbox, &mb, &sender)?;
+    }
     let now = relay.now() as i64;
     for recipient in &recipients {
         let cursor: i64 = tx.query_row(
@@ -2247,12 +2293,9 @@ async fn inbox(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
     let who = &req.signer.sig_pk;
-    if member(&db, &req.payload.mailbox, who)?.is_none()
-        && pending_member(&db, &req.payload.mailbox, who)?.is_none()
-    {
-        return Err(RelayError::Forbidden);
+    if read_access(&relay, &db, &req.payload.mailbox, who)?.keeps_alive() {
+        relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     let after = i64::try_from(req.payload.after).unwrap_or(i64::MAX);
     let mut stmt = db.prepare(
         "SELECT cursor, envelope FROM deliveries
@@ -2289,12 +2332,9 @@ async fn inbox_ack(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let tx = db.transaction()?;
     let mb = mailbox(&tx, &req.payload.mailbox)?;
     let who = &req.signer.sig_pk;
-    if member(&tx, &req.payload.mailbox, who)?.is_none()
-        && pending_member(&tx, &req.payload.mailbox, who)?.is_none()
-    {
-        return Err(RelayError::Forbidden);
+    if read_access(&relay, &tx, &req.payload.mailbox, who)?.keeps_alive() {
+        relay.touch(&tx, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    relay.touch(&tx, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     let mut gone = Vec::new();
     for &cursor in &req.payload.cursors {
         let Ok(cursor) = i64::try_from(cursor) else {
@@ -2453,12 +2493,9 @@ async fn log_read(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     relay.check_fresh(req.payload.timestamp)?;
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
-    if member(&db, &req.payload.mailbox, &req.signer.sig_pk)?.is_none()
-        && pending_member(&db, &req.payload.mailbox, &req.signer.sig_pk)?.is_none()
-    {
-        return Err(RelayError::Forbidden);
+    if read_access(&relay, &db, &req.payload.mailbox, &req.signer.sig_pk)?.keeps_alive() {
+        relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     let from = i64::try_from(req.payload.from).unwrap_or(i64::MAX);
     let mut stmt = db.prepare(
         "SELECT entry FROM log_entries WHERE mailbox = ?1 AND idx >= ?2 ORDER BY idx LIMIT ?3",
@@ -2488,10 +2525,11 @@ fn activity(
         Err(RelayError::NotFound) => return Err(RelayError::Forbidden),
         r => r?,
     };
-    if member(&db, mailbox, who)?.is_none() {
-        return Err(RelayError::Forbidden);
+    if member(&db, mailbox, who)?.is_some() {
+        relay.touch(&db, mailbox, &mb, who)?;
+    } else {
+        reader_access(relay, &db, mailbox, who)?;
     }
-    relay.touch(&db, mailbox, &mb, who)?;
     let log_len: i64 = db.query_row(
         "SELECT COALESCE(MAX(idx) + 1, 0) FROM log_entries WHERE mailbox = ?1",
         params![&mailbox[..]],

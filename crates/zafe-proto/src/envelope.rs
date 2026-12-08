@@ -43,6 +43,9 @@ pub enum Kind {
     MoveNotice,
     Arrival,
     MoveCancelled,
+    LinkHello,
+    LinkMaterial,
+    LinkSync,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

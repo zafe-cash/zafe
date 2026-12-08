@@ -23,7 +23,7 @@ pub const RECOVERY_PIN: u16 = 1;
 pub const SEAT_MOVE_SEEN: u16 = 1;
 pub const LOG_CACHE: u16 = 1;
 pub const BACKUP: u16 = 3;
-pub const RELAY_DB: u16 = 8;
+pub const RELAY_DB: u16 = 9;
 pub const REPAIR: u16 = 4;
 pub const RECOVERY_REQUEST: u16 = 1;
 pub const LOG_KEY_MESSAGE: u16 = 1;
@@ -39,6 +39,9 @@ pub const NONCE_ANCHOR: u16 = 1;
 pub const ANCHORED_KEY: u16 = 1;
 pub const RELEASE_MARKS: u16 = 1;
 pub const SEAT_PARKED: u16 = 1;
+pub const LINK_CODE: u16 = 1;
+pub const LINK_MESSAGE: u16 = 1;
+pub const VIEW_MATERIAL: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -81,6 +84,9 @@ pub enum Format {
     AnchoredKey,
     ReleaseMarks,
     SeatParked,
+    LinkCode,
+    LinkMessage,
+    ViewMaterial,
 }
 
 impl Format {
@@ -125,6 +131,9 @@ impl Format {
             Format::AnchoredKey => ANCHORED_KEY,
             Format::ReleaseMarks => RELEASE_MARKS,
             Format::SeatParked => SEAT_PARKED,
+            Format::LinkCode => LINK_CODE,
+            Format::LinkMessage => LINK_MESSAGE,
+            Format::ViewMaterial => VIEW_MATERIAL,
         }
     }
 
@@ -169,6 +178,9 @@ impl Format {
             Format::AnchoredKey => "anchored store key",
             Format::ReleaseMarks => "nonce release marks",
             Format::SeatParked => "seat in use elsewhere",
+            Format::LinkCode => "link code",
+            Format::LinkMessage => "link message",
+            Format::ViewMaterial => "view material",
         }
     }
 }
