@@ -57,14 +57,9 @@ Future<void> deskDecline(
   }
 }
 
-String declineRefusedNote(
-  AnchorKind kind, {
-  required String proposer,
-  required bool mine,
-}) {
-  final why = kind == AnchorKind.tpm
-      ? 'This computer\'s security chip lost its signing record, so it can\'t decline.'
-      : 'This computer restarted or slept since this payment came in, so it can\'t decline.';
+String declineRefusedNote({required String proposer, required bool mine}) {
+  const why =
+      'This computer can\'t tell whether its signature left, so it can\'t decline.';
   return mine ? '$why Cancel it instead.' : '$why $proposer can cancel.';
 }
 

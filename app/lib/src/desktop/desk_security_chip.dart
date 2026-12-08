@@ -235,15 +235,16 @@ class DeskSecurityChip extends ConsumerWidget {
 
 Future<void> showSecureThisComputer(BuildContext context, WidgetRef ref) async {
   final host = ref.read(chipHostProvider);
-  final done = await showDeskDialog<bool>(
+  await showDeskDialog<bool>(
     context,
+    dismissible: false,
     builder: (dialog) => DeskSecureDialog(
       host: host,
       secure: rust.secureThisComputer,
       onClose: (done) => Navigator.of(dialog).pop(done),
     ),
   );
-  if (done ?? false) ref.invalidate(anchorStateProvider);
+  ref.invalidate(anchorStateProvider);
 }
 
 class DeskSecureDialog extends StatefulWidget {

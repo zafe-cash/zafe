@@ -315,6 +315,7 @@ void main() {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
         (const Size(1280, 800), 1.0, ''),
+        (const Size(940 - 242, 560), 1.0, '-min-beside-sidebar'),
         (const Size(940, 560), 2.0, '-min-200'),
       ]) {
         for (final (theme, data) in [
@@ -366,10 +367,9 @@ void main() {
             await tester.pump(const Duration(milliseconds: 50));
           }
           for (final e in errors) {
-            final text = e.exceptionAsString();
-            if (text.contains('overflowed')) {
-              problems.add('$name$tag-$theme: ${text.split('\n').first}');
-            }
+            problems.add(
+              '$name$tag-$theme: ${e.exceptionAsString().split('\n').first}',
+            );
           }
           errors.clear();
           final image =
@@ -446,10 +446,9 @@ void main() {
             () => image.toByteData(format: ui.ImageByteFormat.png),
           );
           for (final e in errors) {
-            final text = e.exceptionAsString();
-            if (text.contains('overflowed')) {
-              problems.add('$name$tag-$theme: ${text.split('\n').first}');
-            }
+            problems.add(
+              '$name$tag-$theme: ${e.exceptionAsString().split('\n').first}',
+            );
           }
           errors.clear();
           File(

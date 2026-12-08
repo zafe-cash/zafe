@@ -437,10 +437,10 @@ class DeskAsk extends StatelessWidget {
       children: [
         ?progress,
         if (progress != null) const SizedBox(height: 10),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 10,
           children: [
             if (secondary != null)
               DeskButton(
@@ -484,7 +484,7 @@ class DeskAsk extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final roomy =
-              box.maxWidth >= 640 * MediaQuery.textScalerOf(context).scale(1);
+              box.maxWidth >= 560 * MediaQuery.textScalerOf(context).scale(1);
           return DeskHover(
             semanticsLabel: [who, ?amount, ?memo].join(', '),
             onTap: onTap,

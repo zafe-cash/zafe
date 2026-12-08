@@ -702,7 +702,6 @@ extension on _ProposalScreenState {
     final failed = review.hasValue && !verified;
     final note = refused != null && !failed
         ? declineRefusedNote(
-            refused,
             proposer: memberLabel(
               p.author,
               me: ref.read(vaultProvider).myKeyHex,
