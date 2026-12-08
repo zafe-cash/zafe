@@ -1,7 +1,7 @@
 # Zafe desktop: design
 
 Approved by the user on 2026-12-07 ("looks good, build it out"). Mockups:
-[mockups/index.html](mockups/index.html) (24 real 1280×800 windows plus the keeper's moods;
+[mockups/index.html](mockups/index.html) (28 real 1280×800 windows plus the keeper's moods;
 open it in a browser, the lock screen is interactive, a button switches light and dark).
 The rejected first attempt and its state coverage: [design-v1.md](design-v1.md).
 
@@ -145,6 +145,13 @@ ours:
     Move to another server, Diagnostic report.
 24. **Received** as a smaller document; the **viewing key** opens blurred in a dialog with
     what it reveals, Close (Esc), Reveal and copy.
+
+25. **Status: the security chip** (proposed 2026-12-08, awaiting approval): a fourth Status card
+    says where signing secrets live; not set up, it offers **Secure this computer**.
+26. **Secure this computer**: one dialog, one sentence of why, Windows asks once.
+27. **In a virtual machine**: create, join, restore and recover stop before anything is made;
+    the way forward is the linked computer.
+28. **Decline after a restart**: Decline is off and the bar says why in one line.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.
