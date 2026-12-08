@@ -678,6 +678,16 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `ZafeSecureStore`); the key stays in memory until quit, the lock is a UI gate that
   re-checks the password. macOS keeps the Keychain. A desktop never runs gated actions
   without a password or OS auth (`PasswordAuthenticator`).
+- **Signing stores on a computer** (`app/rust/src/signing.rs`, `zafe_core::signing_store`):
+  phones (cfg android/ios) keep the file stores. A desktop uses one process-wide store with a
+  scope per vault: the anchored store when `<root>/anchor.bin` opens (`open_anchor` creates the
+  per-user wrapped key on first use), else the memory `SessionStore`; never the file stores,
+  and nothing until Dart calls `initSigning` (fails closed). Build stores only through
+  `signing::stores` (keygen too); `info()` reads one `snapshot`. The memory pool publishes
+  only while the runner's sleep hooks are armed (`zafe_signing_hooks`, C ABI in `power.rs`,
+  the same library instance Dart loaded) and the window is shown (fix 7); runners call
+  `zafe_signing_wipe`/`zafe_signing_wake` from the OS sleep callback, never over a channel.
+  Installer step: `zafe-tpm-setup` (rollback-parity §6b).
 - **Paths**: Windows state is in `%LOCALAPPDATA%\Zafe\<app id>` (`ZafePaths`), never
   Roaming AppData (it syncs between PCs; nonce files must not).
 - **One process**: Linux GApplication unique + Windows named mutex focus the open window;

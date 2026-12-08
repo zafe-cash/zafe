@@ -6,8 +6,11 @@ unlock and idle lock, one instance, Local AppData, desktop navigation and list/d
 (code only: they never render, because `app.dart` wraps the shell and every page in the 560 px
 `AppColumn`; replaced by the approved design in [desktop/design.md](desktop/design.md), being built),
 tray and keep-running, OS notifications, Firebase stubs. Run on Linux (Xvfb); Windows and macOS
-compile but were never run here. Not built yet: anchored nonces (rollback-parity.md), the
-linked computer, the seat-on-another-device guard, signing. Installers: Windows setup, .deb, AppImage, .dmg
+compile but were never run here. Anchored nonces are wired in the bridge (2026-12-08:
+TPM counter store when `anchor.bin` exists, memory store otherwise, sleep hooks in the runners,
+the installer step, VM detection; rollback-parity.md §6b and §6g), with no UI yet. Not built
+yet: the "Secure this computer" and VM screens, the linked computer, the seat-on-another-device
+guard. Installers: Windows setup, .deb, AppImage, .dmg
 (CI). Secret screens are excluded from screen capture on Windows and macOS.
 
 Research behind this plan:

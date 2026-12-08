@@ -653,17 +653,93 @@ Open: `one_tap_stuck` still says "propose again" for a pool lost with the sessio
 bridge stage). Release marks and the taken list are never pruned. Fixes 7, 8, 10 and 13 are
 app work. The Windows sleep clock under Modern Standby is unverified.
 
-## 6b. Installer step (decided 2026-12-08)
+## 6g. Stage 3a: wiring, no UI (2026-12-08)
 
-- **Windows:** the per-user Inno Setup install stays per-user; one step runs elevated
-  (`ShellExec` with `runas`) to define the counter, then the app uses it as a standard user.
-  Declined or failed: the app runs on the memory anchor and Settings offers **Secure this
-  computer** (the same elevated step) later. Uninstall undefines the counter (one more prompt).
-- **Linux:** the `.deb` `postinst` runs as root and can define it; the AppImage can't, so it
-  gets the Settings step (via `pkexec`) or the memory anchor. Access needs `/dev/tpmrm0`
-  (group `tss`), set up by the same step.
-- **macOS:** no app-usable counter; memory anchor only.
-- **What the step records:** the index it defined, in the app's state (a restored image brings
+- **Store selection** (`app/rust/src/signing.rs`, `zafe_core::signing_store`): phones keep the
+  file stores. A desktop has one process-wide choice: the anchored store when
+  `<root>/anchor.bin` opens (`open_anchor`: bound record, install id readable, per-user key
+  loaded or created), else the memory store, with a scope per vault. Before `init_signing`
+  (Dart, both `initLogCache` sites) every store call fails. The choice is fixed per process,
+  except that a gone counter or key moves it to memory and `secure_this_computer` re-picks.
+  The keygen pool goes through the same stores. The first store of a vault in a process
+  deletes `*.bin` and `*.taking` under its `nonces/` and `pool/` (fix 10).
+- **As data:** bridge `anchor_state()` gives `phone | tpm | memory | unavailable`, reasons,
+  `one_tap` and `fail_closed` (anchored: the store's sticky destroyed flag; memory: always,
+  since `claimed` refuses for proposals logged before the start or the last sleep).
+- **Batch reads:** `info()` reads one snapshot; `forget_closed` and `forget_closed_nonces` go
+  through `forget_all`/`discard_all`, one step on the anchored store instead of one per
+  proposal in the history.
+- **Fix 7:** computers ask for the base pool target (no note count), and the memory pool
+  publishes only while the sleep hooks are armed and the window is shown (`set_window_shown`
+  from `DesktopWindow`); `top_up_pool` still logs the `PoolReset` a lost pool needs
+  (`PoolStore::publishes`).
+- **Sleep hooks (fixes 5, 8):** the runners call `zafe_signing_wipe`/`zafe_signing_wake`
+  (C ABI in `power.rs`) from the OS callback: Windows `WM_POWERBROADCAST` with
+  `RegisterSuspendResumeNotification`, Linux a logind `sleep` delay lock (wipe, then release
+  on `PrepareForSleep(true)`; on resume retake the lock and unseal only if that worked),
+  macOS `NSWorkspace` will/did sleep. `zafe_signing_hooks` arms the pool only when the
+  callbacks are in place; the flag lives in the library instance the runner loaded, so a Dart
+  copy loaded from elsewhere never publishes.
+- **Hygiene (fix 13):** `WerAddExcludedApplication` (Windows), `PR_SET_DUMPABLE` 0 and
+  `RLIMIT_CORE` 0 (Linux), `RLIMIT_CORE` 0 (macOS).
+- **VM detection** (`zafe_tpm::machine`, bridge `machine_check()`, not acted on yet): any VM
+  evidence wins; physical needs readable, clean firmware strings and either no hypervisor or
+  the Hyper-V root partition (CPUID 0x40000003 EBX with CreatePartitions, bit 0, and
+  CpuManagement, bit 12, as `HV_CREATE_PARTITIONS` and `HV_CPU_MANAGEMENT` in Linux 6.8
+  `include/asm-generic/hyperv-tlfs.h`, "Group B"). Results: this WSL2 guest says **vm** (EBX
+  `0x003b8030`, a WSL kernel); the Windows 11 laptop host with VBS and WSL2 says **physical**
+  (EBX `0x002bb9ff`, SMBIOS ASUSTeK G614JV, run as a standard user). A nested hypervisor shows
+  root bits too, so a VM vendor in SMBIOS still makes it a VM.
+
+Not run: the runners (Windows and macOS compile only in CI; the Linux hooks file compiles in
+the build container), the Inno Setup `[Code]`, the udev rule, an elevated `define` through the
+helper, a real sleep with the hooks.
+
+Open: the AppImage has no way to run the elevated step yet; after a key-only loss
+(`anchored.key` unreadable but the counter there) the computer stays on memory and
+`install_in` refuses ("already secured"), so Secure this computer must learn to recreate the
+key (safe: old images can't decrypt); containers and Flatpak are not detected as VMs; the
+macOS hook uses `NSWorkspace` (no `IOAllowPowerChange` acknowledgement).
+
+## 6b. Installer step (decided 2026-12-08, built 2026-12-08)
+
+The step is one helper, `zafe-tpm-setup define|undefine --dir <state dir>` (a bin of
+`crates/zafe-tpm`, reusing `install_in`/`uninstall_in`), shipped next to the app. It only
+defines or removes the two NV indices and writes `anchor.bin`. The wrapped store key
+(`signing/anchored.key`, PCP key or sealed object) is per user: the app creates it as the
+standard user the first time it opens an `anchor.bin` (`signing_store::open_anchor`), never the
+elevated step, so a key made by another account can't be left behind.
+
+- **Windows:** the per-user Inno Setup install stays per-user. After installing it asks once
+  (remembered in `HKCU\Software\Zafe\<app id>`, never in silent installs, skipped when
+  `anchor.bin` exists) and runs the helper with `ShellExec` `runas`, passing
+  `--dir "%LOCALAPPDATA%\Zafe\<app id>"` expanded by the un-elevated installer: an
+  over-the-shoulder elevation runs as another account, whose `%LOCALAPPDATA%` is elsewhere. The
+  installer creates the directory first, as the user. Declined or failed: the install
+  continues and the app runs on the memory anchor; Settings will offer **Secure this
+  computer** (bridge `secure_this_computer`, the same helper elevated). Uninstall runs
+  `undefine` elevated when `anchor.bin` exists.
+- **Linux `.deb`:** ships one udev rule, `/usr/lib/udev/rules.d/70-<pkg>-tpm.rules`:
+  `SUBSYSTEM=="tpmrm", KERNEL=="tpmrm[0-9]*", TAG+="uaccess"`, and `postinst`/`postrm` only
+  reload and re-trigger udev. It defines nothing. The counter is defined from the app with
+  `pkexec zafe-tpm-setup define --dir <state dir>` (bridge `secure_this_computer`; the Settings
+  step comes later). The helper opens the TPM as root, then drops to the `pkexec` caller
+  before it touches any file, so a link planted in the user's directory can't make root write
+  elsewhere.
+  **What the rule allows:** `uaccess` gives the user of the active local seat an ACL on
+  `/dev/tpmrm0`, so any process of that user can send TPM commands through the kernel's
+  resource manager (unlike Windows TBS, Linux filters no command). With an empty owner auth
+  that includes defining and undefining owner NV indices, and using or exhausting TPM
+  resources. For Zafe that can only destroy: removing or redefining our counter destroys the
+  store (§6e: a new counter starts above every value any counter held), and bumping it does
+  the same. It also lets that user's processes use the TPM for anything else the owner
+  hierarchy allows with empty auth, which a `tss` group membership would allow too; the rule
+  is per seat rather than permanent. Without the rule the app can't read the counter as a
+  standard user, so it is required for the counter anchor on Linux.
+- **AppImage:** no udev rule and no helper (root can't read an AppImage's FUSE mount, so
+  `pkexec` on a helper inside it fails); the memory anchor until a later Settings step.
+- **macOS:** nothing (the iCloud counter is a later, opt-in piece); memory anchor only.
+- **What the step records:** `anchor.bin`, the indices it defined (a restored image brings
   the index back but not the counter value, which is the point).
 
 ## 6a. Hardware results (2026-12-07, one Windows 11 laptop)
