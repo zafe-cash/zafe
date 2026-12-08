@@ -1,6 +1,7 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 mod interop;
+mod link;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -19,6 +20,9 @@ use zafe_core::{
 const IDENTITY_FILE: &str = "identity.bin";
 const INVITE_FILE: &str = "invite.txt";
 const VAULT_FILE: &str = "vault.bin";
+const VIEW_FILE: &str = "view.bin";
+const LINK_CODE_FILE: &str = "link-code.txt";
+const LINK_PINNED_FILE: &str = "link-pinned.bin";
 const WALLET_DB_FILE: &str = "wallet.sqlite";
 const WALLET_KEY_FILE: &str = "wallet.key";
 const LOG_DIR: &str = "log";
@@ -60,10 +64,12 @@ enum Command {
     Vault(VaultCmd),
     Sync,
     Propose {
-        #[arg(long)]
-        to: String,
-        #[arg(long)]
-        amount: u64,
+        #[arg(long, required_unless_present = "uri")]
+        to: Option<String>,
+        #[arg(long, required_unless_present = "uri")]
+        amount: Option<u64>,
+        #[arg(long, conflicts_with_all = ["to", "amount", "memo"])]
+        uri: Option<String>,
         #[arg(long)]
         memo: Option<String>,
         #[arg(long)]
@@ -129,6 +135,8 @@ enum Command {
     },
     #[command(subcommand)]
     Interop(interop::InteropCmd),
+    #[command(subcommand)]
+    Link(link::LinkCmd),
 }
 
 #[derive(Subcommand)]
@@ -321,6 +329,7 @@ async fn main() -> Result<()> {
             println!("identity {}", hex::encode(id.public().sig_pk));
         }
         Command::Vault(cmd) => vault(cmd, &home, &relay, &cli.lightwalletd, &mut rng).await?,
+        Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay, &cli.lightwalletd)).await?,
         Command::Interop(cmd) => {
             interop::run(
                 cmd,
@@ -346,6 +355,7 @@ async fn main() -> Result<()> {
         Command::Propose {
             to,
             amount,
+            uri,
             memo,
             auto_send,
         } => {
@@ -354,11 +364,15 @@ async fn main() -> Result<()> {
             let memo = memo
                 .map(|m| Memo::from_bytes(m.as_bytes()).map(|m| m.encode()))
                 .transpose()?;
-            let payments = [PaymentRequest {
-                address: to,
-                amount_zat: amount,
-                memo,
-            }];
+            let payments = match (uri, to, amount) {
+                (Some(uri), _, _) => zafe_core::wallet::payments_from_uri(&uri)?,
+                (None, Some(address), Some(amount_zat)) => vec![PaymentRequest {
+                    address,
+                    amount_zat,
+                    memo,
+                }],
+                _ => bail!("give --to and --amount, or --uri"),
+            };
             let id = node::propose(
                 &relay,
                 &home.identity()?,

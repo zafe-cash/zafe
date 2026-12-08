@@ -61,7 +61,23 @@ pub async fn vault_keyed_through(
     Vec<MemoryPoolStore>,
 ) {
     let relay = start_relay_with(relay).await;
-    let mut rng = StdRng::seed_from_u64(70 + u64::from(n));
+    vault_at(relay, t, n, pools, 70 + u64::from(n), keygen_client).await
+}
+
+pub async fn vault_at(
+    relay: RelayClient,
+    t: u16,
+    n: u16,
+    pools: bool,
+    seed: u64,
+    keygen_client: impl Fn(&RelayClient, usize) -> RelayClient,
+) -> (
+    RelayClient,
+    Vec<Identity>,
+    Vec<VaultMaterial>,
+    Vec<MemoryPoolStore>,
+) {
+    let mut rng = StdRng::seed_from_u64(seed);
     let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
     let invite = create_vault(&relay, &ids[0], "Retry", t, n, &mut rng)
         .await

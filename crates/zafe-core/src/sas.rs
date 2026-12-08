@@ -33,7 +33,7 @@ pub fn words(mailbox: &MailboxId, members: &[(IdentityPublic, [u8; 32])]) -> Str
     words_of(&hash(b"Zafe_SafetyWords", &refs))
 }
 
-fn words_of(h: &[u8; 32]) -> String {
+pub(crate) fn words_of(h: &[u8; 32]) -> String {
     let bits = u64::from_be_bytes(h[..8].try_into().expect("8 bytes"));
     (0..WORDS)
         .map(|i| English::word_of(((bits >> (64 - 11 * (i + 1))) & 0x7ff) as usize))

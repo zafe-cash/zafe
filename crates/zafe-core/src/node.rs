@@ -102,6 +102,8 @@ pub enum NodeError {
     SeatUnchecked(String),
     #[error("not enough space to record this device's entries: {0}")]
     SeatJournalFull(String),
+    #[error(transparent)]
+    Link(#[from] crate::link::LinkError),
 }
 
 fn proto(e: impl core::fmt::Debug) -> NodeError {
@@ -135,7 +137,7 @@ fn chain_err(e: zafe_proto::ChainError) -> NodeError {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct VaultIds {
     pub vault: MailboxId,
     pub label: MailboxId,

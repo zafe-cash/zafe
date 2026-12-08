@@ -12,8 +12,12 @@ use zafe_proto::{
         SeatMoveApproval, SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
         MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
+    relay::{
+        ReaderGrant, ReaderInfo, ReaderList, ReaderRevoke, ReadersResponse, READER_REVOKED,
+        TOO_MANY_READERS,
+    },
     version::{Format, UnsupportedVersion},
-    Envelope, Identity, LogEntry, MailboxId, ProtoError,
+    Envelope, Identity, IdentityPublic, LogEntry, MailboxId, ProtoError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +51,10 @@ pub enum RelayClientError {
     CreateTokenRefused,
     #[error("the server holds too many open moves for this seat")]
     TooManySeatMoves,
+    #[error("this computer was unlinked from the vault")]
+    ReaderRevoked,
+    #[error("this member already has two linked computers on the server")]
+    TooManyReaders,
 }
 
 pub fn set_relay_alias(from: &str, to: &str) {
@@ -453,6 +461,12 @@ impl RelayClient {
         }
         if status == 409 && bytes == zafe_proto::relay::TOO_MANY_SEAT_MOVES.as_bytes() {
             return Err(RelayClientError::TooManySeatMoves);
+        }
+        if status == 409 && bytes == TOO_MANY_READERS.as_bytes() {
+            return Err(RelayClientError::TooManyReaders);
+        }
+        if status == 403 && bytes == READER_REVOKED.as_bytes() {
+            return Err(RelayClientError::ReaderRevoked);
         }
         if !(200..300).contains(&status) {
             return Err(RelayClientError::Status {
@@ -899,6 +913,59 @@ impl RelayClient {
     ) -> Result<ReseedResponse, RelayClientError> {
         request.timestamp = now();
         self.signed("/v1/mailbox/reseed", who, request).await
+    }
+
+    pub async fn grant_reader(
+        &self,
+        member: &Identity,
+        label: MailboxId,
+        vault_id: MailboxId,
+        reader: IdentityPublic,
+    ) -> Result<(), RelayClientError> {
+        const ROUTE: &str = "/v1/reader/grant";
+        let grant = ReaderGrant {
+            mailbox: label,
+            vault_id,
+            reader,
+            timestamp: now(),
+        };
+        self.signed(ROUTE, member, grant)
+            .await
+            .map_err(route_missing(ROUTE))
+    }
+
+    pub async fn revoke_reader(
+        &self,
+        who: &Identity,
+        label: MailboxId,
+        reader: [u8; 32],
+    ) -> Result<(), RelayClientError> {
+        const ROUTE: &str = "/v1/reader/revoke";
+        let revoke = ReaderRevoke {
+            mailbox: label,
+            reader,
+            timestamp: now(),
+        };
+        self.signed(ROUTE, who, revoke)
+            .await
+            .map_err(route_missing(ROUTE))
+    }
+
+    pub async fn readers(
+        &self,
+        member: &Identity,
+        label: MailboxId,
+    ) -> Result<Vec<ReaderInfo>, RelayClientError> {
+        const ROUTE: &str = "/v1/reader/list";
+        let list = ReaderList {
+            mailbox: label,
+            timestamp: now(),
+        };
+        let response: ReadersResponse = self
+            .signed(ROUTE, member, list)
+            .await
+            .map_err(route_missing(ROUTE))?;
+        Ok(response.readers)
     }
 
     pub async fn read_log(
