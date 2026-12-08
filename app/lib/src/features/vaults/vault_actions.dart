@@ -30,8 +30,8 @@ class VaultActionsMenu extends ConsumerWidget {
         .where((v) => v.id == vaultId)
         .firstOrNull;
     if (vault == null) return const SizedBox.shrink();
-    final ready = vault.ready;
-    final summary = ready ? rust.vaultSummary(material: vault.material!) : null;
+    final ready = vault.usable;
+    final summary = storedSummary(vault);
     final name =
         ref.watch(vaultNamesProvider)[vaultId] ??
         summary?.name ??

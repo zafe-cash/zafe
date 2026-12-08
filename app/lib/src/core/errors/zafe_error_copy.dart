@@ -111,6 +111,23 @@ String zafeErrorMessage(
       'Not enough space on this device to record your vault entries. Free up space and try again.',
     ZafeErrorKind.alreadySigned =>
       'Your signature is already out, so you can\'t decline this payment. Its proposer can cancel it.',
+    ZafeErrorKind.linkBadCode =>
+      'That isn\'t a link code. Scan the one Zafe shows on your computer.',
+    ZafeErrorKind.linkExpired =>
+      'That code expired. Scan the new one on your computer.',
+    ZafeErrorKind.linkOtherServer =>
+      'The vault is on ${error.message}. Set that server on the computer, then scan again.',
+    ZafeErrorKind.linkContested =>
+      'More than one phone answered this code. Show a new one and scan again.',
+    ZafeErrorKind.linkTaken =>
+      'Another member\'s phone already linked this computer. Show a new code.',
+    ZafeErrorKind.linkBadMaterial =>
+      'The link didn\'t check out, so nothing was saved. Show a new code and scan again.',
+    ZafeErrorKind.tooManyReaders =>
+      'Two computers are linked. Unlink one first.',
+    ZafeErrorKind.unlinked => 'This computer was unlinked.',
+    ZafeErrorKind.notLinkedHere =>
+      'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.other => fallback,
   };
 }

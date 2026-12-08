@@ -14,6 +14,7 @@ class StoredVault {
     this.identity,
     this.invite,
     this.material,
+    this.view,
   });
 
   final String id;
@@ -22,7 +23,13 @@ class StoredVault {
 
   final Uint8List? material;
 
+  final Uint8List? view;
+
   bool get ready => material != null;
+
+  bool get linked => material == null && view != null;
+
+  bool get usable => ready || linked;
 }
 
 class ZafeSecureStore {
@@ -72,6 +79,7 @@ class ZafeSecureStore {
     identity: await _readBytes(_key(id, 'identity')),
     invite: await _storage.read(key: _key(id, 'invite')),
     material: await _readBytes(_key(id, 'material')),
+    view: await _readBytes(_key(id, 'view')),
   );
 
   Future<List<StoredVault>> readAll() async => [
@@ -95,6 +103,30 @@ class ZafeSecureStore {
 
   Future<void> writeMaterial(String id, List<int> material) =>
       _writeBytes(_key(id, 'material'), material);
+
+  Future<void> addLinked({
+    required String id,
+    required List<int> identity,
+    required List<int> view,
+  }) async {
+    await _writeBytes(_key(id, 'identity'), identity);
+    await _writeBytes(_key(id, 'view'), view);
+    final ids = await vaultIds();
+    if (!ids.contains(id)) await _writeIds([...ids, id]);
+  }
+
+  Future<String?> readLinks(String id) => _storage.read(key: _key(id, 'links'));
+
+  Future<void> writeLinks(String id, String json) =>
+      _storage.write(key: _key(id, 'links'), value: json);
+
+  static const _pendingLinkKey = 'zafe_pending_link';
+
+  Future<String?> readPendingLink() => _storage.read(key: _pendingLinkKey);
+
+  Future<void> writePendingLink(String? json) => json == null
+      ? _storage.delete(key: _pendingLinkKey)
+      : _storage.write(key: _pendingLinkKey, value: json);
 
   Future<String?> setupCreateToken(String id) =>
       _storage.read(key: _key(id, 'createToken'));
@@ -149,6 +181,8 @@ class ZafeSecureStore {
       'walletKey',
       'balance',
       'createToken',
+      'view',
+      'links',
     ]) {
       await _storage.delete(key: _key(id, field));
     }

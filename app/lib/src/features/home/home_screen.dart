@@ -104,7 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden &&
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.detached;
-    if (!foreground || !vault.hasVault) {
+    if (!foreground || !vault.canSign) {
       _live.stop();
       return;
     }

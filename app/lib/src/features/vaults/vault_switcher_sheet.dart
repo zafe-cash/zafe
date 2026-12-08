@@ -137,7 +137,7 @@ class _VaultSwitcher extends ConsumerWidget {
 
 String vaultDisplayName(StoredVault v, String? localName) {
   if (localName != null && localName.isNotEmpty) return localName;
-  if (v.ready) return rust.vaultSummary(material: v.material!).name;
+  if (storedSummary(v) case final s?) return s.name;
   if (v.invite != null) return rust.parseInvite(invite: v.invite!).name;
   return 'Vault';
 }
@@ -164,9 +164,7 @@ class VaultRow extends ConsumerWidget {
     final colors = context.colors;
     final hide = ref.watch(privacyModeProvider);
     final live = ref.watch(vaultProvider).balances[vault.id]?.totalZat;
-    final summary = vault.ready
-        ? rust.vaultSummary(material: vault.material!)
-        : null;
+    final summary = storedSummary(vault);
     final name = vaultDisplayName(vault, localName);
     return AppTappable(
       onTap: onTap,

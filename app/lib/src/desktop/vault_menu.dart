@@ -11,7 +11,6 @@ import '../features/vaults/vault_switcher_sheet.dart' show vaultDisplayName;
 import '../providers/privacy_mode_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
-import '../rust/api/vault.dart' as rust;
 import 'desktop_kit.dart';
 
 class VaultMenu extends ConsumerWidget {
@@ -94,11 +93,9 @@ class _VaultItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final d = context.desk;
     final balance = ref.watch(vaultProvider).balances[vault.id]?.totalZat;
-    final summary = vault.ready
-        ? rust.vaultSummary(material: vault.material!)
-        : null;
+    final summary = storedSummary(vault);
     final detail = [
-      if (!vault.ready) 'Setting up',
+      if (!vault.usable) 'Setting up',
       if (summary != null) '${summary.threshold} of ${summary.members.length}',
       if (balance != null)
         amountWithTicker(

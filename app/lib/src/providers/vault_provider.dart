@@ -18,6 +18,7 @@ import '../core/storage/zafe_paths.dart';
 import '../core/storage/wallet_key.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../rust/api/vault.dart' as rust;
+import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/proposals.dart' as proposals_api;
 import '../rust/api/seat.dart' as seat_api;
 import '../core/security/app_lock.dart';
@@ -67,7 +68,8 @@ class VaultBootstrap {
     final saved = prefs.getString(kActiveVaultKey);
     final activeId = vaults.any((v) => v.id == saved)
         ? saved
-        : (vaults.where((v) => v.ready).firstOrNull ?? vaults.firstOrNull)?.id;
+        : (vaults.where((v) => v.usable).firstOrNull ?? vaults.firstOrNull)
+              ?.id;
     return VaultBootstrap(
       vaults: vaults,
       activeId: activeId,
@@ -125,18 +127,30 @@ class VaultState {
   Uint8List? get identity => active?.identity;
   String? get invite => active?.invite;
   Uint8List? get material => active?.material;
+
+  Uint8List? get view => active?.linked ?? false ? active!.view : null;
+
+  bool get isLinked => view != null;
+
+  bool get canSign => material != null;
   rust.Balance? get balance => activeId == null ? null : balances[activeId];
 
-  bool get hasVault => material != null;
+  bool get hasVault => material != null || view != null;
   bool get isSettingUp => !hasVault && invite != null;
   bool get isAdding => returnTo != null;
 
   rust.InviteInfo? get inviteInfo =>
       invite == null ? null : rust.parseInvite(invite: invite!);
-  rust.VaultSummary? get summary =>
-      material == null ? null : rust.vaultSummary(material: material!);
-  String? get myKeyHex =>
-      identity == null ? null : rust.identityPublicKey(seeds: identity!);
+  rust.VaultSummary? get summary => material != null
+      ? rust.vaultSummary(material: material!)
+      : view != null
+      ? linked_api.linkedVaultSummary(view: view!)
+      : null;
+  String? get myKeyHex => view != null
+      ? linked_api.linkedVaultInfo(view: view!).ownerHex
+      : identity == null
+      ? null
+      : rust.identityPublicKey(seeds: identity!);
 
   VaultState copyWith({
     List<StoredVault>? vaults,
@@ -361,6 +375,20 @@ class VaultNotifier extends Notifier<VaultState> {
     await _reload(activeId: vaultId);
   }
 
+  Future<void> addLinkedVault({
+    required String vaultId,
+    required List<int> identity,
+    required List<int> view,
+  }) async {
+    if (state.vaults.any((v) => v.id == vaultId && v.ready)) {
+      throw StateError('this computer holds a seat in this vault');
+    }
+    await _store.addLinked(id: vaultId, identity: identity, view: view);
+    state = state.copyWith(clearReturnTo: true);
+    await _reload(activeId: vaultId);
+    unawaited(sync());
+  }
+
   Future<void> addRestoredVault({
     required String vaultId,
     required List<int> identity,
@@ -399,6 +427,20 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<void> removeVault(String id) async {
+    final linkedView = state.vaults
+        .where((v) => v.id == id && v.linked)
+        .firstOrNull
+        ?.view;
+    if (linkedView != null) {
+      try {
+        await linked_api.forgetLinkedVault(
+          dbDir: (await ZafePaths.get()).dbDir,
+          view: linkedView,
+        );
+      } catch (e) {
+        debugPrint('forgetting the linked vault failed: ${describeError(e)}');
+      }
+    }
     await _store.remove(id);
     await (await ZafePaths.get()).deleteVault(id);
     try {
@@ -408,7 +450,7 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     final rest = state.vaults.where((v) => v.id != id).toList();
     final next = state.activeId == id
-        ? (rest.where((v) => v.ready).firstOrNull ?? rest.firstOrNull)?.id
+        ? (rest.where((v) => v.usable).firstOrNull ?? rest.firstOrNull)?.id
         : state.activeId;
     state = state.copyWith(
       balances: {...state.balances}..remove(id),
@@ -430,9 +472,13 @@ class VaultNotifier extends Notifier<VaultState> {
 
   Future<void> _syncOnce({required bool force}) async {
     final material = state.material;
+    final view = state.view;
     final seeds = state.identity;
     final vaultId = state.activeId;
-    if (material == null || seeds == null || vaultId == null || state.syncing) {
+    if ((material == null && view == null) ||
+        seeds == null ||
+        vaultId == null ||
+        state.syncing) {
       return;
     }
     final last = state.balances[vaultId];
@@ -466,13 +512,21 @@ class VaultNotifier extends Notifier<VaultState> {
         final dbKey = walletKeyFor(seeds, vaultId);
         lap('wallet key');
         step = 'rust sync';
+        if (view != null) {
+          return linked_api.syncLinkedVault(
+            dbDir: paths.dbDir,
+            dbKey: dbKey,
+            lightwalletdUrl: _endpoints.lightwalletdUrl,
+            view: view,
+          );
+        }
         return rust.syncVault(
           dbDir: paths.dbDir,
           dbKey: dbKey,
           lightwalletdUrl: _endpoints.lightwalletdUrl,
           relayUrl: _endpoints.relayUrl,
           seeds: seeds,
-          material: material,
+          material: material!,
         );
       }().timeout(_syncTimeout);
       lap('rust sync');
@@ -576,4 +630,14 @@ final createPrefillProvider =
 
 final vaultProvider = NotifierProvider<VaultNotifier, VaultState>(
   VaultNotifier.new,
+);
+
+rust.VaultSummary? storedSummary(StoredVault v) => v.material != null
+    ? rust.vaultSummary(material: v.material!)
+    : v.view != null
+    ? linked_api.linkedVaultSummary(view: v.view!)
+    : null;
+
+final canSignProvider = Provider<bool>(
+  (ref) => ref.watch(vaultProvider.select((v) => v.canSign)),
 );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../features/proposals/proposal_status.dart' show proposalExpired;
 import '../rust/api/error.dart';
 import '../rust/api/names.dart' show SignerName;
 import '../rust/api/proposals.dart' as rust;
+import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/repair.dart' as rust_repair;
 import 'endpoints_provider.dart';
@@ -178,6 +180,18 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     final vault = _vault;
     if (!vault.hasVault || _refreshing) return;
     _refreshing = true;
+    if (vault.view case final view?) {
+      try {
+        await _refreshLinked(vault, view);
+      } finally {
+        _refreshing = false;
+        if (_again) {
+          _again = false;
+          unawaited(refresh());
+        }
+      }
+      return;
+    }
     try {
       final paths = await ZafePaths.get();
       final list = await rust.listProposals(
@@ -247,6 +261,30 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         _again = false;
         unawaited(refresh());
       }
+    }
+  }
+
+  Future<void> _refreshLinked(VaultState vault, Uint8List view) async {
+    try {
+      final list = await linked_api.linkedProposals(
+        seeds: vault.identity!,
+        view: view,
+      );
+      if (_fingerprint(list.items) != _fingerprint(state.items)) {
+        ref.read(vaultProvider.notifier).markDirty();
+      }
+      state = state.copyWith(
+        items: list.items,
+        loaded: true,
+        clearError: true,
+        newerVersionEntries: list.newerVersionEntries,
+        refreshedAt: DateTime.now(),
+        sharedNames: {for (final n in list.sharedNames) n.keyHex: n.name},
+        backedUp: list.backedUp.toSet(),
+      );
+    } catch (e) {
+      debugPrint('linked refresh failed: ${describeError(e)}');
+      state = state.copyWith(error: e);
     }
   }
 
