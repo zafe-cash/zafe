@@ -496,37 +496,39 @@ class DeskAsk extends StatelessWidget {
                 boxShadow: hover ? deskRaisedShadow(d) : deskCardShadow(d),
               ),
               clipBehavior: Clip.antiAlias,
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(width: 4, color: d.goldGlow),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 24, 22),
-                        child: roomy
-                            ? Row(
-                                children: [
-                                  Expanded(child: text),
-                                  const SizedBox(width: 20),
-                                  side,
-                                ],
-                              )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  text,
-                                  const SizedBox(height: 16),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: side,
-                                  ),
-                                ],
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+                    child: roomy
+                        ? Row(
+                            children: [
+                              Expanded(child: text),
+                              const SizedBox(width: 20),
+                              side,
+                            ],
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              text,
+                              const SizedBox(height: 16),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: side,
                               ),
-                      ),
-                    ),
-                  ],
-                ),
+                            ],
+                          ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 4,
+                    child: ColoredBox(color: d.goldGlow),
+                  ),
+                ],
               ),
             ),
           );
