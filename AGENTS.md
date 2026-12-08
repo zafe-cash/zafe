@@ -752,6 +752,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   crate: on macOS it otherwise links Homebrew's dylib, which a cargokit static lib can't carry.
   Tray/window plugins stay on `tray_manager` 0.5 / `window_manager` 0.5 (later lines build
   C++ through `nativeapi` hooks).
+  Payment sounds: Linux plays the Android `.ogg` files (GStreamer); Windows and macOS can't
+  decode Vorbis, so their builds run `scripts/sounds/sounds.py` for WAVs (needs Python 3).
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
   (`desktop-build.yml`). No privacy cover on focus loss on desktop; idle lock instead
   (`lockWhenIdle`, at least 1 minute).

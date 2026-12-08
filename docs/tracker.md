@@ -348,6 +348,10 @@ Never checked on a real phone:
       loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
       of the sleep clock and hooks.
 - [ ] Desktop: tray + keep running, Windows capture exclusion ([desktop.md](desktop.md)).
+- [ ] Desktop payment sounds, built 2026-12-08 ([desktop.md](desktop.md) blocker 6): the Linux
+      app played to the end through WSLg's PulseAudio, and `PlaySoundW` took every WAV on a
+      Windows host (a test exe). Left: listen on each OS; macOS and the Windows runner are
+      only built in CI.
 - [ ] Seat-on-another-device guard: core, bridge and the Needs you card (desktop and phone,
       frame 29) built 2026-12-08; left: the items under "Open" in [desktop.md](desktop.md)
       blocker 4, and a run on a real second device.

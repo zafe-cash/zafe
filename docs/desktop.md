@@ -148,7 +148,13 @@ These came out of the research. The user still has to decide the items under "Op
 6. **Platform fallbacks.** Save instead of Share (Linux `share_plus` throws on files), and a
    desktop half for each Android method channel (`copySecret`, `SecureScreen`, haptics and
    the others). The privacy cover must not blank the window on every focus loss
-   (`app_lock.dart:59`).
+   (`app_lock.dart:59`). Payment sounds (`xyz.zafe/payment_feedback`) have a desktop half
+   in each runner, behind the same Settings switch; a desktop never falls back to haptics.
+   Linux plays the Android `.ogg` files from `data/sounds` through a GStreamer `playbin`
+   (`payment_sounds.cc`; no sink or plugin means silence). Windows (`PlaySoundW`) and macOS
+   (`NSSound`) can't decode Vorbis, so their build runs `scripts/sounds/sounds.py`, the
+   generator the `.ogg` files come from, and bundles its WAVs (CMake at configure time; an
+   Xcode script phase). Python 3 is a Windows and macOS build dependency for that.
 
 Residual risk, still open (see decisions): a whole-machine snapshot or VM image includes the
 keystore. Restoring one twice while a payment waits for this seat, with a dishonest co-signer

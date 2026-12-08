@@ -81,6 +81,11 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+foreach(moment approve ready sent received failed)
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/res/raw/pay_${moment}.ogg"
+    DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/sounds" COMPONENT Runtime)
+endforeach(moment)
+
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")
 install(CODE "
   file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/${FLUTTER_ASSET_DIR_NAME}\")

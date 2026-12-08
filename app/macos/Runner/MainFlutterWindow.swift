@@ -26,7 +26,46 @@ class MainFlutterWindow: NSWindow {
       result(nil)
     }
 
+    let paymentFeedback = FlutterMethodChannel(
+      name: "xyz.zafe/payment_feedback",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    paymentFeedback.setMethodCallHandler { call, result in
+      guard call.method == "play", let args = call.arguments as? [String: Any],
+        let moment = args["moment"] as? String
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(PaymentSounds.shared.play(moment, sound: args["sound"] as? Bool ?? true))
+    }
+
     super.awakeFromNib()
+  }
+}
+
+final class PaymentSounds {
+  static let shared = PaymentSounds()
+
+  private static let moments: Set<String> = ["approve", "ready", "sent", "received", "failed"]
+  private var sounds: [String: NSSound] = [:]
+
+  func play(_ moment: String, sound: Bool) -> Bool {
+    guard Self.moments.contains(moment) else { return false }
+    guard sound, let player = load(moment) else { return true }
+    player.stop()
+    player.play()
+    return true
+  }
+
+  private func load(_ moment: String) -> NSSound? {
+    if let cached = sounds[moment] { return cached }
+    guard
+      let url = Bundle.main.url(
+        forResource: "pay_\(moment)", withExtension: "wav", subdirectory: "sounds"),
+      let loaded = NSSound(contentsOf: url, byReference: false)
+    else { return nil }
+    sounds[moment] = loaded
+    return loaded
   }
 }
 

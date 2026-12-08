@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../security/desktop_secrets.dart';
+
 enum PaymentMoment { approve, ready, sent, received, failed }
 
 abstract final class PaymentFeedback {
@@ -35,7 +37,7 @@ abstract final class PaymentFeedback {
   }
 
   static Future<void> play(PaymentMoment moment, {required bool sound}) async {
-    if (await _playNative(moment, sound: sound)) return;
+    if (await _playNative(moment, sound: sound) || isDesktopPlatform) return;
     var last = 0;
     for (final at in taps[moment]!) {
       await Future<void>.delayed(Duration(milliseconds: at - last));

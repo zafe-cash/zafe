@@ -6,18 +6,44 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "payment_sounds.h"
 #include "signing_hooks.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   GtkWindow* window;
+  FlMethodChannel* payment_feedback;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void payment_feedback_cb(FlMethodChannel* channel,
+                                FlMethodCall* method_call,
+                                gpointer user_data) {
+  FlValue* args = fl_method_call_get_args(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(method_call), "play") != 0 ||
+      fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  } else {
+    FlValue* moment = fl_value_lookup_string(args, "moment");
+    FlValue* sound = fl_value_lookup_string(args, "sound");
+    bool handled =
+        moment != nullptr &&
+        fl_value_get_type(moment) == FL_VALUE_TYPE_STRING &&
+        payment_sounds_play(
+            fl_value_get_string(moment),
+            sound == nullptr || fl_value_get_type(sound) != FL_VALUE_TYPE_BOOL ||
+                fl_value_get_bool(sound));
+    g_autoptr(FlValue) value = fl_value_new_bool(handled);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+  }
+  fl_method_call_respond(method_call, response, nullptr);
 }
 
 static void my_application_activate(GApplication* application) {
@@ -73,6 +99,13 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->payment_feedback = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "xyz.zafe/payment_feedback", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->payment_feedback, payment_feedback_cb, nullptr, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -110,6 +143,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->payment_feedback);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
