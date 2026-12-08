@@ -1,0 +1,21 @@
+{
+  "critical": false,
+  "files": {
+    "linux-x64-appimage": {
+      "sha256": "93186cfb87a4bfb00a80082e273e2bfc53e9daa1188c3856926226d23d089ef9",
+      "size": 1000,
+      "url": "https://github.com/zafe-cash/zafe/releases/download/desktop-v0.2.0/zafe-testnet-0.2.0-x86_64.AppImage"
+    },
+    "windows-x64": {
+      "sha256": "5905848aa91def979511ff4c0884366658a37ae77bdee723f25388ddc6a4a5bd",
+      "size": 3000000,
+      "url": "https://github.com/zafe-cash/zafe/releases/download/desktop-v0.2.0/zafe-testnet-0.2.0-windows-x64-setup.exe"
+    }
+  },
+  "format": 1,
+  "minimum": "0.1.0",
+  "network": "test",
+  "notes": "https://github.com/zafe-cash/zafe/releases/tag/desktop-v0.2.0",
+  "sequence": 1765000000,
+  "version": "0.2.0"
+}

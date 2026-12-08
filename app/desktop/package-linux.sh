@@ -58,6 +58,17 @@ exit 0
 SCRIPT
   chmod 0755 "$deb/DEBIAN/$script"
 done
+if [ -n "${ZAFE_APT_KEYRING:-}" ] && [ "$network" != regtest ]; then
+  mkdir -p "$deb/usr/share/keyrings" "$deb/etc/apt/sources.list.d"
+  install -m 0644 "$ZAFE_APT_KEYRING" "$deb/usr/share/keyrings/$pkg-archive-keyring.gpg"
+  cat > "$deb/etc/apt/sources.list.d/$pkg.sources" <<SOURCES
+Types: deb
+URIs: https://zafe.cash/desktop/$network/apt/
+Suites: ./
+Signed-By: /usr/share/keyrings/$pkg-archive-keyring.gpg
+SOURCES
+  echo "/etc/apt/sources.list.d/$pkg.sources" > "$deb/DEBIAN/conffiles"
+fi
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: $pkg
 Version: $version

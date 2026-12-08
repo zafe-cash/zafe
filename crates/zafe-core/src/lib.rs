@@ -26,6 +26,7 @@ pub mod spend_watch;
 pub mod state_dir;
 pub mod tor;
 pub mod tx;
+pub mod update;
 pub mod vault;
 pub mod verify;
 pub mod view;

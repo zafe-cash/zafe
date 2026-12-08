@@ -56,6 +56,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util.workspace = true
 bytes = "1"
 serde_json.workspace = true
+ed25519-dalek.workspace = true
+sha2 = "0.10"
 
 [features]
 test-util = []

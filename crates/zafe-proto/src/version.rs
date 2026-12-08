@@ -42,6 +42,7 @@ pub const SEAT_PARKED: u16 = 1;
 pub const LINK_CODE: u16 = 1;
 pub const LINK_MESSAGE: u16 = 1;
 pub const VIEW_MATERIAL: u16 = 1;
+pub const UPDATE_FEED: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -87,6 +88,7 @@ pub enum Format {
     LinkCode,
     LinkMessage,
     ViewMaterial,
+    UpdateFeed,
 }
 
 impl Format {
@@ -134,6 +136,7 @@ impl Format {
             Format::LinkCode => LINK_CODE,
             Format::LinkMessage => LINK_MESSAGE,
             Format::ViewMaterial => VIEW_MATERIAL,
+            Format::UpdateFeed => UPDATE_FEED,
         }
     }
 
@@ -181,6 +184,7 @@ impl Format {
             Format::LinkCode => "link code",
             Format::LinkMessage => "link message",
             Format::ViewMaterial => "view material",
+            Format::UpdateFeed => "update feed",
         }
     }
 }
