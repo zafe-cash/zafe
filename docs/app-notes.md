@@ -1150,7 +1150,12 @@ Learned while studying it:
   host` (llvmpipe under WSLg) runs it. Emulator 37.2 needs `libxkbfile.so.1`: without
   sudo, `apt-get download libxkbfile1`, `dpkg-deb -x` it under `~/android/extra-libs`
   and set `LD_LIBRARY_PATH`. When the emulator dies mid-send the broadcast can still
-  complete: check the vault log (`zafe proposals`) before retrying.
+  complete: check the vault log (`zafe proposals`) before retrying. From 2026-12-18 the
+  emulator's host `RenderThread` segfaults now and then (`dmesg`: fatal signal 11) during
+  app relaunches; the emulator binary was unchanged since 2026-10-26, Mesa (GL and the
+  lavapipe Vulkan the emulator now hands the guest) went 25.2.8 .2 to .5 on 2026-12-09.
+  Suspected, not yet confirmed: lavapipe; to test, start with `-feature -Vulkan` (only one
+  emulator per AVD runs). Rerun a flow the crash cut short (`scripts/app-flows.py <name>`).
 - **Android 10 unlock**: AVD `zafe29` (API 29, `-gpu host` runs Impeller) covers the
   pre-Android-11 path, where `MainActivity.unlock` asks for the PIN alone through
   `createConfirmDeviceCredentialIntent` and the Activity Result API. Set a PIN with
