@@ -991,7 +991,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 - Testnet builds are a separate Android app (`xyz.zafe.zafe.testnet`); the harness and adb
   commands use `xyz.zafe.zafe`. Reset test devices with `adb shell pm clear xyz.zafe.zafe`.
 - Device testing: emulator AVD `zafe` (`emulator -avd zafe -gpu host -no-snapshot -no-audio`,
-  emulator ≥ 37.2): never `swangle_indirect`/`swiftshader`, Flutter 3.47's Impeller crashes
+  emulator ≥ 37.3.10: 37.2.12 crashes on Flutter app relaunches): never `swangle_indirect`/`swiftshader`, Flutter 3.47's Impeller crashes
   them (setup and history: `docs/app-notes.md` "Device testing and toolchain").
   `scripts/app-harness.sh` runs the relay + CLI members B and C (state in
   `~/.cache/zafe-harness`; `cargo build -p zafe-cli` after core changes). WSL2 has no USB:
