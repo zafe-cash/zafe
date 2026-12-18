@@ -261,13 +261,16 @@ impl From<WalletError> for ZafeError {
         let endpoint = match &e {
             WalletError::Remote { .. }
             | WalletError::WrongNetwork { .. }
-            | WalletError::ServerBehind { .. } => ZafeEndpoint::Lightwalletd,
+            | WalletError::ServerBehind { .. }
+            | WalletError::ServerOnOldChain { .. } => ZafeEndpoint::Lightwalletd,
             _ => ZafeEndpoint::None,
         };
         let kind = match &e {
             WalletError::Remote { failure, .. } => net_kind(*failure),
             WalletError::WrongNetwork { .. } => ZafeErrorKind::WrongNetwork,
-            WalletError::ServerBehind { .. } => ZafeErrorKind::ServerBehind,
+            WalletError::ServerBehind { .. } | WalletError::ServerOnOldChain { .. } => {
+                ZafeErrorKind::ServerBehind
+            }
             WalletError::AppOutdated(_) => ZafeErrorKind::UpdateRequired,
             WalletError::Db(_) | WalletError::WrongKey => ZafeErrorKind::WalletDatabase,
             WalletError::Payment(_) => ZafeErrorKind::InvalidInput,

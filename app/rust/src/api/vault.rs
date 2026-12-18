@@ -507,6 +507,35 @@ pub fn chain_tip(lightwalletd_url: String) -> Result<u32, ZafeError> {
 
 const SYNC_PASS_TIMEOUT: Duration = Duration::from_secs(300);
 
+pub(crate) async fn sync_pass(
+    mut wallet: VaultWallet<ZafeNetwork>,
+    client: &mut zafe_core::wallet::Client,
+    server_tip: u32,
+    progress: &zafe_core::wallet::SyncProgress,
+) -> Result<VaultWallet<ZafeNetwork>, ZafeError> {
+    let timed_out = || {
+        ZafeError::new(
+            ZafeErrorKind::NetworkTimeout,
+            "sync took too long; it will continue on the next try",
+        )
+        .at(ZafeEndpoint::Lightwalletd)
+    };
+    let pass = wallet.sync_reporting(client, Some(server_tip), progress);
+    match tokio::time::timeout(SYNC_PASS_TIMEOUT, pass).await {
+        Err(_) => Err(timed_out()),
+        Ok(Ok(())) => Ok(wallet),
+        Ok(Err(zafe_core::wallet::WalletError::ReorgTooDeep { .. })) => {
+            let mut wallet = wallet.rebuilt(client).await?;
+            let pass = wallet.sync_reporting(client, Some(server_tip), progress);
+            tokio::time::timeout(SYNC_PASS_TIMEOUT, pass)
+                .await
+                .map_err(|_| timed_out())??;
+            Ok(wallet)
+        }
+        Ok(Err(e)) => Err(e.into()),
+    }
+}
+
 pub fn sync_vault(
     db_dir: String,
     db_key: Vec<u8>,
@@ -539,16 +568,7 @@ pub fn sync_vault(
         zafe_core::wallet::check_server_tip(server_tip, wallet.chain_height()?)?;
         if wallet.needs_scan(server_tip)? {
             let (_slot, progress) = SyncProgressSlot::open(m.descriptor.vault_id);
-            let pass = wallet.sync_reporting(&mut client, Some(server_tip), &progress);
-            tokio::time::timeout(SYNC_PASS_TIMEOUT, pass)
-                .await
-                .map_err(|_| {
-                    ZafeError::new(
-                        ZafeErrorKind::NetworkTimeout,
-                        "sync took too long; it will continue on the next try",
-                    )
-                    .at(ZafeEndpoint::Lightwalletd)
-                })??;
+            wallet = sync_pass(wallet, &mut client, server_tip, &progress).await?;
             watch.lap("scan");
         } else {
             watch.lap("noscan");

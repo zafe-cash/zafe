@@ -689,6 +689,15 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   pragma, refuses if `cipher_version` is empty, `SQLITE_NOTADB` → `WrongKey`). The key is
   **derived**: `WalletKey::derive(identity_seeds, vault_id)`. Not in backups: a DB the key can't
   open is deleted and resynced. Access is serialized by the bridge's `wallet_lock()`.
+- **Chain changed below the checkpoints** (testnet NU8, 2026-12-18): `sync::run` rewinds only
+  with `truncate_to_height` (100 checkpoints kept), so a deeper fork wedges every sync with
+  `TruncateCommitmentTree`/`CheckpointPruned`. `VaultWallet::sync_reporting` then rewinds with
+  `truncate_to_chain_state` from the server's tree state (10 << n blocks, up to 16 steps,
+  keeping everything below, memos included); a fork below the birthday or past the steps is
+  `ReorgTooDeep`, and the bridge's `sync_pass` rebuilds the wallet (`VaultWallet::rebuilt`):
+  received memos seen only in the mempool are then lost (we never fetch a mined txid).
+  `check_server` refuses a server whose branch ended before its tip (`ServerOnOldChain`,
+  shown as "server behind"): that is how a wallet scans a dead fork.
 - Don't add unmined receipts on top of `get_wallet_summary`: it already counts them once a sync
   recomputes it (0.1.20 double-counted).
 
@@ -961,8 +970,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `linked_tx_chain_facts`); Tx ID copies. **Receipts** (`features/receipt`, shared as PNG +
   text) carry only the payment's own facts: never the vault name, members or balance.
 - **Sync percentage** (`wallet::SyncProgress`, bridge `sync_progress`, polled every 500 ms
-  while syncing): scanned blocks over unscanned ranges + blocks up to the server tip,
-  counted as `MemBlockCache` drops each scanned batch; shown capped at 99%.
+  while syncing): blocks done over the birthday-to-tip span, counted as the scanner reads each
+  block (`MemBlockCache::with_blocks`; `sync::run` awaits deletes only at the end of a pass);
+  shown only when at least 1,000 blocks remain, capped at 99%.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.
 - **Member names are claims** (`SignerNames`): a name a member gave itself always shows
   with its short key (`memberLabel`), a label this phone gave shows alone; never

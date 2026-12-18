@@ -136,8 +136,15 @@ no external audit yet.
         the sync percentage, chain facts on sent payments, Share receipt, and drops the
         zecblock link. To do: a testnet send on a phone, then release; swap the patch for
         crates.io releases when they exist.
-      - 2026-12-18: the testnet phone on 0.1.30 shows "Storage problem" (a wallet error during
-        sync). Suspected: 0.1.30's crates can't parse post-NU8 txs. Not yet reproduced.
+      - 2026-12-18: the testnet phone on 0.1.30 shows "Storage problem":
+        `TruncateCommitmentTree { pool: Sapling, height: 4727808, error: CheckpointPruned }`.
+        Not a parse error (0.1.30 synced a fresh wallet through NU8 fine): the wallet scanned a
+        chain that its Zcash server later dropped (likely a server still on the pre-NU8 rules,
+        1,808 blocks past activation), and `sync::run` can only rewind inside the 100 kept
+        checkpoints, so every sync failed. Fixed for 0.1.31: servers on a finished branch are
+        refused, deeper rewinds use the server's tree state, a fork below the birthday rebuilds
+        the wallet. Vizor, the Android SDK and Zodl would wedge the same way (Zodl offers a
+        manual Resync).
       - Blocked upstream: `zcash_protocol` 0.12, `zcash_primitives` 0.32, `orchard` 0.17,
         `zcash_keys` 0.18 and `zcash_address` 0.15 shipped 2026-12-14. `pczt`,
         `zcash_client_backend` and `zcash_client_sqlite` have no NU8 release or pre-release

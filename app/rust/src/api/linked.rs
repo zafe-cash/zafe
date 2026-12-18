@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 
 use rand::rngs::OsRng;
 use zafe_core::{
@@ -193,8 +193,6 @@ fn view_wallet_path(db_dir: &str, v: &ViewMaterial) -> PathBuf {
     ))
 }
 
-const SYNC_PASS_TIMEOUT: Duration = Duration::from_secs(300);
-
 pub fn sync_linked_vault(
     db_dir: String,
     db_key: Vec<u8>,
@@ -230,16 +228,7 @@ pub fn sync_linked_vault(
         zafe_core::wallet::check_server_tip(server_tip, wallet.chain_height()?)?;
         if wallet.needs_scan(server_tip)? {
             let (_slot, progress) = super::vault::SyncProgressSlot::open(v.descriptor.vault_id);
-            let pass = wallet.sync_reporting(&mut client, Some(server_tip), &progress);
-            tokio::time::timeout(SYNC_PASS_TIMEOUT, pass)
-                .await
-                .map_err(|_| {
-                    ZafeError::new(
-                        ZafeErrorKind::NetworkTimeout,
-                        "sync took too long; it will continue on the next try",
-                    )
-                    .at(ZafeEndpoint::Lightwalletd)
-                })??;
+            wallet = super::vault::sync_pass(wallet, &mut client, server_tip, &progress).await?;
         }
         let b = wallet.balance()?;
         let height = match wallet.chain_height()? {

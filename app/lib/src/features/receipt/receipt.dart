@@ -222,6 +222,11 @@ Future<void> shareReceipt(BuildContext context, Receipt receipt) async {
   try {
     final png = await renderReceiptPng(context, receipt);
     final dir = await getTemporaryDirectory();
+    for (final old in dir.listSync().whereType<File>()) {
+      if (old.uri.pathSegments.last.startsWith('zafe-receipt-')) {
+        await old.delete();
+      }
+    }
     final path = '${dir.path}/zafe-receipt-${receipt.txid.substring(0, 8)}.png';
     await File(path).writeAsBytes(png, flush: true);
     file = XFile(path, mimeType: 'image/png');

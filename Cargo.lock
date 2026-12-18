@@ -8242,6 +8242,7 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "zafe-core",
  "zafe-proto",
  "zafe-relay",

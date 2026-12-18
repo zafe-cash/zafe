@@ -75,5 +75,6 @@ shardtree.workspace = true
 rcgen = "0.13"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 tempfile = "3"
+tracing-subscriber = "0.3"
 futures = "0.3"
 frost-core = { workspace = true, features = ["internals"] }

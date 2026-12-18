@@ -66,6 +66,10 @@ pub enum WalletError {
     WrongNetwork { server: String, expected: String },
     #[error("lightwalletd is at block {server_tip}, behind this wallet ({wallet_tip})")]
     ServerBehind { server_tip: u32, wallet_tip: u32 },
+    #[error("lightwalletd follows branch {branch:08x}, which ended before its tip {tip}: it hasn't upgraded")]
+    ServerOnOldChain { branch: u32, tip: u32 },
+    #[error("the chain changed below what the wallet can rewind (block {height}); the wallet must be rebuilt")]
+    ReorgTooDeep { height: u32 },
     #[error("this version of Zafe doesn't support the network's current rules: {0}")]
     AppOutdated(String),
     #[error("sync: {0}")]
@@ -82,6 +86,43 @@ pub enum WalletError {
     WrongKey,
     #[error("this wallet can view the vault but never spends from it")]
     ViewOnly,
+}
+
+async fn server_block_hash(client: &mut Client, height: u32) -> Result<[u8; 32], WalletError> {
+    let state = client
+        .get_tree_state(service::BlockId {
+            height: u64::from(height),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner()
+        .to_chain_state()
+        .map_err(|e| server_error(format!("tree state: {e}")))?;
+    Ok(state.block_hash().0)
+}
+
+const DEEP_REWIND_FIRST: u32 = 10;
+const DEEP_REWIND_STEPS: u32 = 16;
+
+fn rewind_refused_at(e: &zcash_client_sqlite::error::SqliteClientError) -> Option<u32> {
+    use zcash_client_sqlite::error::SqliteClientError as E;
+    match e {
+        E::TruncateCommitmentTree { height, .. } => Some(u32::from(*height)),
+        E::RequestedRewindInvalid {
+            requested_height, ..
+        } => Some(u32::from(*requested_height)),
+        _ => None,
+    }
+}
+
+pub fn remove_wallet_files(path: &Path) {
+    let _ = std::fs::remove_file(path);
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let mut side = path.as_os_str().to_owned();
+        side.push(suffix);
+        let _ = std::fs::remove_file(side);
+    }
 }
 
 fn db_err(e: impl core::fmt::Debug) -> WalletError {
@@ -313,8 +354,32 @@ pub async fn check_server(
         });
     }
     let tip = u32::try_from(info.block_height).map_err(|_| server_error("height out of range"))?;
+    if let Some(params) = ZafeNetwork::from_name(network) {
+        check_branch_current(&info.consensus_branch_id, tip, &params)?;
+    }
     check_server_tip(tip, known_height)?;
     Ok(tip)
+}
+
+pub fn check_branch_current<P: Parameters>(
+    server_branch: &str,
+    tip: u32,
+    params: &P,
+) -> Result<(), WalletError> {
+    use zcash_protocol::consensus::BranchId;
+    let hex = server_branch.trim().trim_start_matches("0x");
+    let Ok(raw) = u32::from_str_radix(hex, 16) else {
+        return Ok(());
+    };
+    let Ok(branch) = BranchId::try_from(raw) else {
+        return Ok(());
+    };
+    match branch.height_bounds(params) {
+        Some((_, Some(end))) if u32::from(end) <= tip => {
+            Err(WalletError::ServerOnOldChain { branch: raw, tip })
+        }
+        _ => Ok(()),
+    }
 }
 
 pub fn check_server_tip(server_tip: u32, known_height: Option<u32>) -> Result<(), WalletError> {
@@ -687,16 +752,167 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
         server_tip: Option<u32>,
         progress: &SyncProgress,
     ) -> Result<(), WalletError> {
-        progress.start(self.blocks_to_scan(server_tip)?);
-        self.cache = MemBlockCache::counting(progress.clone());
-        sync::run(client, &self.params, &self.cache, &mut self.db, 1000)
+        let tip = match server_tip {
+            Some(tip) => tip,
+            None => latest_height(client).await?,
+        };
+        self.follow_server_chain(client, tip).await?;
+        let mut deep_rewinds = 0;
+        loop {
+            self.start_progress(server_tip, progress)?;
+            self.cache = MemBlockCache::counting(progress.clone());
+            let failed =
+                match sync::run(client, &self.params, &self.cache, &mut self.db, 1000).await {
+                    Ok(()) => return Ok(()),
+                    Err(sync::Error::Wallet(e)) => match rewind_refused_at(&e) {
+                        Some(height) => height,
+                        None => return Err(db_err(e)),
+                    },
+                    Err(sync::Error::Server(s)) => return Err(status_error(&s)),
+                    Err(sync::Error::MisbehavingServer) => {
+                        return Err(server_error("lightwalletd sent invalid data"))
+                    }
+                    Err(e) => return Err(WalletError::Sync(format!("{e:?}"))),
+                };
+            if deep_rewinds >= DEEP_REWIND_STEPS {
+                return Err(WalletError::ReorgTooDeep { height: failed });
+            }
+            let target = failed.saturating_sub(DEEP_REWIND_FIRST << deep_rewinds);
+            deep_rewinds += 1;
+            self.rewind_to_server_state(client, target).await?;
+        }
+    }
+
+    fn start_progress(
+        &self,
+        server_tip: Option<u32>,
+        progress: &SyncProgress,
+    ) -> Result<(), WalletError> {
+        let remaining = self.blocks_to_scan(server_tip)?;
+        let span = match server_tip {
+            Some(tip) => {
+                let birthday = self
+                    .db
+                    .get_wallet_birthday()
+                    .map_err(db_err)?
+                    .map_or(tip, u32::from);
+                u64::from(tip.saturating_sub(birthday.saturating_sub(1)))
+            }
+            None => 0,
+        };
+        progress.start(span, remaining);
+        Ok(())
+    }
+
+    async fn follow_server_chain(
+        &mut self,
+        client: &mut Client,
+        server_tip: u32,
+    ) -> Result<(), WalletError> {
+        let blocks = self.stored_blocks(server_tip)?;
+        let Some(&(top, top_hash)) = blocks.last() else {
+            return Ok(());
+        };
+        if server_block_hash(client, top).await? == top_hash {
+            return Ok(());
+        }
+        let info = client
+            .get_lightd_info(service::Empty {})
             .await
-            .map_err(|e| match e {
-                sync::Error::Server(s) => status_error(&s),
-                sync::Error::MisbehavingServer => server_error("lightwalletd sent invalid data"),
-                sync::Error::Wallet(e) => db_err(e),
-                e => WalletError::Sync(format!("{e:?}")),
+            .map_err(|e| status_error(&e))?
+            .into_inner();
+        check_branch_current(&info.consensus_branch_id, server_tip, &self.params)?;
+        let (mut shared, mut differs) = (None, blocks.len() - 1);
+        while differs > shared.map_or(0, |s| s + 1) {
+            let mid = shared.map_or(0, |s| s + 1) + (differs - shared.map_or(0, |s| s + 1)) / 2;
+            let (height, hash) = blocks[mid];
+            if server_block_hash(client, height).await? == hash {
+                shared = Some(mid);
+            } else {
+                differs = mid;
+            }
+        }
+        let Some(shared) = shared else {
+            return Err(WalletError::ReorgTooDeep {
+                height: blocks[0].0,
+            });
+        };
+        self.rewind_to_server_state(client, blocks[shared].0).await
+    }
+
+    fn stored_blocks(&self, up_to: u32) -> Result<Vec<(u32, [u8; 32])>, WalletError> {
+        let conn = open_connection(&self.path, &self.key, true)?;
+        let mut stmt = conn
+            .prepare("SELECT height, hash FROM blocks WHERE height <= ?1 ORDER BY height")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([up_to], |r| {
+                Ok((r.get::<_, u32>(0)?, r.get::<_, Vec<u8>>(1)?))
             })
+            .map_err(db_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (height, hash) = row.map_err(db_err)?;
+            if let Ok(hash) = <[u8; 32]>::try_from(hash) {
+                out.push((height, hash));
+            }
+        }
+        Ok(out)
+    }
+
+    async fn rewind_to_server_state(
+        &mut self,
+        client: &mut Client,
+        target: u32,
+    ) -> Result<(), WalletError> {
+        let info = client
+            .get_lightd_info(service::Empty {})
+            .await
+            .map_err(|e| status_error(&e))?
+            .into_inner();
+        let tip =
+            u32::try_from(info.block_height).map_err(|_| server_error("height out of range"))?;
+        check_branch_current(&info.consensus_branch_id, tip, &self.params)?;
+        let birthday = self
+            .db
+            .get_wallet_birthday()
+            .map_err(db_err)?
+            .map_or(0, u32::from);
+        if target < birthday {
+            return Err(WalletError::ReorgTooDeep { height: target });
+        }
+        let chain_state = client
+            .get_tree_state(service::BlockId {
+                height: u64::from(target),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| status_error(&e))?
+            .into_inner()
+            .to_chain_state()
+            .map_err(|e| server_error(format!("tree state: {e}")))?;
+        self.db
+            .truncate_to_chain_state(chain_state)
+            .map_err(|_| WalletError::ReorgTooDeep { height: target })
+    }
+
+    pub async fn rebuilt(self, client: &mut Client) -> Result<Self, WalletError> {
+        let account = self
+            .db
+            .get_account(self.account)
+            .map_err(db_err)?
+            .ok_or_else(|| WalletError::Db("the wallet's account is missing".into()))?;
+        let name = account.name().unwrap_or_default().to_owned();
+        let ufvk = account
+            .ufvk()
+            .cloned()
+            .ok_or_else(|| WalletError::Db("the wallet's account has no viewing key".into()))?;
+        let purpose = account.purpose();
+        let birthday = u32::from(self.db.get_account_birthday(self.account).map_err(db_err)?);
+        let (path, key, params) = (self.path.clone(), self.key.clone(), self.params.clone());
+        drop(self);
+        remove_wallet_files(&path);
+        Self::create_for(&path, &key, params, &name, &ufvk, birthday, client, purpose).await
     }
 
     fn blocks_to_scan(&self, server_tip: Option<u32>) -> Result<u64, WalletError> {
@@ -1540,20 +1756,25 @@ pub struct SyncProgress(Arc<SyncCounts>);
 
 #[derive(Default)]
 struct SyncCounts {
-    scanned: AtomicU64,
+    done: AtomicU64,
     total: AtomicU64,
 }
 
 pub const SYNC_PROGRESS_SHOWN_MAX: f64 = 0.99;
+pub const SYNC_PROGRESS_SHOWN_FROM_BLOCKS: u64 = 1_000;
 
 impl SyncProgress {
-    fn start(&self, total: u64) {
-        self.0.scanned.store(0, Ordering::Relaxed);
-        self.0.total.store(total, Ordering::Relaxed);
+    fn start(&self, span: u64, remaining: u64) {
+        let shown = remaining >= SYNC_PROGRESS_SHOWN_FROM_BLOCKS && span > 0;
+        let span = span.max(remaining);
+        self.0.done.store(span - remaining, Ordering::Relaxed);
+        self.0
+            .total
+            .store(if shown { span } else { 0 }, Ordering::Relaxed);
     }
 
     fn scanned(&self, blocks: u64) {
-        self.0.scanned.fetch_add(blocks, Ordering::Relaxed);
+        self.0.done.fetch_add(blocks, Ordering::Relaxed);
     }
 
     pub fn fraction(&self) -> Option<f64> {
@@ -1561,8 +1782,8 @@ impl SyncProgress {
         if total == 0 {
             return None;
         }
-        let scanned = self.0.scanned.load(Ordering::Relaxed);
-        Some((scanned as f64 / total as f64).min(SYNC_PROGRESS_SHOWN_MAX))
+        let done = self.0.done.load(Ordering::Relaxed);
+        Some((done as f64 / total as f64).min(SYNC_PROGRESS_SHOWN_MAX))
     }
 }
 
@@ -1612,6 +1833,7 @@ impl BlockSource for MemBlockCache {
         blocks.sort_by_key(|b| b.height);
         for block in blocks.into_iter().take(limit.unwrap_or(usize::MAX)) {
             with_block(block)?;
+            self.progress.scanned(1);
         }
         Ok(())
     }
@@ -1655,10 +1877,10 @@ impl BlockCache for MemBlockCache {
     }
 
     async fn delete(&self, range: ScanRange) -> Result<(), Self::Error> {
-        let mut blocks = self.blocks.lock().expect("lock");
-        let before = blocks.len();
-        blocks.retain(|b| !range.block_range().contains(&height(b)));
-        self.progress.scanned((before - blocks.len()) as u64);
+        self.blocks
+            .lock()
+            .expect("lock")
+            .retain(|b| !range.block_range().contains(&height(b)));
         Ok(())
     }
 }
@@ -1716,34 +1938,50 @@ mod tests {
     use crate::keys::{VaultKeys, VaultSecret};
     use zcash_protocol::consensus::NetworkUpgrade;
 
-    #[tokio::test]
-    async fn sync_progress_counts_scanned_blocks_and_never_shows_done() {
+    #[test]
+    fn sync_progress_counts_scanned_blocks_over_the_whole_span() {
         let progress = SyncProgress::default();
         assert_eq!(progress.fraction(), None);
-        progress.start(4);
+        progress.start(10_000, 5_000);
+        assert_eq!(progress.fraction(), Some(0.5));
         let cache = MemBlockCache::counting(progress.clone());
-        let blocks = (10..14)
-            .map(|h| CompactBlock {
+        cache
+            .blocks
+            .lock()
+            .unwrap()
+            .extend((10..2510).map(|h| CompactBlock {
                 height: h,
                 ..Default::default()
-            })
-            .collect();
-        cache.insert(blocks).await.unwrap();
-        assert_eq!(progress.fraction(), Some(0.0));
-        let range = |a: u32, b: u32| {
-            ScanRange::from_parts(
-                BlockHeight::from_u32(a)..BlockHeight::from_u32(b),
-                zcash_client_backend::data_api::scanning::ScanPriority::Historic,
-            )
-        };
-        cache.delete(range(10, 12)).await.unwrap();
-        assert_eq!(progress.fraction(), Some(0.5));
-        cache.delete(range(10, 12)).await.unwrap();
-        assert_eq!(progress.fraction(), Some(0.5));
-        cache.delete(range(12, 20)).await.unwrap();
+            }));
+        cache.with_blocks::<_, ()>(None, None, |_| Ok(())).unwrap();
+        assert_eq!(progress.fraction(), Some(0.75));
+        cache.with_blocks::<_, ()>(None, None, |_| Ok(())).unwrap();
         assert_eq!(progress.fraction(), Some(SYNC_PROGRESS_SHOWN_MAX));
-        progress.start(10);
-        assert_eq!(progress.fraction(), Some(0.0));
+    }
+
+    #[test]
+    fn a_short_catch_up_shows_no_percentage() {
+        let progress = SyncProgress::default();
+        progress.start(10_000, SYNC_PROGRESS_SHOWN_FROM_BLOCKS - 1);
+        assert_eq!(progress.fraction(), None);
+        progress.start(0, 0);
+        assert_eq!(progress.fraction(), None);
+    }
+
+    #[test]
+    fn a_server_on_a_finished_branch_is_refused() {
+        use zcash_protocol::consensus::{BranchId, NetworkUpgrade};
+        let net = ZafeNetwork::Test;
+        let nu8 = u32::from(net.activation_height(NetworkUpgrade::Nu8).unwrap());
+        let hex = |b: BranchId| format!("{:08x}", u32::from(b));
+        assert!(matches!(
+            check_branch_current(&hex(BranchId::Nu7), nu8 + 1808, &net),
+            Err(WalletError::ServerOnOldChain { .. })
+        ));
+        assert!(check_branch_current(&hex(BranchId::Nu7), nu8 - 1, &net).is_ok());
+        assert!(check_branch_current(&hex(BranchId::Nu8), nu8 + 1808, &net).is_ok());
+        assert!(check_branch_current("deadbeef", nu8 + 1808, &net).is_ok());
+        assert!(check_branch_current("", nu8 + 1808, &net).is_ok());
     }
 
     fn local(steps: &[(NetworkUpgrade, u32)]) -> LocalNetwork {
