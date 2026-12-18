@@ -40,7 +40,7 @@ bool paymentLinkExpired(PendingPaymentLink link, DateTime now) =>
     now.difference(link.receivedAt) > kPaymentLinkTtl;
 
 BigInt minimumFeeZat(int recipients) =>
-    BigInt.from(5000 * (recipients < 2 ? 2 : recipients));
+    BigInt.from(1000 * (recipients < 2 ? 2 : recipients));
 
 enum FundsCheck { enough, short, unknown }
 

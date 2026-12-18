@@ -41,6 +41,7 @@ import '../../core/privacy/privacy_mask.dart';
 import '../proposals/activity_feed.dart';
 import '../proposals/proposal_status.dart' show needsMyAction;
 import '../../providers/other_vaults_waiting_provider.dart';
+import '../../providers/sync_progress_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show clockTime, computerName, shortDay;
@@ -211,7 +212,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     } else if (failure != null) {
       syncLabel = failure.statusLabel;
     } else if (vault.syncing) {
-      syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
+      syncLabel = syncingLabel(
+        firstSync: vault.firstSync,
+        progress: ref.watch(syncProgressProvider),
+      );
     } else if (vault.balance != null) {
       syncLabel = 'Synced';
     } else {

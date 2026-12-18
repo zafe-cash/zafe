@@ -122,6 +122,46 @@ no external audit yet.
         item 6).
       - Retention: `respond` acks the setup envelopes after keygen, so the relay doesn't
         keep them the full 30 days.
+- [ ] **NU8 port** (found 2026-12-15). NU8 is live on testnet since 4,726,000 (2026-12-11)
+      and activates on mainnet at 3,685,000, about 2026-12-17 03:20 UTC (ZIP 280, branch id
+      `0x42E13092`). Shipped builds pin `zcash_protocol` 0.11.0-pre.0, which has no `Nu8`.
+      They keep syncing, but they can't propose or send ("update required" from
+      `check_branch`; nodes refuse NU7-branch txs). `parse_mempool_tx` can't read post-NU8
+      txs (the v6 header carries the new branch id), so pending receipts and mempool alerts
+      wait for a block. Testnet sends are blocked now.
+      - Ported 2026-12-16: every librustzcash crate patched to `main`
+        `50f1b71`, `orchard` 0.17, expiry cut before any known upgrade, fee from
+        `wallet::marginal_fee`, deferred anchor refused, history fees read from the PCZT,
+        app `minimumFeeZat` 1,000, site copy for NU8 (names 0.1.31). 0.1.31 also brings
+        the sync percentage, chain facts on sent payments, Share receipt, and drops the
+        zecblock link. To do: a testnet send on a phone, then release; swap the patch for
+        crates.io releases when they exist.
+      - 2026-12-18: the testnet phone on 0.1.30 shows "Storage problem" (a wallet error during
+        sync). Suspected: 0.1.30's crates can't parse post-NU8 txs. Not yet reproduced.
+      - Blocked upstream: `zcash_protocol` 0.12, `zcash_primitives` 0.32, `orchard` 0.17,
+        `zcash_keys` 0.18 and `zcash_address` 0.15 shipped 2026-12-14. `pczt`,
+        `zcash_client_backend` and `zcash_client_sqlite` have no NU8 release or pre-release
+        (0.25.0 needs `zcash_protocol` ^0.11). librustzcash `main` already builds them on
+        the new crates, with version numbers not yet bumped. Either wait, or pin the family
+        to one librustzcash rev.
+      - Port: `LocalNetwork::new` (fields are private now); drop `MAINNET_NU7_HEIGHT`;
+        `proposal_expiry` cuts before the next upgrade, not only NU7; the orchard 0.17 PCZT
+        anchor is an `Option` (refuse a deferred anchor, with a test); stay on v6 (the
+        builder default at NU8); tx read and sighash API changes in `tx.rs`, `mempool.rs`.
+      - Fee: in 0.32 `StandardFeeRule::Zip317` charges 1,000 zat per action from mainnet
+        3,590,000 and testnet 4,465,026 (ZIP 2009). `verify.rs` (`ZIP317_MARGINAL_FEE`
+        and the dust count) and `history.rs` require exactly 5,000, so after the bump every
+        proposal fails until they use `zip317::marginal_fee(params, height)`. It's a local
+        check, not replay: a vault on mixed versions stalls, never diverges. Decided
+        2026-12-15: 1,000 per action, from `marginal_fee`.
+      - Regtest: ths 0.5.0 stops at NU7, so NU8 can only be tested on testnet.
+      - Zcash Labs wallet guidance (2026-12-06,
+        https://x.com/ZcashLabs/status/2129655462580896142). Phase 1: ship `BranchId::Nu8`
+        and keep v6 sends. Phase 2, after the specs freeze: v7, PQ transparent receivers
+        (typecode 0x04). The post's runtime height quorum over several lightwalletd servers
+        is moot now that the height is compiled into `zcash_protocol` 0.12.
+      - A proposal made on NU7 and not mined by activation can never mine; its notes stay
+        held until expiry plus margin.
 - [ ] NU7 activates on mainnet at block 3,543,405 (about 2026-11-05). Watch the first
       vault sends after it. Releases from 0.1.18 support it (`/docs/updates`).
 - [ ] *(check)* Record the Play update test 0.1.16 → 0.1.21 planned on 2026-10-22.
@@ -298,7 +338,7 @@ Never checked on a real phone:
       nothing built until they answer.
 - [ ] `ths start --detach` (thus-spoke-zakura#147, PR #308, open on 2026-10-27): once
       released, `up.sh` runs `ths start --detach` and `down.sh` `ths stop`.
-- [ ] ths 0.4.1 is out (2026-10-21); `infra/regtest/up.sh` pins 0.4.0.
+- [x] ths on 0.5.1, native runtime (2026-12-18).
 - [ ] Zakura's faster prover (V7): supports Ironwood since zakura-core/common 2.2.0
       (2026-09-30); desktop bench 2.85 s → 0.57 s for a warm 2-action proof. Adopting it
       means the whole `zakura-*` stack (as Vizor did). Next: a spike branch,

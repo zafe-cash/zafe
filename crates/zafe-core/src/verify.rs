@@ -9,7 +9,6 @@ use zcash_protocol::{constants::V6_TX_VERSION, memo::MemoBytes};
 
 use crate::tx::{self, SpendToSign, TxError};
 
-pub const ZIP317_MARGINAL_FEE: u64 = 5_000;
 pub const ZIP317_GRACE_ACTIONS: u64 = 2;
 pub const MAX_CHANGE_OUTPUTS: u64 = crate::wallet::CHANGE_NOTES_TARGET as u64;
 
@@ -26,6 +25,7 @@ pub struct Expectations {
     pub consensus_branch_id: u32,
     pub tip_height: u32,
     pub max_expiry_delta: u32,
+    pub marginal_fee_zat: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub struct VerifiedTx {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum VerifyError {
+    #[error("the Ironwood bundle has no anchor yet")]
+    DeferredAnchor,
     #[error("not a v6 transaction (version {0})")]
     WrongTxVersion(u32),
     #[error("consensus branch ID {actual:#x} does not match expected {expected:#x}")]
@@ -173,6 +175,9 @@ pub fn verify_pczt(
     if *pczt.orchard().value_sum() != (0, false) {
         return Err(VerifyError::ForeignPool("Orchard-pool"));
     }
+    if pczt.ironwood().anchor().is_none() {
+        return Err(VerifyError::DeferredAnchor);
+    }
 
     let ovk = vault_fvk.to_ovk(Scope::External);
     let internal_ovk = vault_fvk.to_ovk(Scope::Internal);
@@ -190,6 +195,7 @@ pub fn verify_pczt(
     let mut zero_change_outputs: u64 = 0;
 
     Verifier::new(pczt.clone())
+        .map_err(|e| VerifyError::Tx(format!("{e:?}")))?
         .with_ironwood::<VerifyError, _>(|bundle| {
             let custom = OrchardError::Custom;
             action_count = bundle.actions().len() as u64;
@@ -212,7 +218,7 @@ pub fn verify_pczt(
                     input_total = input_total
                         .checked_add(value)
                         .ok_or(custom(VerifyError::ValueOverflow))?;
-                    if value > ZIP317_MARGINAL_FEE {
+                    if value > expected.marginal_fee_zat {
                         vault_spends += 1;
                     }
                 } else {
@@ -332,7 +338,10 @@ pub fn verify_pczt(
     let fee = input_total
         .checked_sub(output_total)
         .ok_or(VerifyError::NegativeFee)?;
-    let expected_fee = ZIP317_MARGINAL_FEE * action_count.max(ZIP317_GRACE_ACTIONS);
+    let expected_fee = expected
+        .marginal_fee_zat
+        .checked_mul(action_count.max(ZIP317_GRACE_ACTIONS))
+        .ok_or(VerifyError::ValueOverflow)?;
     if fee != expected_fee {
         return Err(VerifyError::WrongFee {
             expected: expected_fee,

@@ -1967,6 +1967,7 @@ mod proposal_rules {
                 .unwrap();
         }
         let proved = Prover::new(signer.finish())
+            .unwrap()
             .create_ironwood_proof(zafe_core::zrng::zrng(), common::proving_key())
             .unwrap()
             .finish();
@@ -2210,6 +2211,7 @@ mod proposal_attacks {
                 .unwrap();
         }
         let proved = Prover::new(signer.finish())
+            .unwrap()
             .create_ironwood_proof(zafe_core::zrng::zrng(), common::proving_key())
             .unwrap()
             .finish();

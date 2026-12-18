@@ -151,6 +151,7 @@ fn zcash_sign_agrees_with_zafe() {
     assert_eq!(sigs(&their_signed), sigs(&zafe_signed));
 
     let proved = Prover::new(their_signed)
+        .unwrap()
         .create_ironwood_proof(zafe_core::zrng::zrng(), proving_key())
         .unwrap()
         .finish();

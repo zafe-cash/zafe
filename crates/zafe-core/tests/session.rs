@@ -123,6 +123,7 @@ impl Fixture {
     fn finalize(&self, signatures: &[(usize, [u8; 64])]) {
         let signed = tx::apply_signatures(self.pczt.clone(), signatures).unwrap();
         let proved = Prover::new(signed)
+            .unwrap()
             .create_ironwood_proof(zafe_core::zrng::zrng(), proving_key())
             .unwrap()
             .finish();

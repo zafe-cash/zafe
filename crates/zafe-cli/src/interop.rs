@@ -684,6 +684,7 @@ fn inspect(state: &Path, network: &ZafeNetwork, dir: &Path) -> Result<()> {
     let mut lines = Vec::new();
     let (mut spent, mut paid, mut change) = (0u64, 0u64, 0u64);
     Verifier::new(pczt.clone())
+        .map_err(|e| anyhow!("PCZT: {e:?}"))?
         .with_ironwood::<anyhow::Error, _>(|bundle| {
             for action in bundle.actions() {
                 let spend = action.spend();
@@ -1150,6 +1151,7 @@ async fn propose(
     println!("proving...");
     let proved = tokio::task::spawn_blocking(move || {
         Prover::new(pczt)
+            .map_err(|e| anyhow!("proving: {e:?}"))?
             .create_ironwood_proof(zafe_core::zrng::zrng(), zafe_core::node::proving_key())
             .map(|p| p.finish())
             .map_err(|e| anyhow!("proving: {e:?}"))
@@ -1221,6 +1223,7 @@ fn check_pczt(
         consensus_branch_id: BranchId::for_height(network, BlockHeight::from_u32(tip + 1)).into(),
         tip_height: tip,
         max_expiry_delta,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(network, tip),
     };
     Ok(verify_pczt(pczt, seat.vault_keys()?.fvk(), &expectations)?)
 }

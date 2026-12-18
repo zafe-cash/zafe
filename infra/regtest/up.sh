@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-THS_VERSION=0.4.0
+THS_VERSION=0.5.1
 THS=${THS:-ths}
 NAME=${ZAFE_REGTEST_NAME:-zafe-regtest}
 OFFSET=${ZAFE_REGTEST_PORT_OFFSET:-0}

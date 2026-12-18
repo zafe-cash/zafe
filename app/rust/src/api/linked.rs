@@ -21,7 +21,7 @@ use super::{
         backed_up, memo_text, shared_names, MyVote, PaymentInfo, ProposalInfo, ProposalList,
         ProposalStage,
     },
-    received::{received_at, ReceivedInfo},
+    received::{chain_facts_at, received_at, ReceivedInfo, TxChainFacts},
     vault::{identity, network, runtime, wallet_key, wallet_lock, Balance, VaultSummary},
     watch::VaultActivity,
 };
@@ -229,7 +229,9 @@ pub fn sync_linked_vault(
         };
         zafe_core::wallet::check_server_tip(server_tip, wallet.chain_height()?)?;
         if wallet.needs_scan(server_tip)? {
-            tokio::time::timeout(SYNC_PASS_TIMEOUT, wallet.sync(&mut client))
+            let (_slot, progress) = super::vault::SyncProgressSlot::open(v.descriptor.vault_id);
+            let pass = wallet.sync_reporting(&mut client, Some(server_tip), &progress);
+            tokio::time::timeout(SYNC_PASS_TIMEOUT, pass)
                 .await
                 .map_err(|_| {
                     ZafeError::new(
@@ -265,6 +267,19 @@ pub fn linked_received(
     let key = wallet_key(&db_key)?;
     let _guard = wallet_lock();
     received_at(&view_wallet_path(&db_dir, &v), &key, net)
+}
+
+pub fn linked_tx_chain_facts(
+    db_dir: String,
+    db_key: Vec<u8>,
+    view: Vec<u8>,
+    txid: String,
+) -> Result<TxChainFacts> {
+    let v = self::view(&view)?;
+    let net = network(&v.descriptor.network)?;
+    let key = wallet_key(&db_key)?;
+    let _guard = wallet_lock();
+    chain_facts_at(&view_wallet_path(&db_dir, &v), &key, net, &txid)
 }
 
 fn items(state: &VaultState, owner: [u8; 32]) -> Vec<ProposalInfo> {

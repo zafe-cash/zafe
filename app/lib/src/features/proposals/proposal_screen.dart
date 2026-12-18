@@ -18,6 +18,8 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/tx_chain_facts_provider.dart';
+import '../receipt/receipt.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/formatting/member_label.dart';
@@ -363,7 +365,31 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     required int? height,
   }) {
     final colors = context.colors;
-    if (sent) return const [];
+    if (sent) {
+      final txid = p.txid ?? send?.progress?.txid;
+      if (txid == null || p.payments.isEmpty) return const [];
+      return [
+        ShareReceiptButton(
+          receipt: () {
+            final facts = ref.read(txChainFactsProvider(txid)).value;
+            final mined = facts != null && facts.minedHeight > 0;
+            return Receipt(
+              sent: true,
+              amountZat: p.totalZat,
+              txid: txid,
+              to: p.payments.first.address,
+              recipients: p.payments.length,
+              at: mined && facts.blockTimeSecs > 0
+                  ? DateTime.fromMillisecondsSinceEpoch(
+                      facts.blockTimeSecs * 1000,
+                    )
+                  : null,
+              block: mined ? facts.minedHeight : null,
+            );
+          },
+        ),
+      ];
+    }
     final note = AppTypography.bodySmall.copyWith(color: colors.text.secondary);
 
     final sending = send?.running ?? false;

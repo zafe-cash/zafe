@@ -2172,6 +2172,7 @@ pub fn expectations<P: Parameters>(
         ) * (proposal_expiry_blocks
             + crate::vault::EXPIRY_TIP_SLACK_BLOCKS
             + crate::vault::EXPIRY_ROUNDING_BLOCKS),
+        marginal_fee_zat: crate::wallet::marginal_fee(network, tip_height),
     })
 }
 
@@ -3439,6 +3440,7 @@ pub async fn send_ready<P: Parameters, R: RngCore + CryptoRng>(
     let to_prove = pczt.clone();
     let proved = tokio::task::spawn_blocking(move || {
         Prover::new(to_prove)
+            .map_err(proto)?
             .create_ironwood_proof(crate::zrng::zrng(), proving_key())
             .map(|p| p.finish())
             .map_err(proto)
@@ -4234,6 +4236,7 @@ pub async fn finalize<R: RngCore + CryptoRng>(
     let to_prove = pczt.clone();
     let proving = tokio::task::spawn_blocking(move || {
         Prover::new(to_prove)
+            .map_err(proto)?
             .create_ironwood_proof(crate::zrng::zrng(), proving_key())
             .map(|p| p.finish())
             .map_err(proto)

@@ -885,7 +885,7 @@ Learned while studying it:
   `label`/`message` shown as "(not verified)" (bridge `ScannedPayment.label/message`),
   "Pay from" showing only the chosen vault, with "Change" (a sheet of every vault) when
   there are several (the user asked not to list them all on the page), the approval rule, a funds check
-  (`checkFunds`: amount + `minimumFeeZat` = 5,000 × max(2, recipients) against the
+  (`checkFunds`: amount + `minimumFeeZat` = 1,000 × max(2, recipients), the ZIP 2009 marginal fee against the
   vault's spendable balance when synced this session, else its saved total, which can
   only prove a shortfall; a vault that's short is marked "short by X", can't be picked,
   and the default moves to one that can pay; nothing is built, so the real fee can be

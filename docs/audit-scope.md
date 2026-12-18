@@ -81,8 +81,9 @@ the code that enforces each and the test that should catch a regression.
    actions; every spend is a vault note or a zero-value pre-signed dummy (all spends before
    any output); every payment output recovered with the vault **external OVK** and matched
    exactly (recipient, amount, memo); change belongs to the vault and decrypts with its
-   IVK; fee equals ZIP 317 (`5000 * max(2, actions)`) with actions at most
-   `max(2, vault spends > 5,000 zat, payments + change outputs)` (change ≤ 4; one
+   IVK; fee equals ZIP 317 (`marginal_fee * max(2, actions)`, the marginal fee at the
+   proposal's tip + 1: 1,000 zat since ZIP 2009) with actions at most
+   `max(2, vault spends > marginal_fee, payments + change outputs)` (change ≤ 4; one
    zero-value change only when there is no other; zero-value and dust vault spends are
    signed but don't count, since a zero-value note needs no Merkle path), so padding
    can't raise the fee; sums use checked arithmetic; the sighash is computed locally.

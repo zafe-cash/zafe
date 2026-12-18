@@ -46,7 +46,9 @@ fn device_at(url: &str, dir: &Path) -> RelayClient {
 }
 
 async fn seat_of(client: &RelayClient, me: &Identity, m: &VaultMaterial) -> Seat {
-    load_vault(client, me, m).await.unwrap().seat
+    let load: std::pin::Pin<Box<dyn std::future::Future<Output = _> + Send + '_>> =
+        Box::pin(load_vault(client, me, m));
+    load.await.unwrap().seat
 }
 
 async fn name(

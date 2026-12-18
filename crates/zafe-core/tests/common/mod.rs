@@ -112,19 +112,24 @@ pub fn verifying_key() -> &'static VerifyingKey {
 }
 
 pub fn nu6_3_network() -> LocalNetwork {
-    LocalNetwork {
-        overwinter: Some(BlockHeight::from_u32(1)),
-        sapling: Some(BlockHeight::from_u32(2)),
-        blossom: Some(BlockHeight::from_u32(3)),
-        heartwood: Some(BlockHeight::from_u32(4)),
-        canopy: Some(BlockHeight::from_u32(5)),
-        nu5: Some(BlockHeight::from_u32(6)),
-        nu6: Some(BlockHeight::from_u32(7)),
-        nu6_1: Some(BlockHeight::from_u32(8)),
-        nu6_2: Some(BlockHeight::from_u32(9)),
-        nu6_3: Some(BlockHeight::from_u32(10)),
-        nu7: None,
-    }
+    use zcash_protocol::consensus::NetworkUpgrade as Nu;
+    let steps = [
+        Nu::Overwinter,
+        Nu::Sapling,
+        Nu::Blossom,
+        Nu::Heartwood,
+        Nu::Canopy,
+        Nu::Nu5,
+        Nu::Nu6,
+        Nu::Nu6_1,
+        Nu::Nu6_2,
+        Nu::Nu6_3,
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(nu, h)| (nu, BlockHeight::from_u32(h)))
+    .collect::<Vec<_>>();
+    LocalNetwork::new(&steps).unwrap()
 }
 
 pub fn branch_id() -> u32 {
@@ -273,10 +278,30 @@ pub fn build_pczt_unfinalized(
     fixed_fee: Option<u64>,
     ironwood_padding: BundlePadding,
 ) -> Pczt {
+    build_pczt_on(
+        nu6_3_network(),
+        spend_fvk,
+        spends,
+        anchor,
+        outputs,
+        fixed_fee,
+        ironwood_padding,
+    )
+}
+
+pub fn build_pczt_on(
+    network: LocalNetwork,
+    spend_fvk: &FullViewingKey,
+    spends: Vec<(Note, MerklePath)>,
+    anchor: Anchor,
+    outputs: Vec<Out>,
+    fixed_fee: Option<u64>,
+    ironwood_padding: BundlePadding,
+) -> Pczt {
     use zcash_primitives::transaction::fees::fixed;
 
     let mut builder = Builder::new(
-        nu6_3_network(),
+        network,
         TARGET_HEIGHT.into(),
         BuildConfig::Standard {
             sapling_anchor: None,
@@ -321,5 +346,6 @@ pub fn expectations(payments: Vec<zafe_core::verify::Payment>) -> zafe_core::ver
         consensus_branch_id: branch_id(),
         tip_height: TARGET_HEIGHT - 1,
         max_expiry_delta: 100,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(&nu6_3_network(), TARGET_HEIGHT - 1),
     }
 }

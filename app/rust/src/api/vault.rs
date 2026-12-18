@@ -407,6 +407,36 @@ pub(crate) fn record_synced(vault_id: [u8; 16], view: node::ChainView) {
     }
 }
 
+static SYNC_PROGRESS: std::sync::Mutex<
+    std::collections::BTreeMap<[u8; 16], zafe_core::wallet::SyncProgress>,
+> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub(crate) struct SyncProgressSlot([u8; 16]);
+
+impl SyncProgressSlot {
+    pub(crate) fn open(vault_id: [u8; 16]) -> (Self, zafe_core::wallet::SyncProgress) {
+        let progress = zafe_core::wallet::SyncProgress::default();
+        if let Ok(mut all) = SYNC_PROGRESS.lock() {
+            all.insert(vault_id, progress.clone());
+        }
+        (Self(vault_id), progress)
+    }
+}
+
+impl Drop for SyncProgressSlot {
+    fn drop(&mut self) {
+        if let Ok(mut all) = SYNC_PROGRESS.lock() {
+            all.remove(&self.0);
+        }
+    }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn sync_progress(vault_id: String) -> Option<f64> {
+    let id: [u8; 16] = hex::decode(vault_id).ok()?.try_into().ok()?;
+    SYNC_PROGRESS.lock().ok()?.get(&id)?.fraction()
+}
+
 pub(crate) fn wallet_lock() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|p| p.into_inner())
@@ -508,7 +538,9 @@ pub fn sync_vault(
         watch.lap("open");
         zafe_core::wallet::check_server_tip(server_tip, wallet.chain_height()?)?;
         if wallet.needs_scan(server_tip)? {
-            tokio::time::timeout(SYNC_PASS_TIMEOUT, wallet.sync(&mut client))
+            let (_slot, progress) = SyncProgressSlot::open(m.descriptor.vault_id);
+            let pass = wallet.sync_reporting(&mut client, Some(server_tip), &progress);
+            tokio::time::timeout(SYNC_PASS_TIMEOUT, pass)
                 .await
                 .map_err(|_| {
                     ZafeError::new(

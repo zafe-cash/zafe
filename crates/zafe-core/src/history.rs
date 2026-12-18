@@ -26,10 +26,6 @@ pub struct HistoryRow {
     pub approvers: Vec<String>,
 }
 
-fn zip317_fee(actions: usize) -> u64 {
-    5_000 * actions.max(2) as u64
-}
-
 fn display_txid(txid: &[u8; 32]) -> String {
     let mut t = *txid;
     t.reverse();
@@ -63,7 +59,11 @@ pub fn sent_rows(
                 counterparty: payment.address.clone(),
                 contact: String::new(),
                 amount_zat: -i128::from(payment.amount_zat),
-                fee_zat: (i == 0).then(|| zip317_fee(p.nullifiers.len())),
+                fee_zat: if i == 0 {
+                    crate::tx::paid_fee(&p.pczt)
+                } else {
+                    None
+                },
                 memo: memo_text(&payment.memo).unwrap_or_default(),
                 proposal: hex::encode(p.id),
                 proposer: member_label(&p.author, names),

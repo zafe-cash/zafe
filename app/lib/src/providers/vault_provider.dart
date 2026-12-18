@@ -29,6 +29,7 @@ import 'payment_sounds_provider.dart' show kPaymentSoundsKey;
 import 'privacy_mode_provider.dart' show kPrivacyModeKey;
 import 'server_failover_provider.dart';
 import 'setup_step.dart';
+import 'sync_progress_provider.dart';
 import 'theme_mode_provider.dart' show kThemeModeKey, themeModeFromName;
 
 const kActiveVaultKey = 'zafe_active_vault';
@@ -547,6 +548,15 @@ class VaultNotifier extends Notifier<VaultState> {
         state.syncedAt.containsKey(vaultId) ||
         (await VaultSummaries.read(vaultId)).syncedAt != null;
     state = state.copyWith(syncing: true, firstSync: !seen);
+    final progress = ref.read(syncProgressProvider.notifier)..show(null);
+    final poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      progress.show(rust.syncProgress(vaultId: vaultId));
+    });
+    void stopPolling() {
+      poll.cancel();
+      progress.show(null);
+    }
+
     var step = 'paths';
     final watch = Stopwatch()..start();
     final marks = <String, int>{};
@@ -581,6 +591,7 @@ class VaultNotifier extends Notifier<VaultState> {
           material: material!,
         );
       }().timeout(_syncTimeout);
+      stopPolling();
       lap('rust sync');
       if (watch.elapsed >= _slowSync) {
         unawaited(
@@ -607,6 +618,7 @@ class VaultNotifier extends Notifier<VaultState> {
         ),
       );
     } catch (e) {
+      stopPolling();
       _dirty = true;
       debugPrint('sync failed at $step: ${describeError(e)}');
       if (e is TimeoutException || watch.elapsed >= _slowSync) {

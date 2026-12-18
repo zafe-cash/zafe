@@ -218,14 +218,17 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   output recovered with the vault **external OVK** and matched exactly (recipient, amount,
   memo); every output to the vault (zero-value too) must **trial-decrypt** with its IVK and be
   recovered with the **internal OVK** as exactly the change address (internal, 0), its value
-  and an empty memo (no data in change); fee must **equal** ZIP 317 (5000 × max(2, actions)),
+  and an empty memo (no data in change); fee must **equal** ZIP 317 (`Expectations.marginal_fee_zat`
+  × max(2, actions); the marginal fee at the proposal's tip + 1, `wallet::marginal_fee`: 1,000
+  since ZIP 2009, 5,000 before; history reads each sent fee from its PCZT),
   equal the Ironwood `value_sum`, other pools' value sums 0, flags exactly
-  `ironwood_v3().default_flags()`; actions ≤ max(2, vault spends > 5,000 zat, payments + change
+  `ironwood_v3().default_flags()`; actions ≤ max(2, vault spends > the marginal fee, payments + change
   outputs ≤ 4) so padding can't raise it (`TooManyActions`; local only, never in replay).
   Zero-value/dust vault spends are signed but never counted: a zero-value note needs no Merkle
   path, and upstream selection never spends dust in its own action; sighash computed locally.
-  Not checked: the anchor (the wallet keeps 100 checkpoints, windows are days: a bad anchor
-  only makes an unmineable tx). Before a vote also `node::check_vote` (`ChainView`: synced tip +
+  The anchor must be present (`DeferredAnchor`; orchard 0.17 PCZTs may defer it, ZIP 374) but
+  isn't checked against the chain (the wallet keeps 100 checkpoints, windows are days: a bad
+  anchor only makes an unmineable tx). Before a vote also `node::check_vote` (`ChainView`: synced tip +
   vault spends): claimed tip ≤ ours + 10 (× scale; else "sync first") and ≥ ours − window; and
   a note of every `still_sendable` proposal is spent (below).
 - **Proposals use `OvkPolicy::Custom`** (`VaultWallet::ovk_policy`: external OVK for payments,
@@ -385,7 +388,8 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `vault::expiry_height(target, window)` rounded up to 144 blocks; members accept window + 96 +
   144. Never remove expiry. Counts are **75 s blocks**; from NU7 (25 s) `wallet::block_scale`
   = 3 scales window, rounding and slack. `wallet::proposal_expiry` cuts expiry to before a known
-  upgrade height. Mainnet heights must come from `ZafeNetwork`, never `MAIN_NETWORK`.
+  upgrade height (`UPGRADES_IN_ORDER`). Code takes the network as `ZafeNetwork`; its `Main` now
+  just reads `MainNetwork` (the crate has the NU7 and NU8 heights).
 - **Unapproved-spend alert** (`spend_watch`): a vault spend whose txid is neither logged as
   sent nor the PCZT-fixed txid of a possibly-signed proposal (any status, any time; no grace
   window). Such a cancelled/rejected one mined shows as **Sent anyway** (`sent_anyway`).
@@ -844,10 +848,12 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 ## Dependency gotchas
 
 - Exact pins live in `Cargo.toml` (spec §4.4): `reddsa =0.5.2` (`frost`; 0.6 removed FROST),
-  `frost-core`/`frost-rerandomized` 3.0.0, `orchard =0.16.0`, and the NU7 pre-release line
-  (`pczt =0.10.0-pre.1`, `zcash_client_backend =0.25.0-pre.1`, `zcash_client_sqlite
-  =0.23.0-pre.1`). Stable NU7 releases exist (zcash_protocol 0.11.0, zcash_client_backend
-  0.25.0, pczt 0.10.0; seen 2026-11-19); `zcash_voting` needs them (`docs/coinholder-voting.md`).
+  `frost-core`/`frost-rerandomized` 3.0.0, `orchard =0.17.0`, and the NU8 line
+  (`zcash_protocol =0.12.0`, `zcash_primitives =0.32.0`, `zcash_keys =0.18.0`). `pczt`,
+  `zcash_client_backend`, `zcash_client_sqlite` and `zip321` had no NU8 release, so
+  `[patch.crates-io]` pins every librustzcash crate to one `main` commit (2026-12-16); patch
+  them all together (a partial patch gives two `zcash_protocol`s) and drop the patch once
+  crates.io has the releases.
 - The Zcash APIs take `rand_core` 0.10 (`zafe_core::zrng`); our crypto stays on 0.6. `alpha`
   crosses pasta_curves 0.5 ↔ 0.6 through canonical bytes.
 - `zcash_client_sqlite` needs `transparent-inputs` **and** `serde`; `zcash_keys`
@@ -904,9 +910,11 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
 
 ## Regtest (infra/regtest)
 
-- Regtest is `ths` (thus-spoke-zakura), pinned `THS_VERSION` in `up.sh` (0.4.0: Zakura 1.6.0,
-  NU5..NU7 at height 1); keep it on the latest release. Install:
-  `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/zcashlabs/thus-spoke-zakura/main/install.sh | THS_VERSION=0.4.0 sh`.
+- Regtest is `ths` (thus-spoke-zakura), pinned `THS_VERSION` in `up.sh` (0.5.1: native
+  runtime by default, no Docker; NU5..NU7 at height 1, no NU8); keep it on the latest
+  release. Install:
+  `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/zcashlabs/thus-spoke-zakura/main/install.sh | THS_VERSION=0.5.1 sh`;
+  from 0.4.x, `THS_SKIP_IMAGE_PULL=1 ths update 0.5.1` (else it pulls Docker images).
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
   30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400. `down.sh` stops it.
@@ -948,6 +956,13 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   only for a quick pick, info, or one short field opened from the screen it changes.
   Settings' first level keeps discoverable features (Tor first).
 - Never drop a refresh request because work is running (`CoalescedRun`, `refreshSoon`).
+- **No block explorer links** (privacy): opening a txid outside the app ties the user's IP
+  to the payment and skips Tor. Chain facts come from the local wallet (`tx_chain_facts`,
+  `linked_tx_chain_facts`); Tx ID copies. **Receipts** (`features/receipt`, shared as PNG +
+  text) carry only the payment's own facts: never the vault name, members or balance.
+- **Sync percentage** (`wallet::SyncProgress`, bridge `sync_progress`, polled every 500 ms
+  while syncing): scanned blocks over unscanned ranges + blocks up to the server tip,
+  counted as `MemBlockCache` drops each scanned batch; shown capped at 99%.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.
 - **Member names are claims** (`SignerNames`): a name a member gave itself always shows
   with its short key (`memberLabel`), a label this phone gave shows alone; never
@@ -982,8 +997,13 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   `MAINNET_NU7_HEIGHT` = 3,543,405 (~2026-11-05; supplied by `wallet::ZafeNetwork::Main` until
   a crate release has it). Guards: `wallet::ensure_current_branch` in `node::propose` (→
   `UpdateRequired`; sync still works), branch-id broadcast rejections map to the same error,
-  expiry cut before the upgrade. v6 transactions stay valid; the ZIP 233 fee change is behind
-  an unstable flag, so the ZIP 317 check is unchanged.
+  expiry cut before the upgrade. v6 transactions stay valid.
+- **NU8**: live on testnet since 4,726,000; mainnet at 3,685,000 (~2026-12-17), branch id
+  `0x42E13092` (ZIP 280); heights come from `zcash_protocol` 0.12 (no override of ours). v5
+  and v6 stay valid and v6 is the builder default at NU8; v7 (ZIP 248) and PQ transparent
+  receivers (Bonsai, UA typecode 0x04, which needs v7) are not supported. Builds before the
+  port can't send after activation ("update required"). Since ZIP 2009 the ZIP 317 fee is
+  1,000 zat per action (mainnet 3,590,000, testnet 4,465,026, regtest at NU7).
 - **Cleared with ZF** (frost#1094, 2026-10-01): U1 (own `sk` agreement), U5 (builder-chosen
   `alpha`, kept secret), U3 (redpallas moves to the FROST repo). Mainnet beta waits on the audit
   caveat in README/site/release notes.

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `received_at`
+// These functions are ignored because they are not marked as `pub`: `chain_facts_at`, `received_at`
 
 Future<List<ReceivedInfo>> listReceived({
   required String dbDir,
@@ -17,6 +17,18 @@ Future<List<ReceivedInfo>> listReceived({
   dbDir: dbDir,
   dbKey: dbKey,
   material: material,
+);
+
+Future<TxChainFacts> txChainFacts({
+  required String dbDir,
+  required List<int> dbKey,
+  required List<int> material,
+  required String txid,
+}) => RustLib.instance.api.crateApiReceivedTxChainFacts(
+  dbDir: dbDir,
+  dbKey: dbKey,
+  material: material,
+  txid: txid,
 );
 
 class ReceivedInfo {
@@ -60,4 +72,29 @@ class ReceivedInfo {
           confirmations == other.confirmations &&
           memo == other.memo &&
           isCoinbase == other.isCoinbase;
+}
+
+class TxChainFacts {
+  final int minedHeight;
+  final int blockTimeSecs;
+  final int confirmations;
+
+  const TxChainFacts({
+    required this.minedHeight,
+    required this.blockTimeSecs,
+    required this.confirmations,
+  });
+
+  @override
+  int get hashCode =>
+      minedHeight.hashCode ^ blockTimeSecs.hashCode ^ confirmations.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TxChainFacts &&
+          runtimeType == other.runtimeType &&
+          minedHeight == other.minedHeight &&
+          blockTimeSecs == other.blockTimeSecs &&
+          confirmations == other.confirmations;
 }

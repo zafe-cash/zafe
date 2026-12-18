@@ -171,7 +171,7 @@ export const sections: DocSection[] = [
         slug: 'updates',
         title: 'Update Zafe',
         label: 'Updates',
-        summary: 'Keep every device in the vault on a current version, before NU7 on November 5.',
+        summary: 'Keep every device in the vault on a current version. NU8 needs Zafe 0.1.31.',
         related: ['troubleshooting', 'move-servers'],
       },
       {

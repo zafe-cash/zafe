@@ -157,10 +157,10 @@ void main() {
   group('funds check', () {
     BigInt z(int v) => BigInt.from(v);
 
-    test('the fee floor is 5,000 zats per action, at least two', () {
-      expect(minimumFeeZat(1), z(10000));
-      expect(minimumFeeZat(2), z(10000));
-      expect(minimumFeeZat(5), z(25000));
+    test('the fee floor is 1,000 zats per action, at least two', () {
+      expect(minimumFeeZat(1), z(2000));
+      expect(minimumFeeZat(2), z(2000));
+      expect(minimumFeeZat(5), z(5000));
     });
 
     test('spendable funds decide when known', () {

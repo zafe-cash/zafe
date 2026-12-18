@@ -474,7 +474,7 @@ class _SyncStatusState extends State<_SyncStatus> {
               widget.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTypography.labelMedium.copyWith(
+              style: AppTypography.labelFigures.copyWith(
                 color: widget.baseColor,
               ),
             ),
@@ -559,7 +559,7 @@ class _ShimmerLabel extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTypography.labelMedium.copyWith(
+        style: AppTypography.labelFigures.copyWith(
           color: const Color(0xFFFFFFFF),
         ),
       ),

@@ -84,6 +84,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
 
   @protected
@@ -240,6 +243,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw);
 
   @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
 
   @protected
@@ -375,6 +381,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TorState dco_decode_tor_state(dynamic raw);
 
   @protected
+  TxChainFacts dco_decode_tx_chain_facts(dynamic raw);
+
+  @protected
   int dco_decode_u_16(dynamic raw);
 
   @protected
@@ -468,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApproveResult sse_decode_box_autoadd_approve_result(
     SseDeserializer deserializer,
   );
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
@@ -660,6 +672,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
     SseDeserializer deserializer,
   );
@@ -807,6 +822,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TorState sse_decode_tor_state(SseDeserializer deserializer);
 
   @protected
+  TxChainFacts sse_decode_tx_chain_facts(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
@@ -913,6 +931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ApproveResult self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_link_hello(
@@ -1158,6 +1179,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_link_hello(
     LinkHello? self,
     SseSerializer serializer,
@@ -1351,6 +1375,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tor_state(TorState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tx_chain_facts(TxChainFacts self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

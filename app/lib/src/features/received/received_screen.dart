@@ -13,6 +13,7 @@ import '../../providers/received_provider.dart';
 import '../../rust/api/received.dart' as rust;
 import '../proposals/proposal_status.dart' show formatTimestamp;
 import 'received_row.dart';
+import '../receipt/receipt.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_received.dart';
 
@@ -84,6 +85,18 @@ class ReceivedScreen extends ConsumerWidget {
               const DetailDivider(),
               TxIdRow(txid: r.txid),
             ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        ShareReceiptButton(
+          receipt: () => Receipt(
+            sent: false,
+            amountZat: r.amountZat,
+            txid: r.txid,
+            at: r.blockTimeSecs > 0
+                ? DateTime.fromMillisecondsSinceEpoch(r.blockTimeSecs * 1000)
+                : null,
+            block: r.minedHeight > 0 ? r.minedHeight : null,
           ),
         ),
         if (r.memo.isNotEmpty) ...[

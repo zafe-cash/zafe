@@ -35,7 +35,7 @@ use zcash_protocol::{memo::MemoBytes, value::Zatoshis};
 const TIP: u32 = 5_000_000;
 const FUNDS: u64 = 1_000_000;
 const PAY: u64 = 400_000;
-const FEE: u64 = 10_000;
+const FEE: u64 = 2_000;
 
 fn root(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("zafe-interop-{name}-{}", std::process::id()));

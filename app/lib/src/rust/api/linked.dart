@@ -74,6 +74,18 @@ Future<List<ReceivedInfo>> linkedReceived({
   view: view,
 );
 
+Future<TxChainFacts> linkedTxChainFacts({
+  required String dbDir,
+  required List<int> dbKey,
+  required List<int> view,
+  required String txid,
+}) => RustLib.instance.api.crateApiLinkedLinkedTxChainFacts(
+  dbDir: dbDir,
+  dbKey: dbKey,
+  view: view,
+  txid: txid,
+);
+
 Future<ProposalList> linkedProposals({
   required List<int> seeds,
   required List<int> view,

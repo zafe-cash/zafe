@@ -1,7 +1,10 @@
 use std::{
     path::{Path, PathBuf},
     str::FromStr,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use async_trait::async_trait;
@@ -177,20 +180,11 @@ fn open_wallet_db<P: Parameters>(
 }
 
 pub fn regtest_network() -> LocalNetwork {
-    let one = Some(BlockHeight::from_u32(1));
-    LocalNetwork {
-        overwinter: one,
-        sapling: one,
-        blossom: one,
-        heartwood: one,
-        canopy: one,
-        nu5: one,
-        nu6: one,
-        nu6_1: one,
-        nu6_2: one,
-        nu6_3: one,
-        nu7: one,
-    }
+    LocalNetwork::new(&[(
+        zcash_protocol::consensus::NetworkUpgrade::Nu7,
+        BlockHeight::from_u32(1),
+    )])
+    .expect("regtest activates through NU7 at height 1")
 }
 
 pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -344,13 +338,21 @@ pub fn block_scale<P: Parameters>(params: &P, height: u32) -> u32 {
     }
 }
 
+pub fn marginal_fee<P: Parameters>(params: &P, tip: u32) -> u64 {
+    zcash_primitives::transaction::fees::zip317::marginal_fee(
+        params,
+        BlockHeight::from_u32(tip.saturating_add(1)),
+    )
+    .into_u64()
+}
+
 pub fn proposal_expiry<P: Parameters>(params: &P, target: u32, window: u32) -> u32 {
-    use zcash_protocol::consensus::NetworkUpgrade;
     let expiry = crate::vault::expiry_height_scaled(target, window, block_scale(params, target));
-    match params.activation_height(NetworkUpgrade::Nu7).map(u32::from) {
-        Some(nu7) if target < nu7 && expiry >= nu7 => nu7 - 1,
-        _ => expiry,
-    }
+    zcash_protocol::consensus::UPGRADES_IN_ORDER
+        .iter()
+        .filter_map(|nu| params.activation_height(*nu).map(u32::from))
+        .find(|h| target < *h && expiry >= *h)
+        .map_or(expiry, |h| h - 1)
 }
 
 pub async fn ensure_current_branch<P: Parameters>(
@@ -675,6 +677,18 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
     }
 
     pub async fn sync(&mut self, client: &mut Client) -> Result<(), WalletError> {
+        self.sync_reporting(client, None, &SyncProgress::default())
+            .await
+    }
+
+    pub async fn sync_reporting(
+        &mut self,
+        client: &mut Client,
+        server_tip: Option<u32>,
+        progress: &SyncProgress,
+    ) -> Result<(), WalletError> {
+        progress.start(self.blocks_to_scan(server_tip)?);
+        self.cache = MemBlockCache::counting(progress.clone());
         sync::run(client, &self.params, &self.cache, &mut self.db, 1000)
             .await
             .map_err(|e| match e {
@@ -683,6 +697,28 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
                 sync::Error::Wallet(e) => db_err(e),
                 e => WalletError::Sync(format!("{e:?}")),
             })
+    }
+
+    fn blocks_to_scan(&self, server_tip: Option<u32>) -> Result<u64, WalletError> {
+        let ranges: u64 = self
+            .db
+            .suggest_scan_ranges()
+            .map_err(db_err)?
+            .iter()
+            .map(|r| u64::from(u32::from(r.block_range().end) - u32::from(r.block_range().start)))
+            .sum();
+        let Some(tip) = server_tip else {
+            return Ok(ranges);
+        };
+        let known = match self.chain_height()? {
+            Some(h) => h,
+            None => self
+                .db
+                .get_wallet_birthday()
+                .map_err(db_err)?
+                .map_or(tip, |b| u32::from(b).saturating_sub(1)),
+        };
+        Ok(ranges + u64::from(tip.saturating_sub(known)))
     }
 
     pub fn store_mempool_tx(
@@ -822,6 +858,24 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
             rusqlite::Error::QueryReturnedNoRows => Ok(None),
             e => Err(db_err(e)),
         })
+    }
+
+    pub fn mined_at(&self, txid: &[u8; 32]) -> Result<Option<(u32, Option<u64>)>, WalletError> {
+        let conn = open_connection(&self.path, &self.key, true)?;
+        let row: Option<(Option<u32>, Option<i64>)> = conn
+            .query_row(
+                "SELECT t.mined_height, b.time FROM transactions t
+                 LEFT JOIN blocks b ON b.height = t.mined_height
+                 WHERE t.txid = ?1",
+                [txid.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map(Some)
+            .or_else(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                e => Err(db_err(e)),
+            })?;
+        Ok(row.and_then(|(height, time)| Some((height?, time.map(|t| t as u64)))))
     }
 
     pub fn tx_mined(&self, txid: &[u8; 32]) -> Result<bool, WalletError> {
@@ -1013,7 +1067,7 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
                 &inputs,
                 target_height,
                 anchor_height,
-                &self.db.pool_migration_params(),
+                &self.db.pool_migration_params(&self.params),
                 confirmations,
                 self.account,
                 request,
@@ -1034,7 +1088,7 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
                 }
             })?;
         proposal
-            .check_transaction_size()
+            .check_transaction_size(&self.params)
             .map_err(|e| WalletError::Proposal(format!("{e:?}")))?;
         Ok(proposal.with_proposed_version(None))
     }
@@ -1264,6 +1318,13 @@ impl<D: InputSource> InputSource for ForcedInputs<'_, D> {
         self.db.anchor_computable(protocol, height)
     }
 
+    fn get_change_receivers(
+        &self,
+        account: Self::AccountId,
+    ) -> Result<zcash_client_backend::data_api::ChangeReceivers, Self::Error> {
+        self.db.get_change_receivers(account)
+    }
+
     fn select_spendable_notes(
         &self,
         account: Self::AccountId,
@@ -1475,7 +1536,50 @@ pub fn memo_text(bytes: &[u8]) -> Option<String> {
 }
 
 #[derive(Clone, Default)]
-pub struct MemBlockCache(Arc<Mutex<Vec<CompactBlock>>>);
+pub struct SyncProgress(Arc<SyncCounts>);
+
+#[derive(Default)]
+struct SyncCounts {
+    scanned: AtomicU64,
+    total: AtomicU64,
+}
+
+pub const SYNC_PROGRESS_SHOWN_MAX: f64 = 0.99;
+
+impl SyncProgress {
+    fn start(&self, total: u64) {
+        self.0.scanned.store(0, Ordering::Relaxed);
+        self.0.total.store(total, Ordering::Relaxed);
+    }
+
+    fn scanned(&self, blocks: u64) {
+        self.0.scanned.fetch_add(blocks, Ordering::Relaxed);
+    }
+
+    pub fn fraction(&self) -> Option<f64> {
+        let total = self.0.total.load(Ordering::Relaxed);
+        if total == 0 {
+            return None;
+        }
+        let scanned = self.0.scanned.load(Ordering::Relaxed);
+        Some((scanned as f64 / total as f64).min(SYNC_PROGRESS_SHOWN_MAX))
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct MemBlockCache {
+    blocks: Arc<Mutex<Vec<CompactBlock>>>,
+    progress: SyncProgress,
+}
+
+impl MemBlockCache {
+    fn counting(progress: SyncProgress) -> Self {
+        Self {
+            blocks: Arc::default(),
+            progress,
+        }
+    }
+}
 
 fn height(block: &CompactBlock) -> BlockHeight {
     BlockHeight::from_u32(u32::try_from(block.height).unwrap_or(u32::MAX))
@@ -1498,7 +1602,7 @@ impl BlockSource for MemBlockCache {
         F: FnMut(CompactBlock) -> Result<(), chain_error::Error<WalletErrT, Self::Error>>,
     {
         let mut blocks: Vec<CompactBlock> = self
-            .0
+            .blocks
             .lock()
             .expect("lock")
             .iter()
@@ -1520,7 +1624,7 @@ impl BlockCache for MemBlockCache {
         range: Option<&ScanRange>,
     ) -> Result<Option<BlockHeight>, Self::Error> {
         Ok(self
-            .0
+            .blocks
             .lock()
             .expect("lock")
             .iter()
@@ -1531,7 +1635,7 @@ impl BlockCache for MemBlockCache {
 
     async fn read(&self, range: &ScanRange) -> Result<Vec<CompactBlock>, Self::Error> {
         let mut blocks: Vec<CompactBlock> = self
-            .0
+            .blocks
             .lock()
             .expect("lock")
             .iter()
@@ -1543,20 +1647,21 @@ impl BlockCache for MemBlockCache {
     }
 
     async fn insert(&self, mut compact_blocks: Vec<CompactBlock>) -> Result<(), Self::Error> {
-        self.0.lock().expect("lock").append(&mut compact_blocks);
+        self.blocks
+            .lock()
+            .expect("lock")
+            .append(&mut compact_blocks);
         Ok(())
     }
 
     async fn delete(&self, range: ScanRange) -> Result<(), Self::Error> {
-        self.0
-            .lock()
-            .expect("lock")
-            .retain(|b| !range.block_range().contains(&height(b)));
+        let mut blocks = self.blocks.lock().expect("lock");
+        let before = blocks.len();
+        blocks.retain(|b| !range.block_range().contains(&height(b)));
+        self.progress.scanned((before - blocks.len()) as u64);
         Ok(())
     }
 }
-
-pub const MAINNET_NU7_HEIGHT: u32 = 3_543_405;
 
 #[derive(Clone, Copy, Debug)]
 pub enum ZafeNetwork {
@@ -1598,12 +1703,7 @@ impl Parameters for ZafeNetwork {
         nu: zcash_protocol::consensus::NetworkUpgrade,
     ) -> Option<BlockHeight> {
         match self {
-            Self::Main => zcash_protocol::consensus::MainNetwork
-                .activation_height(nu)
-                .or_else(|| {
-                    (nu == zcash_protocol::consensus::NetworkUpgrade::Nu7)
-                        .then(|| BlockHeight::from_u32(MAINNET_NU7_HEIGHT))
-                }),
+            Self::Main => zcash_protocol::consensus::MainNetwork.activation_height(nu),
             Self::Test => zcash_protocol::consensus::TestNetwork.activation_height(nu),
             Self::Regtest(n) => n.activation_height(nu),
         }
@@ -1614,6 +1714,49 @@ impl Parameters for ZafeNetwork {
 mod tests {
     use super::*;
     use crate::keys::{VaultKeys, VaultSecret};
+    use zcash_protocol::consensus::NetworkUpgrade;
+
+    #[tokio::test]
+    async fn sync_progress_counts_scanned_blocks_and_never_shows_done() {
+        let progress = SyncProgress::default();
+        assert_eq!(progress.fraction(), None);
+        progress.start(4);
+        let cache = MemBlockCache::counting(progress.clone());
+        let blocks = (10..14)
+            .map(|h| CompactBlock {
+                height: h,
+                ..Default::default()
+            })
+            .collect();
+        cache.insert(blocks).await.unwrap();
+        assert_eq!(progress.fraction(), Some(0.0));
+        let range = |a: u32, b: u32| {
+            ScanRange::from_parts(
+                BlockHeight::from_u32(a)..BlockHeight::from_u32(b),
+                zcash_client_backend::data_api::scanning::ScanPriority::Historic,
+            )
+        };
+        cache.delete(range(10, 12)).await.unwrap();
+        assert_eq!(progress.fraction(), Some(0.5));
+        cache.delete(range(10, 12)).await.unwrap();
+        assert_eq!(progress.fraction(), Some(0.5));
+        cache.delete(range(12, 20)).await.unwrap();
+        assert_eq!(progress.fraction(), Some(SYNC_PROGRESS_SHOWN_MAX));
+        progress.start(10);
+        assert_eq!(progress.fraction(), Some(0.0));
+    }
+
+    fn local(steps: &[(NetworkUpgrade, u32)]) -> LocalNetwork {
+        let steps: Vec<_> = steps
+            .iter()
+            .map(|(nu, h)| (*nu, BlockHeight::from_u32(*h)))
+            .collect();
+        LocalNetwork::new(&steps).unwrap()
+    }
+
+    fn mainnet_height(nu: NetworkUpgrade) -> u32 {
+        u32::from(ZafeNetwork::Main.activation_height(nu).unwrap())
+    }
 
     #[test]
     fn an_unknown_network_upgrade_is_reported_as_an_outdated_app() {
@@ -1621,10 +1764,7 @@ mod tests {
         assert!(check_branch("37a5165b", 3_515_000, &MAIN_NETWORK).is_ok());
         assert!(check_branch("0x37A5165B", 3_515_000, &MAIN_NETWORK).is_ok());
         assert!(check_branch("77190ad9", 4_493_000, &TEST_NETWORK).is_ok());
-        let before_nu7 = LocalNetwork {
-            nu7: None,
-            ..regtest_network()
-        };
+        let before_nu7 = local(&[(NetworkUpgrade::Nu6_3, 1)]);
         let err = check_branch("77190ad9", 10, &before_nu7).unwrap_err();
         assert!(matches!(err, WalletError::AppOutdated(_)), "{err}");
         assert!(check_branch("", 10, &before_nu7).is_ok());
@@ -1632,30 +1772,43 @@ mod tests {
     }
 
     #[test]
-    fn mainnet_knows_the_nu7_height() {
-        use zcash_protocol::consensus::{BranchId, NetworkUpgrade};
+    fn mainnet_knows_the_nu7_and_nu8_heights() {
+        use zcash_protocol::consensus::BranchId;
         let main = ZafeNetwork::Main;
-        assert_eq!(
-            main.activation_height(NetworkUpgrade::Nu7),
-            Some(BlockHeight::from_u32(MAINNET_NU7_HEIGHT))
-        );
+        let nu7 = mainnet_height(NetworkUpgrade::Nu7);
+        let nu8 = mainnet_height(NetworkUpgrade::Nu8);
+        assert_eq!((nu7, nu8), (3_543_405, 3_685_000));
         let at = |h| BranchId::for_height(&main, BlockHeight::from_u32(h));
-        assert_eq!(at(MAINNET_NU7_HEIGHT - 1), BranchId::Nu6_3);
-        assert_eq!(at(MAINNET_NU7_HEIGHT), BranchId::Nu7);
-        assert!(check_branch("37a5165b", MAINNET_NU7_HEIGHT - 1, &main).is_ok());
-        assert!(check_branch("77190ad9", MAINNET_NU7_HEIGHT, &main).is_ok());
-        assert_eq!(
-            proposal_expiry(&main, MAINNET_NU7_HEIGHT - 500, 1_152),
-            MAINNET_NU7_HEIGHT - 1
-        );
+        assert_eq!(at(nu7 - 1), BranchId::Nu6_3);
+        assert_eq!(at(nu7), BranchId::Nu7);
+        assert_eq!(at(nu8 - 1), BranchId::Nu7);
+        assert_eq!(at(nu8), BranchId::Nu8);
+        assert_eq!(u32::from(BranchId::Nu8), 0x42e1_3092);
+        assert!(check_branch("37a5165b", nu7 - 1, &main).is_ok());
+        assert!(check_branch("77190ad9", nu7, &main).is_ok());
+        assert!(check_branch("77190ad9", nu8 - 1, &main).is_ok());
+        assert!(check_branch("42e13092", nu8, &main).is_ok());
+        assert!(matches!(
+            check_branch("77190ad9", nu8, &main),
+            Err(WalletError::AppOutdated(_))
+        ));
+        assert_eq!(proposal_expiry(&main, nu7 - 500, 1_152), nu7 - 1);
+        let week = crate::vault::DEFAULT_PROPOSAL_EXPIRY_BLOCKS;
+        assert_eq!(proposal_expiry(&main, nu8 - 500, week), nu8 - 1);
+    }
+
+    #[test]
+    fn testnet_knows_the_nu8_height() {
+        use zcash_protocol::consensus::{BranchId, TEST_NETWORK};
+        let at = |h| BranchId::for_height(&TEST_NETWORK, BlockHeight::from_u32(h));
+        assert_eq!(at(4_725_999), BranchId::Nu7);
+        assert_eq!(at(4_726_000), BranchId::Nu8);
+        assert!(check_branch("42e13092", 4_745_604, &TEST_NETWORK).is_ok());
     }
 
     #[test]
     fn a_proposal_does_not_outlive_a_known_network_upgrade() {
-        let ahead = LocalNetwork {
-            nu7: Some(BlockHeight::from_u32(2_000)),
-            ..regtest_network()
-        };
+        let ahead = local(&[(NetworkUpgrade::Nu6_3, 1), (NetworkUpgrade::Nu7, 2_000)]);
         assert_eq!(proposal_expiry(&ahead, 1_500, 1_152), 1_999);
         assert_eq!(
             proposal_expiry(&ahead, 2_500, 1_152),
@@ -1665,13 +1818,16 @@ mod tests {
             proposal_expiry(&ahead, 100, 1_152),
             crate::vault::expiry_height(100, 1_152)
         );
-        let unknown = LocalNetwork {
-            nu7: None,
-            ..regtest_network()
-        };
+        let unknown = local(&[(NetworkUpgrade::Nu6_3, 1)]);
         assert_eq!(
             proposal_expiry(&unknown, 1_500, 1_152),
             crate::vault::expiry_height(1_500, 1_152)
+        );
+        let nu8_ahead = local(&[(NetworkUpgrade::Nu7, 1), (NetworkUpgrade::Nu8, 2_000)]);
+        assert_eq!(proposal_expiry(&nu8_ahead, 1_500, 1_152), 1_999);
+        assert_eq!(
+            proposal_expiry(&nu8_ahead, 2_500, 1_152),
+            crate::vault::expiry_height_scaled(2_500, 1_152, 3)
         );
     }
 
@@ -1679,11 +1835,14 @@ mod tests {
     fn expiry_windows_keep_their_duration_after_nu7() {
         let main = ZafeNetwork::Main;
         let week = crate::vault::DEFAULT_PROPOSAL_EXPIRY_BLOCKS;
-        assert_eq!(block_scale(&main, MAINNET_NU7_HEIGHT - 1), 1);
-        assert_eq!(block_scale(&main, MAINNET_NU7_HEIGHT), 3);
+        assert_eq!(
+            block_scale(&main, mainnet_height(NetworkUpgrade::Nu7) - 1),
+            1
+        );
+        assert_eq!(block_scale(&main, mainnet_height(NetworkUpgrade::Nu7)), 3);
         let before = proposal_expiry(&main, 3_000_001, week);
         assert!((3_000_001 + week..3_000_001 + week + 144).contains(&before));
-        let target = MAINNET_NU7_HEIGHT + 10;
+        let target = mainnet_height(NetworkUpgrade::Nu7) + 10;
         let after = proposal_expiry(&main, target, week);
         assert!((target + 3 * week..target + 3 * week + 3 * 144).contains(&after));
         assert_eq!(after % (3 * 144), 0);
@@ -1693,7 +1852,7 @@ mod tests {
             expiry > tip && expiry - tip <= e.max_expiry_delta
         };
         assert!(check(target - 1, after));
-        assert!(check(MAINNET_NU7_HEIGHT - 50, after));
+        assert!(check(mainnet_height(NetworkUpgrade::Nu7) - 50, after));
         assert!(!check(target - 1, after + 3 * 144 + 3 * 96 + 1));
         let e = crate::node::expectations(&main, &[], 3_000_000, week).unwrap();
         assert_eq!(e.max_expiry_delta, week + 1 + 96 + 144);

@@ -142,6 +142,15 @@ abstract final class AppTypography {
 
   static const labelSmall = labelMedium;
 
+  static const labelFigures = TextStyle(
+    fontFamily: 'DM Sans',
+    fontWeight: FontWeight.w500,
+    fontSize: 14,
+    height: 20 / 14,
+    letterSpacing: 0,
+    fontFeatures: kTabularFigures,
+  );
+
   static const codeMedium = _mono;
 
   static const codeSmall = _mono;

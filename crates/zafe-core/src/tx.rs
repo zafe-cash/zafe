@@ -64,6 +64,7 @@ pub fn spends_to_sign(
 
     let mut found: Vec<SpendToSign> = Vec::new();
     Verifier::new(pczt.clone())
+        .map_err(|e| TxError::Parse(format!("{e:?}")))?
         .with_ironwood::<TxError, _>(|bundle| {
             for (index, action) in bundle.actions().iter().enumerate() {
                 let spend = action.spend();
@@ -108,6 +109,7 @@ pub fn spends_to_sign(
 pub fn spent_nullifiers(pczt: &Pczt) -> Result<Vec<[u8; 32]>, TxError> {
     let mut found = Vec::new();
     Verifier::new(pczt.clone())
+        .map_err(|e| TxError::Parse(format!("{e:?}")))?
         .with_ironwood::<TxError, _>(|bundle| {
             found.extend(
                 bundle
@@ -121,10 +123,18 @@ pub fn spent_nullifiers(pczt: &Pczt) -> Result<Vec<[u8; 32]>, TxError> {
     Ok(found)
 }
 
+pub fn paid_fee(pczt: &[u8]) -> Option<u64> {
+    match *Pczt::parse(pczt).ok()?.ironwood().value_sum() {
+        (fee, false) => Some(fee),
+        _ => None,
+    }
+}
+
 pub fn shielded_sighash(pczt: &Pczt) -> Result<[u8; 32], TxError> {
-    Ok(Signer::new(pczt.clone())
+    Signer::new(pczt.clone())
         .map_err(|e| TxError::Parse(format!("{e:?}")))?
-        .shielded_sighash())
+        .shielded_sighash()
+        .map_err(|e| TxError::Parse(format!("{e:?}")))
 }
 
 pub fn check_signed(pczt: &Pczt, tx: &[u8]) -> Result<[u8; 32], TxError> {
@@ -173,6 +183,7 @@ fn has_unsigned_orchard_spends(pczt: &Pczt) -> Result<bool, TxError> {
     }
     let mut unsigned = false;
     Verifier::new(pczt.clone())
+        .map_err(|e| TxError::Parse(format!("{e:?}")))?
         .with_orchard::<TxError, _>(|bundle| {
             unsigned = bundle
                 .actions()

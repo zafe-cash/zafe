@@ -18,6 +18,7 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/tx_chain_facts_provider.dart';
 import '../../rust/api/proposals.dart' as rust;
 import 'proposal_status.dart';
 import 'proposal_timeline.dart';
@@ -56,10 +57,23 @@ class ProposalBody extends ConsumerWidget {
     final txid = p.txid ?? progress?.txid;
 
     final payment = p.payments.isEmpty ? null : p.payments.first;
+    final facts = txid != null && p.stage == rust.ProposalStage.sent
+        ? ref.watch(txChainFactsProvider(txid)).value
+        : null;
+    final mined = facts != null && facts.minedHeight > 0;
     final details = <Widget>[
       if (payment != null && p.payments.length == 1 && payment.memo.isNotEmpty)
         DetailRow(label: 'Message', value: payment.memo),
       if (showReview) _ReviewRows(id: p.id),
+      if (mined && facts.blockTimeSecs > 0)
+        DetailRow(
+          label: 'Sent',
+          value: formatTimestamp(BigInt.from(facts.blockTimeSecs)),
+        ),
+      if (mined) ...[
+        DetailRow(label: 'Block', value: '${facts.minedHeight}'),
+        DetailRow(label: 'Confirmations', value: '${facts.confirmations}'),
+      ],
       if (txid != null) TxIdRow(txid: txid),
     ];
     return Column(

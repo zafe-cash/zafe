@@ -274,6 +274,7 @@ async fn vault_pays_on_regtest() {
         }],
         consensus_branch_id: BranchId::for_height(&network, BlockHeight::from_u32(tip + 1)).into(),
         tip_height: tip,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(&network, tip),
         max_expiry_delta: 1 + zafe_core::wallet::block_scale(&network, tip + 1)
             * (8064 + 96 + zafe_core::vault::EXPIRY_ROUNDING_BLOCKS),
     };
@@ -283,7 +284,7 @@ async fn vault_pays_on_regtest() {
     assert!(actions >= 3, "three spends");
     assert_eq!(
         checked.fee_zat,
-        5_000 * actions,
+        small_expected.marginal_fee_zat * actions,
         "the fee covers the forced spends"
     );
     assert!(matches!(
@@ -301,6 +302,7 @@ async fn vault_pays_on_regtest() {
         }],
         consensus_branch_id: BranchId::for_height(&network, BlockHeight::from_u32(tip + 1)).into(),
         tip_height: tip,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(&network, tip),
         max_expiry_delta: 1 + zafe_core::wallet::block_scale(&network, tip + 1)
             * (8064 + 96 + zafe_core::vault::EXPIRY_ROUNDING_BLOCKS),
     };
@@ -349,6 +351,7 @@ async fn vault_pays_on_regtest() {
     let pk = ProvingKey::build(OrchardCircuitVersion::PostNu6_3);
     let vk = VerifyingKey::build(OrchardCircuitVersion::PostNu6_3);
     let proved = Prover::new(signed)
+        .unwrap()
         .create_ironwood_proof(zafe_core::zrng::zrng(), &pk)
         .unwrap()
         .finish();

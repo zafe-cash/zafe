@@ -257,7 +257,7 @@ fn payment_flow_through_bridge() {
         }],
     )
     .unwrap();
-    assert_eq!(estimated, 10_000);
+    assert_eq!(estimated, 2_000);
     let id = proposals::propose_payment(
         relay.clone(),
         lwd.clone(),
@@ -321,7 +321,7 @@ fn payment_flow_through_bridge() {
         )
         .unwrap();
         assert!(r.verified, "review failed: {}", r.problem);
-        assert_eq!(r.fee_zat, 10_000);
+        assert_eq!(r.fee_zat, 2_000);
         assert!(
             r.expiry_height > r.tip_height + 7_000,
             "expiry {} too close to tip {}",
@@ -773,7 +773,7 @@ fn payment_flow_through_bridge() {
     assert_eq!(sent.len(), 2, "{csv}");
     assert!(sent.iter().any(|l| l.contains(&txid)
         && l.contains(&payee)
-        && l.contains(",-1.00000000,0.00010000,grant #1,")));
+        && l.contains(",-1.00000000,0.00002000,grant #1,")));
     assert!(sent
         .iter()
         .any(|l| l.contains(&txid2) && l.contains(",-0.50000000,")));

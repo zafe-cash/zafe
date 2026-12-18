@@ -64,6 +64,7 @@ fn main() {
             let keygen_ms = t.elapsed().as_millis();
             let t = Instant::now();
             let _proved = Prover::new(pczt)
+                .unwrap()
                 .create_ironwood_proof(zafe_core::zrng::zrng(), &pk)
                 .unwrap()
                 .finish();

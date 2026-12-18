@@ -14,6 +14,7 @@ import '../providers/device_lock_provider.dart';
 import '../providers/other_vaults_waiting_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
+import '../providers/sync_progress_provider.dart';
 import '../providers/vault_provider.dart';
 import 'desk_unlinked.dart';
 import 'desktop_kit.dart';
@@ -613,7 +614,10 @@ DeskSyncState deskSyncState(WidgetRef ref) {
   } else if (failure != null) {
     label = failure.statusLabel;
   } else if (vault.syncing) {
-    label = vault.firstSync ? 'First sync...' : 'Syncing...';
+    label = syncingLabel(
+      firstSync: vault.firstSync,
+      progress: ref.watch(syncProgressProvider),
+    );
   } else if (vault.balance != null) {
     label = 'Synced';
   } else {

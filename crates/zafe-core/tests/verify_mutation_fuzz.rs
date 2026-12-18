@@ -56,6 +56,7 @@ fn mutate(tail_only: bool) {
         consensus_branch_id: branch_id(),
         tip_height: TARGET_HEIGHT - 1,
         max_expiry_delta: 100,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(&nu6_3_network(), TARGET_HEIGHT - 1),
     };
     let base = verify_pczt(&pczt, &fvk, &exp).unwrap();
     let bytes = pczt.serialize().unwrap();

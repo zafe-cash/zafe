@@ -78,6 +78,7 @@ fn expect(payments: Vec<Payment>) -> Expectations {
         consensus_branch_id: branch_id(),
         tip_height: TARGET_HEIGHT - 1,
         max_expiry_delta: 100,
+        marginal_fee_zat: zafe_core::wallet::marginal_fee(&nu6_3_network(), TARGET_HEIGHT - 1),
     }
 }
 
@@ -883,6 +884,7 @@ fn rejects_a_pczt_that_still_carries_a_dummy_spending_key() {
 
 fn with_user_address(pczt: Pczt, output_action: usize, user_address: String) -> Pczt {
     pczt::roles::updater::Updater::new(pczt)
+        .unwrap()
         .update_ironwood_with(|mut updater| {
             updater.update_action_with(output_action, |mut action| {
                 action.set_output_user_address(user_address);
@@ -952,5 +954,102 @@ fn user_address_must_contain_the_output_recipient() {
     assert!(
         matches!(err, VerifyError::UserAddressMismatch(_)),
         "{err:?}"
+    );
+}
+
+#[test]
+fn rejects_a_deferred_anchor() {
+    use zcash_primitives::transaction::{builder::DeferredPcztBuilder, fees::zip317};
+    use zcash_protocol::value::Zatoshis;
+    let v = Vault::new(60);
+    let payee = outside_address(7);
+    let note = receive_ironwood_note(&v.fvk, v.fvk.address_at(0u32, Scope::External), FUNDS);
+    let mut builder = DeferredPcztBuilder::new::<zip317::FeeError>(
+        nu6_3_network(),
+        TARGET_HEIGHT.into(),
+        BundlePadding::DEFAULT,
+        BundlePadding::DEFAULT,
+    )
+    .unwrap();
+    builder
+        .add_ironwood_spend::<zip317::FeeError>(v.fvk.clone(), note)
+        .unwrap();
+    for out in [
+        v.pay(payee, 400_000, &MemoBytes::empty()),
+        v.change(FUNDS - 400_000 - FEE_2_ACTIONS),
+    ] {
+        builder
+            .add_ironwood_output::<zip317::FeeError>(
+                out.ovk,
+                out.recipient,
+                Zatoshis::const_from_u64(out.value),
+                out.memo,
+            )
+            .unwrap();
+    }
+    let parts = builder
+        .build_for_pczt(zafe_core::zrng::zrng(), &zip317::FeeRule::standard())
+        .unwrap()
+        .pczt_parts;
+    let pczt = pczt::roles::creator::Creator::build_from_parts(parts).unwrap();
+    assert!(pczt.ironwood().anchor().is_none());
+    assert_eq!(
+        verify_pczt(
+            &pczt,
+            &v.fvk,
+            &expect(vec![payment(payee, 400_000, &MemoBytes::empty())])
+        ),
+        Err(VerifyError::DeferredAnchor)
+    );
+}
+
+#[test]
+fn the_fee_follows_the_marginal_fee_of_the_proposal_height() {
+    let v = Vault::new(61);
+    let payee = outside_address(7);
+    let reduced = 2 * 1_000;
+    let note = receive_ironwood_note(&v.fvk, v.fvk.address_at(0u32, Scope::External), FUNDS);
+    let (anchor, path) = witness(&note);
+    let pczt = build_pczt_with_fee(
+        &v.fvk,
+        note,
+        path,
+        anchor,
+        vec![
+            v.pay(payee, 400_000, &MemoBytes::empty()),
+            v.change(FUNDS - 400_000 - reduced),
+        ],
+        Some(reduced),
+    );
+    let payments = vec![payment(payee, 400_000, &MemoBytes::empty())];
+    let at = |marginal_fee_zat| Expectations {
+        marginal_fee_zat,
+        ..expect(payments.clone())
+    };
+    assert_eq!(
+        verify_pczt(&pczt, &v.fvk, &at(1_000)).unwrap().fee_zat,
+        reduced
+    );
+    assert_eq!(
+        zafe_core::tx::paid_fee(&pczt.clone().serialize().unwrap()),
+        Some(reduced)
+    );
+    assert_eq!(
+        verify_pczt(&pczt, &v.fvk, &at(5_000)),
+        Err(VerifyError::WrongFee {
+            expected: FEE_2_ACTIONS,
+            actual: reduced,
+        })
+    );
+    let old = v.pczt(vec![
+        v.pay(payee, 400_000, &MemoBytes::empty()),
+        v.change(FUNDS - 400_000 - FEE_2_ACTIONS),
+    ]);
+    assert_eq!(
+        verify_pczt(&old, &v.fvk, &at(1_000)),
+        Err(VerifyError::WrongFee {
+            expected: reduced,
+            actual: FEE_2_ACTIONS,
+        })
     );
 }

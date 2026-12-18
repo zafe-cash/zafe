@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../config/block_explorer.dart';
 import '../../config/network_config.dart';
 import '../../formatting/member_label.dart';
 import '../../privacy/privacy_mask.dart';
@@ -371,16 +370,11 @@ class _TxIdRowState extends State<TxIdRow> {
   @override
   Widget build(BuildContext context) {
     final txid = widget.txid;
-    final explorer = explorerTxUri(txid) != null;
     return GestureDetector(
       onLongPress: _copy,
       child: AppTappable(
-        onTap: () async {
-          if (!await openTxInExplorer(txid) && mounted) await _copy();
-        },
-        semanticsLabel: explorer
-            ? 'Open transaction in block explorer'
-            : 'Copy transaction ID',
+        onTap: _copy,
+        semanticsLabel: 'Copy transaction ID',
         child: DetailRow(
           label: 'Tx ID',
           value: txid.length > 16
@@ -398,7 +392,7 @@ class _TxIdRowState extends State<TxIdRow> {
                     color: context.colors.icon.value,
                   )
                 : AppIcon(
-                    explorer ? AppIcons.arrowUpRight : AppIcons.copy,
+                    AppIcons.copy,
                     key: const ValueKey('icon'),
                     size: 16,
                     color: context.colors.icon.muted,
