@@ -134,7 +134,10 @@ no external audit yet.
         `wallet::marginal_fee`, deferred anchor refused, history fees read from the PCZT,
         app `minimumFeeZat` 1,000, site copy for NU8 (names 0.1.31). 0.1.31 also brings
         the sync percentage, chain facts on sent payments, Share receipt, and drops the
-        zecblock link. To do: a testnet send on a phone, then release; swap the patch for
+        zecblock link. Phone run 2026-12-21 on testnet (new vault "Dry run 0.1.31": the
+        phone joined, co-signers B and C in `~/.cache/zafe-dry131`): faucet receipt seen
+        pending then mined, a 2-of-3 send mined (block 4768905), block facts and Share
+        receipt on both. `mainnet-v0.1.31` tagged on `6ce59a3`. To do: swap the patch for
         crates.io releases when they exist.
       - 2026-12-18: the testnet phone on 0.1.30 shows "Storage problem":
         `TruncateCommitmentTree { pool: Sapling, height: 4727808, error: CheckpointPruned }`.
@@ -220,6 +223,18 @@ Done:
 - [x] Mainnet beta: a "beta" label, no vault or fund cap (decided 2026-10-07).
 
 ## App
+
+- [ ] **Faster sync (0.1.32)** (2026-12-21): `sync::run` waits on every request in turn:
+      three subtree-root RPCs per pass, then per 1,000-block batch `GetBlockRange`, then
+      `GetTreeState`, then the scan. Measured on a PC: fetch 0.5-0.95 s per batch vs scan
+      0.04-0.15 s; a pass with one new block 1.5-2.7 s; about 10 s per pass on the phone.
+      Zodl's SDK runs its own loop on the same crates (one batch downloaded ahead, tree
+      state with the blocks, roots once per session); Vizor goes further on forked crates.
+      Plan: our own loop on public steps, keeping the deep-rewind recovery; measure on
+      testnet and mainnet and on the phone.
+- [ ] **Receipt share text** (user, 2026-12-21): the text beside the image is one short
+      "try Zafe" line with the zafe.cash link, not the payment details (the image has them;
+      the text also printed "taz" in lower case).
 
 - [ ] Android Back with the keyboard open pops a pushed screen (seen on Send and the server
       list over adb). Check with a real gesture before changing anything.
@@ -324,6 +339,11 @@ Never checked on a real phone:
 - *(idea)* An illustrator's painted textures and paint-over for the loops.
 
 ## Upstream and waiting on others
+
+- [ ] librustzcash: a PR for #3372 (make the sync steps public; #1566 did it in 2024, never
+      reviewed), a comment on #3035 with the testnet NU8 deep-fork case, and a new issue for
+      `sync::run` repeating "rewinding to h-10" forever when `truncate_to_height` is a
+      no-op. Drafts for the user's review first.
 
 - [ ] **(you)** Post the Discord pointer in `#frost` (`upstream-asks.md`); follow up.
 - [ ] **(you)** Answer Daira's question on how ZIP 2005 could be clearer (draft in chat,
