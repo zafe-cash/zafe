@@ -35,8 +35,8 @@ use crate::{
         MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
+    spending::{period_total, CoinId, Left, Live, ThisPayment},
     vault::{cosigner_id, Vault},
-    week::{week_total, CoinId, Left, Live, ThisPayment},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -109,7 +109,7 @@ pub enum Refusal {
     UnknownSequence,
     #[error("a wait without a start height")]
     WaitWithoutHeight,
-    #[error("the payment is over the weekly limit and doesn't wait")]
+    #[error("the payment is over the limit and doesn't wait")]
     MustWait,
     #[error("this payment never waits")]
     MustNotWait,
@@ -191,7 +191,7 @@ pub struct Checked {
     pub change: u64,
     pub fee: u64,
     pub outflow: u64,
-    pub week_total: u64,
+    pub period_total: u64,
     pub wait: Option<Wait>,
     pub expiry: u32,
     pub replaces: Vec<TxId>,
@@ -479,7 +479,7 @@ fn check_goal<P: Parameters + Clone>(
         Goal::Pay(_) => spent.saturating_sub(change_total),
         Goal::Home | Goal::Forward | Goal::Move(_) => 0,
     };
-    let week = week_total(
+    let counted = period_total(
         view.left,
         view.live,
         &ThisPayment {
@@ -489,6 +489,9 @@ fn check_goal<P: Parameters + Clone>(
         },
         &view.me.public_key,
         view.tip.height,
+        view.rules_in_force()
+            .map(|rules| rules.period)
+            .unwrap_or_default(),
     );
     let sequences: Vec<u32> = effects
         .transparent_bundle()
@@ -506,7 +509,7 @@ fn check_goal<P: Parameters + Clone>(
         lock_height,
         expiry,
         &sequences,
-        week,
+        counted,
         &mut refusals,
     );
     if !matches!(goal, Goal::Move(_)) {
@@ -532,7 +535,7 @@ fn check_goal<P: Parameters + Clone>(
         change: change_total,
         fee,
         outflow,
-        week_total: week,
+        period_total: counted,
         wait,
         expiry,
         replaces: replaces.to_vec(),
@@ -837,7 +840,7 @@ fn check_times<P: Parameters + Clone>(
     lock_height: u32,
     expiry: u32,
     sequences: &[u32],
-    week: u64,
+    counted: u64,
     refusals: &mut Vec<Refusal>,
 ) -> Option<Wait> {
     let tip = view.tip.height;
@@ -861,7 +864,7 @@ fn check_times<P: Parameters + Clone>(
         let must_wait = match (goal, view.rules_in_force()) {
             (_, None) | (Goal::Home | Goal::Forward, _) => false,
             (Goal::Move(_), Some(_)) => true,
-            (Goal::Pay(_), Some(rules)) => week > rules.weekly_limit,
+            (Goal::Pay(_), Some(rules)) => counted > rules.limit,
         };
         if must_wait {
             refusals.push(Refusal::MustWait);

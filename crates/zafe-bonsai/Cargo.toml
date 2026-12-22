@@ -6,6 +6,9 @@ rust-version = "1.91"
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+test-delay = []
+
 [dependencies]
 blake2b_simd = "1"
 nonempty = "0.11"

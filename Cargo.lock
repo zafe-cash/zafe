@@ -8091,6 +8091,7 @@ dependencies = [
  "postcard",
  "rand 0.8.8",
  "tokio",
+ "zafe-bonsai",
  "zafe-core",
  "zafe-proto",
 ]
@@ -8133,6 +8134,7 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
+ "zafe-bonsai",
  "zafe-proto",
  "zafe-relay",
  "zafe-update",

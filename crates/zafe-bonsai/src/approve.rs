@@ -29,8 +29,8 @@ use crate::{
     check::Checked,
     keys::{self, MemberId, MemberSeed, PUBLIC_KEY_BYTES, SIGNATURE_BYTES},
     payment::{zatoshis, FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
+    spending::{is_waiting, outflow, CoinId, Live},
     vault::Vault,
-    week::{CoinId, Live},
 };
 
 pub const APPROVAL_VERSION: u16 = 1;
@@ -219,7 +219,17 @@ pub fn read_live(
             .pq_outputs()
             .iter()
             .any(|output| !is_ours(output.commitment()));
+    let effects = pczt.clone().into_effects().map_err(finishing)?;
+    let waits = is_waiting(
+        effects.lock_time(),
+        u32::from(effects.expiry_height()),
+        bundle
+            .pq_inputs()
+            .iter()
+            .map(|input| input.sequence().unwrap_or(FINAL_SEQUENCE)),
+    );
     Ok(Live {
+        waits,
         id: tally.payment,
         coins: bundle
             .pq_inputs()
@@ -229,11 +239,7 @@ pub fn read_live(
                 index: *input.prevout_index(),
             })
             .collect(),
-        outflow: if pays_others {
-            spent.saturating_sub(returned)
-        } else {
-            0
-        },
+        outflow: outflow(spent, returned, pays_others),
         expiry: *pczt.global().expiry_height(),
         proposer,
         approvers: tally

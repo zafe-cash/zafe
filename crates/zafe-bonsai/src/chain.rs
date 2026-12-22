@@ -4,7 +4,6 @@ use zcash_protocol::consensus::{
 
 pub const BLOCKS_PER_HOUR: u32 = 144;
 pub const BLOCKS_PER_DAY: u32 = 24 * BLOCKS_PER_HOUR;
-pub const BLOCKS_PER_WEEK: u32 = 7 * BLOCKS_PER_DAY;
 pub const TIP_LEAD_BLOCKS: u32 = BLOCKS_PER_HOUR / 2;
 pub const TIP_CLOCK_SECS: u64 = 30 * 60;
 
@@ -47,8 +46,12 @@ impl<P: Parameters + Clone> Chain<P> {
     }
 
     pub fn supports_vaults_at(&self, height: u32) -> bool {
-        self.params
-            .is_nu_active(NetworkUpgrade::Nu8, BlockHeight::from_u32(height))
+        let is_test_build_on_mainnet =
+            cfg!(feature = "test-delay") && self.network() == NetworkType::Main;
+        !is_test_build_on_mainnet
+            && self
+                .params
+                .is_nu_active(NetworkUpgrade::Nu8, BlockHeight::from_u32(height))
     }
 
     pub fn upgrade_after(&self, height: u32) -> Option<u32> {

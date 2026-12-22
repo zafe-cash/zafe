@@ -3,20 +3,27 @@ use proptest::prelude::*;
 use super::support::*;
 use crate::{
     chain::{Chain, Tip, BLOCKS_PER_DAY},
+    check::Refusal,
     keys::{Statement, StatementSignature},
     rules::{
         expiry_without_wait, is_as_strict, is_not_too_far, leaves_full_delay, waiting, Delay,
-        PolicyChange, PolicyRefusal, RuleBook, Rules, Starts, TimeError, APPROVAL_BLOCKS,
+        Period, PolicyChange, PolicyRefusal, RuleBook, Rules, Starts, TimeError, APPROVAL_BLOCKS,
         SEND_BLOCKS,
     },
+    spending::Left,
     vault::Vault,
 };
 
 const VAULT_ID: [u8; 32] = [8; 32];
 
 fn limits(zec: u64, delay: Delay) -> Option<Rules> {
+    limits_over(zec, Period::SevenDays, delay)
+}
+
+fn limits_over(zec: u64, period: Period, delay: Delay) -> Option<Rules> {
     Some(Rules {
-        weekly_limit: zec * ZEC,
+        limit: zec * ZEC,
+        period,
         delay,
     })
 }
@@ -50,6 +57,8 @@ fn stricter_rules_start_at_once() {
         limits(49, Delay::ThreeDays),
         limits(50, Delay::SevenDays),
         limits(0, Delay::SevenDays),
+        limits_over(50, Period::ThirtyDays, Delay::ThreeDays),
+        limits_over(10, Period::ThirtyDays, Delay::SevenDays),
     ] {
         let next = accepted(&book(), rules, TIP);
         assert_eq!(next.in_force(TIP), rules);
@@ -67,6 +76,10 @@ fn looser_and_mixed_rules_start_after_the_old_delay() {
         limits(50, Delay::OneDay),
         limits(10, Delay::OneDay),
         limits(90, Delay::SevenDays),
+        limits_over(50, Period::OneDay, Delay::ThreeDays),
+        limits_over(1, Period::OneDay, Delay::SevenDays),
+        limits_over(51, Period::ThirtyDays, Delay::ThreeDays),
+        limits_over(50, Period::ThirtyDays, Delay::OneDay),
     ] {
         let next = accepted(&book(), rules, TIP);
         let start = TIP + APPROVAL_BLOCKS + Delay::ThreeDays.blocks();
@@ -74,6 +87,52 @@ fn looser_and_mixed_rules_start_after_the_old_delay() {
         assert_eq!(next.in_force(start), rules);
         assert_eq!(next.next_start(TIP), Some((start, rules)));
     }
+}
+
+fn spent(days_ago: u32, zec: u64) -> Left {
+    Left {
+        height: TIP - days_ago * BLOCKS_PER_DAY,
+        amount: zec * ZEC,
+        waited: false,
+    }
+}
+
+fn must_wait(world: &World, zec: u64) -> bool {
+    let payees = [legacy_payee(zec * ZEC - 20_000)];
+    let draft = honest_draft(world, &world.coins[..1], &payees, None);
+    let refusals = world.refusals(&forge(world, &draft), &payees);
+    assert!(refusals.is_empty() || refusals == [Refusal::MustWait]);
+    !refusals.is_empty()
+}
+
+#[test]
+fn a_longer_period_counts_older_payments_at_once() {
+    let mut world = World::new();
+    world.left = vec![spent(2, 30), spent(10, 15)];
+    world.rules = RuleBook::new(VAULT_ID, limits_over(50, Period::OneDay, Delay::OneDay));
+    assert!(!must_wait(&world, 50));
+    world.rules = accepted(&world.rules, limits(50, Delay::OneDay), TIP);
+    assert!(!must_wait(&world, 20));
+    assert!(must_wait(&world, 21));
+    let longer = limits_over(50, Period::ThirtyDays, Delay::OneDay);
+    world.rules = accepted(&world.rules, longer, TIP);
+    assert!(!must_wait(&world, 5));
+    assert!(must_wait(&world, 6));
+}
+
+#[test]
+fn a_shorter_period_counts_the_long_way_until_it_starts() {
+    let mut world = World::new();
+    let old = limits_over(50, Period::ThirtyDays, Delay::OneDay);
+    let new = limits_over(50, Period::OneDay, Delay::OneDay);
+    let proposed = TIP - APPROVAL_BLOCKS - Delay::OneDay.blocks() + 1;
+    world.left = vec![spent(10, 45)];
+    world.rules = accepted(&RuleBook::new(VAULT_ID, old), new, proposed);
+    assert_eq!(world.rules.in_force(TIP), old);
+    assert!(must_wait(&world, 6));
+    world.rules = accepted(&RuleBook::new(VAULT_ID, old), new, proposed - 1);
+    assert_eq!(world.rules.in_force(TIP), new);
+    assert!(!must_wait(&world, 50));
 }
 
 #[test]
@@ -191,13 +250,14 @@ fn a_policy_signature_is_never_a_payment_signature() {
 #[test]
 fn every_signed_field_changes_the_message() {
     let change = book().propose(None, TIP).unwrap();
-    let mut variants = vec![change; 7];
+    let mut variants = vec![change; 8];
     variants[1].vault_id[0] ^= 1;
     variants[2].replaces[0] ^= 1;
     variants[3].rules = limits(1, Delay::OneDay);
     variants[4].rules = limits(1, Delay::ThreeDays);
     variants[5].rules = limits(2, Delay::OneDay);
     variants[6].starts = Starts::AtOnce;
+    variants[7].rules = limits_over(1, Period::OneDay, Delay::OneDay);
     let messages: std::collections::HashSet<_> =
         variants.iter().map(PolicyChange::message).collect();
     assert_eq!(messages.len(), variants.len());
@@ -230,10 +290,14 @@ fn upgrades_cut_plain_payments_and_postpone_waiting_ones() {
 
 fn any_rules() -> impl Strategy<Value = Option<Rules>> {
     let delay = prop::sample::select(vec![Delay::OneDay, Delay::ThreeDays, Delay::SevenDays]);
-    prop::option::of((0u64..5, delay).prop_map(|(weekly_limit, delay)| Rules {
-        weekly_limit,
-        delay,
-    }))
+    let period = prop::sample::select(vec![Period::OneDay, Period::SevenDays, Period::ThirtyDays]);
+    prop::option::of(
+        (0u64..5, period, delay).prop_map(|(limit, period, delay)| Rules {
+            limit,
+            period,
+            delay,
+        }),
+    )
 }
 
 proptest! {

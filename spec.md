@@ -79,8 +79,14 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
    log order and sends. Nobody is asked after that. Any member's app
    can do it if that one fails.
 
-**Coins.** A payment holds its coins while someone other than its proposer has approved it and it can
-still be mined. A payment that replaces others must spend a coin of each, so only one can happen.
+**Coins.** A payment holds its coins, change included, while someone other than its proposer has approved
+it and it can still be mined. A member's app also holds the coins of whatever that member approved. A
+payment that replaces others must spend a coin of each, so only one can happen. A new payment never picks a
+held coin unless it replaces or cancels the payment holding it, because that would silently cancel it.
+
+A payment without a delay takes the largest coins first. One with a delay takes the coins that add up to
+the least that covers it, because they stay held for days. The app shows three amounts: the total, what is
+held, and what a new payment can use.
 
 A payment is at most 300,000 bytes. Beyond that the app first joins coins with a payment to itself.
 If less than 57 zatoshi would be left over, no exact fee is possible, and the app asks for another amount.
@@ -92,8 +98,8 @@ A declined payment that someone already approved can still be sent until it expi
 
 Optional, off by default, set at creation or later under Settings.
 
-**"Payments over 50 ZEC a week wait 1 day after approval closes."** Two values: a **limit** per 7 days,
-from 0 to any amount, and a **delay** of 1, 3 or 7 days. It isn't an allowance one person can spend
+**"Payments over 50 ZEC in 7 days wait 1 day after approval closes."** Three values: a **limit**, from 0 to
+any amount, the **period** it covers, 1, 7 or 30 days (7 unless changed), and a **delay** of 1, 3 or 7 days. It isn't an allowance one person can spend
 alone, as on Safe or Squads: every payment still needs k approvals, and the wording must not suggest
 otherwise.
 
@@ -102,13 +108,13 @@ otherwise.
 - **The network enforces the delay.** The payment's `lock_time` is signed, and nodes refuse the
   transaction until that block. Tested on testnet: refused one block early, mined in the first block
   allowed.
-- **Members' apps enforce the limit.** The chain can't see it. Each app adds up the week itself and
+- **Members' apps enforce the limit.** The chain can't see it. Each app adds up the period itself and
   refuses to sign a payment over the limit unless it has the delay. One honest app among the k signers is
   enough. k members using other software can ignore it. The app must not claim more than this.
 
 ### Counting
 
-The week is what left the vault without a delay in the last 24,192 blocks, plus every payment without a
+The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus every payment without a
 delay that can still be mined and that this member approved, or someone other than its proposer did,
 declined or not, plus this one. If the total is over
 the limit, this payment waits.
@@ -119,7 +125,9 @@ the limit, this payment waits.
 - A member counts what they approved themselves, their own proposals included. Otherwise they could
   approve a second payment and one other person could finish both.
 - Payments that waited don't count: they had their delay, and counting them would make every payment wait
-  for the next week. A phone reads this from the mined transaction, not from the log.
+  for the next period. A phone reads this from the mined transaction, not from the log: a lock time, an
+  expiry exactly 2 days after it, and `0xFFFFFFFE` on every input.
+- The period is the one of the policy in force at the tip, also for payments made under an earlier policy.
 - Where payments share coins, the count is the most that could really leave. Payments back to the vault
   don't count.
 - Two members who each propose and approve their own payment don't see each other's in the count, so
@@ -164,13 +172,15 @@ Home shows "Ready to send" for two days. After that the payment expires and noth
 
 ### Changing the policy
 
-A change takes k members. A lower limit or a longer delay applies at once. Anything else, including a
+A change takes k members. It applies at once only if every part is as strict or stricter: the limit equal
+or lower, the period equal or longer, the delay equal or longer. For the same limit a longer period counts
+everything a shorter one does and more, so it never lets more out. Anything else, including a
 mixed change or turning it off, applies at a fixed height `E ≥ T + A + D` under the old policy, and apps
 sign only while `E ≥ their tip + D`. Otherwise someone could turn it off and then drain the vault. k
 members can cancel it before `E`.
 
 Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
-payment. The signed text holds the vault ID, the new values, `E` and a hash that chains every policy before
+payment. The signed text holds the vault ID, the new limit, period and delay, `E` and a hash that chains every policy before
 it, so an old one can't be used again, even if the values come back.
 
 ## 7. Replacing, adding and removing members

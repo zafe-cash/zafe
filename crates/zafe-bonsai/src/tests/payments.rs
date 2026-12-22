@@ -10,6 +10,7 @@ use crate::{
         propose_transfer, split_change, worth_moving, Coin, Payee, PaymentError, Proposal,
     },
     rules::Delay,
+    spending::Holds,
 };
 
 fn propose(world: &World, coins: &[Coin], payees: &[Payee]) -> Result<Proposal, PaymentError> {
@@ -174,22 +175,32 @@ fn addresses_that_expire_first_are_refused() {
 }
 
 #[test]
-fn coins_are_chosen_largest_first() {
+fn coins_are_chosen_largest_first_unless_the_payment_waits() {
     let world = World::new();
     let available = [coin(1, ZEC), coin(2, 5 * ZEC), coin(3, 3 * ZEC)];
-    let choose = |amount| {
+    let choose = |amount, delay| {
         coins_for_payment(
             &world.chain,
             &world.vault,
             &available,
+            &Holds {
+                live: &[],
+                me: &world.me.public_key,
+                tip: TIP,
+            },
+            &[],
             &[legacy_payee(amount)],
-            &timing(Some(Delay::OneDay)),
+            &timing(delay),
         )
     };
-    assert_eq!(choose(4 * ZEC), Ok(vec![available[1]]));
-    assert_eq!(choose(5 * ZEC), Ok(vec![available[1], available[2]]));
+    assert_eq!(choose(4 * ZEC, None), Ok(vec![available[1]]));
+    let waits = Some(Delay::OneDay);
+    assert_eq!(choose(2 * ZEC, None), Ok(vec![available[1]]));
+    assert_eq!(choose(2 * ZEC, waits), Ok(vec![available[2]]));
+    assert_eq!(choose(3 * ZEC, waits), Ok(vec![available[2], available[0]]));
+    assert_eq!(choose(5 * ZEC, None), Ok(vec![available[1], available[2]]));
     assert!(matches!(
-        choose(9 * ZEC),
+        choose(9 * ZEC, None),
         Err(PaymentError::NotEnough { .. })
     ));
 }

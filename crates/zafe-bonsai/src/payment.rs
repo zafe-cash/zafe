@@ -34,8 +34,8 @@ use crate::{
     chain::{Chain, Tip, BLOCKS_PER_HOUR},
     keys::MemberId,
     rules::{self, Delay, TimeError},
+    spending::{CoinId, Holds, Live},
     vault::Vault,
-    week::{CoinId, Live},
 };
 
 pub const MAX_PAYMENT_BYTES: usize = 300_000;
@@ -44,6 +44,7 @@ pub const FINAL_SEQUENCE: u32 = u32::MAX;
 pub const WAITING_SEQUENCE: u32 = u32::MAX - 1;
 pub const LEGACY_DUST: u64 = 54;
 
+const SEARCH_STEPS: usize = 100_000;
 const CHANGE_WORTH_SPENDS: u64 = 10;
 const MIN_SHIELDED_ACTIONS: usize = 2;
 const SECS_PER_BLOCK: u64 = 3600 / BLOCKS_PER_HOUR as u64;
@@ -86,6 +87,8 @@ pub enum PaymentError {
     NotEnough { short: u64 },
     #[error("{leftover} zatoshis are left over, too few for a change coin")]
     LeftoverTooSmall { leftover: u64 },
+    #[error("no coin of {0} is left to replace it with")]
+    NothingToReplace(TxId),
     #[error("the payment needs about {bytes} bytes; join coins first")]
     TooLarge { bytes: usize },
     #[error("payments from this vault aren't possible at this height")]
@@ -703,36 +706,213 @@ pub fn propose_cancel<P: Parameters + Clone>(
     propose_transfer(chain, vault, vault, &[*coin], &timing, rng)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Balance {
+    pub total: u64,
+    pub held: u64,
+    pub available: u64,
+}
+
+pub fn balance<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    coins: &[Coin],
+    holds: &Holds<'_>,
+) -> Result<Balance, PaymentError> {
+    let free = holds.free(coins, &[]);
+    let usable = worth_moving(chain, vault, &free, holds.tip.saturating_add(1))?;
+    Ok(Balance {
+        total: sum(coins.iter().map(|coin| coin.value))?,
+        held: holds.held_by_the_vault(coins),
+        available: sum(usable.iter().map(|coin| coin.value))?,
+    })
+}
+
 pub fn coins_for_payment<P: Parameters + Clone>(
     chain: &Chain<P>,
     vault: &Vault,
-    available: &[Coin],
+    coins: &[Coin],
+    holds: &Holds<'_>,
+    replaces: &[TxId],
     payees: &[Payee],
     timing: &Timing,
 ) -> Result<Vec<Coin>, PaymentError> {
     let (_, expiry) = timing.heights(chain)?;
     let targets = read_payees(chain.params(), vault, payees, timing.tip, expiry)?;
-    let mut sorted = available.to_vec();
-    sorted.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
-    let mut last = Err(PaymentError::NoCoins);
-    for count in 1..=sorted.len() {
-        last = plan(
-            chain,
-            vault,
-            vault,
-            &sorted[..count],
-            targets.clone(),
-            timing,
-        )
-        .map(|draft| draft.coins);
-        if !matches!(
-            last,
-            Err(PaymentError::NotEnough { .. } | PaymentError::LeftoverTooSmall { .. })
-        ) {
-            break;
+    let mut free = holds.free(coins, replaces);
+    free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
+    let mut chosen = one_coin_of_each(&free, holds.live, replaces)?;
+    free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
+    if timing.delay.is_some() {
+        if let Some(least) = holding_least(chain, vault, &chosen, &free, &targets, timing)? {
+            return Ok(least);
         }
     }
-    last
+    let attempt =
+        |coins: &[Coin]| plan(chain, vault, vault, coins, targets.clone(), timing).map(drop);
+    let mut last = attempt(&chosen);
+    for coin in free {
+        if !needs_more(&last) {
+            break;
+        }
+        chosen.push(coin);
+        last = attempt(&chosen);
+    }
+    last.map(|()| chosen)
+}
+
+fn needs_more(attempt: &Result<(), PaymentError>) -> bool {
+    matches!(
+        attempt,
+        Err(PaymentError::NoCoins
+            | PaymentError::NotEnough { .. }
+            | PaymentError::LeftoverTooSmall { .. })
+    )
+}
+
+fn one_coin_of_each(
+    free: &[Coin],
+    live: &[Live],
+    replaces: &[TxId],
+) -> Result<Vec<Coin>, PaymentError> {
+    let mut chosen: Vec<Coin> = Vec::new();
+    for id in replaces {
+        let replaced = live
+            .iter()
+            .find(|payment| payment.id == *id)
+            .ok_or(PaymentError::NothingToReplace(*id))?;
+        if chosen.iter().any(|coin| replaced.coins.contains(&coin.id)) {
+            continue;
+        }
+        let coin = free
+            .iter()
+            .find(|coin| replaced.coins.contains(&coin.id))
+            .ok_or(PaymentError::NothingToReplace(*id))?;
+        chosen.push(*coin);
+    }
+    Ok(chosen)
+}
+
+fn holding_least<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    fixed: &[Coin],
+    free: &[Coin],
+    targets: &[Target],
+    timing: &Timing,
+) -> Result<Option<Vec<Coin>>, PaymentError> {
+    let height = timing.tip.height.saturating_add(1);
+    let paid = sum(targets.iter().map(|target| target.amount))?;
+    let mut needed = Vec::new();
+    for inputs in 0..=fixed.len() + free.len() {
+        let shape = Shape {
+            vault,
+            inputs,
+            targets,
+            home_coins: 1,
+        };
+        let largest = Shape {
+            home_coins: MAX_CHANGE_COINS,
+            ..shape
+        };
+        if largest.bytes()? > MAX_PAYMENT_BYTES {
+            break;
+        }
+        needed.push(sum([
+            paid,
+            shape.fee(chain.params(), height)?,
+            u64::from(PQ_OUTPUT_DUST_THRESHOLD),
+        ])?);
+    }
+    let cost = cost_of_spending_a_coin(chain, vault, height)?;
+    let worth: Vec<Coin> = free
+        .iter()
+        .filter(|coin| coin.value > cost)
+        .copied()
+        .collect();
+    let mut search = LeastHeld {
+        free: &worth,
+        needed: &needed,
+        best: None,
+        steps: SEARCH_STEPS,
+    };
+    let start = sum(fixed.iter().map(|coin| coin.value))?;
+    search.start_from_the_smallest_enough(fixed.len(), start);
+    search.visit(0, &mut Vec::new(), fixed.len(), start);
+    Ok(search.best.map(|(_, picked)| {
+        fixed
+            .iter()
+            .copied()
+            .chain(picked.into_iter().map(|position| worth[position]))
+            .collect()
+    }))
+}
+
+struct LeastHeld<'a> {
+    free: &'a [Coin],
+    needed: &'a [u64],
+    best: Option<(u64, Vec<usize>)>,
+    steps: usize,
+}
+
+impl LeastHeld<'_> {
+    fn is_enough(&self, inputs: usize, total: u64) -> bool {
+        inputs > 0
+            && self
+                .needed
+                .get(inputs)
+                .is_some_and(|needed| total >= *needed)
+    }
+
+    fn start_from_the_smallest_enough(&mut self, inputs: usize, total: u64) {
+        self.best = (0..self.free.len())
+            .rev()
+            .find(|position| {
+                self.is_enough(inputs + 1, total.saturating_add(self.free[*position].value))
+            })
+            .map(|position| {
+                (
+                    total.saturating_add(self.free[position].value),
+                    vec![position],
+                )
+            });
+    }
+
+    fn visit(&mut self, from: usize, picked: &mut Vec<usize>, inputs: usize, total: u64) {
+        if self.steps == 0 {
+            return;
+        }
+        self.steps -= 1;
+        if self.best.as_ref().is_some_and(|(least, _)| total >= *least) {
+            return;
+        }
+        if self.is_enough(inputs, total) {
+            self.best = Some((total, picked.clone()));
+            return;
+        }
+        let room = self.needed.len().saturating_sub(inputs + 1);
+        for position in from..self.free.len() {
+            let reachable = self.free[position..]
+                .iter()
+                .take(room)
+                .fold(total, |sum, coin| sum.saturating_add(coin.value));
+            if !self
+                .needed
+                .get(inputs + 1)
+                .is_some_and(|needed| reachable >= *needed)
+            {
+                return;
+            }
+            picked.push(position);
+            self.visit(
+                position + 1,
+                picked,
+                inputs + 1,
+                total.saturating_add(self.free[position].value),
+            );
+            picked.pop();
+        }
+    }
 }
 
 pub fn worth_moving<P: Parameters + Clone>(

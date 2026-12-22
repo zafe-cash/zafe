@@ -23,7 +23,7 @@ use crate::{
         assemble, configure, hold_until, propose_move, propose_transfer, seal_naming, PaymentError,
         WAITING_SEQUENCE,
     },
-    rules::{Delay, Rules, APPROVAL_BLOCKS},
+    rules::{Delay, Period, Rules, APPROVAL_BLOCKS},
 };
 
 fn payees() -> Vec<crate::payment::Payee> {
@@ -625,7 +625,8 @@ fn a_shorter_wait_than_the_policy() {
         &honest_draft(&world, &world.coins, &large(), Some(Delay::OneDay)),
     );
     world.rules = book(Some(Rules {
-        weekly_limit: WEEKLY,
+        period: Period::SevenDays,
+        limit: WEEKLY,
         delay: Delay::ThreeDays,
     }));
     assert_eq!(world.refusals(&bytes, &large()), [Refusal::TooLateToSign]);

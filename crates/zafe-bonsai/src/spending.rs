@@ -1,6 +1,10 @@
 use zcash_protocol::TxId;
 
-use crate::{chain::BLOCKS_PER_WEEK, keys::MemberId};
+use crate::{
+    keys::MemberId,
+    payment::{Coin, WAITING_SEQUENCE},
+    rules::{Period, SEND_BLOCKS},
+};
 
 pub const REORG_MARGIN_BLOCKS: u32 = 30;
 const EXACT_GROUP_LIMIT: usize = 20;
@@ -15,6 +19,7 @@ pub struct CoinId {
 pub struct Left {
     pub height: u32,
     pub amount: u64,
+    pub waited: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +27,7 @@ pub struct Live {
     pub id: TxId,
     pub coins: Vec<CoinId>,
     pub outflow: u64,
+    pub waits: bool,
     pub expiry: u32,
     pub proposer: MemberId,
     pub approvers: Vec<MemberId>,
@@ -47,10 +53,54 @@ impl Live {
     }
 }
 
-pub fn without_spent(live: Vec<Live>, spent: &[CoinId]) -> Vec<Live> {
-    live.into_iter()
-        .filter(|payment| !payment.shares_a_coin(spent))
-        .collect()
+pub fn is_waiting(lock_height: u32, expiry: u32, mut sequences: impl Iterator<Item = u32>) -> bool {
+    lock_height != 0
+        && lock_height.checked_add(SEND_BLOCKS) == Some(expiry)
+        && sequences.all(|sequence| sequence == WAITING_SEQUENCE)
+}
+
+pub fn outflow(spent: u64, returned: u64, pays_others: bool) -> u64 {
+    if pays_others {
+        spent.saturating_sub(returned)
+    } else {
+        0
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Holds<'a> {
+    pub live: &'a [Live],
+    pub me: &'a MemberId,
+    pub tip: u32,
+}
+
+impl Holds<'_> {
+    pub fn free(&self, coins: &[Coin], replaces: &[TxId]) -> Vec<Coin> {
+        coins
+            .iter()
+            .filter(|coin| {
+                !self.live.iter().any(|payment| {
+                    !replaces.contains(&payment.id)
+                        && payment.holds_for(self.me, self.tip)
+                        && payment.coins.contains(&coin.id)
+                })
+            })
+            .copied()
+            .collect()
+    }
+
+    pub fn held_by_the_vault(&self, coins: &[Coin]) -> u64 {
+        coins
+            .iter()
+            .filter(|coin| {
+                self.live.iter().any(|payment| {
+                    payment.approved_by_another()
+                        && payment.can_be_mined(self.tip)
+                        && payment.coins.contains(&coin.id)
+                })
+            })
+            .fold(0, |sum, coin| sum.saturating_add(coin.value))
+    }
 }
 
 pub struct ThisPayment<'a> {
@@ -59,20 +109,22 @@ pub struct ThisPayment<'a> {
     pub outflow: u64,
 }
 
-pub fn week_total(
+pub fn period_total(
     left: &[Left],
     live: &[Live],
     this: &ThisPayment<'_>,
     me: &MemberId,
     tip: u32,
+    period: Period,
 ) -> u64 {
     let gone = left
         .iter()
-        .filter(|entry| u64::from(entry.height) + u64::from(BLOCKS_PER_WEEK) > u64::from(tip))
+        .filter(|entry| !entry.waited)
+        .filter(|entry| u64::from(entry.height) + u64::from(period.blocks()) > u64::from(tip))
         .fold(0u64, |sum, entry| sum.saturating_add(entry.amount));
     let mut payments: Vec<(&[CoinId], u64)> = live
         .iter()
-        .filter(|payment| payment.id != this.id && payment.holds_for(me, tip))
+        .filter(|payment| !payment.waits && payment.id != this.id && payment.holds_for(me, tip))
         .map(|payment| (&payment.coins[..], payment.outflow))
         .collect();
     payments.push((this.coins, this.outflow));

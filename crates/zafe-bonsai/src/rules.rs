@@ -5,7 +5,12 @@ use crate::{
 };
 use zcash_protocol::consensus::Parameters;
 
-pub const APPROVAL_BLOCKS: u32 = BLOCKS_PER_DAY;
+pub const DELAY_DAY_BLOCKS: u32 = if cfg!(feature = "test-delay") {
+    12
+} else {
+    BLOCKS_PER_DAY
+};
+pub const APPROVAL_BLOCKS: u32 = DELAY_DAY_BLOCKS;
 pub const SEND_BLOCKS: u32 = 2 * BLOCKS_PER_DAY;
 pub const POLICY_CHANGE_VERSION: u16 = 1;
 
@@ -28,13 +33,48 @@ impl Delay {
     }
 
     pub fn blocks(self) -> u32 {
+        u32::from(self.days()) * DELAY_DAY_BLOCKS
+    }
+
+    pub fn from_days(days: u8) -> Option<Self> {
+        [Delay::OneDay, Delay::ThreeDays, Delay::SevenDays]
+            .into_iter()
+            .find(|delay| delay.days() == days)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Period {
+    OneDay,
+    #[default]
+    SevenDays,
+    ThirtyDays,
+}
+
+impl Period {
+    pub fn days(self) -> u8 {
+        match self {
+            Period::OneDay => 1,
+            Period::SevenDays => 7,
+            Period::ThirtyDays => 30,
+        }
+    }
+
+    pub fn blocks(self) -> u32 {
         u32::from(self.days()) * BLOCKS_PER_DAY
+    }
+
+    pub fn from_days(days: u8) -> Option<Self> {
+        [Period::OneDay, Period::SevenDays, Period::ThirtyDays]
+            .into_iter()
+            .find(|period| period.days() == days)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
-    pub weekly_limit: u64,
+    pub limit: u64,
+    pub period: Period,
     pub delay: Delay,
 }
 
@@ -42,7 +82,9 @@ pub fn is_as_strict(new: Option<Rules>, old: Option<Rules>) -> bool {
     match (new, old) {
         (_, None) => true,
         (None, Some(_)) => false,
-        (Some(new), Some(old)) => new.weekly_limit <= old.weekly_limit && new.delay >= old.delay,
+        (Some(new), Some(old)) => {
+            new.limit <= old.limit && new.delay >= old.delay && new.period >= old.period
+        }
     }
 }
 
@@ -129,7 +171,8 @@ impl PolicyChange {
             None => out.push(0),
             Some(rules) => {
                 out.push(1);
-                out.extend(rules.weekly_limit.to_le_bytes());
+                out.extend(rules.limit.to_le_bytes());
+                out.push(rules.period.days());
                 out.push(rules.delay.days());
             }
         }

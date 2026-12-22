@@ -21,9 +21,9 @@ use crate::{
         assemble, configure, hold_until, read_payees, seal, split_change, Coin, Draft, Payee,
         Shape, Timing, WAITING_SEQUENCE,
     },
-    rules::{self, Delay, RuleBook, Rules},
+    rules::{self, Delay, Period, RuleBook, Rules},
+    spending::{CoinId, Left, Live},
     vault::Vault,
-    week::{CoinId, Left, Live},
 };
 
 pub const TIP: u32 = 4_000_000;
@@ -99,7 +99,8 @@ pub fn timing(delay: Option<Delay>) -> Timing {
 
 pub fn rules() -> Rules {
     Rules {
-        weekly_limit: WEEKLY,
+        limit: WEEKLY,
+        period: Period::SevenDays,
         delay: Delay::OneDay,
     }
 }
@@ -333,6 +334,7 @@ pub fn live(number: u8, coins: &[u8], outflow: u64, proposer: u8, approvers: &[u
         id: TxId::from_bytes([number; 32]),
         coins: coins.iter().map(|number| coin(*number, COIN).id).collect(),
         outflow,
+        waits: false,
         expiry: TIP + WINDOW,
         proposer: person(proposer),
         approvers: approvers.iter().map(|number| person(*number)).collect(),
