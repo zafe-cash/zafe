@@ -300,14 +300,19 @@ Future<void> settle(WidgetTester tester, [int rounds = 6]) async {
   }
 }
 
+bool _ready = false;
+
 Future<List<String>> renderShots(
   WidgetTester tester,
   List<Shot> shots, {
   required String folder,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  RustLib.initMock(api: FakeApi());
-  await tester.runAsync(loadFonts);
+  if (!_ready) {
+    RustLib.initMock(api: FakeApi());
+    await tester.runAsync(loadFonts);
+    _ready = true;
+  }
   final root = Platform.environment['UI3_OUT'] ?? 'build/ui3';
   final only = Platform.environment['UI3_ONLY'];
   final matrix = Platform.environment['UI3_MATRIX'] == '1';
