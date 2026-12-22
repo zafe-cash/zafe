@@ -1,3 +1,4 @@
+pub mod common;
 pub mod linking;
 
 use std::{
@@ -6,19 +7,18 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
-    time::Duration,
 };
 
+use common::relay_vault::vault_at;
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     log_cache::LogCache,
     moves::{MoveLink, MoveMessage, MoveTarget},
     node::{
-        self, create_vault, followed_relay_in, install_log_copy, join_vault, load_state,
-        run_keygen, seal, set_name, Invite, KeygenOptions, MoveStatus, NodeError, VaultMaterial,
+        self, followed_relay_in, install_log_copy, load_state, set_name, MoveStatus, NodeError,
+        VaultMaterial,
     },
     relay_client::RelayClient,
-    wallet::regtest_network,
 };
 use zafe_proto::{Envelope, Identity, Kind};
 use zafe_relay::Relay;
@@ -109,28 +109,6 @@ impl World {
         .await
     }
 
-    async fn announce_all(&self) {
-        for i in 0..self.ids.len() {
-            self.announce(i).await;
-        }
-    }
-
-    async fn announce(&self, i: usize) {
-        let client = self.old(i);
-        let m = self.material(i);
-        let (mut chain, mut state) = load_state(&client, &self.ids[i], &m).await.unwrap();
-        node::announce_version(
-            &client,
-            &self.ids[i],
-            &m,
-            &mut chain,
-            &mut state,
-            &mut StdRng::seed_from_u64(300 + i as u64),
-        )
-        .await
-        .unwrap();
-    }
-
     async fn move_to(&self, i: usize, url: &str) -> Result<node::MoveStarted, NodeError> {
         node::move_vault(
             &self.old(i),
@@ -170,56 +148,11 @@ impl World {
     }
 }
 
-fn opts(creator: bool) -> KeygenOptions {
-    KeygenOptions {
-        creator_birthday_height: creator.then_some(2),
-        creator_expiry_blocks: None,
-        max_birthday: None,
-    }
-}
-
 async fn world(t: u16, n: u16, seed: u64) -> World {
     let dir = tempfile::tempdir().unwrap();
     let old = serve(Relay::new()).await;
     let relay = RelayClient::new(&old).with_log_cache(None);
-    let mut rng = StdRng::seed_from_u64(seed);
-    let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(&relay, &ids[0], "Grants", t, n, &mut rng)
-        .await
-        .unwrap();
-    let invite = Invite::decode(&invite.encode()).unwrap();
-    for id in &ids[1..] {
-        join_vault(&relay, id, &invite).await.unwrap();
-    }
-    seal(&relay, &ids[0], &invite).await.unwrap();
-    let words = futures::future::join_all(ids.iter().map(|id| safety_words(&relay, id, &invite)))
-        .await
-        .into_iter()
-        .map(Result::unwrap)
-        .next()
-        .unwrap();
-    let net = regtest_network();
-    let material = futures::future::join_all(ids.iter().enumerate().map(|(i, id)| {
-        let (relay, invite, words, net) = (&relay, &invite, &words, &net);
-        async move {
-            run_keygen(
-                relay,
-                id,
-                invite,
-                words,
-                net,
-                "regtest",
-                opts(i == 0),
-                member_dir(relay, id),
-                setup_key(id),
-                &mut StdRng::seed_from_u64(seed + 10 + i as u64),
-                Duration::from_secs(120),
-            )
-            .await
-            .unwrap()
-        }
-    }))
-    .await;
+    let (ids, material) = vault_at(&relay, t, n, seed).await;
     let w = World {
         dir,
         old,
@@ -233,27 +166,8 @@ async fn world(t: u16, n: u16, seed: u64) -> World {
 }
 
 #[tokio::test]
-async fn moving_needs_every_members_app_to_support_it() {
-    let w = world(2, 3, 1).await;
-    let new = serve(Relay::new()).await;
-    let err = w.move_to(0, &new).await.unwrap_err();
-    match err {
-        NodeError::MembersMustUpdate(mut behind) => {
-            behind.sort();
-            let mut want = vec![w.ids[1].public().sig_pk, w.ids[2].public().sig_pk];
-            want.sort();
-            assert_eq!(behind, want)
-        }
-        e => panic!("{e:?}"),
-    }
-    w.announce_all().await;
-    w.move_to(0, &new).await.unwrap();
-}
-
-#[tokio::test]
 async fn a_move_with_the_old_relay_alive() {
     let w = world(2, 3, 2).await;
-    w.announce_all().await;
     let (pc, pc_link, pc_view) = linking::link_a_computer(
         &w.old(1),
         &w.ids[1],
@@ -366,7 +280,6 @@ async fn a_move_with_the_old_relay_alive() {
 #[tokio::test]
 async fn a_move_with_the_old_relay_dead() {
     let w = world(2, 3, 3).await;
-    w.announce_all().await;
     for i in 0..3 {
         w.len(i, &w.old(i)).await;
     }
@@ -399,7 +312,6 @@ async fn a_move_with_the_old_relay_dead() {
 #[tokio::test]
 async fn two_of_five_switches_at_four_not_at_two_or_three() {
     let w = world(2, 5, 4).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     for (i, expect) in [(1, 2), (2, 3)] {
@@ -420,7 +332,6 @@ async fn two_of_five_switches_at_four_not_at_two_or_three() {
 #[tokio::test]
 async fn a_new_entry_on_the_new_relay_before_the_switch_is_refused() {
     let w = world(2, 3, 5).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut m = w.material(0);
@@ -439,7 +350,6 @@ async fn a_new_entry_on_the_new_relay_before_the_switch_is_refused() {
 #[tokio::test]
 async fn an_arrived_phones_write_after_the_switch_goes_to_the_new_relay() {
     let w = world(2, 3, 6).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(w.follow(1, &started.link).await.unwrap().switched);
@@ -459,7 +369,6 @@ async fn an_arrived_phones_write_after_the_switch_goes_to_the_new_relay() {
 #[tokio::test]
 async fn a_restore_from_a_pre_move_backup_follows() {
     let w = world(2, 3, 7).await;
-    w.announce_all().await;
     let backup: Vec<Vec<u8>> = LogCache::in_dir(w.cache_dir(2))
         .read(&w.material[2].descriptor.vault_id)
         .unwrap()
@@ -502,7 +411,6 @@ async fn a_restore_from_a_pre_move_backup_follows() {
 #[tokio::test]
 async fn a_cancelled_move_is_not_followed() {
     let w = world(2, 3, 8).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     node::cancel_move(
@@ -523,7 +431,6 @@ async fn a_cancelled_move_is_not_followed() {
 #[tokio::test]
 async fn a_cancel_withheld_on_both_relays_still_leaves_one_history() {
     let w = world(2, 3, 9).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     node::cancel_move(
@@ -570,7 +477,6 @@ async fn a_cancel_withheld_on_both_relays_still_leaves_one_history() {
 #[tokio::test]
 async fn two_moves_honest_phones_reach_m_only_once() {
     let w = world(2, 3, 10).await;
-    w.announce_all().await;
     let (r1, r2) = (serve(Relay::new()).await, serve(Relay::new()).await);
     let one = w.move_to(0, &r1).await.unwrap();
     let two = w.move_to(1, &r2).await.unwrap();
@@ -598,7 +504,6 @@ async fn two_moves_honest_phones_reach_m_only_once() {
 #[tokio::test]
 async fn two_switches_from_the_same_point_are_both_refused() {
     let w = world(2, 3, 11).await;
-    w.announce_all().await;
     let (r1, r2) = (serve(Relay::new()).await, serve(Relay::new()).await);
     let one = w.move_to(0, &r1).await.unwrap();
     let two = w.move_to(1, &r2).await.unwrap();
@@ -641,7 +546,6 @@ async fn two_switches_from_the_same_point_are_both_refused() {
 #[tokio::test]
 async fn a_link_without_a_members_arrival_is_refused() {
     let w = world(2, 3, 12).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut forged = MoveLink::decode(&started.link).unwrap();
@@ -657,7 +561,6 @@ async fn a_link_without_a_members_arrival_is_refused() {
 #[tokio::test]
 async fn an_expired_or_replayed_move_is_refused() {
     let w = world(2, 3, 13).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let (chain, _) = load_state(&w.old(0), &w.ids[0], &w.material(0))
         .await
@@ -740,7 +643,6 @@ async fn an_expired_or_replayed_move_is_refused() {
 #[tokio::test]
 async fn an_envelope_from_the_old_relay_is_dropped_by_the_new_one() {
     let w = world(2, 3, 14).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let env = Envelope::sealed(
@@ -760,7 +662,6 @@ async fn an_envelope_from_the_old_relay_is_dropped_by_the_new_one() {
 #[tokio::test]
 async fn a_second_move_starts_from_where_the_first_one_went() {
     let w = world(2, 3, 15).await;
-    w.announce_all().await;
     let second = serve(Relay::new()).await;
     let started = w.move_to(0, &second).await.unwrap();
     assert!(w.follow(1, &started.link).await.unwrap().switched);
@@ -816,7 +717,6 @@ async fn a_second_move_starts_from_where_the_first_one_went() {
 #[tokio::test]
 async fn a_straggler_that_never_read_the_notice_cannot_fork_the_old_relay() {
     let w = world(2, 3, 16).await;
-    w.announce_all().await;
     let second = serve(Relay::new()).await;
     let started = w.move_to(0, &second).await.unwrap();
     assert!(w.follow(1, &started.link).await.unwrap().switched);
@@ -870,43 +770,6 @@ async fn a_straggler_that_never_read_the_notice_cannot_fork_the_old_relay() {
     assert!(status.switched, "{status:?}");
     w.name(2, "Carol B").await.unwrap();
     assert_eq!(w.here(2).base_url(), third);
-}
-
-fn member_dir(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-) -> std::path::PathBuf {
-    let port = relay
-        .base_url()
-        .rsplit(':')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    std::env::temp_dir().join(format!(
-        "zafe-setup-{}-{port}-{}",
-        std::process::id(),
-        hex::encode(&id.public().sig_pk[..8])
-    ))
-}
-
-fn setup_key(id: &zafe_proto::Identity) -> zafe_core::nonce_store::NonceKey {
-    zafe_core::nonce_store::NonceKey::derive(&id.public().sig_pk, b"setup")
-}
-
-async fn safety_words(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-    invite: &zafe_core::node::Invite,
-) -> Result<String, zafe_core::node::NodeError> {
-    zafe_core::node::wait_for_safety_words(
-        relay,
-        id,
-        invite,
-        &member_dir(relay, id),
-        &setup_key(id),
-        std::time::Duration::from_secs(30),
-    )
-    .await
 }
 
 #[test]

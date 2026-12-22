@@ -7,7 +7,7 @@ use common::relay_vault::vault;
 
 #[tokio::test]
 async fn a_member_reads_a_padded_log_whole_in_one_load() {
-    let (relay, ids, ms, _) = vault(2, 3, false).await;
+    let (relay, ids, ms) = vault(2, 3).await;
     let (chain, _) = load_state(&relay, &ids[1], &ms[1]).await.unwrap();
     let mut head = chain.entries().last().unwrap().hash().unwrap();
     let mut index = chain.len();

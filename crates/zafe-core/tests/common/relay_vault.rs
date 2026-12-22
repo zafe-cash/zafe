@@ -2,17 +2,15 @@ use std::time::Duration;
 
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
-    node::{create_vault, join_vault, run_keygen, seal, top_up_pool, KeygenOptions, VaultMaterial},
+    file_key::FileKey,
+    node::{
+        create_vault, join_vault, seal, wait_for_safety_words, Invite, NodeError, VaultMaterial,
+        VaultRelay,
+    },
     relay_client::RelayClient,
-    session::MemoryPoolStore,
+    vault::{MemberInfo, VaultDescriptor, VaultEvent},
 };
-use zafe_proto::Identity;
-
-use super::nu6_3_network;
-
-pub async fn start_relay() -> RelayClient {
-    start_relay_with(zafe_relay::Relay::new()).await
-}
+use zafe_proto::{log::GENESIS_PREV_HASH, version, Identity, LogEntry, LogKey};
 
 pub async fn start_relay_with(relay: zafe_relay::Relay) -> RelayClient {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -21,156 +19,112 @@ pub async fn start_relay_with(relay: zafe_relay::Relay) -> RelayClient {
     RelayClient::new(format!("http://{addr}"))
 }
 
-pub async fn vault(
-    t: u16,
-    n: u16,
-    pools: bool,
-) -> (
-    RelayClient,
-    Vec<Identity>,
-    Vec<VaultMaterial>,
-    Vec<MemoryPoolStore>,
-) {
-    vault_on(zafe_relay::Relay::new(), t, n, pools).await
+pub async fn vault(t: u16, n: u16) -> (RelayClient, Vec<Identity>, Vec<VaultMaterial>) {
+    vault_on(zafe_relay::Relay::new(), t, n).await
 }
 
 pub async fn vault_on(
     relay: zafe_relay::Relay,
     t: u16,
     n: u16,
-    pools: bool,
-) -> (
-    RelayClient,
-    Vec<Identity>,
-    Vec<VaultMaterial>,
-    Vec<MemoryPoolStore>,
-) {
-    vault_keyed_through(relay, t, n, pools, |relay, _| relay.clone()).await
-}
-
-pub async fn vault_keyed_through(
-    relay: zafe_relay::Relay,
-    t: u16,
-    n: u16,
-    pools: bool,
-    keygen_client: impl Fn(&RelayClient, usize) -> RelayClient,
-) -> (
-    RelayClient,
-    Vec<Identity>,
-    Vec<VaultMaterial>,
-    Vec<MemoryPoolStore>,
-) {
+) -> (RelayClient, Vec<Identity>, Vec<VaultMaterial>) {
     let relay = start_relay_with(relay).await;
-    vault_at(relay, t, n, pools, 70 + u64::from(n), keygen_client).await
+    let (ids, materials) = vault_at(&relay, t, n, 70 + u64::from(n)).await;
+    (relay, ids, materials)
 }
 
 pub async fn vault_at(
-    relay: RelayClient,
+    relay: &RelayClient,
     t: u16,
     n: u16,
-    pools: bool,
     seed: u64,
-    keygen_client: impl Fn(&RelayClient, usize) -> RelayClient,
-) -> (
-    RelayClient,
-    Vec<Identity>,
-    Vec<VaultMaterial>,
-    Vec<MemoryPoolStore>,
-) {
+) -> (Vec<Identity>, Vec<VaultMaterial>) {
     let mut rng = StdRng::seed_from_u64(seed);
     let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(&relay, &ids[0], "Retry", t, n, &mut rng)
+    let invite = create_vault(relay, &ids[0], "Grants", t, n, &mut rng)
         .await
         .unwrap();
+    let invite = Invite::decode(&invite.encode()).unwrap();
     for id in &ids[1..] {
-        join_vault(&relay, id, &invite).await.unwrap();
+        join_vault(relay, id, &invite).await.unwrap();
     }
-    seal(&relay, &ids[0], &invite).await.unwrap();
-    let number = futures::future::join_all(ids.iter().map(|id| safety_words(&relay, id, &invite)))
+    seal(relay, &ids[0], &invite).await.unwrap();
+    let words =
+        futures::future::join_all(ids.iter().map(|id| safety_words(relay, id, &invite))).await;
+    let words: Vec<String> = words.into_iter().map(Result::unwrap).collect();
+    assert!(
+        words.iter().all(|w| *w == words[0]),
+        "every member sees the same safety words"
+    );
+    let material = write_first_entry(relay, &ids, &invite, &mut rng).await;
+    let materials = vec![material; ids.len()];
+    (ids, materials)
+}
+
+async fn write_first_entry(
+    relay: &RelayClient,
+    ids: &[Identity],
+    invite: &Invite,
+    rng: &mut StdRng,
+) -> VaultMaterial {
+    let descriptor = VaultDescriptor {
+        vault_id: invite.vault_id,
+        version: version::DESCRIPTOR,
+        name: invite.name.clone(),
+        network: "regtest".into(),
+        threshold: invite.threshold,
+        members: ids
+            .iter()
+            .map(|id| MemberInfo {
+                identity: *id.public(),
+                name: hex::encode(&id.public().sig_pk[..4]),
+            })
+            .collect(),
+        birthday_height: 2,
+        proposal_expiry_blocks: 8064,
+        epoch: 0,
+    };
+    let message = descriptor.signing_message().unwrap();
+    let created = VaultEvent::Created {
+        descriptor: descriptor.clone(),
+        signatures: ids
+            .iter()
+            .map(|id| (id.public().sig_pk, id.sign(&message).to_vec()))
+            .collect(),
+    };
+    let log_key = LogKey::generate(0, rng);
+    let entry = LogEntry::create(
+        &ids[0],
+        &log_key,
+        invite.vault_id,
+        0,
+        GENESIS_PREV_HASH,
+        &created.to_bytes().unwrap(),
+        rng,
+    )
+    .unwrap();
+    relay
+        .append_log_to(&ids[0], invite.label, &entry)
         .await
-        .into_iter()
-        .map(Result::unwrap)
-        .reduce(|a, b| {
-            assert_eq!(a, b, "every member sees the same safety words");
-            a
-        })
         .unwrap();
-    let net = nu6_3_network();
-    let clients: Vec<RelayClient> = (0..ids.len()).map(|i| keygen_client(&relay, i)).collect();
-    let runs = ids.iter().enumerate().map(|(i, id)| {
-        let (relay, invite, number, net) = (&clients[i], &invite, &number, &net);
-        async move {
-            let mut rng = StdRng::seed_from_u64(100 + i as u64);
-            let birthday = (i == 0).then_some(2);
-            run_keygen(
-                relay,
-                id,
-                invite,
-                number,
-                net,
-                "regtest",
-                KeygenOptions {
-                    creator_birthday_height: birthday,
-                    creator_expiry_blocks: None,
-                    max_birthday: None,
-                },
-                member_dir(relay, id),
-                setup_key(id),
-                &mut rng,
-                Duration::from_secs(60),
-            )
-            .await
-            .unwrap()
-        }
-    });
-    let materials = futures::future::join_all(runs).await;
-    let mut stores = Vec::new();
-    for (i, (id, m)) in ids.iter().zip(&materials).enumerate() {
-        let mut pool = MemoryPoolStore::default();
-        if pools {
-            let mut rng = StdRng::seed_from_u64(200 + i as u64);
-            assert!(
-                top_up_pool(&relay, id, m, &mut pool, false, None, &mut rng)
-                    .await
-                    .unwrap()
-                    > 0
-            );
-        }
-        stores.push(pool);
+    VaultMaterial {
+        descriptor,
+        log_key_epoch: log_key.epoch,
+        log_key: *log_key.as_bytes(),
+        relay: VaultRelay {
+            url: invite.relay_url.clone(),
+            label: invite.label,
+            create_token: None,
+        },
     }
-    (relay, ids, materials, stores)
 }
 
-pub fn member_dir(relay: &RelayClient, id: &Identity) -> std::path::PathBuf {
-    let port = relay
-        .base_url()
-        .rsplit(':')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    std::env::temp_dir().join(format!(
-        "zafe-setup-{}-{port}-{}",
-        std::process::id(),
-        hex::encode(&id.public().sig_pk[..8])
-    ))
-}
-
-pub fn setup_key(id: &Identity) -> zafe_core::nonce_store::NonceKey {
-    zafe_core::nonce_store::NonceKey::derive(&id.public().sig_pk, b"setup")
-}
-
-pub async fn safety_words(
+async fn safety_words(
     relay: &RelayClient,
     id: &Identity,
-    invite: &zafe_core::node::Invite,
-) -> Result<String, zafe_core::node::NodeError> {
-    zafe_core::node::wait_for_safety_words(
-        relay,
-        id,
-        invite,
-        &member_dir(relay, id),
-        &setup_key(id),
-        Duration::from_secs(30),
-    )
-    .await
+    invite: &Invite,
+) -> Result<String, NodeError> {
+    let dir = tempfile::tempdir().unwrap();
+    let key = FileKey::derive(&id.public().sig_pk, &invite.vault_id);
+    wait_for_safety_words(relay, id, invite, dir.path(), &key, Duration::from_secs(30)).await
 }

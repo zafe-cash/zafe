@@ -1,10 +1,5 @@
 use std::collections::BTreeMap;
 
-use crate::{
-    vault::{ProposalStatus, VaultState},
-    wallet::{memo_text, ReceivedPayment},
-};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     Received,
@@ -14,7 +9,7 @@ pub enum Direction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryRow {
     pub date: Option<u64>,
-    pub txid: String,
+    pub txid: [u8; 32],
     pub direction: Direction,
     pub counterparty: String,
     pub contact: String,
@@ -22,8 +17,8 @@ pub struct HistoryRow {
     pub fee_zat: Option<u64>,
     pub memo: String,
     pub proposal: String,
-    pub proposer: String,
-    pub approvers: Vec<String>,
+    pub proposer: Option<[u8; 32]>,
+    pub approvers: Vec<[u8; 32]>,
 }
 
 fn display_txid(txid: &[u8; 32]) -> String {
@@ -40,70 +35,17 @@ fn member_label(key: &[u8; 32], names: &BTreeMap<String, String>) -> String {
     }
 }
 
-pub fn sent_rows(
-    state: &VaultState,
-    names: &BTreeMap<String, String>,
-    mined_time: impl Fn(&[u8; 32]) -> Option<u64>,
-) -> Vec<HistoryRow> {
-    let mut rows = Vec::new();
-    for p in state.proposals.values() {
-        let (ProposalStatus::Broadcast, Some(txid)) = (p.status, p.txid) else {
-            continue;
-        };
-        let date = mined_time(&txid).or((p.created_at > 0).then_some(p.created_at));
-        for (i, payment) in p.payments.iter().enumerate() {
-            rows.push(HistoryRow {
-                date,
-                txid: display_txid(&txid),
-                direction: Direction::Sent,
-                counterparty: payment.address.clone(),
-                contact: String::new(),
-                amount_zat: -i128::from(payment.amount_zat),
-                fee_zat: if i == 0 {
-                    crate::tx::paid_fee(&p.pczt)
-                } else {
-                    None
-                },
-                memo: memo_text(&payment.memo).unwrap_or_default(),
-                proposal: hex::encode(p.id),
-                proposer: member_label(&p.author, names),
-                approvers: p.approvals.keys().map(|k| member_label(k, names)).collect(),
-            });
-        }
-    }
-    rows
-}
-
-pub fn received_rows(received: &[ReceivedPayment]) -> Vec<HistoryRow> {
-    received
-        .iter()
-        .map(|r| HistoryRow {
-            date: r.block_time.map(u64::from),
-            txid: r.txid.clone(),
-            direction: Direction::Received,
-            counterparty: String::new(),
-            contact: String::new(),
-            amount_zat: i128::from(r.amount_zat),
-            fee_zat: None,
-            memo: r.memos.join("\n\n"),
-            proposal: String::new(),
-            proposer: String::new(),
-            approvers: vec![],
-        })
-        .collect()
-}
-
 pub const CSV_HEADER: &str =
     "date,txid,direction,counterparty,contact,amount_zec,fee_zec,memo,proposal_id,proposer,approvers";
 
-pub fn to_csv(mut rows: Vec<HistoryRow>) -> String {
+pub fn to_csv(mut rows: Vec<HistoryRow>, names: &BTreeMap<String, String>) -> String {
     rows.sort_by_key(|r| (r.date.is_none(), r.date));
     let mut out = String::from(CSV_HEADER);
     out.push_str("\r\n");
     for r in rows {
         let fields = [
             r.date.map(iso8601).unwrap_or_default(),
-            r.txid,
+            display_txid(&r.txid),
             match r.direction {
                 Direction::Received => "received".into(),
                 Direction::Sent => "sent".into(),
@@ -114,8 +56,14 @@ pub fn to_csv(mut rows: Vec<HistoryRow>) -> String {
             r.fee_zat.map(|f| zec(i128::from(f))).unwrap_or_default(),
             r.memo,
             r.proposal,
-            r.proposer,
-            r.approvers.join("; "),
+            r.proposer
+                .map(|k| member_label(&k, names))
+                .unwrap_or_default(),
+            r.approvers
+                .iter()
+                .map(|k| member_label(k, names))
+                .collect::<Vec<_>>()
+                .join("; "),
         ];
         let line: Vec<String> = fields.iter().map(|f| quote(f)).collect();
         out.push_str(&line.join(","));
@@ -171,7 +119,7 @@ mod tests {
     fn row(date: Option<u64>, amount_zat: i128, memo: &str) -> HistoryRow {
         HistoryRow {
             date,
-            txid: "ab".into(),
+            txid: [0xab; 32],
             direction: if amount_zat < 0 {
                 Direction::Sent
             } else {
@@ -183,8 +131,8 @@ mod tests {
             fee_zat: None,
             memo: memo.into(),
             proposal: String::new(),
-            proposer: String::new(),
-            approvers: vec![],
+            proposer: Some([1; 32]),
+            approvers: vec![[1; 32], [2; 32]],
         }
     }
 
@@ -219,14 +167,21 @@ mod tests {
 
     #[test]
     fn fields_are_quoted_and_formulas_defused() {
-        let csv = to_csv(vec![
-            row(Some(10), -5, "=HYPERLINK(\"x\")"),
-            row(None, 7, "a, \"b\"\nc"),
-            row(Some(5), 1, "plain"),
-        ]);
+        let csv = to_csv(
+            vec![
+                row(Some(10), -5, "=HYPERLINK(\"x\")"),
+                row(None, 7, "a, \"b\"\nc"),
+                row(Some(5), 1, "plain"),
+            ],
+            &[(hex::encode([1u8; 32]), "Alice".to_string())].into(),
+        );
+        let (a, b) = (hex::encode([1u8; 32]), hex::encode([2u8; 32]));
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(lines[0], CSV_HEADER);
-        assert!(lines[1].starts_with("1970-01-01T00:00:05Z,ab,received,,,0.00000001,,plain"));
+        assert!(lines[1].starts_with(&format!(
+            "1970-01-01T00:00:05Z,{},received,,,0.00000001,,plain,,Alice ({a}),Alice ({a}); {b}",
+            "ab".repeat(32)
+        )));
         assert!(lines[2].contains(",-0.00000005,,\"'=HYPERLINK(\"\"x\"\")\","));
         assert!(csv.contains(",0.00000007,,\"a, \"\"b\"\"\nc\","));
     }

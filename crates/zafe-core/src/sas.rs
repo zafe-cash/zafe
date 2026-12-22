@@ -41,22 +41,6 @@ pub(crate) fn words_of(h: &[u8; 32]) -> String {
         .join(" ")
 }
 
-pub fn recovery_commitment(new: &IdentityPublic, secret: &[u8; 32]) -> [u8; 32] {
-    hash(b"Zafe_RecovCommit", &[&new.fingerprint(), secret])
-}
-
-pub fn recovery_words(
-    new: &IdentityPublic,
-    cosigner: &[u8; 32],
-    secret: &[u8; 32],
-    challenge: &[u8; 32],
-) -> String {
-    words_of(&hash(
-        b"Zafe_RecovWords_",
-        &[&new.fingerprint(), cosigner, secret, challenge],
-    ))
-}
-
 pub fn normalize(words: &str) -> String {
     words
         .split_whitespace()

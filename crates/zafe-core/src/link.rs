@@ -39,7 +39,7 @@ pub enum LinkError {
     WrongKey,
     #[error("the phone sent view material that doesn't check out: {0}")]
     BadMaterial(String),
-    #[error("the phone this computer is linked to no longer holds a seat in the vault")]
+    #[error("the phone this computer is linked to is no longer a member of the vault")]
     OwnerLeft,
     #[error("not a payment request this phone can take as a draft")]
     BadDraft,

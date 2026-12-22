@@ -8,10 +8,10 @@ use std::{
 
 use rand::{rngs::StdRng, RngCore, SeedableRng};
 use zafe_core::{
+    lightwalletd::{self, ServerError},
     net::NetFailure,
     relay_client::{RelayClient, RelayClientError},
     tor::{self, TorStatus},
-    wallet::{self, WalletError},
 };
 use zafe_proto::Identity;
 
@@ -70,9 +70,9 @@ fn relay_failure(e: &RelayClientError) -> Option<NetFailure> {
     }
 }
 
-fn wallet_failure(e: &WalletError) -> Option<NetFailure> {
+fn wallet_failure(e: &ServerError) -> Option<NetFailure> {
     match e {
-        WalletError::Remote { failure, .. } => Some(*failure),
+        ServerError::Remote { failure, .. } => Some(*failure),
         _ => None,
     }
 }
@@ -93,7 +93,7 @@ async fn tor_on_never_connects_directly() {
     });
     let lightwalletd = tokio::spawn({
         let url = url.clone();
-        async move { wallet::connect(&url).await.map(|_| ()) }
+        async move { lightwalletd::connect(&url).await.map(|_| ()) }
     });
     tokio::time::sleep(Duration::from_millis(200)).await;
     let (_dir, bad) = unusable_dir();
@@ -165,21 +165,21 @@ async fn turning_tor_on_cuts_direct_connections() {
 async fn a_pooled_lightwalletd_channel_is_never_reused_once_tor_is_on() {
     let _serial = serial();
     let (url, connections) = counting_server().await;
-    wallet::connect_pooled(&url).await.unwrap();
-    wallet::connect_pooled(&url).await.unwrap();
+    lightwalletd::connect_pooled(&url).await.unwrap();
+    lightwalletd::connect_pooled(&url).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(connections.load(Ordering::SeqCst), 1);
 
     tor::request();
     let (_dir, bad) = unusable_dir();
     assert!(tor::enable(&bad, Duration::from_secs(5)).await.is_err());
-    let e = wallet::connect_pooled(&url).await.unwrap_err();
+    let e = lightwalletd::connect_pooled(&url).await.unwrap_err();
     assert_eq!(wallet_failure(&e), Some(NetFailure::TorFailed));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(connections.load(Ordering::SeqCst), 1);
 
     tor::disable();
-    wallet::connect_pooled(&url).await.unwrap();
+    lightwalletd::connect_pooled(&url).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(connections.load(Ordering::SeqCst), 2);
 }
@@ -189,8 +189,8 @@ async fn a_lightwalletd_stream_is_cut_when_tor_is_turned_on() {
     let _serial = serial();
     let (url, connections) = counting_server().await;
     let call = tokio::spawn(async move {
-        let mut client = wallet::connect(&url).await?;
-        wallet::latest_height(&mut client).await
+        let mut client = lightwalletd::connect(&url).await?;
+        lightwalletd::latest_height(&mut client).await
     });
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(connections.load(Ordering::SeqCst), 1);
@@ -227,10 +227,10 @@ async fn live_tor_reaches_lightwalletd_and_https() {
     println!("bootstrapped in {:?}", started.elapsed());
 
     let started = Instant::now();
-    let mut client = wallet::connect("https://testnet.zec.rocks:443")
+    let mut client = lightwalletd::connect("https://testnet.zec.rocks:443")
         .await
         .expect("lightwalletd through Tor");
-    let tip = wallet::latest_height(&mut client).await.expect("tip");
+    let tip = lightwalletd::latest_height(&mut client).await.expect("tip");
     println!("testnet tip {tip} through Tor in {:?}", started.elapsed());
     assert!(tip > 4_000_000);
 

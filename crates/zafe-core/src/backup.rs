@@ -18,8 +18,6 @@ use crate::node::{NodeError, VaultMaterial};
 
 const MAGIC: &[u8; 7] = b"ZAFEBAK";
 const VERSION: u8 = version::BACKUP as u8;
-const VERSION_1: u8 = 1;
-const VERSION_2: u8 = 2;
 const MAX_NAME_CHARS: usize = 64;
 const MAX_NAMES: usize = 256;
 const HEADER_LEN: usize = 7 + 1 + 4 * 3 + 16 + 24;
@@ -56,8 +54,6 @@ pub enum BackupError {
     BadParams,
     #[error("the backup's identity is not a member of its vault")]
     NotAMember,
-    #[error("the backup's vault address isn't the one its viewing key gives")]
-    WrongAddress,
     #[error("passphrase too weak: {0}")]
     WeakPassphrase(String),
     #[error("encoding: {0}")]
@@ -72,49 +68,6 @@ pub struct Contents {
     pub created_at: u64,
     pub names: BTreeMap<String, String>,
     pub log: Vec<Vec<u8>>,
-}
-
-#[derive(Deserialize)]
-struct ContentsV2 {
-    identity_seeds: Vec<u8>,
-    material: Vec<u8>,
-    invite: String,
-    created_at: u64,
-    names: BTreeMap<String, String>,
-}
-
-impl From<ContentsV2> for Contents {
-    fn from(v2: ContentsV2) -> Self {
-        Self {
-            identity_seeds: v2.identity_seeds,
-            material: v2.material,
-            invite: v2.invite,
-            created_at: v2.created_at,
-            names: v2.names,
-            log: Vec::new(),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct ContentsV1 {
-    identity_seeds: Vec<u8>,
-    material: Vec<u8>,
-    invite: String,
-    created_at: u64,
-}
-
-impl From<ContentsV1> for Contents {
-    fn from(v1: ContentsV1) -> Self {
-        Self {
-            identity_seeds: v1.identity_seeds,
-            material: v1.material,
-            invite: v1.invite,
-            created_at: v1.created_at,
-            names: BTreeMap::new(),
-            log: Vec::new(),
-        }
-    }
 }
 
 impl core::fmt::Debug for Contents {
@@ -141,7 +94,6 @@ impl Contents {
         if material.descriptor.member(&me.public().sig_pk).is_none() {
             return Err(BackupError::NotAMember);
         }
-        crate::node::check_address(&material.descriptor).map_err(|_| BackupError::WrongAddress)?;
         Ok(material)
     }
 }
@@ -171,11 +123,10 @@ pub fn encrypt<R: RngCore + CryptoRng>(
     let plain = Zeroizing::new(
         postcard::to_allocvec(contents).map_err(|e| BackupError::Encoding(e.to_string()))?,
     );
-    seal(VERSION, &plain, passphrase, params, rng)
+    seal(&plain, passphrase, params, rng)
 }
 
 fn seal<R: RngCore + CryptoRng>(
-    version: u8,
     plain: &[u8],
     passphrase: &str,
     params: KdfParams,
@@ -187,7 +138,7 @@ fn seal<R: RngCore + CryptoRng>(
     rng.fill_bytes(&mut nonce);
     let mut header = Vec::with_capacity(HEADER_LEN);
     header.extend_from_slice(MAGIC);
-    header.push(version);
+    header.push(VERSION);
     for v in [params.m_cost_kib, params.t_cost, params.p_cost] {
         header.extend_from_slice(&v.to_le_bytes());
     }
@@ -216,10 +167,7 @@ pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> 
     if !is_backup(bytes) {
         return Err(BackupError::NotABackup);
     }
-    let found = bytes[7];
-    if found != VERSION_1 && found != VERSION_2 {
-        version::check(Format::Backup, u16::from(found))?;
-    }
+    version::check(Format::Backup, u16::from(bytes[7]))?;
     let u32_at = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().expect("4"));
     let params = KdfParams {
         m_cost_kib: u32_at(8),
@@ -250,16 +198,8 @@ pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> 
             )
             .map_err(|_| BackupError::WrongPassphraseOrDamaged)?,
     );
-    let bad = |_| BackupError::Encoding("backup contents".into());
-    let mut contents: Contents = match found {
-        VERSION_1 => postcard::from_bytes::<ContentsV1>(&plain)
-            .map_err(bad)?
-            .into(),
-        VERSION_2 => postcard::from_bytes::<ContentsV2>(&plain)
-            .map_err(bad)?
-            .into(),
-        _ => postcard::from_bytes(&plain).map_err(bad)?,
-    };
+    let mut contents: Contents = postcard::from_bytes(&plain)
+        .map_err(|_| BackupError::Encoding("backup contents".into()))?;
     contents.validate()?;
     contents.names.retain(|k, v| {
         !k.is_empty() && !v.trim().is_empty() && v.chars().count() <= MAX_NAME_CHARS
@@ -317,115 +257,4 @@ pub fn suggest_passphrase<R: RngCore + CryptoRng>(rng: &mut R) -> String {
         .expect("16 bytes is a valid entropy size")
         .phrase()
         .to_owned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rand::{rngs::StdRng, SeedableRng};
-    use zafe_proto::Identity;
-
-    use crate::vault::{MemberInfo, VaultDescriptor};
-
-    const PASS: &str =
-        "correct horse battery staple orbit lantern violet echo marble quiet river north";
-
-    #[derive(Serialize)]
-    struct V1<'a> {
-        identity_seeds: &'a [u8],
-        material: &'a [u8],
-        invite: &'a str,
-        created_at: u64,
-    }
-
-    #[test]
-    fn older_backups_migrate() {
-        use orchard::keys::{FullViewingKey, SpendingKey};
-        let mut rng = StdRng::seed_from_u64(9);
-        let me = Identity::generate(&mut rng);
-        let sk = (0u8..)
-            .find_map(|i| Option::<SpendingKey>::from(SpendingKey::from_bytes([i; 32])))
-            .unwrap();
-        let ak: [u8; 32] = FullViewingKey::from(&sk).to_bytes()[..32]
-            .try_into()
-            .unwrap();
-        let keys =
-            crate::keys::VaultKeys::derive(&crate::keys::VaultSecret::from_bytes([5; 32]), &ak)
-                .unwrap();
-        let mut descriptor = VaultDescriptor {
-            vault_id: [7; 16],
-            version: version::DESCRIPTOR,
-            name: "Grants".into(),
-            network: "regtest".into(),
-            threshold: 1,
-            members: vec![MemberInfo {
-                identity: *me.public(),
-                frost_id: vec![1],
-                name: "m".into(),
-            }],
-            group_public_key: ak,
-            ufvk: keys
-                .ufvk()
-                .unwrap()
-                .encode(&crate::wallet::regtest_network())
-                .unwrap(),
-            address: String::new(),
-            use_qsk: true,
-            birthday_height: 2,
-            proposal_expiry_blocks: 8064,
-            epoch: 0,
-            transcript_hash: [2; 32],
-        };
-        descriptor.address = crate::node::ufvk_address(&descriptor).unwrap();
-        let material = VaultMaterial {
-            descriptor,
-            key_package: vec![3; 40],
-            public_key_package: vec![4; 40],
-            vault_secret: [5; 32],
-            log_key_epoch: 0,
-            log_key: [6; 32],
-            relay: crate::node::VaultRelay::legacy([7; 16]),
-        }
-        .to_bytes()
-        .unwrap();
-        let seeds = me.seeds().to_bytes();
-        let plain = postcard::to_allocvec(&V1 {
-            identity_seeds: &seeds,
-            material: &material,
-            invite: "zafe-invite-v1:abc",
-            created_at: 5,
-        })
-        .unwrap();
-        let bytes = seal(VERSION_1, &plain, PASS, KdfParams::DEFAULT, &mut rng).unwrap();
-        assert_eq!(bytes[7], 1);
-        let back = decrypt(&bytes, PASS).unwrap();
-        assert_eq!(back.identity_seeds, seeds);
-        assert_eq!(back.material, material);
-        assert_eq!(back.invite, "zafe-invite-v1:abc");
-        assert_eq!(back.created_at, 5);
-        assert!(back.names.is_empty());
-        assert!(back.log.is_empty());
-
-        #[derive(Serialize)]
-        struct V2<'a> {
-            identity_seeds: &'a [u8],
-            material: &'a [u8],
-            invite: &'a str,
-            created_at: u64,
-            names: BTreeMap<String, String>,
-        }
-        let names = BTreeMap::from([("ab".to_owned(), "Bob".to_owned())]);
-        let plain = postcard::to_allocvec(&V2 {
-            identity_seeds: &seeds,
-            material: &material,
-            invite: "zafe-invite-v2:abc",
-            created_at: 6,
-            names: names.clone(),
-        })
-        .unwrap();
-        let bytes = seal(VERSION_2, &plain, PASS, KdfParams::DEFAULT, &mut rng).unwrap();
-        let back = decrypt(&bytes, PASS).unwrap();
-        assert_eq!((back.names, back.created_at), (names, 6));
-        assert!(back.log.is_empty());
-    }
 }

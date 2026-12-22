@@ -25,19 +25,6 @@ pub enum Recipient {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
-    Join,
-    DkgRound1,
-    DkgEcho,
-    DkgRound2,
-    SkContribution,
-    DescriptorSignature,
-    LogKey,
-    LogEntry,
-    Approval,
-    SigningRequest,
-    SignatureShares,
-    RepairDelta,
-    RepairSigma,
     SafetyCommit,
     SafetyReveal,
     MoveNotice,

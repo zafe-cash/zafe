@@ -1,16 +1,16 @@
-use std::{path::Path, time::Duration};
+pub mod common;
 
+use std::path::Path;
+
+use common::relay_vault::vault_at;
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     log_cache::LogCache,
     node::{
-        create_vault, follow_relay, install_log_copy, join_vault, load_state, load_vault,
-        reseed_relay, run_keygen, seal, set_name, Invite, KeygenOptions, NodeError, Reseeded,
-        VaultMaterial,
+        create_vault, follow_relay, install_log_copy, load_state, reseed_relay, set_name,
+        NodeError, Reseeded, VaultMaterial,
     },
     relay_client::RelayClient,
-    seat_guard::Seat,
-    wallet::regtest_network,
 };
 use zafe_proto::Identity;
 use zafe_relay::Relay;
@@ -36,89 +36,8 @@ struct Vault {
 }
 
 async fn make_vault(relay: &RelayClient) -> Vault {
-    let mut rng = StdRng::seed_from_u64(70);
-    let ids: Vec<Identity> = (0..3).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(relay, &ids[0], "Grants", 2, 3, &mut rng)
-        .await
-        .unwrap();
-    let invite = Invite::decode(&invite.encode()).unwrap();
-    for id in &ids[1..] {
-        join_vault(relay, id, &invite).await.unwrap();
-    }
-    seal(relay, &ids[0], &invite).await.unwrap();
-    let number = futures::future::join_all(ids.iter().map(|id| safety_words(relay, id, &invite)))
-        .await
-        .into_iter()
-        .map(Result::unwrap)
-        .reduce(|a, b| {
-            assert_eq!(a, b, "every member sees the same safety words");
-            a
-        })
-        .unwrap();
-    let net = regtest_network();
-    let timeout = Duration::from_secs(60);
-    let (mut r0, mut r1, mut r2) = (
-        StdRng::seed_from_u64(1),
-        StdRng::seed_from_u64(2),
-        StdRng::seed_from_u64(3),
-    );
-    let (a, b, c) = tokio::join!(
-        run_keygen(
-            relay,
-            &ids[0],
-            &invite,
-            &number,
-            &net,
-            "regtest",
-            KeygenOptions {
-                creator_birthday_height: Some(2),
-                creator_expiry_blocks: None,
-                max_birthday: None
-            },
-            member_dir(relay, &ids[0]),
-            setup_key(&ids[0]),
-            &mut r0,
-            timeout
-        ),
-        run_keygen(
-            relay,
-            &ids[1],
-            &invite,
-            &number,
-            &net,
-            "regtest",
-            KeygenOptions {
-                creator_birthday_height: None,
-                creator_expiry_blocks: None,
-                max_birthday: None
-            },
-            member_dir(relay, &ids[1]),
-            setup_key(&ids[1]),
-            &mut r1,
-            timeout
-        ),
-        run_keygen(
-            relay,
-            &ids[2],
-            &invite,
-            &number,
-            &net,
-            "regtest",
-            KeygenOptions {
-                creator_birthday_height: None,
-                creator_expiry_blocks: None,
-                max_birthday: None
-            },
-            member_dir(relay, &ids[2]),
-            setup_key(&ids[2]),
-            &mut r2,
-            timeout
-        ),
-    );
-    Vault {
-        ids,
-        material: vec![a.unwrap(), b.unwrap(), c.unwrap()],
-    }
+    let (ids, material) = vault_at(relay, 2, 3, 70).await;
+    Vault { ids, material }
 }
 
 struct World {
@@ -329,7 +248,7 @@ async fn a_restore_in_progress_cannot_be_joined_or_continued_by_others() {
         .collect();
     let request = |from: usize, finish: bool| Reseed {
         mailbox: w.vault.material[0].label(),
-        members: state.member_identities(),
+        members: state.descriptor.member_identities(),
         threshold: 2,
         from: from as u64,
         entries: raw[from..from + 1].to_vec(),
@@ -426,10 +345,12 @@ async fn a_relay_restored_with_other_members_or_threshold_is_refused() {
     let intruder_id = Identity::generate(&mut rng);
     let intruder = intruder_id.public();
 
+    let bob = *w.vault.ids[1].public();
+    let without_bob = honest.iter().filter(|m| **m != bob).copied().collect();
     let attacks: Vec<(&str, Vec<_>, u16)> = vec![
         ("threshold 1", honest.clone(), 1),
         ("extra key", [honest.clone(), vec![*intruder]].concat(), 2),
-        ("member left out", honest[1..].to_vec(), 2),
+        ("member left out", without_bob, 2),
     ];
     let mut checked = 0;
     for (name, members, threshold) in attacks {
@@ -514,41 +435,6 @@ async fn a_forked_device_can_discard_its_copy_and_follow_the_relay() {
         len(&w, 0, &w.url).await,
         Err(NodeError::RelayForked { .. })
     ));
-}
-
-#[tokio::test]
-async fn following_the_relay_keeps_the_seat() {
-    let w = world().await;
-    name(&w, 0, &w.url, "Alice").await;
-    let old = rewound(&w, "seat-follow").await;
-    name(&w, 0, &w.url, "Alice dropped").await;
-    name(&w, 1, &w.url, "Bob").await;
-    len(&w, 0, &w.url).await.unwrap();
-    let bare = RelayClient::new(&old).with_log_cache(None);
-    for (i, text) in [(1, "Yan"), (2, "Zoe")] {
-        set_name(
-            &bare,
-            &w.vault.ids[i],
-            &w.vault.material[i],
-            text,
-            &mut StdRng::seed_from_u64(6),
-        )
-        .await
-        .unwrap();
-    }
-    assert!(matches!(
-        len(&w, 0, &old).await,
-        Err(NodeError::RelayForked { .. })
-    ));
-    let (me, m) = (&w.vault.ids[0], &w.vault.material[0]);
-    let out = follow_relay(&w.client(0, &old), me, m.ids(), &m.log_key())
-        .await
-        .unwrap();
-    assert_eq!(out.dropped, 2);
-    let client = w.client(0, &old);
-    assert_eq!(load_vault(&client, me, m).await.unwrap().seat, Seat::Here);
-    name(&w, 0, &old, "Alice again").await;
-    assert_eq!(load_vault(&client, me, m).await.unwrap().seat, Seat::Here);
 }
 
 #[tokio::test]
@@ -670,192 +556,4 @@ async fn a_restored_backup_refuses_a_relay_with_a_shorter_history() {
         .read(&material.descriptor.vault_id)
         .unwrap()
         .is_empty());
-}
-
-#[tokio::test]
-async fn the_spend_alert_falls_back_to_the_log_copy_when_the_relay_is_down() {
-    let w = world().await;
-    name(&w, 1, &w.url, "Bob").await;
-    let live = w.client(0, &w.url);
-    let (_, expected) = load_state(&live, &w.vault.ids[0], &w.vault.material[0])
-        .await
-        .unwrap();
-    let cache = live.log_cache().unwrap().clone();
-    let vault = w.vault.material[0].descriptor.vault_id;
-    let reached = cache.relay_status(&vault);
-    assert!(reached.last_reached.is_some());
-    assert!(reached.unreachable_since.is_none());
-
-    let mut down = w.vault.material[0].clone();
-    down.relay.url = Some("http://127.0.0.1:9".into());
-    let relay =
-        RelayClient::new(down.relay.url.clone().unwrap()).with_log_cache(Some(cache.clone()));
-    let err = load_state(&relay, &w.vault.ids[0], &down)
-        .await
-        .unwrap_err();
-    assert!(zafe_core::node::relay_unreachable(&err), "{err:?}");
-    let status = cache.relay_status(&vault);
-    assert_eq!(status.last_reached, reached.last_reached);
-    assert!(status.unreachable_since.is_some());
-
-    let (state, as_of) = zafe_core::node::state_from_copy(&relay, &down)
-        .unwrap()
-        .expect("this phone has a copy");
-    assert_eq!(Some(as_of), reached.last_reached);
-    assert_eq!(state.names, expected.names);
-    assert_eq!(state.proposals.len(), expected.proposals.len());
-    assert!(zafe_core::spend_watch::unapproved_spends(&state, &[]).is_empty());
-
-    load_state(&live, &w.vault.ids[0], &w.vault.material[0])
-        .await
-        .unwrap();
-    assert!(cache.relay_status(&vault).unreachable_since.is_none());
-}
-
-#[tokio::test]
-async fn a_recovered_seat_refuses_a_relay_with_a_shorter_history() {
-    use zafe_core::repair::{
-        approve_replacement, help_repairs, new_phone_words, recovery_checks, try_recover,
-        RecoveryRequest, RecoveryStatus,
-    };
-    let w = world().await;
-    let mut rng = StdRng::seed_from_u64(81);
-    let fresh = Identity::generate(&mut rng);
-    let request = RecoveryRequest {
-        identity: *fresh.public(),
-    };
-    let new_phone = |url: &str, tag: &str| {
-        RelayClient::new(url).with_log_cache(Some(LogCache::in_dir(w.dir.path().join(tag))))
-    };
-    let phone = new_phone(&w.url, "new-phone-probe");
-    let old = w.vault.ids[0].public().sig_pk;
-    for i in [1, 2] {
-        let relay = w.client(i, &w.url);
-        let mut words = None;
-        for _ in 0..4 {
-            recovery_checks(&phone, &fresh, &w.dir.path().join("recovery"))
-                .await
-                .unwrap();
-            words = new_phone_words(&relay, &w.vault.ids[i], fresh.public())
-                .await
-                .unwrap();
-            if words.is_some() {
-                break;
-            }
-        }
-        approve_replacement(
-            &relay,
-            &w.vault.ids[i],
-            &w.vault.material[i],
-            old,
-            &request,
-            &words.unwrap(),
-            &mut rng,
-        )
-        .await
-        .unwrap();
-    }
-    for i in [1, 2, 1] {
-        let relay = w.client(i, &w.url);
-        let (chain, state) = load_state(&relay, &w.vault.ids[i], &w.vault.material[i])
-            .await
-            .unwrap();
-        let dir = w.dir.path().join(format!("repair-{i}"));
-        help_repairs(
-            &relay,
-            &w.vault.ids[i],
-            &w.vault.material[i],
-            &chain,
-            &state,
-            &dir,
-            std::time::Duration::ZERO,
-            &mut rng,
-        )
-        .await
-        .unwrap();
-    }
-    let total = len(&w, 1, &w.url).await.unwrap();
-
-    let snap = w.dir.path().join("lost-entry.db");
-    snapshot(&w.db(), &snap);
-    {
-        let db = rusqlite::Connection::open(&snap).unwrap();
-        let n = db
-            .execute(
-                "DELETE FROM log_entries WHERE mailbox = ?1 AND idx = ?2",
-                rusqlite::params![&w.vault.material[1].label()[..], (total - 1) as i64],
-            )
-            .unwrap();
-        assert_eq!(n, 1);
-    }
-    let lossy = serve(Relay::open(&snap).unwrap()).await;
-    let label = Some(w.vault.material[1].label());
-    let confirmed = [1, 2].map(|i| w.vault.ids[i].public().sig_pk);
-    let err = try_recover(&new_phone(&lossy, "new-phone-a"), &fresh, label, &confirmed)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(err, NodeError::RelayRolledBack { local_len } if local_len == total),
-        "{err:?}"
-    );
-    assert!(LogCache::in_dir(w.dir.path().join("new-phone-a"))
-        .read(&w.vault.material[1].descriptor.vault_id)
-        .unwrap()
-        .is_empty());
-
-    let honest = new_phone(&w.url, "new-phone-b");
-    let RecoveryStatus::Done { material, invite } = try_recover(&honest, &fresh, label, &confirmed)
-        .await
-        .unwrap()
-    else {
-        panic!("not recovered");
-    };
-    assert_eq!(material.ids(), w.vault.material[1].ids());
-    assert_eq!(invite.ids(), material.ids());
-    assert_eq!(
-        honest
-            .log_cache()
-            .unwrap()
-            .read(&material.descriptor.vault_id)
-            .unwrap()
-            .len() as u64,
-        total
-    );
-}
-
-fn member_dir(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-) -> std::path::PathBuf {
-    let port = relay
-        .base_url()
-        .rsplit(':')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    std::env::temp_dir().join(format!(
-        "zafe-setup-{}-{port}-{}",
-        std::process::id(),
-        hex::encode(&id.public().sig_pk[..8])
-    ))
-}
-
-fn setup_key(id: &zafe_proto::Identity) -> zafe_core::nonce_store::NonceKey {
-    zafe_core::nonce_store::NonceKey::derive(&id.public().sig_pk, b"setup")
-}
-
-async fn safety_words(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-    invite: &zafe_core::node::Invite,
-) -> Result<String, zafe_core::node::NodeError> {
-    zafe_core::node::wait_for_safety_words(
-        relay,
-        id,
-        invite,
-        &member_dir(relay, id),
-        &setup_key(id),
-        std::time::Duration::from_secs(30),
-    )
-    .await
 }

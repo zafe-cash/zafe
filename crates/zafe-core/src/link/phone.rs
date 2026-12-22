@@ -12,8 +12,8 @@ use super::{
     MaterialBody, CODE_CLOCK_SKEW_SECS,
 };
 use crate::{
+    file_key::FileKey,
     node::{load_state, LogAnchor, NodeError, VaultMaterial},
-    nonce_store::NonceKey,
     pq::PqPublic,
     relay_client::{RelayClient, RelayClientError},
     state_dir,
@@ -53,8 +53,8 @@ struct PendingGrant {
     reader: IdentityPublic,
 }
 
-fn pending_key(me: &Identity, material: &VaultMaterial) -> NonceKey {
-    NonceKey::derive(&me.seeds().to_bytes(), &material.descriptor.vault_id)
+fn pending_key(me: &Identity, material: &VaultMaterial) -> FileKey {
+    FileKey::derive(&me.seeds().to_bytes(), &material.descriptor.vault_id)
 }
 
 fn io(e: std::io::Error) -> NodeError {
@@ -186,6 +186,7 @@ pub async fn grant(
     let ids = material.ids();
     let (_, state) = load_state(relay, me, material).await?;
     if state
+        .descriptor
         .member_identities()
         .iter()
         .any(|m| m.sig_pk == code.reader.sig_pk)

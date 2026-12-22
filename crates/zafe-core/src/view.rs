@@ -3,12 +3,10 @@ use zafe_proto::{
     version::{self, Format},
     IdentityPublic, LogKey, MailboxId,
 };
-use zcash_keys::keys::UnifiedFullViewingKey;
 
 use crate::{
-    node::{check_address, NodeError, VaultIds},
+    node::{NodeError, VaultIds},
     vault::VaultDescriptor,
-    wallet::ZafeNetwork,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,7 +28,6 @@ impl core::fmt::Debug for ViewMaterial {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ViewMaterial")
             .field("vault", &self.descriptor.name)
-            .field("address", &self.descriptor.address)
             .field("relay", &self.relay.url)
             .finish_non_exhaustive()
     }
@@ -60,23 +57,5 @@ impl ViewMaterial {
 
     pub fn log_key(&self) -> LogKey {
         LogKey::from_bytes(self.log_key_epoch, self.log_key)
-    }
-
-    pub fn network(&self) -> Result<ZafeNetwork, NodeError> {
-        ZafeNetwork::from_name(&self.descriptor.network)
-            .ok_or_else(|| NodeError::Protocol("unknown network".into()))
-    }
-
-    pub fn ufvk(&self) -> Result<UnifiedFullViewingKey, NodeError> {
-        check_address(&self.descriptor)?;
-        UnifiedFullViewingKey::decode(&self.network()?, &self.descriptor.ufvk)
-            .map_err(|e| NodeError::Protocol(format!("viewing key: {e}")))
-    }
-
-    pub fn fvk(&self) -> Result<orchard::keys::FullViewingKey, NodeError> {
-        self.ufvk()?
-            .orchard()
-            .cloned()
-            .ok_or_else(|| NodeError::Protocol("the viewing key has no Orchard key".into()))
     }
 }

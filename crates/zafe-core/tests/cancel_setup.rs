@@ -29,7 +29,7 @@ async fn cancelling_a_setup_ends_the_invite() {
         .unwrap();
     join_vault(&relay, &joiner, &invite).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let key = zafe_core::nonce_store::NonceKey::derive(b"joiner", &invite.vault_id);
+    let key = zafe_core::file_key::FileKey::derive(b"joiner", &invite.vault_id);
 
     assert!(matches!(
         cancel_setup(&relay, &joiner, &invite).await,
@@ -73,7 +73,7 @@ async fn a_locked_setup_without_keys_can_still_be_cancelled() {
     seal(&relay, &creator, &invite).await.unwrap();
     assert!(cancel_setup(&relay, &creator, &invite).await.unwrap());
     let dir = tempfile::tempdir().unwrap();
-    let key = zafe_core::nonce_store::NonceKey::derive(b"joiner", &invite.vault_id);
+    let key = zafe_core::file_key::FileKey::derive(b"joiner", &invite.vault_id);
     assert!(membership(&relay, &joiner, &invite, dir.path(), &key)
         .await
         .is_err());

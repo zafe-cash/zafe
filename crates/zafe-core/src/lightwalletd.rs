@@ -1,0 +1,219 @@
+use tonic::transport::{Channel, ClientTlsConfig};
+use zcash_client_backend::proto::service::{
+    self, compact_tx_streamer_client::CompactTxStreamerClient,
+};
+use zcash_protocol::consensus::Parameters;
+
+use crate::network::ZafeNetwork;
+
+pub type Client = CompactTxStreamerClient<Channel>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ServerError {
+    #[error("lightwalletd: {message}")]
+    Remote {
+        failure: crate::net::NetFailure,
+        message: String,
+    },
+    #[error("lightwalletd serves {server}, the vault is on {expected}")]
+    WrongNetwork { server: String, expected: String },
+    #[error("lightwalletd is at block {server_tip}, behind this device ({known})")]
+    ServerBehind { server_tip: u32, known: u32 },
+    #[error("lightwalletd follows branch {branch:08x}, which ended before its tip {tip}: it hasn't upgraded")]
+    ServerOnOldChain { branch: u32, tip: u32 },
+}
+
+pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const KEEPALIVE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+const KEEPALIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+pub async fn connect(endpoint: &str) -> Result<Client, ServerError> {
+    use crate::tor::{self, Purpose, Route};
+    let route = tor::route(Purpose::Lightwalletd, tor::ROUTE_WAIT)
+        .await
+        .map_err(|b| ServerError::Remote {
+            failure: b.into(),
+            message: b.to_string(),
+        })?;
+    let lease = match route {
+        Route::Tor(tor) => {
+            let uri = endpoint
+                .parse::<tonic::transport::Uri>()
+                .map_err(|e| remote_error(&e))?;
+            return tokio::time::timeout(
+                TOR_CONNECT_TIMEOUT,
+                tor.connect_to_lightwalletd(uri, false),
+            )
+            .await
+            .map_err(|_| ServerError::Remote {
+                failure: crate::net::NetFailure::Timeout,
+                message: "connecting through Tor took too long".into(),
+            })?
+            .map_err(|e| remote_error(&e));
+        }
+        Route::Direct(lease) => lease,
+    };
+    connect_direct(endpoint, lease).await
+}
+
+async fn connect_direct(
+    endpoint: &str,
+    lease: crate::tor::DirectLease,
+) -> Result<Client, ServerError> {
+    let mut channel = Channel::from_shared(endpoint.to_owned()).map_err(|e| remote_error(&e))?;
+    if endpoint.starts_with("https://") {
+        channel = channel
+            .tls_config(ClientTlsConfig::new().with_webpki_roots())
+            .map_err(|e| remote_error(&e))?;
+    }
+    let channel = channel
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .http2_keep_alive_interval(KEEPALIVE_INTERVAL)
+        .keep_alive_timeout(KEEPALIVE_TIMEOUT)
+        .keep_alive_while_idle(true)
+        .connect_with_connector(crate::tor::DirectConnector(lease))
+        .await
+        .map_err(|e| remote_error(&e))?;
+    Ok(CompactTxStreamerClient::new(channel))
+}
+
+pub async fn connect_pooled(endpoint: &str) -> Result<Client, ServerError> {
+    use crate::tor::{self, Purpose, Route};
+    use std::collections::HashMap;
+    static POOL: std::sync::Mutex<Option<HashMap<String, (tor::DirectLease, Client)>>> =
+        std::sync::Mutex::new(None);
+    if let Ok(pool) = POOL.lock() {
+        if let Some((lease, client)) = pool.as_ref().and_then(|p| p.get(endpoint)) {
+            if !lease.is_revoked() {
+                return Ok(client.clone());
+            }
+        }
+    }
+    let route = tor::route(Purpose::Lightwalletd, tor::ROUTE_WAIT)
+        .await
+        .map_err(|b| ServerError::Remote {
+            failure: b.into(),
+            message: b.to_string(),
+        })?;
+    let Route::Direct(lease) = route else {
+        return connect(endpoint).await;
+    };
+    let client = connect_direct(endpoint, lease.clone()).await?;
+    if let Ok(mut pool) = POOL.lock() {
+        pool.get_or_insert_with(HashMap::new)
+            .insert(endpoint.to_owned(), (lease, client.clone()));
+    }
+    Ok(client)
+}
+
+pub const TOR_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+
+fn remote_error(e: &(dyn std::error::Error + 'static)) -> ServerError {
+    ServerError::Remote {
+        failure: crate::net::NetFailure::of(e),
+        message: crate::net::error_chain(e),
+    }
+}
+
+fn status_error(s: &tonic::Status) -> ServerError {
+    ServerError::Remote {
+        failure: crate::net::NetFailure::of_status(s),
+        message: crate::net::error_chain(s),
+    }
+}
+
+fn server_error(message: impl Into<String>) -> ServerError {
+    ServerError::Remote {
+        failure: crate::net::NetFailure::Server,
+        message: message.into(),
+    }
+}
+
+pub async fn check_server(
+    client: &mut Client,
+    network: &str,
+    known_height: Option<u32>,
+) -> Result<u32, ServerError> {
+    let info = client
+        .get_lightd_info(service::Empty {})
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner();
+    let is_main = |n: &str| matches!(n, "main" | "mainnet");
+    if !info.chain_name.is_empty() && is_main(&info.chain_name) != is_main(network) {
+        return Err(ServerError::WrongNetwork {
+            server: info.chain_name,
+            expected: network.to_owned(),
+        });
+    }
+    let tip = u32::try_from(info.block_height).map_err(|_| server_error("height out of range"))?;
+    if let Some(params) = ZafeNetwork::from_name(network) {
+        check_branch_current(&info.consensus_branch_id, tip, &params)?;
+    }
+    check_server_tip(tip, known_height)?;
+    Ok(tip)
+}
+
+pub fn check_branch_current<P: Parameters>(
+    server_branch: &str,
+    tip: u32,
+    params: &P,
+) -> Result<(), ServerError> {
+    use zcash_protocol::consensus::BranchId;
+    let hex = server_branch.trim().trim_start_matches("0x");
+    let Ok(raw) = u32::from_str_radix(hex, 16) else {
+        return Ok(());
+    };
+    let Ok(branch) = BranchId::try_from(raw) else {
+        return Ok(());
+    };
+    match branch.height_bounds(params) {
+        Some((_, Some(end))) if u32::from(end) <= tip => {
+            Err(ServerError::ServerOnOldChain { branch: raw, tip })
+        }
+        _ => Ok(()),
+    }
+}
+
+pub fn check_server_tip(server_tip: u32, known_height: Option<u32>) -> Result<(), ServerError> {
+    if let Some(known) = known_height {
+        if server_tip.saturating_add(SERVER_LAG_SLACK) < known {
+            return Err(ServerError::ServerBehind { server_tip, known });
+        }
+    }
+    Ok(())
+}
+const SERVER_LAG_SLACK: u32 = 3;
+
+pub async fn latest_height(client: &mut Client) -> Result<u32, ServerError> {
+    client
+        .get_latest_block(service::ChainSpec::default())
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner()
+        .height
+        .try_into()
+        .map_err(|_| server_error("height out of range"))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_on_a_finished_branch_is_refused() {
+        use zcash_protocol::consensus::{BranchId, NetworkUpgrade};
+        let net = ZafeNetwork::Test;
+        let nu8 = u32::from(net.activation_height(NetworkUpgrade::Nu8).unwrap());
+        let hex = |b: BranchId| format!("{:08x}", u32::from(b));
+        assert!(matches!(
+            check_branch_current(&hex(BranchId::Nu7), nu8 + 1808, &net),
+            Err(ServerError::ServerOnOldChain { .. })
+        ));
+        assert!(check_branch_current(&hex(BranchId::Nu7), nu8 - 1, &net).is_ok());
+        assert!(check_branch_current(&hex(BranchId::Nu8), nu8 + 1808, &net).is_ok());
+        assert!(check_branch_current("deadbeef", nu8 + 1808, &net).is_ok());
+        assert!(check_branch_current("", nu8 + 1808, &net).is_ok());
+    }
+}
