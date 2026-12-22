@@ -304,7 +304,7 @@ pub struct ReadyCancel {
 
 impl ReadyCancel {
     fn read(pczt: Vec<u8>, payment: &Live, vault: &Vault) -> Option<Self> {
-        let live = read_live(&pczt, vault, &[vault], payment.proposer, &[]).ok()?;
+        let live = read_live(&pczt, vault, &[vault], payment.proposer, &[], payment.order).ok()?;
         let undoes_it = !live.waits
             && live.outflow == 0
             && live.expiry == payment.expiry
@@ -735,8 +735,15 @@ impl VaultState {
         {
             return Err(bad());
         }
-        let live = read_live(&pczt, &self.vault, &[&self.vault], own_key.public_key, &[])
-            .map_err(|_| bad())?;
+        let live = read_live(
+            &pczt,
+            &self.vault,
+            &[&self.vault],
+            own_key.public_key,
+            &[],
+            index,
+        )
+        .map_err(|_| bad())?;
         if live.coins.is_empty() {
             return Err(bad());
         }
@@ -800,6 +807,7 @@ impl VaultState {
             &[&vault],
             payment.live.proposer,
             &approvals,
+            payment.index,
         )
         .map_err(|_| VaultError::BadApproval(index))?;
         if !live.approvers.contains(&member) {

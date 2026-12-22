@@ -110,13 +110,19 @@ otherwise.
 
 ### Counting
 
-The week is what left the vault in the last 24,192 blocks, plus every payment that can still be mined and
-that someone other than its proposer has approved, declined or not, plus this one. If the total is over
-the limit, this payment waits.
+The week is what left the vault in the last 24,192 blocks, plus this payment, plus every payment that can
+still be mined and that either was logged before this one or has the approval of someone other than its
+proposer, declined or not. If the total is over the limit, this payment waits.
 
 - Counting only fully approved payments would let one member collect a different approver for each of
   several payments and finish them all at once.
-- A payment only its proposer approved doesn't count, so one member can't make everyone else wait.
+- Counting earlier payments even when only their proposer approved them closes the last gap: with k = 2 a
+  dishonest member could otherwise finish one open payment of each honest member at once. Of any payments
+  sent together, the last one logged has an honest signer who counted all the others.
+- **Only one can go out.** (Decided 2026-12-23.) So that an open payment can't make everyone else wait, a
+  new payment that passes the limit only because of open ones spends a coin of each of them, the largest
+  first, up to 8. The network then accepts only one of the two, and the other has to be proposed again. It
+  waits only if that isn't enough. A member's own open payments count in full instead.
 - Of payments that share a coin, only the largest counts. Payments back to the vault don't count.
 - A server that hides log entries from some members can still make them count too little. The chain shows
   it afterwards, and the unapproved-spend alert covers it.

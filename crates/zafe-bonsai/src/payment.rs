@@ -796,6 +796,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     coins: &[Coin],
     holds: &Holds<'_>,
     replaces: &[TxId],
+    instead_of: &[TxId],
     payees: &[Payee],
     timing: &Timing,
 ) -> Result<Vec<Coin>, PaymentError> {
@@ -803,7 +804,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let targets = read_payees(chain.params(), &[vault], payees, timing.tip, expiry)?;
     let mut free = holds.free(coins, replaces);
     free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
-    let mut chosen = one_coin_of_each(&free, holds.live, replaces)?;
+    let mut chosen = one_coin_of_each(&free, holds.live, &[replaces, instead_of].concat())?;
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
     if timing.delay.is_some() {
         if let Some(least) = holding_least(chain, vault, &chosen, &free, &targets, timing)? {

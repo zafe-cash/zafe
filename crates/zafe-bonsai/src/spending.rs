@@ -26,6 +26,7 @@ pub struct Left {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Live {
+    pub order: u64,
     pub id: TxId,
     pub coins: Vec<CoinId>,
     pub values: Vec<u64>,
@@ -63,6 +64,10 @@ impl Live {
 
     pub fn shares_a_coin(&self, coins: &[CoinId]) -> bool {
         self.coins.iter().any(|coin| coins.contains(coin))
+    }
+
+    pub fn counts_for(&self, me: &MemberId, order: u64, tip: u32) -> bool {
+        self.holds_for(me, tip) || (self.order < order && self.can_be_mined(tip))
     }
 
     pub fn holds_for(&self, me: &MemberId, tip: u32) -> bool {
@@ -129,6 +134,7 @@ impl Holds<'_> {
 
 pub struct ThisPayment<'a> {
     pub id: TxId,
+    pub order: u64,
     pub coins: &'a [CoinId],
     pub outflow: u64,
 }
@@ -148,7 +154,8 @@ pub fn period_total(
         .fold(0u64, |sum, entry| sum.saturating_add(entry.amount));
     let mut payments: Vec<(&[CoinId], u64)> = live
         .iter()
-        .filter(|payment| !payment.waits && payment.id != this.id && payment.holds_for(me, tip))
+        .filter(|payment| !payment.waits && payment.id != this.id)
+        .filter(|payment| payment.counts_for(me, this.order, tip))
         .map(|payment| (&payment.coins[..], payment.outflow))
         .collect();
     payments.push((this.coins, this.outflow));

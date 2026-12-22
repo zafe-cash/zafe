@@ -260,6 +260,7 @@ pub fn read_live(
     ours: &[&Vault],
     proposer: MemberId,
     approvals: &[Approval],
+    order: u64,
 ) -> Result<Live, ApprovalError> {
     let pczt = Pczt::parse(pczt).map_err(finishing)?;
     let tally = Tally::new(&pczt, vault)?;
@@ -295,6 +296,7 @@ pub fn read_live(
             .map(|input| input.sequence().unwrap_or(FINAL_SEQUENCE)),
     );
     Ok(Live {
+        order,
         waits,
         id: tally.payment,
         coins: bundle

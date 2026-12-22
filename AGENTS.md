@@ -121,8 +121,9 @@ either. The ones that lose money when broken:
   field the proposer filled in.
 - **A payment over the limit is signed only with the delay**: `lock_time ≥ own tip + delay` and input
   sequence `0xFFFFFFFE`. With `0xFFFFFFFF` on every input nodes ignore the lock.
-- **The weekly count includes any live payment someone other than its proposer approved**, not only
-  fully approved ones.
+- **The weekly count includes any live payment logged earlier (`Live.order`) or approved by someone other
+  than its proposer**, not only fully approved ones. A new payment that passes the limit only because of
+  someone's open one spends one of its coins (`Desk::rivals`), so only one of them can be mined.
 - **The network enforces the delay, the apps enforce the limit.** No text may claim more.
 - **Bonsai signatures are stateless**: a key may be copied or restored. Payments sign under context
   `ZcashT`, everything else under its own context.

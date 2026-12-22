@@ -32,6 +32,8 @@ use crate::{
 };
 
 const REPEATS: u32 = 20;
+const MOST_RIVALS: usize = 8;
+const PLANS: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PayError {
@@ -105,6 +107,13 @@ pub enum Cancelled {
     TakenBack,
     Stopped,
     Replaced(TxId),
+}
+
+#[derive(Clone, Copy)]
+enum StillFine<'a> {
+    Always,
+    Approving(&'a TxId),
+    New(&'a VaultEvent),
 }
 
 struct Facts {
@@ -586,14 +595,15 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         &self,
         payees: &[Payee],
         replaces: &[TxId],
+        instead_of: &[TxId],
         delay: Option<Delay>,
     ) -> Result<Proposal, PayError> {
-        let mut proposal = self.build_ahead(payees, replaces, delay, 0)?;
+        let mut proposal = self.build_ahead(payees, replaces, instead_of, delay, 0)?;
         for blocks in 1..=REPEATS {
             if self.state.payment(&proposal.id).is_none() {
                 break;
             }
-            proposal = self.build_ahead(payees, replaces, delay, blocks)?;
+            proposal = self.build_ahead(payees, replaces, instead_of, delay, blocks)?;
         }
         Ok(proposal)
     }
@@ -602,6 +612,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         &self,
         payees: &[Payee],
         replaces: &[TxId],
+        instead_of: &[TxId],
         delay: Option<Delay>,
         blocks: u32,
     ) -> Result<Proposal, PayError> {
@@ -628,6 +639,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             &self.facts.coins(),
             &holds,
             replaces,
+            instead_of,
             payees,
             &timing,
         )?;
@@ -653,16 +665,47 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 .check(&self.state, &self.seed, &proposal.pczt, purpose, replaces)
                 .map(drop)
         };
-        let at_once = self.build(payees, replaces, None)?;
+        let at_once = self.build(payees, replaces, &[], None)?;
         match (refused(&at_once), self.rules()) {
             (Ok(()), _) => Ok(at_once.pczt),
             (Err(PayError::Refused(why)), Some(rules)) if why == [Refusal::MustWait] => {
-                let later = self.build(payees, replaces, Some(rules.delay))?;
+                let rivals = self.rivals()?;
+                for count in 1..=rivals.len() {
+                    match self.build(payees, replaces, &rivals[..count], None) {
+                        Ok(either) if refused(&either).is_ok() => return Ok(either.pczt),
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+                let later = self.build(payees, replaces, &[], Some(rules.delay))?;
                 refused(&later)?;
                 Ok(later.pczt)
             }
             (Err(error), _) => Err(error),
         }
+    }
+
+    fn rivals(&self) -> Result<Vec<TxId>, PayError> {
+        let me = self.my_id()?;
+        let live = self.facts.live(&self.state);
+        let holds = Holds {
+            live: &live,
+            me: &me,
+            tip: self.facts.tip(),
+        };
+        let free = holds.free(&self.facts.coins(), &[]);
+        let mut rivals: Vec<&Live> = live
+            .iter()
+            .filter(|payment| !payment.waits && payment.outflow > 0)
+            .filter(|payment| !payment.holds_for(&me, holds.tip))
+            .filter(|payment| free.iter().any(|coin| payment.coins.contains(&coin.id)))
+            .collect();
+        rivals.sort_by_key(|payment| (std::cmp::Reverse(payment.outflow), payment.order));
+        Ok(rivals
+            .into_iter()
+            .take(MOST_RIVALS)
+            .map(|payment| payment.id)
+            .collect())
     }
 
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<(Vec<u8>, Purpose, Vec<TxId>), PayError> {
@@ -695,6 +738,13 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         payees: Vec<PayeeTerms>,
         rng: &mut R,
     ) -> Result<(TxId, Vec<Tried>), PayError> {
+        for _ in 1..PLANS {
+            let (pczt, purpose, replaces) = self.plan(payees.clone())?;
+            match self.propose(pczt, purpose, replaces, rng).await {
+                Err(PayError::Node(NodeError::NoLongerFine(_))) => {}
+                done => return done,
+            }
+        }
         let (pczt, purpose, replaces) = self.plan(payees)?;
         self.propose(pczt, purpose, replaces, rng).await
     }
@@ -735,7 +785,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             cancel,
             at: self.facts.now_secs,
         };
-        self.append(&event, None, rng).await?;
+        self.append(&event, StillFine::New(&event), rng).await?;
         let tried = self.approve(&id, rng).await.unwrap_or_else(|error| {
             tracing::warn!("the payment is proposed but not approved yet: {error}");
             Vec::new()
@@ -746,15 +796,27 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     async fn append<R: RngCore + CryptoRng>(
         &mut self,
         event: &VaultEvent,
-        still_fine: Option<&TxId>,
+        still_fine: StillFine<'_>,
         rng: &mut R,
     ) -> Result<(), PayError> {
         let (facts, seed) = (&self.facts, &self.seed);
         let guard = |state: &VaultState| {
-            let Some(id) = still_fine else {
-                return Ok(());
+            let checked = match still_fine {
+                StillFine::Always => return Ok(()),
+                StillFine::Approving(id) => may_approve(facts, state, seed, id),
+                StillFine::New(VaultEvent::Payment {
+                    pczt,
+                    purpose,
+                    replaces,
+                    ..
+                }) => {
+                    let replaces: Vec<TxId> =
+                        replaces.iter().map(|id| TxId::from_bytes(*id)).collect();
+                    facts.check(state, seed, pczt, purpose, &replaces)
+                }
+                StillFine::New(_) => return Ok(()),
             };
-            may_approve(facts, state, seed, id)
+            checked
                 .map(drop)
                 .map_err(|error| NodeError::NoLongerFine(error.to_string()))
         };
@@ -786,7 +848,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             cancel: cancel.map(|cancel| cancel.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, Some(id), rng).await?;
+        self.append(&event, StillFine::Approving(id), rng).await?;
         self.sync(rng).await
     }
 
@@ -800,7 +862,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             payment: *id.as_ref(),
             at: self.facts.now_secs,
         };
-        self.append(&event, None, rng).await
+        self.append(&event, StillFine::Always, rng).await
     }
 
     pub async fn cancel<R: RngCore + CryptoRng>(
@@ -817,7 +879,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                     payment: *id.as_ref(),
                     at: self.facts.now_secs,
                 };
-                self.append(&event, None, rng).await?;
+                self.append(&event, StillFine::Always, rng).await?;
                 return Ok(Cancelled::TakenBack);
             }
             PaymentStatus::Open
@@ -906,7 +968,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature: Some(signature.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, None, rng).await
+        self.append(&event, StillFine::Always, rng).await
     }
 
     async fn stop<R: RngCore + CryptoRng>(
@@ -931,7 +993,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 signature: None,
                 at: self.facts.now_secs,
             };
-            self.append(&event, None, rng).await?;
+            self.append(&event, StillFine::Always, rng).await?;
         }
         self.sync(rng).await?;
         let payment = self.find(id)?;
@@ -958,7 +1020,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature,
             at: self.facts.now_secs,
         };
-        self.append(&event, None, rng).await?;
+        self.append(&event, StillFine::Always, rng).await?;
         Ok(hash)
     }
 
@@ -994,7 +1056,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature,
             at: self.facts.now_secs,
         };
-        self.append(&event, None, rng).await?;
+        self.append(&event, StillFine::Always, rng).await?;
         note_changes(&mut self.facts, &self.state, self.files)
     }
 
@@ -1018,7 +1080,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                     payment: *sent.payment.as_ref(),
                     at: self.facts.now_secs,
                 };
-                if let Err(error) = self.append(&event, None, rng).await {
+                if let Err(error) = self.append(&event, StillFine::Always, rng).await {
                     tracing::warn!("noting a sent payment in the log: {error}");
                 }
             }

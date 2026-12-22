@@ -170,8 +170,19 @@ impl<P> View<'_, P> {
         self.rules.in_force(self.tip.height)
     }
 
-    fn holding(&self) -> Vec<Live> {
+    fn order_of(&self, id: &TxId) -> u64 {
+        self.live
+            .iter()
+            .find(|payment| payment.id == *id)
+            .map_or(u64::MAX, |payment| payment.order)
+    }
+
+    fn possible(&self) -> Vec<Live> {
         possible(self.live, self.received, self.tip.height, self.window)
+    }
+
+    fn holding(&self) -> Vec<Live> {
+        self.possible()
             .into_iter()
             .filter(|payment| payment.holds_for(&self.me.public_key, self.tip.height))
             .collect()
@@ -513,9 +524,10 @@ fn check_goal<P: Parameters + Clone>(
     };
     let counted = period_total(
         view.left,
-        &view.holding(),
+        &view.possible(),
         &ThisPayment {
             id,
+            order: view.order_of(&id),
             coins: &coins,
             outflow,
         },

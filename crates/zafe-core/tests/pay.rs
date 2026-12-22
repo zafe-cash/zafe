@@ -115,6 +115,10 @@ impl Member {
             .unwrap()
     }
 
+    async fn is_waiting(&mut self, id: TxId) -> bool {
+        self.state().await.payment(&id).unwrap().live.waits
+    }
+
     async fn state(&mut self) -> VaultState {
         self.at(async |desk| desk.state().clone()).await.unwrap()
     }
@@ -778,9 +782,138 @@ async fn two_payments_approved_at_the_same_moment_dont_both_pass_the_limit() {
     world.members[1].approve(one).await.unwrap();
     let refused = world.members[1].approve(two).await.unwrap_err();
     assert!(
-        matches!(&refused, PayError::Refused(why) if why == &[Refusal::MustWait]),
+        matches!(&refused, PayError::Refused(why) if why == &[Refusal::CoinHeld(one)]),
         "{refused:?}"
     );
+}
+
+async fn sign_without_the_limit(world: &mut World, who: usize, id: TxId, amount: u64) -> Approval {
+    let logged = world.members[who]
+        .state()
+        .await
+        .payment(&id)
+        .unwrap()
+        .clone();
+    let coins = world.members[who]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let member = &world.members[who];
+    let vault = member.material.descriptor.vault().unwrap();
+    let seed = member_seed(&member.id);
+    let view = View {
+        chain: &chain,
+        tip: Tip {
+            height: world.chain.height(),
+            time_secs: NOW,
+        },
+        now_secs: NOW,
+        vault: &vault,
+        current: &vault,
+        past: &[],
+        me: vault.own_key(&seed).unwrap(),
+        coins: &coins,
+        received: &coins,
+        nullifiers: &[],
+        rules: &RuleBook::new([1; 32], None),
+        left: &[],
+        live: &[],
+        window: 7 * 3456,
+    };
+    let payees = [Payee {
+        address: payee(ZEC).address,
+        amount,
+        memo: None,
+    }];
+    let approval = approve(
+        &view,
+        &logged.pczt,
+        Intent::Pay(&payees),
+        &logged.replaces,
+        &seed,
+    );
+    approval.unwrap()
+}
+
+async fn finish_dishonestly(world: &mut World, who: usize, id: TxId, amount: u64) -> bool {
+    use zafe_core::chain_access::ChainServer;
+    let theirs = sign_without_the_limit(world, who, id, amount).await;
+    let logged = world.members[who]
+        .state()
+        .await
+        .payment(&id)
+        .unwrap()
+        .clone();
+    let vault = world.members[who].material.descriptor.vault().unwrap();
+    let mut approvals = logged.approvals.clone();
+    approvals.push(theirs);
+    let pczt = zafe_bonsai::Pczt::parse(&logged.pczt).unwrap();
+    let finished = zafe_bonsai::approve::finish(&pczt, &vault, &approvals, None, &mut zrng());
+    let sent = world.chain.clone().send(&finished.unwrap().bytes).await;
+    sent.is_ok()
+}
+
+#[tokio::test]
+async fn one_dishonest_member_cant_finish_two_open_payments_past_the_limit() {
+    let mut world = world(60, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC).await.unwrap();
+    let first = world.members[2].pay(8 * ZEC).await.unwrap();
+    let second = world.members[0].pay(6 * ZEC).await.unwrap();
+    let sent = [
+        finish_dishonestly(&mut world, 1, first, 8 * ZEC).await,
+        finish_dishonestly(&mut world, 1, second, 6 * ZEC).await,
+    ];
+    assert_eq!(sent, [true, false]);
+}
+
+#[tokio::test]
+async fn someone_elses_open_payment_never_makes_mine_wait() {
+    let mut world = world(61, Some(policy()), &[20 * ZEC; 6]).await;
+    for amount in [9 * ZEC, 8 * ZEC, 7 * ZEC] {
+        world.members[1].pay(amount).await.unwrap();
+    }
+    let mine = world.members[0].pay(6 * ZEC).await.unwrap();
+    assert!(!world.members[0].is_waiting(mine).await);
+    world.members[2].approve(mine).await.unwrap();
+    assert_eq!(world.members[0].status(mine).await, PaymentStatus::Approved);
+}
+
+#[tokio::test]
+async fn open_payments_that_fit_the_limit_together_both_go_out() {
+    let mut world = world(62, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC / 2).await.unwrap();
+    let first = world.members[2].pay(4 * ZEC).await.unwrap();
+    let second = world.members[0].pay(3 * ZEC).await.unwrap();
+    world.members[1].approve(first).await.unwrap();
+    world.members[1].approve(second).await.unwrap();
+    world.chain.mine(1);
+    for id in [first, second] {
+        assert!(matches!(
+            world.members[0].status(id).await,
+            PaymentStatus::Mined { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_payment_drafted_before_another_was_logged_is_planned_again() {
+    let mut world = world(63, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC).await.unwrap();
+    let [first, _, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let mine = first
+        .at(async |desk| {
+            third.pay(8 * ZEC).await.unwrap();
+            desk.pay(vec![payee(6 * ZEC)], &mut rng()).await
+        })
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    assert!(!world.members[0].is_waiting(mine).await);
+    world.members[1].approve(mine).await.unwrap();
 }
 
 #[tokio::test]

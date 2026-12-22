@@ -342,7 +342,15 @@ fn a_waiting_payment_is_cancelled_with_one_of_its_coins() {
     let payees = [legacy_payee(60 * ZEC), legacy_payee_at(8, 60 * ZEC)];
     let pczt = pay(&world, 2, &payees, Some(Delay::OneDay));
     let approvals = [world.approve_as(2, &pczt, Intent::Pay(&payees))];
-    let waiting = read_live(&pczt, &world.vault, &[&world.vault], person(1), &approvals).unwrap();
+    let waiting = read_live(
+        &pczt,
+        &world.vault,
+        &[&world.vault],
+        person(1),
+        &approvals,
+        1,
+    )
+    .unwrap();
     assert!(waiting.approved_by_another());
     assert!(waiting.outflow > 120 * ZEC && waiting.outflow < 121 * ZEC);
     world.live.push(waiting.clone());
