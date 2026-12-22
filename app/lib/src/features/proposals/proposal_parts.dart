@@ -140,12 +140,15 @@ class PaymentRequestView extends ConsumerStatefulWidget {
     required this.me,
     required this.names,
     this.height,
+    this.note,
   });
   final rust.ProposalInfo proposal;
   final List<String> members;
   final String? me;
   final SignerNames names;
   final int? height;
+
+  final Widget? note;
 
   @override
   ConsumerState<PaymentRequestView> createState() => _PaymentRequestViewState();
@@ -289,6 +292,10 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
           RecipientsCard.fromProposal(p.payments),
+        ],
+        if (widget.note case final note?) ...[
+          const SizedBox(height: AppSpacing.md),
+          note,
         ],
         const SizedBox(height: AppSpacing.lg),
         _DeviceCheck(id: p.id),
