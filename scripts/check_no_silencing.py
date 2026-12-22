@@ -9,9 +9,7 @@ SILENCERS = {
     ".kts": re.compile(r"@(?:file:)?Suppress\s*\(([^)]*)\)"),
 }
 
-APPROVED = {
-    ("crates/zafe-core/src/signing.rs", "deprecated"),
-}
+APPROVED: set[tuple[str, str]] = set()
 
 
 def main() -> int:

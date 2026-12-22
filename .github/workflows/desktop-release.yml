@@ -185,10 +185,6 @@ jobs:
           flutter build linux --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
             --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
             --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
-      - name: TPM setup helper
-        run: |
-          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
-          cp target/release/zafe-tpm-setup app/build/linux/x64/release/bundle/
       - name: Apt keyring (the committed public key)
         id: apt
         run: |
@@ -247,11 +243,11 @@ jobs:
           flutter build windows --release --dart-define=ZAFE_NETWORK="$NETWORK" "${relay[@]}" \
             --dart-define=ZAFE_LINK_HOST="$ZAFE_LINK_HOST" --dart-define=ZAFE_VERSION="$VERSION" \
             --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
-      - name: TPM setup helper
+      - name: Update helper
         shell: bash
         run: |
-          cargo build --release -p zafe-tpm --bin zafe-tpm-setup
-          cp target/release/zafe-tpm-setup.exe "$RELEASE_DIR/"
+          cargo build --release -p zafe-install --bin zafe-install-update
+          cp target/release/zafe-install-update.exe "$RELEASE_DIR/"
       - name: Inno Setup (pinned by sha256)
         shell: pwsh
         run: |
@@ -269,7 +265,7 @@ jobs:
       - name: Version resources
         shell: pwsh
         run: |
-          foreach ($f in 'zafe.exe', 'rust_lib_zafe.dll', 'zafe-tpm-setup.exe') {
+          foreach ($f in 'zafe.exe', 'rust_lib_zafe.dll', 'zafe-install-update.exe') {
             $info = (Get-Item "$env:RELEASE_DIR\$f").VersionInfo
             "$f`: $($info.ProductName) $($info.ProductVersion)"
             if ($info.ProductVersion -notlike "$env:VERSION*") { throw "$f has version '$($info.ProductVersion)', not $env:VERSION" }
@@ -288,7 +284,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p to-sign
-          cp "$RELEASE_DIR"/zafe.exe "$RELEASE_DIR"/rust_lib_zafe.dll "$RELEASE_DIR"/zafe-tpm-setup.exe to-sign/
+          cp "$RELEASE_DIR"/zafe.exe "$RELEASE_DIR"/rust_lib_zafe.dll "$RELEASE_DIR"/zafe-install-update.exe to-sign/
           if ZAFE_SIGNED_UNINSTALLER_DIR=to-sign app/desktop/package-windows.sh "$NETWORK" "$RELEASE_DIR" pass1; then
             echo "::error::ISCC built a setup without a signed uninstaller"; exit 1
           fi
@@ -319,7 +315,7 @@ jobs:
         if: env.SIGNPATH == 'true'
         shell: bash
         run: |
-          for f in zafe.exe rust_lib_zafe.dll zafe-tpm-setup.exe; do cp "signed-files/$f" "$RELEASE_DIR/$f"; done
+          for f in zafe.exe rust_lib_zafe.dll zafe-install-update.exe; do cp "signed-files/$f" "$RELEASE_DIR/$f"; done
           mkdir -p signed-uninstaller
           cp signed-files/uninst-*.e32 signed-uninstaller/
           ZAFE_SIGNED_UNINSTALLER_DIR=signed-uninstaller app/desktop/package-windows.sh "$NETWORK" "$RELEASE_DIR" setup
