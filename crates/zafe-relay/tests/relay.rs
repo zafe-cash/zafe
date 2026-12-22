@@ -253,12 +253,12 @@ async fn envelopes_are_routed_to_the_right_inboxes() {
         w.ids[1].public(),
         MAILBOX,
         1,
-        Kind::DkgRound2,
+        Kind::SafetyCommit,
         b"for 1",
         &mut w.rng,
     )
     .unwrap();
-    let public = Envelope::public(&w.ids[0], MAILBOX, 2, Kind::DkgRound1, b"for all").unwrap();
+    let public = Envelope::public(&w.ids[0], MAILBOX, 2, Kind::SafetyCommit, b"for all").unwrap();
     for env in [&sealed, &public] {
         assert_eq!(post_env(&w.app, &w.ids[0], env).await.0, StatusCode::OK);
     }
@@ -284,7 +284,7 @@ async fn envelopes_are_routed_to_the_right_inboxes() {
         post_env(&w.app, &w.ids[0], &sealed).await.0,
         StatusCode::CONFLICT
     );
-    let intruder = Envelope::public(&w.ids[3], MAILBOX, 1, Kind::Approval, b"x").unwrap();
+    let intruder = Envelope::public(&w.ids[3], MAILBOX, 1, Kind::SafetyReveal, b"x").unwrap();
     assert_eq!(
         post_env(&w.app, &w.ids[3], &intruder).await.0,
         StatusCode::FORBIDDEN
@@ -301,7 +301,7 @@ async fn envelopes_are_routed_to_the_right_inboxes() {
     )
     .await;
     assert_eq!(read.0, StatusCode::FORBIDDEN);
-    let mut forged = Envelope::public(&w.ids[3], MAILBOX, 9, Kind::Approval, b"x").unwrap();
+    let mut forged = Envelope::public(&w.ids[3], MAILBOX, 9, Kind::SafetyReveal, b"x").unwrap();
     forged.header.from = w.ids[1].public().sig_pk;
     assert_eq!(
         post_env(&w.app, &w.ids[1], &forged).await.0,
@@ -668,7 +668,7 @@ async fn too_new_versions_get_upgrade_required() {
         bytes
     }
 
-    let mut w = World::new(true).await;
+    let w = World::new(true).await;
     let request = Signed::new(
         &w.ids[1],
         MembersRead {
@@ -691,7 +691,7 @@ async fn too_new_versions_get_upgrade_required() {
         )
     );
 
-    let envelope = Envelope::public(&w.ids[1], MAILBOX, 1, Kind::DkgEcho, b"hi")
+    let envelope = Envelope::public(&w.ids[1], MAILBOX, 1, Kind::SafetyCommit, b"hi")
         .unwrap()
         .to_bytes()
         .unwrap();
@@ -702,32 +702,12 @@ async fn too_new_versions_get_upgrade_required() {
             .unwrap()
     };
     assert_eq!(
-        call_full(&w.app, "/v1/envelope/send", post(bump(envelope.clone()))).await,
+        call_full(&w.app, "/v1/envelope/send", post(bump(envelope))).await,
         (
             StatusCode::UPGRADE_REQUIRED,
             Some(version::ENVELOPE.to_string())
         )
     );
-
-    let key = LogKey::generate(0, &mut w.rng);
-    let entry = LogEntry::create(&w.ids[0], &key, MAILBOX, 0, [0; 32], b"x", &mut w.rng)
-        .unwrap()
-        .to_bytes()
-        .unwrap();
-    for (path, body) in [
-        ("/v1/envelope", envelope),
-        ("/v1/log/append", entry),
-        ("/v1/mailbox/replace", Vec::new()),
-    ] {
-        assert_eq!(
-            call_full(&w.app, path, body).await,
-            (
-                StatusCode::UPGRADE_REQUIRED,
-                Some(version::RELAY_API.to_string())
-            ),
-            "{path}"
-        );
-    }
 }
 
 fn limited(limits: zafe_relay::limits::Limits) -> Router {
@@ -913,230 +893,4 @@ async fn oversized_bodies_are_refused() {
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-}
-
-#[tokio::test]
-async fn recovery_values_keep_the_first_of_each_and_who_may_post() {
-    use zafe_proto::relay::{RecoveryPut, RecoveryRead, RecoveryValueKind as K, RecoveryValues};
-    let w = World::new(true).await;
-    let (new, cosigner) = (&w.ids[3], &w.ids[1]);
-    let subject = new.public().sig_pk;
-    let put = |kind, value: u8| RecoveryPut {
-        subject,
-        cosigner: cosigner.public().sig_pk,
-        kind,
-        value: [value; 32],
-        timestamp: NOW,
-    };
-    let path = "/v1/seat-check/put";
-    assert_eq!(
-        signed(&w.app, path, new, put(K::Commit, 1)).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(K::Announce, 0)).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        signed(&w.app, path, &w.ids[2], put(K::Announce, 0)).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(K::Announce, 0)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(K::Commit, 1)).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(K::Challenge, 1)).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(K::Commit, 1)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(K::Commit, 2)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(K::Challenge, 3)).await.0,
-        StatusCode::OK
-    );
-
-    let (status, body) = signed(
-        &w.app,
-        "/v1/seat-check/read",
-        cosigner,
-        RecoveryRead {
-            subject,
-            timestamp: NOW,
-        },
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let values: Vec<RecoveryPut> = decode_body::<RecoveryValues>(&body)
-        .unwrap()
-        .values
-        .iter()
-        .map(|b| {
-            Signed::<RecoveryPut>::from_bytes(b)
-                .unwrap()
-                .verify()
-                .unwrap()
-                .clone()
-        })
-        .collect();
-    assert_eq!(
-        values,
-        vec![put(K::Announce, 0), put(K::Commit, 1), put(K::Challenge, 3)]
-    );
-}
-
-#[tokio::test]
-async fn recovery_pq_keys_are_posted_only_by_their_owner_at_full_size() {
-    use zafe_proto::relay::{PqKeyPut, RecoveryRead, RecoveryValues, PQ_KEY_LEN};
-    let w = World::new(true).await;
-    let (new, cosigner) = (&w.ids[3], &w.ids[1]);
-    let subject = new.public().sig_pk;
-    let put = |owner: &Identity, byte: u8, len: usize| PqKeyPut {
-        subject,
-        owner: owner.public().sig_pk,
-        key: vec![byte; len],
-        timestamp: NOW,
-    };
-    let path = "/v1/seat-check/pq";
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(new, 1, PQ_KEY_LEN))
-            .await
-            .0,
-        StatusCode::FORBIDDEN,
-        "nobody posts another identity's key"
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(new, 1, PQ_KEY_LEN - 1))
-            .await
-            .0,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(new, 1, PQ_KEY_LEN)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        signed(&w.app, path, new, put(new, 2, PQ_KEY_LEN)).await.0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(cosigner, 3, PQ_KEY_LEN))
-            .await
-            .0,
-        StatusCode::OK
-    );
-
-    let (status, body) = signed(
-        &w.app,
-        "/v1/seat-check/pq-read",
-        cosigner,
-        RecoveryRead {
-            subject,
-            timestamp: NOW,
-        },
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let mut keys: Vec<PqKeyPut> = decode_body::<RecoveryValues>(&body)
-        .unwrap()
-        .values
-        .iter()
-        .map(|b| {
-            Signed::<PqKeyPut>::from_bytes(b)
-                .unwrap()
-                .verify()
-                .unwrap()
-                .clone()
-        })
-        .collect();
-    keys.sort_by_key(|k| k.owner);
-    let mut expected = vec![put(new, 1, PQ_KEY_LEN), put(cosigner, 3, PQ_KEY_LEN)];
-    expected.sort_by_key(|k| k.owner);
-    assert_eq!(keys, expected, "the first key per owner stays");
-
-    for i in 0..zafe_relay::MAX_PQ_KEYS_PER_SUBJECT - 2 {
-        let filler = Identity::generate(&mut StdRng::seed_from_u64(1000 + i as u64));
-        assert_eq!(
-            signed(&w.app, path, &filler, put(&filler, 4, PQ_KEY_LEN))
-                .await
-                .0,
-            StatusCode::OK
-        );
-    }
-    let late = Identity::generate(&mut StdRng::seed_from_u64(999));
-    assert_eq!(
-        signed(&w.app, path, &late, put(&late, 5, PQ_KEY_LEN))
-            .await
-            .0,
-        StatusCode::FORBIDDEN,
-        "a recovery holds at most MAX_PQ_KEYS_PER_SUBJECT keys"
-    );
-    assert_eq!(
-        signed(&w.app, path, cosigner, put(cosigner, 3, PQ_KEY_LEN))
-            .await
-            .0,
-        StatusCode::OK,
-        "an owner already there can post again"
-    );
-}
-
-#[tokio::test]
-async fn recovery_checks_are_charged_per_address_and_junk_cant_lock_out_a_cosigner() {
-    use zafe_proto::relay::{RecoveryPut, RecoveryValueKind as K};
-    use zafe_relay::limits::{DailyRate, Limits};
-    let app = limited(Limits {
-        creates_per_ip: Some(DailyRate::new(24, 2)),
-        client_ip_header: Some("fly-client-ip".into()),
-        ..Limits::none()
-    });
-    let mut rng = StdRng::seed_from_u64(14);
-    let subject = Identity::generate(&mut rng).public().sig_pk;
-    let put = |who: &Identity, ip: String| {
-        let body = Signed::new(
-            who,
-            RecoveryPut {
-                subject,
-                cosigner: who.public().sig_pk,
-                kind: K::Announce,
-                value: [0; 32],
-                timestamp: NOW,
-            },
-        )
-        .unwrap()
-        .to_bytes()
-        .unwrap();
-        app.clone().oneshot(
-            Request::post("/v1/seat-check/put")
-                .header("fly-client-ip", ip)
-                .body(Body::from(body))
-                .unwrap(),
-        )
-    };
-    let mut fresh = || Identity::generate(&mut rng);
-    for expected in [
-        StatusCode::OK,
-        StatusCode::OK,
-        StatusCode::TOO_MANY_REQUESTS,
-    ] {
-        let status = put(&fresh(), "203.0.113.1".into()).await.unwrap().status();
-        assert_eq!(status, expected);
-    }
-    for i in 0..20 {
-        put(&fresh(), format!("198.51.100.{i}")).await.unwrap();
-    }
-    let cosigner = fresh();
-    assert_eq!(
-        put(&cosigner, "203.0.113.9".into()).await.unwrap().status(),
-        StatusCode::OK
-    );
 }

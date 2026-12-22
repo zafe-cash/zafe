@@ -161,7 +161,7 @@ impl World {
             self.ids[to].public(),
             MAILBOX,
             self.seq,
-            Kind::SigningRequest,
+            Kind::SafetyReveal,
             b"sign this",
             &mut self.rng,
         )

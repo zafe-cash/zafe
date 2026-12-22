@@ -13,17 +13,13 @@ use rand::{rngs::StdRng, SeedableRng};
 use tower::ServiceExt;
 use zafe_proto::{
     relay::{
-        decode_body, encode_body, join_token_hash, AppendResult, CreateMailbox, InboxRead, Join,
-        LabelledAppend, LabelledReplace, LogRead, MembersRead, PostEnvelope, PushPlatform,
-        RegisterPush, Reseed, ReseedResponse, Seal, SeatCancel, SeatCancelPost, SeatMoveApproval,
+        decode_body, join_token_hash, AppendResult, CreateMailbox, InboxRead, Join, LabelledAppend,
+        LogRead, PostEnvelope, PushPlatform, RegisterPush, Reseed, ReseedResponse, Seal,
         SetThreshold, Signed,
     },
     Envelope, Identity, Kind, LogEntry, LogKey, MailboxId,
 };
-use zafe_relay::{
-    limits::{Limits, Rate},
-    Notifier, Relay,
-};
+use zafe_relay::{Notifier, Relay};
 
 const VAULT: MailboxId = [1; 16];
 const NOW: u64 = 1_790_000_000;
@@ -128,7 +124,7 @@ async fn append(app: &Router, who: &Identity, entry: &LogEntry) -> (StatusCode, 
     signed(app, "/v1/log/append-labelled", who, req).await
 }
 
-async fn seat_world(app: &Router, seed: u64) -> Vec<Identity> {
+async fn sealed_vault(app: &Router, seed: u64) -> Vec<Identity> {
     let ids = ids(3, seed);
     open_mailbox(app, &ids).await;
     let mut rng = StdRng::seed_from_u64(seed);
@@ -147,57 +143,6 @@ fn reseed(ids: &[Identity], from: u64, entries: &[LogEntry], finish: bool) -> Re
         finish,
         timestamp: NOW,
     }
-}
-
-#[tokio::test]
-async fn seat_approvals_that_repeat_a_key_or_outnumber_the_members_are_refused() {
-    let app = relay().router();
-    let ids = seat_world(&app, 1).await;
-    let new = self::ids(1, 2).remove(0);
-    let a = SeatMoveApproval {
-        vault_id: VAULT,
-        old: ids[1].public().sig_pk,
-        new: *new.public(),
-        round: 0,
-    };
-    let by = |i: usize| (ids[i].public().sig_pk, a.sign(&ids[i]).unwrap());
-    let twice = LabelledReplace {
-        mailbox: VAULT,
-        approval: a,
-        approvals: vec![by(0); 2],
-    };
-    let (status, _) = signed(&app, "/v1/mailbox/replace-labelled", &ids[0], twice).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "a repeated approval key");
-    let repeated = LabelledReplace {
-        mailbox: VAULT,
-        approval: a,
-        approvals: vec![by(0); 64],
-    };
-    let (status, _) = signed(&app, "/v1/mailbox/replace-labelled", &ids[0], repeated).await;
-    assert_eq!(
-        status,
-        StatusCode::BAD_REQUEST,
-        "64 copies of one approval are refused unread (today: each is verified under the lock)"
-    );
-
-    let strangers = self::ids(4, 3);
-    let mut approvals = vec![by(0), by(2)];
-    approvals.extend(
-        strangers
-            .iter()
-            .map(|s| (s.public().sig_pk, a.sign(s).unwrap())),
-    );
-    let padded = LabelledReplace {
-        mailbox: VAULT,
-        approval: a,
-        approvals,
-    };
-    let (status, _) = signed(&app, "/v1/mailbox/replace-labelled", &ids[0], padded).await;
-    assert_eq!(
-        status,
-        StatusCode::BAD_REQUEST,
-        "more approvals than members are refused"
-    );
 }
 
 const RESEED_CAP: u64 = 512;
@@ -257,7 +202,7 @@ async fn an_append_does_not_cost_more_on_a_long_log() {
 #[tokio::test]
 async fn a_log_page_fits_the_clients_read_limit() {
     let app = relay().router();
-    let ids = seat_world(&app, 7).await;
+    let ids = sealed_vault(&app, 7).await;
     let mut rng = StdRng::seed_from_u64(7);
     let mut head = {
         let read = LogRead {
@@ -301,7 +246,7 @@ async fn a_log_page_fits_the_clients_read_limit() {
 #[tokio::test]
 async fn an_inbox_page_fits_the_clients_read_limit() {
     let app = relay().router();
-    let ids = seat_world(&app, 8).await;
+    let ids = sealed_vault(&app, 8).await;
     let mut rng = StdRng::seed_from_u64(8);
     let big = vec![0u8; 900_000];
     for seq in 1..=70u64 {
@@ -310,7 +255,7 @@ async fn an_inbox_page_fits_the_clients_read_limit() {
             ids[2].public(),
             VAULT,
             seq,
-            Kind::SigningRequest,
+            Kind::SafetyReveal,
             &big,
             &mut rng,
         )
@@ -356,7 +301,7 @@ async fn a_burst_of_activity_pushes_each_phone_once_per_window() {
     let relay = Relay::with_clock(Arc::new(move || clock.load(Ordering::SeqCst)))
         .with_notifier(recorder.clone());
     let app = relay.clone().router();
-    let ids = seat_world(&app, 9).await;
+    let ids = sealed_vault(&app, 9).await;
     let register = RegisterPush {
         mailbox: VAULT,
         platform: PushPlatform::Fcm,
@@ -382,7 +327,7 @@ async fn a_burst_of_activity_pushes_each_phone_once_per_window() {
             ids[2].public(),
             VAULT,
             seq,
-            Kind::SigningRequest,
+            Kind::SafetyReveal,
             b"x",
             &mut rng,
         )
@@ -424,67 +369,6 @@ async fn a_burst_of_activity_pushes_each_phone_once_per_window() {
 }
 
 #[tokio::test]
-async fn a_replayed_cancel_doesnt_spend_the_old_keys_rate() {
-    let limits = Limits {
-        per_key: Some(Rate::new(60, 10)),
-        ..Limits::none()
-    };
-    let app = relay().with_limits(limits).router();
-    let ids = seat_world(&app, 10).await;
-    let thief = self::ids(1, 11).remove(0);
-    let a = SeatMoveApproval {
-        vault_id: VAULT,
-        old: ids[1].public().sig_pk,
-        new: *thief.public(),
-        round: 0,
-    };
-    let approve = LabelledReplace {
-        mailbox: VAULT,
-        approval: a,
-        approvals: [0, 2]
-            .iter()
-            .map(|&i| (ids[i].public().sig_pk, a.sign(&ids[i]).unwrap()))
-            .collect(),
-    };
-    assert_eq!(
-        signed(&app, "/v1/mailbox/replace-labelled", &ids[0], approve)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    let cancel = SeatCancel {
-        mailbox: VAULT,
-        vault_id: VAULT,
-        move_id: a.move_id(),
-        old: a.old,
-        new: a.new.sig_pk,
-        at: NOW,
-    };
-    let post = encode_body(&SeatCancelPost {
-        cancel,
-        signature: cancel.sign(&ids[1]).unwrap(),
-    })
-    .unwrap();
-    assert_eq!(
-        call(&app, "/v1/seat/cancel", post.clone()).await.0,
-        StatusCode::OK
-    );
-    for _ in 0..20 {
-        call(&app, "/v1/seat/cancel", post.clone()).await;
-    }
-    let read = MembersRead {
-        mailbox: VAULT,
-        timestamp: NOW,
-    };
-    let (status, _) = signed(&app, "/v1/mailbox/info", &ids[1], read).await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "the old key is rate limited by someone else's replays"
-    );
-}
-
-#[tokio::test]
 async fn only_the_creator_appends_the_first_entry() {
     let app = relay().router();
     let ids = ids(3, 14);
@@ -506,7 +390,7 @@ async fn pruning_nothing_doesnt_read_every_delivery() {
     std::fs::create_dir_all(&dir).unwrap();
     let relay = Relay::open_with_clock(&dir.join("relay.sqlite"), Arc::new(|| NOW)).unwrap();
     let app = relay.clone().router();
-    let ids = seat_world(&app, 15).await;
+    let ids = sealed_vault(&app, 15).await;
     let start = Instant::now();
     relay.prune().unwrap();
     let empty = start.elapsed();
@@ -518,7 +402,7 @@ async fn pruning_nothing_doesnt_read_every_delivery() {
             ids[(seq % 2) as usize * 2].public(),
             VAULT,
             seq,
-            Kind::SigningRequest,
+            Kind::SafetyReveal,
             &big,
             &mut rng,
         )
@@ -558,7 +442,7 @@ async fn a_post_to_deep_inboxes_costs_no_more_than_one_to_empty_ones() {
         (app, ids)
     }
     async fn broadcast(app: &Router, who: &Identity, seq: u64) -> StatusCode {
-        let env = Envelope::public(who, VAULT, seq, Kind::SigningRequest, b"x").unwrap();
+        let env = Envelope::public(who, VAULT, seq, Kind::SafetyReveal, b"x").unwrap();
         let envelope = env.to_bytes().unwrap();
         signed(app, "/v1/envelope/send", who, PostEnvelope { envelope })
             .await
@@ -739,7 +623,7 @@ async fn one_member_cant_fill_the_vaults_delivery_bytes() {
         ids[1].public(),
         VAULT,
         1,
-        Kind::DkgEcho,
+        Kind::SafetyCommit,
         &big,
         &mut rng,
     )
@@ -760,7 +644,7 @@ async fn one_member_cant_fill_the_vaults_delivery_bytes() {
             ids[1].public(),
             VAULT,
             seq,
-            Kind::DkgEcho,
+            Kind::SafetyCommit,
             &big,
             &mut rng,
         )
@@ -785,7 +669,7 @@ async fn one_member_cant_fill_the_vaults_delivery_bytes() {
             ids[to].public(),
             VAULT,
             seq,
-            Kind::SigningRequest,
+            Kind::SafetyReveal,
             b"sign this",
             &mut rng,
         )
@@ -814,7 +698,7 @@ async fn the_database_has_a_global_cap() {
         ..Quotas::none()
     });
     let app = relay.clone().router();
-    let ids = seat_world(&app, 19).await;
+    let ids = sealed_vault(&app, 19).await;
     let mut rng = StdRng::seed_from_u64(19);
     let big = vec![0u8; 500_000];
     let mut full = None;
@@ -824,7 +708,7 @@ async fn the_database_has_a_global_cap() {
             ids[1].public(),
             VAULT,
             seq,
-            Kind::DkgEcho,
+            Kind::SafetyCommit,
             &big,
             &mut rng,
         )

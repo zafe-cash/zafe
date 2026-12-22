@@ -164,7 +164,7 @@ impl World {
             signed(&self.app, "/v1/log/append-labelled", &self.ids[0], append).await,
             StatusCode::OK
         );
-        let env = Envelope::public(&self.ids[1], mailbox, 1, Kind::Approval, b"hi").unwrap();
+        let env = Envelope::public(&self.ids[1], mailbox, 1, Kind::SafetyReveal, b"hi").unwrap();
         let envelope = env.to_bytes().unwrap();
         assert_eq!(
             signed(

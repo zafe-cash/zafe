@@ -93,14 +93,22 @@ async fn mailbox(app: &Router, ids: &[Identity]) {
 }
 
 fn to_one(from: &Identity, to: &Identity, seq: u64, rng: &mut StdRng) -> Vec<u8> {
-    Envelope::sealed(from, to.public(), MAILBOX, seq, Kind::Approval, b"hi", rng)
-        .unwrap()
-        .to_bytes()
-        .unwrap()
+    Envelope::sealed(
+        from,
+        to.public(),
+        MAILBOX,
+        seq,
+        Kind::SafetyReveal,
+        b"hi",
+        rng,
+    )
+    .unwrap()
+    .to_bytes()
+    .unwrap()
 }
 
 fn to_all(from: &Identity, seq: u64, payload: &[u8]) -> Vec<u8> {
-    Envelope::public(from, MAILBOX, seq, Kind::Approval, payload)
+    Envelope::public(from, MAILBOX, seq, Kind::SafetyReveal, payload)
         .unwrap()
         .to_bytes()
         .unwrap()
@@ -314,144 +322,6 @@ async fn counters_survive_a_restart() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-const V4_COLUMNS: &str = "ALTER TABLE mailboxes DROP COLUMN vault_id;
-     ALTER TABLE mailboxes DROP COLUMN last_seen_day;
-     ALTER TABLE mailboxes DROP COLUMN created_day;
-     ALTER TABLE mailboxes DROP COLUMN shared;";
-
-#[tokio::test]
-async fn a_schema_1_database_is_migrated() {
-    let (dir, path) = temp_db("quota-migrate");
-    let mut rng = StdRng::seed_from_u64(5);
-    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
-
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch(&format!(
-        "{V4_COLUMNS}
-         ALTER TABLE mailboxes DROP COLUMN delivery_bytes;
-         ALTER TABLE mailboxes DROP COLUMN log_bytes;
-         ALTER TABLE mailboxes DROP COLUMN threshold;
-         PRAGMA user_version = 1;"
-    ))
-    .unwrap();
-    drop(conn);
-
-    let relay = Relay::open(&path).unwrap();
-    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    let version: u16 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, zafe_proto::version::RELAY_DB);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[tokio::test]
-async fn a_schema_2_database_is_migrated() {
-    let (dir, path) = temp_db("threshold-migrate");
-    let mut rng = StdRng::seed_from_u64(6);
-    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
-
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch(&format!(
-        "{V4_COLUMNS}
-         ALTER TABLE mailboxes DROP COLUMN threshold;
-         PRAGMA user_version = 2;"
-    ))
-    .unwrap();
-    drop(conn);
-
-    let relay = Relay::open(&path).unwrap();
-    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    let threshold: i64 = conn
-        .query_row("SELECT threshold FROM mailboxes", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(threshold, 0);
-    let version: u16 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, zafe_proto::version::RELAY_DB);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[tokio::test]
-async fn a_schema_3_database_is_migrated() {
-    use zafe_relay::expiry::Expiry;
-    let (dir, path) = temp_db("labels-migrate");
-    let mut rng = StdRng::seed_from_u64(7);
-    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
-
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch(&format!("{V4_COLUMNS} PRAGMA user_version = 3;"))
-        .unwrap();
-    drop(conn);
-
-    let now = Arc::new(AtomicU64::new(T0 + 400 * 86_400));
-    let relay = Relay::open_with_clock(&path, clock(&now))
-        .unwrap()
-        .with_expiry(Expiry::hosted());
-    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
-    assert_eq!(relay.expire().unwrap(), 0);
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    let (vault_id, last_seen, shared): (Vec<u8>, i64, i64) = conn
-        .query_row(
-            "SELECT vault_id, last_seen_day, shared FROM mailboxes",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap();
-    assert_eq!(vault_id, MAILBOX);
-    assert_eq!(last_seen, ((T0 + 400 * 86_400) / 86_400) as i64);
-    assert_eq!(shared, 1);
-    let version: u16 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, zafe_proto::version::RELAY_DB);
-    now.fetch_add(366 * 86_400, Ordering::SeqCst);
-    assert_eq!(relay.expire().unwrap(), 1);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[tokio::test]
-async fn a_schema_4_database_is_migrated() {
-    let (dir, path) = temp_db("recovery-migrate");
-    let mut rng = StdRng::seed_from_u64(8);
-    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
-
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch(
-        "DROP TABLE recovery_values;
-         CREATE TABLE recovery_values (
-             subject BLOB NOT NULL,
-             signer BLOB NOT NULL,
-             kind INTEGER NOT NULL,
-             signed BLOB NOT NULL,
-             created_at INTEGER NOT NULL,
-             PRIMARY KEY (subject, signer, kind)
-         );
-         INSERT INTO recovery_values VALUES (x'01', x'02', 0, x'03', 0);
-         PRAGMA user_version = 4;",
-    )
-    .unwrap();
-    drop(conn);
-
-    let relay = Relay::open(&path).unwrap();
-    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    let rows: i64 = conn
-        .query_row("SELECT COUNT(cosigner) FROM recovery_values", [], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(rows, 0);
-    let version: u16 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, zafe_proto::version::RELAY_DB);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
 async fn inbox_cursors(app: &Router, who: &Identity) -> Vec<u64> {
     let read = InboxRead {
         mailbox: MAILBOX,
@@ -487,6 +357,45 @@ async fn ack(app: &Router, who: &Identity, cursors: Vec<u64>) -> (StatusCode, u6
         0
     };
     (status, deleted)
+}
+
+#[tokio::test]
+async fn a_schema_9_database_keeps_its_vaults_and_drops_the_key_move_tables() {
+    let (dir, path) = temp_db("key-moves-migrate");
+    let mut rng = StdRng::seed_from_u64(8);
+    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
+    let gone = [
+        "seat_moves",
+        "seat_finishes",
+        "recovery_values",
+        "recovery_pq_keys",
+    ];
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    for table in gone {
+        conn.execute_batch(&format!("CREATE TABLE {table} (mailbox BLOB);"))
+            .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 9).unwrap();
+    drop(conn);
+
+    let relay = Relay::open(&path).unwrap();
+    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    for table in gone {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = ?1)",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!exists, "{table}");
+    }
+    let version: u16 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, zafe_proto::version::RELAY_DB);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[tokio::test]
@@ -569,58 +478,4 @@ async fn a_stale_reseed_is_refused() {
         signed(&app, "/v1/mailbox/reseed", &ids[0], request(now)).await,
         StatusCode::OK
     );
-}
-
-#[tokio::test]
-async fn a_schema_6_database_is_migrated() {
-    let (dir, path) = temp_db("inbox-counts-migrate");
-    let mut rng = StdRng::seed_from_u64(9);
-    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
-
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch(
-        "DROP TABLE inbox_counts;
-         DROP TABLE log_counts;
-         DROP INDEX deliveries_by_age;
-         ALTER TABLE deliveries DROP COLUMN sender;
-         PRAGMA user_version = 6;",
-    )
-    .unwrap();
-    drop(conn);
-
-    let relay = Relay::open(&path).unwrap();
-    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    let (n, bytes): (i64, i64) = conn
-        .query_row(
-            "SELECT SUM(n), SUM(bytes) FROM inbox_counts WHERE mailbox = ?1",
-            [&MAILBOX[..]],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
-    assert_eq!(
-        (n as u64, bytes as u64),
-        (before.deliveries, before.delivery_bytes)
-    );
-    let unknown: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM deliveries WHERE length(sender) != 32",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(unknown, 0, "every sender read from its envelope");
-    let (log, unknown): (i64, i64) = conn
-        .query_row(
-            "SELECT SUM(bytes), SUM(length(author) != 32) FROM log_counts WHERE mailbox = ?1",
-            [&MAILBOX[..]],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
-    assert_eq!((log as u64, unknown), (before.log_bytes, 0));
-    let version: u16 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, zafe_proto::version::RELAY_DB);
-    std::fs::remove_dir_all(&dir).ok();
 }

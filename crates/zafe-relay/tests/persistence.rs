@@ -122,7 +122,7 @@ async fn populate_with_head(
         ids[1].public(),
         MAILBOX,
         1,
-        Kind::Approval,
+        Kind::SafetyReveal,
         b"hello",
         rng,
     )
@@ -208,7 +208,7 @@ async fn state_survives_a_restart() {
         ids[1].public(),
         MAILBOX,
         1,
-        Kind::Approval,
+        Kind::SafetyReveal,
         b"again",
         &mut rng,
     )
@@ -309,7 +309,7 @@ async fn deliveries_push_to_registered_recipients_only() {
         ids[1].public(),
         MAILBOX,
         2,
-        Kind::SigningRequest,
+        Kind::SafetyReveal,
         b"secret",
         &mut rng,
     )
@@ -350,7 +350,7 @@ async fn an_installation_id_replaces_the_old_token() {
         ids[1].public(),
         MAILBOX,
         2,
-        Kind::SigningRequest,
+        Kind::SafetyReveal,
         b"secret",
         &mut rng,
     )
@@ -447,51 +447,13 @@ fn database_schema_is_versioned() {
         Err(zafe_relay::RelayError::UnsupportedVersion(v)) if v.is_newer()
     ));
 
-    let seven = rusqlite::Connection::open(&path).unwrap();
-    seven
-        .execute_batch("DROP TABLE recovery_pq_keys; PRAGMA user_version = 7;")
-        .unwrap();
-    drop(seven);
-    drop(Relay::open(&path).unwrap());
-    let migrated = rusqlite::Connection::open(&path).unwrap();
-    let has_table: bool = migrated
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'recovery_pq_keys')",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    let after: u16 = migrated
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert!(
-        has_table && after == version::RELAY_DB,
-        "schema 7 gains the key table"
-    );
-    drop(migrated);
-
-    let eight = rusqlite::Connection::open(&path).unwrap();
-    eight
-        .execute_batch("DROP TABLE readers; PRAGMA user_version = 8;")
-        .unwrap();
-    drop(eight);
-    drop(Relay::open(&path).expect("a schema 8 database opens"));
-    let migrated = rusqlite::Connection::open(&path).unwrap();
-    let has_readers: bool = migrated
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'readers')",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    let after: u16 = migrated
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert!(
-        has_readers && after == version::RELAY_DB,
-        "schema 8 gains the readers table"
-    );
-    drop(migrated);
+    let six = rusqlite::Connection::open(&path).unwrap();
+    six.pragma_update(None, "user_version", 6).unwrap();
+    drop(six);
+    assert!(matches!(
+        Relay::open(&path),
+        Err(zafe_relay::RelayError::UnsupportedVersion(v)) if !v.is_newer()
+    ));
 
     let old = dir.join("old.sqlite");
     let _ = std::fs::remove_file(&old);

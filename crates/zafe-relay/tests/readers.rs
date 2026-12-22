@@ -13,12 +13,11 @@ use rand::{rngs::StdRng, SeedableRng};
 use tower::ServiceExt;
 use zafe_proto::{
     relay::{
-        decode_body, encode_body, join_token_hash, CreateMailbox, InboxAck, InboxAckResponse,
-        InboxRead, InboxResponse, Join, LabelledAppend, LabelledReplace, LogRead, LogResponse,
-        MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, PostEnvelope, PushPlatform,
-        ReaderGrant, ReaderList, ReaderRevoke, ReadersResponse, RegisterPush, Reseed, Seal,
-        SeatCancel, SeatCancelPost, SeatFinish, SeatFinishPost, SeatMoveApproval, SetThreshold,
-        Signed, WaitRequest, WaitResponse, READER_REVOKED, TOO_MANY_READERS,
+        decode_body, join_token_hash, CreateMailbox, InboxAck, InboxAckResponse, InboxRead,
+        InboxResponse, Join, LabelledAppend, LogRead, LogResponse, MailboxInfo, MailboxesRead,
+        MailboxesResponse, MembersRead, PostEnvelope, PushPlatform, ReaderGrant, ReaderList,
+        ReaderRevoke, ReadersResponse, RegisterPush, Reseed, Seal, SetThreshold, Signed,
+        WaitRequest, WaitResponse, READER_REVOKED, TOO_MANY_READERS,
     },
     Envelope, Identity, IdentityPublic, Kind, LogEntry, LogKey, MailboxId, Recipient,
 };
@@ -171,7 +170,7 @@ impl World {
             (Recipient::One(_), Some(id)) => {
                 Envelope::sealed(from, id, VAULT, self.seq, kind, &body, &mut self.rng).unwrap()
             }
-            _ => Envelope::public(from, VAULT, self.seq, Kind::Approval, &[0u8; 64]).unwrap(),
+            _ => Envelope::public(from, VAULT, self.seq, Kind::SafetyReveal, &[0u8; 64]).unwrap(),
         };
         let envelope = envelope.to_bytes().unwrap();
         self.signed("/v1/envelope/send", from, PostEnvelope { envelope })
@@ -392,66 +391,6 @@ async fn a_reader_can_write_nothing_and_send_only_to_its_member() {
         w.signed("/v1/push/register", &reader, push).await.0,
         StatusCode::FORBIDDEN,
         "push register"
-    );
-    let new = Identity::generate(&mut w.rng);
-    let approval = SeatMoveApproval {
-        vault_id: VAULT,
-        old: w.ids[1].public().sig_pk,
-        new: *new.public(),
-        round: 0,
-    };
-    let replace = LabelledReplace {
-        mailbox: VAULT,
-        approval,
-        approvals: vec![
-            (w.ids[0].public().sig_pk, approval.sign(&w.ids[0]).unwrap()),
-            (w.ids[2].public().sig_pk, approval.sign(&w.ids[2]).unwrap()),
-        ],
-    };
-    assert_eq!(
-        w.signed("/v1/mailbox/replace-labelled", &reader, replace)
-            .await
-            .0,
-        StatusCode::FORBIDDEN,
-        "seat move"
-    );
-    let finish = SeatFinish {
-        mailbox: VAULT,
-        vault_id: VAULT,
-        move_id: approval.move_id(),
-        old: approval.old,
-        new: new.public().sig_pk,
-    };
-    let post = SeatFinishPost {
-        finish,
-        by: *reader.public(),
-        signature: finish.sign(&reader).unwrap(),
-    };
-    assert_eq!(
-        w.call("/v1/seat/finish", encode_body(&post).unwrap())
-            .await
-            .0,
-        StatusCode::FORBIDDEN,
-        "seat finish"
-    );
-    let cancel = SeatCancel {
-        mailbox: VAULT,
-        vault_id: VAULT,
-        move_id: approval.move_id(),
-        old: reader.public().sig_pk,
-        new: new.public().sig_pk,
-        at: w.now(),
-    };
-    let post = SeatCancelPost {
-        cancel,
-        signature: cancel.sign(&reader).unwrap(),
-    };
-    assert_eq!(
-        w.call("/v1/seat/cancel", encode_body(&post).unwrap())
-            .await
-            .0,
-        StatusCode::FORBIDDEN,
-        "seat cancel"
     );
     let second = w.readers[1].clone_for_test();
     assert_eq!(
@@ -675,78 +614,6 @@ async fn tombstones_per_member_are_bounded() {
     }
     let rows: i64 = w.sql("SELECT COUNT(*) FROM readers");
     assert_eq!(rows, zafe_relay::MAX_READER_TOMBSTONES);
-}
-
-#[tokio::test]
-async fn readers_go_when_their_members_seat_finishes_moving() {
-    let mut w = world(6).await;
-    let old = w.ids[1].clone_for_test();
-    let reader = w.readers[0].clone_for_test();
-    let gone = w.readers[1].clone_for_test();
-    assert_eq!(w.grant(&old, &reader).await.0, StatusCode::OK);
-    assert_eq!(w.grant(&old, &gone).await.0, StatusCode::OK);
-    assert_eq!(w.revoke(&old, &gone).await, StatusCode::OK);
-    let keep = w.readers[2].clone_for_test();
-    assert_eq!(
-        w.grant(&w.ids[0].clone_for_test(), &keep).await.0,
-        StatusCode::OK
-    );
-    let reader_pub = *reader.public();
-    assert_eq!(
-        w.send(&old, Recipient::One(reader_pub.sig_pk), Some(&reader_pub))
-            .await
-            .0,
-        StatusCode::OK
-    );
-
-    let new = Identity::generate(&mut w.rng);
-    let approval = SeatMoveApproval {
-        vault_id: VAULT,
-        old: old.public().sig_pk,
-        new: *new.public(),
-        round: 0,
-    };
-    let replace = LabelledReplace {
-        mailbox: VAULT,
-        approval,
-        approvals: vec![
-            (w.ids[0].public().sig_pk, approval.sign(&w.ids[0]).unwrap()),
-            (w.ids[2].public().sig_pk, approval.sign(&w.ids[2]).unwrap()),
-        ],
-    };
-    assert_eq!(
-        w.signed("/v1/mailbox/replace-labelled", &w.ids[0], replace)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    for i in [0, 2] {
-        let finish = SeatFinish {
-            mailbox: VAULT,
-            vault_id: VAULT,
-            move_id: approval.move_id(),
-            old: approval.old,
-            new: new.public().sig_pk,
-        };
-        let post = SeatFinishPost {
-            finish,
-            by: *w.ids[i].public(),
-            signature: finish.sign(&w.ids[i]).unwrap(),
-        };
-        assert_eq!(
-            w.call("/v1/seat/finish", encode_body(&post).unwrap())
-                .await
-                .0,
-            StatusCode::OK
-        );
-    }
-    let left: i64 = w.sql("SELECT COUNT(*) FROM readers");
-    assert_eq!(left, 1, "only the other member's reader stays");
-    assert_eq!(w.relay.usage(&VAULT).unwrap().deliveries, 0);
-    let (status, body) = w.read_log(&reader).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_ne!(body, READER_REVOKED.as_bytes());
-    assert_eq!(w.read_log(&keep).await.0, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -992,7 +859,7 @@ async fn churned_readers_leave_nothing_behind_and_never_fill_the_vault() {
             &other,
             Recipient::One(owner_pub.sig_pk),
             Some(&owner_pub),
-            Kind::Approval,
+            Kind::SafetyReveal,
             BIG
         )
         .await
@@ -1030,7 +897,7 @@ async fn a_readers_sends_count_against_its_members_share() {
             &owner,
             Recipient::One(other_pub.sig_pk),
             Some(&other_pub),
-            Kind::Approval,
+            Kind::SafetyReveal,
             BIG,
         )
         .await;
@@ -1045,7 +912,7 @@ async fn a_readers_sends_count_against_its_members_share() {
             &three,
             Recipient::One(other_pub.sig_pk),
             Some(&other_pub),
-            Kind::Approval,
+            Kind::SafetyReveal,
             BIG
         )
         .await

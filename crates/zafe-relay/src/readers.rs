@@ -9,14 +9,13 @@ use zafe_proto::{
 };
 
 use super::{
-    arr32, mailbox, member, members_of, ok, pending_member, uncount, verified, Gone, Relay,
-    RelayError, RelayResult, MAX_READER_TOMBSTONES, PRUNE_BATCH,
+    arr32, mailbox, member, members_of, ok, uncount, verified, Gone, Relay, RelayError,
+    RelayResult, MAX_READER_TOMBSTONES, PRUNE_BATCH,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Access {
     Member,
-    Pending,
     Reader { member: [u8; 32] },
 }
 
@@ -99,9 +98,6 @@ pub(crate) fn read_access(
     if member(db, id, pk)?.is_some() {
         return Ok(Access::Member);
     }
-    if pending_member(db, id, pk)?.is_some() {
-        return Ok(Access::Pending);
-    }
     reader_access(relay, db, id, pk)
 }
 
@@ -163,27 +159,6 @@ pub(crate) fn charged_sender(
     Ok(active_reader_of(db, id, sender)?.unwrap_or(*sender))
 }
 
-pub(crate) fn drop_readers_of(
-    tx: &Connection,
-    id: &MailboxId,
-    member: &[u8; 32],
-) -> Result<(), RelayError> {
-    let readers: Vec<[u8; 32]> = {
-        let mut stmt =
-            tx.prepare_cached("SELECT reader_sig FROM readers WHERE mailbox = ?1 AND member = ?2")?;
-        let rows = stmt.query_map(params![&id[..], &member[..]], |r| r.get::<_, Vec<u8>>(0))?;
-        rows.map(|r| arr32(r?)).collect::<Result<_, _>>()?
-    };
-    for reader in &readers {
-        drop_inbox(tx, id, reader, member)?;
-    }
-    tx.execute(
-        "DELETE FROM readers WHERE mailbox = ?1 AND member = ?2",
-        params![&id[..], &member[..]],
-    )?;
-    Ok(())
-}
-
 pub(crate) fn prune_readers(tx: &Connection, today: i64) -> Result<usize, RelayError> {
     let cutoff = today.saturating_sub(i64::from(READER_IDLE_DAYS));
     let stale: Vec<(MailboxId, [u8; 32], [u8; 32])> = {
@@ -234,9 +209,7 @@ pub(crate) async fn grant(State(relay): State<Relay>, body: Bytes) -> RelayResul
     if mb.vault_id.unwrap_or(p.mailbox) != p.vault_id {
         return Err(RelayError::OtherVault);
     }
-    if member(&tx, &p.mailbox, &p.reader.sig_pk)?.is_some()
-        || pending_member(&tx, &p.mailbox, &p.reader.sig_pk)?.is_some()
-    {
+    if member(&tx, &p.mailbox, &p.reader.sig_pk)?.is_some() {
         return Err(RelayError::Forbidden);
     }
     match reader_row(&tx, &p.mailbox, &p.reader.sig_pk)? {
