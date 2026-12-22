@@ -1,6 +1,7 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 mod link;
+mod pay;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -34,6 +35,8 @@ struct Cli {
     relay_alias: Option<String>,
     #[arg(long, env = "ZAFE_CREATE_TOKEN")]
     create_token: Option<String>,
+    #[arg(long, env = "ZAFE_SERVER", default_value = "http://127.0.0.1:9067")]
+    server: String,
     #[command(subcommand)]
     command: Command,
 }
@@ -46,6 +49,11 @@ enum Command {
     Backup {
         #[arg(long)]
         passphrase: String,
+    },
+    Restore {
+        #[arg(long)]
+        passphrase: String,
+        backup: String,
     },
     RestoreRelay,
     Name {
@@ -65,6 +73,8 @@ enum Command {
     },
     #[command(subcommand)]
     Link(link::LinkCmd),
+    #[command(flatten)]
+    Pay(pay::PayCmd),
 }
 
 #[derive(Subcommand)]
@@ -76,6 +86,10 @@ enum VaultCmd {
         threshold: u16,
         #[arg(long)]
         members: u16,
+        #[arg(long, default_value = "regtest")]
+        network: String,
+        #[command(flatten)]
+        policy: pay::PolicyArgs,
     },
     Join {
         invite: String,
@@ -85,6 +99,12 @@ enum VaultCmd {
         wait: bool,
     },
     Seal,
+    Finish {
+        #[arg(long)]
+        words: String,
+        #[arg(long, default_value_t = 300)]
+        wait: u64,
+    },
     Cancel,
     Show,
 }
@@ -140,7 +160,11 @@ async fn main() -> Result<()> {
             fs::write(home.path(IDENTITY_FILE), id.seeds().to_bytes())?;
             println!("identity {}", hex::encode(id.public().sig_pk));
         }
-        Command::Vault(cmd) => vault(cmd, &home, &relay, &mut rng).await?,
+        Command::Vault(cmd) => Box::pin(vault(cmd, &home, &relay, &cli.server, &mut rng)).await?,
+        Command::Pay(cmd) => {
+            Box::pin(pay::run(cmd, &home, &relay, &cli.server, &mut rng)).await?;
+        }
+        Command::Restore { passphrase, backup } => pay::restore(&home, &backup, &passphrase)?,
         Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay)).await?,
         Command::RestoreRelay => {
             let material = home.material()?;
@@ -249,21 +273,29 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn vault(cmd: VaultCmd, home: &Home, relay: &RelayClient, rng: &mut OsRng) -> Result<()> {
+async fn vault(
+    cmd: VaultCmd,
+    home: &Home,
+    relay: &RelayClient,
+    server: &str,
+    rng: &mut OsRng,
+) -> Result<()> {
     match cmd {
         VaultCmd::Create {
             name,
             threshold,
             members,
+            network,
+            policy,
         } => {
-            let invite =
-                node::create_vault(relay, &home.identity()?, &name, threshold, members, rng)
-                    .await?;
+            let size = (name.as_str(), threshold, members);
+            let invite = pay::create(home, relay, server, &network, policy, size, rng).await?;
             fs::write(home.path(INVITE_FILE), invite.encode())?;
             println!("{}", invite.encode());
         }
         VaultCmd::Join { invite } => {
             let parsed = Invite::decode(&invite)?;
+            pay::check_invite(&parsed, server).await?;
             node::join_vault(relay, &home.identity()?, &parsed).await?;
             fs::write(home.path(INVITE_FILE), parsed.encode())?;
             println!("joined vault {}", parsed.name);
@@ -310,6 +342,9 @@ async fn vault(cmd: VaultCmd, home: &Home, relay: &RelayClient, rng: &mut OsRng)
         VaultCmd::Seal => {
             node::seal(relay, &home.identity()?, &home.invite()?).await?;
             println!("membership sealed");
+        }
+        VaultCmd::Finish { words, wait } => {
+            pay::finish_setup(home, relay, &words, Duration::from_secs(wait), rng).await?;
         }
         VaultCmd::Cancel => {
             let ended = node::cancel_setup(relay, &home.identity()?, &home.invite()?).await?;

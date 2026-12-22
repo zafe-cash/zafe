@@ -10,7 +10,11 @@ license.workspace = true
 name = "zafe"
 path = "src/main.rs"
 
+[features]
+test-delay = ["zafe-core/test-delay"]
+
 [dependencies]
+zafe-bonsai = { path = "../zafe-bonsai" }
 zafe-core = { path = "../zafe-core" }
 zafe-proto = { path = "../zafe-proto" }
 clap.workspace = true

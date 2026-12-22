@@ -21,6 +21,10 @@ cargo fmt --all && cargo clippy --workspace --all-targets     # must be clean
 CARGO_TARGET_DIR=target/stable-check cargo +stable clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
+# Three `zafe` processes, a relay and NU8 regtest (offset 30500). Needs the NU8 build of `ths`: `THS`,
+# `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only
+scripts/vault-e2e.sh
+
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
 
 # Relay image (repo root); use a spare port, never 8787 (emulator harness)
@@ -82,8 +86,9 @@ Commits end with the attribution lines the harness gives. Never commit unless th
 ## Layout
 
 ```
+crates/zafe-bonsai  offline vault core: keys, payment checks, signing, policy, history (no I/O)
 crates/zafe-core    vault (descriptor, log events, replay), node (setup, messages, log;
-                    node/relay_move), moves, log_cache, relay_client, backup, history, sas (four
+                    node/setup, node/relay_move), payments, chain_access, moves, log_cache, relay_client, backup, history, sas (four
                     words), pq (ML-KEM), lightwalletd, tor, net, price, link (linked computer), view
 crates/zafe-install the elevated desktop update helper
 crates/zafe-update  desktop update feed: format, `FEED_KEYS`, signature, version, expiry
@@ -103,7 +108,7 @@ scripts/            e2e scripts, app-harness.sh, CI checks (check_*), brand/, il
 ```
 
 State dir names live in `zafe_core::state_dir`; CLI home files are consts at the top of
-`zafe-cli/src/main.rs` (`interop/` files: top of `interop.rs`). Never spell a path name inline.
+`zafe-cli/src/main.rs`. Never spell a path name inline.
 
 ## Protocol invariants (breaking these is a security or funds bug)
 
@@ -127,9 +132,24 @@ either. The ones that lose money when broken:
   other commitment. A revealed value is never used again.
 - An invite is a bearer credential until membership is locked.
 
-**Where the new vault plugs in:** `app/rust/src/api/vault_ops.rs` is the only bridge seam; every call there
-returns `NotAvailableYet`. In core, extend `VaultDescriptor`, `VaultEvent` and `VaultMaterial`; setup stops
-after the four words and must create the first log entry and hand out the log key and create token.
+- **Setup** (`node::setup::setup_step`, one step per call): key records, then signatures over the
+  descriptor, then the first log entry, then the log key. Whatever a message covers is on disk before it
+  is sent. The four words bind keys, k, n and policy (`Invite::agreed_bytes`, `sas::bound`).
+- **Payments** (`payments::Desk`): the log says what members want, only the chain says what happened.
+  Replay never reads the chain or a clock; `Sent` in the log is a note and proves nothing.
+- **Checked and signed in one call** (`approve`), and `append_event_if` checks again when another entry
+  got in first.
+- **A new payment never picks a held coin** unless it names the payment it replaces.
+- **The log has no trusted time.** Each phone notes the height at which it first saw a policy change
+  complete (`VaultFiles::changes_seen`); a loosening waits a full old delay from there.
+- **A height that fell behind the clock stops every signature** (`Tip::keeps_pace_with`): a server could
+  otherwise shorten a delay. Regtest is exempt.
+- **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
+- `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
+
+**Where the app plugs in:** `app/rust/src/api/vault_ops.rs` is the only bridge seam; every call there still
+returns `NotAvailableYet`, and the bridge's `create_vault` always makes a testnet vault without a policy.
+`crates/zafe-cli/src/pay.rs` shows every call it needs.
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`
@@ -443,6 +463,8 @@ after the four words and must create the first log entry and hand out the log ke
 
 ## Regtest (infra/regtest)
 
+- Regtest blocks carry times from 2011: the CLI takes the tip's time as the clock there, so the stale-tip
+  check is only tested in `tests/pay.rs`.
 - Regtest is `ths` (thus-spoke-zakura), pinned `THS_VERSION` in `up.sh` (0.5.1: native
   runtime by default, no Docker; NU5..NU7 at height 1, no NU8); keep it on the latest
   release. Install:

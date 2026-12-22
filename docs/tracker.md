@@ -18,10 +18,16 @@ Last updated: 2026-11-16.
 FROST is removed; items that were only about it are gone from this file (git history has them).
 Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.md).
 
-- [ ] Delete FROST from the code: core, CLI, relay, bridge, app.
-- [ ] Vault core (`crates/zafe-bonsai`, branch `bonsai-core`): keys, payment checks, signing, policy.
-- [ ] Setup, log entries and backup for the new vaults; three CLI members on regtest with NU8.
-- [ ] Spending policy and changing members, end to end.
+- [x] Delete FROST from the code: core, CLI, relay, bridge, app (2026-12-22).
+- [x] Vault core (`crates/zafe-bonsai`): keys, payment checks, signing, policy; security review fixes in
+      `tests/review.rs` (2026-12-22).
+- [x] Setup, log entries, payments, policy and backup in `zafe-core` and the CLI (2026-12-22):
+      `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
+- [ ] Changing members end to end. Core has the checks (`check_move`, `NextSet`, `KeysAhead`); the log has
+      `KeysAhead` entries. `check_move` needs the height at which this phone first saw the move, kept like
+      `changes_seen`. Nothing tops up keys ahead yet: 20 sets are announced at setup.
+- [ ] Bridge: `vault_ops.rs` on `payments::Desk`; `create_vault` must pass network, first block, expiry
+      and policy (today: testnet, block 2, no policy), and joining must call `Invite::check_birthday`.
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
 - [ ] Website, docs pages and store text still describe the shielded FROST vault. They change when the
       new vault ships, not before: the live site follows `main`.
