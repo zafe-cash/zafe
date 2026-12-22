@@ -29,16 +29,17 @@ import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/security/unlock_gate.dart';
+import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/payments.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
 import '../scan/qr_scan_screen.dart' show ScannedRecipient;
 import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
 import '../../providers/linked_computers_provider.dart' show linkDraftsProvider;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
-import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -336,7 +337,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   }
 
   bool _isOwn(String address) {
-    final own = ref.read(vaultProvider).summary?.address;
+    final own = ref.read(vaultAddressProvider).value;
     return own != null && own == address.trim();
   }
 
@@ -346,10 +347,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         'This payment goes to the vault\'s own address. Pick another recipient.',
       );
     }
-    if (isDesktopPlatform && !await seatAllowedHere(context)) {
-      throw const ActionCancelled();
-    }
-    if (!mounted) throw const ActionCancelled();
     if (!await confirmUnlock(
       context,
       ref,
@@ -365,7 +362,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     try {
       final id = await ref
           .read(proposalsProvider.notifier)
-          .proposeAndApprove(payments: _payments, autoSend: true);
+          .proposePayment(_payments);
       if (widget.prefill?.draft case final draft?) {
         unawaited(
           ref

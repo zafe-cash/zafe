@@ -19,7 +19,7 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import 'proposal_status.dart';
 import 'proposal_timeline.dart';
 import '../../core/widgets/line_icon.dart';
@@ -47,14 +47,13 @@ class ProposalBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = proposal;
-    final progress = send?.progress;
     final sending = send?.running ?? false;
     final expired = proposalExpired(p, height);
     final showReview =
         !expired &&
         (p.stage == rust.ProposalStage.open ||
             p.stage == rust.ProposalStage.approved);
-    final txid = p.txid ?? progress?.txid;
+    final txid = p.txid ?? send?.txid;
 
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final facts = txid != null && p.stage == rust.ProposalStage.sent

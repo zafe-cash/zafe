@@ -15,9 +15,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/features/home/home_screen.dart' show NoticeCard;
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
-import 'package:zafe/src/features/recover/recover_screen.dart';
 import 'package:zafe/src/features/settings/relay_picker.dart';
-import 'package:zafe/src/features/signers/replace_signer_screen.dart';
 import 'package:zafe/src/notifications/vault_updates.dart';
 import 'package:zafe/src/rust/api/endpoints.dart';
 
@@ -37,10 +35,6 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 }
-
-const _code =
-    'zafe-recover-v1:2c9f04d1a7e8b3c56d0f1e2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f'
-    '8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091';
 
 RelayCheck relayInfo({
   bool push = true,
@@ -161,23 +155,6 @@ List<(String, String?, Widget)> relayCases() => [
     ),
   ),
   (
-    'recover_link',
-    'Recover your seat',
-    const RecoverBody(code: _code, linkHost: 'relay.dao.org'),
-  ),
-  (
-    'replace_link',
-    'Replace a lost device',
-    const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SeatLinkCard(host: 'relay.dao.org', onShare: _noop, onShowQr: _noop),
-        SizedBox(height: 16),
-        SafetyWordsCard(words: null, who: 'Alexandra'),
-      ],
-    ),
-  ),
-  (
     'home_outage',
     null,
     Builder(
@@ -196,10 +173,7 @@ List<(String, String?, Widget)> relayCases() => [
               padding: const EdgeInsets.all(16),
               child: NoticeCard(
                 title: 'Money left without approval',
-                body: unapprovedSpendText(
-                  fromCopyAt: DateTime(2026, 10, 25, 9, 14),
-                  now: DateTime(2026, 10, 25, 12),
-                ),
+                body: kUnapprovedSpendText,
                 onTap: _noop,
               ),
             ),

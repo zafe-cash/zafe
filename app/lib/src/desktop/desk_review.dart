@@ -11,57 +11,16 @@ import '../core/privacy/privacy_mask.dart';
 import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/storage/member_names.dart' show SignerNames;
 import '../core/theme/app_theme.dart';
-import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/proposal_status.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
-import '../rust/api/error.dart';
-import '../rust/api/proposals.dart' as rust;
-import '../rust/api/signing.dart' show AnchorKind;
-import 'desk_security_chip.dart' show anchorStateProvider;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desk_activity_parts.dart';
 import 'desktop_kit.dart';
 
 String _zec(BigInt zat, {bool hide = false}) =>
     amountWithTicker(ZecAmount.fromZatoshi(zat).balance.amountText, hide: hide);
-
-class DeclineRefusals extends Notifier<Map<String, AnchorKind>> {
-  @override
-  Map<String, AnchorKind> build() => const {};
-
-  void refuse(String id, AnchorKind kind) => state = {...state, id: kind};
-}
-
-final declineRefusedProvider =
-    NotifierProvider<DeclineRefusals, Map<String, AnchorKind>>(
-      DeclineRefusals.new,
-    );
-
-Future<void> deskDecline(
-  WidgetRef ref,
-  String id,
-  Future<void> Function() decline,
-) async {
-  try {
-    await decline();
-  } on ZafeError catch (e) {
-    if (e.kind != ZafeErrorKind.alreadySigned) rethrow;
-    ref.invalidate(anchorStateProvider);
-    final anchor = await ref
-        .read(anchorStateProvider.future)
-        .catchError((_) => null);
-    if (anchor == null || !anchor.failClosed) rethrow;
-    ref.read(declineRefusedProvider.notifier).refuse(id, anchor.kind);
-    throw const ActionCancelled();
-  }
-}
-
-String declineRefusedNote({required String proposer, required bool mine}) {
-  const why =
-      'This computer can\'t tell whether its signature left, so it can\'t decline.';
-  return mine ? '$why Cancel it instead.' : '$why $proposer can cancel.';
-}
 
 class DeskReviewDocument extends ConsumerWidget {
   const DeskReviewDocument({

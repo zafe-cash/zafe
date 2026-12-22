@@ -20,7 +20,6 @@ import '../onboarding/onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../rust/api/backup.dart' as rust;
 import '../../desktop/desk_onboarding.dart';
-import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_restore.dart';
@@ -155,7 +154,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         const OnboardingBanner('restore_key'),
         const SizedBox(height: AppSpacing.s),
         Text(
-          'Restoring moves your seat to this device. Remove the vault from the old one.',
+          'Restoring puts your key on this device. Remove the vault from the old one.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at`, `invalid`, `net_kind`, `new`, `version_kind`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 enum ZafeEndpoint { none, relay, lightwalletd }
 
@@ -15,18 +15,15 @@ class ZafeError implements FrbException {
   final ZafeErrorKind kind;
   final String message;
   final ZafeEndpoint endpoint;
-  final List<String> members;
 
   const ZafeError({
     required this.kind,
     required this.message,
     required this.endpoint,
-    required this.members,
   });
 
   @override
-  int get hashCode =>
-      kind.hashCode ^ message.hashCode ^ endpoint.hashCode ^ members.hashCode;
+  int get hashCode => kind.hashCode ^ message.hashCode ^ endpoint.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -35,8 +32,7 @@ class ZafeError implements FrbException {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           message == other.message &&
-          endpoint == other.endpoint &&
-          members == other.members;
+          endpoint == other.endpoint;
 }
 
 enum ZafeErrorKind {
@@ -44,15 +40,12 @@ enum ZafeErrorKind {
   notReady,
   timeout,
   verification,
-  insufficientFunds,
-  fundsReserved,
   invalidInput,
   updateRequired,
   relayOutdated,
   relayStorageFull,
   relayLogFull,
   relayFull,
-  tooManySeatMoves,
   relayRolledBack,
   relayForked,
   logCopyInvalid,
@@ -62,29 +55,22 @@ enum ZafeErrorKind {
   networkTimeout,
   serverBehind,
   wrongNetwork,
-  walletDatabase,
   torConnecting,
   torFailed,
   vaultNotOnRelay,
   other,
-  keygenIncomplete,
   inviteExpired,
   createTokenRefused,
   vaultMoved,
   moveInProgress,
-  membersMustUpdate,
   moveNotFound,
   moveExpired,
   moveStale,
   twoMoves,
-  alreadySigned,
   moveCancelled,
   moveUnconfirmed,
   moveConflict,
   wrongPassword,
-  seatElsewhere,
-  seatUnchecked,
-  deviceStorageFull,
   linkBadCode,
   linkExpired,
   linkOtherServer,
@@ -95,4 +81,5 @@ enum ZafeErrorKind {
   unlinked,
   notLinkedHere,
   linkedVaultMoved,
+  notAvailableYet,
 }

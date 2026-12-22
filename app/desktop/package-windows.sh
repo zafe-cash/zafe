@@ -9,14 +9,14 @@ out="$(winpath "$3")"
 version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/pubspec.yaml")"
 version="${ZAFE_DESKTOP_VERSION:-$version}"
 case "$network" in
-  main) name="Zafe"; pkg=zafe; scheme=zafe; id=cash.zafe.Zafe; guid=208D9363-BB4D-57BD-BD81-2D7A62ED7ACE ;;
-  test) name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet; id=cash.zafe.Zafe.Testnet; guid=4EEBE751-3CC3-51F5-B629-AEC10B72EFD4 ;;
-  regtest) name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest; id=cash.zafe.Zafe.Regtest; guid=49757631-EF83-509A-B40A-B378EE3EDB00 ;;
+  main) name="Zafe"; pkg=zafe; scheme=zafe; guid=208D9363-BB4D-57BD-BD81-2D7A62ED7ACE ;;
+  test) name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet; guid=4EEBE751-3CC3-51F5-B629-AEC10B72EFD4 ;;
+  regtest) name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest; guid=49757631-EF83-509A-B40A-B378EE3EDB00 ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
-helper=zafe-tpm-setup.exe
+helper=zafe-install-update.exe
 if [ ! -f "${2}/$helper" ]; then
-  echo "$helper is missing from ${2}: build it with cargo build --release -p zafe-tpm --bin zafe-tpm-setup" >&2
+  echo "$helper is missing from ${2}: build it with cargo build --release -p zafe-install --bin zafe-install-update" >&2
   exit 1
 fi
 icon="$(winpath "$app/windows/runner/resources")/app_icon.ico"
@@ -28,9 +28,6 @@ SignedUninstallerDir=$(winpath "$ZAFE_SIGNED_UNINSTALLER_DIR")"
 fi
 iss="$(mktemp --suffix=.iss)"
 cat > "$iss" <<ISS
-#define ZafeAppId "$id"
-#define ZafeHelper "$helper"
-#define ZafeName "$name"
 #define ZafeNetwork "$network"
 #define ZafeVersion "$version"
 [Setup]
@@ -63,11 +60,7 @@ $signed_uninstaller
 [Files]
 Source: "$release\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-[Dirs]
-Name: "{app}\\anchors"
-
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\\anchors"
 Type: filesandordirs; Name: "{app}\\update"
 Type: files; Name: "{app}\\zafe-release.txt"
 
@@ -90,69 +83,13 @@ ISS
 cat >> "$iss" <<'ISS'
 
 [Code]
-function AskedKey: String;
-begin
-  Result := 'Software\Zafe\{#ZafeAppId}';
-end;
-
-function AnchorExists: Boolean;
-var
-  Found: TFindRec;
-begin
-  Result := FindFirst(ExpandConstant('{app}\anchors\*-{#ZafeAppId}.bin'), Found);
-  if Result then
-    FindClose(Found);
-end;
-
-function AppUnderProgramFiles: Boolean;
-begin
-  Result := Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf}'))),
-    Lowercase(AddBackslash(ExpandConstant('{app}')))) = 1;
-end;
-
-procedure RunHelper(const Params: String);
-var
-  Code: Integer;
-begin
-  if not AppUnderProgramFiles then
-  begin
-    Log('{#ZafeHelper} not run: ' + ExpandConstant('{app}') + ' is not under Program Files');
-    Exit;
-  end;
-  if not Exec(ExpandConstant('{app}\{#ZafeHelper}'), Params, '', SW_HIDE,
-      ewWaitUntilTerminated, Code) then
-    Log('{#ZafeHelper} ' + Params + ' did not run: ' + SysErrorMessage(Code))
-  else if Code <> 0 then
-    Log('{#ZafeHelper} ' + Params + ' failed with exit code ' + IntToStr(Code));
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Asked: Cardinal;
 begin
   if CurStep <> ssPostInstall then
     Exit;
   if not SaveStringToFile(ExpandConstant('{app}\zafe-release.txt'),
       'network={#ZafeNetwork}' + #13#10 + 'version={#ZafeVersion}' + #13#10, False) then
     Log('zafe-release.txt could not be written');
-  if WizardSilent or AnchorExists then
-    Exit;
-  if RegQueryDWordValue(HKLM, AskedKey, 'TpmSetupAsked', Asked) and (Asked = 1) then
-    Exit;
-  RegWriteDWordValue(HKLM, AskedKey, 'TpmSetupAsked', 1);
-  if MsgBox('Keep one-tap approvals after a restart?' + #13#10#13#10 +
-      '{#ZafeName} can keep its signing state in this computer''s security chip (TPM) ' +
-      'for the user signed in to Windows now.',
-      mbConfirmation, MB_YESNO) = IDYES then
-    RunHelper('define --app-id {#ZafeAppId}');
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep <> usUninstall then
-    Exit;
-  RunHelper('undefine-all --app-id {#ZafeAppId}');
-  RegDeleteKeyIncludingSubkeys(HKLM, AskedKey);
 end;
 ISS
 iscc="${ISCC:-iscc}"

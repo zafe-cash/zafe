@@ -109,7 +109,7 @@ Future<void> renderDesktopCases(
       () => DeskPushedPage(
         title: 'Home',
         bar: DeskBarRow(
-          note: 'No signing round is complete. Nothing was sent.',
+          note: 'The Zcash server didn\'t answer. Nothing was sent.',
           actions: [
             DeskButton(
               label: 'Cancel payment',
@@ -117,7 +117,7 @@ Future<void> renderDesktopCases(
               onPressed: () {},
             ),
             DeskButton(
-              label: 'Start over with other signers',
+              label: 'Status',
               kind: DeskButtonKind.secondary,
               onPressed: () {},
             ),

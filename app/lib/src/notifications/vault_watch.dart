@@ -12,32 +12,28 @@ import 'package:workmanager/workmanager.dart';
 import '../core/config/network_config.dart';
 import '../core/config/endpoints.dart';
 import '../core/diagnostics/crash_log.dart';
-import '../core/errors/sync_failure.dart' show fromUnixSeconds;
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../core/network/tor_setting.dart';
-import '../core/storage/computer_signing.dart';
 import '../core/storage/member_names.dart';
 import '../core/storage/vault_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/zafe_secure_store.dart';
-import '../features/proposals/proposal_status.dart' show proposalExpired;
 import '../providers/privacy_mode_provider.dart' show kPrivacyModeKey;
 import '../providers/vault_provider.dart' show kActiveVaultKey;
 import '../rust/api/app.dart' show initLogCache;
-import '../rust/api/proposals.dart' as rust;
-import '../rust/api/received.dart' as rust_received;
+import '../rust/api/payments.dart' as rust;
 import '../rust/api/link.dart' as rust_link;
 import '../features/link/link_records.dart';
-import '../rust/api/spends.dart' as rust_spends;
 import '../rust/api/tor.dart';
 import '../rust/api/vault.dart' as rust_vault;
+import '../rust/api/vault_log.dart' as rust_log;
+import '../rust/api/vault_ops.dart' as rust;
 import '../rust/frb_generated.dart';
 import '../providers/setup_step.dart';
 import 'check_lock.dart';
 import 'vault_updates.dart';
-import '../core/storage/wallet_key.dart';
 
 const kVaultCheckTask = 'zafe.vault_check';
 const kLinkNoticeTask = 'zafe.link_notice';
@@ -351,10 +347,8 @@ Future<void> _seenWrites = Future.value();
 Future<void> recordSeen(
   String vaultId,
   List<rust.ProposalInfo>? proposals, {
-  List<rust_received.ReceivedInfo>? received,
-  List<rust.SeatMove>? seatMoves,
-  List<rust.PendingSeatMove>? pendingSeatMoves,
-  List<rust_spends.UnapprovedSpendInfo>? unapprovedSpends,
+  List<rust.ReceivedInfo>? received,
+  List<rust.UnapprovedSpendInfo>? unapprovedSpends,
 }) {
   final write = _seenWrites.then((_) async {
     final f = await _seenFile(vaultId);
@@ -367,8 +361,6 @@ Future<void> recordSeen(
           snapshotOf(
             proposals,
             received: received,
-            seatMoves: seatMoves,
-            pendingSeatMoves: pendingSeatMoves,
             unapprovedSpends: unapprovedSpends,
             previous: previous,
           ),
@@ -397,7 +389,6 @@ Future<void> _ensureRust() async {
     await RustLib.init();
   } catch (_) {}
   initLogCache(dir: (await ZafePaths.get()).logDir);
-  await initComputerSigning();
   _rustReady = true;
 }
 
@@ -476,8 +467,6 @@ Future<void> _check(String? skipVaultId) async {
 }
 
 const kSetupPayload = 'setup';
-const kVaultReadyPayload = 'ready';
-
 Future<void> _checkSetup(
   StoredVault v,
   SharedPreferences prefs,
@@ -491,14 +480,7 @@ Future<void> _checkSetup(
       invite: v.invite!,
     );
     final name = rust_vault.parseInvite(invite: v.invite!).name;
-    if (p.material != null) {
-      await _notifySetup(
-        v.id,
-        kVaultReadyPayload,
-        '$name is ready',
-        'Back it up now.',
-      );
-    } else if (p.safetyNumber != null && !p.started) {
+    if (p.safetyNumber != null) {
       final key = 'zafe_setup_words_shown_${v.id}';
       if (prefs.getBool(key) ?? false) return;
       await prefs.setBool(key, true);
@@ -550,22 +532,16 @@ Future<void> _checkVault(
   try {
     final seeds = v.identity!;
     final material = v.material!;
-    final paths = await ZafePaths.get();
-    final stateDir = await paths.stateDir(v.id);
-    final dbKey = walletKeyFor(seeds, v.id);
+    final source = rust.VaultSource(
+      kind: rust.VaultSourceKind.member,
+      bytes: material,
+    );
     final summary = rust_vault.vaultSummary(material: material);
     debugPrint('vault check: ${summary.name}');
 
     int? height;
     try {
-      final balance = await rust_vault.syncVault(
-        dbDir: paths.dbDir,
-        dbKey: dbKey,
-        lightwalletdUrl: endpoints.lightwalletdUrl,
-        relayUrl: endpoints.relayUrl,
-        seeds: seeds,
-        material: material,
-      );
+      final balance = await rust.vaultBalance(source: source);
       height = balance.height;
       await VaultSummaries.write(
         v.id,
@@ -573,40 +549,29 @@ Future<void> _checkVault(
         syncedAt: DateTime.now(),
       );
     } catch (_) {}
-    List<rust_received.ReceivedInfo>? received;
+    List<rust.ReceivedInfo>? received;
     try {
-      received = await rust_received.listReceived(
-        dbDir: paths.dbDir,
-        dbKey: dbKey,
-        material: material,
-      );
+      received = await rust.receivedPayments(source: source);
     } catch (_) {}
-    List<rust_spends.UnapprovedSpendInfo>? unapproved;
-    DateTime? unapprovedFromCopyAt;
+    List<rust.UnapprovedSpendInfo>? unapproved;
     try {
-      final found = await rust_spends.unapprovedSpends(
-        relayUrl: endpoints.relayUrl,
-        dbDir: paths.dbDir,
-        dbKey: dbKey,
-        seeds: seeds,
-        material: material,
-      );
-      unapproved = found.spends;
-      unapprovedFromCopyAt = fromUnixSeconds(found.fromCopyAt);
+      unapproved = await rust.unapprovedSpends(source: source);
     } catch (_) {}
     final vaultName = VaultName.display(
       summary.name,
       await VaultName.read(v.id),
     );
-    rust.ProposalList list;
+    final log = await rust_log.loadVaultLog(
+      relayUrl: endpoints.relayUrl,
+      seeds: seeds,
+      material: material,
+    );
+    if (log.updatedMaterial case final updated?) {
+      await ZafeSecureStore.instance.writeMaterial(v.id, updated);
+    }
+    List<rust.ProposalInfo> proposals;
     try {
-      list = await rust.listProposals(
-        relayUrl: endpoints.relayUrl,
-        stateDir: stateDir,
-        seeds: seeds,
-        material: material,
-        tipHeight: height,
-      );
+      proposals = await rust.listProposals(source: source);
     } catch (_) {
       final alerts = vaultUpdates(
         previous: await _readSeen(v.id),
@@ -614,7 +579,6 @@ Future<void> _checkVault(
         vaultName: vaultName,
         hideAmounts: hideAmounts,
         unapprovedSpends: unapproved ?? const [],
-        unapprovedFromCopyAt: unapprovedFromCopyAt,
       ).where((u) => u.proposalId.startsWith(kUnapprovedPrefix));
       for (final u in alerts) {
         await _notifySetup(v.id, u.proposalId, u.title, u.body);
@@ -624,53 +588,6 @@ Future<void> _checkVault(
       }
       rethrow;
     }
-    var proposals = list.items;
-    if (list.updatedMaterial case final updated?) {
-      await ZafeSecureStore.instance.writeMaterial(v.id, updated);
-    }
-    try {
-      await rust.answerSigningRequests(
-        relayUrl: endpoints.relayUrl,
-        lightwalletdUrl: endpoints.lightwalletdUrl,
-        dbDir: paths.dbDir,
-        dbKey: dbKey,
-        stateDir: stateDir,
-        seeds: seeds,
-        material: material,
-        tipHeight: height,
-      );
-    } catch (_) {}
-
-    for (final p in proposals) {
-      if (p.stage == rust.ProposalStage.approved &&
-          p.ready &&
-          p.autoSend &&
-          p.completedByMe &&
-          !proposalExpired(p, height)) {
-        try {
-          await rust
-              .sendProposal(
-                relayUrl: endpoints.relayUrl,
-                lightwalletdUrl: endpoints.lightwalletdUrl,
-                dbDir: paths.dbDir,
-                dbKey: dbKey,
-                stateDir: stateDir,
-                seeds: seeds,
-                material: material,
-                proposalId: p.id,
-              )
-              .drain<void>();
-        } catch (_) {}
-      }
-    }
-    list = await rust.listProposals(
-      relayUrl: endpoints.relayUrl,
-      stateDir: stateDir,
-      seeds: seeds,
-      material: material,
-      tipHeight: height,
-    );
-    proposals = list.items;
     await VaultSummaries.write(
       v.id,
       actionable: actionableCount(proposals, height: height),
@@ -682,13 +599,9 @@ Future<void> _checkVault(
       vaultName: vaultName,
       hideAmounts: hideAmounts,
       received: received ?? const [],
-      seatMoves: list.seatMoves,
-      pendingSeatMoves: list.pendingSeatMoves,
       unapprovedSpends: unapproved ?? const [],
-      unapprovedFromCopyAt: unapprovedFromCopyAt,
-      me: rust_vault.identityPublicKey(seeds: seeds),
       names: MemberNames.merge({
-        for (final n in list.sharedNames) n.keyHex: n.name,
+        for (final n in log.sharedNames) n.keyHex: n.name,
       }, await MemberNames.read(v.id)),
     );
     for (final u in updates) {
@@ -717,8 +630,6 @@ Future<void> _checkVault(
       v.id,
       proposals,
       received: received,
-      seatMoves: list.seatMoves,
-      pendingSeatMoves: list.pendingSeatMoves,
       unapprovedSpends: unapproved,
     );
     debugPrint(

@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/send/send_screen.dart' show zecDecimal;
 import 'package:zafe/src/notifications/vault_updates.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'vault_updates_test.dart' show proposal;
 
@@ -69,38 +69,6 @@ void main() {
     });
   });
 
-  group('approve again', () {
-    final p = proposal(
-      'p',
-      stage: ProposalStage.approved,
-      myVote: MyVote.approved,
-      needsReapproval: true,
-    );
-
-    test('is announced once, and counts as needing action', () {
-      final first = vaultUpdates(
-        previous: snapshotOf([proposal('p', stage: ProposalStage.approved)]),
-        proposals: [p],
-        vaultName: 'Grants',
-        hideAmounts: false,
-      );
-      expect(first.map((u) => u.title), ['Grants: approve a payment again']);
-      final again = vaultUpdates(
-        previous: snapshotOf([p]),
-        proposals: [p],
-        vaultName: 'Grants',
-        hideAmounts: false,
-      );
-      expect(again, isEmpty);
-      expect(
-        actionableCount([
-          proposal('q', myVote: MyVote.approved, needsReapproval: true),
-        ]),
-        1,
-      );
-    });
-  });
-
   test('needs you: what this member must do, and nothing else', () {
     final vote = proposal('a');
     final voted = proposal('b', myVote: MyVote.approved);
@@ -108,20 +76,11 @@ void main() {
       'c',
       stage: ProposalStage.approved,
       myVote: MyVote.approved,
-      ready: true,
-      autoSend: false,
-    );
-    final autoSending = proposal(
-      'd',
-      stage: ProposalStage.approved,
-      myVote: MyVote.approved,
-      ready: true,
     );
     final expired = proposal('e', expiryHeight: 10);
     expect(needsMyAction(vote), isTrue);
     expect(needsMyAction(voted), isFalse);
     expect(needsMyAction(send), isTrue);
-    expect(needsMyAction(autoSending), isFalse);
     expect(needsMyAction(expired, height: 10), isFalse);
   });
 

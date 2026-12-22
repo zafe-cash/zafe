@@ -221,7 +221,7 @@ void main() {
           child: DeskConfirm(
             title: 'Remove Ops fund from this computer?',
             body:
-                'This deletes your key share here. If fewer than 2 members keep '
+                'This deletes your key here. If fewer than 2 members keep '
                 'theirs, the funds are lost for good. Your backup still restores it.',
             confirmLabel: 'Remove from this computer',
             cancelLabel: 'Keep it',

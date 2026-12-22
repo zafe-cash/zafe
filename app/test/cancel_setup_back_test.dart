@@ -48,14 +48,11 @@ class _Vault extends VaultNotifier {
       sealed: false,
       isCreator: true,
       waitingFor: [],
-      started: false,
-      keygenWaitingFor: [],
     ),
   );
 
   @override
-  Future<rust.SetupProgress> setupStep({String? confirmed}) async =>
-      state.membership!;
+  Future<rust.SetupProgress> setupStep() async => state.membership!;
 
   @override
   Future<void> renewInvite() async {}

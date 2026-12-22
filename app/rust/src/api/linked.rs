@@ -1,28 +1,20 @@
-use std::path::PathBuf;
-
 use rand::rngs::OsRng;
 use zafe_core::{
     link::{
         computer::{self, PendingLink, Pinned},
         draft, Device, LinkCode,
     },
-    node::{self, NodeError},
+    node::NodeError,
     relay_client::{RelayClient, RelayClientError},
-    vault::{ProposalStatus, VaultState},
     view::ViewMaterial,
-    wallet::{check_server, connect_pooled as connect, latest_height, VaultWallet, ZafeNetwork},
 };
 use zafe_proto::{Identity, IdentitySeeds};
 
 use super::{
     error::{ZafeEndpoint, ZafeError, ZafeErrorKind},
     link::now,
-    proposals::{
-        backed_up, memo_text, shared_names, MyVote, PaymentInfo, ProposalInfo, ProposalList,
-        ProposalStage,
-    },
-    received::{chain_facts_at, received_at, ReceivedInfo, TxChainFacts},
-    vault::{identity, network, runtime, wallet_key, wallet_lock, Balance, VaultSummary},
+    vault::{identity, runtime, summary_of, VaultSummary},
+    vault_log::{log_of, VaultLog},
     watch::VaultActivity,
 };
 use crate::frb_generated::StreamSink;
@@ -146,21 +138,7 @@ pub fn abandon_link(seeds: Vec<u8>, code: String, pinned: Option<Vec<u8>>) -> Re
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn linked_vault_summary(view: Vec<u8>) -> Result<VaultSummary> {
-    let v = self::view(&view)?;
-    let d = &v.descriptor;
-    Ok(VaultSummary {
-        vault_id: hex::encode(d.vault_id),
-        name: d.name.clone(),
-        network: d.network.clone(),
-        address: node::ufvk_address(d)?,
-        threshold: d.threshold,
-        members: d
-            .members
-            .iter()
-            .map(|x| hex::encode(x.identity.sig_pk))
-            .collect(),
-        birthday_height: d.birthday_height,
-    })
+    Ok(summary_of(&self::view(&view)?.descriptor))
 }
 
 pub struct LinkedVaultInfo {
@@ -179,185 +157,14 @@ pub fn linked_vault_info(view: Vec<u8>) -> Result<LinkedVaultInfo> {
     })
 }
 
-#[flutter_rust_bridge::frb(sync)]
-pub fn linked_viewing_key(view: Vec<u8>) -> Result<String> {
-    let v = self::view(&view)?;
-    v.ufvk()?;
-    Ok(v.descriptor.ufvk.clone())
-}
-
-fn view_wallet_path(db_dir: &str, v: &ViewMaterial) -> PathBuf {
-    PathBuf::from(db_dir).join(format!(
-        "linked-{}.sqlite",
-        hex::encode(v.descriptor.vault_id)
-    ))
-}
-
-pub fn sync_linked_vault(
-    db_dir: String,
-    db_key: Vec<u8>,
-    lightwalletd_url: String,
-    view: Vec<u8>,
-) -> Result<Balance> {
-    let v = self::view(&view)?;
-    let net: ZafeNetwork = network(&v.descriptor.network)?;
-    let key = wallet_key(&db_key)?;
-    let path = view_wallet_path(&db_dir, &v);
-    let (mut client, server_tip) = runtime().block_on(async {
-        let mut client = connect(&lightwalletd_url).await?;
-        let tip = check_server(&mut client, &v.descriptor.network, None).await?;
-        Ok::<_, ZafeError>((client, tip))
-    })?;
-    let _guard = wallet_lock();
-    runtime().block_on(async {
-        let mut wallet = if VaultWallet::exists(&path, &key, net) {
-            VaultWallet::open(&path, &key, net)?
-        } else {
-            let _ = std::fs::remove_file(&path);
-            VaultWallet::create_view_only(
-                &path,
-                &key,
-                net,
-                &v.descriptor.name,
-                &v.ufvk()?,
-                v.descriptor.birthday_height,
-                &mut client,
-            )
-            .await?
-        };
-        zafe_core::wallet::check_server_tip(server_tip, wallet.chain_height()?)?;
-        if wallet.needs_scan(server_tip)? {
-            let (_slot, progress) = super::vault::SyncProgressSlot::open(v.descriptor.vault_id);
-            wallet = super::vault::sync_pass(wallet, &mut client, server_tip, &progress).await?;
-        }
-        let b = wallet.balance()?;
-        let height = match wallet.chain_height()? {
-            Some(h) => h,
-            None => latest_height(&mut client).await?,
-        };
-        Ok(Balance {
-            height,
-            spendable_zat: b.ironwood_spendable,
-            locked_zat: b.ironwood_locked,
-            change_pending_zat: b.ironwood_change_pending,
-            incoming_pending_zat: b.ironwood_pending,
-            total_zat: b.total,
-        })
-    })
-}
-
-pub fn linked_received(
-    db_dir: String,
-    db_key: Vec<u8>,
-    view: Vec<u8>,
-) -> Result<Vec<ReceivedInfo>> {
-    let v = self::view(&view)?;
-    let net = network(&v.descriptor.network)?;
-    let key = wallet_key(&db_key)?;
-    let _guard = wallet_lock();
-    received_at(&view_wallet_path(&db_dir, &v), &key, net)
-}
-
-pub fn linked_tx_chain_facts(
-    db_dir: String,
-    db_key: Vec<u8>,
-    view: Vec<u8>,
-    txid: String,
-) -> Result<TxChainFacts> {
-    let v = self::view(&view)?;
-    let net = network(&v.descriptor.network)?;
-    let key = wallet_key(&db_key)?;
-    let _guard = wallet_lock();
-    chain_facts_at(&view_wallet_path(&db_dir, &v), &key, net, &txid)
-}
-
-fn items(state: &VaultState, owner: [u8; 32]) -> Vec<ProposalInfo> {
-    let d = &state.descriptor;
-    let mut out: Vec<(u64, ProposalInfo)> = state
-        .proposals
-        .values()
-        .map(|p| {
-            (
-                p.log_index,
-                ProposalInfo {
-                    id: hex::encode(p.id),
-                    author: hex::encode(p.author),
-                    is_mine: p.author == owner,
-                    payments: p
-                        .payments
-                        .iter()
-                        .map(|x| PaymentInfo {
-                            address: x.address.clone(),
-                            amount_zat: x.amount_zat,
-                            memo: memo_text(&x.memo),
-                        })
-                        .collect(),
-                    total_zat: p.payments.iter().map(|x| x.amount_zat).sum(),
-                    stage: match p.status {
-                        ProposalStatus::Open => ProposalStage::Open,
-                        ProposalStatus::Approved => ProposalStage::Approved,
-                        ProposalStatus::Rejected => ProposalStage::Rejected,
-                        ProposalStatus::Cancelled => ProposalStage::Cancelled,
-                        ProposalStatus::Broadcast => ProposalStage::Sent,
-                    },
-                    approvals: p.approvals.keys().map(hex::encode).collect(),
-                    rejections: p.rejections.keys().map(hex::encode).collect(),
-                    my_vote: if p.approvals.contains_key(&owner) {
-                        MyVote::Approved
-                    } else if p.rejections.contains_key(&owner) {
-                        MyVote::Rejected
-                    } else {
-                        MyVote::None
-                    },
-                    threshold: d.threshold,
-                    rejection_threshold: d.rejection_threshold() as u16,
-                    created_at: p.created_at,
-                    txid: p.txid.map(|t| {
-                        let mut t = t;
-                        t.reverse();
-                        hex::encode(t)
-                    }),
-                    signing_started: false,
-                    one_tap: p.preprocessed.is_some(),
-                    ready: false,
-                    completed_by_me: false,
-                    auto_send: p.auto_send,
-                    expiry_height: p.expiry_height,
-                    needs_reapproval: false,
-                    still_sendable: false,
-                    sent_anyway: false,
-                    maybe_signed: p.possibly_signed,
-                    invalidated_by: None,
-                    needs_new_proposal: false,
-                    can_approve_again: false,
-                },
-            )
-        })
-        .collect();
-    out.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
-    out.into_iter().map(|(_, p)| p).collect()
-}
-
-pub fn linked_proposals(seeds: Vec<u8>, view: Vec<u8>) -> Result<ProposalList> {
+pub fn load_linked_vault_log(seeds: Vec<u8>, view: Vec<u8>) -> Result<VaultLog> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
     let (_, state) = runtime()
         .block_on(computer::load_view(&relay, &me, &v))
         .map_err(reading)?;
-    Ok(ProposalList {
-        items: items(&state, v.owner.sig_pk),
-        newer_version_entries: state.newer_version_entries() as u32,
-        shared_names: shared_names(&state),
-        backed_up: backed_up(&state),
-        seat_finishing: false,
-        seat_moves: Vec::new(),
-        pending_seat_moves: Vec::new(),
-        seat_keeps: Vec::new(),
-        repairs: Vec::new(),
-        moves: Vec::new(),
-        updated_material: None,
-    })
+    Ok(log_of(&state))
 }
 
 pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>> {
@@ -399,15 +206,8 @@ pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<()> {
     }
 }
 
-pub fn forget_linked_vault(db_dir: String, view: Vec<u8>) -> Result<()> {
+pub fn forget_linked_vault(view: Vec<u8>) -> Result<()> {
     let v = self::view(&view)?;
-    let path = view_wallet_path(&db_dir, &v);
-    let _guard = wallet_lock();
-    for suffix in ["", "-journal", "-wal", "-shm"] {
-        let mut side = path.as_os_str().to_owned();
-        side.push(suffix);
-        let _ = std::fs::remove_file(side);
-    }
     if let Some(cache) = zafe_core::log_cache::configured() {
         cache.remove(&v.descriptor.vault_id);
     }

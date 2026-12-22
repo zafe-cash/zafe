@@ -19,7 +19,7 @@ import 'package:zafe/src/features/vaults/vault_emblem.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' show ScannedPayment;
+import 'package:zafe/src/rust/api/payments.dart' show ScannedPayment;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _alice =

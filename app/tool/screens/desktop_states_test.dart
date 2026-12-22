@@ -10,20 +10,12 @@ import 'package:zafe/src/core/security/desktop_secrets.dart'
     show ProtectComputerScreen;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
-import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
-import 'package:zafe/src/desktop/desktop_kit.dart';
-import 'package:zafe/src/providers/received_provider.dart';
-import 'package:zafe/src/providers/seat_provider.dart';
-import 'package:zafe/src/rust/api/seat.dart' as seat_api;
-import 'package:zafe/src/desktop/desk_review.dart'
-    show DeclineRefusals, declineRefusedProvider;
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
-import 'package:zafe/src/rust/api/signing.dart' show AnchorKind;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -46,9 +38,6 @@ rust.ProposalInfo _p({
   bool needsReapproval = false,
   bool stillSendable = false,
   bool sentAnyway = false,
-  bool needsNewProposal = false,
-  bool canApproveAgain = false,
-  bool ready = false,
   String? txid,
 }) => rust.ProposalInfo(
   id: 'p1',
@@ -70,18 +59,9 @@ rust.ProposalInfo _p({
   rejectionThreshold: 2,
   createdAt: BigInt.from(1796000000),
   txid: txid,
-  signingStarted: false,
-  oneTap: true,
-  ready: ready,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: expiryHeight,
-  needsReapproval: needsReapproval,
   stillSendable: stillSendable,
-  maybeSigned: stillSendable || sentAnyway,
   sentAnyway: sentAnyway,
-  needsNewProposal: needsNewProposal,
-  canApproveAgain: canApproveAgain,
 );
 
 rust.ReviewInfo _review({bool verified = true}) => rust.ReviewInfo(
@@ -91,10 +71,6 @@ rust.ReviewInfo _review({bool verified = true}) => rust.ReviewInfo(
       : 'an output pays an address the request doesn\'t name',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
-  inputZat: BigInt.from(1487500000),
-  spends: 2,
-  expiryHeight: _height + 6 * 1152,
-  tipHeight: _height,
 );
 
 class _State extends VaultState {
@@ -105,7 +81,6 @@ class _State extends VaultState {
     vaultId: 'v',
     name: 'Ops fund',
     network: 'test',
-    address: _addr,
     threshold: 2,
     members: [_me, _bob, _cara],
     birthdayHeight: 2,
@@ -118,7 +93,6 @@ class _State extends VaultState {
   rust.Balance? get balance => rust.Balance(
     height: _height,
     spendableZat: BigInt.from(4237485000),
-    lockedZat: BigInt.zero,
     changePendingZat: BigInt.zero,
     incomingPendingZat: BigInt.zero,
     totalZat: BigInt.from(4237485000),
@@ -148,7 +122,7 @@ class _Proposals extends ProposalsNotifier {
 
 class _Api implements RustLibApi {
   @override
-  int? crateApiProposalsNu7ActivationHeight({required String network}) => null;
+  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
   @override
   int crateApiDesktopStoreDesktopStoreMinPasswordChars() => 10;
@@ -156,36 +130,6 @@ class _Api implements RustLibApi {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-
-class _Refused extends DeclineRefusals {
-  @override
-  Map<String, AnchorKind> build() => const {'p1': AnchorKind.memory};
-}
-
-class _NoProposals extends ProposalsNotifier {
-  @override
-  ProposalsState build() => const ProposalsState(loaded: true);
-
-  @override
-  Future<void> refresh() async {}
-}
-
-class _Received extends ReceivedNotifier {
-  @override
-  ReceivedState build() => const ReceivedState(loaded: true);
-}
-
-seat_api.SeatInfo _seat(seat_api.SeatState state) => seat_api.SeatInfo(
-  state: state,
-  entryIndex: BigInt.from(214),
-  at: BigInt.from(
-    DateTime.now()
-            .copyWith(hour: 7, minute: 42, second: 0)
-            .millisecondsSinceEpoch ~/
-        1000,
-  ),
-  reason: state == seat_api.SeatState.unchecked ? 'journal unreadable' : '',
-);
 
 class _Privacy extends PrivacyModeNotifier {
   @override
@@ -204,13 +148,6 @@ void main() {
     final cases = <String, (rust.ProposalInfo, Object?, SendState?)>{
       'check-failed': (_p(), _review(verified: false), null),
       'check-unavailable': (_p(), StateError('offline'), null),
-      'decline-refused': (_p(), _review(), null),
-      'expired': (_p(expiryHeight: _height - 10), _review(), null),
-      'needs-new-proposal': (
-        _p(isMine: true, needsNewProposal: true, myVote: rust.MyVote.approved),
-        _review(),
-        null,
-      ),
       'still-sendable': (
         _p(stage: rust.ProposalStage.cancelled, stillSendable: true),
         _review(),
@@ -231,16 +168,6 @@ void main() {
         _review(),
         null,
       ),
-      'can-approve-again': (
-        _p(
-          stage: rust.ProposalStage.approved,
-          approvals: const [_bob, _cara],
-          canApproveAgain: true,
-          myVote: rust.MyVote.approved,
-        ),
-        _review(),
-        null,
-      ),
       'send-failed': (
         _p(
           stage: rust.ProposalStage.approved,
@@ -249,10 +176,7 @@ void main() {
           isMine: true,
         ),
         _review(),
-        const SendState(
-          error: 'Signers didn\'t answer in time.',
-          timedOut: true,
-        ),
+        const SendState(error: 'The Zcash server didn\'t answer in time.'),
       ),
     };
     final only = Platform.environment['DESKTOP_ONLY'];
@@ -308,83 +232,6 @@ void main() {
     final errors = <FlutterErrorDetails>[];
     final previous = FlutterError.onError;
     FlutterError.onError = errors.add;
-    for (final (name, seat) in [
-      ('home-seat', _seat(seat_api.SeatState.elsewhere)),
-      ('home-seat-unchecked', _seat(seat_api.SeatState.unchecked)),
-    ]) {
-      if (only != null && !name.startsWith(only)) continue;
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940 - 242, 560), 1.0, '-min-beside-sidebar'),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
-        for (final (theme, data) in [
-          ('light', AppThemeData.light),
-          ('dark', AppThemeData.dark),
-        ]) {
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = size;
-          final boundary = GlobalKey();
-          await tester.pumpWidget(
-            ProviderScope(
-              key: ValueKey('$name$tag$theme'),
-              overrides: [
-                vaultProvider.overrideWith(_Vault.new),
-                proposalsProvider.overrideWith(_NoProposals.new),
-                receivedProvider.overrideWith(_Received.new),
-                privacyModeProvider.overrideWith(_Privacy.new),
-                signerNamesProvider.overrideWithValue(SignerNames.none),
-                seatProvider.overrideWith((ref) async => seat),
-              ],
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                builder: (context, app) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                    disableAnimations: true,
-                  ),
-                  child: app!,
-                ),
-                home: RepaintBoundary(
-                  key: boundary,
-                  child: AppTheme(
-                    data: data,
-                    child: Builder(
-                      builder: (context) => Material(
-                        color: context.desk.window,
-                        child: const DeskHome(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          for (var i = 0; i < 4; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 30)),
-            );
-            await tester.pump(const Duration(milliseconds: 50));
-          }
-          for (final e in errors) {
-            problems.add(
-              '$name$tag-$theme: ${e.exceptionAsString().split('\n').first}',
-            );
-          }
-          errors.clear();
-          final image =
-              await (boundary.currentContext!.findRenderObject()!
-                      as RenderRepaintBoundary)
-                  .toImage();
-          final bytes = await tester.runAsync(
-            () => image.toByteData(format: ui.ImageByteFormat.png),
-          );
-          File(
-            '${out.path}/state-$name$tag-$theme.png',
-          ).writeAsBytesSync(bytes!.buffer.asUint8List());
-        }
-      }
-    }
     for (final MapEntry(key: name, value: (p, review, send)) in cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
@@ -406,8 +253,6 @@ void main() {
                 proposalsProvider.overrideWith(() => _Proposals(p, send)),
                 privacyModeProvider.overrideWith(_Privacy.new),
                 signerNamesProvider.overrideWithValue(SignerNames.none),
-                if (name == 'decline-refused')
-                  declineRefusedProvider.overrideWith(_Refused.new),
                 proposalReviewProvider.overrideWith((ref, id) async {
                   if (review is rust.ReviewInfo) return review;
                   throw review!;

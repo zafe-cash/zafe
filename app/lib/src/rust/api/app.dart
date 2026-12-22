@@ -8,6 +8,3 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 void initLogCache({required String dir}) =>
     RustLib.instance.api.crateApiAppInitLogCache(dir: dir);
-
-void debugSeatMoveWait({required BigInt secs}) =>
-    RustLib.instance.api.crateApiAppDebugSeatMoveWait(secs: secs);

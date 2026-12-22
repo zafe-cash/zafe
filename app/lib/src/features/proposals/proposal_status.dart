@@ -6,7 +6,7 @@ import '../../core/privacy/amount_display.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 
 const _blockSeconds = 75;
 
@@ -40,9 +40,8 @@ String expiresIn(rust.ProposalInfo p, int height, {int? nu7Height}) {
 
 bool needsMyAction(rust.ProposalInfo p, {int? height}) =>
     !proposalExpired(p, height) &&
-    (p.needsReapproval ||
-        (p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) ||
-        (p.stage == rust.ProposalStage.approved && !(p.ready && p.autoSend)));
+    ((p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) ||
+        p.stage == rust.ProposalStage.approved);
 
 String _soon(rust.ProposalInfo p, int? height) {
   if (height == null || p.expiryHeight <= 0) return '';

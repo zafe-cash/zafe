@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/features/send/recipients_csv.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
+import 'package:zafe/src/rust/api/payments.dart';
 
 AddressCheck check(String a) => a.startsWith('u')
     ? const AddressCheck(valid: true, reason: '')

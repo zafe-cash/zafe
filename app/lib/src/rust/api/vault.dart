@@ -7,9 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `note_count`, `open_wallet`, `open`, `record_synced`, `remove_wallet_files`, `runtime`, `sent_txs`, `synced_tip`, `synced_view`, `vault_relay`, `wallet_key`, `wallet_lock`, `wallet_path`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SyncProgressSlot`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `summary_of`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -48,30 +46,18 @@ Future<void> joinVault({
 
 Future<SetupProgress> setupStep({
   required String relayUrl,
-  required String lightwalletdUrl,
-  required String networkName,
   required List<int> seeds,
   required String invite,
   required String stateDir,
-  String? confirmedSafetyNumber,
-  int? birthdayHeight,
-  int? expiryDays,
-  String? createToken,
 }) => RustLib.instance.api.crateApiVaultSetupStep(
   relayUrl: relayUrl,
-  lightwalletdUrl: lightwalletdUrl,
-  networkName: networkName,
   seeds: seeds,
   invite: invite,
   stateDir: stateDir,
-  confirmedSafetyNumber: confirmedSafetyNumber,
-  birthdayHeight: birthdayHeight,
-  expiryDays: expiryDays,
-  createToken: createToken,
 );
 
-Future<void> forgetKeygen({required String stateDir}) =>
-    RustLib.instance.api.crateApiVaultForgetKeygen(stateDir: stateDir);
+Future<void> forgetSetup({required String stateDir}) =>
+    RustLib.instance.api.crateApiVaultForgetSetup(stateDir: stateDir);
 
 Future<bool> renewInvite({
   required String relayUrl,
@@ -96,36 +82,11 @@ Future<bool> cancelSetup({
 VaultSummary vaultSummary({required List<int> material}) =>
     RustLib.instance.api.crateApiVaultVaultSummary(material: material);
 
-String vaultViewingKey({required List<int> material}) =>
-    RustLib.instance.api.crateApiVaultVaultViewingKey(material: material);
-
-double? syncProgress({required String vaultId}) =>
-    RustLib.instance.api.crateApiVaultSyncProgress(vaultId: vaultId);
-
-Uint8List walletDbKey({required List<int> seeds, required String vaultId}) =>
-    RustLib.instance.api.crateApiVaultWalletDbKey(
-      seeds: seeds,
-      vaultId: vaultId,
-    );
+int? nu7ActivationHeight({required String network}) =>
+    RustLib.instance.api.crateApiVaultNu7ActivationHeight(network: network);
 
 Future<int> chainTip({required String lightwalletdUrl}) => RustLib.instance.api
     .crateApiVaultChainTip(lightwalletdUrl: lightwalletdUrl);
-
-Future<Balance> syncVault({
-  required String dbDir,
-  required List<int> dbKey,
-  required String lightwalletdUrl,
-  required String relayUrl,
-  required List<int> seeds,
-  required List<int> material,
-}) => RustLib.instance.api.crateApiVaultSyncVault(
-  dbDir: dbDir,
-  dbKey: dbKey,
-  lightwalletdUrl: lightwalletdUrl,
-  relayUrl: relayUrl,
-  seeds: seeds,
-  material: material,
-);
 
 Future<void> registerPush({
   required String relayUrl,
@@ -169,45 +130,6 @@ Uint8List? pinVaultRelay({
 
 RelayStatusInfo vaultRelayStatus({required String vaultId}) =>
     RustLib.instance.api.crateApiVaultVaultRelayStatus(vaultId: vaultId);
-
-class Balance {
-  final int height;
-  final BigInt spendableZat;
-  final BigInt lockedZat;
-  final BigInt changePendingZat;
-  final BigInt incomingPendingZat;
-  final BigInt totalZat;
-
-  const Balance({
-    required this.height,
-    required this.spendableZat,
-    required this.lockedZat,
-    required this.changePendingZat,
-    required this.incomingPendingZat,
-    required this.totalZat,
-  });
-
-  @override
-  int get hashCode =>
-      height.hashCode ^
-      spendableZat.hashCode ^
-      lockedZat.hashCode ^
-      changePendingZat.hashCode ^
-      incomingPendingZat.hashCode ^
-      totalZat.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Balance &&
-          runtimeType == other.runtimeType &&
-          height == other.height &&
-          spendableZat == other.spendableZat &&
-          lockedZat == other.lockedZat &&
-          changePendingZat == other.changePendingZat &&
-          incomingPendingZat == other.incomingPendingZat &&
-          totalZat == other.totalZat;
-}
 
 class IdentityInfo {
   final Uint8List seeds;
@@ -290,10 +212,6 @@ class SetupProgress {
   final bool isCreator;
   final String? safetyNumber;
   final List<String> waitingFor;
-  final bool started;
-  final String? keygenStage;
-  final List<String> keygenWaitingFor;
-  final Uint8List? material;
 
   const SetupProgress({
     required this.members,
@@ -301,10 +219,6 @@ class SetupProgress {
     required this.isCreator,
     this.safetyNumber,
     required this.waitingFor,
-    required this.started,
-    this.keygenStage,
-    required this.keygenWaitingFor,
-    this.material,
   });
 
   @override
@@ -313,11 +227,7 @@ class SetupProgress {
       sealed.hashCode ^
       isCreator.hashCode ^
       safetyNumber.hashCode ^
-      waitingFor.hashCode ^
-      started.hashCode ^
-      keygenStage.hashCode ^
-      keygenWaitingFor.hashCode ^
-      material.hashCode;
+      waitingFor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -328,11 +238,7 @@ class SetupProgress {
           sealed == other.sealed &&
           isCreator == other.isCreator &&
           safetyNumber == other.safetyNumber &&
-          waitingFor == other.waitingFor &&
-          started == other.started &&
-          keygenStage == other.keygenStage &&
-          keygenWaitingFor == other.keygenWaitingFor &&
-          material == other.material;
+          waitingFor == other.waitingFor;
 }
 
 class VaultRelaySettings {
@@ -370,7 +276,6 @@ class VaultSummary {
   final String vaultId;
   final String name;
   final String network;
-  final String address;
   final int threshold;
   final List<String> members;
   final int birthdayHeight;
@@ -379,7 +284,6 @@ class VaultSummary {
     required this.vaultId,
     required this.name,
     required this.network,
-    required this.address,
     required this.threshold,
     required this.members,
     required this.birthdayHeight,
@@ -390,7 +294,6 @@ class VaultSummary {
       vaultId.hashCode ^
       name.hashCode ^
       network.hashCode ^
-      address.hashCode ^
       threshold.hashCode ^
       members.hashCode ^
       birthdayHeight.hashCode;
@@ -403,7 +306,6 @@ class VaultSummary {
           vaultId == other.vaultId &&
           name == other.name &&
           network == other.network &&
-          address == other.address &&
           threshold == other.threshold &&
           members == other.members &&
           birthdayHeight == other.birthdayHeight;

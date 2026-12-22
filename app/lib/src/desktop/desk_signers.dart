@@ -74,12 +74,6 @@ class _DeskSigners extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (canSign && members.length > 1)
-                  DeskButton(
-                    label: 'Replace a lost device',
-                    kind: DeskButtonKind.secondary,
-                    onPressed: () => context.push('/replace-signer'),
-                  ),
               ],
             ),
           ),
@@ -95,7 +89,7 @@ class _DeskSigners extends ConsumerWidget {
                   for (final m in members)
                     SizedBox(
                       width: width,
-                      child: _DeskSeat(
+                      child: _DeskSigner(
                         keyHex: m,
                         label: label(m),
                         me: m == me,
@@ -124,138 +118,14 @@ class _DeskSigners extends ConsumerWidget {
               onAction: () => context.push('/export'),
             ),
           ],
-          if (proposals.seatFinishing) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Your seat is still finishing on the server.',
-              style: DesktopType.body.copyWith(color: d.muted),
-            ),
-          ],
-          if (canSign)
-            for (final m in proposals.pendingSeatMoves) ...[
-              const SizedBox(height: 16),
-              _deskPending(context, ref, m, me, label),
-            ],
-          for (final move in proposals.seatMoves) ...[
-            const SizedBox(height: 16),
-            DeskAsk(
-              tileKey: move.oldKeyHex,
-              who: '${label(move.oldKeyHex)} is moving to a new device',
-              memo: switch (dayOf(move.keptAt)) {
-                final day? =>
-                  'The old device said it still has this seat on $day: call '
-                      '${label(move.oldKeyHex)} first.',
-                null =>
-                  'Compare safety words with ${label(move.oldKeyHex)} on a call '
-                      'before you approve. ${move.approvals.length} of ${move.needed} approvals.',
-              },
-              action:
-                  !canSign ||
-                      move.oldKeyHex == me ||
-                      move.approvals.contains(me)
-                  ? null
-                  : 'Compare safety words',
-              onAction: () => context.push(
-                '/replace-signer',
-                extra: (move.oldKeyHex, move.code),
-              ),
-            ),
-          ],
-          for (final r in proposals.repairs)
-            if (canSign &&
-                r.newKeyHex != me &&
-                (!r.pending ||
-                    proposals.pendingSeatMoves.any(
-                      (m) =>
-                          m.replacement == r.replacement &&
-                          m.oldKeyHex != me &&
-                          m.completesAt != null &&
-                          timeLeft(m.completesAt) == null,
-                    ))) ...[
-              const SizedBox(height: 16),
-              DeskCard(
-                radius: 20,
-                padding: const EdgeInsets.all(8),
-                child: RepairCard(
-                  who: label(r.newKeyHex),
-                  helpers: [for (final h in r.helpers) (h, label(h))],
-                  meHelping: r.helpers.contains(me),
-                  offers: [
-                    for (final x in r.restarts)
-                      if (_change(r, x) case (final stalled, final taker))
-                        _offer(
-                          context,
-                          ref,
-                          r.replacement,
-                          x,
-                          stalled,
-                          taker,
-                          me: me,
-                          label: label,
-                        ),
-                  ],
-                  onTakeOver: r.restarts.any((x) => x.asked.contains(me))
-                      ? null
-                      : (stalled, name) => _takeOver(
-                          context,
-                          ref,
-                          r.replacement,
-                          stalled,
-                          name,
-                          me!,
-                        ),
-                ),
-              ),
-            ],
         ],
       ),
     );
   }
-
-  Widget _deskPending(
-    BuildContext context,
-    WidgetRef ref,
-    rust.PendingSeatMove m,
-    String? me,
-    String Function(String) label,
-  ) {
-    final mine = m.oldKeyHex == me;
-    final when = switch (timeLeft(m.completesAt)) {
-      final left? => 'in $left',
-      null => 'soon',
-    };
-    final keptOn = dayOf(m.keptAt);
-    final memo = mine
-        ? (keptOn == null
-              ? 'Every approval is in. It moves $when unless you keep it.'
-              : 'You kept it on $keptOn; your co-signers asked again. Call them.')
-        : (keptOn == null
-              ? 'Every approval is in. It moves $when unless their old device keeps it. '
-                    'Helpers done: ${m.helped.length} of ${m.helpers.length}.'
-              : 'Asked again after the old device kept it on $keptOn. It moves $when. '
-                    'Helpers done: ${m.helped.length} of ${m.helpers.length}.');
-    final stopped = [for (final k in m.stopped) label(k)];
-    return DeskAsk(
-      tileKey: m.oldKeyHex,
-      who: mine
-          ? 'Your seat is moving to a new device'
-          : '${label(m.oldKeyHex)} is moving to a new device',
-      memo: [memo, for (final s in stopped) '$s stopped helping'].join(' '),
-      asyncAction: mine && m.canKeep
-          ? ('Keep my seat', () => keepMySeatOrThrow(context, ref))
-          : m.helpers.contains(me) && !m.stopped.contains(me)
-          ? (
-              'Stop helping',
-              () =>
-                  _stopHelping(context, ref, m.replacement, label(m.oldKeyHex)),
-            )
-          : null,
-    );
-  }
 }
 
-class _DeskSeat extends StatelessWidget {
-  const _DeskSeat({
+class _DeskSigner extends StatelessWidget {
+  const _DeskSigner({
     required this.keyHex,
     required this.label,
     required this.me,

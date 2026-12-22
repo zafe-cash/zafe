@@ -10,12 +10,12 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/received_provider.dart';
-import '../../rust/api/received.dart' as rust;
 import '../proposals/proposal_status.dart' show formatTimestamp;
 import 'received_row.dart';
 import '../receipt/receipt.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_received.dart';
+import '../../rust/api/vault_ops.dart' as rust;
 
 class ReceivedScreen extends ConsumerWidget {
   const ReceivedScreen({super.key, required this.txid});

@@ -18,7 +18,6 @@ const _framed = [
   '/vault-server',
   '/vaults',
   '/vault-protection',
-  '/viewing-key',
 ];
 
 bool _isFramed(RouteBase r) =>

@@ -1,5 +1,4 @@
 import '../../rust/api/error.dart';
-import '../config/network_config.dart';
 import '../security/desktop_secrets.dart';
 
 class UserFacingError implements Exception {
@@ -23,19 +22,12 @@ String zafeErrorMessage(
           : 'Can\'t reach the ${_server(error.endpoint)}. Check your connection '
                 'and try again.',
     ZafeErrorKind.notReady => _sentence(error.message),
-    ZafeErrorKind.keygenIncomplete =>
-      'Key generation stopped: some members never took part. Ask them to open Zafe, '
-          'then try again together.',
     ZafeErrorKind.inviteExpired =>
       'This invite expired. Ask the vault\'s creator to share it again.',
     ZafeErrorKind.timeout =>
       'Other signers haven\'t answered yet. Ask them to open Zafe, then try again.',
     ZafeErrorKind.verification =>
       'This payment failed the check on your device. Don\'t approve it. (${error.message})',
-    ZafeErrorKind.insufficientFunds =>
-      'Not enough $kZcashDefaultCurrencyTicker in the vault to cover the amount and the fee.',
-    ZafeErrorKind.fundsReserved =>
-      'Some funds are held by open payments. Wait for one to finish, or send less.',
     ZafeErrorKind.invalidInput => _sentence(error.message),
     ZafeErrorKind.updateRequired =>
       'This needs a newer version of Zafe. Update the app, then try again.',
@@ -50,8 +42,6 @@ String zafeErrorMessage(
       'This vault\'s history is full on this server. Move the vault to a server with more room.',
     ZafeErrorKind.relayFull =>
       'This server is full. Ask whoever runs it to free up space.',
-    ZafeErrorKind.tooManySeatMoves =>
-      'The server holds too many open moves for this seat. Ask the server\'s operator, or move the vault to another server.',
     ZafeErrorKind.relayRolledBack =>
       'The server lost part of this vault\'s history, so Zafe ignores it. A member with the full history can restore it from the sync status on Home.',
     ZafeErrorKind.relayLostVault =>
@@ -73,8 +63,6 @@ String zafeErrorMessage(
           'one in Settings.',
     ZafeErrorKind.wrongNetwork =>
       'The Zcash server is on another network. Pick another one in Settings.',
-    ZafeErrorKind.walletDatabase =>
-      '$thisDeviceTitle couldn\'t read the vault\'s wallet data. Try again.',
     ZafeErrorKind.torConnecting =>
       'Zafe is still connecting to Tor. Nothing was sent; try again in a moment.',
     ZafeErrorKind.torFailed =>
@@ -86,10 +74,6 @@ String zafeErrorMessage(
       'The vault moved to ${_host(error.message)}. Move to continue.',
     ZafeErrorKind.moveInProgress =>
       'You\'re already moving this vault. Cancel that move first.',
-    ZafeErrorKind.membersMustUpdate =>
-      error.members.length == 1
-          ? 'A member must update Zafe before the vault can move.'
-          : '${error.members.length} members must update Zafe before the vault can move.',
     ZafeErrorKind.moveNotFound =>
       'No member has moved to that server with this link. Ask for a new one.',
     ZafeErrorKind.moveExpired => 'This move expired. Ask for a new link.',
@@ -103,14 +87,6 @@ String zafeErrorMessage(
     ZafeErrorKind.wrongPassword => 'Wrong password',
     ZafeErrorKind.moveConflict =>
       'The new server\'s history doesn\'t match this one. Cancel the move and start a new one.',
-    ZafeErrorKind.seatElsewhere =>
-      'Your seat in this vault is in use on another device, so this one stopped signing.',
-    ZafeErrorKind.seatUnchecked =>
-      'This device can\'t check its own record of the vault, so it stopped signing.',
-    ZafeErrorKind.deviceStorageFull =>
-      'Not enough space on this device to record your vault entries. Free up space and try again.',
-    ZafeErrorKind.alreadySigned =>
-      'Your signature is already out, so you can\'t decline this payment. Its proposer can cancel it.',
     ZafeErrorKind.linkBadCode =>
       'That isn\'t a link code. Scan the one Zafe shows on your computer.',
     ZafeErrorKind.linkExpired =>
@@ -130,6 +106,7 @@ String zafeErrorMessage(
       'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
+    ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
     ZafeErrorKind.other => fallback,
   };
 }

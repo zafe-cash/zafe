@@ -10,7 +10,6 @@
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
-#include "signing_hooks.h"
 
 namespace {
 
@@ -56,7 +55,6 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
-  signing_hooks::Start(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
   secure_screen_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "xyz.zafe/secure_screen",
@@ -111,7 +109,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  signing_hooks::Stop();
   secure_screen_ = nullptr;
   payment_feedback_ = nullptr;
   if (flutter_controller_) {
@@ -125,9 +122,6 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  if (message == WM_POWERBROADCAST) {
-    signing_hooks::OnPowerBroadcast(wparam);
-  }
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,

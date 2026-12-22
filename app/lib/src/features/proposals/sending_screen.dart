@@ -9,7 +9,7 @@ import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/mobile/mobile_transaction_progress_screen.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import 'sent_art.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/privacy_mask.dart';
@@ -40,9 +40,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
       final send = state.sends[widget.id];
       final p = state.byId(widget.id);
       final alreadySent = p?.stage == rust.ProposalStage.sent;
-      if (!alreadySent &&
-          !(send?.running ?? false) &&
-          send?.progress?.stage != rust.SendStage.sent) {
+      if (!alreadySent && !(send?.running ?? false) && send?.txid == null) {
         unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
       }
     });
@@ -71,20 +69,8 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     final state = ref.watch(proposalsProvider);
     final send = state.sends[widget.id];
     final p = state.byId(widget.id);
-    final progress = send?.progress;
-    final sent =
-        p?.stage == rust.ProposalStage.sent ||
-        progress?.stage == rust.SendStage.sent;
+    final sent = p?.stage == rust.ProposalStage.sent || send?.txid != null;
     final failed = !sent && send?.error != null;
-    final reapprove =
-        failed &&
-        ((p?.needsReapproval ?? false) || (p?.canApproveAgain ?? false));
-    final canStartOver =
-        failed &&
-        !reapprove &&
-        (send?.timedOut ?? false) &&
-        !(p?.ready ?? false);
-
     final phase = sent
         ? MobileTransactionProgressPhase.succeeded
         : failed
@@ -103,23 +89,11 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         'Send failed',
         '${send!.error!} Nothing was sent; the vault\'s funds haven\'t moved.',
       ),
-      _ => (
-        'Sending...',
-        (p?.ready ?? false) || progress == null || progress.needed == 0
-            ? 'Building the transaction and submitting it...'
-            : 'Signatures ${progress.received} of ${progress.needed}.',
-      ),
+      _ => ('Sending...', 'Building the transaction and submitting it...'),
     };
 
     if (isDesktopPlatform) {
-      return _desk(
-        p,
-        phase,
-        title,
-        body,
-        reapprove: reapprove,
-        canStartOver: canStartOver,
-      );
+      return _desk(p, phase, title, body);
     }
     return MobileTransactionProgressScreen(
       phase: phase,
@@ -133,15 +107,10 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
       ),
       successEffect: const CoinFountain(),
       primaryActionLabel: switch (phase) {
-        MobileTransactionProgressPhase.failed when reapprove => 'Approve again',
         MobileTransactionProgressPhase.failed => 'Try again',
         _ => null,
       },
       onPrimaryAction: switch (phase) {
-        MobileTransactionProgressPhase.failed when reapprove => () {
-          context.go('/home');
-          context.push('/proposal/${widget.id}');
-        },
         MobileTransactionProgressPhase.failed => () async {
           if (!await confirmUnlock(
             context,
@@ -157,25 +126,11 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         _ => null,
       },
       secondaryActionLabel: switch (phase) {
-        MobileTransactionProgressPhase.failed when canStartOver =>
-          'Start over with other signers',
         MobileTransactionProgressPhase.failed => 'Return home',
         MobileTransactionProgressPhase.inProgress => 'Back to Home',
         _ => null,
       },
       onSecondaryAction: switch (phase) {
-        MobileTransactionProgressPhase.failed when canStartOver => () async {
-          if (!await confirmUnlock(
-            context,
-            ref,
-            reason: 'Unlock to start a new signing round',
-            action: 'Unlock',
-          )) {
-            return;
-          }
-          _announced = null;
-          await ref.read(proposalsProvider.notifier).startOver(widget.id);
-        },
         MobileTransactionProgressPhase.failed ||
         MobileTransactionProgressPhase.inProgress => () => context.go('/home'),
         _ => null,
@@ -189,10 +144,8 @@ extension on _SendingScreenState {
     rust.ProposalInfo? p,
     MobileTransactionProgressPhase phase,
     String title,
-    String body, {
-    required bool reapprove,
-    required bool canStartOver,
-  }) {
+    String body,
+  ) {
     final hide = ref.watch(privacyModeProvider);
     final payment = p == null || p.payments.isEmpty ? null : p.payments.first;
     final to = p == null
@@ -223,19 +176,6 @@ extension on _SendingScreenState {
       unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
     }
 
-    Future<void> startOver() async {
-      if (!await confirmUnlock(
-        context,
-        ref,
-        reason: 'Unlock to start a new signing round',
-        action: 'Unlock',
-      )) {
-        return;
-      }
-      _announced = null;
-      await ref.read(proposalsProvider.notifier).startOver(widget.id);
-    }
-
     return switch (phase) {
       MobileTransactionProgressPhase.succeeded => DeskSendMoment(
         phase: DeskSendPhase.sent,
@@ -263,27 +203,11 @@ extension on _SendingScreenState {
             kind: DeskButtonKind.ghost,
             onPressed: () => context.go('/home'),
           ),
-          if (canStartOver)
-            DeskButton(
-              label: 'Start over with other signers',
-              kind: DeskButtonKind.secondary,
-              onPressed: () => unawaited(startOver()),
-            ),
-          if (reapprove)
-            DeskButton(
-              label: 'Approve again',
-              large: true,
-              onPressed: () {
-                context.go('/home');
-                context.push('/proposal/${widget.id}');
-              },
-            )
-          else
-            DeskButton(
-              label: 'Try again',
-              large: true,
-              onPressed: () => unawaited(retry()),
-            ),
+          DeskButton(
+            label: 'Try again',
+            large: true,
+            onPressed: () => unawaited(retry()),
+          ),
         ],
       ),
       _ => DeskSendMoment(

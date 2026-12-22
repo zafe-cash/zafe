@@ -1,5 +1,5 @@
 use orchard::keys::{FullViewingKey, Scope, SpendingKey};
-use rust_lib_zafe::api::proposals::parse_payment_request;
+use rust_lib_zafe::api::payments::parse_payment_request;
 use zcash_keys::address::UnifiedAddress;
 
 fn regtest_address(seed: u8) -> String {
@@ -12,7 +12,7 @@ fn regtest_address(seed: u8) -> String {
         None,
     )
     .unwrap()
-    .encode(&zafe_core::wallet::regtest_network())
+    .encode(&zafe_core::network::regtest_network())
 }
 
 #[test]

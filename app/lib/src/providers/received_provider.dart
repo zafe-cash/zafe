@@ -5,13 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/zafe_error_copy.dart';
 import '../core/feedback/payment_feedback.dart';
-import '../core/storage/zafe_paths.dart';
 import '../notifications/vault_watch.dart' show recordSeen;
-import '../rust/api/received.dart' as rust;
-import '../rust/api/linked.dart' as linked_api;
+import '../rust/api/vault_ops.dart' as rust;
 import 'payment_sounds_provider.dart';
 import 'vault_provider.dart';
-import '../core/storage/wallet_key.dart';
 
 class ReceivedState {
   const ReceivedState({this.items = const [], this.loaded = false});
@@ -44,29 +41,16 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
-    final material = vault.material;
-    final view = vault.view;
+    final source = vault.source;
     final vaultId = vault.activeId;
-    if ((material == null && view == null) || vaultId == null) return;
+    if (source == null || vaultId == null) return;
     if (_loading) {
       _again = true;
       return;
     }
     _loading = true;
     try {
-      final paths = await ZafePaths.get();
-      final dbKey = walletKeyFor(ref.read(vaultProvider).identity!, vaultId);
-      final items = view != null
-          ? await linked_api.linkedReceived(
-              dbDir: paths.dbDir,
-              dbKey: dbKey,
-              view: view,
-            )
-          : await rust.listReceived(
-              dbDir: paths.dbDir,
-              dbKey: dbKey,
-              material: material!,
-            );
+      final items = await rust.receivedPayments(source: source);
       if (ref.read(vaultProvider).activeId == vaultId) {
         final previous = state.loaded ? state.items.map((r) => r.txid) : null;
         state = ReceivedState(items: items, loaded: true);

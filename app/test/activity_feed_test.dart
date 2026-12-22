@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/features/proposals/activity_feed.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
-import 'package:zafe/src/rust/api/received.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   id: id,
@@ -17,18 +16,9 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   threshold: 2,
   rejectionThreshold: 2,
   createdAt: BigInt.from(createdAt),
-  signingStarted: false,
-  oneTap: true,
-  ready: false,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: 0,
-  needsReapproval: false,
   stillSendable: false,
-  maybeSigned: false,
   sentAnyway: false,
-  needsNewProposal: false,
-  canApproveAgain: false,
 );
 
 ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(

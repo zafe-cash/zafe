@@ -67,16 +67,6 @@ Future<RelayMoveNotice?> relayMoveNotice({
   material: material,
 );
 
-Future<List<String>> relayMoveBlockers({
-  required String relayUrl,
-  required List<int> seeds,
-  required List<int> material,
-}) => RustLib.instance.api.crateApiRelayMoveRelayMoveBlockers(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  material: material,
-);
-
 String moveShareText({
   required String vaultName,
   required String host,

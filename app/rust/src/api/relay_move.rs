@@ -180,30 +180,6 @@ pub fn relay_move_notice(
     }))
 }
 
-pub fn relay_move_blockers(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-) -> Result<Vec<String>> {
-    let me = identity(&seeds)?;
-    let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
-    let state = match runtime().block_on(node::load_state(&relay, &me, &m)) {
-        Ok((_, state)) => state,
-        Err(_) => match node::state_from_copy(&relay, &m)? {
-            Some((state, _)) => state,
-            None => return Ok(Vec::new()),
-        },
-    };
-    let mine = me.public().sig_pk;
-    Ok(state
-        .members_needing_update()
-        .into_iter()
-        .filter(|pk| *pk != mine)
-        .map(hex::encode)
-        .collect())
-}
-
 #[flutter_rust_bridge::frb(sync)]
 pub fn move_share_text(vault_name: String, host: String, link: String) -> String {
     format!("I'm moving our Zafe vault {vault_name} to {host}. Open this to move too: {link}")

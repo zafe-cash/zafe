@@ -24,11 +24,15 @@ pub(crate) fn install() {
     });
 }
 
-pub(crate) fn remember_support_dir(db_dir: &str) {
-    if db_dir.is_empty() {
-        return;
+pub(crate) fn write_beside(log_dir: &Path) {
+    if let Some(dir) = beside(log_dir) {
+        let _ = DIAG_DIR.set(dir);
     }
-    let _ = DIAG_DIR.set(Path::new(db_dir).join("diagnostics"));
+}
+
+fn beside(log_dir: &Path) -> Option<PathBuf> {
+    let support = log_dir.parent()?;
+    (!support.as_os_str().is_empty()).then(|| support.join("diagnostics"))
 }
 
 fn note(info: &PanicHookInfo<'_>) {
@@ -98,11 +102,6 @@ impl Stopwatch {
         self.last = now;
     }
 
-    pub(crate) fn steps(&mut self, steps: &[(&'static str, u128)]) {
-        self.steps.extend_from_slice(steps);
-        self.last = Instant::now();
-    }
-
     pub(crate) fn finish(self) {
         static SEEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
         let total = self.start.elapsed();
@@ -162,6 +161,15 @@ fn keep_newest_half(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostics_sit_beside_the_vault_logs() {
+        assert_eq!(
+            beside(Path::new("/data/files/log")),
+            Some(PathBuf::from("/data/files/diagnostics"))
+        );
+        assert_eq!(beside(Path::new("log")), None);
+    }
 
     #[test]
     fn line_has_date_and_location_only() {

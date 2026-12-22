@@ -7,7 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desktop_kit.dart';
 
 const _months = [
@@ -166,7 +166,7 @@ class DeskActivityRow extends StatelessWidget {
             ? received.memo
             : (item as ReceivedActivity).pending
             ? 'Confirming'
-            : 'Shielded';
+            : 'Confirmed';
         amount =
             '+${ZecAmount.fromZatoshi(received.amountZat).balance.amountText}';
         incoming = true;

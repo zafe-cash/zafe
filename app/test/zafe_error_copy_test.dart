@@ -13,12 +13,7 @@ void main() {
         ZafeErrorKind.relayMembership,
       ]) {
         final text = zafeErrorMessage(
-          ZafeError(
-            kind: kind,
-            message: 'x',
-            endpoint: ZafeEndpoint.relay,
-            members: const [],
-          ),
+          ZafeError(kind: kind, message: 'x', endpoint: ZafeEndpoint.relay),
           fallback: 'FALLBACK',
         );
         expect(text, isNot('FALLBACK'), reason: '$kind');

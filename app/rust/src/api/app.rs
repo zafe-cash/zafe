@@ -6,12 +6,6 @@ pub fn init_app() {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn init_log_cache(dir: String) {
+    crate::diag::write_beside(std::path::Path::new(&dir));
     zafe_core::log_cache::configure(dir);
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn debug_seat_move_wait(secs: u64) {
-    if cfg!(debug_assertions) {
-        crate::testing::set_seat_move_wait(std::time::Duration::from_secs(secs));
-    }
 }

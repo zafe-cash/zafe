@@ -6,7 +6,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/network_config.dart';
-import '../core/errors/sync_failure.dart' show fromUnixSeconds;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/member_label.dart';
 import '../core/storage/member_names.dart' show SignerNames;
@@ -20,27 +19,23 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
-import '../features/home/seat_elsewhere.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
-import '../features/signers/keep_seat.dart';
-import '../notifications/vault_updates.dart' show unapprovedSpendText;
+import '../notifications/vault_updates.dart' show kUnapprovedSpendText;
 import '../providers/app_notices_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/received_provider.dart';
 import '../providers/relay_move_provider.dart';
-import '../providers/seat_provider.dart';
 import '../providers/unapproved_spends_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 import '../services/app_update.dart';
 import '../services/desktop_update.dart';
 import 'desk_activity_parts.dart';
-import 'desk_machine_gate.dart' show seatAllowedHere;
 import 'desktop_dialog.dart' show showDeskConfirm;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
@@ -264,7 +259,7 @@ class DeskHero extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        '$name · shielded',
+                        name,
                         style: DesktopType.bodyMedium.copyWith(
                           color: h.labelText,
                         ),
@@ -561,13 +556,9 @@ class DeskNeedsYou extends ConsumerStatefulWidget {
 }
 
 class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
-  bool _keeping = false;
-  String? _keepError;
   bool _following = false;
   String? _followError;
   final _sending = <String>{};
-  bool _usingHere = false;
-  String? _seatError;
   String? _askedUpdate;
 
   void _askForUpdate(DesktopUpdate update, bool sending) {
@@ -597,36 +588,6 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
       );
       if (ok) unawaited(ref.read(desktopUpdateProvider.notifier).act());
     });
-  }
-
-  Future<void> _useHere() async {
-    if (_usingHere) return;
-    setState(() {
-      _usingHere = true;
-      _seatError = null;
-    });
-    final error = await useThisDeviceTapped(context, ref);
-    if (mounted) {
-      setState(() {
-        _usingHere = false;
-        _seatError = error;
-      });
-    }
-  }
-
-  Future<void> _keep() async {
-    if (_keeping) return;
-    setState(() {
-      _keeping = true;
-      _keepError = null;
-    });
-    final error = await keepMySeat(context, ref);
-    if (mounted) {
-      setState(() {
-        _keeping = false;
-        _keepError = error;
-      });
-    }
   }
 
   Future<void> _follow(String link, String vaultName, String host) async {
@@ -662,7 +623,6 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
   Future<void> _send(String id) async {
     setState(() => _sending.add(id));
     try {
-      if (!await seatAllowedHere(context) || !mounted) return;
       if (!await confirmUnlock(
         context,
         ref,
@@ -694,7 +654,6 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final vaultName =
         ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
     final move = moveRequest(ref.watch(relayMoveProvider));
-    final mySeat = proposals.myPendingSeat(me);
     final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
     final sendingNow = proposals.sends.values.any((s) => s.running);
     final desktopUpdate = ref.watch(desktopUpdateProvider);
@@ -709,44 +668,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
         height == null || p.expiryHeight <= 0 || height >= p.expiryHeight
         ? ''
         : ' · expires in ${expiresIn(p, height).replaceFirst('about ', '')}';
-    final seat = ref.watch(seatProvider).value;
-    final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final cards = <Widget>[
-      if (seatText != null)
-        DeskAsk(
-          tileKey: me,
-          who: seatText.who,
-          memo: seatText.memo,
-          meta: seatText.meta,
-          secondary: removeFromThisDeviceLabel,
-          onSecondary: () => unawaited(removeSeatHere(context, ref)),
-          action: useThisDeviceLabel,
-          busy: _usingHere,
-          onAction: _useHere,
-          error: _seatError,
-        ),
-      if (unapproved.spends.isNotEmpty)
+      if (unapproved.isNotEmpty)
         DeskAsk(
           who: 'Money left without approval',
-          memo: unapprovedSpendText(
-            fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
-          ),
+          memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),
-        ),
-      if (mySeat case final m?)
-        DeskAsk(
-          tileKey: m.newKeyHex,
-          who: 'Your seat is moving to a new device',
-          memo: switch (timeLeft(m.completesAt)) {
-            final left? => 'Every approval is in · moves in $left',
-            null => 'Every approval is in',
-          },
-          action: _keeping ? 'Keeping...' : 'Keep my seat',
-          busy: _keeping,
-          onAction: _keep,
-          onTap: () => context.go('/signers'),
-          error: _keepError,
         ),
       for (final p in proposals.items)
         if (needsMyAction(p, height: height) &&
@@ -776,27 +704,10 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           ),
           error: _followError,
         ),
-      for (final m in proposals.seatMoves)
-        if (m.oldKeyHex != me && !m.approvals.contains(me))
-          DeskAsk(
-            tileKey: m.oldKeyHex,
-            who:
-                '${memberLabel(m.oldKeyHex, me: me, names: names)} is moving to a new device',
-            memo: switch (dayOf(m.keptAt)) {
-              final day? =>
-                'The old device kept the seat on $day. Call them first.',
-              null =>
-                'Compare safety words on a call before you approve. '
-                    '${m.approvals.length} of ${m.needed} approvals.',
-            },
-            action: 'Compare safety words',
-            onAction: () =>
-                context.push('/replace-signer', extra: (m.oldKeyHex, m.code)),
-          ),
       if (needsBackup && funded)
         DeskAsk(
           who: 'Back up this vault',
-          memo: 'It holds money, and your key share lives only on $thisDevice',
+          memo: 'It holds money, and your key lives only on $thisDevice',
           action: 'Back up',
           onAction: () => context.push('/export'),
         ),
@@ -855,12 +766,10 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final unapproved = ref.watch(unapprovedSpendsProvider);
     final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
     final asks = <Widget>[
-      if (unapproved.spends.isNotEmpty)
+      if (unapproved.isNotEmpty)
         DeskAsk(
           who: 'Money left without approval',
-          memo: unapprovedSpendText(
-            fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
-          ),
+          memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),
         ),
@@ -957,7 +866,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     String expiry,
     bool serverDown,
   ) {
-    final ready = p.stage == rust.ProposalStage.approved && !p.needsReapproval;
+    final ready = p.stage == rust.ProposalStage.approved;
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final who = memberLabel(p.author, me: me, names: names);
     final to = payment == null
@@ -1003,7 +912,6 @@ bool linkedWaiting(rust.ProposalInfo p, {int? height}) =>
 String? linkedAside(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.open when p.myVote == rust.MyVote.none =>
     'Approve on your phone',
-  rust.ProposalStage.approved when !(p.ready && p.autoSend) =>
-    'Send on your phone',
+  rust.ProposalStage.approved => 'Send on your phone',
   _ => null,
 };

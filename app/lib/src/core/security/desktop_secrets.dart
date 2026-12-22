@@ -229,8 +229,7 @@ class _ProtectComputerScreenState extends State<ProtectComputerScreen> {
           const SizedBox(height: 14),
           Text(
             'Zafe asks for it when it opens and before you approve. Forgot '
-            'it? Restore from your backup or ask your co-signers to move '
-            'your seat.',
+            'it? Restore from your backup.',
             style: DesktopType.body.copyWith(color: d.muted),
           ),
         ],

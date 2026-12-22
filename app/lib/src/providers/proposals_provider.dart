@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,33 +6,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/endpoints.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
-import '../core/storage/zafe_paths.dart';
 import '../core/storage/vault_summaries.dart';
 import '../notifications/vault_updates.dart' show actionableCount;
 import '../notifications/vault_watch.dart' show recordSeen, reregisterPush;
-import '../features/proposals/proposal_status.dart' show proposalExpired;
-import '../rust/api/error.dart';
-import '../rust/api/names.dart' show SignerName;
-import '../rust/api/proposals.dart' as rust;
 import '../rust/api/linked.dart' as linked_api;
+import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
-import '../rust/api/repair.dart' as rust_repair;
+import '../rust/api/vault_log.dart' as rust_log;
+import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
-import '../core/storage/wallet_key.dart';
-import 'respond_policy.dart';
 
 class SendState {
-  const SendState({this.progress, this.error, this.timedOut = false});
+  const SendState({this.txid, this.error});
 
-  final rust.SendProgress? progress;
+  final String? txid;
 
   final String? error;
 
-  final bool timedOut;
-
-  bool get running => error == null && progress?.stage != rust.SendStage.sent;
+  bool get running => error == null && txid == null;
 }
 
 class ProposalsState {
@@ -46,11 +38,6 @@ class ProposalsState {
     this.refreshedAt,
     this.sharedNames = const {},
     this.backedUp = const {},
-    this.seatMoves = const [],
-    this.pendingSeatMoves = const [],
-    this.seatKeeps = const {},
-    this.seatFinishing = false,
-    this.repairs = const [],
     this.relayMoves = const [],
   });
 
@@ -69,24 +56,7 @@ class ProposalsState {
 
   final Set<String> backedUp;
 
-  final List<rust.SeatMove> seatMoves;
-
-  final List<rust.PendingSeatMove> pendingSeatMoves;
-
-  final bool seatFinishing;
-
-  final Map<String, BigInt> seatKeeps;
-
-  rust.PendingSeatMove? myPendingSeat(String? me) {
-    for (final m in pendingSeatMoves) {
-      if (m.oldKeyHex == me && m.canKeep) return m;
-    }
-    return null;
-  }
-
-  final List<rust.RepairInfo> repairs;
-
-  final List<rust.RelayMoveRecord> relayMoves;
+  final List<rust_log.RelayMoveRecord> relayMoves;
 
   rust.ProposalInfo? byId(String id) {
     for (final p in items) {
@@ -105,12 +75,7 @@ class ProposalsState {
     DateTime? refreshedAt,
     Map<String, String>? sharedNames,
     Set<String>? backedUp,
-    List<rust.SeatMove>? seatMoves,
-    List<rust.PendingSeatMove>? pendingSeatMoves,
-    Map<String, BigInt>? seatKeeps,
-    bool? seatFinishing,
-    List<rust.RepairInfo>? repairs,
-    List<rust.RelayMoveRecord>? relayMoves,
+    List<rust_log.RelayMoveRecord>? relayMoves,
   }) => ProposalsState(
     items: items ?? this.items,
     loaded: loaded ?? this.loaded,
@@ -120,11 +85,6 @@ class ProposalsState {
     refreshedAt: refreshedAt ?? this.refreshedAt,
     sharedNames: sharedNames ?? this.sharedNames,
     backedUp: backedUp ?? this.backedUp,
-    seatMoves: seatMoves ?? this.seatMoves,
-    pendingSeatMoves: pendingSeatMoves ?? this.pendingSeatMoves,
-    seatKeeps: seatKeeps ?? this.seatKeeps,
-    seatFinishing: seatFinishing ?? this.seatFinishing,
-    repairs: repairs ?? this.repairs,
     relayMoves: relayMoves ?? this.relayMoves,
   );
 }
@@ -132,21 +92,11 @@ class ProposalsState {
 class ProposalsNotifier extends Notifier<ProposalsState> {
   bool _refreshing = false;
 
-  final respondPolicy = RespondPolicy();
-
   bool _again = false;
-
-  static bool _prewarmed = false;
-  final _subscriptions = <String, StreamSubscription<rust.SendProgress>>{};
 
   @override
   ProposalsState build() {
     ref.watch(vaultProvider.select((v) => v.activeId));
-    ref.onDispose(() {
-      for (final s in _subscriptions.values) {
-        s.cancel();
-      }
-    });
     return const ProposalsState();
   }
 
@@ -177,84 +127,14 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   }
 
   Future<void> refresh() async {
-    final vault = _vault;
-    if (!vault.hasVault || _refreshing) return;
+    if (!_vault.hasVault || _refreshing) return;
     _refreshing = true;
-    if (vault.view case final view?) {
-      try {
-        await _refreshLinked(vault, view);
-      } finally {
-        _refreshing = false;
-        if (_again) {
-          _again = false;
-          unawaited(refresh());
-        }
-      }
-      return;
-    }
     try {
-      final paths = await ZafePaths.get();
-      final list = await rust.listProposals(
-        relayUrl: _endpoints.relayUrl,
-        stateDir: await paths.stateDir(vault.activeId!),
-        seeds: vault.identity!,
-        material: vault.material!,
-        tipHeight: _height,
-      );
-      final items = list.items;
-      if (_fingerprint(items) != _fingerprint(state.items)) {
-        ref.read(vaultProvider.notifier).markDirty();
-      }
-      state = state.copyWith(
-        items: items,
-        loaded: true,
-        clearError: true,
-        newerVersionEntries: list.newerVersionEntries,
-        refreshedAt: DateTime.now(),
-        sharedNames: {for (final n in list.sharedNames) n.keyHex: n.name},
-        backedUp: list.backedUp.toSet(),
-        seatMoves: list.seatMoves,
-        pendingSeatMoves: list.pendingSeatMoves,
-        seatKeeps: {for (final k in list.seatKeeps) k.oldKeyHex: k.at},
-        seatFinishing: list.seatFinishing,
-        repairs: list.repairs,
-        relayMoves: list.moves,
-      );
-      final updated = list.updatedMaterial;
-      if (updated != null) {
-        await ref
-            .read(vaultProvider.notifier)
-            .replaceMaterial(vault.activeId!, updated);
-        unawaited(reregisterPush());
-      }
-      unawaited(ref.read(relayMoveProvider.notifier).refresh());
-      if (!list.backedUp.contains(vault.myKeyHex)) {
-        unawaited(_attestIfBackedUp(vault.activeId!));
-      }
-      unawaited(_publishPendingName(vault.activeId!, list.sharedNames));
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        unawaited(
-          recordSeen(
-            vault.activeId!,
-            items,
-            seatMoves: list.seatMoves,
-            pendingSeatMoves: list.pendingSeatMoves,
-          ),
-        );
-      }
-      unawaited(
-        VaultSummaries.write(
-          vault.activeId!,
-          actionable: actionableCount(items, height: _height),
-        ),
-      );
-      _autoSend();
-      _prewarm();
-      if (respondPolicy.take(DateTime.now())) await _answerRequests(paths);
+      await _loadLog(_vault);
+      await _loadProposals(_vault);
     } catch (e) {
       debugPrint('refresh failed: ${describeError(e)}');
       state = state.copyWith(error: e);
-      unawaited(ref.read(relayMoveProvider.notifier).refresh());
     } finally {
       _refreshing = false;
       if (_again) {
@@ -264,149 +144,87 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     }
   }
 
-  Future<void> _refreshLinked(VaultState vault, Uint8List view) async {
+  Future<void> _loadLog(VaultState vault) async {
+    final view = vault.view;
     try {
-      final list = await linked_api.linkedProposals(
-        seeds: vault.identity!,
-        view: view,
-      );
-      if (_fingerprint(list.items) != _fingerprint(state.items)) {
-        ref.read(vaultProvider.notifier).markDirty();
-      }
+      final log = view != null
+          ? await linked_api.loadLinkedVaultLog(
+              seeds: vault.identity!,
+              view: view,
+            )
+          : await rust_log.loadVaultLog(
+              relayUrl: _endpoints.relayUrl,
+              seeds: vault.identity!,
+              material: vault.material!,
+            );
       state = state.copyWith(
-        items: list.items,
-        loaded: true,
         clearError: true,
-        newerVersionEntries: list.newerVersionEntries,
+        newerVersionEntries: log.newerVersionEntries,
         refreshedAt: DateTime.now(),
-        sharedNames: {for (final n in list.sharedNames) n.keyHex: n.name},
-        backedUp: list.backedUp.toSet(),
+        sharedNames: {for (final n in log.sharedNames) n.keyHex: n.name},
+        backedUp: log.backedUp.toSet(),
+        relayMoves: log.moves,
       );
-    } catch (e) {
-      debugPrint('linked refresh failed: ${describeError(e)}');
-      state = state.copyWith(error: e);
+      if (view != null) return;
+      final id = vault.activeId!;
+      if (log.updatedMaterial case final updated?) {
+        await ref.read(vaultProvider.notifier).replaceMaterial(id, updated);
+        unawaited(reregisterPush());
+      }
+      if (!log.backedUp.contains(vault.myKeyHex)) {
+        unawaited(_attestIfBackedUp(id));
+      }
+      unawaited(_publishPendingName(id, log.sharedNames));
+    } finally {
+      if (view == null) {
+        unawaited(ref.read(relayMoveProvider.notifier).refresh());
+      }
     }
   }
 
-  void _prewarm() {
-    if (_prewarmed) return;
-    final sendable = state.items.any(
-      (p) =>
-          !proposalExpired(p, _height) &&
-          (p.stage == rust.ProposalStage.approved ||
-              (p.stage == rust.ProposalStage.open &&
-                  p.myVote == rust.MyVote.none &&
-                  p.approvals.length + 1 >= p.threshold)),
-    );
-    if (!sendable) return;
-    _prewarmed = true;
+  Future<void> _loadProposals(VaultState vault) async {
+    final items = await rust.listProposals(source: vault.source!);
+    if (_fingerprint(items) != _fingerprint(state.items)) {
+      ref.read(vaultProvider.notifier).markDirty();
+    }
+    state = state.copyWith(items: items, loaded: true);
+    if (vault.isLinked) return;
+    final id = vault.activeId!;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      unawaited(recordSeen(id, items));
+    }
     unawaited(
-      rust.prewarmProver().catchError((Object e) {
-        _prewarmed = false;
-        debugPrint('prover prewarm failed: ${describeError(e)}');
-      }),
+      VaultSummaries.write(
+        id,
+        actionable: actionableCount(items, height: _height),
+      ),
     );
   }
 
-  void _autoSend() {
-    for (final p in state.items) {
-      final due =
-          p.stage == rust.ProposalStage.approved &&
-          p.ready &&
-          p.autoSend &&
-          p.completedByMe &&
-          !proposalExpired(p, _height);
-      if (due && !state.sends.containsKey(p.id)) startSend(p.id);
-    }
-  }
-
-  Future<void> _answerRequests(ZafePaths paths) async {
+  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
     final vault = _vault;
-    try {
-      await rust.answerSigningRequests(
-        relayUrl: _endpoints.relayUrl,
-        lightwalletdUrl: _endpoints.lightwalletdUrl,
-        dbDir: paths.dbDir,
-        dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-        stateDir: await paths.stateDir(vault.activeId!),
-        seeds: vault.identity!,
-        material: vault.material!,
-        tipHeight: _height,
-      );
-    } catch (_) {
-      respondPolicy.failed();
-    }
-  }
-
-  Future<String> proposeAndApprove({
-    required List<rust.PaymentInput> payments,
-    required bool autoSend,
-  }) async {
-    final vault = _vault;
-    final paths = await ZafePaths.get();
-    final out = await rust.proposeAndApprove(
-      relayUrl: _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      stateDir: await paths.stateDir(vault.activeId!),
+    final id = await rust.proposePayment(
       seeds: vault.identity!,
       material: vault.material!,
       payments: payments,
-      autoSend: autoSend,
     );
-    if (out.approveError case final e?) {
-      debugPrint('approving my own proposal failed: ${describeError(e)}');
-    }
-    state = state.copyWith(items: out.items, loaded: true);
     ref.read(vaultProvider.notifier).markDirty();
     refreshSoon();
-    return out.id;
+    return id;
   }
 
-  Future<BigInt> estimateFee(List<rust.PaymentInput> payments) async {
-    final vault = _vault;
-    final paths = await ZafePaths.get();
-    return rust.estimateFee(
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      material: vault.material!,
-      payments: payments,
-    );
-  }
+  Future<BigInt> estimateFee(List<rust.PaymentInput> payments) =>
+      rust.estimateFee(material: _vault.material!, payments: payments);
 
-  Future<rust.ReviewInfo> review(String id) async {
-    final vault = _vault;
-    final paths = await ZafePaths.get();
-    return rust.reviewProposal(
-      relayUrl: _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      seeds: vault.identity!,
-      material: vault.material!,
-      proposalId: id,
-    );
-  }
+  Future<rust.ReviewInfo> review(String id) =>
+      rust.reviewProposal(material: _vault.material!, proposalId: id);
 
-  Future<rust.ApproveResult> approve(
-    String id, {
-    bool refresh = true,
-    bool again = false,
-  }) async {
+  Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
     final vault = _vault;
-    final paths = await ZafePaths.get();
     final result = await rust.approveProposal(
-      relayUrl: _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      stateDir: await paths.stateDir(vault.activeId!),
       seeds: vault.identity!,
       material: vault.material!,
       proposalId: id,
-      again: again,
     );
     if (state.sends[id] case final send? when !send.running) {
       state = state.copyWith(sends: {...state.sends}..remove(id));
@@ -418,8 +236,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> reject(String id) async {
     final vault = _vault;
     await rust.rejectProposal(
-      relayUrl: _endpoints.relayUrl,
-      stateDir: await (await ZafePaths.get()).stateDir(vault.activeId!),
       seeds: vault.identity!,
       material: vault.material!,
       proposalId: id,
@@ -452,7 +268,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     final vault = _vault;
     if (vault.activeId != id) return;
     try {
-      await rust.attestBackup(
+      await rust_log.attestBackup(
         relayUrl: _endpoints.relayUrl,
         seeds: vault.identity!,
         material: vault.material!,
@@ -486,72 +302,9 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     return dropped;
   }
 
-  Future<String?> newPhoneWords(String code) => rust_repair.newPhoneWords(
-    relayUrl: _endpoints.relayUrl,
-    seeds: _vault.identity!,
-    material: _vault.material,
-    code: code,
-  );
-
-  Future<bool> approveSeatMove(
-    String oldKeyHex,
-    String code,
-    String words,
-  ) async {
-    final vault = _vault;
-    final moved = await rust_repair.approveSeatMove(
-      relayUrl: _endpoints.relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-      oldKeyHex: oldKeyHex,
-      code: code,
-      words: words,
-    );
-    await refreshFresh();
-    return moved;
-  }
-
-  Future<void> keepSeat() async {
-    final vault = _vault;
-    await rust_repair.keepSeat(
-      relayUrl: _endpoints.relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
-    await refreshFresh();
-  }
-
-  Future<void> stopHelping(BigInt replacement) async {
-    final vault = _vault;
-    await rust_repair.stopHelping(
-      relayUrl: _endpoints.relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-      replacement: replacement,
-    );
-    await refreshFresh();
-  }
-
-  Future<void> retryRepair(
-    BigInt replacement,
-    String stalledKeyHex,
-    String takerKeyHex,
-  ) async {
-    final vault = _vault;
-    await rust.retryRepair(
-      relayUrl: _endpoints.relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-      replacement: replacement,
-      stalledKeyHex: stalledKeyHex,
-      takerKeyHex: takerKeyHex,
-    );
-    await refreshFresh();
-  }
-
   Future<void> setMyName(String name) async {
     final vault = _vault;
-    await rust.setMyName(
+    await rust_log.setMyName(
       relayUrl: _endpoints.relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
@@ -563,7 +316,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> cancel(String id) async {
     final vault = _vault;
     await rust.cancelProposal(
-      relayUrl: _endpoints.relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       proposalId: id,
@@ -571,92 +323,37 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String> invalidate(String id) async {
+  Future<String> replace(String id) async {
     final vault = _vault;
-    final paths = await ZafePaths.get();
-    final newId = await rust.invalidateProposal(
-      relayUrl: _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
+    final newId = await rust.replaceProposal(
       seeds: vault.identity!,
       material: vault.material!,
       proposalId: id,
     );
     await refreshFresh();
     return newId;
-  }
-
-  Future<String> proposeAgain(String id) async {
-    final vault = _vault;
-    final paths = await ZafePaths.get();
-    final newId = await rust.proposeAgain(
-      relayUrl: _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      seeds: vault.identity!,
-      material: vault.material!,
-      proposalId: id,
-    );
-    await refreshFresh();
-    return newId;
-  }
-
-  Future<void> startOver(String id) async {
-    if (state.sends[id]?.running ?? false) return;
-    final paths = await ZafePaths.get();
-    rust.restartSigning(
-      stateDir: await paths.stateDir(_vault.activeId!),
-      proposalId: id,
-    );
-    await startSend(id);
   }
 
   Future<void> startSend(String id) async {
     if (state.sends[id]?.running ?? false) return;
     _setSend(id, const SendState());
-    final vault = _vault;
-    final paths = await ZafePaths.get();
-    await _subscriptions.remove(id)?.cancel();
-    _subscriptions[id] = rust
-        .sendProposal(
-          relayUrl: _endpoints.relayUrl,
-          lightwalletdUrl: _endpoints.lightwalletdUrl,
-          dbDir: paths.dbDir,
-          dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-          stateDir: await paths.stateDir(vault.activeId!),
-          seeds: vault.identity!,
-          material: vault.material!,
-          proposalId: id,
-        )
-        .listen(
-          (p) {
-            final error = p.error;
-            if (p.stage == rust.SendStage.failed && error != null) {
-              _fail(id, error);
-            } else {
-              _setSend(id, SendState(progress: p));
-            }
-          },
-          onError: (Object e) => _fail(id, e),
-          onDone: () {
-            _subscriptions.remove(id);
-            refreshSoon();
-            unawaited(ref.read(vaultProvider.notifier).sync());
-          },
-        );
-  }
-
-  void _fail(String id, Object e) {
-    debugPrint('send failed: ${describeError(e)}');
-    _setSend(
-      id,
-      SendState(
-        error: zafeErrorMessage(e, fallback: 'Send failed. Try again.'),
-        timedOut: e is ZafeError && e.kind == ZafeErrorKind.timeout,
-      ),
-    );
+    try {
+      final txid = await rust.sendProposal(
+        material: _vault.material!,
+        proposalId: id,
+      );
+      _setSend(id, SendState(txid: txid));
+    } catch (e) {
+      debugPrint('send failed: ${describeError(e)}');
+      _setSend(
+        id,
+        SendState(
+          error: zafeErrorMessage(e, fallback: 'Send failed. Try again.'),
+        ),
+      );
+    }
+    refreshSoon();
+    unawaited(ref.read(vaultProvider.notifier).sync());
   }
 
   void _setSend(String id, SendState send) {

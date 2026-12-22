@@ -13,24 +13,21 @@ import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/storage/member_names.dart';
-import '../../core/storage/zafe_paths.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../providers/app_notices_provider.dart';
 import '../home/home_screen.dart' show AppNoticeCards;
-import '../../providers/endpoints_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/received_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
-import '../../rust/api/history.dart' as rust_history;
+import '../../rust/api/vault_ops.dart' as rust;
 import 'activity_feed.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart';
-import '../../core/storage/wallet_key.dart';
 
 Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
   if (!await confirmUnlock(
@@ -43,12 +40,7 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
   }
   final vault = ref.read(vaultProvider);
   try {
-    final paths = await ZafePaths.get();
-    final csv = await rust_history.exportHistoryCsv(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
-      dbDir: paths.dbDir,
-      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
-      seeds: vault.identity!,
+    final csv = await rust.exportHistoryCsv(
       material: vault.material!,
       names: MemberNames.toSigners(
         MemberNames.merge(

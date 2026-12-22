@@ -11,7 +11,7 @@ import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/amount_display.dart';
-import '../../rust/api/vault.dart' show Balance;
+import '../../rust/api/vault_ops.dart' show Balance;
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/theme/app_theme.dart';
@@ -29,8 +29,7 @@ import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
-import '../../core/errors/sync_failure.dart';
-import '../../notifications/vault_updates.dart' show unapprovedSpendText;
+import '../../notifications/vault_updates.dart' show kUnapprovedSpendText;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import '../../providers/proposals_provider.dart';
@@ -41,7 +40,6 @@ import '../../core/privacy/privacy_mask.dart';
 import '../proposals/activity_feed.dart';
 import '../proposals/proposal_status.dart' show needsMyAction;
 import '../../providers/other_vaults_waiting_provider.dart';
-import '../../providers/sync_progress_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show clockTime, computerName, shortDay;
@@ -63,11 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   late final LiveVaultWatch _live = LiveVaultWatch(
     onRefresh: () => ref.read(proposalsProvider.notifier).refreshSoon(),
-    onInbox: () =>
-        ref.read(proposalsProvider.notifier).respondPolicy.inboxNews(),
     onPollIntervalChanged: (_) {
-      ref.read(proposalsProvider.notifier).respondPolicy.live =
-          _live.policy.live;
       if (_poll != null) _startPoll();
     },
   );
@@ -212,10 +206,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     } else if (failure != null) {
       syncLabel = failure.statusLabel;
     } else if (vault.syncing) {
-      syncLabel = syncingLabel(
-        firstSync: vault.firstSync,
-        progress: ref.watch(syncProgressProvider),
-      );
+      syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (vault.balance != null) {
       syncLabel = 'Synced';
     } else {
@@ -346,12 +337,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ],
                         ),
                       const SizedBox(height: AppSpacing.md),
-                      if (unapproved.spends.isNotEmpty) ...[
+                      if (unapproved.isNotEmpty) ...[
                         NoticeCard(
                           title: 'Money left without approval',
-                          body: unapprovedSpendText(
-                            fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
-                          ),
+                          body: kUnapprovedSpendText,
                           onTap: () => context.go('/activity'),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -372,7 +361,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         NoticeCard(
                           title: 'Back up this vault',
                           body:
-                              'It holds money, and your key share lives only on '
+                              'It holds money, and your key lives only on '
                               '$thisDevice',
                           onTap: () => context.push('/export'),
                         ),

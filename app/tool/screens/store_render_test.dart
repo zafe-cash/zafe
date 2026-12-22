@@ -26,8 +26,7 @@ import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/features/settings/vault_protection_screen.dart';
 import 'package:zafe/src/features/vaults/vault_emblem.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
-import 'package:zafe/src/rust/api/received.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _maya =
@@ -65,18 +64,9 @@ rust.ProposalInfo _proposal(
   rejectionThreshold: 2,
   createdAt: BigInt.from(createdAt),
   txid: null,
-  signingStarted: false,
-  oneTap: true,
-  ready: false,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: 0,
-  needsReapproval: false,
   stillSendable: false,
-  maybeSigned: false,
   sentAnyway: false,
-  needsNewProposal: false,
-  canApproveAgain: false,
 );
 
 final _asked = _proposal(
@@ -91,10 +81,6 @@ final _review = rust.ReviewInfo(
   problem: '',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
-  inputZat: BigInt.from(1487500000),
-  spends: 2,
-  expiryHeight: 12000,
-  tipHeight: 2000,
 );
 
 Future<void> _loadFonts() async {

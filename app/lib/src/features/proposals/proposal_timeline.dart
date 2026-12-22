@@ -7,7 +7,7 @@ import '../../core/widgets/animated_keyed_column.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import 'proposal_status.dart';
 
 enum StepState { done, current, failed }

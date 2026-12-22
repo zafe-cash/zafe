@@ -149,15 +149,6 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
     await refresh();
   }
 
-  Future<List<String>> blockers() async {
-    final vault = ref.read(vaultProvider);
-    return rust.relayMoveBlockers(
-      relayUrl: _relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
-  }
-
   void notNow(String link) {
     _notNow.add(link);
     state = state.copyWith(notNow: Set.of(_notNow));

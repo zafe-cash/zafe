@@ -14,7 +14,6 @@ import '../providers/device_lock_provider.dart';
 import '../providers/other_vaults_waiting_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
-import '../providers/sync_progress_provider.dart';
 import '../providers/vault_provider.dart';
 import 'desk_unlinked.dart';
 import 'desktop_kit.dart';
@@ -411,7 +410,7 @@ class _VaultSwitcherRowState extends ConsumerState<_VaultSwitcherRow> {
                       style: DesktopType.vaultName.copyWith(color: d.ink),
                     ),
                     Text(
-                      '${summary.threshold} of ${summary.members.length} · Shielded',
+                      '${summary.threshold} of ${summary.members.length}',
                       style: DesktopType.body.copyWith(color: d.muted),
                     ),
                   ],
@@ -614,10 +613,7 @@ DeskSyncState deskSyncState(WidgetRef ref) {
   } else if (failure != null) {
     label = failure.statusLabel;
   } else if (vault.syncing) {
-    label = syncingLabel(
-      firstSync: vault.firstSync,
-      progress: ref.watch(syncProgressProvider),
-    );
+    label = vault.firstSync ? 'First sync...' : 'Syncing...';
   } else if (vault.balance != null) {
     label = 'Synced';
   } else {

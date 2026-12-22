@@ -40,7 +40,7 @@ pub struct DownloadedInstaller {
     pub sha256: String,
 }
 
-const INSTALLER_NAME: &str = zafe_tpm::update::SETUP_NAME;
+const INSTALLER_NAME: &str = zafe_install::update::SETUP_NAME;
 
 fn update_error(e: UpdateError) -> ZafeError {
     let kind = match &e {
@@ -199,8 +199,8 @@ pub fn download_installer(
             std::fs::write(dir.join(name), bytes)
                 .map_err(|e| ZafeError::new(ZafeErrorKind::Other, format!("{name}: {e}")))
         };
-        write(zafe_tpm::update::FEED_NAME, &signed.bytes)?;
-        write(zafe_tpm::update::SIGNATURE_NAME, &signed.signature)?;
+        write(zafe_install::update::FEED_NAME, &signed.bytes)?;
+        write(zafe_install::update::SIGNATURE_NAME, &signed.signature)?;
         let setup = dir.join(INSTALLER_NAME);
         update::download(&file, &setup)
             .await
@@ -243,17 +243,17 @@ pub fn start_installer(path: String, sha256: String) -> Result<bool, ZafeError> 
         .and_then(|b| b.try_into().ok())
         .ok_or_else(|| ZafeError::invalid("sha256 is not 64 hex digits"))?;
     drop(update::open_verified(&setup, &digest).map_err(update_error)?);
-    let helper = zafe_tpm::elevate::trusted_helper("cash.zafe.Zafe")
+    let helper = zafe_install::elevate::trusted_helper()
         .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
     let dir = setup
         .parent()
         .ok_or_else(|| ZafeError::invalid("the installer has no folder"))?;
     let (feed, signature) = (
-        dir.join(zafe_tpm::update::FEED_NAME),
-        dir.join(zafe_tpm::update::SIGNATURE_NAME),
+        dir.join(zafe_install::update::FEED_NAME),
+        dir.join(zafe_install::update::SIGNATURE_NAME),
     );
     let args: Vec<&OsStr> = vec![
-        OsStr::new(zafe_tpm::update::INSTALL_UPDATE),
+        OsStr::new(zafe_install::update::INSTALL_UPDATE),
         OsStr::new("--source"),
         setup.as_os_str(),
         OsStr::new("--feed"),
@@ -261,7 +261,7 @@ pub fn start_installer(path: String, sha256: String) -> Result<bool, ZafeError> 
         OsStr::new("--signature"),
         signature.as_os_str(),
     ];
-    let started = zafe_tpm::elevate::start(&helper, &args)
+    let started = zafe_install::elevate::start(&helper, &args)
         .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e))?;
-    Ok(matches!(started, zafe_tpm::elevate::Elevated::Exited(_)))
+    Ok(started == zafe_install::elevate::Elevated::Started)
 }

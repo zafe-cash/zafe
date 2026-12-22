@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'vault_updates_test.dart' show proposal;
 
@@ -53,18 +53,9 @@ void main() {
         threshold: 2,
         rejectionThreshold: 1,
         createdAt: BigInt.zero,
-        signingStarted: false,
-        oneTap: true,
-        ready: false,
-        completedByMe: false,
-        autoSend: true,
         expiryHeight: 0,
-        needsReapproval: false,
         stillSendable: false,
-        maybeSigned: false,
         sentAnyway: false,
-        needsNewProposal: false,
-        canApproveAgain: false,
       ),
       members: [a, b],
       me: b,

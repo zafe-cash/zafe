@@ -18,7 +18,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_transaction_progress_screen.
 import 'package:zafe/src/features/proposals/proposal_parts.dart';
 import 'package:zafe/src/features/proposals/sent_art.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _maya =
@@ -51,18 +51,9 @@ final _asked = rust.ProposalInfo(
   rejectionThreshold: 2,
   createdAt: BigInt.from(1790000000),
   txid: null,
-  signingStarted: false,
-  oneTap: true,
-  ready: false,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: 0,
-  needsReapproval: false,
   stillSendable: false,
-  maybeSigned: false,
   sentAnyway: false,
-  needsNewProposal: false,
-  canApproveAgain: false,
 );
 
 final _review = rust.ReviewInfo(
@@ -70,10 +61,6 @@ final _review = rust.ReviewInfo(
   problem: '',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
-  inputZat: BigInt.from(1487500000),
-  spends: 2,
-  expiryHeight: 12000,
-  tipHeight: 2000,
 );
 
 Future<void> _loadFonts() async {
@@ -254,7 +241,7 @@ Widget _keysCard(bool ready) => Builder(
                   height: 48,
                   child: Text(
                     ready
-                        ? 'Your share is on this phone.'
+                        ? 'Your key is on this phone.'
                         : 'You can close Zafe. It tells you when the vault is ready.',
                     style: AppTypography.bodyMedium.copyWith(
                       color: colors.text.secondary,

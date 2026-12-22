@@ -62,7 +62,6 @@ class LiveVaultWatch {
   LiveVaultWatch({
     required this.onRefresh,
     required this.onPollIntervalChanged,
-    this.onInbox,
     WatchStarter? starter,
     WatchStopper? stopper,
   }) : _starter = starter ?? _rustStart,
@@ -71,8 +70,6 @@ class LiveVaultWatch {
   final void Function() onRefresh;
 
   final void Function(Duration interval) onPollIntervalChanged;
-
-  final void Function()? onInbox;
 
   final WatchStarter _starter;
   final WatchStopper _stopper;
@@ -137,7 +134,6 @@ class LiveVaultWatch {
     }
     var refresh = false;
     _setLive(() => refresh = policy.onEvent(event.kind));
-    if (event.inbox) onInbox?.call();
     if (refresh) onRefresh();
   }
 

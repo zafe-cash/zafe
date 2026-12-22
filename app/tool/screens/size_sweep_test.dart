@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/layout/app_column.dart';
 import 'package:zafe/src/core/layout/mobile/app_mobile_shell.dart';
@@ -26,19 +27,12 @@ import 'package:zafe/src/core/widgets/mobile/mobile_list_row.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/features/home/needs_you.dart' show RequestCard;
-import 'package:zafe/src/features/home/seat_elsewhere.dart';
-import 'package:zafe/src/rust/api/seat.dart' show SeatInfo, SeatState;
 import 'package:zafe/src/features/home/home_screen.dart'
     show BalanceCard, NoticeCard;
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/received/received_row.dart';
-import 'package:zafe/src/features/recover/recover_screen.dart';
-import 'package:zafe/src/features/signers/replace_signer_screen.dart';
-import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
-import 'package:zafe/src/rust/api/received.dart' show ReceivedInfo;
-import 'package:zafe/src/rust/api/repair.dart' show CosignerWords;
 
 import 'relay_move_render_test.dart' show relayMoveCases, relayMoveScreens;
 import 'relay_render_test.dart' show relayCases;
@@ -63,10 +57,6 @@ Future<void> _loadFonts() async {
 const _key = '97c9ce4b0d2f6a1e8c3b5d7f9a1c3e5f7b9d1f3a5c7e9b1d3f5a7c9e1b3d123e';
 const _key2 =
     '24bafbab373b21c99c7ea2e902f0034ec45a8c27a87f1880090043a3f458ec55';
-const _code =
-    'zafe-recover-v1:2c9f04d1a7e8b3c56d0f1e2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f'
-    '8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091';
-
 final _cases = <(String, String?, Widget)>[
   (
     'setup_words',
@@ -86,104 +76,6 @@ final _cases = <(String, String?, Widget)>[
       ],
     ),
   ),
-  ('setup_waiting', 'Grants', Text(waitingText([_key, _key2]))),
-  (
-    'recover',
-    'Recover your seat',
-    const RecoverBody(
-      code: _code,
-      checks: [
-        CosignerWords(
-          cosignerKeyHex: _key,
-          words: 'guilt afford pear gasp',
-          updateNeeded: false,
-        ),
-        CosignerWords(cosignerKeyHex: _key2, words: '', updateNeeded: true),
-      ],
-      confirmed: [_key],
-    ),
-  ),
-  (
-    'pending',
-    'Signers',
-    const PendingSeatCard(
-      who: 'Your seat',
-      mine: true,
-      canKeep: true,
-      left: '2 d 23 h',
-      helped: 0,
-      helpers: 2,
-      onKeep: _keepSeat,
-    ),
-  ),
-  (
-    'asked_again',
-    'Signers',
-    const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PendingSeatCard(
-          who: 'Alexandra',
-          mine: false,
-          canKeep: false,
-          keptOn: '13 Nov',
-          left: '2 d 23 h',
-          helped: 1,
-          helpers: 2,
-          stopped: ['Bartholomew (7a07dc...0049)'],
-          onStop: _keepSeat,
-        ),
-      ],
-    ),
-  ),
-  (
-    'kept_approve',
-    'Signers',
-    const SeatMoveCard(
-      who: 'Alexandra',
-      approvals: 1,
-      needed: 2,
-      keptOn: '13 Nov',
-      onApprove: _noop,
-    ),
-  ),
-  (
-    'replace',
-    'Replace a lost device',
-    const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SeatMoveCard(
-          who: 'Alexandra',
-          approvals: 1,
-          needed: 2,
-          onApprove: _noop,
-        ),
-        SizedBox(height: 12),
-        SafetyWordsCard(words: null, who: 'Alexandra'),
-        SizedBox(height: 12),
-        SafetyWordsCard(
-          words: 'ancient cinnamon zebra legend',
-          who: 'Alexandra',
-          myKeyHex: _key,
-          confirmed: true,
-        ),
-      ],
-    ),
-  ),
-  (
-    'seat_here',
-    'Home',
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final state in [SeatState.elsewhere, SeatState.unchecked]) ...[
-          _seatCard(state),
-          const SizedBox(height: 12),
-        ],
-      ],
-    ),
-  ),
   (
     'home_notices',
     'Home',
@@ -192,7 +84,7 @@ final _cases = <(String, String?, Widget)>[
       children: [
         NoticeCard(
           title: 'Back up this vault',
-          body: 'It holds money, and your key share lives only on this phone',
+          body: 'It holds money, and your key lives only on this phone',
           onTap: _noop,
         ),
         SizedBox(height: 12),
@@ -357,14 +249,7 @@ final _cases = <(String, String?, Widget)>[
 
 final _screens = <(String, Widget, {bool column, bool art})>[
   ('welcome', const WelcomeScreen(), column: false, art: true),
-  (
-    'creating_keys',
-    const CreatingKeysScreen(
-      waiting: 'Waiting for 24bafb...ec55 and dccacc...b50b.',
-    ),
-    column: true,
-    art: true,
-  ),
+  ('creating_keys', const CreatingKeysScreen(), column: true, art: true),
   (
     'sending',
     MobileTransactionProgressScreen(
@@ -690,7 +575,6 @@ void main() {
           final keep =
               (sizeName == '320x568' && scale == 2.0) ||
               (sizeName == '360x640' && scale == 1.3) ||
-              (sizeName == '360x640' && name == 'seat_here') ||
               (!phone && scale == 1.0);
           if (keep || errors.isNotEmpty || checks.isNotEmpty) {
             for (final s in tester.stateList<ScrollableState>(
@@ -727,32 +611,3 @@ void main() {
 }
 
 void _noop() {}
-
-Widget _seatCard(SeatState state) {
-  final copy = seatCopy(
-    SeatInfo(
-      state: state,
-      entryIndex: BigInt.from(214),
-      at: BigInt.from(
-        DateTime.now()
-                .copyWith(hour: 7, minute: 42, second: 0)
-                .millisecondsSinceEpoch ~/
-            1000,
-      ),
-      reason: '',
-    ),
-    'Ops fund',
-  );
-  return RequestCard(
-    tileKey: _key,
-    who: copy.who,
-    detail: copy.short,
-    action: useThisDeviceLabel,
-    onTap: _noop,
-    onAction: _noop,
-    onDecline: _noop,
-    declineLabel: 'Remove',
-  );
-}
-
-Future<void> _keepSeat() async {}

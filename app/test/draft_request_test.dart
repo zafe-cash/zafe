@@ -12,7 +12,7 @@ import 'package:zafe/src/features/send/payment_link.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/payments.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust_vault;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -35,7 +35,7 @@ rust.ScannedRequest _request({int payments = 1}) => rust.ScannedRequest(
 
 class _Api implements RustLibApi {
   @override
-  rust.ScannedRequest crateApiProposalsParsePaymentRequest({
+  rust.ScannedRequest crateApiPaymentsParsePaymentRequest({
     required String networkName,
     required String text,
   }) => _request();
@@ -47,7 +47,6 @@ class _Api implements RustLibApi {
     vaultId: _vaultId,
     name: 'Ops fund',
     network: 'regtest',
-    address: 'u1vault',
     threshold: 2,
     members: ['a', 'b', 'c'],
     birthdayHeight: 2,

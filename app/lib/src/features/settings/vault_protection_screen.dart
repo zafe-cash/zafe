@@ -49,7 +49,7 @@ class VaultProtectionBody extends StatelessWidget {
           icon: AppIcons.users,
           title: 'A payment needs $threshold of $signers signers',
           body:
-              'Each signer approves on their own device. The full key never exists, so no single signer, and not Zafe, can move funds.',
+              'Each signer approves on their own device with their own key, so no single signer, and not Zafe, can move funds.',
         ),
         const PointRow(
           icon: AppIcons.eye,
@@ -57,12 +57,10 @@ class VaultProtectionBody extends StatelessWidget {
           body:
               'Every signer sees all payments, memos and the balance, past and future. This can\'t be revoked.',
         ),
-        PointRow(icon: AppIcons.lock, title: 'Keep a backup', body: loss),
-        const PointRow(
-          icon: AppIcons.warningCircle,
-          title: 'Quantum computers',
-          body:
-              'If quantum computers ever break today\'s cryptography, one signer\'s copy of the vault secret could be enough to spend, and so could a recording of the server traffic from a setup or seat recovery done with Zafe 0.1.29 or earlier. Then move the funds to a quantum-safe vault once Zcash offers one.',
+        PointRow(
+          icon: AppIcons.lock,
+          title: 'Keep a backup',
+          body: loss,
           last: true,
         ),
       ],

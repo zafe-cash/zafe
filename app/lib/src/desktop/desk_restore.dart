@@ -12,9 +12,9 @@ extension _DeskRestore on _RestoreScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DeskHeading(
-            title: 'Restore your seat',
+            title: 'Restore your key',
             sub:
-                'Restoring moves your seat to this computer. Remove the vault from '
+                'Restoring puts your key on this computer. Remove the vault from '
                 'the old device.',
           ),
           const SizedBox(height: 18),
@@ -76,10 +76,7 @@ extension _DeskRestore on _RestoreScreenState {
               busyLabel: 'Decrypting...',
               large: true,
               enabled: _data != null && _pass.text.trim().isNotEmpty,
-              onPressed: () async {
-                await deskSeatGate(context);
-                await _restore();
-              },
+              onPressed: _restore,
             ),
           ),
         ],

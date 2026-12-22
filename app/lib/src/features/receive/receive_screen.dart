@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_receive.dart';
@@ -10,7 +11,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/copy_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 
@@ -23,7 +26,27 @@ class ReceiveScreen extends ConsumerWidget {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();
-    final address = summary.address;
+    final found = ref.watch(vaultAddressProvider);
+    final address = found.value;
+    if (address == null) {
+      return ZafeScreen(
+        title: 'Receive',
+        children: [
+          const SizedBox(height: 120),
+          Center(
+            child: found.hasError
+                ? Text(
+                    zafeErrorMessage(found.error!),
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: colors.text.secondary,
+                    ),
+                  )
+                : AppLoadingIcon(size: 24, color: colors.icon.muted),
+          ),
+        ],
+      );
+    }
     final compact =
         '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
 

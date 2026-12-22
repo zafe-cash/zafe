@@ -37,18 +37,14 @@ import 'features/settings/diagnostics_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/vault_server_screen.dart';
 import 'features/settings/zcash_server_screen.dart';
-import 'features/recover/recover_screen.dart';
 import 'features/settings/vault_protection_screen.dart';
-import 'features/signers/replace_signer_screen.dart';
-import 'features/settings/viewing_key_screen.dart';
 import 'providers/device_lock_provider.dart';
 import 'providers/tor_provider.dart';
-import 'providers/mempool_watch_provider.dart';
 import 'providers/proposals_provider.dart';
 import 'providers/server_failover_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'notifications/vault_updates.dart'
-    show kKeepSeatPrefix, kReceivedPrefix, kSeatMovePrefix, kUnapprovedPrefix;
+    show kReceivedPrefix, kUnapprovedPrefix;
 import 'notifications/vault_watch.dart';
 import 'features/vaults/manage_vaults_screen.dart';
 import 'providers/app_notices_provider.dart';
@@ -86,31 +82,17 @@ final _routerProvider = Provider<GoRouter>((ref) {
     notificationTaps.value = null;
     final (vaultId, proposalId) = ids;
     final vaults = ref.read(vaultProvider);
-    if (proposalId == kSetupPayload || proposalId == kVaultReadyPayload) {
+    if (proposalId == kSetupPayload) {
       if (!vaults.vaults.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       final settingUp = ref.read(vaultProvider).isSettingUp;
-      router.go(
-        settingUp
-            ? '/setup'
-            : proposalId == kVaultReadyPayload
-            ? '/backup-prompt'
-            : '/home',
-      );
+      router.go(settingUp ? '/setup' : '/home');
       return;
     }
     if (!vaults.vaults.any((v) => v.id == vaultId && v.ready)) return;
     if (vaults.activeId != vaultId || vaults.isAdding) {
       await ref.read(vaultProvider.notifier).switchTo(vaultId);
       router.go('/home');
-    }
-    if (proposalId.startsWith(kSeatMovePrefix)) {
-      router.go('/signers');
-      return;
-    }
-    if (proposalId.startsWith(kKeepSeatPrefix)) {
-      router.go('/home');
-      return;
     }
     if (proposalId.startsWith(kUnapprovedPrefix)) {
       router.go('/activity');
@@ -326,15 +308,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
       },
     ),
     GoRoute(
-      path: '/scan-seat-link',
-      pageBuilder: (_, _) => page(const ScanSeatLinkScreen(), desk: true),
-    ),
-    GoRoute(
-      path: '/scan-recovery',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: ScanRecoveryScreen()), desk: true),
-    ),
-    GoRoute(
       path: '/scan-link',
       pageBuilder: (_, _) => page(const ScanLinkScreen()),
     ),
@@ -406,22 +379,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
           page(const SecureScreen(child: RestoreScreen()), desk: true),
     ),
     GoRoute(
-      path: '/recover',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: RecoverScreen()), desk: true),
-    ),
-    GoRoute(
-      path: '/replace-signer',
-      pageBuilder: (_, state) {
-        final args = state.extra as (String, String)?;
-        return page(
-          SecureScreen(
-            child: ReplaceSignerScreen(signer: args?.$1, code: args?.$2),
-          ),
-        );
-      },
-    ),
-    GoRoute(
       path: '/computer-password',
       pageBuilder: (_, _) => page(const ComputerPasswordScreen()),
     ),
@@ -452,11 +409,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/vault-protection',
       pageBuilder: (_, _) => page(const VaultProtectionScreen()),
-    ),
-    GoRoute(
-      path: '/viewing-key',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: ViewingKeyScreen())),
     ),
     GoRoute(
       path: '/payment-request',
@@ -498,15 +450,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/proposal',
         '/settings',
         '/signers',
-        '/viewing-key',
         '/vault-protection',
         '/vaults',
-        '/replace-signer',
         '/export',
         '/activity',
         '/backup-prompt',
         '/scan-recipient',
-        '/scan-recovery',
         '/scan-link',
         '/linked-computers',
         '/link-check',
@@ -521,7 +470,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
           (const [
                 '/export',
                 '/backup-prompt',
-                '/replace-signer',
                 '/vault-server',
               ].any(loc.startsWith) ||
               (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
@@ -546,7 +494,6 @@ class ZafeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    ref.watch(mempoolWatchProvider);
     ref.watch(torLifecycleProvider);
     ref.watch(appUpdateProvider);
     ref.watch(desktopUpdateProvider);

@@ -84,7 +84,7 @@ class LinkIntroView extends StatelessWidget {
             PointRow(
               icon: AppIcons.lock,
               title: 'Never signs',
-              body: 'Your key share stays on this phone.',
+              body: 'Your key stays on this phone.',
               last: true,
             ),
           ],

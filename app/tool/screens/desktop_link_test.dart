@@ -13,10 +13,8 @@ import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/desktop/desk_link.dart';
-import 'package:zafe/src/desktop/desk_machine_gate.dart';
 import 'package:zafe/src/desktop/desk_send_to_phone.dart';
 import 'package:zafe/src/desktop/desk_unlinked.dart';
-import 'package:zafe/src/desktop/desk_welcome.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/desktop/desktop_routes.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
@@ -31,11 +29,9 @@ import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
-import 'package:zafe/src/providers/seat_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
-import 'package:zafe/src/rust/api/signing.dart' as signing;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -60,10 +56,6 @@ rust.ProposalInfo _p(
   List<String> approvals = const [_bob],
   rust.MyVote myVote = rust.MyVote.none,
   int expiryHeight = _height + 6 * 1152,
-  bool ready = false,
-  bool needsReapproval = false,
-  bool canApproveAgain = false,
-  bool needsNewProposal = false,
   bool stillSendable = false,
   String? txid,
 }) => rust.ProposalInfo(
@@ -86,18 +78,9 @@ rust.ProposalInfo _p(
   rejectionThreshold: 2,
   createdAt: BigInt.from(1796000000),
   txid: txid,
-  signingStarted: false,
-  oneTap: true,
-  ready: ready,
-  completedByMe: false,
-  autoSend: false,
   expiryHeight: expiryHeight,
-  needsReapproval: needsReapproval,
   stillSendable: stillSendable,
-  maybeSigned: stillSendable,
   sentAnyway: false,
-  needsNewProposal: needsNewProposal,
-  canApproveAgain: canApproveAgain,
 );
 
 final _proposals = [
@@ -114,22 +97,14 @@ final _proposals = [
     approvals: const [_bob, _owner],
     myVote: rust.MyVote.approved,
     author: _owner,
-    ready: true,
   ),
   _p(
     'collect',
     stage: rust.ProposalStage.approved,
     approvals: const [_bob, _cara],
     myVote: rust.MyVote.approved,
-    canApproveAgain: true,
   ),
-  _p('again', needsReapproval: true, myVote: rust.MyVote.approved),
-  _p(
-    'repropose',
-    author: _owner,
-    needsNewProposal: true,
-    myVote: rust.MyVote.approved,
-  ),
+  _p('repropose', author: _owner, myVote: rust.MyVote.approved),
   _p('expired', expiryHeight: _height - 10),
   _p(
     'cancelled',
@@ -149,7 +124,6 @@ final _proposals = [
 rust.Balance get _balance => rust.Balance(
   height: _height,
   spendableZat: BigInt.from(4237485000),
-  lockedZat: BigInt.zero,
   changePendingZat: BigInt.zero,
   incomingPendingZat: BigInt.zero,
   totalZat: BigInt.from(4237485000),
@@ -177,7 +151,6 @@ class _State extends VaultState {
     vaultId: 'v',
     name: 'Ops fund',
     network: 'test',
-    address: _addr,
     threshold: 2,
     members: [_owner, _bob, _cara],
     birthdayHeight: 2,
@@ -246,16 +219,13 @@ class _Unlinked extends UnlinkedDays {
 
 class _Api implements RustLibApi {
   @override
-  int? crateApiProposalsNu7ActivationHeight({required String network}) => null;
+  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
   @override
-  BigInt? crateApiProposalsParseZec({required String text}) => null;
+  BigInt? crateApiPaymentsParseZec({required String text}) => null;
 
   @override
-  int crateApiProposalsMemoLength({required String memo}) => memo.length;
-
-  @override
-  String crateApiLinkedLinkedViewingKey({required List<int> view}) => 'uview';
+  int crateApiPaymentsMemoLength({required String memo}) => memo.length;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -272,7 +242,6 @@ List<Override> _base({
   receivedProvider.overrideWith(_Received.new),
   privacyModeProvider.overrideWith(_Privacy.new),
   signerNamesProvider.overrideWithValue(SignerNames.none),
-  seatProvider.overrideWith((ref) async => null),
   endpointsProvider.overrideWith(_Endpoints.new),
   unlinkedDaysProvider.overrideWith(() => _Unlinked(unlinked)),
 ];
@@ -372,33 +341,21 @@ Future<void> _pumpApp(
   ),
 );
 
-const _signing = {
+const _memberOnly = {
   'Approve',
-  'Approve again',
-  'Approve and sign',
   'Approved',
   'Decline',
-  'Reject',
   'Send now',
   'Propose payment',
   'Propose again',
   'Cancel payment',
   'Back up',
   'Back up now',
-  'Replace a lost device',
   'Move to another server',
   'See the move',
   'Move',
-  'Keep my seat',
-  'Stop helping',
-  'Start over with other signers',
-  'Collect signatures & send',
-  'Resume sending',
-  'Secure this computer',
   'Make it unsendable',
   'Move funds back to the vault',
-  'Compare safety words',
-  'Use this computer',
   'Restore vault on the server',
   'Follow the server instead',
   'Review payment',
@@ -495,18 +452,6 @@ void main() {
         onLinkAgain: () {},
         onRemove: () {},
       ),
-      'link-27-vm': () => Stack(
-        children: [
-          DeskWelcome(adding: false, onCancel: () {}),
-          _overScrim(
-            DeskVmDialog(
-              verdict: signing.MachineVerdict.vm,
-              onBack: () {},
-              onLink: () {},
-            ),
-          ),
-        ],
-      ),
     };
     for (final MapEntry(key: name, value: build) in frames.entries) {
       if (!want(name)) continue;
@@ -555,7 +500,7 @@ void main() {
     for (final linked in [true, false]) {
       for (final at in routes) {
         final name =
-            'link-32${linked ? '' : '-seat'}${at.replaceAll('/', '-')}';
+            'link-32${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
         if (!want(name) && !want('sweep')) continue;
         final shots = linked && (at == '/home' || at == '/send');
         for (final (size, scale, tag) in [
@@ -593,18 +538,18 @@ void main() {
       }
     }
     for (final MapEntry(key: name, value: texts) in seen.entries) {
-      final bad = texts.intersection(_signing);
-      if (name.contains('-seat')) continue;
+      final bad = texts.intersection(_memberOnly);
+      if (name.contains('-member')) continue;
       if (bad.isNotEmpty) problems.add('$name shows ${bad.join(', ')}');
     }
     if (seen.isNotEmpty) {
-      final seatLabels = {
+      final memberLabels = {
         for (final e in seen.entries)
-          if (e.key.contains('-seat')) ...e.value.intersection(_signing),
+          if (e.key.contains('-member')) ...e.value.intersection(_memberOnly),
       };
       for (final must in ['Approve', 'Propose payment', 'New payment']) {
-        if (!seatLabels.contains(must)) {
-          problems.add('the seat control never showed $must');
+        if (!memberLabels.contains(must)) {
+          problems.add('the member control never showed $must');
         }
       }
       final home = seen['link-32-home'] ?? const {};
@@ -631,7 +576,6 @@ void main() {
             kind: ZafeErrorKind.unlinked,
             message: 'revoked',
             endpoint: ZafeEndpoint.relay,
-            members: [],
           ),
         ),
       ),
@@ -644,7 +588,6 @@ void main() {
             kind: ZafeErrorKind.linkedVaultMoved,
             message: 'moved',
             endpoint: ZafeEndpoint.relay,
-            members: [],
           ),
         ),
       ),
@@ -661,7 +604,6 @@ void main() {
             kind: ZafeErrorKind.notLinkedHere,
             message: '403',
             endpoint: ZafeEndpoint.relay,
-            members: [],
           ),
         ),
       ),

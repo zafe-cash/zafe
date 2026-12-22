@@ -119,9 +119,9 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let url = serve(&rt, zafe_relay::Relay::new().router());
     let relay = RelayClient::new(url.clone());
-    let (ids, materials) = rt.block_on(two_member_vault(&relay));
-    let phone = Phone::of(&url, &ids[0], &materials[0]);
-    let other = Phone::of(&url, &ids[1], &materials[1]);
+    let (ids, material) = rt.block_on(two_member_vault(&relay));
+    let phone = Phone::of(&url, &ids[0], &material);
+    let other = Phone::of(&url, &ids[1], &material);
 
     assert!(link::is_link_code(" ZAFE-LINK-V1:00".into()));
     assert!(!link::is_link_code("zcash:u1abc".into()));
@@ -229,10 +229,10 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     };
     let summary = linked::linked_vault_summary(view.clone()).unwrap();
     let member_summary = vault::vault_summary(phone.material.clone()).unwrap();
-    assert_eq!(summary.address, member_summary.address);
+    assert_eq!(summary.members, member_summary.members);
     assert_eq!(summary.vault_id, member_summary.vault_id);
-    let list = linked::linked_proposals(code.seeds.clone(), view.clone()).unwrap();
-    assert!(list.items.is_empty());
+    let log = linked::load_linked_vault_log(code.seeds.clone(), view.clone()).unwrap();
+    assert!(log.moves.is_empty() && log.newer_version_entries == 0);
 
     let third = linked::new_link_code(url.clone()).unwrap();
     phone.grant(&third.code).unwrap();
@@ -298,7 +298,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     let mut moved = ViewMaterial::from_bytes(&view).unwrap();
     moved.relay.label = [9; 16];
     assert_eq!(
-        kind(linked::linked_proposals(
+        kind(linked::load_linked_vault_log(
             code.seeds.clone(),
             moved.to_bytes().unwrap()
         )),
@@ -307,7 +307,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     );
     let stranger = vault::generate_identity().seeds;
     assert_eq!(
-        kind(linked::linked_proposals(stranger, view.clone())),
+        kind(linked::load_linked_vault_log(stranger, view.clone())),
         ZafeErrorKind::NotLinkedHere,
         "a plain 403 is not an unlink"
     );
@@ -320,7 +320,10 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     )
     .unwrap();
     assert_eq!(
-        kind(linked::linked_proposals(code.seeds.clone(), view.clone())),
+        kind(linked::load_linked_vault_log(
+            code.seeds.clone(),
+            view.clone()
+        )),
         ZafeErrorKind::Unlinked
     );
     assert!(phone.listed().is_empty());
@@ -337,10 +340,6 @@ fn the_view_mode_surface_never_reaches_vault_material() {
         "vault::material",
         " material,",
         "{material",
-        "signing::",
-        "stores(",
-        "proposals::info",
-        "vault_keys",
     ] {
         assert!(!source.contains(banned), "linked.rs names {banned}");
     }

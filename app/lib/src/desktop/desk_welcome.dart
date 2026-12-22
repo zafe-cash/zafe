@@ -4,12 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
 import '../features/onboarding/welcome_art.dart' show WelcomeArt;
 import 'desktop_dialog.dart';
-import 'desk_machine_gate.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
 
@@ -123,7 +121,7 @@ class DeskWelcomeTitle extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'A shielded multisig for Zcash.',
+          'A multisig for Zcash.',
           style: DesktopType.lede.copyWith(color: d.muted),
         ),
       ],
@@ -143,20 +141,11 @@ class DeskWelcome extends StatelessWidget {
     final d = context.desk;
     final facts = [
       (
-        DeskIcons.shieldCheck,
-        'Private by default',
-        'Balances, payments and memos stay shielded.',
-      ),
-      (
         DeskIcons.signers,
         'Shared control',
         'Payments go out only when enough members sign.',
       ),
-      (
-        DeskIcons.key,
-        'No single key',
-        'Each member holds one share. The full key never exists.',
-      ),
+      (DeskIcons.key, 'No single key', 'Each member holds their own key.'),
     ];
     return DeskWelcomeScene(
       panel: Column(
@@ -211,13 +200,13 @@ class DeskWelcome extends StatelessWidget {
               DeskButton(
                 label: 'Create a vault',
                 large: true,
-                onPressed: () => _gated(context, '/create'),
+                onPressed: () => context.push('/create'),
               ),
               DeskButton(
                 label: 'Join with an invite',
                 large: true,
                 kind: DeskButtonKind.secondary,
-                onPressed: () => _gated(context, '/join'),
+                onPressed: () => context.push('/join'),
               ),
             ],
           ),
@@ -280,14 +269,7 @@ void _warmNextArt(BuildContext context) {
   }
 }
 
-Future<void> _gated(BuildContext context, String route) async {
-  if (await seatAllowedHere(context) && context.mounted) {
-    unawaited(context.push(route));
-  }
-}
-
 Future<void> deskAlreadyInAVault(BuildContext context) async {
-  if (!await seatAllowedHere(context) || !context.mounted) return;
   final dark = context.appTheme == AppThemeData.dark;
   final route = await showDeskDialog<String>(
     context,
@@ -295,9 +277,7 @@ Future<void> deskAlreadyInAVault(BuildContext context) async {
       void go(String r) => Navigator.of(dialog).pop(r);
       return DeskDialog(
         title: 'Do you have your backup?',
-        body:
-            'Restore it here with its 12 words. Without one, your co-signers can '
-            'move your seat to $thisDevice.',
+        body: 'Restore it here with its 12 words.',
         art: SvgPicture.asset(
           'assets/illustrations/restore_key_${dark ? 'dark' : 'light'}.svg',
           fit: BoxFit.cover,
@@ -310,11 +290,6 @@ Future<void> deskAlreadyInAVault(BuildContext context) async {
             label: 'Link to my phone',
             kind: DeskButtonKind.ghost,
             onPressed: () => go('/link'),
-          ),
-          DeskButton(
-            label: 'No, ask my co-signers',
-            kind: DeskButtonKind.secondary,
-            onPressed: () => go('/recover'),
           ),
           DeskButton(
             label: 'Yes, restore it',

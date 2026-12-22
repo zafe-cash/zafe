@@ -1,8 +1,8 @@
 #include "my_application.h"
-#include "signing_hooks.h"
+#include "process_privacy.h"
 
 int main(int argc, char** argv) {
-  signing_hooks_harden_process();
+  process_privacy_disable_core_dumps();
   g_autoptr(MyApplication) app = my_application_new();
   return g_application_run(G_APPLICATION(app), argc, argv);
 }

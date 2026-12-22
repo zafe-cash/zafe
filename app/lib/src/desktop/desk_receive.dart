@@ -9,12 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/theme/app_theme.dart';
+import '../providers/vault_address_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/decimal_amount_input_formatter.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -77,7 +78,21 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final d = context.desk;
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();
-    final address = summary.address;
+    final found = ref.watch(vaultAddressProvider);
+    final address = found.value;
+    if (address == null) {
+      return DeskPushedPage(
+        title: 'Receive',
+        child: Center(
+          child: found.hasError
+              ? Text(
+                  zafeErrorMessage(found.error!),
+                  style: DesktopType.body.copyWith(color: d.muted),
+                )
+              : const CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     return DeskPushedPage(
       title: 'Receive',
@@ -166,7 +181,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Shielded address of $name. Anyone can send to it; only the vault can spend.',
+                  'Address of $name. Anyone can send to it; only the vault can spend.',
                   textAlign: TextAlign.center,
                   style: DesktopType.body.copyWith(color: d.muted),
                 ),

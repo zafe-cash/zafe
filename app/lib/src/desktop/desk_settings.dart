@@ -169,11 +169,6 @@ class _DeskSettings extends ConsumerWidget {
                   value: linkedRelay == null ? null : endpointHost(linkedRelay),
                 ),
               _DeskRow(
-                label: 'Viewing key',
-                value: 'Show',
-                onTap: () => openViewingKey(context, ref),
-              ),
-              _DeskRow(
                 label: 'How it\'s protected',
                 onTap: () => context.push('/vault-protection'),
               ),

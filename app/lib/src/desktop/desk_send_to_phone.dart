@@ -11,7 +11,8 @@ import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/linked.dart' as linked_api;
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/payments.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 

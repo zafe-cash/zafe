@@ -34,7 +34,6 @@ class _Api implements RustLibApi {
         vaultId: _vaultId,
         name: 'Ops fund',
         network: 'regtest',
-        address: 'u1',
         threshold: 2,
         members: ['a', 'b', 'c'],
         birthdayHeight: 2,

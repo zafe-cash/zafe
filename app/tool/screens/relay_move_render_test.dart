@@ -26,7 +26,7 @@ import 'package:zafe/src/features/settings/vault_server_screen.dart';
 import 'package:zafe/src/features/settings/zcash_server_screen.dart';
 import 'package:zafe/src/providers/server_failover_provider.dart';
 import 'package:zafe/src/rust/api/endpoints.dart';
-import 'package:zafe/src/rust/api/proposals.dart' show RelayMoveRecord;
+import 'package:zafe/src/rust/api/vault_log.dart' show RelayMoveRecord;
 
 Future<void> _loadFonts() async {
   final families = <String, List<String>>{
@@ -66,14 +66,12 @@ RelayCheck _info({bool push = true, bool token = false}) => RelayCheck(
 Widget _server({
   String url = _ours,
   RelayCheckResult? result,
-  String? mustUpdate,
   bool hasToken = false,
 }) => ZafeScreen(
   title: 'Server',
   bottom: ActionButton(
     label: 'Move to another server',
     variant: AppButtonVariant.secondary,
-    enabled: mustUpdate == null,
     onPressed: _done,
   ),
   children: [
@@ -84,7 +82,6 @@ Widget _server({
       result: result ?? RelayCheckResult.ok(_info()),
       token: TextEditingController(),
       tokenFocus: FocusNode(),
-      mustUpdate: mustUpdate,
     ),
   ],
 );
@@ -115,7 +112,6 @@ Widget _waiting({String? resume}) => ZafeScreen(
 
 List<(String, Widget)> relayMoveScreens() => [
   ('server', _server()),
-  ('server_must_update', _server(mustUpdate: mustUpdateText(['Bob']))),
   (
     'server_private',
     _server(
@@ -266,7 +262,7 @@ List<(String, Widget)> relayMoveScreens() => [
           child: AppConfirmCard(
             title: 'Remove "Grants"?',
             body:
-                'This deletes your key share from this phone. If fewer than 2 '
+                'This deletes your key from this phone. If fewer than 2 '
                 'members keep theirs, the funds are lost for good.',
             confirmLabel: 'Remove from this phone',
             cancelLabel: 'Keep it',

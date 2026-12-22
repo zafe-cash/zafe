@@ -48,7 +48,7 @@ extension _DeskCreate on _CreateVaultScreenState {
             }),
           ),
           DeskStepperRow(
-            label: 'Signatures needed',
+            label: 'Approvals needed',
             value: _threshold,
             min: 2,
             max: _members,
@@ -116,10 +116,7 @@ extension _DeskCreate on _CreateVaultScreenState {
                 large: true,
                 enabled: valid,
                 errorFallback: 'Couldn\'t create the vault. Try again.',
-                onPressed: () async {
-                  await deskSeatGate(context);
-                  await _create();
-                },
+                onPressed: _create,
               ),
               const SizedBox(width: 10),
               if (!_more)

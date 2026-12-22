@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
-    node::{create_vault, join_vault, run_keygen, seal, KeygenOptions, VaultMaterial},
+    node::{create_vault, join_vault, seal, VaultMaterial, VaultRelay},
     relay_client::RelayClient,
-    wallet::regtest_network,
+    vault::{MemberInfo, VaultDescriptor, VaultEvent},
 };
-use zafe_proto::Identity;
+use zafe_proto::{log::GENESIS_PREV_HASH, version, Identity, LogEntry, LogKey};
 
 pub fn serve(rt: &tokio::runtime::Runtime, router: axum::Router) -> String {
     let listener = rt
@@ -17,7 +15,7 @@ pub fn serve(rt: &tokio::runtime::Runtime, router: axum::Router) -> String {
     format!("http://{addr}")
 }
 
-pub async fn two_member_vault(relay: &RelayClient) -> (Vec<Identity>, Vec<VaultMaterial>) {
+pub async fn two_member_vault(relay: &RelayClient) -> (Vec<Identity>, VaultMaterial) {
     let mut rng = StdRng::seed_from_u64(31);
     let ids: Vec<Identity> = (0..2).map(|_| Identity::generate(&mut rng)).collect();
     let invite = create_vault(relay, &ids[0], "Watch", 2, 2, &mut rng)
@@ -25,90 +23,55 @@ pub async fn two_member_vault(relay: &RelayClient) -> (Vec<Identity>, Vec<VaultM
         .unwrap();
     join_vault(relay, &ids[1], &invite).await.unwrap();
     seal(relay, &ids[0], &invite).await.unwrap();
-    let number = futures::future::join_all(ids.iter().map(|id| safety_words(relay, id, &invite)))
-        .await
-        .into_iter()
-        .map(Result::unwrap)
-        .reduce(|a, b| {
-            assert_eq!(a, b, "every member sees the same safety words");
-            a
-        })
-        .unwrap();
-    let net = regtest_network();
-    let timeout = Duration::from_secs(60);
-    let (mut r0, mut r1) = (StdRng::seed_from_u64(1), StdRng::seed_from_u64(2));
-    let (a, b) = tokio::join!(
-        run_keygen(
-            relay,
-            &ids[0],
-            &invite,
-            &number,
-            &net,
-            "regtest",
-            KeygenOptions {
-                creator_birthday_height: Some(2),
-                creator_expiry_blocks: None,
-                max_birthday: None
-            },
-            member_dir(relay, &ids[0]),
-            setup_key(&ids[0]),
-            &mut r0,
-            timeout
-        ),
-        run_keygen(
-            relay,
-            &ids[1],
-            &invite,
-            &number,
-            &net,
-            "regtest",
-            KeygenOptions {
-                creator_birthday_height: None,
-                creator_expiry_blocks: None,
-                max_birthday: None
-            },
-            member_dir(relay, &ids[1]),
-            setup_key(&ids[1]),
-            &mut r1,
-            timeout
-        ),
-    );
-    (ids, vec![a.unwrap(), b.unwrap()])
-}
-
-fn member_dir(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-) -> std::path::PathBuf {
-    let port = relay
-        .base_url()
-        .rsplit(':')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    std::env::temp_dir().join(format!(
-        "zafe-setup-{}-{port}-{}",
-        std::process::id(),
-        hex::encode(&id.public().sig_pk[..8])
-    ))
-}
-
-fn setup_key(id: &zafe_proto::Identity) -> zafe_core::nonce_store::NonceKey {
-    zafe_core::nonce_store::NonceKey::derive(&id.public().sig_pk, b"setup")
-}
-
-async fn safety_words(
-    relay: &zafe_core::relay_client::RelayClient,
-    id: &zafe_proto::Identity,
-    invite: &zafe_core::node::Invite,
-) -> Result<String, zafe_core::node::NodeError> {
-    zafe_core::node::wait_for_safety_words(
-        relay,
-        id,
-        invite,
-        &member_dir(relay, id),
-        &setup_key(id),
-        std::time::Duration::from_secs(30),
+    let descriptor = VaultDescriptor {
+        vault_id: invite.vault_id,
+        version: version::DESCRIPTOR,
+        name: invite.name.clone(),
+        network: "regtest".into(),
+        threshold: invite.threshold,
+        members: ids
+            .iter()
+            .map(|id| MemberInfo {
+                identity: *id.public(),
+                name: hex::encode(&id.public().sig_pk[..4]),
+            })
+            .collect(),
+        birthday_height: 2,
+        proposal_expiry_blocks: 8064,
+        epoch: 0,
+    };
+    let message = descriptor.signing_message().unwrap();
+    let created = VaultEvent::Created {
+        descriptor: descriptor.clone(),
+        signatures: ids
+            .iter()
+            .map(|id| (id.public().sig_pk, id.sign(&message).to_vec()))
+            .collect(),
+    };
+    let log_key = LogKey::generate(0, &mut rng);
+    let entry = LogEntry::create(
+        &ids[0],
+        &log_key,
+        invite.vault_id,
+        0,
+        GENESIS_PREV_HASH,
+        &created.to_bytes().unwrap(),
+        &mut rng,
     )
-    .await
+    .unwrap();
+    relay
+        .append_log_to(&ids[0], invite.label, &entry)
+        .await
+        .unwrap();
+    let material = VaultMaterial {
+        descriptor,
+        log_key_epoch: log_key.epoch,
+        log_key: *log_key.as_bytes(),
+        relay: VaultRelay {
+            url: invite.relay_url,
+            label: invite.label,
+            create_token: None,
+        },
+    };
+    (ids, material)
 }

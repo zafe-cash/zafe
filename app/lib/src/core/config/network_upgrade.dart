@@ -1,4 +1,4 @@
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault.dart' as rust;
 import 'network_config.dart';
 
 int? _nu7Height;
