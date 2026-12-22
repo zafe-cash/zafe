@@ -9,11 +9,12 @@ use common::{
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
-    approve::Approval,
-    check::Refusal,
+    approve::{approve, Approval},
+    chain::{Chain, Tip},
+    check::{Intent, Refusal, View},
     keys::MemberSeed,
-    payment::PaymentError,
-    rules::{Delay, Period, Rules},
+    payment::{propose_payment, Payee, PaymentError, Timing},
+    rules::{Delay, Period, RuleBook, Rules},
     vault::Vault,
     TxId,
 };
@@ -22,7 +23,7 @@ use zafe_core::{
     chain_access::{ChainError, VaultFiles},
     file_key::FileKey,
     log_cache::LogCache,
-    member_keys::PolicyTerms,
+    member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
     node::{
         append_event, attest_backup, install_log_copy, load_state, NodeError, Terms, VaultMaterial,
@@ -30,6 +31,7 @@ use zafe_core::{
     payments::{send_ready, vault_address, Cancelled, Desk, PayError, PaymentStatus, SendResult},
     relay_client::RelayClient,
     vault::{PayeeTerms, Purpose, VaultEvent, VaultState},
+    zrng::zrng,
 };
 use zafe_proto::{Identity, IdentitySeeds};
 use zcash_address::{ToAddress, ZcashAddress};
@@ -172,8 +174,12 @@ async fn world(seed: u64, policy: Option<PolicyTerms>, coins: &[u64]) -> World {
 }
 
 async fn world_on(seed: u64, terms: Terms, coins: &[u64]) -> World {
+    world_of((2, 3), seed, terms, coins).await
+}
+
+async fn world_of(size: (u16, u16), seed: u64, terms: Terms, coins: &[u64]) -> World {
     let relay = start_relay_with(zafe_relay::Relay::new()).await;
-    let (ids, materials) = vault_with(&relay, 2, 3, seed, terms).await;
+    let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
     let chain = TestChain::new();
     let address = materials[0].descriptor.vault().unwrap().address();
     chain.fund(&address, coins);
@@ -859,33 +865,140 @@ async fn a_backup_with_a_broken_vault_is_refused() {
     ));
 }
 
-#[tokio::test]
-async fn a_low_height_with_a_fresh_time_stops_every_signature() {
+const DAY_SECS: u64 = 24 * 3600;
+
+fn testnet_terms() -> Terms {
     let mut terms = Terms::new(&ZafeNetwork::Test, 2);
     terms.policy = Some(policy());
-    let mut world = world_on(27, terms, &[]).await;
-    let looser = async |desk: &mut Desk<'_, TestChain>| {
-        let rules = PolicyTerms {
-            limit: 2 * LIMIT,
-            ..policy()
-        };
-        desk.change_policy(rules.rules(), &mut rng()).await
-    };
-    let member = &mut world.members[0];
-    member.state().await;
-    let day = 24 * 3600;
-    world.chain.set(|node| node.later_secs = day);
-    member.now = NOW + day;
-    for _ in 0..2 {
-        assert!(matches!(
-            member.at(looser).await.unwrap(),
-            Err(PayError::BehindTheClock)
-        ));
-        assert!(matches!(
-            member.pay(ZEC).await,
-            Err(PayError::Payment(_) | PayError::BehindTheClock)
-        ));
+    terms
+}
+
+async fn off_the_clock(world: &mut World, open: TxId) {
+    let member = &mut world.members[1];
+    let paid = member.pay(ZEC).await;
+    assert!(matches!(paid, Err(PayError::OffTheClock)), "{paid:?}");
+    let approved = member.approve(open).await;
+    assert!(
+        matches!(approved, Err(PayError::OffTheClock)),
+        "{approved:?}"
+    );
+    let changed = member
+        .at(async |desk| desk.change_policy(None, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(matches!(changed, Err(PayError::OffTheClock)), "{changed:?}");
+    assert_eq!(member.balance().await.0, 50 * ZEC);
+}
+
+#[tokio::test]
+async fn a_low_height_with_a_fresh_time_stops_every_signature() {
+    let mut world = world_on(27, testnet_terms(), &[50 * ZEC]).await;
+    let open = world.members[0].pay(ZEC).await.unwrap();
+    world.members[1].state().await;
+    for hour in [2, 4, 6, 8] {
+        world.chain.set(|node| node.later_secs = hour * 3600);
+        world.members[1].now = NOW + hour * 3600;
+        if hour > 3 {
+            off_the_clock(&mut world, open).await;
+        } else {
+            world.members[1].state().await;
+        }
     }
-    world.chain.mine(3456);
-    member.at(looser).await.unwrap().unwrap();
+    world.chain.mine(8 * 144);
+    world.members[1].approve(open).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_height_far_ahead_stops_signatures_and_is_forgotten() {
+    let mut world = world_on(28, testnet_terms(), &[50 * ZEC]).await;
+    let open = world.members[0].pay(ZEC).await.unwrap();
+    world.members[1].state().await;
+    world.chain.set(|node| node.tip_lead = 20_000);
+    off_the_clock(&mut world, open).await;
+    world.chain.set(|node| node.tip_lead = 0);
+    world.members[1].approve(open).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_old_height_never_counts_as_the_first_sight_of_a_loosening() {
+    for is_time_fresh in [true, false] {
+        let mut world = world_on(29, testnet_terms(), &[]).await;
+        world.members[2].state().await;
+        let off = world.members[0]
+            .at(async |desk| desk.change_policy(None, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+        approve_change(&mut world.members[1], off).await.unwrap();
+        world.members[2].now = NOW + 3 * DAY_SECS;
+        if is_time_fresh {
+            world.chain.set(|node| node.later_secs = 3 * DAY_SECS);
+        }
+        world.members[2].state().await;
+        world.chain.set(|node| node.later_secs = 3 * DAY_SECS);
+        world.chain.mine(3 * 3456);
+        assert_eq!(rules_of(&mut world.members[2]).await, policy().rules());
+    }
+}
+
+#[tokio::test]
+async fn a_payment_open_longer_than_agreed_holds_nothing() {
+    let mut world = world_of((3, 4), 30, regtest_terms(), &[50 * ZEC]).await;
+    let coins = world.members[0]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let vault = world.members[0].material.descriptor.vault().unwrap();
+    let tip = Tip {
+        height: world.chain.height(),
+        time_secs: NOW,
+    };
+    let window = 30 * 3456;
+    let payees = [Payee {
+        address: payee(ZEC).address,
+        amount: ZEC,
+        memo: None,
+    }];
+    let timing = Timing {
+        tip,
+        window,
+        delay: None,
+    };
+    let proposal =
+        propose_payment(&chain, &vault, &[], &coins, &payees, &timing, &mut zrng()).unwrap();
+    let payment = VaultEvent::Payment {
+        pczt: proposal.pczt.clone(),
+        purpose: Purpose::Pay(vec![payee(ZEC)]),
+        replaces: vec![],
+        at: NOW,
+    };
+    world.members[0].log(&payment).await.unwrap();
+    for member in &world.members[..2] {
+        let seed = member_seed(&member.id);
+        let view = View {
+            chain: &chain,
+            tip,
+            now_secs: NOW,
+            vault: &vault,
+            current: &vault,
+            past: &[],
+            me: vault.own_key(&seed).unwrap(),
+            coins: &coins,
+            received: &coins,
+            nullifiers: &[],
+            rules: &RuleBook::new([1; 32], None),
+            left: &[],
+            live: &[],
+            window,
+        };
+        let approval = approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
+        let approval = VaultEvent::Approval {
+            approval: approval.encode(),
+            at: NOW,
+        };
+        member.log(&approval).await.unwrap();
+    }
+    assert_eq!(world.members[2].balance().await, (50 * ZEC, 0, 50 * ZEC));
+    world.members[2].pay(2 * ZEC).await.unwrap();
 }

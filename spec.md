@@ -171,8 +171,9 @@ a 1-day delay goes out 2 days after the proposal.
 
 - The app checks a payment again at the moment it signs, not only when it showed it.
 - A server could report a low height with a fresh time and make a delay look longer than it is. So an app
-  remembers the last tip it saw and refuses to sign when the height has fallen behind the clock by more
-  than a tenth of the blocks due since, plus 3 hours. A phone with no earlier tip can't notice this.
+  remembers the furthest tip it saw and refuses to sign when a height is off by more than 3% of the
+  blocks due since, plus 3 hours, in either direction. Heights like that are not remembered. A phone's
+  very first tip can't be checked this way, and one that was off for a month allows about a day.
 - An app signs an over-limit payment only while `lock_time ≥ its own tip + D`, so the full delay is still
   ahead of every signature. The tip has to be within 30 minutes of the phone's clock.
 - With `0xFFFFFFFF` everywhere the lock is ignored, so apps check the sequence.
@@ -209,7 +210,8 @@ members can cancel it before `E`.
 The log doesn't say reliably when an entry was written, so a member could keep an old, almost approved
 change and complete it months later, after `E`. Each phone therefore notes the height at which it first
 saw a change complete. If the change loosens what that phone enforces, it starts there no sooner than one
-full old delay after that height, whatever the change says. A phone that was off, or was just restored,
+full old delay after that height, whatever the change says. A height that fails the clock checks above
+isn't noted. A phone that was off, or was just restored,
 enforces the older, stricter policy for up to that long.
 
 Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
@@ -223,9 +225,12 @@ ZIP 48 ties an address to its keys, so every change moves the money.
 1. A member proposes it: who joins, who leaves, the new k.
 2. Someone new joins by invite and compares four words with the members who approve.
 3. Every app checks each staying member's new key against the one logged ahead of time (§2), and
-   refuses the change if it differs. Only someone who joins by invite is new.
+   refuses the change if it differs. Only someone who joins by invite is new. A new member's key can't be
+   one a staying member announced; keys announced by someone who leaves are ignored, or they could block
+   the person who replaces them.
 4. k members approve. That signs one or more payments that move the coins to the new address, all in one
-   approval, leaving out coins worth less than their fee. With a policy set they always wait for the delay;
+   approval, leaving out coins worth less than their fee. An app refuses if the move leaves behind a coin
+   worth moving that was mined before this phone first saw the move. With a policy set they always wait for the delay;
    without one they go out at once. While they wait, the vault can't pay anyone, and the app says so
    before the change is proposed.
 5. The new members get a new mailbox and log key. Someone removed can't read what comes after. The app

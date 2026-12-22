@@ -59,8 +59,8 @@ pub enum PayError {
     TakenBack,
     #[error("the payment is over: {0:?}")]
     Over(PaymentStatus),
-    #[error("the server's blocks are far behind the clock: try another server or wait")]
-    BehindTheClock,
+    #[error("the server's block height doesn't fit the clock: try another server or wait")]
+    OffTheClock,
     #[error("a memo has at most 512 bytes")]
     MemoTooLong,
     #[error("back up this member first: the vault's address is shown after that")]
@@ -222,8 +222,8 @@ impl Facts {
         purpose: &Purpose,
         act: impl FnOnce(&View<'_, ZafeNetwork>, Intent<'_>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
-        if self.view.is_behind_the_clock {
-            return Err(PayError::BehindTheClock);
+        if self.view.is_off_the_clock {
+            return Err(PayError::OffTheClock);
         }
         let payees = match purpose {
             Purpose::Pay(payees) => read_payees(payees)?,
@@ -802,8 +802,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     fn sign_policy_change(&self, change: &PolicyChange) -> Result<Vec<u8>, PayError> {
-        if self.facts.view.is_behind_the_clock {
-            return Err(PayError::BehindTheClock);
+        if self.facts.view.is_off_the_clock {
+            return Err(PayError::OffTheClock);
         }
         self.facts.policy(&self.state).may_sign(
             change,
@@ -902,6 +902,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 }
 
 fn note_changes(facts: &mut Facts, state: &VaultState, files: &VaultFiles) -> Result<(), PayError> {
+    let tip = facts.view.tip;
+    if facts.view.is_off_the_clock || !tip.is_fresh(facts.now_secs) {
+        return Ok(());
+    }
     let mut is_new = false;
     for change in state.policy.accepted() {
         facts.seen_at.entry(change.hash()).or_insert_with(|| {

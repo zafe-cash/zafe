@@ -390,16 +390,21 @@ fn a_mining_reward_is_never_offered_as_a_coin() {
 }
 
 #[test]
-fn a_height_that_fell_behind_the_clock_is_noticed() {
+fn a_height_that_doesnt_fit_the_clock_is_noticed() {
     let after = |blocks: u32, seconds: u64| Tip {
         height: TIP + blocks,
         time_secs: NOW + seconds,
     };
     let day = 24 * 3600;
     assert!(after(BLOCKS_PER_DAY, day).keeps_pace_with(tip()));
-    assert!(after(BLOCKS_PER_DAY - 700, day).keeps_pace_with(tip()));
-    assert!(!after(BLOCKS_PER_DAY - 1_000, day).keeps_pace_with(tip()));
+    assert!(after(BLOCKS_PER_DAY - 500, day).keeps_pace_with(tip()));
+    assert!(!after(BLOCKS_PER_DAY - 600, day).keeps_pace_with(tip()));
     assert!(!after(0, day).keeps_pace_with(tip()));
-    assert!(after(2 * BLOCKS_PER_DAY, day).keeps_pace_with(tip()));
+    assert!(!after(2 * BLOCKS_PER_DAY, day).keeps_pace_with(tip()));
+    assert!(after(BLOCKS_PER_DAY + 500, day).keeps_pace_with(tip()));
+    let slow = after(BLOCKS_PER_DAY - 1, day);
+    assert_eq!(slow.furthest_ahead(tip()), tip());
+    let fast = after(BLOCKS_PER_DAY, day);
+    assert_eq!(fast.furthest_ahead(tip()), fast);
     assert!(after(0, 3 * 3600).keeps_pace_with(tip()));
 }

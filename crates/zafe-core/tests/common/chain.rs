@@ -18,9 +18,9 @@ use zafe_core::{
     zrng::zrng,
 };
 use zcash_primitives::transaction::Transaction;
-use zcash_protocol::consensus::NetworkType;
+use zcash_protocol::consensus::Parameters;
 
-pub const START: u32 = 5_000;
+pub const START: u32 = 5_000_000;
 pub const NOW: u64 = 1_800_000_000;
 pub const ZEC: u64 = 100_000_000;
 const WINDOW: u32 = 24_192;
@@ -36,6 +36,7 @@ pub struct Node {
     pub shift: u64,
     pub tip_lag: u32,
     pub later_secs: u64,
+    pub tip_lead: u32,
 }
 
 #[derive(Clone, Default)]
@@ -101,13 +102,19 @@ fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seeds = [91, 92].map(|number| MemberSeed::new([number; 64]));
-    let network = NetworkType::Regtest;
+    let name = if address.starts_with("turegtest") {
+        "regtest"
+    } else {
+        "test"
+    };
+    let known = ZafeNetwork::from_name(name).unwrap();
+    let network = known.network_type();
     let keys = seeds
         .iter()
         .map(|seed| seed.member_key(network, 0).unwrap())
         .collect();
     let payer = Vault::new(network, 0, 2, keys).unwrap();
-    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let chain = Chain::new(known, None);
     let mut txid = [0; 32];
     txid[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
     let coins = [Coin {
@@ -161,7 +168,7 @@ impl ChainServer for TestChain {
         let node = self.0.lock().unwrap();
         Ok(ServerTip {
             tip: Tip {
-                height: node.height - node.tip_lag,
+                height: node.height - node.tip_lag + node.tip_lead,
                 time_secs: NOW + node.later_secs,
             },
             announced_upgrade: None,

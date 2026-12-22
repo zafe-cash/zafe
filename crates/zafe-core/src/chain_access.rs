@@ -125,7 +125,7 @@ pub struct ReadyPayment {
 struct ChainCopy {
     addresses: Vec<String>,
     height: u32,
-    time_secs: u64,
+    pace: (u32, u64),
     mined: Vec<(u32, Vec<u8>)>,
 }
 
@@ -230,7 +230,7 @@ pub struct ChainView {
     pub chain: Chain<ZafeNetwork>,
     pub tip: Tip,
     pub history: History,
-    pub is_behind_the_clock: bool,
+    pub is_off_the_clock: bool,
 }
 
 pub async fn read_chain<S: ChainServer>(
@@ -256,14 +256,15 @@ pub async fn read_chain<S: ChainServer>(
     if copy.height > 0 {
         lightwalletd::check_server_tip(tip.height, Some(copy.height))?;
     }
-    let earlier = Tip {
-        height: copy.height,
-        time_secs: copy.time_secs,
+    let (height, time_secs) = copy.pace;
+    let earlier = if height > 0 {
+        Tip { height, time_secs }
+    } else {
+        tip
     };
-    let is_behind_the_clock = copy.height > 0
-        && !matches!(network, ZafeNetwork::Regtest(_))
-        && !tip.keeps_pace_with(earlier);
-    let kept = if is_behind_the_clock { earlier } else { tip };
+    let is_off_the_clock =
+        !matches!(network, ZafeNetwork::Regtest(_)) && !tip.keeps_pace_with(earlier);
+    let pace = tip.furthest_ahead(earlier);
     let from = copy
         .height
         .saturating_sub(REREAD_BLOCKS)
@@ -295,23 +296,25 @@ pub async fn read_chain<S: ChainServer>(
         }
     }
     let history = read_history(vaults, &mined)?;
-    files.write(
-        state_dir::CHAIN_COPY,
-        Format::ChainCopy,
-        &ChainCopy {
-            addresses,
-            height: kept.height,
-            time_secs: kept.time_secs,
-            mined: mined
-                .into_iter()
-                .map(|entry| (entry.height, entry.bytes))
-                .collect(),
-        },
-    )?;
+    if !is_off_the_clock {
+        files.write(
+            state_dir::CHAIN_COPY,
+            Format::ChainCopy,
+            &ChainCopy {
+                addresses,
+                height: tip.height,
+                pace: (pace.height, pace.time_secs),
+                mined: mined
+                    .into_iter()
+                    .map(|entry| (entry.height, entry.bytes))
+                    .collect(),
+            },
+        )?;
+    }
     Ok(ChainView {
         chain: Chain::new(network, announced_upgrade),
         tip,
         history,
-        is_behind_the_clock,
+        is_off_the_clock,
     })
 }

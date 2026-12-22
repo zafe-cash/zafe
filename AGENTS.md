@@ -142,8 +142,10 @@ either. The ones that lose money when broken:
 - **A new payment never picks a held coin** unless it names the payment it replaces.
 - **The log has no trusted time.** Each phone notes the height at which it first saw a policy change
   complete (`VaultFiles::changes_seen`); a loosening waits a full old delay from there.
-- **A height that fell behind the clock stops every signature** (`Tip::keeps_pace_with`): a server could
-  otherwise shorten a delay. Regtest is exempt.
+- **A height that doesn't fit the clock stops every signature** (`Tip::keeps_pace_with`), is never
+  remembered, and never dates a policy change: a server could otherwise shorten a delay. The anchor moves
+  only to tips further ahead (`furthest_ahead`), or a server could lag a little more each time. Regtest is
+  exempt.
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
@@ -164,7 +166,8 @@ returns `NotAvailableYet`, and the bridge's `create_vault` always makes a testne
   Not ours: PCZTs, Zcash encodings, app JSON caches. The FROST removal raised `ENVELOPE` 2,
   `RELAY_API` 3, `INVITE` 4, `BACKUP` 4, `VAULT_EVENT` 13, `DESCRIPTOR` 2 and `VAULT_MATERIAL` 3 and
   dropped the older decoders: **a relay from this branch locks out every shipped app**, and testnet's
-  deploys on push to `main`.
+  deploys on push to `main`. The ZIP 48 vault filled in those same unshipped versions and added
+  `SAFETY_REVEAL`, `SETUP_MESSAGE`, `SETUP_LOG_KEY`, `CHAIN_COPY`, `READY_PAYMENT` and `CHANGES_SEEN` (1).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.

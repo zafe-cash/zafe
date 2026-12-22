@@ -4,6 +4,8 @@ use zcash_protocol::consensus::{
 
 pub const BLOCKS_PER_HOUR: u32 = 144;
 pub const BLOCKS_PER_DAY: u32 = 24 * BLOCKS_PER_HOUR;
+const PACE_PERCENT: u64 = 3;
+const PACE_BLOCKS: u64 = 3 * BLOCKS_PER_HOUR as u64;
 pub const TIP_LEAD_BLOCKS: u32 = BLOCKS_PER_HOUR / 2;
 pub const TIP_CLOCK_SECS: u64 = 30 * 60;
 
@@ -24,11 +26,22 @@ impl Tip {
         self.time_secs.abs_diff(now_secs) <= TIP_CLOCK_SECS
     }
 
+    fn due_since(&self, earlier: Tip) -> u64 {
+        self.time_secs.saturating_sub(earlier.time_secs) / (3600 / u64::from(BLOCKS_PER_HOUR))
+    }
+
     pub fn keeps_pace_with(&self, earlier: Tip) -> bool {
-        let seconds = self.time_secs.saturating_sub(earlier.time_secs);
-        let expected = seconds / (3600 / u64::from(BLOCKS_PER_HOUR));
-        let allowed = expected / 10 + 3 * u64::from(BLOCKS_PER_HOUR);
-        u64::from(self.height) + allowed >= u64::from(earlier.height) + expected
+        let due = self.due_since(earlier);
+        let allowed = due * PACE_PERCENT / 100 + PACE_BLOCKS;
+        u64::from(self.height).abs_diff(u64::from(earlier.height) + due) <= allowed
+    }
+
+    pub fn furthest_ahead(self, earlier: Tip) -> Tip {
+        if u64::from(self.height) >= u64::from(earlier.height) + self.due_since(earlier) {
+            self
+        } else {
+            earlier
+        }
     }
 }
 
