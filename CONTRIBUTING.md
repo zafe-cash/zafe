@@ -50,7 +50,6 @@ Read these first:
 cargo fmt --all --check
 cargo +stable clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-python3 scripts/check_zip2005_vectors.py   # ZIP 2005 vectors, independent check
 scripts/check-no-telemetry.sh
 python3 scripts/check_docs_sync.py         # docs match the app and the relay
 python3 scripts/check_typography.py        # app type scale

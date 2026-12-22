@@ -75,16 +75,6 @@ Rust (CI runs the latest stable with `-D warnings`; the minimum is `rust-version
 ```bash
 cargo fmt --all && cargo clippy --workspace --all-targets
 cargo test --workspace
-
-# ZIP 2005 key-derivation vectors, checked independently in Python
-python3 scripts/check_zip2005_vectors.py
-
-# Live regtest (Docker): an in-process end-to-end spend
-cargo test -p zafe-core --test regtest_e2e -- --ignored --nocapture
-# Three separate `zafe` CLI members through the relay on regtest
-scripts/m0-e2e.sh
-# The same three move their vault between two relays
-scripts/move-e2e.sh
 ```
 
 App (Flutter 3.50.2, as in CI and `app/.fvmrc`):
