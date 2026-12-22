@@ -420,3 +420,36 @@ fn all_coins_move_to_the_next_set_and_late_ones_follow() {
     let checked = check(&world.view(), &follow[0].pczt, Intent::FromOldAddress, &[]).unwrap();
     assert_eq!(checked.outflow, 0);
 }
+
+#[test]
+fn a_finished_transaction_with_a_spoiled_proof_is_refused() {
+    let world = World::new();
+    let payees = [shielded_payee(11, ZEC, "hello")];
+    let pczt = pay(&world, 1, &payees, None);
+    let approvals = [
+        world.approve_as(1, &pczt, Intent::Pay(&payees)),
+        world.approve_as(2, &pczt, Intent::Pay(&payees)),
+    ];
+    let finished = complete(&world, &pczt, &approvals).unwrap();
+    let transaction = read(&finished);
+    let shielded = transaction.ironwood_bundle().unwrap();
+    let proof = shielded.authorization().proof().as_ref();
+    let start = finished
+        .bytes
+        .windows(64)
+        .position(|window| window == &proof[..64])
+        .unwrap();
+    let mut spoiled = finished.bytes.clone();
+    spoiled[start + proof.len() - 40] ^= 1;
+    let check = |bytes: &[u8]| {
+        check_finished(
+            bytes,
+            &Pczt::parse(&pczt).unwrap(),
+            &world.vault,
+            Some(proof_keys()),
+            &mut rng(7),
+        )
+    };
+    assert_eq!(check(&finished.bytes), Ok(()));
+    assert_eq!(check(&spoiled), Err(ApprovalError::BadProof));
+}
