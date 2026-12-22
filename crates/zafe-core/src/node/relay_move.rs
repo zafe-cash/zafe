@@ -66,7 +66,7 @@ pub fn followed_relay_in(dir: &std::path::Path, material: &VaultMaterial) -> Opt
     let ms = MoveState::load(dir, &material.descriptor.vault_id, &material.log_key)?;
     let relay = if ms.switched {
         VaultRelay {
-            url: Some(ms.target.relay.clone()),
+            url: ms.target.relay.clone(),
             label: ms.target.label,
             create_token: ms.create_token.clone(),
         }

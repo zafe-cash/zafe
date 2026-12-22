@@ -114,34 +114,11 @@ pub struct VaultIds {
     pub label: MailboxId,
 }
 
-impl VaultIds {
-    pub const fn legacy(id: MailboxId) -> Self {
-        Self {
-            vault: id,
-            label: id,
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultRelay {
-    pub url: Option<String>,
+    pub url: String,
     pub label: MailboxId,
     pub create_token: Option<String>,
-}
-
-impl VaultRelay {
-    pub fn legacy(vault_id: MailboxId) -> Self {
-        Self {
-            url: None,
-            label: vault_id,
-            create_token: None,
-        }
-    }
-
-    pub fn url_or<'a>(&'a self, default: &'a str) -> &'a str {
-        self.url.as_deref().unwrap_or(default)
-    }
 }
 
 impl core::fmt::Debug for VaultRelay {
@@ -158,7 +135,7 @@ impl core::fmt::Debug for VaultRelay {
 pub struct Invite {
     pub vault_id: MailboxId,
     pub label: MailboxId,
-    pub relay_url: Option<String>,
+    pub relay_url: String,
     pub join_token: [u8; 32],
     pub creator: [u8; 32],
     pub threshold: u16,
@@ -326,7 +303,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
     Ok(Invite {
         vault_id,
         label,
-        relay_url: Some(relay.base_url().to_owned()),
+        relay_url: relay.base_url().to_owned(),
         join_token,
         creator: creator.public().sig_pk,
         threshold,
@@ -1403,7 +1380,7 @@ mod tests {
         Invite {
             vault_id: [7; 16],
             label: [8; 16],
-            relay_url: Some("https://testnet.relay.zafe.cash".into()),
+            relay_url: "https://testnet.relay.zafe.cash".into(),
             join_token: [9; 32],
             creator: [3; 32],
             threshold: 2,

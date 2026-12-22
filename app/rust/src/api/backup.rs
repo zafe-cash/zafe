@@ -79,17 +79,13 @@ pub struct ExportedBackup {
 }
 
 pub fn export_vault_backup(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     invite: String,
     names: Vec<SignerName>,
     passphrase: String,
 ) -> Result<ExportedBackup, ZafeError> {
-    let mut m = super::vault::material(&material)?;
-    if m.relay.url.is_none() {
-        m.relay.url = Some(relay_url.trim_end_matches('/').to_owned());
-    }
+    let m = super::vault::material(&material)?;
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {
         ZafeError::new(
             ZafeErrorKind::Other,

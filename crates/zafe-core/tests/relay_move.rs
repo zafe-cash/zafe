@@ -77,7 +77,7 @@ impl World {
 
     fn here(&self, i: usize) -> RelayClient {
         let m = self.material(i);
-        self.client(i, m.relay.url.as_deref().unwrap_or(&self.old))
+        self.client(i, &m.relay.url)
     }
 
     async fn len(&self, i: usize, client: &RelayClient) -> u64 {
@@ -335,7 +335,7 @@ async fn a_new_entry_on_the_new_relay_before_the_switch_is_refused() {
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut m = w.material(0);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let mut rng = StdRng::seed_from_u64(1);
     let err = set_name(&w.client(0, &new), &w.ids[0], &m, "Alice", &mut rng)

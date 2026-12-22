@@ -30,6 +30,7 @@ class _Api implements RustLibApi {
         threshold: 2,
         members: 3,
         creatorHex: _me,
+        relayUrl: 'https://relay.example.org',
       );
 
   @override

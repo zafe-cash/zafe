@@ -22,14 +22,12 @@ String suggestBackupPassphrase() =>
     RustLib.instance.api.crateApiBackupSuggestBackupPassphrase();
 
 Future<ExportedBackup> exportVaultBackup({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String invite,
   required List<SignerName> names,
   required String passphrase,
 }) => RustLib.instance.api.crateApiBackupExportVaultBackup(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   invite: invite,

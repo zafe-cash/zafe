@@ -58,7 +58,7 @@ extension _DeskJoin on _JoinVaultScreenState {
                         ),
                         Text(
                           '${info.threshold} of ${info.members} · '
-                          '${relayHost(info.relayUrl ?? ref.watch(endpointsProvider).relayUrl)}',
+                          '${relayHost(info.relayUrl)}',
                           style: DesktopType.body.copyWith(color: d.muted),
                         ),
                       ],

@@ -231,7 +231,6 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     try {
       await link_api.notifyReadersMoved(
-        relayUrl: _endpoints.relayUrl,
         seeds: seeds,
         oldMaterial: from,
         newMaterial: material,
@@ -325,11 +324,7 @@ class VaultNotifier extends Notifier<VaultState> {
         state.inviteInfo?.creatorHex == rust.identityPublicKey(seeds: seeds);
     if (!creator || (state.membership?.sealed ?? false)) return;
     try {
-      await rust.renewInvite(
-        relayUrl: _endpoints.relayUrl,
-        seeds: seeds,
-        invite: invite,
-      );
+      await rust.renewInvite(seeds: seeds, invite: invite);
     } catch (e) {
       debugPrint('renewing the invite failed: $e');
     }
@@ -345,11 +340,7 @@ class VaultNotifier extends Notifier<VaultState> {
         invite != null &&
         info?.creatorHex == rust.identityPublicKey(seeds: seeds)) {
       try {
-        await rust.cancelSetup(
-          relayUrl: _endpoints.relayUrl,
-          seeds: seeds,
-          invite: invite,
-        );
+        await rust.cancelSetup(seeds: seeds, invite: invite);
       } catch (_) {}
     }
     await removeVault(id);
@@ -380,11 +371,7 @@ class VaultNotifier extends Notifier<VaultState> {
             ),
           );
       try {
-        deleted = await rust.cancelSetup(
-          relayUrl: _endpoints.relayUrl,
-          seeds: seeds,
-          invite: invite,
-        );
+        deleted = await rust.cancelSetup(seeds: seeds, invite: invite);
       } catch (_) {
         deleted = false;
       }
@@ -401,11 +388,7 @@ class VaultNotifier extends Notifier<VaultState> {
       return;
     }
     final id = rust.generateIdentity();
-    await rust.joinVault(
-      relayUrl: _endpoints.relayUrl,
-      seeds: id.seeds,
-      invite: trimmed,
-    );
+    await rust.joinVault(seeds: id.seeds, invite: trimmed);
     await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
     await MyName.setPending(vaultId, myName);
     state = state.copyWith(clearReturnTo: true);
@@ -444,7 +427,6 @@ class VaultNotifier extends Notifier<VaultState> {
 
   Future<rust.SetupProgress> setupStep() async {
     final progress = await stepSetup(
-      endpoints: _endpoints,
       vaultId: state.activeId!,
       seeds: state.identity!,
       invite: state.invite!,

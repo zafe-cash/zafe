@@ -45,18 +45,12 @@ pub(crate) fn identity(seeds: &[u8]) -> Result<Identity, ZafeError> {
     }
 }
 
-pub(crate) fn vault_relay(default_url: &str, m: &VaultMaterial) -> RelayClient {
-    RelayClient::pooled(m.relay.url_or(default_url))
-        .with_create_token(m.relay.create_token.as_deref())
+pub(crate) fn vault_relay(m: &VaultMaterial) -> RelayClient {
+    RelayClient::pooled(m.relay.url.as_str()).with_create_token(m.relay.create_token.as_deref())
 }
 
-pub(crate) fn invite_relay(
-    default_url: &str,
-    invite: &Invite,
-    create_token: Option<&str>,
-) -> RelayClient {
-    RelayClient::pooled(invite.relay_url.as_deref().unwrap_or(default_url))
-        .with_create_token(create_token)
+fn invite_relay(invite: &Invite) -> RelayClient {
+    RelayClient::pooled(invite.relay_url.as_str())
 }
 
 pub(crate) fn material(bytes: &[u8]) -> Result<VaultMaterial, ZafeError> {
@@ -92,7 +86,7 @@ pub struct InviteInfo {
     pub threshold: u16,
     pub members: u16,
     pub creator_hex: String,
-    pub relay_url: Option<String>,
+    pub relay_url: String,
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -127,15 +121,11 @@ pub fn create_vault(
     Ok(invite?.encode())
 }
 
-pub fn join_vault(relay_url: String, seeds: Vec<u8>, invite: String) -> Result<(), ZafeError> {
+pub fn join_vault(seeds: Vec<u8>, invite: String) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
     let mut watch = crate::diag::Stopwatch::new("join");
-    let joined = runtime().block_on(node::join_vault(
-        &invite_relay(&relay_url, &invite, None),
-        &me,
-        &invite,
-    ));
+    let joined = runtime().block_on(node::join_vault(&invite_relay(&invite), &me, &invite));
     watch.lap("relay");
     watch.finish();
     joined?;
@@ -151,14 +141,13 @@ pub struct SetupProgress {
 }
 
 pub fn setup_step(
-    relay_url: String,
     seeds: Vec<u8>,
     invite: String,
     state_dir: String,
 ) -> Result<SetupProgress, ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
-    let relay = invite_relay(&relay_url, &invite, None);
+    let relay = invite_relay(&invite);
     let dir = PathBuf::from(state_dir);
     let key = FileKey::derive(&seeds, &invite.vault_id);
     let mut watch = crate::diag::Stopwatch::new("setup");
@@ -183,24 +172,16 @@ pub fn forget_setup(state_dir: String) -> Result<(), ZafeError> {
         .map_err(|e| ZafeError::invalid(format!("setup state: {e}")))
 }
 
-pub fn renew_invite(relay_url: String, seeds: Vec<u8>, invite: String) -> Result<bool, ZafeError> {
+pub fn renew_invite(seeds: Vec<u8>, invite: String) -> Result<bool, ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
-    Ok(runtime().block_on(node::renew_invite(
-        &invite_relay(&relay_url, &invite, None),
-        &me,
-        &invite,
-    ))?)
+    Ok(runtime().block_on(node::renew_invite(&invite_relay(&invite), &me, &invite))?)
 }
 
-pub fn cancel_setup(relay_url: String, seeds: Vec<u8>, invite: String) -> Result<bool, ZafeError> {
+pub fn cancel_setup(seeds: Vec<u8>, invite: String) -> Result<bool, ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
-    Ok(runtime().block_on(node::cancel_setup(
-        &invite_relay(&relay_url, &invite, None),
-        &me,
-        &invite,
-    ))?)
+    Ok(runtime().block_on(node::cancel_setup(&invite_relay(&invite), &me, &invite))?)
 }
 
 pub struct VaultSummary {
@@ -244,29 +225,23 @@ pub fn chain_tip(lightwalletd_url: String) -> Result<u32, ZafeError> {
 }
 
 pub fn register_push(
-    relay_url: String,
     seeds: Vec<u8>,
-    vault_id: String,
     material: Option<Vec<u8>>,
     invite: Option<String>,
     platform: String,
     token: String,
 ) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
-    let vault_id: [u8; 16] = hex::decode(&vault_id)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| ZafeError::invalid("bad vault id"))?;
     let (relay, mailbox) = match (material, invite) {
         (Some(bytes), _) => {
             let m = self::material(&bytes)?;
-            (vault_relay(&relay_url, &m), m.label())
+            (vault_relay(&m), m.label())
         }
         (None, Some(text)) => {
             let i = Invite::decode(&text)?;
-            (invite_relay(&relay_url, &i, None), i.label)
+            (invite_relay(&i), i.label)
         }
-        (None, None) => (RelayClient::pooled(relay_url), vault_id),
+        (None, None) => return Err(ZafeError::invalid("a vault or an invite is needed")),
     };
     let platform = match platform.as_str() {
         "fcm" => zafe_proto::relay::PushPlatform::Fcm,
@@ -280,20 +255,15 @@ pub fn register_push(
 
 pub struct VaultRelaySettings {
     pub url: String,
-    pub uses_default: bool,
     pub label: String,
     pub has_create_token: bool,
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn vault_relay_settings(
-    material: Vec<u8>,
-    default_relay_url: String,
-) -> Result<VaultRelaySettings, ZafeError> {
+pub fn vault_relay_settings(material: Vec<u8>) -> Result<VaultRelaySettings, ZafeError> {
     let m = self::material(&material)?;
     Ok(VaultRelaySettings {
-        url: m.relay.url_or(&default_relay_url).to_owned(),
-        uses_default: m.relay.url.is_none(),
+        url: m.relay.url.clone(),
         label: hex::encode(m.label()),
         has_create_token: m.relay.create_token.is_some(),
     })
@@ -307,18 +277,6 @@ pub fn set_vault_create_token(
     let mut m = self::material(&material)?;
     m.relay.create_token = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     Ok(m.to_bytes()?)
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn pin_vault_relay(material: Vec<u8>, relay_url: String) -> Result<Option<Vec<u8>>, ZafeError> {
-    let mut m = self::material(&material)?;
-    if m.relay.url.is_some() {
-        return Ok(None);
-    }
-    let url = zafe_core::moves::normalize_relay_url(&relay_url)
-        .ok_or_else(|| ZafeError::invalid("not a relay address"))?;
-    m.relay.url = Some(url);
-    Ok(Some(m.to_bytes()?))
 }
 
 pub struct RelayStatusInfo {

@@ -18,21 +18,19 @@ fn kind<T>(r: Result<T, ZafeError>) -> ZafeErrorKind {
 }
 
 struct Phone {
-    url: String,
     dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
 }
 
 impl Phone {
-    fn of(url: &str, id: &Identity, m: &zafe_core::node::VaultMaterial) -> Self {
+    fn of(id: &Identity, m: &zafe_core::node::VaultMaterial) -> Self {
         let dir = std::env::temp_dir().join(format!(
             "zafe-link-bridge-phone-{}-{}",
             std::process::id(),
             hex::encode(&id.public().sig_pk[..6])
         ));
         Self {
-            url: url.to_owned(),
             dir: dir.to_string_lossy().into_owned(),
             seeds: id.seeds().to_bytes(),
             material: m.to_bytes().unwrap(),
@@ -41,7 +39,6 @@ impl Phone {
 
     fn grant(&self, code: &str) -> Result<(), ZafeError> {
         link::link_grant(
-            self.url.clone(),
             self.dir.clone(),
             self.seeds.clone(),
             self.material.clone(),
@@ -51,13 +48,8 @@ impl Phone {
 
     fn words(&self, code: &str) -> String {
         for _ in 0..100 {
-            if let Some(w) = link::link_words(
-                self.url.clone(),
-                self.seeds.clone(),
-                self.material.clone(),
-                code.into(),
-            )
-            .unwrap()
+            if let Some(w) =
+                link::link_words(self.seeds.clone(), self.material.clone(), code.into()).unwrap()
             {
                 return w;
             }
@@ -68,7 +60,6 @@ impl Phone {
 
     fn refuse(&self, code: &str) {
         link::link_refuse(
-            self.url.clone(),
             self.dir.clone(),
             self.seeds.clone(),
             self.material.clone(),
@@ -78,7 +69,7 @@ impl Phone {
     }
 
     fn listed(&self) -> Vec<String> {
-        link::linked_computers(self.url.clone(), self.seeds.clone(), self.material.clone())
+        link::linked_computers(self.seeds.clone(), self.material.clone())
             .unwrap()
             .into_iter()
             .filter(|c| !c.revoked)
@@ -88,7 +79,6 @@ impl Phone {
 
     fn drafts(&self, readers: &[String], clean: bool) -> Vec<link::LinkDraft> {
         link::link_drafts(
-            self.url.clone(),
             self.seeds.clone(),
             self.material.clone(),
             readers.to_vec(),
@@ -120,8 +110,8 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     let url = serve(&rt, zafe_relay::Relay::new().router());
     let relay = RelayClient::new(url.clone());
     let (ids, material) = rt.block_on(two_member_vault(&relay));
-    let phone = Phone::of(&url, &ids[0], &material);
-    let other = Phone::of(&url, &ids[1], &material);
+    let phone = Phone::of(&ids[0], &material);
+    let other = Phone::of(&ids[1], &material);
 
     assert!(link::is_link_code(" ZAFE-LINK-V1:00".into()));
     assert!(!link::is_link_code("zcash:u1abc".into()));
@@ -156,7 +146,6 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     assert!(phone.listed().contains(&reader_of(&left)));
     assert_eq!(
         link::revoke_pending_links(
-            url.clone(),
             phone.dir.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
@@ -204,7 +193,6 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     let mut sent = false;
     for _ in 0..100 {
         if link::link_send_material(
-            url.clone(),
             phone.dir.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
@@ -271,7 +259,6 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         "a read in the background leaves the draft"
     );
     link::clear_link_draft(
-        url.clone(),
         phone.seeds.clone(),
         phone.material.clone(),
         drafts[0].cursor,
@@ -281,7 +268,6 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
 
     assert_eq!(
         link::notify_readers_moved(
-            url.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
             phone.material.clone(),
@@ -313,7 +299,6 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     );
 
     link::unlink_computer(
-        url.clone(),
         phone.seeds.clone(),
         phone.material.clone(),
         reader_of(&code),

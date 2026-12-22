@@ -162,7 +162,7 @@ async fn view(
     Invite {
         vault_id,
         label,
-        relay_url: Some(relay.base_url().to_owned()),
+        relay_url: relay.base_url().to_owned(),
         join_token: token,
         creator: ids[0].public().sig_pk,
         threshold: 2,

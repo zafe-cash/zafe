@@ -36,7 +36,6 @@ class LiveActivityPolicy {
 
 typedef WatchStarter =
     Stream<rust.VaultActivity> Function({
-      required String relayUrl,
       required List<int> seeds,
       required List<int> material,
       required int watchId,
@@ -44,12 +43,10 @@ typedef WatchStarter =
 typedef WatchStopper = void Function(int watchId);
 
 Stream<rust.VaultActivity> _rustStart({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required int watchId,
 }) => rust.watchVault(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   watchId: PlatformInt64Util.from(watchId),
@@ -89,21 +86,12 @@ class LiveVaultWatch {
 
   Duration get pollInterval => policy.pollInterval;
 
-  void start({
-    required String relayUrl,
-    required List<int> seeds,
-    required List<int> material,
-  }) {
+  void start({required List<int> seeds, required List<int> material}) {
     stop();
     final id = _nextId();
     _watchId = id;
-    _subscription =
-        _starter(
-          relayUrl: relayUrl,
-          seeds: seeds,
-          material: material,
-          watchId: id,
-        ).listen(
+    _subscription = _starter(seeds: seeds, material: material, watchId: id)
+        .listen(
           (event) => _onEvent(id, event),
           onError: (Object e) {
             debugPrint('vault watch failed: ${describeError(e)}');

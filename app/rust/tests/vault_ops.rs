@@ -29,9 +29,9 @@ fn the_log_loads_and_every_vault_operation_says_it_is_not_available_yet() {
         .to_bytes()
         .unwrap();
 
-    vault_log::set_my_name(url.clone(), seeds.clone(), bytes.clone(), "Alice".into()).unwrap();
-    vault_log::attest_backup(url.clone(), seeds.clone(), bytes.clone()).unwrap();
-    let log = vault_log::load_vault_log(url.clone(), seeds.clone(), bytes.clone()).unwrap();
+    vault_log::set_my_name(seeds.clone(), bytes.clone(), "Alice".into()).unwrap();
+    vault_log::attest_backup(seeds.clone(), bytes.clone()).unwrap();
+    let log = vault_log::load_vault_log(seeds.clone(), bytes.clone()).unwrap();
     assert_eq!(log.shared_names.len(), 1);
     assert_eq!(log.shared_names[0].name, "Alice");
     assert_eq!(log.backed_up, vec![hex::encode(ids[0].public().sig_pk)]);
@@ -116,10 +116,9 @@ fn a_setup_reaches_the_four_words_and_stops_before_the_keys() {
         vault::generate_identity().seeds,
     );
     let invite = vault::create_vault(url.clone(), a.clone(), "Grants".into(), 2, 2, None).unwrap();
-    vault::join_vault(url.clone(), b.clone(), invite.clone()).unwrap();
+    vault::join_vault(b.clone(), invite.clone()).unwrap();
     let step = |seeds: &Vec<u8>, name: &str| {
         vault::setup_step(
-            url.clone(),
             seeds.clone(),
             invite.clone(),
             dir.path().join(name).to_string_lossy().into_owned(),

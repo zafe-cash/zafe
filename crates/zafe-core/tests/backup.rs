@@ -39,7 +39,11 @@ fn material_of(ids: &[&Identity]) -> VaultMaterial {
         descriptor,
         log_key_epoch: 0,
         log_key: [6; 32],
-        relay: zafe_core::node::VaultRelay::legacy([7; 16]),
+        relay: zafe_core::node::VaultRelay {
+            url: "https://relay.example.org".into(),
+            label: [7; 16],
+            create_token: None,
+        },
     }
 }
 

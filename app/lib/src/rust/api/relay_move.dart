@@ -12,13 +12,11 @@ MoveLinkInfo parseMoveLink({required String text}) =>
     RustLib.instance.api.crateApiRelayMoveParseMoveLink(text: text);
 
 Future<RelayMoveStarted> startRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String newRelayUrl,
   String? createToken,
 }) => RustLib.instance.api.crateApiRelayMoveStartRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   newRelayUrl: newRelayUrl,
@@ -26,43 +24,35 @@ Future<RelayMoveStarted> startRelayMove({
 );
 
 Future<RelayMoveStatus> followRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String link,
 }) => RustLib.instance.api.crateApiRelayMoveFollowRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   link: link,
 );
 
 Future<RelayMoveStatus?> relayMoveStatus({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveRelayMoveStatus(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<void> cancelRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveCancelRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<RelayMoveNotice?> relayMoveNotice({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveRelayMoveNotice(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );

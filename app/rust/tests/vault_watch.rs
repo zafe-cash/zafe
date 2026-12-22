@@ -16,15 +16,9 @@ use zafe_core::{
 };
 use zafe_proto::{Envelope, Identity, Kind};
 
-fn start(
-    relay_url: &str,
-    id: &Identity,
-    material: &VaultMaterial,
-    watch_id: i64,
-) -> Receiver<VaultActivity> {
+fn start(id: &Identity, material: &VaultMaterial, watch_id: i64) -> Receiver<VaultActivity> {
     let (tx, rx) = mpsc::channel();
     watch_vault_with(
-        relay_url.to_owned(),
         id.seeds().to_bytes(),
         material.to_bytes().unwrap(),
         watch_id,
@@ -64,7 +58,7 @@ fn vault_watch_reports_activity_and_stops() {
     let relay = RelayClient::new(url.clone());
     let (ids, material) = rt.block_on(two_member_vault(&relay));
 
-    let events = start(&url, &ids[0], &material, 1);
+    let events = start(&ids[0], &material, 1);
     assert_eq!(next(&events), VaultActivityKind::Connected);
 
     let mut rng = StdRng::seed_from_u64(7);
@@ -89,9 +83,9 @@ fn vault_watch_reports_activity_and_stops() {
     stop_vault_watch(1);
     assert_ended(&events);
 
-    let first = start(&url, &ids[0], &material, 2);
+    let first = start(&ids[0], &material, 2);
     assert_eq!(next(&first), VaultActivityKind::Connected);
-    let second = start(&url, &ids[0], &material, 3);
+    let second = start(&ids[0], &material, 3);
     assert_eq!(next(&second), VaultActivityKind::Connected);
     assert_ended(&first);
     stop_vault_watch(2);
@@ -111,7 +105,7 @@ fn vault_watch_reports_activity_and_stops() {
     assert_ended(&second);
 
     stop_vault_watch(4);
-    let overtaken = start(&url, &ids[0], &material, 4);
+    let overtaken = start(&ids[0], &material, 4);
     assert_ended(&overtaken);
 
     let old = serve(
@@ -119,8 +113,8 @@ fn vault_watch_reports_activity_and_stops() {
         axum::Router::new().route("/health", axum::routing::get(|| async { "ok" })),
     );
     let mut moved = material.clone();
-    moved.relay.url = Some(old.clone());
-    let events = start(&url, &ids[0], &moved, 5);
+    moved.relay.url = old.clone();
+    let events = start(&ids[0], &moved, 5);
     assert_eq!(next(&events), VaultActivityKind::Unsupported);
     assert_ended(&events);
 }

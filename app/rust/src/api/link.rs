@@ -78,7 +78,6 @@ fn grant_error(e: NodeError) -> ZafeError {
 }
 
 pub fn link_grant(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
@@ -87,7 +86,7 @@ pub fn link_grant(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     runtime()
         .block_on(phone::grant(
             &relay,
@@ -100,21 +99,15 @@ pub fn link_grant(
         .map_err(grant_error)
 }
 
-pub fn link_words(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    code: String,
-) -> Result<Option<String>> {
+pub fn link_words(seeds: Vec<u8>, material: Vec<u8>, code: String) -> Result<Option<String>> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(phone::await_words(&relay, &me, &m, &code))?)
 }
 
 pub fn link_send_material(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
@@ -123,7 +116,7 @@ pub fn link_send_material(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(phone::send_material(
         &relay,
         &me,
@@ -134,7 +127,6 @@ pub fn link_send_material(
 }
 
 pub fn link_refuse(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
@@ -143,7 +135,7 @@ pub fn link_refuse(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     match runtime().block_on(phone::refuse(&relay, &me, &m, &code, Path::new(&state_dir))) {
         Ok(()) => Ok(()),
         Err(NodeError::Relay(
@@ -162,7 +154,6 @@ pub fn link_refuse(
 }
 
 pub fn revoke_pending_links(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
@@ -170,7 +161,7 @@ pub fn revoke_pending_links(
 ) -> Result<u32> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let linked: Vec<[u8; 32]> = linked.iter().filter_map(|r| reader_key(r).ok()).collect();
     Ok(runtime().block_on(phone::settle_pending(
         &relay,
@@ -188,16 +179,11 @@ fn reader_key(hex_key: &str) -> Result<[u8; 32]> {
         .ok_or_else(|| ZafeError::invalid("not a computer key"))
 }
 
-pub fn unlink_computer(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    reader_hex: String,
-) -> Result<()> {
+pub fn unlink_computer(seeds: Vec<u8>, material: Vec<u8>, reader_hex: String) -> Result<()> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let reader = reader_key(&reader_hex)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     match runtime().block_on(phone::unlink(&relay, &me, &m, &reader)) {
         Ok(()) | Err(NodeError::Relay(RelayClientError::ReaderRevoked)) => Ok(()),
         Err(e) => Err(e.into()),
@@ -211,14 +197,10 @@ pub struct LinkedComputer {
     pub revoked: bool,
 }
 
-pub fn linked_computers(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-) -> Result<Vec<LinkedComputer>> {
+pub fn linked_computers(seeds: Vec<u8>, material: Vec<u8>) -> Result<Vec<LinkedComputer>> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let readers = runtime().block_on(phone::linked(&relay, &me, &m))?;
     Ok(readers
         .into_iter()
@@ -240,7 +222,6 @@ pub struct LinkDraft {
 }
 
 pub fn link_drafts(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     readers: Vec<String>,
@@ -248,7 +229,7 @@ pub fn link_drafts(
 ) -> Result<Vec<LinkDraft>> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let mine: Vec<[u8; 32]> = readers.iter().filter_map(|r| reader_key(r).ok()).collect();
     if mine.is_empty() {
         return Ok(Vec::new());
@@ -279,15 +260,10 @@ pub fn link_drafts(
     })
 }
 
-pub fn clear_link_draft(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    cursor: u64,
-) -> Result<()> {
+pub fn clear_link_draft(seeds: Vec<u8>, material: Vec<u8>, cursor: u64) -> Result<()> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(link::ack(&relay, &me, m.label(), &[cursor]))?)
 }
 
@@ -297,7 +273,6 @@ pub fn link_draft_lifetime_secs() -> u64 {
 }
 
 pub fn notify_readers_moved(
-    relay_url: String,
     seeds: Vec<u8>,
     old_material: Vec<u8>,
     new_material: Vec<u8>,
@@ -305,7 +280,7 @@ pub fn notify_readers_moved(
     let me = identity(&seeds)?;
     let from = self::material(&old_material)?;
     let to = self::material(&new_material)?;
-    let old = vault_relay(&relay_url, &from);
-    let new = vault_relay(&relay_url, &to);
+    let old = vault_relay(&from);
+    let new = vault_relay(&to);
     Ok(runtime().block_on(phone::notify_readers_moved(&old, &new, &me, &from, &to))? as u32)
 }

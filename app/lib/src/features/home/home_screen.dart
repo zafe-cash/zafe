@@ -21,7 +21,6 @@ import '../../core/widgets/app_tappable.dart';
 import '../../notifications/notification_primer.dart';
 import '../../notifications/vault_watch.dart';
 import '../../providers/app_notices_provider.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../services/live_vault_watch.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../vaults/vault_emblem.dart';
@@ -70,17 +69,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() => pinLegacyRelays(ref));
     Future.microtask(_refresh);
     _startPoll();
     unawaited(_startWatch());
     Future.microtask(_startLive);
     ref.listenManual(
       vaultProvider.select((v) => v.activeId),
-      (_, _) => _startLive(),
-    );
-    ref.listenManual(
-      endpointsProvider.select((e) => e.relayUrl),
       (_, _) => _startLive(),
     );
     ref.listenManual(
@@ -105,11 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _live.stop();
       return;
     }
-    _live.start(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
+    _live.start(seeds: vault.identity!, material: vault.material!);
   }
 
   final _linkNoticesShown = <String>{};

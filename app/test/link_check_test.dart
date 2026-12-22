@@ -41,7 +41,6 @@ class _Api implements RustLibApi {
 
   @override
   Future<List<rust_link.LinkedComputer>> crateApiLinkLinkedComputers({
-    required String relayUrl,
     required List<int> seeds,
     required List<int> material,
   }) async => const [];

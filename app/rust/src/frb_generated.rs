@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 722350299;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1493239123;
 
 // Section: executor
 
@@ -146,17 +146,12 @@ fn wire__crate__api__vault_log__attest_backup_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::vault_log::attest_backup(
-                        api_relay_url,
-                        api_seeds,
-                        api_material,
-                    )?;
+                    let output_ok = crate::api::vault_log::attest_backup(api_seeds, api_material)?;
                     Ok(output_ok)
                 })())
             }
@@ -332,18 +327,14 @@ fn wire__crate__api__relay_move__cancel_relay_move_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::relay_move::cancel_relay_move(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                        )?;
+                        let output_ok =
+                            crate::api::relay_move::cancel_relay_move(api_seeds, api_material)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -373,14 +364,12 @@ fn wire__crate__api__vault__cancel_setup_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::vault::cancel_setup(api_relay_url, api_seeds, api_invite)?;
+                    let output_ok = crate::api::vault::cancel_setup(api_seeds, api_invite)?;
                     Ok(output_ok)
                 })())
             }
@@ -617,7 +606,6 @@ fn wire__crate__api__link__clear_link_draft_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_cursor = <u64>::sse_decode(&mut deserializer);
@@ -626,7 +614,6 @@ fn wire__crate__api__link__clear_link_draft_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::clear_link_draft(
-                            api_relay_url,
                             api_seeds,
                             api_material,
                             api_cursor,
@@ -1285,7 +1272,6 @@ fn wire__crate__api__backup__export_vault_backup_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
@@ -1295,7 +1281,6 @@ fn wire__crate__api__backup__export_vault_backup_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok = crate::api::backup::export_vault_backup(
-                        api_relay_url,
                         api_seeds,
                         api_material,
                         api_invite,
@@ -1367,17 +1352,12 @@ fn wire__crate__api__relay_log__follow_relay_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::relay_log::follow_relay(
-                        api_relay_url,
-                        api_seeds,
-                        api_material,
-                    )?;
+                    let output_ok = crate::api::relay_log::follow_relay(api_seeds, api_material)?;
                     Ok(output_ok)
                 })())
             }
@@ -1406,7 +1386,6 @@ fn wire__crate__api__relay_move__follow_relay_move_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_link = <String>::sse_decode(&mut deserializer);
@@ -1415,7 +1394,6 @@ fn wire__crate__api__relay_move__follow_relay_move_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::relay_move::follow_relay_move(
-                            api_relay_url,
                             api_seeds,
                             api_material,
                             api_link,
@@ -1711,14 +1689,12 @@ fn wire__crate__api__vault__join_vault_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::vault::join_vault(api_relay_url, api_seeds, api_invite)?;
+                    let output_ok = crate::api::vault::join_vault(api_seeds, api_invite)?;
                     Ok(output_ok)
                 })())
             }
@@ -1776,7 +1752,6 @@ fn wire__crate__api__link__link_drafts_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_readers = <Vec<String>>::sse_decode(&mut deserializer);
@@ -1786,7 +1761,6 @@ fn wire__crate__api__link__link_drafts_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::link_drafts(
-                            api_relay_url,
                             api_seeds,
                             api_material,
                             api_readers,
@@ -1821,7 +1795,6 @@ fn wire__crate__api__link__link_grant_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -1831,7 +1804,6 @@ fn wire__crate__api__link__link_grant_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::link_grant(
-                            api_relay_url,
                             api_state_dir,
                             api_seeds,
                             api_material,
@@ -1866,7 +1838,6 @@ fn wire__crate__api__link__link_refuse_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -1876,7 +1847,6 @@ fn wire__crate__api__link__link_refuse_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::link_refuse(
-                            api_relay_url,
                             api_state_dir,
                             api_seeds,
                             api_material,
@@ -1911,7 +1881,6 @@ fn wire__crate__api__link__link_send_material_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -1921,7 +1890,6 @@ fn wire__crate__api__link__link_send_material_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::link_send_material(
-                            api_relay_url,
                             api_state_dir,
                             api_seeds,
                             api_material,
@@ -1956,7 +1924,6 @@ fn wire__crate__api__link__link_words_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_code = <String>::sse_decode(&mut deserializer);
@@ -1964,12 +1931,8 @@ fn wire__crate__api__link__link_words_impl(
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::link::link_words(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                            api_code,
-                        )?;
+                        let output_ok =
+                            crate::api::link::link_words(api_seeds, api_material, api_code)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -1999,18 +1962,14 @@ fn wire__crate__api__link__linked_computers_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::link::linked_computers(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                        )?;
+                        let output_ok =
+                            crate::api::link::linked_computers(api_seeds, api_material)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -2176,18 +2135,14 @@ fn wire__crate__api__vault_log__load_vault_log_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::vault_log::load_vault_log(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                        )?;
+                        let output_ok =
+                            crate::api::vault_log::load_vault_log(api_seeds, api_material)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -2351,7 +2306,6 @@ fn wire__crate__api__link__notify_readers_moved_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_old_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_new_material = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -2360,7 +2314,6 @@ fn wire__crate__api__link__notify_readers_moved_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::notify_readers_moved(
-                            api_relay_url,
                             api_seeds,
                             api_old_material,
                             api_new_material,
@@ -2597,37 +2550,6 @@ fn wire__crate__api__payments__payment_request_uri_impl(
         },
     )
 }
-fn wire__crate__api__vault__pin_vault_relay_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "pin_vault_relay",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                let output_ok = crate::api::vault::pin_vault_relay(api_material, api_relay_url)?;
-                Ok(output_ok)
-            })())
-        },
-    )
-}
 fn wire__crate__api__vault_ops__propose_payment_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2727,9 +2649,7 @@ fn wire__crate__api__vault__register_push_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_vault_id = <String>::sse_decode(&mut deserializer);
             let api_material = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
             let api_invite = <Option<String>>::sse_decode(&mut deserializer);
             let api_platform = <String>::sse_decode(&mut deserializer);
@@ -2738,9 +2658,7 @@ fn wire__crate__api__vault__register_push_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok = crate::api::vault::register_push(
-                        api_relay_url,
                         api_seeds,
-                        api_vault_id,
                         api_material,
                         api_invite,
                         api_platform,
@@ -2815,18 +2733,14 @@ fn wire__crate__api__relay_move__relay_move_notice_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::relay_move::relay_move_notice(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                        )?;
+                        let output_ok =
+                            crate::api::relay_move::relay_move_notice(api_seeds, api_material)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -2856,18 +2770,14 @@ fn wire__crate__api__relay_move__relay_move_status_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::relay_move::relay_move_status(
-                            api_relay_url,
-                            api_seeds,
-                            api_material,
-                        )?;
+                        let output_ok =
+                            crate::api::relay_move::relay_move_status(api_seeds, api_material)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -2897,14 +2807,12 @@ fn wire__crate__api__vault__renew_invite_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::vault::renew_invite(api_relay_url, api_seeds, api_invite)?;
+                    let output_ok = crate::api::vault::renew_invite(api_seeds, api_invite)?;
                     Ok(output_ok)
                 })())
             }
@@ -3013,17 +2921,12 @@ fn wire__crate__api__relay_log__restore_relay_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::relay_log::restore_relay(
-                        api_relay_url,
-                        api_seeds,
-                        api_material,
-                    )?;
+                    let output_ok = crate::api::relay_log::restore_relay(api_seeds, api_material)?;
                     Ok(output_ok)
                 })())
             }
@@ -3089,7 +2992,6 @@ fn wire__crate__api__link__revoke_pending_links_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -3099,7 +3001,6 @@ fn wire__crate__api__link__revoke_pending_links_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::revoke_pending_links(
-                            api_relay_url,
                             api_state_dir,
                             api_seeds,
                             api_material,
@@ -3209,19 +3110,14 @@ fn wire__crate__api__vault_log__set_my_name_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::vault_log::set_my_name(
-                        api_relay_url,
-                        api_seeds,
-                        api_material,
-                        api_name,
-                    )?;
+                    let output_ok =
+                        crate::api::vault_log::set_my_name(api_seeds, api_material, api_name)?;
                     Ok(output_ok)
                 })())
             }
@@ -3281,19 +3177,14 @@ fn wire__crate__api__vault__setup_step_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
             let api_state_dir = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::vault::setup_step(
-                        api_relay_url,
-                        api_seeds,
-                        api_invite,
-                        api_state_dir,
-                    )?;
+                    let output_ok =
+                        crate::api::vault::setup_step(api_seeds, api_invite, api_state_dir)?;
                     Ok(output_ok)
                 })())
             }
@@ -3356,7 +3247,6 @@ fn wire__crate__api__relay_move__start_relay_move_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_new_relay_url = <String>::sse_decode(&mut deserializer);
@@ -3366,7 +3256,6 @@ fn wire__crate__api__relay_move__start_relay_move_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::relay_move::start_relay_move(
-                            api_relay_url,
                             api_seeds,
                             api_material,
                             api_new_relay_url,
@@ -3696,7 +3585,6 @@ fn wire__crate__api__link__unlink_computer_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_reader_hex = <String>::sse_decode(&mut deserializer);
@@ -3705,7 +3593,6 @@ fn wire__crate__api__link__unlink_computer_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::link::unlink_computer(
-                            api_relay_url,
                             api_seeds,
                             api_material,
                             api_reader_hex,
@@ -3879,11 +3766,9 @@ fn wire__crate__api__vault__vault_relay_settings_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_default_relay_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                let output_ok =
-                    crate::api::vault::vault_relay_settings(api_material, api_default_relay_url)?;
+                let output_ok = crate::api::vault::vault_relay_settings(api_material)?;
                 Ok(output_ok)
             })())
         },
@@ -4017,7 +3902,6 @@ fn wire__crate__api__watch__watch_vault_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_watch_id = <i64>::sse_decode(&mut deserializer);
@@ -4029,7 +3913,6 @@ fn wire__crate__api__watch__watch_vault_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok = crate::api::watch::watch_vault(
-                        api_relay_url,
                         api_seeds,
                         api_material,
                         api_watch_id,
@@ -4248,7 +4131,7 @@ impl SseDecode for crate::api::vault::InviteInfo {
         let mut var_threshold = <u16>::sse_decode(deserializer);
         let mut var_members = <u16>::sse_decode(deserializer);
         let mut var_creatorHex = <String>::sse_decode(deserializer);
-        let mut var_relayUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_relayUrl = <String>::sse_decode(deserializer);
         return crate::api::vault::InviteInfo {
             vault_id: var_vaultId,
             name: var_name,
@@ -5165,12 +5048,10 @@ impl SseDecode for crate::api::vault::VaultRelaySettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_url = <String>::sse_decode(deserializer);
-        let mut var_usesDefault = <bool>::sse_decode(deserializer);
         let mut var_label = <String>::sse_decode(deserializer);
         let mut var_hasCreateToken = <bool>::sse_decode(deserializer);
         return crate::api::vault::VaultRelaySettings {
             url: var_url,
-            uses_default: var_usesDefault,
             label: var_label,
             has_create_token: var_hasCreateToken,
         };
@@ -5415,49 +5296,49 @@ fn pde_ffi_dispatcher_primary_impl(
         59 => wire__crate__api__vault_log__load_vault_log_impl(port, ptr, rust_vec_len, data_len),
         60 => wire__crate__api__vault_ops__make_vault_impl(port, ptr, rust_vec_len, data_len),
         64 => wire__crate__api__link__notify_readers_moved_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__vault_ops__propose_payment_impl(port, ptr, rust_vec_len, data_len),
-        74 => {
+        72 => wire__crate__api__vault_ops__propose_payment_impl(port, ptr, rust_vec_len, data_len),
+        73 => {
             wire__crate__api__vault_ops__received_payments_impl(port, ptr, rust_vec_len, data_len)
         }
-        75 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__vault_ops__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
-        77 => {
+        74 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__vault_ops__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
+        76 => {
             wire__crate__api__relay_move__relay_move_notice_impl(port, ptr, rust_vec_len, data_len)
         }
-        78 => {
+        77 => {
             wire__crate__api__relay_move__relay_move_status_impl(port, ptr, rust_vec_len, data_len)
         }
-        79 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__update__replace_app_image_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__vault_ops__replace_proposal_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__vault_ops__review_proposal_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__link__revoke_pending_links_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__linked__send_draft_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__vault_ops__send_proposal_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
-        91 => {
+        78 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__update__replace_app_image_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__vault_ops__replace_proposal_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__vault_ops__review_proposal_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__link__revoke_pending_links_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__linked__send_draft_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__vault_ops__send_proposal_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
+        90 => {
             wire__crate__api__relay_move__start_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        95 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
-        100 => {
+        94 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
+        99 => {
             wire__crate__api__vault_ops__unapproved_spends_impl(port, ptr, rust_vec_len, data_len)
         }
-        101 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
-        102 => {
+        100 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
+        101 => {
             wire__crate__api__linked__unlink_this_computer_impl(port, ptr, rust_vec_len, data_len)
         }
-        103 => {
+        102 => {
             wire__crate__api__update__update_checks_enabled_impl(port, ptr, rust_vec_len, data_len)
         }
-        104 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5502,17 +5383,16 @@ fn pde_ffi_dispatcher_sync_impl(
         69 => wire__crate__api__payments__parse_payment_request_impl(ptr, rust_vec_len, data_len),
         70 => wire__crate__api__payments__parse_zec_impl(ptr, rust_vec_len, data_len),
         71 => wire__crate__api__payments__payment_request_uri_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__vault__pin_vault_relay_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6525,7 +6405,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::VaultRelaySettings {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.url.into_into_dart().into_dart(),
-            self.uses_default.into_into_dart().into_dart(),
             self.label.into_into_dart().into_dart(),
             self.has_create_token.into_into_dart().into_dart(),
         ]
@@ -6847,7 +6726,7 @@ impl SseEncode for crate::api::vault::InviteInfo {
         <u16>::sse_encode(self.threshold, serializer);
         <u16>::sse_encode(self.members, serializer);
         <String>::sse_encode(self.creator_hex, serializer);
-        <Option<String>>::sse_encode(self.relay_url, serializer);
+        <String>::sse_encode(self.relay_url, serializer);
     }
 }
 
@@ -7528,7 +7407,6 @@ impl SseEncode for crate::api::vault::VaultRelaySettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.url, serializer);
-        <bool>::sse_encode(self.uses_default, serializer);
         <String>::sse_encode(self.label, serializer);
         <bool>::sse_encode(self.has_create_token, serializer);
     }

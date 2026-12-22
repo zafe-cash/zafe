@@ -34,23 +34,14 @@ Future<String> createVault({
   createToken: createToken,
 );
 
-Future<void> joinVault({
-  required String relayUrl,
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultJoinVault(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  invite: invite,
-);
+Future<void> joinVault({required List<int> seeds, required String invite}) =>
+    RustLib.instance.api.crateApiVaultJoinVault(seeds: seeds, invite: invite);
 
 Future<SetupProgress> setupStep({
-  required String relayUrl,
   required List<int> seeds,
   required String invite,
   required String stateDir,
 }) => RustLib.instance.api.crateApiVaultSetupStep(
-  relayUrl: relayUrl,
   seeds: seeds,
   invite: invite,
   stateDir: stateDir,
@@ -59,25 +50,11 @@ Future<SetupProgress> setupStep({
 Future<void> forgetSetup({required String stateDir}) =>
     RustLib.instance.api.crateApiVaultForgetSetup(stateDir: stateDir);
 
-Future<bool> renewInvite({
-  required String relayUrl,
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultRenewInvite(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  invite: invite,
-);
+Future<bool> renewInvite({required List<int> seeds, required String invite}) =>
+    RustLib.instance.api.crateApiVaultRenewInvite(seeds: seeds, invite: invite);
 
-Future<bool> cancelSetup({
-  required String relayUrl,
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultCancelSetup(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  invite: invite,
-);
+Future<bool> cancelSetup({required List<int> seeds, required String invite}) =>
+    RustLib.instance.api.crateApiVaultCancelSetup(seeds: seeds, invite: invite);
 
 VaultSummary vaultSummary({required List<int> material}) =>
     RustLib.instance.api.crateApiVaultVaultSummary(material: material);
@@ -89,44 +66,27 @@ Future<int> chainTip({required String lightwalletdUrl}) => RustLib.instance.api
     .crateApiVaultChainTip(lightwalletdUrl: lightwalletdUrl);
 
 Future<void> registerPush({
-  required String relayUrl,
   required List<int> seeds,
-  required String vaultId,
   Uint8List? material,
   String? invite,
   required String platform,
   required String token,
 }) => RustLib.instance.api.crateApiVaultRegisterPush(
-  relayUrl: relayUrl,
   seeds: seeds,
-  vaultId: vaultId,
   material: material,
   invite: invite,
   platform: platform,
   token: token,
 );
 
-VaultRelaySettings vaultRelaySettings({
-  required List<int> material,
-  required String defaultRelayUrl,
-}) => RustLib.instance.api.crateApiVaultVaultRelaySettings(
-  material: material,
-  defaultRelayUrl: defaultRelayUrl,
-);
+VaultRelaySettings vaultRelaySettings({required List<int> material}) =>
+    RustLib.instance.api.crateApiVaultVaultRelaySettings(material: material);
 
 Uint8List setVaultCreateToken({required List<int> material, String? token}) =>
     RustLib.instance.api.crateApiVaultSetVaultCreateToken(
       material: material,
       token: token,
     );
-
-Uint8List? pinVaultRelay({
-  required List<int> material,
-  required String relayUrl,
-}) => RustLib.instance.api.crateApiVaultPinVaultRelay(
-  material: material,
-  relayUrl: relayUrl,
-);
 
 RelayStatusInfo vaultRelayStatus({required String vaultId}) =>
     RustLib.instance.api.crateApiVaultVaultRelayStatus(vaultId: vaultId);
@@ -155,7 +115,7 @@ class InviteInfo {
   final int threshold;
   final int members;
   final String creatorHex;
-  final String? relayUrl;
+  final String relayUrl;
 
   const InviteInfo({
     required this.vaultId,
@@ -163,7 +123,7 @@ class InviteInfo {
     required this.threshold,
     required this.members,
     required this.creatorHex,
-    this.relayUrl,
+    required this.relayUrl,
   });
 
   @override
@@ -243,23 +203,17 @@ class SetupProgress {
 
 class VaultRelaySettings {
   final String url;
-  final bool usesDefault;
   final String label;
   final bool hasCreateToken;
 
   const VaultRelaySettings({
     required this.url,
-    required this.usesDefault,
     required this.label,
     required this.hasCreateToken,
   });
 
   @override
-  int get hashCode =>
-      url.hashCode ^
-      usesDefault.hashCode ^
-      label.hashCode ^
-      hasCreateToken.hashCode;
+  int get hashCode => url.hashCode ^ label.hashCode ^ hasCreateToken.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -267,7 +221,6 @@ class VaultRelaySettings {
       other is VaultRelaySettings &&
           runtimeType == other.runtimeType &&
           url == other.url &&
-          usesDefault == other.usesDefault &&
           label == other.label &&
           hasCreateToken == other.hasCreateToken;
 }

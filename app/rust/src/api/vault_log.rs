@@ -27,10 +27,10 @@ pub struct VaultLog {
     pub updated_material: Option<Vec<u8>>,
 }
 
-pub fn load_vault_log(relay_url: String, seeds: Vec<u8>, material: Vec<u8>) -> Result<VaultLog> {
+pub fn load_vault_log(seeds: Vec<u8>, material: Vec<u8>) -> Result<VaultLog> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let mut watch = crate::diag::Stopwatch::new("log");
     let state = runtime().block_on(async {
         let (_, state) = node::load_state(&relay, &me, &m).await?;
@@ -109,36 +109,21 @@ fn plain_name(name: &str) -> bool {
         })
 }
 
-pub fn set_my_name(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    name: String,
-) -> Result<(), ZafeError> {
+pub fn set_my_name(seeds: Vec<u8>, material: Vec<u8>, name: String) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    runtime().block_on(node::set_name(
-        &vault_relay(&relay_url, &m),
-        &me,
-        &m,
-        &name,
-        &mut OsRng,
-    ))?;
+    runtime().block_on(node::set_name(&vault_relay(&m), &me, &m, &name, &mut OsRng))?;
     Ok(())
 }
 
-pub fn attest_backup(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-) -> Result<(), ZafeError> {
+pub fn attest_backup(seeds: Vec<u8>, material: Vec<u8>) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     runtime().block_on(node::attest_backup(
-        &vault_relay(&relay_url, &m),
+        &vault_relay(&m),
         &me,
         &m,
         at,

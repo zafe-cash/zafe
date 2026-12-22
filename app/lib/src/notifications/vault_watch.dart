@@ -10,7 +10,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../core/config/network_config.dart';
-import '../core/config/endpoints.dart';
 import '../core/diagnostics/crash_log.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
@@ -207,7 +206,6 @@ Future<void> _checkLinks(
   StoredVault v,
   String vaultName,
   bool hideAmounts,
-  ZafeEndpoints endpoints,
   SharedPreferences prefs,
 ) async {
   final records = await LinkRecords.read(v.id);
@@ -216,7 +214,6 @@ Future<void> _checkLinks(
       if (r.linked) r.reader,
   ];
   final listed = await rust_link.linkedComputers(
-    relayUrl: endpoints.relayUrl,
     seeds: v.identity!,
     material: v.material!,
   );
@@ -236,7 +233,6 @@ Future<void> _checkLinks(
   await prefs.setStringList(unknownKey, unknown);
   if (mine.isEmpty) return;
   final drafts = await rust_link.linkDrafts(
-    relayUrl: endpoints.relayUrl,
     seeds: v.identity!,
     material: v.material!,
     readers: mine,
@@ -297,16 +293,15 @@ Future<void> _registerInstallation(FirebaseMessaging messaging) async {
 }
 
 Future<void> _registerToken(String token) async {
-  final relayUrl = (await ZafeEndpoints.load(reload: true)).relayUrl;
   final platform = Platform.isIOS ? 'apns' : 'fcm-fid';
   var registered = 0;
   for (final v in await ZafeSecureStore.instance.readAll()) {
-    if (v.identity == null) continue;
+    if (v.identity == null || (v.material == null && v.invite == null)) {
+      continue;
+    }
     try {
       await rust_vault.registerPush(
-        relayUrl: relayUrl,
         seeds: v.identity!,
-        vaultId: v.id,
         material: v.material,
         invite: v.invite,
         platform: platform,
@@ -455,26 +450,20 @@ Future<void> _check(String? skipVaultId) async {
     return;
   }
   final hideAmounts = prefs.getBool(kPrivacyModeKey) ?? false;
-  final endpoints = ZafeEndpoints.fromPrefs(prefs);
   for (final v in vaults) {
     if (v.id == skipVaultId) continue;
     if (v.ready) {
-      await _checkVault(v, hideAmounts, endpoints, prefs);
+      await _checkVault(v, hideAmounts, prefs);
     } else if (v.identity != null && v.invite != null) {
-      await _checkSetup(v, prefs, endpoints);
+      await _checkSetup(v, prefs);
     }
   }
 }
 
 const kSetupPayload = 'setup';
-Future<void> _checkSetup(
-  StoredVault v,
-  SharedPreferences prefs,
-  ZafeEndpoints endpoints,
-) async {
+Future<void> _checkSetup(StoredVault v, SharedPreferences prefs) async {
   try {
     final p = await stepSetup(
-      endpoints: endpoints,
       vaultId: v.id,
       seeds: v.identity!,
       invite: v.invite!,
@@ -526,7 +515,6 @@ Future<void> _notifySetup(
 Future<void> _checkVault(
   StoredVault v,
   bool hideAmounts,
-  ZafeEndpoints endpoints,
   SharedPreferences prefs,
 ) async {
   try {
@@ -561,11 +549,7 @@ Future<void> _checkVault(
       summary.name,
       await VaultName.read(v.id),
     );
-    final log = await rust_log.loadVaultLog(
-      relayUrl: endpoints.relayUrl,
-      seeds: seeds,
-      material: material,
-    );
+    final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
     if (log.updatedMaterial case final updated?) {
       await ZafeSecureStore.instance.writeMaterial(v.id, updated);
     }
@@ -636,7 +620,7 @@ Future<void> _checkVault(
       'vault check: ${summary.name}: ${updates.length} notification(s)',
     );
     try {
-      await _checkLinks(v, vaultName, hideAmounts, endpoints, prefs);
+      await _checkLinks(v, vaultName, hideAmounts, prefs);
     } catch (e) {
       debugPrint('link check failed for ${v.id}: ${describeError(e)}');
     }

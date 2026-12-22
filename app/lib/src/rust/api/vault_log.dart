@@ -11,33 +11,27 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `backed_up`, `log_of`, `plain_name`, `shared_names`
 
 Future<VaultLog> loadVaultLog({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiVaultLogLoadVaultLog(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<void> setMyName({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String name,
 }) => RustLib.instance.api.crateApiVaultLogSetMyName(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   name: name,
 );
 
 Future<void> attestBackup({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiVaultLogAttestBackup(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );

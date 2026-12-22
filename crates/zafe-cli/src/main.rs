@@ -333,19 +333,19 @@ async fn vault(cmd: VaultCmd, home: &Home, relay: &RelayClient, rng: &mut OsRng)
             println!("birthday {}", m.descriptor.birthday_height);
             println!("vault id {}", hex::encode(m.descriptor.vault_id));
             println!("relay label {}", hex::encode(m.label()));
-            println!("relay {}", m.relay.url.as_deref().unwrap_or("(default)"));
+            println!("relay {}", m.relay.url);
         }
     }
     Ok(())
 }
 
 fn client_for(base: &RelayClient, material: &VaultMaterial) -> RelayClient {
-    match &material.relay.url {
-        Some(url) if url.trim_end_matches('/') != base.base_url() => base
-            .at(url)
-            .with_create_token(material.relay.create_token.as_deref()),
-        _ => base.clone(),
+    let url = &material.relay.url;
+    if url.trim_end_matches('/') == base.base_url() {
+        return base.clone();
     }
+    base.at(url)
+        .with_create_token(material.relay.create_token.as_deref())
 }
 
 async fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {

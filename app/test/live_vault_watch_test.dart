@@ -15,7 +15,6 @@ class FakeRust {
   final stopped = <int>[];
 
   Stream<VaultActivity> start({
-    required String relayUrl,
     required List<int> seeds,
     required List<int> material,
     required int watchId,
@@ -79,8 +78,7 @@ void main() {
       );
     });
 
-    void startWatch() =>
-        watch.start(relayUrl: 'http://relay', seeds: [1], material: [2]);
+    void startWatch() => watch.start(seeds: [1], material: [2]);
 
     test('events refresh and relax the poll; failures restore it', () async {
       startWatch();

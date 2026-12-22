@@ -468,7 +468,7 @@ async fn a_new_vault_lives_under_a_label() {
     let w = world().await;
     let m = &w.vault.material[0];
     assert_ne!(m.label(), m.descriptor.vault_id);
-    assert_eq!(m.relay.url.as_deref(), Some(w.url.as_str()));
+    assert_eq!(m.relay.url, w.url);
     let relay = w.client(0, &w.url);
     let (chain, _) = load_state(&relay, &w.vault.ids[0], m).await.unwrap();
     assert!(chain

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/config/endpoints.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
@@ -14,7 +13,6 @@ import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
-import 'endpoints_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
 
@@ -107,8 +105,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       '${p.id}:${p.stage.name}:${p.approvals.length}:${p.rejections.length}',
   ].join(',');
 
-  ZafeEndpoints get _endpoints => ref.read(endpointsProvider);
-
   int? get _height => _vault.balance?.height;
 
   void refreshSoon() {
@@ -153,7 +149,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
               view: view,
             )
           : await rust_log.loadVaultLog(
-              relayUrl: _endpoints.relayUrl,
               seeds: vault.identity!,
               material: vault.material!,
             );
@@ -269,7 +264,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     if (vault.activeId != id) return;
     try {
       await rust_log.attestBackup(
-        relayUrl: _endpoints.relayUrl,
         seeds: vault.identity!,
         material: vault.material!,
       );
@@ -282,7 +276,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<int> restoreRelay() async {
     final vault = _vault;
     final restored = await rust_relay_log.restoreRelay(
-      relayUrl: _endpoints.relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
     );
@@ -294,7 +287,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<int> followRelay() async {
     final vault = _vault;
     final dropped = await rust_relay_log.followRelay(
-      relayUrl: _endpoints.relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
     );
@@ -305,7 +297,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> setMyName(String name) async {
     final vault = _vault;
     await rust_log.setMyName(
-      relayUrl: _endpoints.relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       name: name,

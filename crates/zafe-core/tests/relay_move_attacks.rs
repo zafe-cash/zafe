@@ -74,7 +74,7 @@ impl World {
 
     fn here(&self, i: usize) -> RelayClient {
         let m = self.material(i);
-        self.client(i, m.relay.url.as_deref().unwrap_or(&self.old))
+        self.client(i, &m.relay.url)
     }
 
     async fn len(&self, i: usize, client: &RelayClient) -> u64 {
@@ -197,7 +197,7 @@ async fn a_withdrawn_arrival_never_moves_its_phone() {
         "Bob withdrew: his phone must not follow the switch on its own ({wrote:?})"
     );
     assert_ne!(
-        followed_relay_in(&w.cache_dir(1), &w.material[1]).and_then(|r| r.url),
+        followed_relay_in(&w.cache_dir(1), &w.material[1]).map(|r| r.url),
         Some(zafe_core::moves::normalize_relay_url(&new).unwrap())
     );
 }
@@ -590,7 +590,7 @@ async fn an_early_write_to_the_new_relay_is_a_move_conflict() {
     let started = w.move_to(0, &new).await.unwrap();
 
     let mut m = w.material(2);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -631,7 +631,7 @@ async fn a_tap_on_move_doesnt_take_a_new_relay_entry_into_the_copy() {
     let started = w.move_to(0, &new).await.unwrap();
 
     let mut m = w.material(4);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -784,7 +784,7 @@ async fn a_move_conflict_doesnt_stop_an_arrived_phones_writes() {
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut m = w.material(2);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -908,7 +908,7 @@ async fn a_switch_checks_the_old_relay_one_last_time() {
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
     w.name(2, "C-old").await.unwrap();
     let mut m = w.material(3);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
