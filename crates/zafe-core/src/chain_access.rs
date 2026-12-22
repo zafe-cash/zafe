@@ -98,11 +98,16 @@ impl ChainServer for Lightwalletd {
             height: 0,
         };
         let answer = lightwalletd::send_transaction(&mut self.client, request).await?;
-        if answer.error_code == 0 {
-            Ok(())
-        } else {
-            Err(SendError::Refused(answer.error_message))
-        }
+        read_answer(answer.error_code, answer.error_message)
+    }
+}
+
+fn read_answer(code: i32, message: String) -> Result<(), SendError> {
+    let is_already_there = message.contains("already") && message.contains("mempool");
+    if code == 0 || is_already_there {
+        Ok(())
+    } else {
+        Err(SendError::Refused(message))
     }
 }
 
@@ -317,4 +322,19 @@ pub async fn read_chain<S: ChainServer>(
         history,
         is_off_the_clock,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_payment_the_node_already_holds_counts_as_sent() {
+        let read = |code, message: &str| read_answer(code, message.to_owned());
+        assert!(read(0, "").is_ok());
+        assert!(read(-1, "transaction already exists in mempool").is_ok());
+        for message in ["transaction is locked until after block height 143", ""] {
+            assert!(matches!(read(-1, message), Err(SendError::Refused(_))));
+        }
+    }
 }
