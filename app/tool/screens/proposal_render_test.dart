@@ -33,6 +33,7 @@ rust.ProposalInfo _proposal({
   rust.MyVote myVote = rust.MyVote.none,
   bool mine = false,
   String? txid,
+  String? canceller,
 }) => rust.ProposalInfo(
   id: 'p1',
   author: _bob,
@@ -57,6 +58,7 @@ rust.ProposalInfo _proposal({
   sendsAtHeight: 0,
   sentAnyway: false,
   oneMemberCancels: false,
+  canceller: canceller,
 );
 
 final _review = rust.ReviewInfo(
@@ -158,6 +160,36 @@ final _scenarios = <String, (String, List<Widget>)>{
       _actions(
         'Cancel payment',
         note: 'Sends in about 24 hours. Zafe sends it by itself.',
+      ),
+    ],
+  ),
+  'proposal_cancelling': (
+    'Cancelling',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelling,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
+  'proposal_cancelled': (
+    'Cancelled',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelled,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+        ),
+        members: _members,
+        me: _me,
       ),
     ],
   ),

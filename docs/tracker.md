@@ -31,10 +31,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Bridge calls for the policy (`rules`, `change_policy`, its approvals); Create sends no policy yet.
 - [ ] Before proposing, the app should say that a payment will wait (`Desk::quote` knows).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
-      phone, approve, a payment over the limit waits, cancel it. Not run: the send at the end of the delay on a
+      phone, approve, a payment over the limit waits, cancel it (the old way, with two
+      approvals). Not run: the send at the end of the delay on a
       phone (`bridge_e2e` covers it), notifications, and the hidden message field on a device.
 - [x] One member cancels a waiting payment alone (2026-12-23, user decision; `VAULT_EVENT` 14). Not run on a
       phone yet. When member changes are built, they must not get this cancel.
+- [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the
+      cancel without a `Cancel` entry (a linked computer too, once those work): the app then shows "Cancelled"
+      with no name. Show it as an alert.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
