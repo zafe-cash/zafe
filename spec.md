@@ -29,7 +29,8 @@ that design and code are in the git tag `mainnet-v0.1.31`, and why it was droppe
 - ZIP 48 forbids using one account's key in two policies. `s` is used up
   once someone other than its proposer approves a change of members. One change can be open at a time.
 - Each app logs its public keys for the next 20 values of `s` ahead of time, so an offline member doesn't
-  hold up a change. Later top-ups are signed with the member's current Bonsai key.
+  hold up a change. Later top-ups are signed with the member's current Bonsai key, under
+  context `ZafeKeysAhead1`.
 
 ## 3. Creating a vault
 
@@ -82,6 +83,7 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
 still be mined. A payment that replaces others must spend a coin of each, so only one can happen.
 
 A payment is at most 300,000 bytes. Beyond that the app first joins coins with a payment to itself.
+If less than 57 zatoshi would be left over, no exact fee is possible, and the app asks for another amount.
 Change is split into up to 4 coins, so one waiting payment doesn't tie up the whole balance.
 
 A declined payment that someone already approved can still be sent until it expires. The app says so.
@@ -106,14 +108,22 @@ otherwise.
 
 ### Counting
 
-The week is what left the vault in the last 24,192 blocks, plus every payment that can still be mined and
-that someone other than its proposer has approved, declined or not, plus this one. If the total is over
+The week is what left the vault without a delay in the last 24,192 blocks, plus every payment without a
+delay that can still be mined and that this member approved, or someone other than its proposer did,
+declined or not, plus this one. If the total is over
 the limit, this payment waits.
 
 - Counting only fully approved payments would let one member collect a different approver for each of
   several payments and finish them all at once.
 - A payment only its proposer approved doesn't count, so one member can't make everyone else wait.
-- Of payments that share a coin, only the largest counts. Payments back to the vault don't count.
+- A member counts what they approved themselves, their own proposals included. Otherwise they could
+  approve a second payment and one other person could finish both.
+- Payments that waited don't count: they had their delay, and counting them would make every payment wait
+  for the next week. A phone reads this from the mined transaction, not from the log.
+- Where payments share coins, the count is the most that could really leave. Payments back to the vault
+  don't count.
+- Two members who each propose and approve their own payment don't see each other's in the count, so
+  together they can go over once.
 - A server that hides log entries from some members can still make them count too little. The chain shows
   it afterwards, and the unapproved-spend alert covers it.
 
@@ -131,8 +141,9 @@ a 1-day delay goes out 2 days after the proposal.
 - An app signs an over-limit payment only while `lock_time ≥ its own tip + D`, so the full delay is still
   ahead of every signature. The tip has to be within 30 minutes of the phone's clock.
 - With `0xFFFFFFFF` everywhere the lock is ignored, so apps check the sequence.
-- Neither height may cross a network upgrade the app knows of: signatures stop working there. The app
-  then shows the date from which it can be proposed.
+- Neither height may cross a network upgrade the app knows of: signatures stop working there. A
+  payment without a delay gets an earlier expiry if at least a day is left. One with a delay is refused,
+  and the app shows the date from which it can be proposed.
 - The app shows the date it goes out, not the length of the delay.
 
 ### Cancelling
@@ -159,8 +170,8 @@ sign only while `E ≥ their tip + D`. Otherwise someone could turn it off and t
 members can cancel it before `E`.
 
 Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
-payment. The signed text holds the vault ID, the hash of the policy it replaces, the new values and `E`,
-so an old one can't be used again.
+payment. The signed text holds the vault ID, the new values, `E` and a hash that chains every policy before
+it, so an old one can't be used again, even if the values come back.
 
 ## 7. Replacing, adding and removing members
 
@@ -168,11 +179,12 @@ ZIP 48 ties an address to its keys, so every change moves the money.
 
 1. A member proposes it: who joins, who leaves, the new k.
 2. Someone new joins by invite and compares four words with the members who approve.
-3. Every app checks each staying member's new key against the one logged ahead of time (§2), and shows
-   anything else as a new person.
+3. Every app checks each staying member's new key against the one logged ahead of time (§2), and
+   refuses the change if it differs. Only someone who joins by invite is new.
 4. k members approve. That signs one or more payments that move the coins to the new address, all in one
    approval, leaving out coins worth less than their fee. With a policy set they always wait for the delay;
-   without one they go out at once.
+   without one they go out at once. While they wait, the vault can't pay anyone, and the app says so
+   before the change is proposed.
 5. The new members get a new mailbox and log key. Someone removed can't read what comes after. The app
    shows it as the same vault, with the old history. The old log ends with a pointer to the new one,
    sealed to each member who stays.

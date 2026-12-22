@@ -6,8 +6,6 @@ rust-version = "1.91"
 license = "MIT OR Apache-2.0"
 publish = false
 
-[workspace]
-
 [dependencies]
 blake2b_simd = "1"
 nonempty = "0.11"
@@ -34,6 +32,3 @@ rand_chacha = "0.10"
 sapling = { package = "sapling-crypto", version = "0.10" }
 secp256k1 = "0.33"
 zcash_protocol = { version = "=0.12.1", features = ["local-consensus"] }
-
-[profile.dev.package."*"]
-opt-level = 3
