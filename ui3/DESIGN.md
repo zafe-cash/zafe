@@ -122,3 +122,49 @@ request like any other, started from the place it shows.
 
 ### Decision
 **C**, with B's grouping, D's dated track and F's "say it where it bites".
+
+## 4. Decisions taken before drawing
+
+**Fixture.** One vault, "Grants", 2 of 3: You, Maya, Ravi. Policy: 50 ZEC in 7 days, 1 day's wait.
+Balance 142.3748 ZEC. Maya proposes 80 ZEC on Tue, Dec 22 at 10:00; approve by Wed, Dec 23, 10:00;
+goes out Thu, Dec 24, around 10:00. It holds one 100 ZEC coin: 42.3748 free. Times are shown in the
+phone's zone; the fixture fixes them as text so every render agrees.
+
+**Who can do what to an over-limit payment, by role** (the open question the code leaves to the UI):
+
+| I am | While it collects approvals | While it waits |
+|---|---|---|
+| Not voted yet | **Approve**, Decline. Nothing else on the request: same two buttons as every request. | Cancel payment |
+| Approved | Cancel payment | Cancel payment |
+| Declined | Cancel payment (Decline is a vote: if k others approve it still goes to waiting) | Cancel payment |
+| Proposer, nobody else approved | Cancel payment (takes it back) | n/a |
+
+`lib` change: `_cancellable` becomes "mine, or `oneMemberCancels`" for every vote. Today a member who
+declined, or who hasn't voted and opens the page from Activity, gets no Cancel until it waits.
+
+**Every state that gets a screen** (the list the build is checked against):
+
+- Payment within the limit: request, in progress (I approved), sent. As shipped, three copy changes.
+- Payment over it: compose says it will wait; review with both dates; request with both dates;
+  waiting (all roles see the same page); Home while it waits; not enough free to pay because of
+  the hold.
+- Stopping: confirm; cancelling; cancelled by me; cancelled by someone else (proposer's Home and
+  the page); cancelled with no name (alert); sent anyway (the cancel failed); a member who cancels
+  again and again (where the others go).
+- Expiry: approve-by passed without k; no phone sent it at the end (Ready to send, 2 days).
+- Pairs: review says only one of two can go out; the page of each; the loser after the other went
+  out. Needs a bridge field naming the other payment.
+- Policy: Settings row; off; set; on with the running count; change stricter (applies when
+  approved); change looser or off (applies on a date, old one holds); pending as proposer; request
+  as approver; cancelling a pending change (takes k); k = n note; how it's enforced.
+- Create and join: switch in Create, the rule on the invite screen.
+- Signers: tab; a signer's menu; replace; add; remove (and k = n warning); invite; the change as
+  proposer; the joiner's two screens; request as approver; words check; backup; scheduled (vault
+  can't pay); Home during; after: new address notice, Receive, who has saved the new backup, late
+  money at the old address; a vault with no policy (moves at once).
+- Public balance: Receive and "How it's protected" say it.
+- Notifications: the texts, as a table (they are system UI, not app screens).
+
+**Motion** is captured from the real widgets as frame strips (the harness can pump with animations
+on, as `sent_moment_render_test.dart` does): approve on a request, a card leaving Needs you and its
+row arriving in In progress, the cancel confirm.
