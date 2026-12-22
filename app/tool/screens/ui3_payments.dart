@@ -254,12 +254,13 @@ Widget _compose({
               child: SizedBox(
                 width: double.infinity,
                 child: AppButton(
-                expand: true,
-                onPressed: tooMuch ? null : () {},
-                child: Text(
-                  cta ?? (tooMuch ? 'Not enough $kTicker' : 'Finish & review'),
+                  expand: true,
+                  onPressed: tooMuch ? null : () {},
+                  child: Text(
+                    cta ??
+                        (tooMuch ? 'Not enough $kTicker' : 'Finish & review'),
+                  ),
                 ),
-              ),
               ),
             ),
           ],
@@ -452,7 +453,7 @@ List<Shot> paymentShots() => [
       above: const NextStrip(
         'Goes out $goesOutTime',
         detail:
-            'It waits: with it, more than 50 $kTicker leaves in 7 days. Any signer can cancel it until then.',
+            'It waits because more than 50 $kTicker would leave in 7 days. Any signer can cancel it until then.',
       ),
       rows: const [
         _message,
@@ -499,9 +500,7 @@ List<Shot> paymentShots() => [
       p: _ask,
       note: const WaitNote(
         pill: 'Waits until $goesOutDay',
-        lines: [
-          'More than 50 $kTicker in 7 days. Approve by $approveByTime.',
-        ],
+        lines: ['More than 50 $kTicker in 7 days. Approve by $approveByTime.'],
       ),
     ),
   ),
@@ -631,7 +630,9 @@ List<Shot> paymentShots() => [
       ],
       rows: const [_message],
       notes: const [
-        Note('Any signer can cancel a payment while it waits. If one keeps doing it, the others can remove them in Signers.'),
+        Note(
+          'Any signer can cancel a payment while it waits. If one keeps doing it, the others can remove them in Signers.',
+        ),
       ],
       bottom: [secondary('Propose again')],
     ),
@@ -739,7 +740,10 @@ List<Shot> paymentShots() => [
         TimelineStep(_done, 'Approved by You'),
         TimelineStep(_now, 'Waiting for 1 more approval', 'Maya or Ravi'),
       ],
-      rows: const [DetailRow(label: 'Message', value: 'Hosting'), _fee],
+      rows: const [
+        DetailRow(label: 'Message', value: 'Hosting'),
+        _fee,
+      ],
       bottom: [ghost('Cancel payment')],
     ),
   ),

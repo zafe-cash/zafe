@@ -238,7 +238,7 @@ Images: `screens/<folder>/<name>_{dark,light}.jpg`. Code: `app/tool/screens/ui3_
 | `compose-waits` | typing an amount that passes the limit | under the amount: pill "Waits until Thu, Dec 24" and "With this, more than 50 ZEC leaves in 7 days." Appears and leaves as the amount crosses (fade + size, 180 ms) | `quote_payment` on amount change (debounced 300 ms); `sends_at_height` |
 | `compose-held` | amount above what is free | as shipped, plus the date: "100 more is held for a payment until Thu, Dec 24." | date in the held line |
 | `review-within` | Finish & review | button is **Propose and approve** (it does both; today the label hides it) | label |
-| `review-waits` | same, over the limit | strip "Goes out Thu, Dec 24, around 10:00 / It waits: with it, more than 50 ZEC leaves in 7 days. Any signer can cancel it until then." Row "Approve by Wed, Dec 23, around 10:00" | from the quote |
+| `review-waits` | same, over the limit | strip "Goes out Thu, Dec 24, around 10:00 / It waits because more than 50 ZEC would leave in 7 days. Any signer can cancel it until then." Row "Approve by Wed, Dec 23, around 10:00" | from the quote |
 | `review-pair`, `review-same-coin` | quote says it competes | strip "Only this or Ravi's 35 ZEC can go out" + why (limit, or the same coin) | `quote.competes_with` |
 | `request-within` | card, push | as shipped | none |
 | `request-waits` | card, push | pill "Waits until Thu, Dec 24"; "More than 50 ZEC in 7 days. Approve by Wed, Dec 23, around 10:00." | `PaymentRequestView.note` (slot exists) |

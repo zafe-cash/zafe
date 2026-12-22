@@ -379,69 +379,71 @@ Widget _invite() => Builder(
   },
 );
 
-Widget _receive({required List<String> lines, String address = vaultAddress}) =>
-    Builder(
-      builder: (context) {
-        final colors = context.colors;
-        final compact =
-            '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
-        return ZafeScreen(
-          title: 'Receive',
-          children: [
-            gapM,
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 292),
-                child: AspectRatio(
-                  aspectRatio: 292 / 308,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 24,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.background.darkCard,
-                      borderRadius: BorderRadius.circular(AppRadii.xLarge),
-                      border: Border.all(color: colors.border.subtleOpacity),
-                    ),
-                    child: PrettyQrView.data(
-                      data: address,
-                      decoration: PrettyQrDecoration(
-                        shape: DotQrShape(color: colors.text.darkCard),
-                      ),
-                    ),
+Widget _receive({
+  required List<String> lines,
+  String address = vaultAddress,
+}) => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    final compact =
+        '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
+    return ZafeScreen(
+      title: 'Receive',
+      children: [
+        gapM,
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 292),
+            child: AspectRatio(
+              aspectRatio: 292 / 308,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.background.darkCard,
+                  borderRadius: BorderRadius.circular(AppRadii.xLarge),
+                  border: Border.all(color: colors.border.subtleOpacity),
+                ),
+                child: PrettyQrView.data(
+                  data: address,
+                  decoration: PrettyQrDecoration(
+                    shape: DotQrShape(color: colors.text.darkCard),
                   ),
                 ),
               ),
             ),
-            gapM,
-            Center(
-              child: Text(
-                'Grants',
-                style: AppTypography.bodyLarge.copyWith(
-                  color: colors.text.accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          ),
+        ),
+        gapM,
+        Center(
+          child: Text(
+            'Grants',
+            style: AppTypography.bodyLarge.copyWith(
+              color: colors.text.accent,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: AppSpacing.xxs),
-            Center(
-              child: Text(
-                compact,
-                style: AppTypography.labelLarge.copyWith(
-                  color: colors.text.secondary,
-                ),
-              ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Center(
+          child: Text(
+            compact,
+            style: AppTypography.labelLarge.copyWith(
+              color: colors.text.secondary,
             ),
-            for (final line in lines) ...[gapS, Note(line)],
-            const SizedBox(height: AppSpacing.base),
-            primary('Share vault address', icon: AppIcons.share),
-            gapS,
-            ghost('Copy vault address'),
-          ],
-        );
-      },
+          ),
+        ),
+        for (final line in lines) ...[gapS, Note(line)],
+        const SizedBox(height: AppSpacing.base),
+        primary('Share vault address', icon: AppIcons.share),
+        gapS,
+        ghost('Copy vault address'),
+      ],
     );
+  },
+);
 
 Future<void> _openMenu(WidgetTester tester) async {
   await tester.tap(find.text('Ravi'));
@@ -656,10 +658,8 @@ List<Shot> signerShots() => [
   Shot(
     'signers-after',
     baseOverrides(),
-    child: () => _signersTab(
-      keys: const [me, maya, nina],
-      saved: const {me, maya},
-    ),
+    child: () =>
+        _signersTab(keys: const [me, maya, nina], saved: const {me, maya}),
   ),
   Shot(
     'home-late-money',

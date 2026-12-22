@@ -228,7 +228,12 @@ class WaitNote extends StatelessWidget {
 }
 
 class NextStrip extends StatelessWidget {
-  const NextStrip(this.text, {super.key, this.detail, this.icon = AppIcons.time});
+  const NextStrip(
+    this.text, {
+    super.key,
+    this.detail,
+    this.icon = AppIcons.time,
+  });
   final String text;
   final String? detail;
   final String icon;

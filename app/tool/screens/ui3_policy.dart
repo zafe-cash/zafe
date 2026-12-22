@@ -125,10 +125,7 @@ Widget _editor({
   String? was,
 }) => ZafeScreen(
   title: _title,
-  bottom: ActionButton(
-    label: 'Propose and approve',
-    onPressed: () async {},
-  ),
+  bottom: ActionButton(label: 'Propose and approve', onPressed: () async {}),
   children: [
     const FieldLabel('Limit'),
     gap,
@@ -173,7 +170,10 @@ Widget _on({
       if (under != null) ...[gapS, under],
       gapM,
       Rows(const [
-        DetailRow(label: 'Sent in the last 7 days', value: '18.5 of 50 $kTicker'),
+        DetailRow(
+          label: 'Sent in the last 7 days',
+          value: '18.5 of 50 $kTicker',
+        ),
       ]),
       gapS,
       MobileSurfaceCard(
@@ -474,8 +474,10 @@ List<Shot> policyShots() => [
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () =>
-                  showAppMobileSheet<void>(context: context, builder: _enforced),
+              onTap: () => showAppMobileSheet<void>(
+                context: context,
+                builder: _enforced,
+              ),
             ),
           ),
         ],
@@ -580,7 +582,7 @@ List<Shot> policyShots() => [
     baseOverrides(),
     child: () => _policyAsk(
       what: 'No spending policy',
-      was: 'Now: past 50 $kTicker in 7 days, payments wait 1 day',
+      was: 'Now payments past 50 $kTicker in 7 days wait 1 day',
       strip: const NextStrip(
         'Would apply $_applies',
         detail:
