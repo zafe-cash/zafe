@@ -117,6 +117,16 @@ pub struct VaultTerms {
     pub policy: Option<SpendingPolicy>,
 }
 
+impl SpendingPolicy {
+    pub(crate) fn terms(&self) -> PolicyTerms {
+        PolicyTerms {
+            limit: self.limit_zat,
+            period_days: self.period_days,
+            delay_days: self.delay_days,
+        }
+    }
+}
+
 async fn server_height(lightwalletd_url: &str, network: &str) -> Result<u32, ZafeError> {
     let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
     Ok(server.tip().await?.tip.height)
@@ -137,11 +147,7 @@ pub fn create_vault(
         .checked_mul(BLOCKS_PER_DAY)
         .ok_or_else(|| ZafeError::invalid("payments stay open for 1 to 30 days"))?;
     let (threshold, members) = (terms.threshold, terms.members);
-    let policy = terms.policy.map(|policy| PolicyTerms {
-        limit: policy.limit_zat,
-        period_days: policy.period_days,
-        delay_days: policy.delay_days,
-    });
+    let policy = terms.policy.map(|policy| policy.terms());
     let relay = RelayClient::pooled(relay_url).with_create_token(create_token.as_deref());
     let mut watch = crate::diag::Stopwatch::new("create");
     let invite = runtime().block_on(async {

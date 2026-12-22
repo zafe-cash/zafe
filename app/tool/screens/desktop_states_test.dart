@@ -63,6 +63,7 @@ rust.ProposalInfo _p({
   sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
+  competesWith: const [],
 );
 
 rust.ReviewInfo _review({bool verified = true, bool isPublic = false}) =>

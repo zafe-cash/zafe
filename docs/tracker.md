@@ -36,6 +36,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       phone (`bridge_e2e` covers it), notifications, and the hidden message field on a device.
 - [x] One member cancels a waiting payment alone (2026-12-23, user decision; `VAULT_EVENT` 14). Not run on a
       phone yet. When member changes are built, they must not get this cancel.
+- [x] Policy from the app: read, quote, propose, approve and call off a change (`vault_policy`,
+      `quote_policy_change`, `propose_policy_change`, `approve_policy_change`); `quote_payment` says when a
+      payment will go out and which open payments it competes with. Screens come with the redesign.
 - [x] Spending limit: one dishonest member could finish two honest members' open payments at once (2026-12-23,
       proven by a test). Now only one of them can go out. The app must say "propose it again" for the other.
 - [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the

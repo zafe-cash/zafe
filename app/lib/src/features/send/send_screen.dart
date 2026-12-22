@@ -676,7 +676,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         .join(';');
     if (key != _feeFor || _fee == null) {
       _feeFor = key;
-      _fee = ref.read(proposalsProvider.notifier).estimateFee(payments);
+      _fee = ref
+          .read(proposalsProvider.notifier)
+          .quote(payments)
+          .then((quote) => quote.feeZat);
     }
     return _fee!;
   }

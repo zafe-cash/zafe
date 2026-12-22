@@ -57,6 +57,7 @@ void main() {
         sendsAtHeight: 0,
         sentAnyway: false,
         oneMemberCancels: false,
+        competesWith: const [],
       ),
       members: [a, b],
       me: b,

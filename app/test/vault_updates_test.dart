@@ -36,6 +36,7 @@ ProposalInfo proposal(
   sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
+  competesWith: const [],
   canceller: canceller,
 );
 

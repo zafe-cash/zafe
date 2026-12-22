@@ -214,8 +214,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     return id;
   }
 
-  Future<BigInt> estimateFee(List<rust.PaymentInput> payments) =>
-      rust.estimateFee(
+  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) =>
+      rust.quotePayment(
         source: _vault.source!,
         lightwalletdUrl: _lightwalletdUrl,
         payments: payments,

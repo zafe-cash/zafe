@@ -522,6 +522,25 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         self.facts.policy(&self.state).in_force(self.facts.tip())
     }
 
+    pub fn rule_book(&self) -> RuleBook {
+        self.facts.policy(&self.state)
+    }
+
+    pub fn competing(&self, coins: &[CoinId]) -> Vec<TxId> {
+        self.state
+            .payments
+            .values()
+            .filter(|other| other.live.shares_a_coin(coins) && !other.is_taken_back())
+            .filter(|other| {
+                matches!(
+                    self.status(other),
+                    PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved
+                )
+            })
+            .map(|other| other.live.id)
+            .collect()
+    }
+
     pub fn status(&self, payment: &LoggedPayment) -> PaymentStatus {
         self.facts.status(&self.state, payment)
     }

@@ -7,8 +7,9 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `facts_in`, `info_of`, `payees`, `read_id`, `seat`, `secs`
+// These functions are ignored because they are not marked as `pub`: `check_payments`, `facts_in`, `info_of_rules`, `info_of`, `payees`, `read_id`, `read_rules`, `seat`, `secs`, `starts_at`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 Future<String> vaultAddress({required VaultSource source}) =>
@@ -56,14 +57,52 @@ Future<TxChainFacts> txChainFacts({
   txid: txid,
 );
 
-Future<BigInt> estimateFee({
+Future<PaymentQuote> quotePayment({
   required VaultSource source,
   required String lightwalletdUrl,
   required List<PaymentInput> payments,
-}) => RustLib.instance.api.crateApiVaultOpsEstimateFee(
+}) => RustLib.instance.api.crateApiVaultOpsQuotePayment(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
   payments: payments,
+);
+
+Future<PolicyInfo> vaultPolicy({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsVaultPolicy(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
+Future<int?> quotePolicyChange({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  SpendingPolicy? policy,
+}) => RustLib.instance.api.crateApiVaultOpsQuotePolicyChange(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  policy: policy,
+);
+
+Future<String> proposePolicyChange({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  SpendingPolicy? policy,
+}) => RustLib.instance.api.crateApiVaultOpsProposePolicyChange(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  policy: policy,
+);
+
+Future<void> approvePolicyChange({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String changeId,
+}) => RustLib.instance.api.crateApiVaultOpsApprovePolicyChange(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  changeId: changeId,
 );
 
 Future<String> proposePayment({
@@ -233,6 +272,119 @@ class PaymentInput {
           memo == other.memo;
 }
 
+class PaymentQuote {
+  final BigInt feeZat;
+  final int? sendsAtHeight;
+  final BigInt countedZat;
+  final List<String> competesWith;
+
+  const PaymentQuote({
+    required this.feeZat,
+    this.sendsAtHeight,
+    required this.countedZat,
+    required this.competesWith,
+  });
+
+  @override
+  int get hashCode =>
+      feeZat.hashCode ^
+      sendsAtHeight.hashCode ^
+      countedZat.hashCode ^
+      competesWith.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaymentQuote &&
+          runtimeType == other.runtimeType &&
+          feeZat == other.feeZat &&
+          sendsAtHeight == other.sendsAtHeight &&
+          countedZat == other.countedZat &&
+          competesWith == other.competesWith;
+}
+
+class PolicyChangeInfo {
+  final String id;
+  final String author;
+  final BigInt createdAt;
+  final SpendingPolicy? policy;
+  final int? startsAtHeight;
+  final List<String> approvals;
+  final bool approvedByMe;
+  final bool accepted;
+
+  const PolicyChangeInfo({
+    required this.id,
+    required this.author,
+    required this.createdAt,
+    this.policy,
+    this.startsAtHeight,
+    required this.approvals,
+    required this.approvedByMe,
+    required this.accepted,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      author.hashCode ^
+      createdAt.hashCode ^
+      policy.hashCode ^
+      startsAtHeight.hashCode ^
+      approvals.hashCode ^
+      approvedByMe.hashCode ^
+      accepted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyChangeInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          author == other.author &&
+          createdAt == other.createdAt &&
+          policy == other.policy &&
+          startsAtHeight == other.startsAtHeight &&
+          approvals == other.approvals &&
+          approvedByMe == other.approvedByMe &&
+          accepted == other.accepted;
+}
+
+class PolicyInfo {
+  final int height;
+  final SpendingPolicy? now;
+  final int? nextHeight;
+  final SpendingPolicy? next;
+  final List<PolicyChangeInfo> changes;
+
+  const PolicyInfo({
+    required this.height,
+    this.now,
+    this.nextHeight,
+    this.next,
+    required this.changes,
+  });
+
+  @override
+  int get hashCode =>
+      height.hashCode ^
+      now.hashCode ^
+      nextHeight.hashCode ^
+      next.hashCode ^
+      changes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyInfo &&
+          runtimeType == other.runtimeType &&
+          height == other.height &&
+          now == other.now &&
+          nextHeight == other.nextHeight &&
+          next == other.next &&
+          changes == other.changes;
+}
+
 class ProposalInfo {
   final String id;
   final String author;
@@ -253,6 +405,8 @@ class ProposalInfo {
   final bool oneMemberCancels;
   final String? canceller;
   final String? replacedBy;
+  final List<String> competesWith;
+  final String? lostTo;
 
   const ProposalInfo({
     required this.id,
@@ -274,6 +428,8 @@ class ProposalInfo {
     required this.oneMemberCancels,
     this.canceller,
     this.replacedBy,
+    required this.competesWith,
+    this.lostTo,
   });
 
   @override
@@ -296,7 +452,9 @@ class ProposalInfo {
       sentAnyway.hashCode ^
       oneMemberCancels.hashCode ^
       canceller.hashCode ^
-      replacedBy.hashCode;
+      replacedBy.hashCode ^
+      competesWith.hashCode ^
+      lostTo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -321,7 +479,9 @@ class ProposalInfo {
           sentAnyway == other.sentAnyway &&
           oneMemberCancels == other.oneMemberCancels &&
           canceller == other.canceller &&
-          replacedBy == other.replacedBy;
+          replacedBy == other.replacedBy &&
+          competesWith == other.competesWith &&
+          lostTo == other.lostTo;
 }
 
 enum ProposalStage {

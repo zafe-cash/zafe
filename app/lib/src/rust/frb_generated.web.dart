@@ -158,6 +158,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PaymentInput> dco_decode_list_payment_input(dynamic raw);
 
   @protected
+  List<PolicyChangeInfo> dco_decode_list_policy_change_info(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
@@ -227,7 +230,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentInput dco_decode_payment_input(dynamic raw);
 
   @protected
+  PaymentQuote dco_decode_payment_quote(dynamic raw);
+
+  @protected
   PendingLinkInfo dco_decode_pending_link_info(dynamic raw);
+
+  @protected
+  PolicyChangeInfo dco_decode_policy_change_info(dynamic raw);
+
+  @protected
+  PolicyInfo dco_decode_policy_info(dynamic raw);
 
   @protected
   ProposalInfo dco_decode_proposal_info(dynamic raw);
@@ -476,6 +488,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PolicyChangeInfo> sse_decode_list_policy_change_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
@@ -567,7 +584,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentInput sse_decode_payment_input(SseDeserializer deserializer);
 
   @protected
+  PaymentQuote sse_decode_payment_quote(SseDeserializer deserializer);
+
+  @protected
   PendingLinkInfo sse_decode_pending_link_info(SseDeserializer deserializer);
+
+  @protected
+  PolicyChangeInfo sse_decode_policy_change_info(SseDeserializer deserializer);
+
+  @protected
+  PolicyInfo sse_decode_policy_info(SseDeserializer deserializer);
 
   @protected
   ProposalInfo sse_decode_proposal_info(SseDeserializer deserializer);
@@ -864,6 +890,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_policy_change_info(
+    List<PolicyChangeInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -978,10 +1010,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_payment_input(PaymentInput self, SseSerializer serializer);
 
   @protected
+  void sse_encode_payment_quote(PaymentQuote self, SseSerializer serializer);
+
+  @protected
   void sse_encode_pending_link_info(
     PendingLinkInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_policy_change_info(
+    PolicyChangeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_info(PolicyInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_proposal_info(ProposalInfo self, SseSerializer serializer);

@@ -81,6 +81,7 @@ rust.ProposalInfo _p(
   sendsAtHeight: 0,
   sentAnyway: false,
   oneMemberCancels: false,
+  competesWith: const [],
 );
 
 final _proposals = [

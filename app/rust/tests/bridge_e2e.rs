@@ -197,7 +197,9 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
         && coin.block_time_secs > 0
         && coin.confirmations > 0));
 
-    let fee = vault_ops::estimate_fee(a.source(), server(), pay(2 * ZEC)).unwrap();
+    let fee = vault_ops::quote_payment(a.source(), server(), pay(2 * ZEC))
+        .unwrap()
+        .fee_zat;
     let id = vault_ops::propose_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
     let seen = b.payment(&id);
     assert_eq!(
@@ -247,6 +249,29 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let balance = b.balance();
     assert_eq!(balance.held_zat, 0);
     assert!(balance.total_zat > 12 * ZEC);
+
+    let stricter = || {
+        Some(SpendingPolicy {
+            limit_zat: ZEC,
+            period_days: 7,
+            delay_days: 1,
+        })
+    };
+    let looser_starts = vault_ops::quote_policy_change(a.source(), server(), None).unwrap();
+    assert!(looser_starts.unwrap() > b.balance().height);
+    let at_once = vault_ops::quote_policy_change(a.source(), server(), stricter()).unwrap();
+    assert_eq!(at_once, None);
+    let change = vault_ops::propose_policy_change(a.source(), server(), stricter()).unwrap();
+    vault_ops::list_proposals(b.source(), server()).unwrap();
+    let seen = vault_ops::vault_policy(b.source(), server()).unwrap();
+    assert!(seen.now.unwrap().limit_zat > ZEC);
+    assert!(!seen.changes[0].approved_by_me && !seen.changes[0].accepted);
+    vault_ops::approve_policy_change(b.source(), server(), change).unwrap();
+    vault_ops::list_proposals(a.source(), server()).unwrap();
+    let seen = vault_ops::vault_policy(a.source(), server()).unwrap();
+    assert_eq!(seen.now.unwrap().limit_zat, ZEC);
+    let quote = vault_ops::quote_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
+    assert!(quote.sends_at_height.is_some() && quote.counted_zat > 2 * ZEC);
 
     let mine_alone = vault_ops::propose_payment(a.source(), server(), pay(ZEC)).unwrap();
     assert_eq!(

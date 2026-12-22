@@ -163,7 +163,7 @@ either. The ones that lose money when broken:
 goes through `app/rust/src/desk.rs`: `at_desk` runs one job at a time per vault and member, `overview`
 syncs (which also sends what is approved and due) and `recent_overview` reuses it for 30 s. What a screen
 shows is decided in `zafe_core::overview`, not in the bridge or Dart. State files live in
-`<vaults dir>/<vault id>/state`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
+`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`

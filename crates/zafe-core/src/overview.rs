@@ -1,6 +1,11 @@
 use std::collections::BTreeSet;
 
-use zafe_bonsai::{chain::Tip, payment::Balance, TxId};
+use zafe_bonsai::{
+    chain::Tip,
+    payment::Balance,
+    rules::{leaves_full_delay, Rules, Starts},
+    TxId,
+};
 
 use crate::{
     chain_access::ChainServer,
@@ -36,6 +41,26 @@ pub struct PaymentView {
     pub cancelled_by: Option<TxId>,
     pub one_member_cancels: bool,
     pub canceller: Option<[u8; 32]>,
+    pub competes_with: Vec<TxId>,
+    pub lost_to: Option<TxId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyChangeView {
+    pub id: [u8; 32],
+    pub author: [u8; 32],
+    pub at: u64,
+    pub rules: Option<Rules>,
+    pub starts: Starts,
+    pub approvers: Vec<[u8; 32]>,
+    pub accepted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyView {
+    pub now: Option<Rules>,
+    pub next: Option<(u32, Option<Rules>)>,
+    pub changes: Vec<PolicyChangeView>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +82,7 @@ pub struct Received {
 pub struct Overview {
     pub tip: Tip,
     pub balance: Balance,
+    pub policy: PolicyView,
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
     pub unapproved: Vec<(TxId, u32)>,
@@ -108,7 +134,68 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
         .collect()
 }
 
-fn view_of(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus) -> PaymentView {
+fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> PolicyView {
+    let (state, tip) = (desk.state(), desk.chain().tip.height);
+    let book = desk.rule_book();
+    let rules_now = book.in_force(tip);
+    let can_still_pass = |starts: Starts| match (starts, rules_now) {
+        (Starts::AtHeight(start), Some(rules)) => leaves_full_delay(start, tip, rules.delay),
+        (Starts::AtHeight(_), None) => false,
+        (Starts::AtOnce, _) => true,
+    };
+    PolicyView {
+        now: rules_now,
+        next: book.next_start(tip),
+        changes: state
+            .policy_changes
+            .iter()
+            .filter(|logged| {
+                logged.accepted
+                    || (logged.change.replaces == state.policy.head()
+                        && can_still_pass(logged.change.starts))
+            })
+            .map(|logged| PolicyChangeView {
+                id: logged.change.hash(),
+                author: logged.author,
+                at: logged.at,
+                rules: logged.change.rules,
+                starts: logged.change.starts,
+                approvers: logged
+                    .signatures
+                    .iter()
+                    .filter_map(|signature| state.author_of(&signature.member))
+                    .collect(),
+                accepted: logged.accepted,
+            })
+            .collect(),
+    }
+}
+
+fn lost_to(
+    state: &VaultState,
+    payment: &LoggedPayment,
+    desk_status: impl Fn(&LoggedPayment) -> PaymentStatus,
+) -> Option<TxId> {
+    if !matches!(
+        desk_status(payment),
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ) {
+        return None;
+    }
+    state
+        .payments
+        .values()
+        .filter(|other| other.live.shares_a_coin(&payment.live.coins))
+        .find(|other| matches!(desk_status(other), PaymentStatus::Mined { .. }))
+        .map(|other| other.live.id)
+}
+
+fn view_of<S: ChainServer>(
+    desk: &Desk<'_, S>,
+    payment: &LoggedPayment,
+    status: PaymentStatus,
+) -> PaymentView {
+    let state = desk.state();
     let id = payment.live.id;
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
     let replacement = state
@@ -134,6 +221,15 @@ fn view_of(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus) -
         canceller: asked_by
             .or(taken_back_by)
             .or(replacement.map(|other| other.author)),
+        competes_with: match status {
+            PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved => desk
+                .competing(&payment.live.coins)
+                .into_iter()
+                .filter(|other| *other != id)
+                .collect(),
+            _ => Vec::new(),
+        },
+        lost_to: lost_to(state, payment, |other| desk.status(other)),
     }
 }
 
@@ -219,10 +315,11 @@ impl Overview {
         Ok(Self {
             tip,
             balance: desk.balance()?,
+            policy: policy_of(desk),
             payments: desk
                 .payments()
                 .into_iter()
-                .map(|(payment, status)| view_of(state, payment, status))
+                .map(|(payment, status)| view_of(desk, payment, status))
                 .collect(),
             received,
             unapproved,

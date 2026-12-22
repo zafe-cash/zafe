@@ -1,5 +1,9 @@
 use rand::rngs::OsRng;
-use zafe_bonsai::{payment::PaidAs, TxId};
+use zafe_bonsai::{
+    payment::PaidAs,
+    rules::{Rules, Starts},
+    TxId,
+};
 use zafe_core::{
     history,
     node::{self, NodeError},
@@ -13,7 +17,7 @@ use super::{
     error::{ZafeError, ZafeErrorKind},
     names::{to_map, SignerName},
     payments::{check_address, memo_bytes},
-    vault::{runtime, vault_relay},
+    vault::{runtime, vault_relay, SpendingPolicy},
 };
 use crate::desk::Seat;
 
@@ -95,6 +99,8 @@ pub struct ProposalInfo {
     pub one_member_cancels: bool,
     pub canceller: Option<String>,
     pub replaced_by: Option<String>,
+    pub competes_with: Vec<String>,
+    pub lost_to: Option<String>,
 }
 
 pub struct ReviewInfo {
@@ -104,6 +110,32 @@ pub struct ReviewInfo {
     pub change_zat: u64,
     pub is_public: bool,
     pub waits: bool,
+}
+
+pub struct PaymentQuote {
+    pub fee_zat: u64,
+    pub sends_at_height: Option<u32>,
+    pub counted_zat: u64,
+    pub competes_with: Vec<String>,
+}
+
+pub struct PolicyChangeInfo {
+    pub id: String,
+    pub author: String,
+    pub created_at: u64,
+    pub policy: Option<SpendingPolicy>,
+    pub starts_at_height: Option<u32>,
+    pub approvals: Vec<String>,
+    pub approved_by_me: bool,
+    pub accepted: bool,
+}
+
+pub struct PolicyInfo {
+    pub height: u32,
+    pub now: Option<SpendingPolicy>,
+    pub next_height: Option<u32>,
+    pub next: Option<SpendingPolicy>,
+    pub changes: Vec<PolicyChangeInfo>,
 }
 
 pub struct ApproveResult {
@@ -224,6 +256,12 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         one_member_cancels: payment.one_member_cancels,
         canceller: payment.canceller.map(hex::encode),
         replaced_by: payment.cancelled_by.map(|id| id.to_string()),
+        competes_with: payment
+            .competes_with
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        lost_to: payment.lost_to.map(|id| id.to_string()),
         id,
     }
 }
@@ -327,14 +365,124 @@ pub fn tx_chain_facts(
     Ok(facts_in(&seen, &id))
 }
 
-pub fn estimate_fee(
+pub fn quote_payment(
     source: VaultSource,
     lightwalletd_url: String,
     payments: Vec<PaymentInput>,
-) -> Result<u64, ZafeError> {
+) -> Result<PaymentQuote, ZafeError> {
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
-    seat.at_desk(&lightwalletd_url, async |desk| Ok(desk.quote(payees)?.fee))
+    seat.at_desk(&lightwalletd_url, async |desk| {
+        let quote = desk.quote(payees)?;
+        Ok(PaymentQuote {
+            fee_zat: quote.fee,
+            sends_at_height: quote.wait.map(|wait| wait.lock_height),
+            counted_zat: quote.period_total,
+            competes_with: desk
+                .competing(&quote.coins)
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        })
+    })
+}
+
+fn info_of_rules(rules: Rules) -> SpendingPolicy {
+    SpendingPolicy {
+        limit_zat: rules.limit,
+        period_days: rules.period.days(),
+        delay_days: rules.delay.days(),
+    }
+}
+
+fn read_rules(policy: Option<SpendingPolicy>) -> Result<Option<Rules>, ZafeError> {
+    policy
+        .map(|policy| {
+            policy
+                .terms()
+                .rules()
+                .ok_or_else(|| ZafeError::invalid("not a policy this app knows"))
+        })
+        .transpose()
+}
+
+fn starts_at(starts: Starts) -> Option<u32> {
+    match starts {
+        Starts::AtOnce => None,
+        Starts::AtHeight(height) => Some(height),
+    }
+}
+
+pub fn vault_policy(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<PolicyInfo, ZafeError> {
+    let seat = source.seat()?;
+    let me = seat.me.public().sig_pk;
+    let seen = seat.recent_overview(&lightwalletd_url)?;
+    let next = seen.policy.next;
+    Ok(PolicyInfo {
+        height: seen.tip.height,
+        now: seen.policy.now.map(info_of_rules),
+        next_height: next.map(|(height, _)| height),
+        next: next.and_then(|(_, rules)| rules).map(info_of_rules),
+        changes: seen
+            .policy
+            .changes
+            .iter()
+            .map(|change| PolicyChangeInfo {
+                id: hex::encode(change.id),
+                author: hex::encode(change.author),
+                created_at: change.at,
+                policy: change.rules.map(info_of_rules),
+                starts_at_height: starts_at(change.starts),
+                approvals: change.approvers.iter().map(hex::encode).collect(),
+                approved_by_me: change.approvers.contains(&me),
+                accepted: change.accepted,
+            })
+            .collect(),
+    })
+}
+
+pub fn quote_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    policy: Option<SpendingPolicy>,
+) -> Result<Option<u32>, ZafeError> {
+    let rules = read_rules(policy)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        let tip = desk.chain().tip.height;
+        let change = desk
+            .rule_book()
+            .propose(rules, tip)
+            .map_err(PayError::from)?;
+        Ok(starts_at(change.starts))
+    })
+}
+
+pub fn propose_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    policy: Option<SpendingPolicy>,
+) -> Result<String, ZafeError> {
+    let rules = read_rules(policy)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(hex::encode(desk.change_policy(rules, &mut OsRng).await?))
+    })
+}
+
+pub fn approve_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<(), ZafeError> {
+    let id: [u8; 32] = hex::decode(&change_id)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("bad policy change id"))?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.approve_policy_change(&id, &mut OsRng).await?)
+    })
 }
 
 pub fn propose_payment(
