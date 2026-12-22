@@ -420,6 +420,8 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
 
 ## Dependency gotchas
 
+- `zafe-core` depends on `rusqlite` only for its `bundled` feature: Tor needs SQLite, Android has none to link,
+  and Linux hides the gap by linking its own.
 - Exact pins live in `Cargo.toml`. All librustzcash crates come from crates.io; move them together.
 - Messaging crypto is the previous generation (`ed25519-dalek` 2, `hpke` 0.12,
   `chacha20poly1305` 0.10). Newer ones need `sha2` 0.11, which used to clash with `bip32`;

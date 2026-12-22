@@ -44,11 +44,11 @@ http-body-util.workspace = true
 bytes = "1"
 serde_json.workspace = true
 sha2 = "0.10"
+rusqlite.workspace = true
 
 [dev-dependencies]
 zcash_address.workspace = true
 zcash_primitives = "=0.32.1"
-rusqlite.workspace = true
 ed25519-dalek.workspace = true
 zafe-relay = { path = "../zafe-relay" }
 axum.workspace = true
