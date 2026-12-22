@@ -1,0 +1,779 @@
+use orchard::{Address as ShieldedAddress, Anchor};
+use pczt::{
+    roles::{creator::Creator, io_finalizer::IoFinalizer, updater::Updater},
+    Pczt,
+};
+use rand_core::CryptoRng;
+use transparent::{
+    address::TransparentAddress,
+    builder::PqInputInfo,
+    bundle::{pq, OutPoint, TxOut},
+    pczt::{PqInput, PqKeyOrigin},
+};
+use zcash_address::unified::{PqP2shReceiver, PqScheme};
+use zcash_keys::{
+    address::{Address, TransparentReceiver},
+    keys::transparent::pq::receiver_output,
+};
+use zcash_primitives::transaction::{
+    builder::{BuildConfig, Builder, BundlePadding, PcztParts},
+    fees::{
+        transparent::{InputSize, InputView, OutputView, PQ_OUTPUT_DUST_THRESHOLD},
+        zip317, FeeRule,
+    },
+    TxVersion,
+};
+use zcash_protocol::{
+    consensus::{BlockHeight, NetworkConstants, Parameters},
+    memo::MemoBytes,
+    value::Zatoshis,
+    TxId,
+};
+
+use crate::{
+    chain::{Chain, Tip, BLOCKS_PER_HOUR},
+    keys::MemberId,
+    rules::{self, Delay, TimeError},
+    vault::Vault,
+    week::{CoinId, Live},
+};
+
+pub const MAX_PAYMENT_BYTES: usize = 300_000;
+pub const MAX_CHANGE_COINS: usize = 4;
+pub const FINAL_SEQUENCE: u32 = u32::MAX;
+pub const WAITING_SEQUENCE: u32 = u32::MAX - 1;
+pub const LEGACY_DUST: u64 = 54;
+
+const CHANGE_WORTH_SPENDS: u64 = 10;
+const MIN_SHIELDED_ACTIONS: usize = 2;
+const SECS_PER_BLOCK: u64 = 3600 / BLOCKS_PER_HOUR as u64;
+const FIXED_BYTES: usize = 300;
+const PQ_OUTPUT_BYTES: usize = 42;
+const SHIELDED_FIXED_BYTES: usize = 3_000;
+const SHIELDED_ACTION_BYTES: usize = 3_160;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coin {
+    pub id: CoinId,
+    pub value: u64,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Payee {
+    pub address: String,
+    pub amount: u64,
+    pub memo: Option<MemoBytes>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PaymentError {
+    #[error("the payment has no coins")]
+    NoCoins,
+    #[error("a coin appears twice")]
+    RepeatedCoin,
+    #[error("payee {0}: the address can't be read or paid from a vault")]
+    UnusableAddress(usize),
+    #[error("payee {0}: the address expires before the payment does")]
+    ExpiringAddress(usize),
+    #[error("payee {0}: only shielded addresses take a memo")]
+    MemoNotPossible(usize),
+    #[error("payee {0}: the amount is too small")]
+    AmountTooSmall(usize),
+    #[error("payee {0}: this is the vault's own address")]
+    PaysTheVault(usize),
+    #[error("the coins are {short} zatoshis short")]
+    NotEnough { short: u64 },
+    #[error("{leftover} zatoshis are left over, too few for a change coin")]
+    LeftoverTooSmall { leftover: u64 },
+    #[error("the payment needs about {bytes} bytes; join coins first")]
+    TooLarge { bytes: usize },
+    #[error("payments from this vault aren't possible at this height")]
+    NotYetPossible,
+    #[error("an amount is out of range")]
+    AmountOutOfRange,
+    #[error(transparent)]
+    Time(#[from] TimeError),
+    #[error("{step}: {reason}")]
+    Library { step: &'static str, reason: String },
+}
+
+pub(crate) fn library<E: std::fmt::Debug>(step: &'static str) -> impl FnOnce(E) -> PaymentError {
+    move |error| PaymentError::Library {
+        step,
+        reason: format!("{error:?}"),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Destination {
+    Transparent(TransparentAddress),
+    Pq(PqP2shReceiver),
+    Shielded(ShieldedAddress),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub destination: Destination,
+    pub amount: u64,
+    pub memo: MemoBytes,
+}
+
+pub(crate) fn read_payees<P: Parameters>(
+    params: &P,
+    vault: &Vault,
+    payees: &[Payee],
+    tip: Tip,
+    expiry: u32,
+) -> Result<Vec<Target>, PaymentError> {
+    payees
+        .iter()
+        .enumerate()
+        .map(|(position, payee)| read_payee(params, vault, payee, tip, expiry, position))
+        .collect()
+}
+
+fn read_payee<P: Parameters>(
+    params: &P,
+    vault: &Vault,
+    payee: &Payee,
+    tip: Tip,
+    expiry: u32,
+    position: usize,
+) -> Result<Target, PaymentError> {
+    let destination = match Address::decode(params, &payee.address) {
+        Some(Address::Transparent(address)) => Destination::Transparent(address),
+        Some(Address::Unified(unified)) => {
+            let seconds = u64::from(expiry.saturating_sub(tip.height)) * SECS_PER_BLOCK;
+            let expires_first = unified
+                .expiry_height()
+                .is_some_and(|height| u32::from(height) < expiry)
+                || unified
+                    .expiry_time()
+                    .is_some_and(|time| time < tip.time_secs.saturating_add(seconds));
+            if expires_first {
+                return Err(PaymentError::ExpiringAddress(position));
+            }
+            match (unified.orchard(), unified.transparent()) {
+                (Some(address), _) => Destination::Shielded(*address),
+                (None, Some(TransparentReceiver::PqP2sh(receiver)))
+                    if receiver.scheme() == PqScheme::BONSAI =>
+                {
+                    Destination::Pq(*receiver)
+                }
+                (None, Some(TransparentReceiver::Legacy(address))) => {
+                    Destination::Transparent(*address)
+                }
+                _ => return Err(PaymentError::UnusableAddress(position)),
+            }
+        }
+        _ => return Err(PaymentError::UnusableAddress(position)),
+    };
+    let smallest = match destination {
+        Destination::Transparent(_) => LEGACY_DUST,
+        Destination::Pq(_) => u64::from(PQ_OUTPUT_DUST_THRESHOLD),
+        Destination::Shielded(_) => 0,
+    };
+    if payee.amount < smallest {
+        return Err(PaymentError::AmountTooSmall(position));
+    }
+    if destination == Destination::Pq(vault.receiver()) {
+        return Err(PaymentError::PaysTheVault(position));
+    }
+    if payee.memo.is_some() && !matches!(destination, Destination::Shielded(_)) {
+        return Err(PaymentError::MemoNotPossible(position));
+    }
+    Ok(Target {
+        destination,
+        amount: payee.amount,
+        memo: payee.memo.clone().unwrap_or_else(MemoBytes::empty),
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Shape<'a> {
+    pub vault: &'a Vault,
+    pub inputs: usize,
+    pub targets: &'a [Target],
+    pub home_coins: usize,
+}
+
+impl Shape<'_> {
+    pub fn shielded_actions(&self) -> usize {
+        let shielded = self
+            .targets
+            .iter()
+            .filter(|target| matches!(target.destination, Destination::Shielded(_)))
+            .count();
+        if shielded == 0 {
+            0
+        } else {
+            shielded.max(MIN_SHIELDED_ACTIONS)
+        }
+    }
+
+    fn output_sizes(&self) -> Vec<usize> {
+        self.targets
+            .iter()
+            .filter_map(|target| match &target.destination {
+                Destination::Transparent(address) => {
+                    Some(TxOut::new(Zatoshis::ZERO, address.script().into()).serialized_size())
+                }
+                Destination::Pq(_) => Some(PQ_OUTPUT_BYTES),
+                Destination::Shielded(_) => None,
+            })
+            .chain((0..self.home_coins).map(|_| PQ_OUTPUT_BYTES))
+            .collect()
+    }
+
+    pub fn fee<P: Parameters>(&self, params: &P, height: u32) -> Result<u64, PaymentError> {
+        let input = InputSize::Pq(input_bytes(self.vault)?);
+        zip317::FeeRule::standard()
+            .fee_required(
+                params,
+                BlockHeight::from_u32(height),
+                (0..self.inputs).map(|_| input.clone()),
+                self.output_sizes(),
+                0,
+                0,
+                0,
+                self.shielded_actions(),
+            )
+            .map(u64::from)
+            .map_err(library("calculating the fee"))
+    }
+
+    pub fn bytes(&self) -> Result<usize, PaymentError> {
+        let shielded = match self.shielded_actions() {
+            0 => 0,
+            actions => SHIELDED_FIXED_BYTES + actions * SHIELDED_ACTION_BYTES,
+        };
+        Ok(FIXED_BYTES
+            + self.inputs * input_bytes(self.vault)?
+            + self.output_sizes().iter().sum::<usize>()
+            + shielded)
+    }
+}
+
+fn input_info(vault: &Vault, coin: &Coin) -> Result<PqInputInfo<Zatoshis>, PaymentError> {
+    PqInputInfo::from_parts(
+        OutPoint::new(coin.id.txid, coin.id.index),
+        pq::Output::new(
+            zatoshis(coin.value)?,
+            pq::Scheme::BONSAI,
+            vault.commitment(),
+        ),
+        vault.body().to_body(),
+    )
+    .map_err(library("reading a coin"))
+}
+
+fn input_bytes(vault: &Vault) -> Result<usize, PaymentError> {
+    let sample = Coin {
+        id: CoinId {
+            txid: [1; 32],
+            index: 0,
+        },
+        value: 0,
+        height: 0,
+    };
+    match input_info(vault, &sample)?.serialized_size(TxVersion::V7) {
+        InputSize::Pq(bytes) => Ok(bytes),
+        other => Err(library("sizing a coin")(other)),
+    }
+}
+
+pub fn cost_of_spending_a_coin<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    height: u32,
+) -> Result<u64, PaymentError> {
+    Shape {
+        vault,
+        inputs: 1,
+        targets: &[],
+        home_coins: 1,
+    }
+    .fee(chain.params(), height)
+}
+
+pub(crate) fn zatoshis(value: u64) -> Result<Zatoshis, PaymentError> {
+    Zatoshis::from_u64(value).map_err(|_| PaymentError::AmountOutOfRange)
+}
+
+pub(crate) fn sum(values: impl IntoIterator<Item = u64>) -> Result<u64, PaymentError> {
+    values
+        .into_iter()
+        .try_fold(0u64, |total, value| total.checked_add(value))
+        .filter(|total| Zatoshis::from_u64(*total).is_ok())
+        .ok_or(PaymentError::AmountOutOfRange)
+}
+
+pub fn split_change(total: u64, coins: usize) -> Vec<u64> {
+    let Some(count) = u64::try_from(coins).ok().filter(|count| *count > 0) else {
+        return Vec::new();
+    };
+    (0..count)
+        .map(|position| total / count + u64::from(position < total % count))
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Draft<'a> {
+    pub from: &'a Vault,
+    pub home: &'a Vault,
+    pub coins: Vec<Coin>,
+    pub targets: Vec<Target>,
+    pub home_values: Vec<u64>,
+    pub fee: u64,
+    pub lock_height: Option<u32>,
+    pub expiry: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug)]
+struct ExactFee(Zatoshis);
+
+impl FeeRule for ExactFee {
+    type Error = std::convert::Infallible;
+
+    fn fee_required<P: Parameters>(
+        &self,
+        _: &P,
+        _: BlockHeight,
+        _: impl IntoIterator<Item = InputSize>,
+        _: impl IntoIterator<Item = usize>,
+        _: usize,
+        _: usize,
+        _: usize,
+        _: usize,
+    ) -> Result<Zatoshis, Self::Error> {
+        Ok(self.0)
+    }
+}
+
+pub(crate) fn configure<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    draft: &Draft<'_>,
+) -> Result<Builder<P, ()>, PaymentError> {
+    let shielded = draft
+        .targets
+        .iter()
+        .any(|target| matches!(target.destination, Destination::Shielded(_)));
+    let mut builder = Builder::new(
+        chain.params().clone(),
+        BlockHeight::from_u32(draft.height),
+        BuildConfig::Standard {
+            sapling_anchor: None,
+            orchard_anchor: None,
+            ironwood_anchor: shielded.then(Anchor::empty_tree),
+            orchard_padding: BundlePadding::DEFAULT,
+            ironwood_padding: BundlePadding::DEFAULT,
+        },
+    )
+    .with_expiry_height(BlockHeight::from_u32(draft.expiry));
+    builder
+        .propose_version::<std::convert::Infallible>(TxVersion::V7)
+        .map_err(library("choosing the transaction version"))?;
+    for coin in &draft.coins {
+        builder.add_transparent_pq_input(input_info(draft.from, coin)?);
+    }
+    for target in &draft.targets {
+        let amount = zatoshis(target.amount)?;
+        match &target.destination {
+            Destination::Transparent(address) => builder
+                .add_transparent_output(address, amount)
+                .map_err(library("adding a payee"))?,
+            Destination::Pq(receiver) => {
+                builder.add_transparent_pq_output(receiver_output(receiver, amount));
+            }
+            Destination::Shielded(address) => builder
+                .add_ironwood_output::<std::convert::Infallible>(
+                    None,
+                    *address,
+                    amount,
+                    target.memo.clone(),
+                )
+                .map_err(library("adding a shielded payee"))?,
+        }
+    }
+    for value in &draft.home_values {
+        builder
+            .add_transparent_pq_output(receiver_output(&draft.home.receiver(), zatoshis(*value)?));
+    }
+    Ok(builder)
+}
+
+pub(crate) fn assemble<P: Parameters + Clone>(
+    builder: Builder<P, ()>,
+    fee: u64,
+    rng: &mut impl CryptoRng,
+) -> Result<PcztParts<P>, PaymentError> {
+    Ok(builder
+        .build_for_pczt(rng, &ExactFee(zatoshis(fee)?))
+        .map_err(library("building the payment"))?
+        .pczt_parts)
+}
+
+pub(crate) fn hold_until<P: Parameters>(
+    parts: &mut PcztParts<P>,
+    lock_height: u32,
+    sequence: u32,
+) -> Result<(), PaymentError> {
+    parts.lock_time = lock_height;
+    let Some(bundle) = parts.transparent.as_mut() else {
+        return Err(PaymentError::NoCoins);
+    };
+    for input in bundle.pq_inputs_mut() {
+        *input = PqInput::parse(
+            *input.prevout_txid(),
+            *input.prevout_index(),
+            Some(sequence),
+            *input.required_time_lock_time(),
+            *input.required_height_lock_time(),
+            input.input_script().clone(),
+            u64::from(*input.value()),
+            input.format().to_byte(),
+            input.scheme().to_byte(),
+            *input.commitment().as_bytes(),
+            input.body().clone(),
+            input.partial_signatures().clone(),
+            input.key_origins().clone(),
+            input.proprietary().clone(),
+        )
+        .map_err(library("setting the wait"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn seal<P: Parameters>(
+    parts: PcztParts<P>,
+    from: &Vault,
+    rng: &mut impl CryptoRng,
+) -> Result<Pczt, PaymentError> {
+    let origins = from
+        .wire_origins()
+        .map_err(library("naming the members' keys"))?;
+    seal_naming(parts, &origins, from.network().coin_type(), rng)
+}
+
+pub(crate) fn seal_naming<P: Parameters>(
+    parts: PcztParts<P>,
+    origins: &[(MemberId, PqKeyOrigin)],
+    coin_type: u32,
+    rng: &mut impl CryptoRng,
+) -> Result<Pczt, PaymentError> {
+    let created = Creator::build_from_parts(parts).map_err(library("creating the payment"))?;
+    let inputs = created.transparent().pq_inputs().len();
+    let named = Updater::new(created)
+        .map_err(library("checking the payment"))?
+        .update_transparent_with(|mut updater| {
+            (0..inputs).try_for_each(|position| {
+                updater.update_pq_input_with(position, |mut input| {
+                    origins
+                        .iter()
+                        .cloned()
+                        .try_for_each(|(key, origin)| input.set_key_origin(key, origin, coin_type))
+                })
+            })
+        })
+        .map_err(library("naming the members' keys"))?
+        .finish();
+    IoFinalizer::new(named)
+        .finalize_io(rng)
+        .map_err(library("closing the payment"))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposal {
+    pub id: TxId,
+    pub pczt: Vec<u8>,
+    pub coins: Vec<CoinId>,
+    pub fee: u64,
+    pub change: Vec<u64>,
+    pub lock_height: Option<u32>,
+    pub expiry: u32,
+}
+
+pub(crate) fn finish_draft<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    draft: &Draft<'_>,
+    rng: &mut impl CryptoRng,
+) -> Result<Pczt, PaymentError> {
+    let mut parts = assemble(configure(chain, draft)?, draft.fee, rng)?;
+    if let Some(lock_height) = draft.lock_height {
+        hold_until(&mut parts, lock_height, WAITING_SEQUENCE)?;
+    }
+    seal(parts, draft.from, rng)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Timing {
+    pub tip: Tip,
+    pub window: u32,
+    pub delay: Option<Delay>,
+}
+
+impl Timing {
+    fn heights<P: Parameters + Clone>(
+        &self,
+        chain: &Chain<P>,
+    ) -> Result<(Option<u32>, u32), PaymentError> {
+        if !chain.supports_vaults_at(self.tip.height.saturating_add(1)) {
+            return Err(PaymentError::NotYetPossible);
+        }
+        Ok(match self.delay {
+            None => (
+                None,
+                rules::expiry_without_wait(chain, self.tip.height, self.window)?,
+            ),
+            Some(delay) => {
+                let waiting = rules::waiting(chain, self.tip.height, delay)?;
+                (Some(waiting.lock_height), waiting.expiry)
+            }
+        })
+    }
+}
+
+fn plan<'a, P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &'a Vault,
+    home: &'a Vault,
+    coins: &[Coin],
+    targets: Vec<Target>,
+    timing: &Timing,
+) -> Result<Draft<'a>, PaymentError> {
+    if coins.is_empty() {
+        return Err(PaymentError::NoCoins);
+    }
+    let repeated = coins
+        .iter()
+        .enumerate()
+        .any(|(position, coin)| coins[..position].iter().any(|other| other.id == coin.id));
+    if repeated {
+        return Err(PaymentError::RepeatedCoin);
+    }
+    let (lock_height, expiry) = timing.heights(chain)?;
+    let height = timing.tip.height + 1;
+    let total = sum(coins.iter().map(|coin| coin.value))?;
+    let paid = sum(targets.iter().map(|target| target.amount))?;
+    let worth_splitting =
+        cost_of_spending_a_coin(chain, from, height)?.saturating_mul(CHANGE_WORTH_SPENDS);
+    let fee_with = |home_coins| {
+        Shape {
+            vault: from,
+            inputs: coins.len(),
+            targets: &targets,
+            home_coins,
+        }
+        .fee(chain.params(), height)
+    };
+    let mut chosen = None;
+    for home_coins in (1..=MAX_CHANGE_COINS).rev() {
+        let fee = fee_with(home_coins)?;
+        let Some(change) = total
+            .checked_sub(paid)
+            .and_then(|left| left.checked_sub(fee))
+        else {
+            continue;
+        };
+        let smallest = change / home_coins as u64;
+        let enough = if home_coins == 1 {
+            u64::from(PQ_OUTPUT_DUST_THRESHOLD)
+        } else {
+            worth_splitting
+        };
+        if smallest >= enough {
+            chosen = Some((fee, split_change(change, home_coins)));
+            break;
+        }
+    }
+    let (fee, home_values) = match chosen {
+        Some(chosen) => chosen,
+        None => {
+            let fee = fee_with(0)?;
+            let needed = sum([paid, fee])?;
+            if total < needed {
+                return Err(PaymentError::NotEnough {
+                    short: needed - total,
+                });
+            }
+            if total > needed || targets.is_empty() {
+                return Err(PaymentError::LeftoverTooSmall {
+                    leftover: total - needed,
+                });
+            }
+            (fee, Vec::new())
+        }
+    };
+    let bytes = Shape {
+        vault: from,
+        inputs: coins.len(),
+        targets: &targets,
+        home_coins: home_values.len(),
+    }
+    .bytes()?;
+    if bytes > MAX_PAYMENT_BYTES {
+        return Err(PaymentError::TooLarge { bytes });
+    }
+    Ok(Draft {
+        from,
+        home,
+        coins: coins.to_vec(),
+        targets,
+        home_values,
+        fee,
+        lock_height,
+        expiry,
+        height,
+    })
+}
+
+fn publish<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    draft: Draft<'_>,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    let pczt = finish_draft(chain, &draft, rng)?;
+    Ok(Proposal {
+        id: pczt.txid().map_err(library("naming the payment"))?,
+        pczt: pczt.serialize().map_err(library("writing the payment"))?,
+        coins: draft.coins.iter().map(|coin| coin.id).collect(),
+        fee: draft.fee,
+        change: draft.home_values,
+        lock_height: draft.lock_height,
+        expiry: draft.expiry,
+    })
+}
+
+pub fn propose_payment<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    coins: &[Coin],
+    payees: &[Payee],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    if payees.is_empty() {
+        return Err(PaymentError::NoCoins);
+    }
+    let (_, expiry) = timing.heights(chain)?;
+    let targets = read_payees(chain.params(), vault, payees, timing.tip, expiry)?;
+    publish(
+        chain,
+        plan(chain, vault, vault, coins, targets, timing)?,
+        rng,
+    )
+}
+
+pub fn propose_transfer<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &Vault,
+    to: &Vault,
+    coins: &[Coin],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    publish(
+        chain,
+        plan(chain, from, to, coins, Vec::new(), timing)?,
+        rng,
+    )
+}
+
+pub fn propose_cancel<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    payment: &Live,
+    coins: &[Coin],
+    tip: Tip,
+    window: u32,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    let coin = coins
+        .iter()
+        .filter(|coin| payment.coins.contains(&coin.id))
+        .max_by_key(|coin| coin.value)
+        .ok_or(PaymentError::NoCoins)?;
+    let timing = Timing {
+        tip,
+        window,
+        delay: None,
+    };
+    propose_transfer(chain, vault, vault, &[*coin], &timing, rng)
+}
+
+pub fn coins_for_payment<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    available: &[Coin],
+    payees: &[Payee],
+    timing: &Timing,
+) -> Result<Vec<Coin>, PaymentError> {
+    let (_, expiry) = timing.heights(chain)?;
+    let targets = read_payees(chain.params(), vault, payees, timing.tip, expiry)?;
+    let mut sorted = available.to_vec();
+    sorted.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
+    let mut last = Err(PaymentError::NoCoins);
+    for count in 1..=sorted.len() {
+        last = plan(
+            chain,
+            vault,
+            vault,
+            &sorted[..count],
+            targets.clone(),
+            timing,
+        )
+        .map(|draft| draft.coins);
+        if !matches!(
+            last,
+            Err(PaymentError::NotEnough { .. } | PaymentError::LeftoverTooSmall { .. })
+        ) {
+            break;
+        }
+    }
+    last
+}
+
+pub fn worth_moving<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    coins: &[Coin],
+    height: u32,
+) -> Result<Vec<Coin>, PaymentError> {
+    let cost = cost_of_spending_a_coin(chain, vault, height)?;
+    let smallest = cost.saturating_add(u64::from(PQ_OUTPUT_DUST_THRESHOLD));
+    Ok(coins
+        .iter()
+        .filter(|coin| coin.value >= smallest)
+        .copied()
+        .collect())
+}
+
+pub fn propose_move<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &Vault,
+    to: &Vault,
+    coins: &[Coin],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Vec<Proposal>, PaymentError> {
+    let moving = worth_moving(chain, from, coins, timing.tip.height.saturating_add(1))?;
+    if moving.is_empty() {
+        return Err(PaymentError::NoCoins);
+    }
+    let shape = |inputs| Shape {
+        vault: from,
+        inputs,
+        targets: &[],
+        home_coins: MAX_CHANGE_COINS,
+    };
+    let mut batch = 1;
+    while shape(batch + 1).bytes()? <= MAX_PAYMENT_BYTES {
+        batch += 1;
+    }
+    moving
+        .chunks(batch)
+        .map(|coins| propose_transfer(chain, from, to, coins, timing, rng))
+        .collect()
+}
