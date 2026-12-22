@@ -14,7 +14,11 @@ use zafe_proto::{
     IdentitySeeds, ProtoError,
 };
 
-use crate::node::{NodeError, VaultMaterial};
+use crate::{
+    member_keys::member_seed,
+    node::{NodeError, VaultMaterial},
+    payments::vaults_of,
+};
 
 const MAGIC: &[u8; 7] = b"ZAFEBAK";
 const VERSION: u8 = version::BACKUP as u8;
@@ -54,6 +58,8 @@ pub enum BackupError {
     BadParams,
     #[error("the backup's identity is not a member of its vault")]
     NotAMember,
+    #[error("the vault in the backup: {0}")]
+    BadVault(String),
     #[error("passphrase too weak: {0}")]
     WeakPassphrase(String),
     #[error("encoding: {0}")]
@@ -92,6 +98,11 @@ impl Contents {
         })?;
         let me = zafe_proto::Identity::from_seeds(seeds);
         if material.descriptor.member(&me.public().sig_pk).is_none() {
+            return Err(BackupError::NotAMember);
+        }
+        let (_, vaults, current) =
+            vaults_of(&material).map_err(|error| BackupError::BadVault(error.to_string()))?;
+        if vaults[current].own_key(&member_seed(&me)).is_err() {
             return Err(BackupError::NotAMember);
         }
         Ok(material)

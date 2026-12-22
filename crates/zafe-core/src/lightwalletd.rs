@@ -197,6 +197,87 @@ pub async fn latest_height(client: &mut Client) -> Result<u32, ServerError> {
         .try_into()
         .map_err(|_| server_error("height out of range"))
 }
+
+pub async fn tip_with_time(
+    client: &mut Client,
+) -> Result<crate::chain_access::ServerTip, ServerError> {
+    let info = client
+        .get_lightd_info(service::Empty {})
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner();
+    let height = latest_height(client).await?;
+    let block = client
+        .get_block(service::BlockId {
+            height: u64::from(height),
+            hash: Vec::new(),
+        })
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner();
+    if block.height != u64::from(height) {
+        return Err(server_error("the server sent another block"));
+    }
+    Ok(crate::chain_access::ServerTip {
+        tip: zafe_bonsai::chain::Tip {
+            height,
+            time_secs: u64::from(block.time),
+        },
+        announced_upgrade: u32::try_from(info.upgrade_height)
+            .ok()
+            .filter(|upgrade| *upgrade > height),
+    })
+}
+
+const MAX_HISTORY_BYTES: usize = 256 * 1024 * 1024;
+
+pub async fn address_transactions(
+    client: &mut Client,
+    address: &str,
+    from: u32,
+    to: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+    let block = |height| {
+        Some(service::BlockId {
+            height: u64::from(height),
+            hash: Vec::new(),
+        })
+    };
+    let mut stream = client
+        .get_taddress_transactions(service::TransparentAddressBlockFilter {
+            address: address.to_owned(),
+            range: Some(service::BlockRange {
+                start: block(from),
+                end: block(to),
+                pool_types: Vec::new(),
+            }),
+        })
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner();
+    let mut found = Vec::new();
+    let mut bytes = 0usize;
+    while let Some(transaction) = stream.message().await.map_err(|e| status_error(&e))? {
+        bytes = bytes.saturating_add(transaction.data.len());
+        if bytes > MAX_HISTORY_BYTES {
+            return Err(server_error("the vault's history is too large"));
+        }
+        found.push((transaction.height, transaction.data));
+    }
+    Ok(found)
+}
+
+pub async fn send_transaction(
+    client: &mut Client,
+    transaction: service::RawTransaction,
+) -> Result<service::SendResponse, ServerError> {
+    Ok(client
+        .send_transaction(transaction)
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

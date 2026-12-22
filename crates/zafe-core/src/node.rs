@@ -14,8 +14,14 @@ use zafe_proto::{
     ReplayGuard,
 };
 
+use zafe_bonsai::chain::BLOCKS_PER_DAY;
+use zcash_protocol::consensus::Parameters;
+
 use crate::{
     file_key::FileKey,
+    member_keys::{KeyRecord, PolicyTerms},
+    network::ZafeNetwork,
+    pq::{PqKeys, PqPublic},
     relay_client::{RelayClient, RelayClientError},
     state_dir,
     vault::{VaultDescriptor, VaultError, VaultEvent, VaultState},
@@ -29,6 +35,14 @@ pub enum NodeError {
     BadInvite,
     #[error("membership is not ready: {0}")]
     NotReady(String),
+    #[error("the vault's settings: {0}")]
+    BadTerms(String),
+    #[error("{0} built another vault from the members' keys: stop, and start a new setup")]
+    PolicyMismatch(String),
+    #[error("the four words don't match: stop, and start a new setup")]
+    WordsDiffer,
+    #[error("the vault changed meanwhile: {0}")]
+    NoLongerFine(String),
     #[error("timed out waiting for {0}")]
     Timeout(&'static str),
     #[error("verification failed: {0}")]
@@ -141,7 +155,45 @@ pub struct Invite {
     pub threshold: u16,
     pub members: u16,
     pub name: String,
+    pub terms: Terms,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Terms {
+    pub network: String,
+    pub birthday_height: u32,
+    pub proposal_expiry_blocks: u32,
+    pub policy: Option<PolicyTerms>,
+}
+
+impl Terms {
+    pub fn new(network: &ZafeNetwork, birthday_height: u32) -> Self {
+        Self {
+            network: network.name().to_owned(),
+            birthday_height,
+            proposal_expiry_blocks: DEFAULT_EXPIRY_BLOCKS,
+            policy: None,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), NodeError> {
+        let refuse = |what: &str| Err(NodeError::BadTerms(what.to_owned()));
+        if ZafeNetwork::from_name(&self.network).is_none() {
+            return refuse("unknown network");
+        }
+        if !EXPIRY_BLOCKS.contains(&self.proposal_expiry_blocks) {
+            return refuse("payments stay open for 1 to 30 days");
+        }
+        if self.policy.is_some_and(|policy| policy.rules().is_none()) {
+            return refuse("unknown spending policy");
+        }
+        Ok(())
+    }
+}
+
+pub const DEFAULT_EXPIRY_BLOCKS: u32 = 7 * BLOCKS_PER_DAY;
+const EXPIRY_BLOCKS: core::ops::RangeInclusive<u32> = BLOCKS_PER_DAY..=30 * BLOCKS_PER_DAY;
+const BIRTHDAY_LEEWAY_BLOCKS: u32 = 100;
 
 impl Invite {
     const PREFIX: &'static str = "zafe-invite-v";
@@ -164,7 +216,31 @@ impl Invite {
         let found: u16 = found.parse().map_err(|_| NodeError::BadInvite)?;
         let body = hex::decode(body).map_err(|_| NodeError::BadInvite)?;
         version::check(Format::Invite, found)?;
-        postcard::from_bytes(&body).map_err(|_| NodeError::BadInvite)
+        let invite: Self = postcard::from_bytes(&body).map_err(|_| NodeError::BadInvite)?;
+        check_size(invite.threshold, invite.members)?;
+        invite.terms.check()?;
+        Ok(invite)
+    }
+
+    pub fn check_birthday(&self, tip: u32) -> Result<(), NodeError> {
+        if self.terms.birthday_height > tip.saturating_add(BIRTHDAY_LEEWAY_BLOCKS) {
+            return Err(NodeError::BadTerms(
+                "the vault claims to start after today's blocks".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn agreed_bytes(&self) -> Result<Vec<u8>, NodeError> {
+        postcard::to_allocvec(&(
+            self.vault_id,
+            self.creator,
+            &self.name,
+            self.threshold,
+            self.members,
+            &self.terms,
+        ))
+        .map_err(proto)
     }
 
     pub fn ids(&self) -> VaultIds {
@@ -223,6 +299,7 @@ pub struct VaultMaterial {
     pub log_key_epoch: u32,
     pub log_key: [u8; 32],
     pub relay: VaultRelay,
+    pub policies: Vec<Vec<u8>>,
 }
 
 impl core::fmt::Debug for VaultMaterial {
@@ -262,7 +339,11 @@ impl VaultMaterial {
 }
 
 mod relay_move;
+mod setup;
 pub use relay_move::*;
+pub use setup::*;
+
+pub(crate) const FIRST_SET: u32 = 0;
 
 pub const MIN_MEMBERS: u16 = 2;
 pub const MAX_MEMBERS: u16 = 10;
@@ -286,6 +367,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
     name: &str,
     threshold: u16,
     members: u16,
+    terms: Terms,
     rng: &mut R,
 ) -> Result<Invite, NodeError> {
     let mut vault_id = [0u8; 16];
@@ -295,6 +377,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
     rng.fill_bytes(&mut label);
     rng.fill_bytes(&mut join_token);
     check_size(threshold, members)?;
+    terms.check()?;
     relay.info().await?;
     relay
         .create_mailbox(creator, label, &join_token, members)
@@ -309,6 +392,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
         threshold,
         members,
         name: name.to_owned(),
+        terms,
     })
 }
 
@@ -344,17 +428,12 @@ pub async fn membership(
         waiting_for: Vec::new(),
     };
     if out.sealed {
-        let (words, waiting) =
-            safety_check(relay, who, invite.ids(), &out.members, state_dir, key).await?;
-        out.safety_words = words;
-        out.waiting_for = waiting;
+        let safety = safety_check(relay, who, invite, &out.members, state_dir, key).await?;
+        out.safety_words = safety.agreed.map(|agreed| agreed.words);
+        out.waiting_for = safety.waiting_for;
     }
     Ok(out)
 }
-
-type SafetySent = (String, MailboxId, [u8; 32], u8, [u8; 32]);
-
-static SAFETY_SENT: std::sync::Mutex<BTreeSet<SafetySent>> = std::sync::Mutex::new(BTreeSet::new());
 
 pub async fn wait_for_safety_words(
     relay: &RelayClient,
@@ -442,15 +521,60 @@ impl SafetyPin {
     }
 }
 
-async fn safety_check(
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Reveal {
+    secret: [u8; 32],
+    pq_key: Vec<u8>,
+    key_record: [u8; 32],
+}
+
+impl Reveal {
+    fn read(bytes: &[u8]) -> Option<(Self, PqPublic)> {
+        let reveal: Self = version::decode(Format::SafetyReveal, bytes).ok()?;
+        let pq_key = PqPublic::from_bytes(&reveal.pq_key).ok()?;
+        Some((reveal, pq_key))
+    }
+
+    fn bound(&self, terms: &[u8], pq_key: &PqPublic) -> [u8; 32] {
+        crate::sas::bound(terms, &pq_key.hash(), &self.key_record)
+    }
+}
+
+pub(crate) struct Agreed {
+    pub words: String,
+    pub members: BTreeMap<[u8; 32], AgreedMember>,
+}
+
+pub(crate) struct AgreedMember {
+    pub identity: IdentityPublic,
+    pub pq_key: PqPublic,
+    pub key_record: [u8; 32],
+}
+
+pub(crate) struct Safety {
+    pub agreed: Option<Agreed>,
+    pub waiting_for: Vec<[u8; 32]>,
+}
+
+pub(crate) async fn safety_check(
     relay: &RelayClient,
     me: &Identity,
-    ids: VaultIds,
+    invite: &Invite,
     members: &[IdentityPublic],
     state_dir: &Path,
     key: &FileKey,
-) -> Result<(Option<String>, Vec<[u8; 32]>), NodeError> {
-    let (vault, label) = (ids.vault, ids.label);
+) -> Result<Safety, NodeError> {
+    let (vault, label) = (invite.vault_id, invite.label);
+    let terms = invite.agreed_bytes()?;
+    let network = ZafeNetwork::from_name(&invite.terms.network)
+        .ok_or_else(|| NodeError::BadTerms("unknown network".into()))?
+        .network_type();
+    let waiting = |waiting_for| {
+        Ok(Safety {
+            agreed: None,
+            waiting_for,
+        })
+    };
     let my_pk = me.public().sig_pk;
     let changed = |what: &str| {
         NodeError::Verification(format!(
@@ -475,21 +599,21 @@ async fn safety_check(
     let others: Vec<[u8; 32]> = by_pk.keys().filter(|pk| **pk != my_pk).copied().collect();
 
     let mut commits = BTreeMap::<[u8; 32], Vec<[u8; 32]>>::new();
-    let mut reveals = BTreeMap::<[u8; 32], [u8; 32]>::new();
+    let mut reveals = BTreeMap::<[u8; 32], (Reveal, PqPublic)>::new();
     for (_, sender, env) in read_inbox(relay, me, label, &by_pk, 0).await? {
-        let Some(value) = env
-            .open(me, &sender)
-            .ok()
-            .and_then(|p| <[u8; 32]>::try_from(p.as_slice()).ok())
-        else {
+        let kind = env.header.kind;
+        if !matches!(kind, Kind::SafetyCommit | Kind::SafetyReveal) {
+            continue;
+        }
+        let Ok(payload) = env.open(me, &sender) else {
             continue;
         };
-        match env.header.kind {
-            Kind::SafetyCommit => commits.entry(sender.sig_pk).or_default().push(value),
-            Kind::SafetyReveal => {
-                reveals.entry(sender.sig_pk).or_insert(value);
+        if kind == Kind::SafetyCommit {
+            if let Ok(commitment) = payload.as_slice().try_into() {
+                commits.entry(sender.sig_pk).or_default().push(commitment);
             }
-            _ => {}
+        } else if let Some(reveal) = Reveal::read(&payload) {
+            reveals.entry(sender.sig_pk).or_insert(reveal);
         }
     }
     if let Some(pin) = &pinned {
@@ -501,27 +625,22 @@ async fn safety_check(
         }
     }
 
-    let send = |kind: Kind, payload: [u8; 32]| async move {
-        let key = (
-            relay.base_url().to_owned(),
-            label,
-            my_pk,
-            kind as u8,
-            payload,
-        );
-        if SAFETY_SENT.lock().expect("not poisoned").contains(&key) {
-            return Ok::<_, NodeError>(());
-        }
-        send_fresh(relay, me, &mut SeqCounter::default(), |seq| {
+    let my_pq_key = PqKeys::derive(me.seeds()).public().clone();
+    let my_reveal = Reveal {
+        secret,
+        pq_key: my_pq_key.to_bytes(),
+        key_record: KeyRecord::of(me, network, FIRST_SET).map_err(proto)?.hash(),
+    };
+    let my_bound = my_reveal.bound(&terms, &my_pq_key);
+    let send = |kind: Kind, payload: Vec<u8>| async move {
+        send_once(relay, me, label, kind, &payload, |seq| {
             Envelope::public(me, label, seq, kind, &payload).map_err(proto)
         })
-        .await?;
-        SAFETY_SENT.lock().expect("not poisoned").insert(key);
-        Ok(())
+        .await
     };
     send(
         Kind::SafetyCommit,
-        crate::sas::commitment(&vault, &my_pk, &secret),
+        crate::sas::commitment(&vault, &my_pk, &secret, &my_bound).to_vec(),
     )
     .await?;
     let pin = match pinned {
@@ -533,7 +652,7 @@ async fn safety_check(
                 .copied()
                 .collect();
             if !missing_commits.is_empty() {
-                return Ok((None, missing_commits));
+                return waiting(missing_commits);
             }
             let pin = SafetyPin {
                 members: sorted,
@@ -545,28 +664,82 @@ async fn safety_check(
             pin
         }
     };
-    send(Kind::SafetyReveal, secret).await?;
+    send(
+        Kind::SafetyReveal,
+        version::encode(Format::SafetyReveal, &my_reveal)?,
+    )
+    .await?;
     let missing_reveals: Vec<_> = others
         .iter()
         .filter(|pk| !reveals.contains_key(*pk))
         .copied()
         .collect();
     if !missing_reveals.is_empty() {
-        return Ok((None, missing_reveals));
+        return waiting(missing_reveals);
     }
-    let mut values = vec![(*me.public(), secret)];
-    for pk in &others {
-        let value = reveals[pk];
-        if crate::sas::commitment(&vault, pk, &value) != pin.commitments[pk] {
+    reveals.insert(my_pk, (my_reveal, my_pq_key));
+    let mut shown = Vec::new();
+    let mut agreed = BTreeMap::new();
+    for (pk, (reveal, pq_key)) in reveals {
+        let bound = reveal.bound(&terms, &pq_key);
+        let commitment = crate::sas::commitment(&vault, &pk, &reveal.secret, &bound);
+        if pk != my_pk && commitment != pin.commitments[&pk] {
             return Err(NodeError::Verification(
-                "a member's safety value doesn't match what it committed to: stop, and \
-                 start a new setup"
+                "a member's safety value doesn't match what it committed to, or its invite \
+                 has other settings: stop, and start a new setup"
                     .into(),
             ));
         }
-        values.push((by_pk[pk], value));
+        shown.push(crate::sas::Shown {
+            identity: by_pk[&pk],
+            secret: reveal.secret,
+            bound,
+        });
+        agreed.insert(
+            pk,
+            AgreedMember {
+                identity: by_pk[&pk],
+                pq_key,
+                key_record: reveal.key_record,
+            },
+        );
     }
-    Ok((Some(crate::sas::words(&vault, &values)), Vec::new()))
+    Ok(Safety {
+        agreed: Some(Agreed {
+            words: crate::sas::words(&vault, &shown),
+            members: agreed,
+        }),
+        waiting_for: Vec::new(),
+    })
+}
+
+type Sent = (String, MailboxId, [u8; 32], [u8; 32]);
+
+static SENT: std::sync::Mutex<BTreeSet<Sent>> = std::sync::Mutex::new(BTreeSet::new());
+
+pub(crate) async fn send_once(
+    relay: &RelayClient,
+    me: &Identity,
+    label: MailboxId,
+    kind: Kind,
+    content: &[u8],
+    seal: impl FnMut(u64) -> Result<Envelope, NodeError>,
+) -> Result<(), NodeError> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&[kind as u8]);
+    hasher.update(content);
+    let name = (
+        relay.base_url().to_owned(),
+        label,
+        me.public().sig_pk,
+        *hasher.finalize().as_bytes(),
+    );
+    if SENT.lock().expect("not poisoned").contains(&name) {
+        return Ok(());
+    }
+    send_fresh(relay, me, &mut SeqCounter::default(), seal).await?;
+    SENT.lock().expect("not poisoned").insert(name);
+    Ok(())
 }
 
 pub async fn cancel_setup(
@@ -619,7 +792,11 @@ pub async fn seal(
 }
 
 pub fn forget_setup(state_dir: &Path) -> std::io::Result<()> {
-    for name in [state_dir::SAFETY_PIN, state_dir::SAFETY_SECRET] {
+    for name in [
+        state_dir::SAFETY_PIN,
+        state_dir::SAFETY_SECRET,
+        state_dir::SETUP_LOG_KEY,
+    ] {
         match crate::durable::remove(&state_dir.join(name)) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             other => other?,
@@ -1254,9 +1431,27 @@ pub async fn append_event<R: RngCore + CryptoRng>(
     event: &VaultEvent,
     rng: &mut R,
 ) -> Result<u64, NodeError> {
+    append_event_if(relay, me, material, chain, state, event, &|_| Ok(()), rng).await
+}
+
+type Guard<'a> = dyn Fn(&VaultState) -> Result<(), NodeError> + Sync + 'a;
+
+pub(crate) async fn append_event_if<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    chain: &mut Chain,
+    state: &mut VaultState,
+    event: &VaultEvent,
+    guard: &Guard<'_>,
+    rng: &mut R,
+) -> Result<u64, NodeError> {
     match Box::pin(relay_move::write_target(relay, me, material, chain, state)).await? {
         Some((new, ids)) => {
-            Box::pin(append_on(&new, me, material, ids, chain, state, event, rng)).await
+            Box::pin(append_on(
+                &new, me, material, ids, chain, state, event, guard, rng,
+            ))
+            .await
         }
         None => {
             Box::pin(append_on(
@@ -1267,6 +1462,7 @@ pub async fn append_event<R: RngCore + CryptoRng>(
                 chain,
                 state,
                 event,
+                guard,
                 rng,
             ))
             .await
@@ -1282,6 +1478,7 @@ async fn append_on<R: RngCore + CryptoRng>(
     chain: &mut Chain,
     state: &mut VaultState,
     event: &VaultEvent,
+    guard: &Guard<'_>,
     rng: &mut R,
 ) -> Result<u64, NodeError> {
     let bytes = event.to_bytes().map_err(proto)?;
@@ -1290,6 +1487,7 @@ async fn append_on<R: RngCore + CryptoRng>(
         state
             .check(me.public().sig_pk, event)
             .map_err(NodeError::Invalid)?;
+        guard(state)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
         match append_entry(relay, me, ids, &entry).await? {
@@ -1386,6 +1584,7 @@ mod tests {
             threshold: 2,
             members: 3,
             name: name.into(),
+            terms: Terms::new(&ZafeNetwork::Test, 4_800_000),
         }
     }
 
@@ -1396,7 +1595,7 @@ mod tests {
         assert!(text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-:._~".contains(&b)));
-        assert!(text.len() < 400, "{} chars", text.len());
+        assert!(text.len() < 440, "{} chars", text.len());
         assert_eq!(Invite::decode(&text).unwrap(), invite);
     }
 

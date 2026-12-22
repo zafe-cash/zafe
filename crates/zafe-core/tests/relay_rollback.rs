@@ -2,6 +2,7 @@ pub mod common;
 
 use std::path::Path;
 
+use common::regtest_terms;
 use common::relay_vault::vault_at;
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
@@ -304,7 +305,7 @@ async fn a_mailbox_still_being_set_up_is_not_reseeded() {
     let relay = RelayClient::new(&url).with_log_cache(None);
     let mut rng = StdRng::seed_from_u64(31);
     let ids: Vec<Identity> = (0..2).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(&relay, &ids[0], "Setup", 2, 2, &mut rng)
+    let invite = create_vault(&relay, &ids[0], "Setup", 2, 2, regtest_terms(), &mut rng)
         .await
         .unwrap();
     let request = Reseed {

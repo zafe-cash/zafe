@@ -1,8 +1,9 @@
+pub mod common;
+
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     backup::{self, BackupError, Contents, KdfParams},
     node::VaultMaterial,
-    vault::{MemberInfo, VaultDescriptor},
 };
 use zafe_proto::{
     version::{self, Format, UnsupportedVersion},
@@ -17,24 +18,8 @@ fn material_for(ids: &[&Identity]) -> Vec<u8> {
 }
 
 fn material_of(ids: &[&Identity]) -> VaultMaterial {
-    let descriptor = VaultDescriptor {
-        vault_id: [7; 16],
-        version: version::DESCRIPTOR,
-        name: "Grants".into(),
-        network: "regtest".into(),
-        threshold: 2,
-        members: ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| MemberInfo {
-                identity: *id.public(),
-                name: format!("m{i}"),
-            })
-            .collect(),
-        birthday_height: 2,
-        proposal_expiry_blocks: 8064,
-        epoch: 0,
-    };
+    let descriptor = common::descriptor([7; 16], 2, ids, &common::regtest_terms());
+    let policies = vec![descriptor.vault().unwrap().policy_bytes()];
     VaultMaterial {
         descriptor,
         log_key_epoch: 0,
@@ -44,6 +29,7 @@ fn material_of(ids: &[&Identity]) -> VaultMaterial {
             label: [7; 16],
             create_token: None,
         },
+        policies,
     }
 }
 

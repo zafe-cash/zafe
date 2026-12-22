@@ -1,6 +1,7 @@
 # Zafe: multisig for Zcash
 
-Specification, draft, 2026-12-22. The vault described here isn't built yet.
+Specification, draft, 2026-12-22. Built and tested in the command-line member: everything but replacing
+members (§7). The app doesn't use it yet.
 
 Members share a vault, someone proposes a payment, k of n approve, it is sent. Vaults are ZIP 48 k-of-n
 scripts with post-quantum (Bonsai) keys, plus an optional spending policy.
@@ -39,8 +40,8 @@ Today's flow: create, invite, join, compare four words, done. What differs:
 
 - The key generation rounds go. Each app sends one public key, sealed to the other members.
 - The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
-  member's commitment before anything is revealed. Commitments hide the policy, and a member whose invite
-  had other settings finds out here, before any key is sent.
+  member's commitment before anything is revealed. If someone changed the invite on its way, the words
+  differ, before any key is used.
 - The creator picks the network, the first block, how long payments stay open and the policy; the invite
   carries them. A joiner refuses a first block more than 100 blocks above the tip.
 - Every member signs one description of the vault: members, keys, k, policy hash, spending policy and the
@@ -116,9 +117,9 @@ A declined payment that someone already approved can still be sent until it expi
 Optional, off by default, set at creation or later under Settings.
 
 **"Payments over 50 ZEC in 7 days wait 1 day after approval closes."** Three values: a **limit**, from 0 to
-any amount, the **period** it covers, 1, 7 or 30 days (7 unless changed), and a **delay** of 1, 3 or 7 days. It isn't an allowance one person can spend
-alone, as on Safe or Squads: every payment still needs k approvals, and the wording must not suggest
-otherwise.
+any amount, the **period** it covers, 1, 7 or 30 days (7 unless changed), and a **delay** of 1, 3 or 7 days.
+It isn't an allowance one person can spend alone, as on Safe or Squads: every payment still needs k
+approvals, and the wording must not suggest otherwise.
 
 ### Who enforces what
 
@@ -131,10 +132,9 @@ otherwise.
 
 ### Counting
 
-The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus every payment without a
-delay that can still be mined and that this member approved, or someone other than its proposer did,
-declined or not, plus this one. If the total is over
-the limit, this payment waits.
+The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus
+every payment without a delay that can still be mined and that this member approved, or someone other than
+its proposer did, declined or not, plus this one. If the total is over the limit, this payment waits.
 
 - Counting only fully approved payments would let one member collect a different approver for each of
   several payments and finish them all at once.
@@ -213,8 +213,8 @@ full old delay after that height, whatever the change says. A phone that was off
 enforces the older, stricter policy for up to that long.
 
 Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
-payment. The signed text holds the vault ID, the new limit, period and delay, `E` and a hash that chains every policy before
-it, so an old one can't be used again, even if the values come back.
+payment. The signed text holds the vault ID, the new limit, period and delay, `E` and a hash that chains
+every policy before it, so an old one can't be used again, even if the values come back.
 
 ## 7. Replacing, adding and removing members
 

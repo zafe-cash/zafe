@@ -15,7 +15,7 @@ impl From<backup::BackupError> for ZafeError {
                 ZafeErrorKind::InvalidInput
             }
             NotAMember | BadParams => ZafeErrorKind::Verification,
-            Encoding(_) => ZafeErrorKind::Other,
+            Encoding(_) | BadVault(_) => ZafeErrorKind::Other,
         };
         let message = match e {
             WeakPassphrase(hint) => format!("Passphrase too weak: {hint}"),

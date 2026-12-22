@@ -6,7 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+test-delay = ["zafe-bonsai/test-delay"]
+
 [dependencies]
+zafe-bonsai = { path = "../zafe-bonsai" }
 zafe-proto = { path = "../zafe-proto" }
 zafe-update = { path = "../zafe-update" }
 serde.workspace = true
@@ -42,6 +46,8 @@ serde_json.workspace = true
 sha2 = "0.10"
 
 [dev-dependencies]
+zcash_address.workspace = true
+zcash_primitives = "=0.32.1"
 rusqlite.workspace = true
 ed25519-dalek.workspace = true
 zafe-relay = { path = "../zafe-relay" }

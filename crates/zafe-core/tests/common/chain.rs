@@ -1,0 +1,216 @@
+use std::sync::{Arc, Mutex};
+
+use zafe_bonsai::{
+    approve::{approve, finish},
+    chain::{Chain, Tip},
+    check::{Intent, View},
+    keys::MemberSeed,
+    payment::{propose_payment, Coin, Payee, Timing},
+    rules::RuleBook,
+    spending::CoinId,
+    vault::Vault,
+    Pczt,
+};
+use zafe_core::{
+    chain_access::{ChainServer, SendError, ServerTip},
+    lightwalletd::ServerError,
+    network::ZafeNetwork,
+    zrng::zrng,
+};
+use zcash_primitives::transaction::Transaction;
+use zcash_protocol::consensus::NetworkType;
+
+pub const START: u32 = 5_000;
+pub const NOW: u64 = 1_800_000_000;
+pub const ZEC: u64 = 100_000_000;
+const WINDOW: u32 = 24_192;
+
+#[derive(Default)]
+pub struct Node {
+    pub height: u32,
+    pub mined: Vec<(u32, Vec<u8>)>,
+    pub mempool: Vec<Vec<u8>>,
+    pub offered: usize,
+    pub swallows: bool,
+    pub hides: Vec<usize>,
+    pub shift: u64,
+    pub tip_lag: u32,
+    pub later_secs: u64,
+}
+
+#[derive(Clone, Default)]
+pub struct TestChain(pub Arc<Mutex<Node>>);
+
+pub fn read(bytes: &[u8]) -> Transaction {
+    Transaction::read_and_validate_v7(bytes).unwrap()
+}
+
+fn spends(bytes: &[u8]) -> Vec<([u8; 32], u32)> {
+    read(bytes)
+        .transparent_bundle()
+        .unwrap()
+        .pq_inputs()
+        .iter()
+        .map(|input| (*input.prevout().hash(), input.prevout().n()))
+        .collect()
+}
+
+impl TestChain {
+    pub fn new() -> Self {
+        let chain = Self::default();
+        chain.set(|node| node.height = START);
+        chain
+    }
+
+    pub fn set(&self, change: impl FnOnce(&mut Node)) {
+        change(&mut self.0.lock().unwrap());
+    }
+
+    pub fn height(&self) -> u32 {
+        self.0.lock().unwrap().height
+    }
+
+    pub fn offered(&self) -> usize {
+        self.0.lock().unwrap().offered
+    }
+
+    pub fn mine(&self, blocks: u32) {
+        self.set(|node| {
+            let height = node.height + 1;
+            let waiting = std::mem::take(&mut node.mempool);
+            node.mined
+                .extend(waiting.into_iter().map(|bytes| (height, bytes)));
+            node.height += blocks;
+        });
+    }
+
+    pub fn mine_to(&self, height: u32) {
+        self.mine(height - self.height());
+    }
+
+    pub fn fund(&self, address: &str, amounts: &[u64]) {
+        for amount in amounts {
+            let bytes = payment_from_outside(address, *amount);
+            self.set(|node| node.mempool.push(bytes));
+        }
+        self.mine(1);
+    }
+}
+
+fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let seeds = [91, 92].map(|number| MemberSeed::new([number; 64]));
+    let network = NetworkType::Regtest;
+    let keys = seeds
+        .iter()
+        .map(|seed| seed.member_key(network, 0).unwrap())
+        .collect();
+    let payer = Vault::new(network, 0, 2, keys).unwrap();
+    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let mut txid = [0; 32];
+    txid[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+    let coins = [Coin {
+        id: CoinId { txid, index: 0 },
+        value: amount + 10 * ZEC,
+        height: 1,
+    }];
+    let payees = [Payee {
+        address: address.to_owned(),
+        amount,
+        memo: None,
+    }];
+    let tip = Tip {
+        height: START,
+        time_secs: NOW,
+    };
+    let timing = Timing {
+        tip,
+        window: WINDOW,
+        delay: None,
+    };
+    let proposal =
+        propose_payment(&chain, &payer, &[], &coins, &payees, &timing, &mut zrng()).unwrap();
+    let approvals = seeds.each_ref().map(|seed| {
+        let view = View {
+            chain: &chain,
+            tip,
+            now_secs: NOW,
+            vault: &payer,
+            current: &payer,
+            past: &[],
+            me: payer.own_key(seed).unwrap(),
+            coins: &coins,
+            received: &coins,
+            nullifiers: &[],
+            rules: &RuleBook::new([1; 32], None),
+            left: &[],
+            live: &[],
+            window: WINDOW,
+        };
+        approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], seed).unwrap()
+    });
+    let pczt = Pczt::parse(&proposal.pczt).unwrap();
+    finish(&pczt, &payer, &approvals, None, &mut zrng())
+        .unwrap()
+        .bytes
+}
+
+impl ChainServer for TestChain {
+    async fn tip(&mut self) -> Result<ServerTip, ServerError> {
+        let node = self.0.lock().unwrap();
+        Ok(ServerTip {
+            tip: Tip {
+                height: node.height - node.tip_lag,
+                time_secs: NOW + node.later_secs,
+            },
+            announced_upgrade: None,
+        })
+    }
+
+    async fn transactions(
+        &mut self,
+        _: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+        let node = self.0.lock().unwrap();
+        Ok(node
+            .mined
+            .iter()
+            .enumerate()
+            .filter(|(position, (height, _))| {
+                !node.hides.contains(position) && (from..=to).contains(height)
+            })
+            .map(|(_, (height, bytes))| (u64::from(*height) + node.shift, bytes.clone()))
+            .collect())
+    }
+
+    async fn send(&mut self, bytes: &[u8]) -> Result<(), SendError> {
+        let mut node = self.0.lock().unwrap();
+        node.offered += 1;
+        if node.swallows {
+            return Ok(());
+        }
+        let transaction = read(bytes);
+        let refuse = |why: &str| Err(SendError::Refused(why.to_owned()));
+        if transaction.lock_time() > node.height {
+            return refuse("non-final");
+        }
+        if u32::from(transaction.expiry_height()) <= node.height {
+            return refuse("expired");
+        }
+        let wanted = spends(bytes);
+        let is_spent = node
+            .mined
+            .iter()
+            .map(|(_, bytes)| bytes)
+            .chain(&node.mempool)
+            .any(|other| spends(other).iter().any(|coin| wanted.contains(coin)));
+        if is_spent {
+            return refuse("coins already spent");
+        }
+        node.mempool.push(bytes.to_vec());
+        Ok(())
+    }
+}

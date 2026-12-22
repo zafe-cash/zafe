@@ -1,14 +1,17 @@
 pub mod backup;
+pub mod chain_access;
 pub mod durable;
 pub mod file_key;
 pub mod history;
 pub mod lightwalletd;
 pub mod link;
 pub mod log_cache;
+pub mod member_keys;
 pub mod moves;
 pub mod net;
 pub mod network;
 pub mod node;
+pub mod payments;
 pub mod pq;
 pub mod price;
 pub mod relay_client;

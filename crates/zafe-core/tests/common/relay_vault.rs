@@ -4,13 +4,14 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     file_key::FileKey,
     node::{
-        create_vault, join_vault, seal, wait_for_safety_words, Invite, NodeError, VaultMaterial,
-        VaultRelay,
+        create_vault, join_vault, seal, setup_step, wait_for_safety_words, wait_for_setup, Invite,
+        NodeError, SetupProgress, Terms, VaultMaterial,
     },
     relay_client::RelayClient,
-    vault::{MemberInfo, VaultDescriptor, VaultEvent},
 };
-use zafe_proto::{log::GENESIS_PREV_HASH, version, Identity, LogEntry, LogKey};
+use zafe_proto::Identity;
+
+use super::regtest_terms;
 
 pub async fn start_relay_with(relay: zafe_relay::Relay) -> RelayClient {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -33,15 +34,86 @@ pub async fn vault_on(
     (relay, ids, materials)
 }
 
+pub async fn vault_with(
+    relay: &RelayClient,
+    t: u16,
+    n: u16,
+    seed: u64,
+    terms: Terms,
+) -> (Vec<Identity>, Vec<VaultMaterial>) {
+    let setup = setup_at(relay, t, n, seed, terms).await;
+    let materials = futures::future::join_all(
+        setup
+            .ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| setup.finish(relay, i, id)),
+    )
+    .await
+    .into_iter()
+    .map(Result::unwrap)
+    .collect();
+    (setup.ids, materials)
+}
+
+pub struct Setup {
+    pub ids: Vec<Identity>,
+    pub invite: Invite,
+    pub dirs: Vec<tempfile::TempDir>,
+    pub words: String,
+}
+
+impl Setup {
+    pub fn key(&self, i: usize) -> FileKey {
+        FileKey::derive(&self.ids[i].public().sig_pk, &self.invite.vault_id)
+    }
+
+    pub async fn step(&self, relay: &RelayClient, i: usize) -> Result<SetupProgress, NodeError> {
+        setup_step(
+            &relay.clone().with_log_cache(None),
+            &self.ids[i],
+            &self.invite,
+            self.dirs[i].path(),
+            &self.key(i),
+            &self.words,
+            &mut StdRng::seed_from_u64(900 + i as u64),
+        )
+        .await
+    }
+
+    async fn finish(
+        &self,
+        relay: &RelayClient,
+        i: usize,
+        id: &Identity,
+    ) -> Result<VaultMaterial, NodeError> {
+        wait_for_setup(
+            &relay.clone().with_log_cache(None),
+            id,
+            &self.invite,
+            self.dirs[i].path(),
+            &self.key(i),
+            &self.words,
+            Duration::from_secs(60),
+            &mut StdRng::seed_from_u64(i as u64),
+        )
+        .await
+    }
+}
+
 pub async fn vault_at(
     relay: &RelayClient,
     t: u16,
     n: u16,
     seed: u64,
 ) -> (Vec<Identity>, Vec<VaultMaterial>) {
+    vault_with(relay, t, n, seed, regtest_terms()).await
+}
+
+pub async fn setup_at(relay: &RelayClient, t: u16, n: u16, seed: u64, terms: Terms) -> Setup {
     let mut rng = StdRng::seed_from_u64(seed);
     let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(relay, &ids[0], "Grants", t, n, &mut rng)
+    let invite = create_vault(relay, &ids[0], "Grants", t, n, terms, &mut rng)
         .await
         .unwrap();
     let invite = Invite::decode(&invite.encode()).unwrap();
@@ -49,73 +121,24 @@ pub async fn vault_at(
         join_vault(relay, id, &invite).await.unwrap();
     }
     seal(relay, &ids[0], &invite).await.unwrap();
-    let words =
-        futures::future::join_all(ids.iter().map(|id| safety_words(relay, id, &invite))).await;
+    let dirs: Vec<_> = ids.iter().map(|_| tempfile::tempdir().unwrap()).collect();
+    let words = futures::future::join_all(
+        ids.iter()
+            .zip(&dirs)
+            .map(|(id, dir)| safety_words(relay, id, &invite, dir.path())),
+    )
+    .await;
     let words: Vec<String> = words.into_iter().map(Result::unwrap).collect();
     assert!(
         words.iter().all(|w| *w == words[0]),
         "every member sees the same safety words"
     );
-    let material = write_first_entry(relay, &ids, &invite, &mut rng).await;
-    let materials = vec![material; ids.len()];
-    (ids, materials)
-}
-
-async fn write_first_entry(
-    relay: &RelayClient,
-    ids: &[Identity],
-    invite: &Invite,
-    rng: &mut StdRng,
-) -> VaultMaterial {
-    let descriptor = VaultDescriptor {
-        vault_id: invite.vault_id,
-        version: version::DESCRIPTOR,
-        name: invite.name.clone(),
-        network: "regtest".into(),
-        threshold: invite.threshold,
-        members: ids
-            .iter()
-            .map(|id| MemberInfo {
-                identity: *id.public(),
-                name: hex::encode(&id.public().sig_pk[..4]),
-            })
-            .collect(),
-        birthday_height: 2,
-        proposal_expiry_blocks: 8064,
-        epoch: 0,
-    };
-    let message = descriptor.signing_message().unwrap();
-    let created = VaultEvent::Created {
-        descriptor: descriptor.clone(),
-        signatures: ids
-            .iter()
-            .map(|id| (id.public().sig_pk, id.sign(&message).to_vec()))
-            .collect(),
-    };
-    let log_key = LogKey::generate(0, rng);
-    let entry = LogEntry::create(
-        &ids[0],
-        &log_key,
-        invite.vault_id,
-        0,
-        GENESIS_PREV_HASH,
-        &created.to_bytes().unwrap(),
-        rng,
-    )
-    .unwrap();
-    relay
-        .append_log_to(&ids[0], invite.label, &entry)
-        .await
-        .unwrap();
-    VaultMaterial {
-        descriptor,
-        log_key_epoch: log_key.epoch,
-        log_key: *log_key.as_bytes(),
-        relay: VaultRelay {
-            url: invite.relay_url.clone(),
-            label: invite.label,
-            create_token: None,
-        },
+    let words = words[0].clone();
+    Setup {
+        ids,
+        invite,
+        dirs,
+        words,
     }
 }
 
@@ -123,8 +146,8 @@ async fn safety_words(
     relay: &RelayClient,
     id: &Identity,
     invite: &Invite,
+    dir: &std::path::Path,
 ) -> Result<String, NodeError> {
-    let dir = tempfile::tempdir().unwrap();
     let key = FileKey::derive(&id.public().sig_pk, &invite.vault_id);
-    wait_for_safety_words(relay, id, invite, dir.path(), &key, Duration::from_secs(30)).await
+    wait_for_safety_words(relay, id, invite, dir, &key, Duration::from_secs(30)).await
 }

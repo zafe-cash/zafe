@@ -4,8 +4,11 @@ use zcash_protocol::{
 };
 
 pub fn regtest_network() -> LocalNetwork {
-    LocalNetwork::new(&[(NetworkUpgrade::Nu7, BlockHeight::from_u32(1))])
-        .expect("regtest activates through NU7 at height 1")
+    LocalNetwork::new(&[
+        (NetworkUpgrade::Nu7, BlockHeight::from_u32(1)),
+        (NetworkUpgrade::Nu8, BlockHeight::from_u32(1)),
+    ])
+    .expect("regtest activates through NU8 at height 1")
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -1,3 +1,6 @@
+pub mod common;
+
+use common::regtest_terms;
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     node::{cancel_setup, create_vault, join_vault, membership, seal, NodeError},
@@ -24,7 +27,7 @@ async fn cancelling_a_setup_ends_the_invite() {
         Identity::generate(&mut rng),
         Identity::generate(&mut rng),
     );
-    let invite = create_vault(&relay, &creator, "Grants", 2, 3, &mut rng)
+    let invite = create_vault(&relay, &creator, "Grants", 2, 3, regtest_terms(), &mut rng)
         .await
         .unwrap();
     join_vault(&relay, &joiner, &invite).await.unwrap();
@@ -54,9 +57,17 @@ async fn cancelling_a_setup_ends_the_invite() {
     assert!(join_vault(&relay, &stranger, &invite).await.is_err());
     assert!(!cancel_setup(&relay, &creator, &invite).await.unwrap());
 
-    let again = create_vault(&relay, &creator, "Grants committee", 2, 2, &mut rng)
-        .await
-        .unwrap();
+    let again = create_vault(
+        &relay,
+        &creator,
+        "Grants committee",
+        2,
+        2,
+        regtest_terms(),
+        &mut rng,
+    )
+    .await
+    .unwrap();
     join_vault(&relay, &joiner, &again).await.unwrap();
     seal(&relay, &creator, &again).await.unwrap();
 }
@@ -66,7 +77,7 @@ async fn a_locked_setup_without_keys_can_still_be_cancelled() {
     let relay = RelayClient::new(serve(Relay::new()).await);
     let mut rng = StdRng::seed_from_u64(10);
     let (creator, joiner) = (Identity::generate(&mut rng), Identity::generate(&mut rng));
-    let invite = create_vault(&relay, &creator, "Grants", 2, 2, &mut rng)
+    let invite = create_vault(&relay, &creator, "Grants", 2, 2, regtest_terms(), &mut rng)
         .await
         .unwrap();
     join_vault(&relay, &joiner, &invite).await.unwrap();

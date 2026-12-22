@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use zafe_proto::{
@@ -6,7 +6,24 @@ use zafe_proto::{
     IdentityPublic, LogEntry, LogKey,
 };
 
-use crate::moves::{self, MoveTarget};
+use zafe_bonsai::{
+    approve::{read_live, Approval},
+    keys::{MemberId, MemberKey, StatementSignature},
+    members::KeysAhead,
+    payment::MAX_PAYMENT_BYTES,
+    rules::{PolicyChange, RuleBook, Starts},
+    spending::Live,
+    vault::Vault,
+    TxId,
+};
+use zcash_protocol::consensus::Parameters;
+
+use crate::{
+    member_keys::{KeyRecord, PolicyTerms, WireKey},
+    moves::{self, MoveTarget},
+    network::ZafeNetwork,
+    node::{Terms, FIRST_SET},
+};
 
 const PERSONAL_DESCRIPTOR: &[u8; 16] = b"Zafe_VaultDescr_";
 const DESCRIPTOR_SIGNATURE_DOMAIN: &[u8] = b"Zafe descriptor signature v2";
@@ -23,6 +40,8 @@ pub enum VaultError {
     NotCreatedFirst,
     #[error("VaultCreated appears more than once")]
     DuplicateCreated,
+    #[error("the vault's keys don't match its description: {0}")]
+    BadKeys(String),
     #[error("descriptor is missing a valid signature from a member")]
     MissingDescriptorSignature,
     #[error("entry {0} is authored by a non-member")]
@@ -33,12 +52,32 @@ pub enum VaultError {
     BadBackup(u64),
     #[error("entry {0}: not a valid switch to another relay")]
     BadMove(u64),
+    #[error("entry {0}: not a payment from this vault")]
+    BadPayment(u64),
+    #[error("entry {0}: this payment was already proposed")]
+    RepeatedPayment(u64),
+    #[error("entry {0}: no such payment")]
+    UnknownPayment(u64),
+    #[error("entry {0}: the approval isn't valid")]
+    BadApproval(u64),
+    #[error("entry {0}: this member already approved")]
+    AlreadyApproved(u64),
+    #[error("entry {0}: only its proposer can take a payment back, before anyone else approves")]
+    CannotTakeBack(u64),
+    #[error("entry {0}: the payment isn't approved")]
+    NotApproved(u64),
+    #[error("entry {0}: not a valid change of the spending policy")]
+    BadPolicyChange(u64),
+    #[error("entry {0}: not valid keys for later")]
+    BadKeysAhead(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemberInfo {
     pub identity: IdentityPublic,
     pub name: String,
+    pub keys: KeyRecord,
+    pub pq_key: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,9 +91,37 @@ pub struct VaultDescriptor {
     pub birthday_height: u32,
     pub proposal_expiry_blocks: u32,
     pub epoch: u32,
+    pub set: u32,
+    pub policy_hash: [u8; 32],
+    pub policy: Option<PolicyTerms>,
 }
 
 impl VaultDescriptor {
+    pub fn new(
+        vault_id: [u8; 16],
+        name: &str,
+        threshold: u16,
+        terms: &Terms,
+        members: Vec<MemberInfo>,
+    ) -> Result<Self, VaultError> {
+        let mut descriptor = Self {
+            vault_id,
+            version: version::DESCRIPTOR,
+            name: name.to_owned(),
+            network: terms.network.clone(),
+            threshold,
+            members,
+            birthday_height: terms.birthday_height,
+            proposal_expiry_blocks: terms.proposal_expiry_blocks,
+            epoch: 0,
+            set: FIRST_SET,
+            policy_hash: [0; 32],
+            policy: terms.policy,
+        };
+        descriptor.policy_hash = descriptor.build_vault()?.policy_hash();
+        Ok(descriptor)
+    }
+
     pub fn hash(&self) -> Result<[u8; 32], VaultError> {
         let bytes = postcard::to_allocvec(self).map_err(|_| VaultError::Encoding)?;
         Ok(blake2b_simd::Params::new()
@@ -70,6 +137,31 @@ impl VaultDescriptor {
         let mut msg = DESCRIPTOR_SIGNATURE_DOMAIN.to_vec();
         msg.extend_from_slice(&self.hash()?);
         Ok(msg)
+    }
+
+    fn build_vault(&self) -> Result<Vault, VaultError> {
+        let bad = |error: &dyn core::fmt::Display| VaultError::BadKeys(error.to_string());
+        let network = ZafeNetwork::from_name(&self.network)
+            .ok_or_else(|| bad(&"unknown network"))?
+            .network_type();
+        let required = u8::try_from(self.threshold).map_err(|error| bad(&error))?;
+        let members = self
+            .members
+            .iter()
+            .map(|member| member.keys.member_key())
+            .collect();
+        Vault::new(network, self.set, required, members).map_err(|error| bad(&error))
+    }
+
+    pub fn vault(&self) -> Result<Vault, VaultError> {
+        let vault = self.build_vault()?;
+        if vault.policy_hash() != self.policy_hash {
+            return Err(VaultError::BadKeys("another policy hash".into()));
+        }
+        if self.policy.is_some_and(|policy| policy.rules().is_none()) {
+            return Err(VaultError::BadKeys("unknown spending policy".into()));
+        }
+        Ok(vault)
     }
 
     pub fn member(&self, sig_pk: &[u8; 32]) -> Option<&MemberInfo> {
@@ -99,6 +191,119 @@ pub enum VaultEvent {
         arrivals: Vec<([u8; 32], Vec<u8>)>,
         at: u64,
     },
+    Payment {
+        pczt: Vec<u8>,
+        purpose: Purpose,
+        replaces: Vec<[u8; 32]>,
+        at: u64,
+    },
+    Approval {
+        approval: Vec<u8>,
+        at: u64,
+    },
+    Decline {
+        payment: [u8; 32],
+        at: u64,
+    },
+    TakeBack {
+        payment: [u8; 32],
+        at: u64,
+    },
+    PolicyChange {
+        change: PolicyChangeTerms,
+        signature: Vec<u8>,
+        at: u64,
+    },
+    PolicyApproval {
+        change: [u8; 32],
+        signature: Vec<u8>,
+        at: u64,
+    },
+    KeysAhead {
+        first_set: u32,
+        keys: Vec<WireKey>,
+        signature: Vec<u8>,
+    },
+    Sent {
+        payment: [u8; 32],
+        at: u64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayeeTerms {
+    pub address: String,
+    pub amount: u64,
+    pub memo: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Purpose {
+    Pay(Vec<PayeeTerms>),
+    ToOurselves,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PolicyChangeTerms {
+    pub replaces: [u8; 32],
+    pub policy: Option<PolicyTerms>,
+    pub starts_at: Option<u32>,
+}
+
+impl PolicyChangeTerms {
+    pub fn of(change: &PolicyChange) -> Self {
+        Self {
+            replaces: change.replaces,
+            policy: change.rules.map(PolicyTerms::from),
+            starts_at: match change.starts {
+                Starts::AtOnce => None,
+                Starts::AtHeight(height) => Some(height),
+            },
+        }
+    }
+
+    pub fn change(&self, vault_id: [u8; 32]) -> Option<PolicyChange> {
+        Some(PolicyChange {
+            vault_id,
+            replaces: self.replaces,
+            rules: match self.policy {
+                Some(policy) => Some(policy.rules()?),
+                None => None,
+            },
+            starts: self.starts_at.map_or(Starts::AtOnce, Starts::AtHeight),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoggedPayment {
+    pub index: u64,
+    pub author: [u8; 32],
+    pub at: u64,
+    pub pczt: Vec<u8>,
+    pub purpose: Purpose,
+    pub replaces: Vec<TxId>,
+    pub approvals: Vec<Approval>,
+    pub declined: Vec<[u8; 32]>,
+    pub taken_back: bool,
+    pub sent: Option<u64>,
+    pub live: Live,
+}
+
+impl LoggedPayment {
+    pub fn is_taken_back(&self) -> bool {
+        self.taken_back && !self.live.approved_by_another()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoggedPolicyChange {
+    pub index: u64,
+    pub author: [u8; 32],
+    pub at: u64,
+    pub change: PolicyChange,
+    pub signatures: Vec<StatementSignature>,
+    pub accepted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,6 +357,12 @@ pub struct VaultState {
     pub backups: BTreeMap<[u8; 32], BackupRecord>,
     pub moves: Vec<Moved>,
     pub entry_hashes: Vec<[u8; 32]>,
+    pub vault: Arc<Vault>,
+    pub vault_hash: [u8; 32],
+    pub payments: BTreeMap<[u8; 32], Arc<LoggedPayment>>,
+    pub policy: RuleBook,
+    pub policy_changes: Vec<LoggedPolicyChange>,
+    pub keys_ahead: KeysAhead,
 }
 
 impl VaultState {
@@ -174,7 +385,23 @@ impl VaultState {
             return Err(VaultError::NotAMember(first.header.index));
         }
         check_descriptor_signatures(&descriptor, &signatures)?;
+        let vault = descriptor.vault()?;
+        let vault_hash = descriptor.hash()?;
+        let mut keys_ahead = KeysAhead::default();
+        for member in &descriptor.members {
+            let keys = member.keys.keys_ahead().unwrap_or_default();
+            keys_ahead
+                .announce(&member.keys.member_key(), &keys)
+                .map_err(|error| VaultError::BadKeys(error.to_string()))?;
+        }
+        let rules = descriptor.policy.and_then(|policy| policy.rules());
         let mut state = VaultState {
+            vault: Arc::new(vault),
+            vault_hash,
+            payments: BTreeMap::new(),
+            policy: RuleBook::new(vault_hash, rules),
+            policy_changes: Vec::new(),
+            keys_ahead,
             descriptor,
             applied: first.header.index + 1,
             ignored: Vec::new(),
@@ -240,9 +467,10 @@ impl VaultState {
         author: [u8; 32],
         event: VaultEvent,
     ) -> Result<(), VaultError> {
-        if self.descriptor.member(&author).is_none() {
+        let Some(member) = self.descriptor.member(&author) else {
             return Err(VaultError::NotAMember(index));
-        }
+        };
+        let own_key = member.keys.member_key();
         match event {
             VaultEvent::Created { .. } => return Err(VaultError::DuplicateCreated),
             VaultEvent::Name { name } => {
@@ -275,8 +503,238 @@ impl VaultState {
                     at,
                 });
             }
+            VaultEvent::Payment {
+                pczt,
+                purpose,
+                replaces,
+                at,
+            } => self.add_payment(index, author, &own_key, pczt, purpose, replaces, at)?,
+            VaultEvent::Approval { approval, .. } => {
+                let approval = Approval::decode(&approval)
+                    .ok()
+                    .filter(|approval| approval.member == own_key.public_key)
+                    .ok_or(VaultError::BadApproval(index))?;
+                self.add_approval(index, &author, approval)?;
+            }
+            VaultEvent::Decline { payment, .. } => {
+                let payment = self.payment_mut(index, &payment)?;
+                if payment.live.approvers.contains(&own_key.public_key) {
+                    return Err(VaultError::AlreadyApproved(index));
+                }
+                if !payment.declined.contains(&author) {
+                    payment.declined.push(author);
+                }
+            }
+            VaultEvent::TakeBack { payment, .. } => {
+                let payment = self.payment_mut(index, &payment)?;
+                if payment.author != author || payment.live.approved_by_another() {
+                    return Err(VaultError::CannotTakeBack(index));
+                }
+                payment.taken_back = true;
+            }
+            VaultEvent::PolicyChange {
+                change,
+                signature,
+                at,
+            } => {
+                let bad = VaultError::BadPolicyChange(index);
+                let change = change.change(self.vault_hash).ok_or(bad.clone())?;
+                let hash = change.hash();
+                let is_known = self
+                    .policy_changes
+                    .iter()
+                    .any(|known| known.change.hash() == hash);
+                if is_known || change.replaces != self.policy.head() {
+                    return Err(bad);
+                }
+                self.policy_changes.push(LoggedPolicyChange {
+                    index,
+                    author,
+                    at,
+                    change,
+                    signatures: Vec::new(),
+                    accepted: false,
+                });
+                if let Err(error) = self.sign_policy_change(index, &own_key, &hash, signature) {
+                    self.policy_changes.pop();
+                    return Err(error);
+                }
+            }
+            VaultEvent::PolicyApproval {
+                change, signature, ..
+            } => self.sign_policy_change(index, &own_key, &change, signature)?,
+            VaultEvent::KeysAhead {
+                first_set,
+                keys,
+                signature,
+            } => {
+                let bad = || VaultError::BadKeysAhead(index);
+                let keys = (first_set..)
+                    .zip(&keys)
+                    .map(|(set, key)| MemberKey {
+                        seed_fingerprint: own_key.seed_fingerprint,
+                        set,
+                        public_key: key.0,
+                    })
+                    .collect::<Vec<_>>();
+                let signature = StatementSignature {
+                    member: own_key.public_key,
+                    signature,
+                };
+                self.keys_ahead
+                    .top_up(&self.vault_hash, &own_key, &keys, &signature)
+                    .map_err(|_| bad())?;
+            }
+            VaultEvent::Sent { payment, at } => {
+                let required = usize::from(self.vault.required());
+                let payment = self.payment_mut(index, &payment)?;
+                if payment.live.approvers.len() < required {
+                    return Err(VaultError::NotApproved(index));
+                }
+                payment.sent.get_or_insert(at);
+            }
         }
         Ok(())
+    }
+
+    fn payment_mut(&mut self, index: u64, id: &[u8; 32]) -> Result<&mut LoggedPayment, VaultError> {
+        self.payments
+            .get_mut(id)
+            .map(Arc::make_mut)
+            .ok_or(VaultError::UnknownPayment(index))
+    }
+
+    fn add_payment(
+        &mut self,
+        index: u64,
+        author: [u8; 32],
+        own_key: &MemberKey,
+        pczt: Vec<u8>,
+        purpose: Purpose,
+        replaces: Vec<[u8; 32]>,
+        at: u64,
+    ) -> Result<(), VaultError> {
+        let bad = || VaultError::BadPayment(index);
+        if pczt.len() > MAX_PAYMENT_BYTES
+            || replaces.iter().any(|id| !self.payments.contains_key(id))
+        {
+            return Err(bad());
+        }
+        let live = read_live(&pczt, &self.vault, &[&self.vault], own_key.public_key, &[])
+            .map_err(|_| bad())?;
+        if live.coins.is_empty() {
+            return Err(bad());
+        }
+        let id = *live.id.as_ref();
+        if self.payments.contains_key(&id) {
+            return Err(VaultError::RepeatedPayment(index));
+        }
+        self.payments.insert(
+            id,
+            Arc::new(LoggedPayment {
+                index,
+                author,
+                at,
+                pczt,
+                purpose,
+                replaces: replaces.into_iter().map(TxId::from_bytes).collect(),
+                approvals: Vec::new(),
+                declined: Vec::new(),
+                taken_back: false,
+                sent: None,
+                live,
+            }),
+        );
+        Ok(())
+    }
+
+    fn add_approval(
+        &mut self,
+        index: u64,
+        author: &[u8; 32],
+        approval: Approval,
+    ) -> Result<(), VaultError> {
+        let vault = self.vault.clone();
+        let payment = self.payment_mut(index, approval.payment.as_ref())?;
+        if payment.live.approvers.contains(&approval.member) {
+            return Err(VaultError::AlreadyApproved(index));
+        }
+        let member = approval.member;
+        let mut approvals = payment.approvals.clone();
+        approvals.push(approval);
+        let live = read_live(
+            &payment.pczt,
+            &vault,
+            &[&vault],
+            payment.live.proposer,
+            &approvals,
+        )
+        .map_err(|_| VaultError::BadApproval(index))?;
+        if !live.approvers.contains(&member) {
+            return Err(VaultError::BadApproval(index));
+        }
+        payment.live = live;
+        payment.approvals = approvals;
+        payment.declined.retain(|declined| declined != author);
+        Ok(())
+    }
+
+    fn sign_policy_change(
+        &mut self,
+        index: u64,
+        own_key: &MemberKey,
+        hash: &[u8; 32],
+        signature: Vec<u8>,
+    ) -> Result<(), VaultError> {
+        use zafe_bonsai::keys::Statement;
+        let bad = || VaultError::BadPolicyChange(index);
+        let head = self.policy.head();
+        let logged = self
+            .policy_changes
+            .iter_mut()
+            .find(|logged| logged.change.hash() == *hash)
+            .ok_or_else(bad)?;
+        let signature = StatementSignature {
+            member: own_key.public_key,
+            signature,
+        };
+        let is_new = logged
+            .signatures
+            .iter()
+            .all(|known| known.member != signature.member);
+        if !is_new {
+            return Err(VaultError::AlreadyApproved(index));
+        }
+        if logged.change.replaces != head
+            || !signature.verifies(Statement::PolicyChange, &logged.change.message())
+        {
+            return Err(bad());
+        }
+        logged.signatures.push(signature);
+        if let Ok(next) = self
+            .policy
+            .accept(&logged.change, &self.vault, &logged.signatures)
+        {
+            logged.accepted = true;
+            self.policy = next;
+        }
+        Ok(())
+    }
+
+    pub fn payment(&self, id: &TxId) -> Option<&Arc<LoggedPayment>> {
+        self.payments.get(id.as_ref())
+    }
+
+    pub fn is_approved(&self, payment: &LoggedPayment) -> bool {
+        payment.live.approvers.len() >= usize::from(self.vault.required())
+    }
+
+    pub fn author_of(&self, member: &MemberId) -> Option<[u8; 32]> {
+        self.descriptor
+            .members
+            .iter()
+            .find(|known| known.keys.key.0 == *member)
+            .map(|known| known.identity.sig_pk)
     }
 
     pub fn check_move(

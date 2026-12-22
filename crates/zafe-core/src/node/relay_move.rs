@@ -495,7 +495,13 @@ fn droppable(dropped: &[LogEntry], key: &LogKey, ours: &VaultState, theirs: &Vau
         };
         matches!(
             VaultEvent::from_bytes(&bytes),
-            Ok(VaultEvent::Name { .. } | VaultEvent::BackupVerified { .. })
+            Ok(VaultEvent::Name { .. }
+                | VaultEvent::BackupVerified { .. }
+                | VaultEvent::Payment { .. }
+                | VaultEvent::Decline { .. }
+                | VaultEvent::TakeBack { .. }
+                | VaultEvent::KeysAhead { .. }
+                | VaultEvent::Sent { .. })
         )
     });
     let moves_kept = ours

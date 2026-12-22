@@ -1,5 +1,7 @@
+pub mod common;
+
 use rand::{rngs::StdRng, SeedableRng};
-use zafe_core::vault::{MemberInfo, VaultDescriptor, VaultError, VaultEvent, VaultState};
+use zafe_core::vault::{VaultDescriptor, VaultError, VaultEvent, VaultState};
 use zafe_proto::{
     version::{self, Format, UnsupportedVersion},
     Chain, Identity, LogEntry, LogKey,
@@ -26,24 +28,8 @@ impl Log {
     }
 
     fn descriptor(&self) -> VaultDescriptor {
-        VaultDescriptor {
-            vault_id: MAILBOX,
-            version: version::DESCRIPTOR,
-            name: "Grants".into(),
-            network: "regtest".into(),
-            threshold: 2,
-            members: self.ids[..3]
-                .iter()
-                .enumerate()
-                .map(|(i, id)| MemberInfo {
-                    identity: *id.public(),
-                    name: format!("m{i}"),
-                })
-                .collect(),
-            birthday_height: 2,
-            proposal_expiry_blocks: 8064,
-            epoch: 0,
-        }
+        let ids: Vec<&Identity> = self.ids[..3].iter().collect();
+        common::descriptor(MAILBOX, 2, &ids, &common::regtest_terms())
     }
 
     fn created(&self, signers: &[usize]) -> VaultEvent {

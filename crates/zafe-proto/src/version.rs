@@ -23,6 +23,12 @@ pub const LINK_MESSAGE: u16 = 1;
 pub const VIEW_MATERIAL: u16 = 2;
 pub const UPDATE_FEED: u16 = 1;
 pub const LINK_PENDING: u16 = 1;
+pub const SAFETY_REVEAL: u16 = 1;
+pub const SETUP_MESSAGE: u16 = 1;
+pub const SETUP_LOG_KEY: u16 = 1;
+pub const CHAIN_COPY: u16 = 1;
+pub const READY_PAYMENT: u16 = 1;
+pub const CHANGES_SEEN: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -49,6 +55,12 @@ pub enum Format {
     ViewMaterial,
     UpdateFeed,
     LinkPending,
+    SafetyReveal,
+    SetupMessage,
+    SetupLogKey,
+    ChainCopy,
+    ReadyPayment,
+    ChangesSeen,
 }
 
 impl Format {
@@ -77,6 +89,12 @@ impl Format {
             Format::ViewMaterial => VIEW_MATERIAL,
             Format::UpdateFeed => UPDATE_FEED,
             Format::LinkPending => LINK_PENDING,
+            Format::SafetyReveal => SAFETY_REVEAL,
+            Format::SetupMessage => SETUP_MESSAGE,
+            Format::SetupLogKey => SETUP_LOG_KEY,
+            Format::ChainCopy => CHAIN_COPY,
+            Format::ReadyPayment => READY_PAYMENT,
+            Format::ChangesSeen => CHANGES_SEEN,
         }
     }
 
@@ -105,6 +123,12 @@ impl Format {
             Format::ViewMaterial => "view material",
             Format::UpdateFeed => "update feed",
             Format::LinkPending => "pending computer link",
+            Format::SafetyReveal => "safety reveal",
+            Format::SetupMessage => "setup message",
+            Format::SetupLogKey => "setup log key",
+            Format::ChainCopy => "chain copy",
+            Format::ReadyPayment => "finished payment",
+            Format::ChangesSeen => "list of policy changes",
         }
     }
 }

@@ -113,8 +113,9 @@ pub fn create_vault(
     let me = identity(&seeds)?;
     let relay = RelayClient::pooled(relay_url).with_create_token(create_token.as_deref());
     let mut watch = crate::diag::Stopwatch::new("create");
+    let terms = node::Terms::new(&ZafeNetwork::Test, 2);
     let invite = runtime().block_on(node::create_vault(
-        &relay, &me, &name, threshold, members, &mut OsRng,
+        &relay, &me, &name, threshold, members, terms, &mut OsRng,
     ));
     watch.lap("relay");
     watch.finish();
