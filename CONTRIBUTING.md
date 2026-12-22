@@ -59,8 +59,7 @@ python3 scripts/check_theme_pairs.py       # dark/light colour pairs
 ```
 
 Some tests are `#[ignore]`d because they need Docker, a local node or another binary: the
-regtest end-to-end spend, the bridge flow, the `zcash-sign` cross-check and the frost-zec
-interop. `AGENTS.md` ("Commands") shows how to run each one. Run the ones your change
+regtest end-to-end spend and the bridge flow. `AGENTS.md` ("Commands") shows how to run each one. Run the ones your change
 touches. For anything in signing, keys, verification or the vault log, run the regtest
 end-to-end tests too.
 
@@ -69,16 +68,9 @@ end-to-end tests too.
 These parts of `crates/zafe-core` need extra care and two things in every PR: a test that
 shows the property holds, and an update to `spec.md` in the same change.
 
-- Key derivation (`keys.rs`, ZIP 2005 `use_qsk`): regenerate the vectors with
-  `ZAFE_REGEN_VECTORS=1 cargo test -p zafe-core --test zip2005_vectors` and confirm the
-  Python check still passes. Other wallets test against these vectors, so a changed vector
-  is a breaking change for them too.
-- Key generation and the `sk` agreement (`keygen.rs`, `sas.rs`).
-- Verifying a PCZT before signing (`verify.rs`, `tx.rs`): never loosen a check without a
-  written reason in the spec.
-- FROST signing and nonces (`signing.rs`, `session.rs`, `nonce_store.rs`, the one-tap
-  pools in `vault.rs`): a nonce is used at most once, deleted before its share leaves the
-  device, and never written to a backup.
+- Keys and setup: derivation paths, the four words, what they cover.
+- Checking a payment before signing: never loosen a check without a written reason in the spec.
+- The spending policy: the weekly count, the delay and how a policy changes.
 - Vault log replay (`vault.rs`): every phone must reach the same state from the same log.
   Behaviour changes go behind a new event version; old logs replay exactly as before.
 
@@ -97,7 +89,7 @@ shows the property holds, and an update to `spec.md` in the same change.
 - Rust: `rustfmt` defaults; clippy clean on stable with `-D warnings`. Typed errors in
   library code for anything that comes from the network, the relay, a file or another member;
   don't `unwrap` it. New public items get rustdoc.
-- Secrets (shares, `sk`, nonces, backup passphrases) never reach logs, error messages or the
+- Secrets (seeds, keys, backup passphrases) never reach logs, error messages or the
   clipboard beyond the app's timed copy.
 - Flutter: `flutter analyze` clean. Type sizes and colours come from the theme
   (`app_typography.dart`, the colour tokens), as the CI checks enforce.
@@ -105,8 +97,8 @@ shows the property holds, and an update to `spec.md` in the same change.
 
 ## Upstream first
 
-Zafe builds on ZF's FROST crates and librustzcash. If a fix or feature belongs upstream
-(FROST, the PCZT roles, test vectors), we send it there as a small PR or a review and use
+Zafe builds on librustzcash. If a fix or feature belongs upstream
+(the PCZT roles, test vectors), we send it there as a small PR or a review and use
 our own copy only until it lands. When contributing to those projects, follow their own
 CONTRIBUTING and merge rules.
 

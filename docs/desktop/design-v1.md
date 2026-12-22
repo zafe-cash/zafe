@@ -764,7 +764,7 @@ priority; both servers unreachable is `offline`, as `homeSyncFailure` does today
 | Notification while locked | No amounts. A click raises the lock screen, then opens the payment. |
 | Link while locked or with no vault | Waits behind the lock; if unusable, a one-off notice. |
 | Seat used on another device | The planned guard's row (`G2`); signing paused until the person chooses. |
-| Whole-machine snapshot restored | Not designed here: the rules are in [nonce-rollback.md](nonce-rollback.md), which I did not read for this pass. `docs/desktop.md` records one visible effect: a 2-of-3 with a silent first-round member may cost one more approval, which shows as "Approve again" (`F5`). |
+| Whole-machine snapshot restored | Not designed here: the rules are in a design dropped with FROST, which I did not read for this pass. `docs/desktop.md` records one visible effect: a 2-of-3 with a silent first-round member may cost one more approval, which shows as "Approve again" (`F5`). |
 
 ### 8.5 Worst-case data
 
