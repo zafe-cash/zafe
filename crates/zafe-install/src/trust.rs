@@ -1,59 +1,6 @@
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 
-use crate::error::TpmError;
-
-pub const ANCHORS_DIR: &str = "anchors";
-
-pub fn valid_app_id(app_id: &str) -> bool {
-    !app_id.is_empty()
-        && app_id.len() <= 64
-        && app_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.')
-        && !app_id.starts_with('.')
-        && !app_id.contains("..")
-}
-
-pub fn valid_sid(sid: &str) -> bool {
-    sid.len() <= 184
-        && sid.starts_with("S-1-")
-        && sid[4..]
-            .split('-')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
-}
-
-pub fn record_name(sid: &str, app_id: &str) -> Result<String, TpmError> {
-    if !valid_sid(sid) {
-        return Err(TpmError::fatal(format!("{sid:?} is not a user SID")));
-    }
-    if !valid_app_id(app_id) {
-        return Err(TpmError::fatal(format!("{app_id:?} is not an app id")));
-    }
-    Ok(format!("{sid}-{app_id}.bin"))
-}
-
-pub fn records_for(dir: &Path, app_id: &str) -> io::Result<Vec<(String, PathBuf)>> {
-    let suffix = format!("-{app_id}.bin");
-    let mut out = Vec::new();
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(out),
-        Err(e) => return Err(e),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(sid) = name.strip_suffix(&suffix) {
-            if valid_sid(sid) {
-                out.push((sid.to_string(), entry.path()));
-            }
-        }
-    }
-    Ok(out)
-}
+use crate::error::InstallError;
 
 pub fn is_link(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -67,37 +14,16 @@ pub fn is_link(meta: &fs::Metadata) -> bool {
     meta.file_type().is_symlink()
 }
 
-pub fn refuse_link(path: &Path) -> Result<(), TpmError> {
+pub fn refuse_link(path: &Path) -> Result<(), InstallError> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if is_link(&meta) => Err(TpmError::fatal(format!(
+        Ok(meta) if is_link(&meta) => Err(InstallError::new(format!(
             "{} is a link or reparse point",
             path.display()
         ))),
         Ok(_) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(TpmError::fatal(format!("{}: {e}", path.display()))),
+        Err(e) => Err(InstallError::new(format!("{}: {e}", path.display()))),
     }
-}
-
-pub fn write_record(path: &Path, bytes: &[u8]) -> Result<(), TpmError> {
-    let fail = |e: io::Error| TpmError::fatal(format!("{}: {e}", path.display()));
-    if let Some(dir) = path.parent() {
-        refuse_link(dir)?;
-    }
-    refuse_link(path)?;
-    match fs::remove_file(path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(fail(e)),
-    }
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(fail)?;
-    io::Write::write_all(&mut file, bytes).map_err(fail)?;
-    file.sync_all().map_err(fail)?;
-    crate::durable::sync_dir(path).map_err(fail)
 }
 
 pub const TRUSTED_OWNERS: [&str; 3] = [
@@ -117,8 +43,7 @@ pub fn untrusted_writer(who: &str, mask: u32, current_user: &str, owner: &str) -
 
 #[cfg(windows)]
 pub use windows::{
-    current_sid, elevated, install_dir, program_files, record_path, records_dir, session_user_sid,
-    trusted_folder,
+    current_sid, elevated, install_dir, program_files, session_user_sid, trusted_folder,
 };
 
 #[cfg(windows)]
@@ -148,8 +73,8 @@ mod windows {
         },
     };
 
-    use super::{record_name, refuse_link, ANCHORS_DIR};
-    use crate::error::TpmError;
+    use super::refuse_link;
+    use crate::error::InstallError;
 
     use super::{untrusted_writer, TRUSTED_OWNERS};
     const ACCESS_ALLOWED: u8 = 0;
@@ -174,7 +99,7 @@ mod windows {
             .collect()
     }
 
-    pub fn program_files() -> Result<PathBuf, TpmError> {
+    pub fn program_files() -> Result<PathBuf, InstallError> {
         let mut path: PWSTR = std::ptr::null_mut();
         let hr = unsafe {
             SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut path)
@@ -184,7 +109,7 @@ mod windows {
         found
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| TpmError::fatal(format!("no Program Files folder ({hr:#x})")))
+            .ok_or_else(|| InstallError::new(format!("no Program Files folder ({hr:#x})")))
     }
 
     fn under(dir: &Path, root: &Path) -> bool {
@@ -194,18 +119,18 @@ mod windows {
         lower(dir).starts_with(&format!("{root}\\"))
     }
 
-    fn sid_string(sid: PSID) -> Result<String, TpmError> {
+    fn sid_string(sid: PSID) -> Result<String, InstallError> {
         let mut text: PWSTR = std::ptr::null_mut();
         if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
-            return Err(TpmError::fatal("ConvertSidToStringSid failed"));
+            return Err(InstallError::new("ConvertSidToStringSid failed"));
         }
         let out = wide_string(text);
         unsafe { LocalFree(text.cast()) };
         Ok(out)
     }
 
-    pub fn trusted_folder(dir: &Path) -> Result<(), TpmError> {
-        let refuse = |why: String| Err(TpmError::fatal(format!("{}: {why}", dir.display())));
+    pub fn trusted_folder(dir: &Path) -> Result<(), InstallError> {
+        let refuse = |why: String| Err(InstallError::new(format!("{}: {why}", dir.display())));
         refuse_link(dir)?;
         if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
             return refuse("not a folder".into());
@@ -268,33 +193,21 @@ mod windows {
         verdict.or_else(refuse)
     }
 
-    pub fn install_dir() -> Result<PathBuf, TpmError> {
+    pub fn install_dir() -> Result<PathBuf, InstallError> {
         let exe = std::env::current_exe()
-            .map_err(|e| TpmError::fatal(format!("this program's path: {e}")))?;
+            .map_err(|e| InstallError::new(format!("this program's path: {e}")))?;
         let dir = exe
             .parent()
-            .ok_or_else(|| TpmError::fatal("this program has no folder"))?
+            .ok_or_else(|| InstallError::new("this program has no folder"))?
             .to_path_buf();
         if !under(&dir, &program_files()?) {
-            return Err(TpmError::fatal(format!(
+            return Err(InstallError::new(format!(
                 "{} is not under Program Files: install Zafe for all users",
                 dir.display()
             )));
         }
         trusted_folder(&dir)?;
         Ok(dir)
-    }
-
-    pub fn records_dir() -> Result<PathBuf, TpmError> {
-        Ok(install_dir()?.join(ANCHORS_DIR))
-    }
-
-    pub fn record_path(sid: &str, app_id: &str) -> Result<PathBuf, TpmError> {
-        let dir = records_dir()?;
-        if dir.exists() {
-            trusted_folder(&dir)?;
-        }
-        Ok(dir.join(record_name(sid, app_id)?))
     }
 
     pub fn elevated() -> bool {
@@ -317,10 +230,10 @@ mod windows {
         ok != 0 && elevation.TokenIsElevated != 0
     }
 
-    pub fn current_sid() -> Result<String, TpmError> {
+    pub fn current_sid() -> Result<String, InstallError> {
         let mut token: HANDLE = std::ptr::null_mut();
         if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-            return Err(TpmError::fatal("OpenProcessToken failed"));
+            return Err(InstallError::new("OpenProcessToken failed"));
         }
         let mut len = 0u32;
         unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len) };
@@ -330,13 +243,13 @@ mod windows {
         };
         unsafe { CloseHandle(token) };
         if ok == 0 {
-            return Err(TpmError::fatal("GetTokenInformation(TokenUser) failed"));
+            return Err(InstallError::new("GetTokenInformation(TokenUser) failed"));
         }
         let user = buf.as_ptr().cast::<TOKEN_USER>();
         sid_string(unsafe { (*user).User.Sid })
     }
 
-    fn session_text(session: u32, class: i32) -> Result<String, TpmError> {
+    fn session_text(session: u32, class: i32) -> Result<String, InstallError> {
         let mut buf: PWSTR = std::ptr::null_mut();
         let mut bytes = 0u32;
         let ok = unsafe {
@@ -349,22 +262,22 @@ mod windows {
             )
         };
         if ok == 0 {
-            return Err(TpmError::fatal("WTSQuerySessionInformation failed"));
+            return Err(InstallError::new("WTSQuerySessionInformation failed"));
         }
         let out = wide_string(buf);
         unsafe { WTSFreeMemory(buf.cast()) };
         Ok(out)
     }
 
-    pub fn session_user_sid() -> Result<String, TpmError> {
+    pub fn session_user_sid() -> Result<String, InstallError> {
         let mut session = 0u32;
         if unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) } == 0 {
-            return Err(TpmError::fatal("ProcessIdToSessionId failed"));
+            return Err(InstallError::new("ProcessIdToSessionId failed"));
         }
         let user = session_text(session, WTSUserName)?;
         let domain = session_text(session, WTSDomainName)?;
         if user.is_empty() {
-            return Err(TpmError::fatal("no user is logged on to this session"));
+            return Err(InstallError::new("no user is logged on to this session"));
         }
         let account: Vec<u16> = format!("{domain}\\{user}")
             .encode_utf16()
@@ -398,7 +311,7 @@ mod windows {
             )
         };
         if ok == 0 {
-            return Err(TpmError::fatal(format!(
+            return Err(InstallError::new(format!(
                 "no account {domain}\\{user} for this session"
             )));
         }
@@ -431,59 +344,5 @@ mod tests {
         assert!(!untrusted_writer("S-1-5-18", full, "S-1-5-18", "S-1-5-18"));
         assert!(!untrusted_writer(me, 0x12_00A9, me, admins));
         assert!(!untrusted_writer("S-1-5-21-7-7-7-1002", full, me, admins));
-    }
-
-    #[test]
-    fn record_names_take_only_a_sid_and_an_app_id() {
-        assert_eq!(
-            record_name("S-1-5-21-1-2-3-1001", "cash.zafe.Zafe.Testnet").unwrap(),
-            "S-1-5-21-1-2-3-1001-cash.zafe.Zafe.Testnet.bin"
-        );
-        for sid in ["S-1-5-..\\x", "", "S-1-", "S-1-5-21-a", "S-1-5--1"] {
-            assert!(record_name(sid, "cash.zafe.Zafe").is_err(), "{sid}");
-        }
-        for id in ["", "..", "a/b", "a\\b", ".hidden", "a..b", "a b"] {
-            assert!(record_name("S-1-5-18", id).is_err(), "{id}");
-        }
-    }
-
-    #[test]
-    fn records_for_an_app_are_listed_by_sid() {
-        let dir = std::env::temp_dir().join(format!("zafe-anchors-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        for name in [
-            "S-1-5-21-1-1001-cash.zafe.Zafe.bin",
-            "S-1-5-21-1-1002-cash.zafe.Zafe.Testnet.bin",
-            "junk-cash.zafe.Zafe.bin",
-        ] {
-            fs::write(dir.join(name), b"x").unwrap();
-        }
-        let found = records_for(&dir, "cash.zafe.Zafe").unwrap();
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].0, "S-1-5-21-1-1001");
-        assert!(records_for(&dir.join("missing"), "cash.zafe.Zafe")
-            .unwrap()
-            .is_empty());
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_record_is_written_fresh_and_never_through_a_link() {
-        let dir = std::env::temp_dir().join(format!("zafe-record-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("r.bin");
-        write_record(&path, b"one").unwrap();
-        write_record(&path, b"two").unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"two");
-        #[cfg(unix)]
-        {
-            let target = dir.join("victim");
-            fs::write(&target, b"keep").unwrap();
-            let link = dir.join("link.bin");
-            std::os::unix::fs::symlink(&target, &link).unwrap();
-            assert!(write_record(&link, b"evil").is_err());
-            assert_eq!(fs::read(&target).unwrap(), b"keep");
-        }
-        fs::remove_dir_all(dir).unwrap();
     }
 }

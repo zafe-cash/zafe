@@ -8,7 +8,7 @@ use std::{
 use sha2::{Digest, Sha256};
 use zafe_update::{Version, WINDOWS_X64};
 
-use crate::TpmError;
+use crate::InstallError;
 
 pub const INSTALL_UPDATE: &str = "install-update";
 pub const RUN_UPDATE: &str = "run-update";
@@ -47,8 +47,8 @@ pub const KEPT_ENV: [&str; 17] = [
     "PATHEXT",
 ];
 
-fn fail(what: impl std::fmt::Display) -> TpmError {
-    TpmError::fatal(what.to_string())
+fn fail(what: impl std::fmt::Display) -> InstallError {
+    InstallError::new(what.to_string())
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -58,7 +58,7 @@ pub fn hex(bytes: &[u8]) -> String {
 pub fn flags_exactly<'a>(
     flags: &BTreeMap<&'a str, &'a str>,
     wanted: &[&str],
-) -> Result<Vec<&'a str>, TpmError> {
+) -> Result<Vec<&'a str>, InstallError> {
     if flags.len() != wanted.len() {
         return Err(fail(format!("expected exactly {}", wanted.join(" "))));
     }
@@ -85,7 +85,7 @@ pub fn plain_drive_path(path: &str) -> bool {
         && !path.split('\\').any(|part| part == "..")
 }
 
-pub fn parse_release(text: &str) -> Result<(String, Version), TpmError> {
+pub fn parse_release(text: &str) -> Result<(String, Version), InstallError> {
     let mut network = None;
     let mut version = None;
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -105,7 +105,7 @@ pub fn parse_release(text: &str) -> Result<(String, Version), TpmError> {
     }
 }
 
-fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, TpmError> {
+fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, InstallError> {
     let mut out = Vec::new();
     File::open(path)
         .map_err(|e| fail(format!("{}: {e}", path.display())))?
@@ -118,7 +118,7 @@ fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, TpmError> {
     Ok(out)
 }
 
-pub fn sha256_file(path: &Path) -> Result<[u8; 32], TpmError> {
+pub fn sha256_file(path: &Path) -> Result<[u8; 32], InstallError> {
     let mut file = File::open(path).map_err(|e| fail(format!("{}: {e}", path.display())))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1 << 16];
@@ -139,7 +139,7 @@ pub fn check_staged(
     keys: &[[u8; 32]],
     installed: (&str, Version),
     now: u64,
-) -> Result<(), TpmError> {
+) -> Result<(), InstallError> {
     let feed_bytes = read_capped(&dir.join(FEED_NAME), MAX_FEED_BYTES)?;
     let signature = read_capped(&dir.join(SIGNATURE_NAME), 64)?;
     let feed = zafe_update::verify_feed(&feed_bytes, &signature, keys).map_err(fail)?;
@@ -171,7 +171,7 @@ pub fn check_staged(
     Ok(())
 }
 
-pub fn copy_exclusive(mut source: impl Read, dest: &Path, cap: u64) -> Result<(), TpmError> {
+pub fn copy_exclusive(mut source: impl Read, dest: &Path, cap: u64) -> Result<(), InstallError> {
     let io = |e: std::io::Error| fail(format!("{}: {e}", dest.display()));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -203,7 +203,7 @@ pub fn is_update_child(name: &str) -> bool {
     name.len() == 16 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-pub fn runner_app_dir(exe: &Path, program_files: &Path) -> Result<PathBuf, TpmError> {
+pub fn runner_app_dir(exe: &Path, program_files: &Path) -> Result<PathBuf, InstallError> {
     let refuse = || fail(format!("{} is not an update runner", exe.display()));
     if exe.file_name().and_then(|n| n.to_str()) != Some(RUNNER_NAME) {
         return Err(refuse());
@@ -233,7 +233,7 @@ pub fn runner_app_dir(exe: &Path, program_files: &Path) -> Result<PathBuf, TpmEr
     }
 }
 
-pub fn remove_with_retries(path: &Path) -> Result<(), TpmError> {
+pub fn remove_with_retries(path: &Path) -> Result<(), InstallError> {
     let mut last = None;
     for attempt in 0..10 {
         match std::fs::remove_file(path) {
@@ -289,7 +289,7 @@ mod windows {
     };
 
     use super::*;
-    use crate::anchors;
+    use crate::trust;
 
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
@@ -310,7 +310,7 @@ mod windows {
         }
     }
 
-    fn open_plain(path: &str) -> Result<File, TpmError> {
+    fn open_plain(path: &str) -> Result<File, InstallError> {
         if !plain_drive_path(path) {
             return Err(fail(format!("{path} is not a plain local path")));
         }
@@ -336,7 +336,7 @@ mod windows {
         Ok(file)
     }
 
-    fn create_admin_only(dir: &Path) -> Result<(), TpmError> {
+    fn create_admin_only(dir: &Path) -> Result<(), InstallError> {
         let sddl = wide(OsStr::new(ADMIN_ONLY));
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         if unsafe {
@@ -365,24 +365,24 @@ mod windows {
                 std::io::Error::last_os_error()
             )));
         }
-        anchors::trusted_folder(dir)
+        trust::trusted_folder(dir)
     }
 
-    fn installed(app: &Path) -> Result<(String, Version), TpmError> {
+    fn installed(app: &Path) -> Result<(String, Version), InstallError> {
         let path = app.join(RELEASE_FILE);
-        anchors::refuse_link(&path)?;
+        trust::refuse_link(&path)?;
         let text = String::from_utf8(read_capped(&path, 1024)?)
             .map_err(|_| fail(format!("{RELEASE_FILE} is not text")))?;
         parse_release(&text)
     }
 
-    fn update_root(app: &Path) -> Result<std::path::PathBuf, TpmError> {
+    fn update_root(app: &Path) -> Result<std::path::PathBuf, InstallError> {
         let root = app.join(UPDATE_DIR);
-        anchors::refuse_link(&root)?;
+        trust::refuse_link(&root)?;
         if !root.exists() {
             create_admin_only(&root)?;
         }
-        anchors::trusted_folder(&root)?;
+        trust::trusted_folder(&root)?;
         for entry in std::fs::read_dir(&root)
             .map_err(|e| fail(format!("{}: {e}", root.display())))?
             .flatten()
@@ -394,8 +394,8 @@ mod windows {
         Ok(root)
     }
 
-    pub fn install_update(source: &str, feed: &str, signature: &str) -> Result<(), TpmError> {
-        if !anchors::elevated() {
+    pub fn install_update(source: &str, feed: &str, signature: &str) -> Result<(), InstallError> {
+        if !trust::elevated() {
             return Err(fail("run elevated (as administrator)"));
         }
         let (setup_file, feed_file, signature_file) = (
@@ -403,7 +403,7 @@ mod windows {
             open_plain(feed)?,
             open_plain(signature)?,
         );
-        let app = anchors::install_dir()?;
+        let app = trust::install_dir()?;
         let release = installed(&app)?;
         let root = update_root(&app)?;
         let dir = root.join(hex(&rand::random::<[u8; 8]>()));
@@ -436,22 +436,22 @@ mod windows {
         Ok(())
     }
 
-    pub fn run_update() -> Result<(), TpmError> {
-        if !anchors::elevated() {
+    pub fn run_update() -> Result<(), InstallError> {
+        if !trust::elevated() {
             return Err(fail("run elevated (as administrator)"));
         }
         let me = std::env::current_exe().map_err(|e| fail(format!("this program: {e}")))?;
-        let app = runner_app_dir(&me, &anchors::program_files()?)?;
+        let app = runner_app_dir(&me, &trust::program_files()?)?;
         let dir = me
             .parent()
             .ok_or_else(|| fail("the runner has no folder"))?
             .to_path_buf();
-        anchors::trusted_folder(&app)?;
-        anchors::trusted_folder(&app.join(UPDATE_DIR))?;
-        anchors::trusted_folder(&dir)?;
+        trust::trusted_folder(&app)?;
+        trust::trusted_folder(&app.join(UPDATE_DIR))?;
+        trust::trusted_folder(&dir)?;
         let release = installed(&app)?;
         let setup = dir.join(SETUP_NAME);
-        anchors::refuse_link(&setup)?;
+        trust::refuse_link(&setup)?;
         check_staged(
             &dir,
             zafe_update::FEED_KEYS,
@@ -460,7 +460,7 @@ mod windows {
         )?;
         let tmp = dir.join(TMP_DIR);
         std::fs::create_dir(&tmp).map_err(|e| fail(format!("{}: {e}", tmp.display())))?;
-        anchors::trusted_folder(&tmp)?;
+        trust::trusted_folder(&tmp)?;
         let mut command = Command::new(&setup);
         command.args(SETUP_ARGS).current_dir(&dir).env_clear();
         for name in KEPT_ENV {
@@ -506,7 +506,7 @@ mod windows {
         };
     }
 
-    fn token_user(token: HANDLE) -> Result<String, TpmError> {
+    fn token_user(token: HANDLE) -> Result<String, InstallError> {
         let mut len = 0u32;
         unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len) };
         let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
@@ -529,7 +529,7 @@ mod windows {
         Ok(sid)
     }
 
-    fn token_elevated(token: HANDLE) -> Result<bool, TpmError> {
+    fn token_elevated(token: HANDLE) -> Result<bool, InstallError> {
         let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
         let mut len = 0u32;
         if unsafe {
@@ -547,7 +547,7 @@ mod windows {
         Ok(elevation.TokenIsElevated != 0)
     }
 
-    pub fn open_as_desktop_user(program: &Path) -> Result<(), TpmError> {
+    pub fn open_as_desktop_user(program: &Path) -> Result<(), InstallError> {
         let shell = unsafe { GetShellWindow() };
         if shell.is_null() {
             return Err(fail("no desktop shell"));
@@ -569,7 +569,7 @@ mod windows {
         if token_elevated(token.0)? {
             return Err(fail("the shell runs elevated"));
         }
-        if token_user(token.0)? != anchors::session_user_sid()? {
+        if token_user(token.0)? != trust::session_user_sid()? {
             return Err(fail("the shell runs as another user"));
         }
         let mut primary: HANDLE = std::ptr::null_mut();
@@ -638,7 +638,7 @@ mod tests {
 
     fn stage(setup: &[u8], feed_sha: [u8; 32], network: &str, version: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "zafe-tpm-stage-{}-{}",
+            "zafe-install-stage-{}-{}",
             std::process::id(),
             hex(&rand::random::<[u8; 4]>())
         ));
@@ -693,7 +693,7 @@ mod tests {
 
     #[test]
     fn copies_are_capped_and_never_overwrite() {
-        let dir = std::env::temp_dir().join(format!("zafe-tpm-copy-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zafe-install-copy-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("a");
         let _ = std::fs::remove_file(&dest);
@@ -740,7 +740,7 @@ mod tests {
             r"C:\Users\x\update\0123456789abcdef\zafe-update-runner.exe",
             r"C:\Program Files\Zafe\other\0123456789abcdef\zafe-update-runner.exe",
             r"C:\Program Files\Zafe\update\not-hex-child-xx\zafe-update-runner.exe",
-            r"C:\Program Files\Zafe\zafe-tpm-setup.exe",
+            r"C:\Program Files\Zafe\zafe-install-update.exe",
             r"C:\Program Files\Vendor\Zafe\update\0123456789abcdef\zafe-update-runner.exe",
         ] {
             assert!(runner_app_dir(&runner(bad), &pf_native).is_err(), "{bad}");
