@@ -250,6 +250,8 @@ class ProposalInfo {
   final int expiryHeight;
   final int sendsAtHeight;
   final bool sentAnyway;
+  final bool oneMemberCancels;
+  final String? canceller;
   final String? replacedBy;
 
   const ProposalInfo({
@@ -269,6 +271,8 @@ class ProposalInfo {
     required this.expiryHeight,
     required this.sendsAtHeight,
     required this.sentAnyway,
+    required this.oneMemberCancels,
+    this.canceller,
     this.replacedBy,
   });
 
@@ -290,6 +294,8 @@ class ProposalInfo {
       expiryHeight.hashCode ^
       sendsAtHeight.hashCode ^
       sentAnyway.hashCode ^
+      oneMemberCancels.hashCode ^
+      canceller.hashCode ^
       replacedBy.hashCode;
 
   @override
@@ -313,6 +319,8 @@ class ProposalInfo {
           expiryHeight == other.expiryHeight &&
           sendsAtHeight == other.sendsAtHeight &&
           sentAnyway == other.sentAnyway &&
+          oneMemberCancels == other.oneMemberCancels &&
+          canceller == other.canceller &&
           replacedBy == other.replacedBy;
 }
 
@@ -321,6 +329,7 @@ enum ProposalStage {
   waiting,
   approved,
   rejected,
+  cancelling,
   cancelled,
   expired,
   sent,

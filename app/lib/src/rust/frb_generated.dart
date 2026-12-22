@@ -4622,8 +4622,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProposalInfo dco_decode_proposal_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return ProposalInfo(
       id: dco_decode_String(arr[0]),
       author: dco_decode_String(arr[1]),
@@ -4641,7 +4641,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expiryHeight: dco_decode_u_32(arr[13]),
       sendsAtHeight: dco_decode_u_32(arr[14]),
       sentAnyway: dco_decode_bool(arr[15]),
-      replacedBy: dco_decode_opt_String(arr[16]),
+      oneMemberCancels: dco_decode_bool(arr[16]),
+      canceller: dco_decode_opt_String(arr[17]),
+      replacedBy: dco_decode_opt_String(arr[18]),
     );
   }
 
@@ -5769,6 +5771,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_expiryHeight = sse_decode_u_32(deserializer);
     var var_sendsAtHeight = sse_decode_u_32(deserializer);
     var var_sentAnyway = sse_decode_bool(deserializer);
+    var var_oneMemberCancels = sse_decode_bool(deserializer);
+    var var_canceller = sse_decode_opt_String(deserializer);
     var var_replacedBy = sse_decode_opt_String(deserializer);
     return ProposalInfo(
       id: var_id,
@@ -5787,6 +5791,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expiryHeight: var_expiryHeight,
       sendsAtHeight: var_sendsAtHeight,
       sentAnyway: var_sentAnyway,
+      oneMemberCancels: var_oneMemberCancels,
+      canceller: var_canceller,
       replacedBy: var_replacedBy,
     );
   }
@@ -6894,6 +6900,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.expiryHeight, serializer);
     sse_encode_u_32(self.sendsAtHeight, serializer);
     sse_encode_bool(self.sentAnyway, serializer);
+    sse_encode_bool(self.oneMemberCancels, serializer);
+    sse_encode_opt_String(self.canceller, serializer);
     sse_encode_opt_String(self.replacedBy, serializer);
   }
 

@@ -33,6 +33,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it. Not run: the send at the end of the delay on a
       phone (`bridge_e2e` covers it), notifications, and the hidden message field on a device.
+- [x] One member cancels a waiting payment alone (2026-12-23, user decision; `VAULT_EVENT` 14). Not run on a
+      phone yet. When member changes are built, they must not get this cancel.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.

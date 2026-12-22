@@ -11,6 +11,7 @@ ProposalInfo proposal(
   String author = 'aa',
   List<String> rejections = const [],
   bool sentAnyway = false,
+  String? canceller,
   int sendsAtHeight = 0,
 }) => ProposalInfo(
   id: id,
@@ -34,6 +35,8 @@ ProposalInfo proposal(
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
+  oneMemberCancels: false,
+  canceller: canceller,
 );
 
 ReceivedInfo receipt(String txid, {bool coinbase = false}) => ReceivedInfo(
@@ -107,10 +110,17 @@ void main() {
       '1.5 TAZ to uregtes .... 3456789. Rejected by Bob (bb), Alice (aa).',
     );
     expect(
+      named(
+        {'p1': 'open/none'},
+        proposal('p1', stage: ProposalStage.cancelling, canceller: 'bb'),
+      ).single.body,
+      '1.5 TAZ to uregtes .... 3456789. Cancelled by Bob (bb).',
+    );
+    expect(
       named({
-        'p1': 'open/none',
-      }, proposal('p1', stage: ProposalStage.cancelled)).single.body,
-      '1.5 TAZ to uregtes .... 3456789. Cancelled by Alice (aa).',
+        'p1': 'cancelling/none',
+      }, proposal('p1', stage: ProposalStage.cancelled, canceller: 'bb')),
+      isEmpty,
     );
   });
 

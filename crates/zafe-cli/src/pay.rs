@@ -300,6 +300,7 @@ pub async fn run(
         }
         PayCmd::Cancel { payment } => match desk.cancel(&payment_id(&payment)?, rng).await? {
             Cancelled::TakenBack => println!("taken back"),
+            Cancelled::Stopped => println!("cancelled {payment}"),
             Cancelled::Replaced(id) => {
                 println!("cancel payment {id}");
                 print_status(&desk, &id);
@@ -364,6 +365,7 @@ fn describe(status: PaymentStatus) -> String {
     match status {
         PaymentStatus::Open => "open".into(),
         PaymentStatus::TakenBack => "taken back".into(),
+        PaymentStatus::Cancelled => "cancelled".into(),
         PaymentStatus::Waiting { sends_at } => format!("waits until {sends_at}"),
         PaymentStatus::Approved => "approved".into(),
         PaymentStatus::Mined { height } => format!("mined at {height}"),

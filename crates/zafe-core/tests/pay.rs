@@ -289,31 +289,235 @@ async fn a_refused_payment_is_offered_again_and_a_swallowed_one_too() {
     assert!(world.members[0].files.ready(&id).unwrap().is_none());
 }
 
-#[tokio::test]
-async fn a_waiting_payment_is_cancelled_by_two_members() {
-    let mut world = world(4, Some(policy()), &[50 * ZEC]).await;
+fn waiting_terms() -> Terms {
+    Terms {
+        policy: Some(policy()),
+        ..regtest_terms()
+    }
+}
+
+async fn waiting(world: &mut World, approvers: &[usize]) -> (TxId, u32) {
     let id = world.members[0].pay(20 * ZEC).await.unwrap();
-    world.members[1].approve(id).await.unwrap();
-    let PaymentStatus::Waiting { sends_at } = world.members[2].status(id).await else {
+    for approver in approvers {
+        world.members[*approver].approve(id).await.unwrap();
+    }
+    let PaymentStatus::Waiting { sends_at } = world.members[0].status(id).await else {
         panic!("it should wait");
     };
-    let Cancelled::Replaced(cancel) = world.members[2].cancel(id).await.unwrap() else {
-        panic!("another member approved it");
+    (id, sends_at)
+}
+
+#[tokio::test]
+async fn any_member_cancels_a_waiting_payment_alone() {
+    for who in 0..3 {
+        let mut world = world(40 + who as u64, Some(policy()), &[50 * ZEC]).await;
+        let (id, sends_at) = waiting(&mut world, &[1]).await;
+        assert_eq!(
+            world.members[who].cancel(id).await.unwrap(),
+            Cancelled::Stopped
+        );
+        world.chain.mine(1);
+        assert_eq!(
+            world.members[1].status(id).await,
+            PaymentStatus::CoinsSpentElsewhere { height: START + 2 }
+        );
+        world.chain.mine_to(sends_at);
+        assert_eq!(world.members[1].sync().await, []);
+        let (total, held, available) = world.members[1].balance().await;
+        assert!(total > 49 * ZEC);
+        assert_eq!((held, available), (0, total));
+    }
+}
+
+#[tokio::test]
+async fn nobody_sends_the_cancel_before_someone_asks() {
+    let mut world = world(43, Some(policy()), &[50 * ZEC]).await;
+    let (id, sends_at) = waiting(&mut world, &[1, 2]).await;
+    for member in &mut world.members {
+        assert_eq!(member.sync().await, []);
+        assert_eq!(member.files.all_ready().unwrap().len(), 1);
+    }
+    world.chain.mine_to(sends_at);
+    assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_cancel_outlives_a_short_window_as_long_as_the_payment() {
+    let terms = Terms {
+        proposal_expiry_blocks: 3456,
+        policy: Some(PolicyTerms {
+            delay_days: 7,
+            ..policy()
+        }),
+        ..regtest_terms()
     };
+    let mut world = world_on(44, terms, &[50 * ZEC]).await;
+    let (id, sends_at) = waiting(&mut world, &[1]).await;
+    world.chain.mine_to(sends_at - 2);
     assert_eq!(
-        world.members[0].cancel(id).await.unwrap(),
-        Cancelled::Replaced(cancel)
+        world.members[2].cancel(id).await.unwrap(),
+        Cancelled::Stopped
     );
     world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn the_armed_cancel_never_blocks_later_approvers() {
+    let mut world = world_of((3, 5), 45, waiting_terms(), &[50 * ZEC]).await;
+    let (id, _) = waiting(&mut world, &[1, 2]).await;
+    world.members[3].approve(id).await.unwrap();
+    assert_eq!(world.members[4].balance().await.1, 50 * ZEC);
     assert_eq!(
-        world.members[1].status(id).await,
-        PaymentStatus::CoinsSpentElsewhere { height: START + 2 }
+        world.members[4].cancel(id).await.unwrap(),
+        Cancelled::Stopped
     );
-    world.chain.mine_to(sends_at);
-    assert_eq!(world.members[1].sync().await, []);
-    let (total, held, available) = world.members[1].balance().await;
-    assert!(total > 49 * ZEC);
-    assert_eq!((held, available), (0, total));
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_payment_cancelled_before_enough_approvals_is_refused_by_everyone() {
+    let mut world = world_of((3, 5), 46, waiting_terms(), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    assert_eq!(
+        world.members[4].cancel(id).await.unwrap(),
+        Cancelled::Stopped
+    );
+    assert_eq!(world.members[1].status(id).await, PaymentStatus::Cancelled);
+    assert!(matches!(
+        world.members[1].approve(id).await,
+        Err(PayError::Over(PaymentStatus::Cancelled))
+    ));
+    let next = world.members[2].pay(5 * ZEC).await.unwrap();
+    world.members[1].approve(next).await.unwrap();
+    world.members[3].approve(next).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(next).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn nobody_can_cancel_in_someone_elses_name() {
+    let mut world = world(47, Some(policy()), &[50 * ZEC]).await;
+    let (id, _) = waiting(&mut world, &[1]).await;
+    let state = world.members[0].state().await;
+    let payment = state.payment(&id).unwrap();
+    let refused = |result: Result<u64, NodeError>| {
+        matches!(
+            result,
+            Err(NodeError::Invalid(
+                zafe_core::vault::VaultError::BadApproval(_)
+            ))
+        )
+    };
+    let cancel = payment.cancel.as_ref().unwrap();
+    assert_eq!(cancel.signatures.len(), 2);
+    let stolen = VaultEvent::Cancel {
+        payment: *id.as_ref(),
+        signature: Some(cancel.signatures[0].encode()),
+        at: 1,
+    };
+    assert!(refused(world.members[2].log(&stolen).await));
+    assert!(!world.members[1]
+        .state()
+        .await
+        .payment(&id)
+        .unwrap()
+        .is_cancelled());
+}
+
+#[tokio::test]
+async fn an_approval_without_the_cancel_signature_is_ignored() {
+    let mut world = world(48, Some(policy()), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    let logged = world.members[0].state().await.payment(&id).unwrap().clone();
+    let network = ZafeNetwork::from_name("regtest").unwrap();
+    let chain = Chain::new(network, None);
+    let coins = world.members[1]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let member = &world.members[1];
+    let vault = member.material.descriptor.vault().unwrap();
+    let seed = member_seed(&member.id);
+    let rules = Rules {
+        limit: LIMIT,
+        period: Period::SevenDays,
+        delay: Delay::OneDay,
+    };
+    let view = View {
+        chain: &chain,
+        tip: Tip {
+            height: world.chain.height(),
+            time_secs: NOW,
+        },
+        now_secs: NOW,
+        vault: &vault,
+        current: &vault,
+        past: &[],
+        me: vault.own_key(&seed).unwrap(),
+        coins: &coins,
+        received: &coins,
+        nullifiers: &[],
+        rules: &RuleBook::new([1; 32], Some(rules)),
+        left: &[],
+        live: &[],
+        window: 7 * 3456,
+    };
+    let payees = [Payee {
+        address: payee(ZEC).address,
+        amount: 20 * ZEC,
+        memo: None,
+    }];
+    let approval = approve(&view, &logged.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
+    let bare = VaultEvent::Approval {
+        approval: approval.encode(),
+        cancel: None,
+        at: NOW,
+    };
+    assert!(matches!(
+        member.log(&bare).await,
+        Err(NodeError::Invalid(
+            zafe_core::vault::VaultError::BadApproval(_)
+        ))
+    ));
+    assert_eq!(world.members[2].status(id).await, PaymentStatus::Open);
+    world.members[2].cancel(id).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn the_next_phone_adds_a_missing_cancel_signature_by_itself() {
+    let mut world = world_of((3, 3), 49, waiting_terms(), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    world.members[0].cancel(id).await.unwrap();
+    world.chain.mine(1);
+    assert_eq!(world.members[0].status(id).await, PaymentStatus::Cancelled);
+    assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
 }
 
 #[tokio::test]
@@ -474,6 +678,7 @@ async fn a_member_who_says_one_thing_and_pays_another_is_refused() {
                 pczt: large.clone(),
                 purpose: Purpose::Pay(vec![payee(ZEC)]),
                 replaces: vec![],
+                cancel: None,
                 at: 1,
             })
             .await,
@@ -516,6 +721,7 @@ async fn common_world_with_lie(_: &[u8]) -> (World, TxId) {
             pczt,
             purpose: Purpose::Pay(vec![payee(ZEC)]),
             replaces: vec![],
+            cancel: None,
             at: 1,
         })
         .await
@@ -541,6 +747,7 @@ async fn approvals_that_dont_verify_or_belong_to_someone_else_are_ignored() {
     };
     let copy = VaultEvent::Approval {
         approval: theirs.encode(),
+        cancel: None,
         at: 1,
     };
     assert!(refused(world.members[2].log(&copy).await));
@@ -555,6 +762,7 @@ async fn approvals_that_dont_verify_or_belong_to_someone_else_are_ignored() {
     };
     let forged = VaultEvent::Approval {
         approval: forged.encode(),
+        cancel: None,
         at: 1,
     };
     assert!(refused(world.members[2].log(&forged).await));
@@ -615,7 +823,7 @@ async fn every_member_replays_the_same_vault() {
         assert_eq!(state.keys_ahead, first.keys_ahead);
         assert_eq!(state.entry_hashes, first.entry_hashes);
     }
-    assert_eq!(first.payments.len(), 3);
+    assert_eq!(first.payments.len(), 2);
     assert_eq!(Arc::strong_count(&first.vault), 1);
 }
 
@@ -971,6 +1179,7 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
         pczt: proposal.pczt.clone(),
         purpose: Purpose::Pay(vec![payee(ZEC)]),
         replaces: vec![],
+        cancel: None,
         at: NOW,
     };
     world.members[0].log(&payment).await.unwrap();
@@ -995,6 +1204,7 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
         let approval = approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
         let approval = VaultEvent::Approval {
             approval: approval.encode(),
+            cancel: None,
             at: NOW,
         };
         member.log(&approval).await.unwrap();

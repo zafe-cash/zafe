@@ -123,12 +123,11 @@ mine_blocks_offline 1
 start_relay
 expect "A sees" "$(status A "$LATER_ID")" "mined at $((SENDS_AT + 1))"
 
-step "a waiting payment is cancelled by two members"
+step "one member cancels a waiting payment"
 CANCELLED_ID=$(member A pay "$PAYEE" 3 | field payment)
 member B approve "$CANCELLED_ID"
 STOP_AT=$(status A "$CANCELLED_ID" | sed 's/waits until //')
 member C cancel "$CANCELLED_ID"
-member A cancel "$CANCELLED_ID"
 mine 1
 expect "B sees" "$(status B "$CANCELLED_ID")" "cancelled at $(tip)"
 mine_to "$STOP_AT"

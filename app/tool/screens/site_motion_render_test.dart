@@ -54,6 +54,7 @@ final _asked = rust.ProposalInfo(
   expiryHeight: 0,
   sendsAtHeight: 0,
   sentAnyway: false,
+  oneMemberCancels: false,
 );
 
 final _review = rust.ReviewInfo(

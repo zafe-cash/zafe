@@ -138,8 +138,11 @@ List<VaultUpdate> vaultUpdates({
             by.isEmpty ? what : '$what. Rejected by ${by.join(', ')}.',
           ),
         );
+      case rust.ProposalStage.cancelling:
       case rust.ProposalStage.cancelled:
-        final by = p.isMine ? null : nameOf(p.author);
+        if (beforeStage == rust.ProposalStage.cancelling.name) break;
+        final canceller = p.canceller;
+        final by = canceller == null ? null : nameOf(canceller);
         out.add(
           update(
             'payment cancelled',

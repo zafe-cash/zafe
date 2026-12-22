@@ -148,6 +148,12 @@ either. The ones that lose money when broken:
   only to tips further ahead (`furthest_ahead`), or a server could lag a little more each time. Regtest is
   exempt.
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
+- **One member cancels a waiting payment alone** (`ReadyCancel`; spec "Cancelling"): the cancel is logged
+  with the payment, approving signs both or neither (`approve_with_cancel`), and replay drops an approval
+  without its cancel signature. The cancel is never a `LoggedPayment` (it would hold the coin and send
+  itself) and goes out only after a `Cancel` event. Its expiry equals the payment's. An approver on other
+  software can keep back the signature, so never call the cancel guaranteed. Changes of members or policy
+  must stay at k, or a member could block their own removal.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
@@ -167,7 +173,7 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   API bodies (HTTP 426 + `zafe-supported-version` → `UpdateRequired`/`RelayOutdated`), relay DB
   (`PRAGMA user_version`), invites, identity seeds, vault material, backups, log cache.
   Not ours: PCZTs, Zcash encodings, app JSON caches. The FROST removal raised `ENVELOPE` 2,
-  `RELAY_API` 3, `INVITE` 4, `BACKUP` 4, `VAULT_EVENT` 13, `DESCRIPTOR` 2 and `VAULT_MATERIAL` 3 and
+  `RELAY_API` 3, `INVITE` 4, `BACKUP` 4, `VAULT_EVENT` 14, `DESCRIPTOR` 2 and `VAULT_MATERIAL` 3 and
   dropped the older decoders: **a relay from this branch locks out every shipped app**, and testnet's
   deploys on push to `main`. The ZIP 48 vault filled in those same unshipped versions and added
   `SAFETY_REVEAL`, `SETUP_MESSAGE`, `SETUP_LOG_KEY`, `CHAIN_COPY`, `READY_PAYMENT` and `CHANGES_SEEN` (1).

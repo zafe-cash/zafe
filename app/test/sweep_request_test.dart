@@ -46,6 +46,8 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     expiryHeight: p.expiryHeight,
     sendsAtHeight: 0,
     sentAnyway: p.sentAnyway,
+    oneMemberCancels: p.oneMemberCancels,
+    canceller: p.canceller,
     replacedBy: p.replacedBy,
   );
   await tester.pumpWidget(

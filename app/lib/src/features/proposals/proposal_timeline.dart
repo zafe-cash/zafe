@@ -28,6 +28,10 @@ List<TimelineStep> timelineSteps(
   bool sending = false,
 }) {
   String who(String k) => memberLabel(k, me: me, names: names);
+  final canceller = p.canceller;
+  final cancelledBy = canceller == null
+      ? null
+      : 'Cancelled by ${who(canceller)}';
   final steps = <TimelineStep>[
     TimelineStep(
       StepState.done,
@@ -57,8 +61,16 @@ List<TimelineStep> timelineSteps(
       );
     case rust.ProposalStage.sent:
       steps.add(const TimelineStep(StepState.done, 'Sent'));
+    case rust.ProposalStage.cancelling:
+      steps.add(
+        TimelineStep(
+          StepState.current,
+          cancelledBy ?? 'Cancelling',
+          'The funds are going back to the vault',
+        ),
+      );
     case rust.ProposalStage.cancelled:
-      steps.add(const TimelineStep(StepState.failed, 'Cancelled'));
+      steps.add(TimelineStep(StepState.failed, cancelledBy ?? 'Cancelled'));
     case rust.ProposalStage.rejected:
       steps.add(const TimelineStep(StepState.failed, 'Won\'t be sent'));
     case rust.ProposalStage.expired:

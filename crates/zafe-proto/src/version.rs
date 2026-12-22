@@ -2,7 +2,7 @@ use serde::{de::DeserializeOwned, Serialize};
 
 pub const ENVELOPE: u16 = 2;
 pub const LOG_ENTRY: u16 = 1;
-pub const VAULT_EVENT: u16 = 13;
+pub const VAULT_EVENT: u16 = 14;
 pub const DESCRIPTOR: u16 = 2;
 pub const RELAY_API: u16 = 3;
 pub const INVITE: u16 = 4;

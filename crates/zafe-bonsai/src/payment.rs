@@ -749,7 +749,7 @@ pub fn propose_transfer<P: Parameters + Clone>(
 pub fn propose_cancel<P: Parameters + Clone>(
     chain: &Chain<P>,
     vault: &Vault,
-    payment: &Live,
+    cancelled: &[CoinId],
     coins: &[Coin],
     tip: Tip,
     window: u32,
@@ -757,7 +757,7 @@ pub fn propose_cancel<P: Parameters + Clone>(
 ) -> Result<Proposal, PaymentError> {
     let coin = coins
         .iter()
-        .filter(|coin| payment.coins.contains(&coin.id))
+        .filter(|coin| cancelled.contains(&coin.id))
         .max_by_key(|coin| coin.value)
         .ok_or(PaymentError::NoCoins)?;
     let timing = Timing {

@@ -62,6 +62,7 @@ rust.ProposalInfo _p({
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
+  oneMemberCancels: false,
 );
 
 rust.ReviewInfo _review({bool verified = true, bool isPublic = false}) =>

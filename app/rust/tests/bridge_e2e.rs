@@ -234,15 +234,13 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let early = vault_ops::send_proposal(b.source(), server(), large.clone()).unwrap_err();
     assert_eq!(early.kind, ZafeErrorKind::NotReady);
 
-    let cancel = vault_ops::cancel_proposal(b.source(), server(), large.clone())
-        .unwrap()
-        .unwrap();
-    assert_eq!(a.payment(&large).replaced_by, Some(cancel.clone()));
-    assert!(a.payment(&cancel).payments.is_empty());
-    vault_ops::approve_proposal(a.source(), server(), cancel.clone()).unwrap();
+    assert_eq!(
+        vault_ops::cancel_proposal(b.source(), server(), large.clone()).unwrap(),
+        None
+    );
+    assert_eq!(a.payment(&large).stage, ProposalStage::Cancelling);
     mine(1);
     assert_eq!(b.payment(&large).stage, ProposalStage::Cancelled);
-    assert_eq!(b.payment(&cancel).stage, ProposalStage::Sent);
     assert!(vault_ops::unapproved_spends(a.source(), server())
         .unwrap()
         .is_empty());

@@ -56,6 +56,7 @@ void main() {
         expiryHeight: 0,
         sendsAtHeight: 0,
         sentAnyway: false,
+        oneMemberCancels: false,
       ),
       members: [a, b],
       me: b,

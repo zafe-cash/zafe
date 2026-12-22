@@ -50,6 +50,7 @@ pub enum ProposalStage {
     Waiting,
     Approved,
     Rejected,
+    Cancelling,
     Cancelled,
     Expired,
     Sent,
@@ -91,6 +92,8 @@ pub struct ProposalInfo {
     pub expiry_height: u32,
     pub sends_at_height: u32,
     pub sent_anyway: bool,
+    pub one_member_cancels: bool,
+    pub canceller: Option<String>,
     pub replaced_by: Option<String>,
 }
 
@@ -180,6 +183,7 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
     let (stage, sends_at_height) = match payment.stage {
         Stage::Open => (ProposalStage::Open, 0),
         Stage::Declined => (ProposalStage::Rejected, 0),
+        Stage::Cancelling => (ProposalStage::Cancelling, 0),
         Stage::Cancelled => (ProposalStage::Cancelled, 0),
         Stage::Waiting { sends_at } => (ProposalStage::Waiting, sends_at),
         Stage::Approved => (ProposalStage::Approved, 0),
@@ -217,6 +221,8 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         expiry_height: payment.expiry,
         sends_at_height,
         sent_anyway: payment.sent_anyway,
+        one_member_cancels: payment.one_member_cancels,
+        canceller: payment.canceller.map(hex::encode),
         replaced_by: payment.cancelled_by.map(|id| id.to_string()),
         id,
     }
@@ -412,7 +418,7 @@ pub fn cancel_proposal(
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
         Ok(match desk.cancel(&id, &mut OsRng).await? {
-            Cancelled::TakenBack => None,
+            Cancelled::TakenBack | Cancelled::Stopped => None,
             Cancelled::Replaced(cancel) => Some(cancel.to_string()),
         })
     })

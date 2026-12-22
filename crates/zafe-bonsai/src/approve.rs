@@ -26,7 +26,7 @@ use zcash_primitives::transaction::{
 use zcash_protocol::{consensus::Parameters, TxId};
 
 use crate::{
-    check::{check, check_move, Checked, Intent, Refusal, View},
+    check::{check, check_cancel, check_move, Cancels, Checked, Intent, Refusal, View},
     keys::{self, MemberId, MemberSeed, PUBLIC_KEY_BYTES, SIGNATURE_BYTES},
     members::NextSet,
     payment::{zatoshis, FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
@@ -115,6 +115,42 @@ pub fn approve<P: Parameters + Clone>(
     seed: &MemberSeed,
 ) -> Result<Approval, ApprovalError> {
     let checked = check(view, pczt, intent, replaces).map_err(ApprovalError::Refused)?;
+    sign(&checked, seed)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WithCancel {
+    pub payment: Approval,
+    pub cancel: Approval,
+}
+
+pub fn approve_with_cancel<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczt: &[u8],
+    intent: Intent<'_>,
+    replaces: &[TxId],
+    cancel: &[u8],
+    seed: &MemberSeed,
+) -> Result<WithCancel, ApprovalError> {
+    let payment = check(view, pczt, intent, replaces).map_err(ApprovalError::Refused)?;
+    let cancels = Cancels {
+        coins: &payment.coins,
+        expiry: payment.expiry,
+    };
+    let cancel = check_cancel(view, cancel, cancels).map_err(ApprovalError::Refused)?;
+    Ok(WithCancel {
+        payment: sign(&payment, seed)?,
+        cancel: sign(&cancel, seed)?,
+    })
+}
+
+pub fn approve_cancel<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczt: &[u8],
+    cancels: Cancels<'_>,
+    seed: &MemberSeed,
+) -> Result<Approval, ApprovalError> {
+    let checked = check_cancel(view, pczt, cancels).map_err(ApprovalError::Refused)?;
     sign(&checked, seed)
 }
 

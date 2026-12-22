@@ -13,6 +13,7 @@ use crate::{
 pub enum Stage {
     Open,
     Declined,
+    Cancelling,
     Cancelled,
     Waiting { sends_at: u32 },
     Approved,
@@ -33,6 +34,8 @@ pub struct PaymentView {
     pub sent_anyway: bool,
     pub cancels: Vec<TxId>,
     pub cancelled_by: Option<TxId>,
+    pub one_member_cancels: bool,
+    pub canceller: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +76,14 @@ pub fn stage(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus)
     match status {
         PaymentStatus::Open if is_declined(state, payment) => Stage::Declined,
         PaymentStatus::Open => Stage::Open,
-        PaymentStatus::TakenBack | PaymentStatus::CoinsSpentElsewhere { .. } => Stage::Cancelled,
+        PaymentStatus::Cancelled
+            if state.is_approved(payment) || state.can_send_cancel(payment) =>
+        {
+            Stage::Cancelling
+        }
+        PaymentStatus::TakenBack
+        | PaymentStatus::Cancelled
+        | PaymentStatus::CoinsSpentElsewhere { .. } => Stage::Cancelled,
         PaymentStatus::Waiting { sends_at } => Stage::Waiting { sends_at },
         PaymentStatus::Approved if payment.sent.is_some() => Stage::Sent,
         PaymentStatus::Approved => Stage::Approved,
@@ -101,6 +111,12 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
 fn view_of(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus) -> PaymentView {
     let id = payment.live.id;
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
+    let replacement = state
+        .payments
+        .values()
+        .find(|other| other.purpose == Purpose::ToOurselves && other.replaces.contains(&id));
+    let asked_by = payment.cancel.as_ref().and_then(|cancel| cancel.asked_by);
+    let taken_back_by = payment.is_taken_back().then_some(payment.author);
     PaymentView {
         id,
         author: payment.author,
@@ -110,13 +126,14 @@ fn view_of(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus) -
         approvers: approvers_of(state, payment),
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,
-        sent_anyway: is_mined && (payment.taken_back || is_declined(state, payment)),
+        sent_anyway: is_mined
+            && (payment.taken_back || payment.is_cancelled() || is_declined(state, payment)),
         cancels: payment.replaces.clone(),
-        cancelled_by: state
-            .payments
-            .values()
-            .find(|other| other.purpose == Purpose::ToOurselves && other.replaces.contains(&id))
-            .map(|other| other.live.id),
+        one_member_cancels: payment.cancel.is_some(),
+        cancelled_by: replacement.map(|other| other.live.id),
+        canceller: asked_by
+            .or(taken_back_by)
+            .or(replacement.map(|other| other.author)),
     }
 }
 
@@ -166,6 +183,14 @@ impl Overview {
                 continue;
             }
             let left = movement.spent.saturating_sub(movement.received);
+            if let Some(cancelled) = state.payment_cancelled_by(&movement.id) {
+                let mut returned = row(Direction::Sent, 0);
+                returned.proposal = cancelled.live.id.to_string();
+                returned.proposer = cancelled.cancel.as_ref().and_then(|cancel| cancel.asked_by);
+                returned.fee_zat = Some(left);
+                rows.push(returned);
+                continue;
+            }
             let Some(payment) = state.payment(&movement.id) else {
                 unapproved.push((movement.id, movement.height));
                 rows.push(row(Direction::Sent, left));

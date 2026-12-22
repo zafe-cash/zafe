@@ -5,10 +5,11 @@ use zcash_primitives::transaction::Transaction;
 use super::support::*;
 use crate::{
     approve::{check_finished, finish, read_live, Approval, ApprovalError, Finished, Tally},
-    check::{check, check_move, Intent},
+    check::{check, check_cancel, check_move, Cancels, Intent, Refusal},
     members::{KeysAhead, NextSet},
     payment::{propose_cancel, propose_move, propose_payment, Payee, WAITING_SEQUENCE},
     rules::{Delay, APPROVAL_BLOCKS, SEND_BLOCKS},
+    spending::CoinId,
     vault::Vault,
 };
 
@@ -348,7 +349,7 @@ fn a_waiting_payment_is_cancelled_with_one_of_its_coins() {
     let cancel = propose_cancel(
         &world.chain,
         &world.vault,
-        &waiting,
+        &waiting.coins,
         &world.coins,
         tip(),
         WINDOW,
@@ -364,6 +365,54 @@ fn a_waiting_payment_is_cancelled_with_one_of_its_coins() {
     )
     .unwrap();
     assert_eq!((checked.outflow, checked.wait), (0, None));
+}
+
+#[test]
+fn a_ready_cancel_only_returns_one_coin_of_its_payment() {
+    let world = World::with_rules();
+    let payees = [legacy_payee(60 * ZEC)];
+    let pczt = pay(&world, 1, &payees, Some(Delay::OneDay));
+    let payment = check(&world.view(), &pczt, Intent::Pay(&payees), &[]).unwrap();
+    let blocks = payment.expiry - TIP;
+    let build = |coins: &[CoinId], blocks: u32| {
+        propose_cancel(
+            &world.chain,
+            &world.vault,
+            coins,
+            &world.coins,
+            tip(),
+            blocks,
+            &mut rng(12),
+        )
+        .unwrap()
+        .pczt
+    };
+    let cancels = Cancels {
+        coins: &payment.coins,
+        expiry: payment.expiry,
+    };
+    let refusals = |pczt: &[u8]| check_cancel(&world.view(), pczt, cancels).unwrap_err();
+
+    check_cancel(&world.view(), &build(&payment.coins, blocks), cancels).unwrap();
+    assert_eq!(
+        refusals(&build(&payment.coins, blocks - 1)),
+        [Refusal::WrongExpiry]
+    );
+    let unrelated: Vec<CoinId> = world
+        .coins
+        .iter()
+        .map(|coin| coin.id)
+        .filter(|id| !payment.coins.contains(id))
+        .collect();
+    assert_eq!(
+        refusals(&build(&unrelated, blocks)),
+        [Refusal::CancelsNothing]
+    );
+    let pays_someone = pay(&world, 1, &payees[..1], None);
+    assert!(refusals(&pays_someone)
+        .iter()
+        .any(|refusal| matches!(refusal, Refusal::UnexpectedOutput(_))));
+    assert!(refusals(&pczt).contains(&Refusal::MustNotWait));
 }
 
 #[test]

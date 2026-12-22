@@ -4540,6 +4540,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
         let mut var_expiryHeight = <u32>::sse_decode(deserializer);
         let mut var_sendsAtHeight = <u32>::sse_decode(deserializer);
         let mut var_sentAnyway = <bool>::sse_decode(deserializer);
+        let mut var_oneMemberCancels = <bool>::sse_decode(deserializer);
+        let mut var_canceller = <Option<String>>::sse_decode(deserializer);
         let mut var_replacedBy = <Option<String>>::sse_decode(deserializer);
         return crate::api::vault_ops::ProposalInfo {
             id: var_id,
@@ -4558,6 +4560,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
             expiry_height: var_expiryHeight,
             sends_at_height: var_sendsAtHeight,
             sent_anyway: var_sentAnyway,
+            one_member_cancels: var_oneMemberCancels,
+            canceller: var_canceller,
             replaced_by: var_replacedBy,
         };
     }
@@ -4572,9 +4576,10 @@ impl SseDecode for crate::api::vault_ops::ProposalStage {
             1 => crate::api::vault_ops::ProposalStage::Waiting,
             2 => crate::api::vault_ops::ProposalStage::Approved,
             3 => crate::api::vault_ops::ProposalStage::Rejected,
-            4 => crate::api::vault_ops::ProposalStage::Cancelled,
-            5 => crate::api::vault_ops::ProposalStage::Expired,
-            6 => crate::api::vault_ops::ProposalStage::Sent,
+            4 => crate::api::vault_ops::ProposalStage::Cancelling,
+            5 => crate::api::vault_ops::ProposalStage::Cancelled,
+            6 => crate::api::vault_ops::ProposalStage::Expired,
+            7 => crate::api::vault_ops::ProposalStage::Sent,
             _ => unreachable!("Invalid variant for ProposalStage: {}", inner),
         };
     }
@@ -5864,6 +5869,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalInfo {
             self.expiry_height.into_into_dart().into_dart(),
             self.sends_at_height.into_into_dart().into_dart(),
             self.sent_anyway.into_into_dart().into_dart(),
+            self.one_member_cancels.into_into_dart().into_dart(),
+            self.canceller.into_into_dart().into_dart(),
             self.replaced_by.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -5888,9 +5895,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalStage {
             Self::Waiting => 1.into_dart(),
             Self::Approved => 2.into_dart(),
             Self::Rejected => 3.into_dart(),
-            Self::Cancelled => 4.into_dart(),
-            Self::Expired => 5.into_dart(),
-            Self::Sent => 6.into_dart(),
+            Self::Cancelling => 4.into_dart(),
+            Self::Cancelled => 5.into_dart(),
+            Self::Expired => 6.into_dart(),
+            Self::Sent => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -7165,6 +7173,8 @@ impl SseEncode for crate::api::vault_ops::ProposalInfo {
         <u32>::sse_encode(self.expiry_height, serializer);
         <u32>::sse_encode(self.sends_at_height, serializer);
         <bool>::sse_encode(self.sent_anyway, serializer);
+        <bool>::sse_encode(self.one_member_cancels, serializer);
+        <Option<String>>::sse_encode(self.canceller, serializer);
         <Option<String>>::sse_encode(self.replaced_by, serializer);
     }
 }
@@ -7178,9 +7188,10 @@ impl SseEncode for crate::api::vault_ops::ProposalStage {
                 crate::api::vault_ops::ProposalStage::Waiting => 1,
                 crate::api::vault_ops::ProposalStage::Approved => 2,
                 crate::api::vault_ops::ProposalStage::Rejected => 3,
-                crate::api::vault_ops::ProposalStage::Cancelled => 4,
-                crate::api::vault_ops::ProposalStage::Expired => 5,
-                crate::api::vault_ops::ProposalStage::Sent => 6,
+                crate::api::vault_ops::ProposalStage::Cancelling => 4,
+                crate::api::vault_ops::ProposalStage::Cancelled => 5,
+                crate::api::vault_ops::ProposalStage::Expired => 6,
+                crate::api::vault_ops::ProposalStage::Sent => 7,
                 _ => {
                     unimplemented!("");
                 }

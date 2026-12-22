@@ -207,7 +207,7 @@ async fn receiving_and_paying_read_as_they_happened() {
 }
 
 #[tokio::test]
-async fn a_large_payment_shows_as_waiting_and_its_cancel_is_linked() {
+async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
     let mut terms = regtest_terms();
     terms.policy = Some(PolicyTerms {
         limit: 10 * ZEC,
@@ -229,22 +229,16 @@ async fn a_large_payment_shows_as_waiting_and_its_cancel_is_linked() {
         .at(async |desk| desk.cancel(&id, &mut rng()).await)
         .await
         .unwrap();
-    let Cancelled::Replaced(cancel) = cancelled else {
-        panic!("two members approved it");
-    };
+    assert_eq!(cancelled, Cancelled::Stopped);
     let seen = world.members[0].overview().await;
-    assert_eq!(seen.payment(&id).unwrap().cancelled_by, Some(cancel));
-    let returned = seen.payment(&cancel).unwrap();
-    assert_eq!(
-        (returned.stage, &returned.payees[..]),
-        (Stage::Open, &[][..])
-    );
-    assert_eq!(returned.cancels, [id]);
-    world.members[0].approve(cancel).await;
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Cancelling);
     world.chain.mine(1);
     let seen = world.members[1].overview().await;
-    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Cancelled);
-    assert_eq!(seen.payment(&cancel).unwrap().stage, Stage::Sent);
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.stage, Stage::Cancelled);
+    assert_eq!(payment.canceller, Some(world.members[2].key()));
+    assert_eq!(seen.payments.len(), 1);
+    assert!(seen.unapproved.is_empty());
     let row = seen
         .rows
         .iter()

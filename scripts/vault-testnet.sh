@@ -90,7 +90,6 @@ CANCELLED_ID=$(member A pay "$PAYEE" 0.005 | field payment)
 member B approve "$CANCELLED_ID"
 status A "$CANCELLED_ID"
 member C cancel "$CANCELLED_ID"
-member A cancel "$CANCELLED_ID"
 wait_mined B "$CANCELLED_ID"
 
 step "B restores a backup in a new home and approves"

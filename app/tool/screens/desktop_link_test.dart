@@ -80,6 +80,7 @@ rust.ProposalInfo _p(
   expiryHeight: expiryHeight,
   sendsAtHeight: 0,
   sentAnyway: false,
+  oneMemberCancels: false,
 );
 
 final _proposals = [

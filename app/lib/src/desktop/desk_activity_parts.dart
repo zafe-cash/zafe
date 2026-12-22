@@ -145,6 +145,7 @@ class DeskActivityRow extends StatelessWidget {
             : switch (p.stage) {
                 rust.ProposalStage.sent => DeskIcons.sent,
                 rust.ProposalStage.rejected ||
+                rust.ProposalStage.cancelling ||
                 rust.ProposalStage.cancelled => DeskIcons.cross,
                 rust.ProposalStage.approved => DeskIcons.check,
                 rust.ProposalStage.open ||

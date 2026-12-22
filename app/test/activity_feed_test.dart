@@ -19,6 +19,7 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   expiryHeight: 0,
   sendsAtHeight: 0,
   sentAnyway: false,
+  oneMemberCancels: false,
 );
 
 ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(

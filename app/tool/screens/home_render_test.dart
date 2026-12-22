@@ -49,6 +49,7 @@ rust.ProposalInfo _proposal(
   expiryHeight: 0,
   sendsAtHeight: 0,
   sentAnyway: false,
+  oneMemberCancels: false,
 );
 
 Future<void> _loadFonts() async {

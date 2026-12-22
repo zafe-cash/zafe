@@ -69,6 +69,7 @@ String _title(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.waiting => 'Waiting',
   rust.ProposalStage.approved => 'Ready to send',
   rust.ProposalStage.rejected => 'Rejected',
+  rust.ProposalStage.cancelling => 'Cancelling',
   rust.ProposalStage.cancelled => 'Cancelled',
   rust.ProposalStage.expired => 'Expired',
   rust.ProposalStage.sent => p.sentAnyway ? 'Sent anyway' : 'Sent',
@@ -82,7 +83,9 @@ String _stageIcon(rust.ProposalInfo p) => switch (p.stage) {
     p.myVote == rust.MyVote.none ? AppIcons.editFilled : AppIcons.time,
   rust.ProposalStage.waiting || rust.ProposalStage.expired => AppIcons.time,
   rust.ProposalStage.approved => AppIcons.plane,
-  rust.ProposalStage.rejected || rust.ProposalStage.cancelled => AppIcons.cross,
+  rust.ProposalStage.rejected ||
+  rust.ProposalStage.cancelling ||
+  rust.ProposalStage.cancelled => AppIcons.cross,
   rust.ProposalStage.sent => AppIcons.checkCircle,
 };
 

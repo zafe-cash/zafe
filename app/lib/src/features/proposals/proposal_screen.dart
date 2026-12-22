@@ -133,7 +133,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final cancel = await showAppConfirm(
       context,
       title: 'Cancel this payment?',
-      body: p.approvals.any((a) => a != p.author)
+      body: p.oneMemberCancels
+          ? 'It stops for everyone and the funds stay in the vault. This can\'t be undone.'
+          : p.approvals.any((a) => a != p.author)
           ? 'Someone else already approved it, so cancelling needs ${p.threshold} approvals too. Until then it can still be sent.'
           : 'Signers stop working on it and its funds become available for new '
                 'payments. This can\'t be undone.',
@@ -464,6 +466,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ),
           ...footer.skipWhile((w) => w is! ActionButton),
         ];
+      case rust.ProposalStage.cancelling:
       case rust.ProposalStage.expired:
       case rust.ProposalStage.rejected:
       case rust.ProposalStage.cancelled:
@@ -712,6 +715,8 @@ extension on _ProposalScreenState {
         return (null, const [], false);
       case rust.ProposalStage.rejected:
         return ('Rejected. It won\'t be sent.', const [], false);
+      case rust.ProposalStage.cancelling:
+        return ('The funds are going back to the vault.', const [], false);
       case rust.ProposalStage.cancelled:
         return ('Cancelled. It won\'t be sent.', const [], false);
       case rust.ProposalStage.sent:
@@ -728,7 +733,9 @@ bool _beingCancelled(rust.ProposalInfo p) =>
 
 bool _cancellable(rust.ProposalInfo p) =>
     p.payments.isNotEmpty &&
-    (p.isMine || p.stage == rust.ProposalStage.waiting);
+    (p.isMine ||
+        p.stage == rust.ProposalStage.waiting ||
+        p.oneMemberCancels && p.myVote == rust.MyVote.approved);
 
 String _screenTitle(rust.ProposalInfo p, int? height) =>
     proposalExpired(p, height)

@@ -131,6 +131,8 @@ pub enum Refusal {
     CoinHeld(TxId),
     #[error("it can't replace {0}: they share no coin")]
     ReplacesNothing(TxId),
+    #[error("the cancel doesn't spend one coin of the payment")]
+    CancelsNothing,
     #[error("coins may only go to the vault's current address")]
     NotTheCurrentAddress,
     #[error("the move leaves {0} coins behind")]
@@ -187,8 +189,15 @@ pub enum Intent<'a> {
 enum Goal<'a> {
     Pay(&'a [Payee]),
     Home,
+    Cancel(Cancels<'a>),
     Forward,
     Move(&'a NextSet),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Cancels<'a> {
+    pub coins: &'a [CoinId],
+    pub expiry: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,6 +265,18 @@ pub fn check<P: Parameters + Clone>(
         Intent::FromOldAddress => Goal::Forward,
     };
     check_goal(view, pczt, goal, replaces)
+}
+
+pub fn check_cancel<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczt: &[u8],
+    cancels: Cancels<'_>,
+) -> Result<Checked, Vec<Refusal>> {
+    let checked = check_goal(view, pczt, Goal::Cancel(cancels), &[])?;
+    match checked.coins[..] {
+        [coin] if cancels.coins.contains(&coin) => Ok(checked),
+        _ => Err(vec![Refusal::CancelsNothing]),
+    }
 }
 
 pub fn check_move<P: Parameters + Clone>(
@@ -488,7 +509,7 @@ fn check_goal<P: Parameters + Clone>(
         .fold(0u64, |sum, value| sum.saturating_add(*value));
     let outflow = match goal {
         Goal::Pay(_) => spent.saturating_sub(change_total),
-        Goal::Home | Goal::Forward | Goal::Move(_) => 0,
+        Goal::Home | Goal::Cancel(_) | Goal::Forward | Goal::Move(_) => 0,
     };
     let counted = period_total(
         view.left,
@@ -523,7 +544,7 @@ fn check_goal<P: Parameters + Clone>(
         counted,
         &mut refusals,
     );
-    if !matches!(goal, Goal::Move(_)) {
+    if !matches!(goal, Goal::Move(_) | Goal::Cancel(_)) {
         held_coins(view, &[id], &coins, replaces, &mut refusals);
     }
 
@@ -662,12 +683,12 @@ fn expected_transfers<P: Parameters + Clone>(
     expiry: u32,
 ) -> Result<Transfers, Refusal> {
     let home = match goal {
-        Goal::Home | Goal::Pay(_) => view.vault,
+        Goal::Home | Goal::Cancel(_) | Goal::Pay(_) => view.vault,
         Goal::Forward => view.current,
         Goal::Move(next) => next.vault(),
     };
     let is_right_way = match goal {
-        Goal::Pay(_) | Goal::Home => view.vault == view.current,
+        Goal::Pay(_) | Goal::Home | Goal::Cancel(_) => view.vault == view.current,
         Goal::Forward => home.set() > view.vault.set(),
         Goal::Move(_) => view.vault == view.current && home.set() > view.vault.set(),
     };
@@ -916,13 +937,17 @@ fn check_times<P: Parameters + Clone>(
     if lock_height == 0 && sequences.iter().all(is_final) {
         if expiry <= tip {
             refusals.push(Refusal::Expired);
+        } else if let Goal::Cancel(cancels) = goal {
+            if expiry != cancels.expiry {
+                refusals.push(Refusal::WrongExpiry);
+            }
         } else if u64::from(expiry)
             > u64::from(tip) + u64::from(TIP_LEAD_BLOCKS) + u64::from(view.window)
         {
             refusals.push(Refusal::WrongExpiry);
         }
         let must_wait = match (goal, view.rules_in_force()) {
-            (_, None) | (Goal::Home | Goal::Forward, _) => false,
+            (_, None) | (Goal::Home | Goal::Cancel(_) | Goal::Forward, _) => false,
             (Goal::Move(_), Some(_)) => true,
             (Goal::Pay(_), Some(rules)) => counted > rules.limit,
         };

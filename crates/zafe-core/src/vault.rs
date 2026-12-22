@@ -7,14 +7,14 @@ use zafe_proto::{
 };
 
 use zafe_bonsai::{
-    approve::{read_live, Approval},
+    approve::{read_live, Approval, Tally},
     keys::{MemberId, MemberKey, StatementSignature},
     members::KeysAhead,
     payment::MAX_PAYMENT_BYTES,
     rules::{PolicyChange, RuleBook, Starts},
-    spending::Live,
+    spending::{CoinId, Live},
     vault::Vault,
-    TxId,
+    Pczt, TxId,
 };
 use zcash_protocol::consensus::Parameters;
 
@@ -64,6 +64,8 @@ pub enum VaultError {
     AlreadyApproved(u64),
     #[error("entry {0}: only its proposer can take a payment back, before anyone else approves")]
     CannotTakeBack(u64),
+    #[error("entry {0}: one member alone can't cancel this payment")]
+    CannotCancel(u64),
     #[error("entry {0}: the payment isn't approved")]
     NotApproved(u64),
     #[error("entry {0}: not a valid change of the spending policy")]
@@ -195,10 +197,12 @@ pub enum VaultEvent {
         pczt: Vec<u8>,
         purpose: Purpose,
         replaces: Vec<[u8; 32]>,
+        cancel: Option<Vec<u8>>,
         at: u64,
     },
     Approval {
         approval: Vec<u8>,
+        cancel: Option<Vec<u8>>,
         at: u64,
     },
     Decline {
@@ -226,6 +230,11 @@ pub enum VaultEvent {
     },
     Sent {
         payment: [u8; 32],
+        at: u64,
+    },
+    Cancel {
+        payment: [u8; 32],
+        signature: Option<Vec<u8>>,
         at: u64,
     },
 }
@@ -275,6 +284,61 @@ impl PolicyChangeTerms {
     }
 }
 
+struct Proposed {
+    author: [u8; 32],
+    pczt: Vec<u8>,
+    purpose: Purpose,
+    replaces: Vec<[u8; 32]>,
+    cancel: Option<Vec<u8>>,
+    at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadyCancel {
+    pub id: TxId,
+    pub pczt: Vec<u8>,
+    pub coins: Vec<CoinId>,
+    pub signatures: Vec<Approval>,
+    pub asked_by: Option<[u8; 32]>,
+}
+
+impl ReadyCancel {
+    fn read(pczt: Vec<u8>, payment: &Live, vault: &Vault) -> Option<Self> {
+        let live = read_live(&pczt, vault, &[vault], payment.proposer, &[]).ok()?;
+        let undoes_it = !live.waits
+            && live.outflow == 0
+            && live.expiry == payment.expiry
+            && live.coins.len() == 1
+            && payment.shares_a_coin(&live.coins);
+        undoes_it.then_some(Self {
+            id: live.id,
+            pczt,
+            coins: live.coins,
+            signatures: Vec::new(),
+            asked_by: None,
+        })
+    }
+
+    pub fn is_signed_by(&self, member: &MemberId) -> bool {
+        self.signatures
+            .iter()
+            .any(|signature| signature.member == *member)
+    }
+
+    fn accepts(&self, signature: &Approval, vault: &Vault) -> bool {
+        Pczt::parse(&self.pczt)
+            .ok()
+            .and_then(|pczt| Tally::new(&pczt, vault).ok())
+            .is_some_and(|tally| tally.is_valid(signature))
+    }
+
+    fn add(&mut self, signature: Approval) {
+        if !self.is_signed_by(&signature.member) {
+            self.signatures.push(signature);
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoggedPayment {
     pub index: u64,
@@ -287,12 +351,19 @@ pub struct LoggedPayment {
     pub declined: Vec<[u8; 32]>,
     pub taken_back: bool,
     pub sent: Option<u64>,
+    pub cancel: Option<ReadyCancel>,
     pub live: Live,
 }
 
 impl LoggedPayment {
     pub fn is_taken_back(&self) -> bool {
         self.taken_back && !self.live.approved_by_another()
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.asked_by.is_some())
     }
 }
 
@@ -346,6 +417,13 @@ impl VaultEvent {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, VaultError> {
         Ok(version::decode(Format::VaultEvent, bytes)?)
     }
+}
+
+fn own_signature(index: u64, own_key: &MemberKey, bytes: &[u8]) -> Result<Approval, VaultError> {
+    Approval::decode(bytes)
+        .ok()
+        .filter(|approval| approval.member == own_key.public_key)
+        .ok_or(VaultError::BadApproval(index))
 }
 
 #[derive(Clone, Debug)]
@@ -507,14 +585,47 @@ impl VaultState {
                 pczt,
                 purpose,
                 replaces,
+                cancel,
                 at,
-            } => self.add_payment(index, author, &own_key, pczt, purpose, replaces, at)?,
-            VaultEvent::Approval { approval, .. } => {
-                let approval = Approval::decode(&approval)
-                    .ok()
-                    .filter(|approval| approval.member == own_key.public_key)
-                    .ok_or(VaultError::BadApproval(index))?;
-                self.add_approval(index, &author, approval)?;
+            } => {
+                let proposed = Proposed {
+                    author,
+                    pczt,
+                    purpose,
+                    replaces,
+                    cancel,
+                    at,
+                };
+                self.add_payment(index, &own_key, proposed)?;
+            }
+            VaultEvent::Approval {
+                approval, cancel, ..
+            } => {
+                let approval = own_signature(index, &own_key, &approval)?;
+                let cancel = cancel
+                    .map(|bytes| own_signature(index, &own_key, &bytes))
+                    .transpose()?;
+                self.add_approval(index, &author, approval, cancel)?;
+            }
+            VaultEvent::Cancel {
+                payment, signature, ..
+            } => {
+                let signature = signature
+                    .map(|bytes| own_signature(index, &own_key, &bytes))
+                    .transpose()?;
+                let vault = self.vault.clone();
+                let cancel = self
+                    .payment_mut(index, &payment)?
+                    .cancel
+                    .as_mut()
+                    .ok_or(VaultError::CannotCancel(index))?;
+                if let Some(signature) = signature {
+                    if !cancel.accepts(&signature, &vault) {
+                        return Err(VaultError::BadApproval(index));
+                    }
+                    cancel.add(signature);
+                }
+                cancel.asked_by.get_or_insert(author);
             }
             VaultEvent::Decline { payment, .. } => {
                 let payment = self.payment_mut(index, &payment)?;
@@ -607,13 +718,17 @@ impl VaultState {
     fn add_payment(
         &mut self,
         index: u64,
-        author: [u8; 32],
         own_key: &MemberKey,
-        pczt: Vec<u8>,
-        purpose: Purpose,
-        replaces: Vec<[u8; 32]>,
-        at: u64,
+        proposed: Proposed,
     ) -> Result<(), VaultError> {
+        let Proposed {
+            author,
+            pczt,
+            purpose,
+            replaces,
+            cancel,
+            at,
+        } = proposed;
         let bad = || VaultError::BadPayment(index);
         if pczt.len() > MAX_PAYMENT_BYTES
             || replaces.iter().any(|id| !self.payments.contains_key(id))
@@ -625,6 +740,13 @@ impl VaultState {
         if live.coins.is_empty() {
             return Err(bad());
         }
+        let cancel = match (live.waits, cancel) {
+            (false, None) => None,
+            (true, Some(cancel)) if cancel.len() <= MAX_PAYMENT_BYTES => {
+                Some(ReadyCancel::read(cancel, &live, &self.vault).ok_or_else(bad)?)
+            }
+            _ => return Err(bad()),
+        };
         let id = *live.id.as_ref();
         if self.payments.contains_key(&id) {
             return Err(VaultError::RepeatedPayment(index));
@@ -642,6 +764,7 @@ impl VaultState {
                 declined: Vec::new(),
                 taken_back: false,
                 sent: None,
+                cancel,
                 live,
             }),
         );
@@ -653,11 +776,20 @@ impl VaultState {
         index: u64,
         author: &[u8; 32],
         approval: Approval,
+        cancel: Option<Approval>,
     ) -> Result<(), VaultError> {
         let vault = self.vault.clone();
         let payment = self.payment_mut(index, approval.payment.as_ref())?;
         if payment.live.approvers.contains(&approval.member) {
             return Err(VaultError::AlreadyApproved(index));
+        }
+        let signs_the_cancel_too = match (&payment.cancel, &cancel) {
+            (None, None) => true,
+            (Some(known), Some(signature)) => known.accepts(signature, &vault),
+            _ => false,
+        };
+        if !signs_the_cancel_too {
+            return Err(VaultError::BadApproval(index));
         }
         let member = approval.member;
         let mut approvals = payment.approvals.clone();
@@ -675,6 +807,9 @@ impl VaultState {
         }
         payment.live = live;
         payment.approvals = approvals;
+        if let (Some(known), Some(signature)) = (&mut payment.cancel, cancel) {
+            known.add(signature);
+        }
         payment.declined.retain(|declined| declined != author);
         Ok(())
     }
@@ -727,6 +862,22 @@ impl VaultState {
 
     pub fn is_approved(&self, payment: &LoggedPayment) -> bool {
         payment.live.approvers.len() >= usize::from(self.vault.required())
+    }
+
+    pub fn can_send_cancel(&self, payment: &LoggedPayment) -> bool {
+        payment.cancel.as_ref().is_some_and(|cancel| {
+            cancel.asked_by.is_some()
+                && cancel.signatures.len() >= usize::from(self.vault.required())
+        })
+    }
+
+    pub fn payment_cancelled_by(&self, id: &TxId) -> Option<&Arc<LoggedPayment>> {
+        self.payments.values().find(|payment| {
+            payment
+                .cancel
+                .as_ref()
+                .is_some_and(|cancel| cancel.id == *id)
+        })
     }
 
     pub fn author_of(&self, member: &MemberId) -> Option<[u8; 32]> {
