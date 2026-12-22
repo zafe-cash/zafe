@@ -76,7 +76,7 @@ n after, how much moves, when, and that the vault can't pay until then.
 | Source | What it shows | Take / reject |
 |---|---|---|
 | **Apple Stolen Device Protection**, `support.apple.com/en-us/120340`. *Read.* | "wait for the security delay to end, then authenticate … again". One hour. Applied only to the sensitive actions and (by default) only away from familiar places: the delay is scoped to risk. | **Take:** a delay is acceptable when it is scoped (ours: only above the limit) and when the product does the waiting and calls you back. **Not on the page:** what the waiting UI looks like. I did not verify the countdown screen. |
-| **ICANN transfer policy**, `icann.org/resources/pages/transfer-policy-2016-06-01-en`. *Read.* | Five-day pending period; both sides notified; one party's objection inside the window stops it; **silence = it goes through** ("default 'approval'"). | **Take:** the closest real analogue to our rule: a dated window, default is "it happens", one party can stop it alone. The notice states the date and the default outcome. Our waiting line: "Goes out Thu 25 Dec unless a signer cancels it." |
+| **ICANN transfer policy**, `icann.org/resources/pages/transfer-policy-2016-06-01-en`. *Read.* | Five-day pending period; both sides notified; one party's objection inside the window stops it; **silence = it goes through** ("default 'approval'"). | **Take:** the closest real analogue to our rule: a dated window, default is "it happens", one party can stop it alone. The notice states the date and the default outcome. Our waiting line: "Goes out Thu, Dec 24 unless a signer cancels it." |
 | **GitHub environments**, `docs.github.com/.../managing-environments-for-deployment`. *Read.* | "Wait timer" and "Required reviewers" are separate protection rules that stack; "Prevent self-review". | **Take:** approvals and the wait are two rules shown as two lines, in order. Supports splitting D2's single sentence. |
 
 ## 6. Confirmation and time
@@ -92,7 +92,7 @@ n after, how much moves, when, and that the vault can't pay until then.
 **Honest precision of the date (infer, from the code).** `sends_at_height` is a block height. At
 25 s a block, 2 days is 6,912 blocks; block times vary, and the spec itself tolerates a tip that is
 off by 3% plus 3 hours. A minute-exact "10:00" would be invented. So: the date always, the hour
-rounded and marked ("Thu 25 Dec, around 10:00") while it is more than a day away, and inside the
+rounded and marked ("Thu, Dec 24, around 10:00") while it is more than a day away, and inside the
 last day the hour only. No minutes anywhere, no "about 2 days".
 
 ## 7. Published research on threshold or multisig wallet usability
