@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -9,7 +8,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -154,9 +152,6 @@ class FakeVaultState extends VaultState {
     heldZat: BigInt.from(zec(held)),
     totalZat: BigInt.from(zec(total)),
   );
-
-  @override
-  DateTime? get lastSyncedAt => DateTime(2026, 12, 23, 10);
 }
 
 class FakeVault extends VaultNotifier {
@@ -165,9 +160,6 @@ class FakeVault extends VaultNotifier {
 
   @override
   VaultState build() => fake;
-
-  @override
-  Future<void> refresh() async {}
 }
 
 class FakeProposals extends ProposalsNotifier {
@@ -307,7 +299,6 @@ Future<List<String>> renderShots(
   List<Shot> shots, {
   required String folder,
 }) async {
-  SharedPreferences.setMockInitialValues({});
   if (!_ready) {
     RustLib.initMock(api: FakeApi());
     await tester.runAsync(loadFonts);

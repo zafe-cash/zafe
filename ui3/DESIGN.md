@@ -168,3 +168,240 @@ declined, or who hasn't voted and opens the page from Activity, gets no Cancel u
 **Motion** is captured from the real widgets as frame strips (the harness can pump with animations
 on, as `sent_moment_render_test.dart` does): approve on a request, a card leaving Needs you and its
 row arriving in In progress, the cancel confirm.
+
+## 5. The design
+
+### 5.1 The model a member carries
+
+Anything the group has to agree on is **one object with one page**: a payment, a policy change, a
+signer change. Every such page is built the same way, top to bottom:
+
+1. **What**: the amount and payee, or the change in words ("Limit 200 ZEC", "Nina replaces Ravi").
+2. **Next**: one outlined strip with a clock: what happens next and the date. This is the only new
+   component in the design (`NextStrip`; its centred form on a request is `WaitNote`). Its wording
+   follows one rule: before k approvals it says "Waits until" or "Would", after them "Goes out" or
+   "Moves". It never promises what approvals haven't decided.
+3. **Who**: the shipped timeline card, now ending in the present step instead of "Sends soon".
+4. **Details**: the shipped rows.
+5. **Actions**: at most one filled button. Cancel is never filled.
+
+Home is the queue: balance, **Needs you** (cards with the action on them, as shipped), **In
+progress** (rows with the next date, new), **Recent activity** (finished things only).
+
+### 5.2 Map: how each screen is reached
+
+```
+Notification ──────────────────────────────┐
+                                           ▼
+Home ─ Needs you card ──────────► Request (payment | policy change | signer change)
+  │                                 │ Approve ──► back to Home; the card leaves, a row appears in In progress
+  │                                 │ Decline ──► back to Home
+  ├─ In progress row ───────────► Page of that object (Proposed, Waiting, Cancelling...)
+  │                                 └ Cancel payment ► confirm ► unlock ► Cancelling ► Cancelled
+  ├─ notice card ───────────────► the thing it names (cancelled payment, new address, paused vault)
+  ├─ New payment ► recipient ► amount ► review ► Propose and approve ► page (Proposed)
+  ├─ Receive
+  └─ tabs: Activity │ Signers │ Settings
+                       │          └ Spending policy ► off | on ► Change ► editor ► Propose and approve
+                       │                               └ How it's enforced (sheet)
+                       └ a signer's row ► menu: Rename, Replace, Remove ► plan ► invite ► page
+                         Add a signer ► plan ► invite ► page
+Create ► New vault (switch: Spending policy) ► invite ► words ► backup ► Home
+Invite link ► Join a vault (shows k of n and the rule) ► words ► backup ► Home
+```
+
+### 5.3 Screens
+
+Images: `screens/<folder>/<name>_{dark,light}.jpg`. Code: `app/tool/screens/ui3_{payments,policy,signers}.dart`
+(the exact copy is in those files; the strings below are the ones that carry the design).
+"Real" = the shipped widget, pumped or composed unchanged. "New" = built here from real atoms.
+
+**Home** (`1-home`; shipped file `features/home/home_screen.dart`, `needs_you.dart`)
+
+| Screen | Reached | What it says | Needs in `lib` |
+|---|---|---|---|
+| `home-idle` | launch | as shipped | none |
+| `home-asked` | push, launch | card detail gains the wait: "Q1 grants · waits until Thu, Dec 24" | `NeedsYou._detail`: append "waits until <day>" when `sendsAtHeight > 0` |
+| `home-waiting`, `home-both` | after anyone's k-th approval | balance line "100 held until Thu, Dec 24 · 42.3748 free"; **In progress** row "Goes out Thu, Dec 24 / Approved by Maya and you / 80 ZEC" | new section between Needs you and Recent; rows = proposals where stage is open (voted) or waiting; `_heldText` gains the date; `BalanceCard.heldText` to 2 lines (it cuts at 2.0 text today) |
+| `home-ready` | the delay ended and no phone sent | card "Ready since Thu, Dec 24 · send by Sat, Dec 26" + Send now | detail text only |
+| `home-cancelled-mine` | someone cancelled a payment I proposed | notice "Ravi cancelled your payment / 80 ZEC to u1k3…. Nothing left the vault." Tap opens it. Dismissed by opening. | a notice from `canceller != me && isMine`, kept until seen |
+| `home-policy-ask`, `home-change-ask` | another signer proposed a change | same card as a payment, no amount; action "Review" | cards from `vault_policy().changes` and member changes |
+| `home-change-waiting` | signer change approved, policy on | New payment disabled; notice "No payments until Thu, Dec 24"; balance line "All of it moves Thu, Dec 24" | disable + notice while a member change holds every coin |
+| `home-after-change` | the move was mined | notice "The vault has a new address / Give it to whoever pays you." opens Receive | notice until Receive was opened once |
+| `home-late-money` | coins seen at the old address | Needs you card "0.5 ZEC / Arrived at the old address / Needs 2 signers who were in the vault before Dec 24" + "Move it here" | spec §7 "offers to move late payments across" |
+
+**A payment** (`2-payment`; shipped `features/send/send_screen.dart`, `features/proposals/*`)
+
+| Screen | Reached | What it says | Needs in `lib` |
+|---|---|---|---|
+| `compose-within` | New payment | as shipped | none |
+| `compose-waits` | typing an amount that passes the limit | under the amount: pill "Waits until Thu, Dec 24" and "With this, more than 50 ZEC leaves in 7 days." Appears and leaves as the amount crosses (fade + size, 180 ms) | `quote_payment` on amount change (debounced 300 ms); `sends_at_height` |
+| `compose-held` | amount above what is free | as shipped, plus the date: "100 more is held for a payment until Thu, Dec 24." | date in the held line |
+| `review-within` | Finish & review | button is **Propose and approve** (it does both; today the label hides it) | label |
+| `review-waits` | same, over the limit | strip "Goes out Thu, Dec 24, around 10:00 / It waits: with it, more than 50 ZEC leaves in 7 days. Any signer can cancel it until then." Row "Approve by Wed, Dec 23, around 10:00" | from the quote |
+| `review-pair`, `review-same-coin` | quote says it competes | strip "Only this or Ravi's 35 ZEC can go out" + why (limit, or the same coin) | `quote.competes_with` |
+| `request-within` | card, push | as shipped | none |
+| `request-waits` | card, push | pill "Waits until Thu, Dec 24"; "More than 50 ZEC in 7 days. Approve by Wed, Dec 23, around 10:00." | `PaymentRequestView.note` (slot exists) |
+| `request-blocked` | a competing payment got its second approval first | Approve disabled; pill "Can't be approved now"; why | `competes_with` + the other's approvals |
+| `pay-collecting` | In progress row, after proposing | title **Proposed**; strip "Approve by … / Then it waits until Thu, Dec 24."; Cancel payment (ghost) | titles: "Proposed" replaces "Awaiting votes" |
+| `pay-declined-by-me` | In progress row | same page, timeline shows "Declined by You"; Cancel payment still there | `_cancellable` for every vote (section 4) |
+| `pay-waiting` | In progress row, push | title **Waiting**; strip "Goes out Thu, Dec 24, around 10:00 / Unless a signer cancels it. Zafe sends it by itself."; timeline ends "Waiting 1 day / Over 50 ZEC in 7 days"; **Cancel payment** (secondary, never filled) | strip; timeline's last step |
+| `pay-cancel-confirm` | Cancel payment | the shipped confirm: "Cancel this payment? / 80 ZEC to u1k3… won't go out. Maya and Ravi see that you cancelled it. It can be proposed again." Buttons "Cancel payment" / "Keep it". Then the unlock, as shipped. | body text |
+| `pay-cancelling` | after the unlock | strip "Cancelling / Confirming on the network, a few minutes. The 100 ZEC it held is free again after that." | strip |
+| `pay-cancelled-by-me`, `-by-other` | Activity, the notice | "Cancelled by Ravi / Dec 23, 14:20. Nothing left the vault."; for the others one line: "Any signer can cancel a payment while it waits. If one keeps doing it, the others can remove them in Signers."; Propose again | `propose again` for cancelled, not only expired |
+| `pay-cancelled-no-name` | Activity, alert | strip with the warning icon "No signer asked for this in Zafe / Someone who can read this vault sent the cancel another way. Check with the other signers." | tracker item: cancelled with no `Cancel` entry |
+| `pay-sent-anyway` | Activity, alert | strip "80 ZEC left the vault / The cancel didn't confirm before the payment went out. Check with the other signers." | `sent_anyway` |
+| `pay-not-approved` | Activity | title Expired; "Not approved in time / It needed 2 approvals by Wed, Dec 23. Nothing left the vault."; Propose again | distinguish from the ordinary expiry |
+| `pay-ready` | card | strip "Send by Sat, Dec 26 / No phone sent it on Thu, Dec 24. After Sat, Dec 26 it expires."; Send now | strip |
+| `pay-pair`, `pay-pair-lost` | In progress, Activity | strip "Only this or Ravi's 35 ZEC can go out"; after: title **Not sent**, "Ravi's 35 ZEC went out instead", "Proposed again now, it waits until Fri, Dec 25.", Propose again | `competes_with`, `lost_to` |
+
+**Spending policy** (`3-policy`, `4-setup`; new file `features/settings/spending_policy_screen.dart`, route `/spending-policy`)
+
+| Screen | Reached | What it says | Needs |
+|---|---|---|---|
+| `settings-off`, `settings-on` | Settings tab | one row in the vault's group, under Back up: "Spending policy — Off" or "50 ZEC in 7 days" | row; `vault_policy` |
+| `policy-off` | the row | "Every payment goes out when 2 of 3 approve." and three points; **Set a policy** | |
+| `policy-set`, `policy-change-*` | Set a policy, Change | Limit (field), Counted over (1, 7, 30 days), Wait above the limit (1, 3, 7 days); the rule as it will read; strip from `quote_policy_change`: "Applies when 2 of 3 approve" or "Applies Thu, Dec 24, around 10:00 / Looser than now, so it waits like a payment over the limit. The current policy holds until then."; **Propose and approve** | `change_policy`, `quote_policy_change` |
+| `policy-on`, `-2of2` | the row | the rule as two cases; "Sent in the last 7 days — 18.5 of 50 ZEC"; "How it's enforced"; Change; Turn off. With k = n one extra line: "With 2 of 2, a signer on other software can block a cancel." | the running count isn't in `PolicyInfo` (only `quote_payment.counted_zat`): **bridge need** |
+| `policy-enforced` | "How it's enforced" | sheet, three points: the network holds the wait; signers' apps count the limit, and signers who all use other software can skip it; a cancel can fail | |
+| `policy-pending`, `policy-scheduled` | the row, a card | strip on top of the current rule: "A change needs 1 more approval …" or "Changes Thu, Dec 24, around 10:00 …"; for a scheduled loosening the only action is **Ask to keep the current policy** (it proposes the current policy again and takes k) | `changes`, `next`, `next_height` |
+| `policy-ask-looser`, `-stricter`, `-off` | Needs you card | "Maya asks to change the spending policy", the new value as the hero ("Limit 200 ZEC", "No spending policy"), "Now 50 ZEC in 7 days", strip with when it would apply, timeline; Approve, Decline | request view for a change |
+| `create-off`, `create-on` | Create | a switch "Spending policy" under the steppers; on: the same three controls and the rule. "Members" becomes "Signers" here. "Approval window" and Server move under More options (default 7 days) | `create_vault` takes the policy (tracker: "Create sends no policy yet") |
+| `join` | invite link | vault name, "2 of 3 signers · relay.zafe.cash", the rule as two cases, name, Join vault. The words that follow already cover the rule. | invite carries the policy (spec §3) |
+
+**Signers** (`5-signers`; shipped `features/signers/signers_screen.dart`; new `signer_change_screen.dart`)
+
+| Screen | Reached | What it says | Needs |
+|---|---|---|---|
+| `signers` | tab | as shipped, plus **Add a signer**; a signer's row opens a menu instead of the rename sheet | menu |
+| `signer-menu` | tap a row | Rename, Replace Ravi, Remove Ravi | |
+| `replace`, `add`, `remove` | menu, button | who leaves (tag), the new signer's name, "2 of 3 to send" with a stepper prefilled with today's number, then what happens, in three points: new address; "142.3748 ZEC moves on Thu, Dec 24 … Until then nobody can pay from the vault."; every signer saves a new backup. k = n shows the shipped warning. Button **Propose and invite Nina** or **Propose and approve** | spec §7 steps 1-4 |
+| `invite` | after proposing | the shipped invite card, addressed: "Send it only to Nina …, until Wed, Dec 23." | |
+| `change-proposed`, `change-scheduled` | In progress row | head card (who leaves, who joins, k of n), strip, timeline that records "Words checked, backup saved" per approver; before k: Show invite, Take back; after k: Ask to cancel the change (takes k) | |
+| `nina-join`, `nina-waiting` | the invite | Join shows "You replace Ravi · 2 of 3 signers" and the rule; then her words card: "Each signer who approves checks these with you … If theirs differ, stop.", strip "Needs 2 approvals by Wed, Dec 23", timeline | |
+| `change-ask` (+ `-remove`, `-no-policy`) | Needs you card | tiles Leaves ▸ Joins, "Nina replaces Ravi", "Still 2 of 3 to send", strip "Vault would move Thu, Dec 24, around 10:00 / 142.3748 ZEC goes to a new address. Nobody can pay from the vault until then."; above the button "Next: compare safety words with Nina, then save a new backup." Approve, Decline | |
+| `change-words` | Approve | the shipped safety-words card; **They match** / They don't match. Then the shipped Back up flow, then the approval is signed. Three steps, three commitments, no checkbox. | reuse `SetupSafetyWordsCard`, `/export` |
+| `receive`, `receive-new` | Receive | adds "Anyone with this address can see the vault's balance and payments." After a change: "New since Dec 24. Money sent to the old address still arrives, and signers move it across." | spec §1 "Receive says so" |
+| `signers-after` | tab | the shipped backup card now counts backups of the new keys: "Backups: 2 of 3", Nina "No backup" | spec §4 "Signers shows who has" |
+
+"How it's protected" (`vault_protection_screen.dart`) needs its second point rewritten for a public
+vault: "Anyone with the address sees the balance and payments. Payments you send to shielded
+addresses hide the payee's side." Not rendered here; copy only.
+
+### 5.4 Words
+
+- One name for the role: **signer** (Create and Join said "member").
+- One name for the act: **decline** (the shipped status "Rejected" becomes "Declined").
+- **Cancel payment** for every kind of cancel. What differs is said in the confirm: a waiting payment
+  "won't go out"; a payment that doesn't wait and that someone else approved keeps today's text
+  ("cancelling needs 2 approvals too. Until then it can still be sent").
+- **Propose and approve** wherever proposing also approves.
+- Dates: "Thu, Dec 24" in rows and pills, "Thu, Dec 24, around 10:00" where a member plans by it.
+  No minutes, no "about 2 days", no "soon".
+- Never "limit" as a label by itself outside the editor's field; never "allowance".
+
+### 5.5 Notifications
+
+System UI, so listed here and not rendered. They are built on the phone from the synced log
+(`notifications/vault_updates.dart`), so a phone hears when it next syncs; the server's push only
+wakes it. A phone that is off hears nothing until it is on: criterion 2 holds for phones that are
+reachable, and Home covers the rest.
+
+| When | Title | Body | To |
+|---|---|---|---|
+| A payment is proposed | Grants: payment needs your approval | Maya proposed 80 ZEC to u1k3…. It would wait until Thu, Dec 24. | not the proposer |
+| It gets its k-th approval and waits | Grants: payment approved, goes out Thu, Dec 24 | 80 ZEC to u1k3…. Not expecting it? Any signer can cancel it. | everyone (today: "It sends itself after the delay.") |
+| One day before it goes out, if the wait is 3 or 7 days | Grants: 80 ZEC goes out tomorrow | To u1k3…. Any signer can still cancel it. | everyone; a local alarm, like the one that sends |
+| Cancelled | Grants: payment cancelled | 80 ZEC to u1k3…. Cancelled by Ravi. | everyone (as shipped) |
+| Sent anyway | Grants: a cancelled payment went out | 80 ZEC to u1k3…. Check with the other signers. | everyone |
+| Policy or signer change proposed | Grants: Maya asks to change the spending policy / signers | Limit 200 ZEC, now 50. / Nina replaces Ravi. | not the proposer |
+| Vault moved | Grants has a new address | Give it to whoever pays you. | everyone |
+
+### 5.6 Motion, touch and haptics
+
+Frames from the real widgets: `motion/approve.gif`, `motion/cancel.gif`
+(`app/tool/screens/ui3_motion_test.dart`).
+
+| Moment | What moves | Timing | Haptic | Where it exists |
+|---|---|---|---|---|
+| Approve | the button shows a spinner, becomes "✓ Approved", holds, the screen pops | `ActionButton`: 160-360 ms, hold 650 ms | medium impact when it turns to Approved | shipped; haptic new |
+| Back on Home | the Needs you card collapses, the In progress section opens, the balance line changes | `AnimatedSize` 250 ms easeOutCubic, the shipped `AnimatedKeyedColumn` for cards | none | card exit shipped; section new |
+| Amount crosses the limit | the wait pill fades and grows in under the amount; leaves the same way | 180 ms | selection click once, on appearing | new |
+| Cancel payment | confirm rises; "Cancel payment" is the destructive colour, "Keep it" below | shipped `showAppConfirm` | on confirm: heavy impact, once | shipped; haptic new |
+| Cancelling ▸ Cancelled | strip cross-fades; the amount strikes through | 220 ms | none | new |
+| Stepper, choices in the editors | value ticks, the rule text under it updates in place | immediate | selection click (the shipped `AppSegmented` does this) | pattern shipped |
+| Words match | as in setup | shipped | shipped | shipped |
+
+Nothing auto-plays or loops. With "reduce motion" the sizes change without animation (the harness
+renders stills that way).
+
+## 6. Rounds
+
+| Round | What I looked at | Found | Changed |
+|---|---|---|---|
+| 0 | approaches C and B as real Home renders at 360x640, 1.0 and 2.0 (`lowfi/home-C-vs-B-360x640.jpg`) | with a Needs you card, C's In progress row is below the fold at 360x640; B shows "2 in the queue" and no date at all | the date also sits in the balance card's line, which is always in the first screenful; B stays rejected on the image |
+| 1 | all payment states, dark, contact sheet and four at full size | the waiting page's date lived in a 14 px timeline line; notes pinned to the bottom floated away from what they explained; review said the wait in a paragraph; my compose copy had half-width buttons | the Next strip; notes moved next to their card or into the timeline step; review uses the strip |
+| 2 | 360x640 at 2.0, every screen, dark (`checks/`) | compose overflowed (fixed heights copied from the shipped screen); long titles cut ("Awaiting a…", "Can't be se…"); the stepper label "Approvals needed, of 4" wrapped badly; review's button fell below the fold at 390x844 | min-heights; titles "Proposed" and "Not sent"; "2 of 4 to send" as a headline above the stepper; one row less on review |
+| 3 | light theme, every screen, contact sheets; eight screens at full size in both themes | blocked request used a clock for something that isn't a wait; nothing else theme-specific | warning-circle icon |
+| 4 | the coordinator's new facts (payments compete over a coin; `lost_to`; a scheduled loosening is undone by proposing the current policy) | my pair screens assumed only the limit; "Take back change" for a policy isn't something core offers | `review-same-coin`, `request-blocked`; "Ask to keep the current policy"; no take-back on a policy change |
+
+Remaining, minor, not fixed (shipped widgets, listed for `lib`): screen titles cut at 2.0 text
+("Spending p…", "Payment re…", as the shipped app does: `ZafeScreen` should let `MobileTopNav` wrap
+to two lines); `SignerTag` clips at 2.0 (fixed 24 px height); a signer's key wraps under the name at
+2.0; `BalanceCard`'s second line cuts at 2.0.
+
+## 7. Open questions
+
+1. **Take back a signer change.** I drew "Take back" for the proposer before anyone else approved.
+   The spec doesn't say it exists. Needs: a take-back entry for member changes, as payments have.
+2. **A policy change nobody finishes.** Core has no take-back and I drew none. Does an unapproved
+   change lapse after its approve-by? The UI says "If approved by Wed, Dec 23 it applies Thu, Dec 24"
+   on that assumption.
+3. **A reason on cancel or decline** (Wise sends one). Cut: it needs a text field in the log entry
+   and a typing step at the worst moment. Worth revisiting after people use it.
+4. **The reminder a day before** needs a second local alarm per waiting payment.
+5. **Late money at the old address**: who may move it once fewer than k old-key holders remain? The
+   card says "Needs 2 signers who were in the vault before Dec 24"; when that can't be met the app
+   should say the money is stuck, and nothing here draws that.
+6. **"Around 10:00"**: I assumed the app can turn a height into a time within an hour over two days.
+   If drift proves larger, drop the hour until the last day.
+7. **A member replacing themselves** (new phone, no backup, old phone still works) is the same
+   Replace flow started on their own row; a member who has lost everything can't start anything and
+   needs another signer to replace them. The menu on "You" isn't drawn.
+8. **One member cancelling everything.** The only remedy is removal, which takes k, moves the money
+   and, with a policy, freezes payments for the delay. The design says so in one line on the
+   cancelled payment. It doesn't make it lighter, because the protocol doesn't.
+
+## 8. What `lib/` needs, in build order
+
+1. Copy only: "Propose and approve"; "Declined" for "Rejected"; "Proposed" for "Awaiting votes";
+   "Signers" in Create and Join; Receive's public line; "How it's protected" point 2;
+   `proposal_render_test.dart` paints the waiting screen wrongly (audit S1).
+2. Dates: a `whenText(height)` helper ("Thu, Dec 24" / "Thu, Dec 24, around 10:00") replacing
+   `blocksIn`'s "about N hours" for `sendsAtHeight`, approve-by and expiry.
+3. `NextStrip` and `WaitNote` in `core/widgets/mobile/`, used by `ProposalBody`, `PaymentRequestView`
+   (through its `note` slot), Review and the amount step (with `quote_payment`).
+4. Home: the In progress section; the held line with its date; `BalanceCard.heldText` two lines;
+   notices for cancelled-mine, sent-anyway, cancelled-with-no-name.
+5. `_cancellable`: mine, or `oneMemberCancels`, for every vote; confirm text per kind; "Propose
+   again" for cancelled and lost payments.
+6. Competing payments: strip on Review and on both pages, blocked request, "Not sent".
+7. `/spending-policy` (off, editor, on, pending, scheduled, sheet), the Settings row, the request
+   view for a change, the Create switch, the rule on Join.
+8. Signers: row menu, Add a signer, plan screens, invite, the change page, the three-step approve
+   (words, backup, sign), the joiner's waiting screen, the paused Home, the new-address notice,
+   Receive's line, late money.
+9. Notifications: new bodies, the "goes out tomorrow" alarm.
+10. `ZafeScreen` title wrap at large text; `SignerTag` height.
+
+## 9. What it needs from the bridge and the protocol
+
+| Need | Why | Today |
+|---|---|---|
+| The running count without a quote ("18.5 of 50 ZEC sent in the last 7 days") | policy screen | only `quote_payment.counted_zat` |
+| `approve_by_height` on an over-limit payment | every "Approve by" | derivable as proposal tip + 24 h, not exposed |
+| Policy on `create_vault` and in the invite summary | Create, Join | not sent yet (tracker) |
+| Member changes: propose, list, approve (with words and backup done), cancel by k, take back | all of Signers | core in progress |
+| Whether a change of members or policy lapses when not approved in time | pending states | unspecified |
+| "This phone last saw the old address receive X" and a move proposal for it | late money | spec §7, not built |
+| A cancel that was sent without a `Cancel` entry, flagged | the no-name alert | tracker item |

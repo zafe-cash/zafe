@@ -130,7 +130,7 @@ Widget _signersTab({
   },
 );
 
-Widget _whatHappens({required bool policy, bool everySigner = false}) => Column(
+Widget _whatHappens({required bool policy}) => Column(
   children: [
     const PointRow(
       icon: AppIcons.wallet,
@@ -174,11 +174,23 @@ Widget _plan({
       gapM,
       MobileSurfaceCard(
         cornerRadius: AppRadii.large,
-        child: CountStepper(
-          label: 'Approvals needed, of $of',
-          value: needed,
-          canLower: needed > 2,
-          canRaise: needed < of,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$needed of $of to send',
+              style: AppTypography.headlineSmall.copyWith(
+                color: context.colors.text.accent,
+              ),
+            ),
+            gapS,
+            CountStepper(
+              label: 'Approvals needed',
+              value: needed,
+              canLower: needed > 2,
+              canRaise: needed < of,
+            ),
+          ],
         ),
       ),
       if (wasNeeded != null) ...[gap, Note(wasNeeded, start: true)],

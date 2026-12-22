@@ -69,12 +69,12 @@ const _waitingRow = StepRow(
   amount: '80',
 );
 
-const _held = '42.3748 free · 100 held until $goesOutDay';
+const _held = '100 held until $goesOutDay · 42.3748 free';
 
 Widget _request({
   required rust.ProposalInfo p,
   Widget? note,
-  bool approved = false,
+  bool blocked = false,
 }) => ZafeScreen(
   title: 'Payment request',
   bottom: Column(
@@ -85,6 +85,7 @@ Widget _request({
         label: 'Approve',
         icon: AppIcons.check,
         doneLabel: 'Approved',
+        enabled: !blocked,
         onPressed: () async {},
       ),
       gap,
@@ -127,8 +128,8 @@ Widget _compose({
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
-                  SizedBox(
-                    height: 44,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       children: [
                         const ZecCoin(),
@@ -155,8 +156,8 @@ Widget _compose({
                     ),
                   ],
                   gapM,
-                  SizedBox(
-                    height: 64,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -188,8 +189,8 @@ Widget _compose({
                     ),
                   ),
                   gap,
-                  SizedBox(
-                    height: 68,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 68),
                     child: Row(
                       children: [
                         MobileReviewIconBadge(
@@ -226,8 +227,8 @@ Widget _compose({
                     ),
                   ),
                   gapS,
-                  SizedBox(
-                    height: 44,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       children: [
                         AppIcon(
@@ -393,7 +394,7 @@ List<Shot> homeShots() => [
     'home-ready',
     baseOverrides(),
     child: () => ProtoHome(
-      heldText: '42.3748 free · 100 held for a payment',
+      heldText: '100 held for a payment · 42.3748 free',
       needsYou: [
         RequestCard(
           tileKey: maya,
@@ -449,14 +450,13 @@ List<Shot> paymentShots() => [
     child: () => _review(
       amount: '80.00',
       above: const NextStrip(
-        'Waits until $goesOutDay',
+        'Goes out $goesOutTime',
         detail:
-            'With this, more than 50 $kTicker leaves in 7 days. Any signer can cancel it while it waits.',
+            'It waits: with it, more than 50 $kTicker leaves in 7 days. Any signer can cancel it until then.',
       ),
       rows: const [
         _message,
         DetailRow(label: 'Approve by', value: approveByTime),
-        DetailRow(label: 'Goes out', value: goesOutTime),
         DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
         _fee,
       ],
@@ -482,7 +482,7 @@ List<Shot> paymentShots() => [
       above: const NextStrip(
         'Only this or Ravi\'s 35 $kTicker can go out',
         detail:
-            'Together they pass 50 $kTicker in 7 days. Whichever is approved first goes out; the other has to be proposed again.',
+            'Together they pass 50 $kTicker in 7 days. The one approved first goes out. The other has to be proposed again.',
         icon: AppIcons.warningCircle,
       ),
       rows: const [
@@ -514,7 +514,7 @@ List<Shot> paymentShots() => [
     'pay-collecting',
     baseOverrides(),
     child: () => PaymentPage(
-      title: 'Awaiting approvals',
+      title: 'Proposed',
       next: const NextStrip(
         'Approve by $approveByTime',
         detail: 'Then it waits until $goesOutDay.',
@@ -631,7 +631,7 @@ List<Shot> paymentShots() => [
       ],
       rows: const [_message],
       notes: const [
-        Note('Any signer can cancel a payment while it waits.'),
+        Note('Any signer can cancel a payment while it waits. If one keeps doing it, the others can remove them in Signers.'),
       ],
       bottom: [secondary('Propose again')],
     ),
@@ -727,7 +727,7 @@ List<Shot> paymentShots() => [
     'pay-pair',
     baseOverrides(),
     child: () => PaymentPage(
-      title: 'Awaiting approvals',
+      title: 'Proposed',
       amount: '30.00',
       next: const NextStrip(
         'Only this or Ravi\'s 35 $kTicker can go out',
@@ -747,7 +747,7 @@ List<Shot> paymentShots() => [
     'pay-pair-lost',
     baseOverrides(),
     child: () => PaymentPage(
-      title: 'Can\'t be sent',
+      title: 'Not sent',
       amount: '30.00',
       struck: true,
       steps: const [
@@ -764,4 +764,97 @@ List<Shot> paymentShots() => [
       bottom: [primary('Propose again')],
     ),
   ),
+  Shot(
+    'pay-declined-by-me',
+    baseOverrides(),
+    child: () => PaymentPage(
+      title: 'Proposed',
+      next: const NextStrip(
+        'Approve by $approveByTime',
+        detail: 'Then it waits until $goesOutDay.',
+      ),
+      steps: const [
+        TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_done, 'Approved by Maya'),
+        TimelineStep(_failed, 'Declined by You'),
+        TimelineStep(_now, 'Waiting for 1 more approval', 'Ravi'),
+      ],
+      rows: const [_message, _fee],
+      bottom: [ghost('Cancel payment')],
+    ),
+  ),
+  Shot(
+    'review-same-coin',
+    baseOverrides(),
+    child: () => _review(
+      amount: '30.00',
+      above: const NextStrip(
+        'Only this or Ravi\'s 35 $kTicker can go out',
+        detail:
+            'Both need the same coin in the vault. The one approved first goes out. The other has to be proposed again.',
+        icon: AppIcons.warningCircle,
+      ),
+      rows: const [
+        DetailRow(label: 'Message', value: 'Hosting'),
+        DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
+        _fee,
+      ],
+    ),
+  ),
+  Shot(
+    'request-blocked',
+    baseOverrides(items: [_small]),
+    child: () => _request(
+      p: _small,
+      blocked: true,
+      note: const WaitNote(
+        icon: AppIcons.warningCircle,
+        pill: 'Can\'t be approved now',
+        lines: [
+          'Ravi\'s 35 $kTicker was approved first and only one of the two can go out.',
+        ],
+      ),
+    ),
+  ),
 ];
+
+Widget motionAskCard() => _askCard();
+
+Widget motionWaitingRow() => _waitingRow;
+
+String motionHeld() => _held;
+
+rust.ProposalInfo motionAsk() => _ask;
+
+Widget motionWaitingPage(VoidCallback onCancel) => PaymentPage(
+  title: 'Waiting',
+  next: _waitStrip,
+  steps: [
+    ..._approved(),
+    const TimelineStep(_now, 'Waiting 1 day', 'Over 50 $kTicker in 7 days'),
+  ],
+  rows: const [_message, _fee],
+  bottom: [
+    AppButton(
+      expand: true,
+      variant: AppButtonVariant.secondary,
+      onPressed: onCancel,
+      child: const Text('Cancel payment'),
+    ),
+  ],
+);
+
+Widget motionCancellingPage() => PaymentPage(
+  title: 'Cancelling',
+  next: const NextStrip(
+    'Cancelling',
+    detail:
+        'Confirming on the network, a few minutes. The 100 $kTicker it held is free again after that.',
+    icon: AppIcons.renew,
+  ),
+  steps: [
+    ..._approved(),
+    const TimelineStep(_now, 'Cancelled by You', 'Dec 23, 14:20'),
+  ],
+  rows: const [_message],
+);

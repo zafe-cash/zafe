@@ -170,7 +170,13 @@ class StepRow extends StatelessWidget {
 }
 
 class WaitNote extends StatelessWidget {
-  const WaitNote({super.key, required this.pill, this.lines = const []});
+  const WaitNote({
+    super.key,
+    required this.pill,
+    this.lines = const [],
+    this.icon = AppIcons.time,
+  });
+  final String icon;
   final String pill;
   final List<String> lines;
 
@@ -191,7 +197,7 @@ class WaitNote extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(AppIcons.time, size: 16, color: colors.icon.regular),
+              AppIcon(icon, size: 16, color: colors.icon.regular),
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
@@ -469,44 +475,56 @@ class ProtoHome extends ConsumerWidget {
                   ),
                   gapM,
                   for (final n in notices) ...[n, gapM],
-                  if (needsYou.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.xs,
-                        AppSpacing.s,
-                        AppSpacing.xs,
-                        AppSpacing.s,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SectionHead('Needs you', brand: true),
-                          gapS,
-                          for (var i = 0; i < needsYou.length; i++) ...[
-                            if (i > 0) gapS,
-                            needsYou[i],
-                          ],
-                        ],
-                      ),
-                    ),
-                  if (inProgress.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
-                        vertical: AppSpacing.s,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SectionHead('In progress'),
-                          gapM,
-                          for (var i = 0; i < inProgress.length; i++) ...[
-                            if (i > 0) gapS,
-                            inProgress[i],
-                          ],
-                        ],
-                      ),
-                    ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: needsYou.isEmpty
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.xs,
+                              AppSpacing.s,
+                              AppSpacing.xs,
+                              AppSpacing.s,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionHead('Needs you', brand: true),
+                                gapS,
+                                for (var i = 0; i < needsYou.length; i++) ...[
+                                  if (i > 0) gapS,
+                                  needsYou[i],
+                                ],
+                              ],
+                            ),
+                          ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: inProgress.isEmpty
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: AppSpacing.s,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionHead('In progress'),
+                                gapM,
+                                for (var i = 0; i < inProgress.length; i++) ...[
+                                  if (i > 0) gapS,
+                                  inProgress[i],
+                                ],
+                              ],
+                            ),
+                          ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.xs,
