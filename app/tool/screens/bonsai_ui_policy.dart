@@ -13,6 +13,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
+import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 
 import 'bonsai_ui_parts.dart';
 
@@ -225,6 +226,10 @@ Widget settings({String policy = 'Off'}) => Builder(
                     ),
                   ]),
                   gap,
+                  SettingsGroup('Security', [
+                    row(AppIcons.lock, 'Lock app', value: 'After 1 minute'),
+                  ]),
+                  gap,
                   SettingsGroup('Grants', [
                     row(AppIcons.lock, 'Back up', value: 'Saved'),
                     row(AppIcons.time, 'Large payments', value: policy),
@@ -233,8 +238,9 @@ Widget settings({String policy = 'Off'}) => Builder(
                     row(AppIcons.server, 'Server', value: 'relay.zafe.cash'),
                   ]),
                   gap,
-                  SettingsGroup('Security', [
-                    row(AppIcons.lock, 'Lock app', value: 'After 1 minute'),
+                  SettingsGroup('This phone', [
+                    row(AppIcons.globe, 'Zcash server', value: 'zec.rocks'),
+                    row(AppIcons.bell, 'Notifications', value: 'On'),
                   ]),
                 ],
               ),
@@ -322,7 +328,7 @@ Widget policyPeriod() => ZafeScreen(
     const WaitNote(
       'Applies $goes',
       center: false,
-      why: 'A looser rule waits like a large payment.',
+      why: 'A new period waits like a large payment.',
     ),
   ],
 );
@@ -401,7 +407,14 @@ Widget policyRequest({bool stricter = false}) => Builder(
         if (stricter)
           Center(child: quiet('Applies when 2 of 3 approve'))
         else
-          const WaitNote('Applies $goes', why: 'Approve by $approveBy'),
+          const WaitNote('Applies $goes'),
+        gap,
+        ApprovalStrip(
+          approved: const [maya],
+          label: stricter
+              ? 'Maya approved. 1 more needed.'
+              : 'Maya approved. 1 more by $approveBy.',
+        ),
       ],
     );
   },
@@ -460,39 +473,6 @@ Widget _stepper(String label, int value, {bool down = true, bool up = true}) =>
 Widget stepper(String label, int value, {bool down = true, bool up = true}) =>
     _stepper(label, value, down: down, up: up);
 
-Widget newVaultTop() => ZafeScreen(
-  title: 'New vault',
-  bottom: buttons('Create vault'),
-  children: [
-    fieldLabel('Vault name'),
-    gapXs,
-    MobileTextField(
-      controller: TextEditingController(text: 'Grants'),
-      focusNode: FocusNode(),
-      hintText: 'e.g. Grants committee',
-    ),
-    gap,
-    fieldLabel('Your name'),
-    gapXs,
-    MobileTextField(
-      controller: TextEditingController(text: 'Anmol'),
-      focusNode: FocusNode(),
-      hintText: 'Shown to the other members',
-    ),
-    gap,
-    MobileSurfaceCard(
-      cornerRadius: AppRadii.large,
-      child: Column(
-        children: [
-          stepper('Members', 3),
-          const SizedBox(height: AppSpacing.sm),
-          stepper('Signatures needed', 2, down: false),
-        ],
-      ),
-    ),
-  ],
-);
-
 Widget _window() => Row(
   children: [
     for (final d in [1, 3, 7, 14]) ...[
@@ -512,10 +492,28 @@ Widget _window() => Row(
   ],
 );
 
-Widget newVaultRest({required Widget policy}) => ZafeScreen(
+Widget newVault({required Widget policy, bool top = true}) => ZafeScreen(
   title: 'New vault',
   bottom: buttons('Create vault'),
   children: [
+    if (top) ...[
+      fieldLabel('Vault name'),
+      gapXs,
+      MobileTextField(
+        controller: TextEditingController(text: 'Grants'),
+        focusNode: FocusNode(),
+        hintText: 'e.g. Grants committee',
+      ),
+      gap,
+      fieldLabel('Your name'),
+      gapXs,
+      MobileTextField(
+        controller: TextEditingController(text: 'Anmol'),
+        focusNode: FocusNode(),
+        hintText: 'Shown to the other members',
+      ),
+      gap,
+    ],
     MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
@@ -672,22 +670,27 @@ final policyShots = <Shot>[
     () => policyOn(cancel: 'Cancelling takes both signers'),
   ),
   Shot('1-policy', '18-settings-on', () => settings(policy: '50 ZEC a week')),
-  Shot('2-new-vault', '01-new-vault', newVaultTop),
+  Shot('2-new-vault', '00-today', () => const CreateVaultScreen()),
+  Shot(
+    '2-new-vault',
+    '01-new-vault',
+    () => newVault(policy: policySwitchCard(false)),
+  ),
   Shot(
     '2-new-vault',
     '02-policy-off',
-    () => newVaultRest(policy: policySwitchCard(false)),
+    () => newVault(policy: policySwitchCard(false), top: false),
   ),
   Shot(
     '2-new-vault',
     '03-policy-on',
-    () => newVaultRest(policy: policySwitchCard(true)),
+    () => newVault(policy: policySwitchCard(true), top: false),
   ),
   Shot('2-new-vault', '04-invited-joins', joinVault),
   Shot(
     'discarded',
     'new-vault-row',
-    () => newVaultRest(policy: policyRowCard('No wait')),
+    () => newVault(policy: policyRowCard('No wait'), top: false),
   ),
   Shot('discarded', 'new-vault-row-screen', () => policyOff(create: true)),
 ];

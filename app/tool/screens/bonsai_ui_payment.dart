@@ -359,16 +359,20 @@ Widget waiting({String? why, List<String> cancels = const []}) =>
                       'Holds ${zec(heldZat)} ZEC until then. ${zec(changeZat)} comes back.',
                 ),
                 gap,
-                if (cancels.isEmpty)
-                  const ApprovalStrip(
-                    approved: [maya, me],
-                    label: 'Approved by Maya and you',
-                  )
-                else
-                  ApprovalStrip(
-                    approved: cancels,
-                    label: 'You asked to cancel. 1 more before $goes.',
+                const ApprovalStrip(
+                  approved: [maya, me],
+                  label: 'Approved by Maya and you',
+                ),
+                if (cancels.isNotEmpty) ...[
+                  gapS,
+                  Text(
+                    'You asked to cancel. 1 more before $goes.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.colors.text.accent,
+                    ),
                   ),
+                ],
               ],
             ),
           ),

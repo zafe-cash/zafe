@@ -36,7 +36,9 @@ Turn off waits (11). While it waits the old rule stays in force (13), and any 2 
 2 of 2 vaults say "Cancelling takes both signers" (17). Settings then shows the value (18).
 
 **2. New vault** (`2-new-vault`)
-New vault (01) > scroll: switch off (02), nothing more to do > or switch on, sentence in place (03) >
+Today's screen, the shipped `CreateVaultScreen` (00) > the same list with the switch under the
+signatures, without the banner (01) > scrolled: switch off (02), nothing more to do > or switch on,
+sentence in place (03) >
 Create vault > invite as today. Invited person: Join a vault shows name, 2 of 3 and the rule (04) >
 safety words as today (they cover the rule).
 
@@ -99,7 +101,7 @@ Orange (`text.warning`) only for a real risk: every signer must sign, approvals 
 | Payment request (04) | Approvals k of n and by whom (avatar check per signer, mine ringed and dim until I approve); approve-by time; goes-out time; checked on this phone |
 | After approve (05) | Approved by me (my avatar gains its check), k of n reached, goes-out time |
 | Home (06, 11, 12, 14) | Balance; to spend now; held and until when; waiting row with goes-out time; cancel request; ready to send with expiry; cancelled |
-| Approved, waiting (07, 10) | Goes-out time (blocks left can drive the pill); held and change coming back; approvals by whom; cancel approvals k of n and by whom |
+| Approved, waiting (07, 10) | Goes-out time (blocks left can drive the pill); held and change coming back; approvals by whom; cancel approvals k of n and by whom (a line under the approvals, not the approval checks) |
 | Enter amount (02, 08) | Available; held; over the limit (wait appears as the amount crosses 50); over what is free (amount turns, next free time) |
 | Large payments (03 to 13) | Value being edited; change asked, approvals 1 of 2; change waiting with its date; cancelled |
 | Rule change (15) | Old value to new value; applies date; approve-by |
@@ -109,6 +111,21 @@ Orange (`text.warning`) only for a real risk: every signer must sign, approvals 
 | Signer change (09, 10) | Signer joining and leaving; words confirmed; approvals by whom; backup saved; move time |
 | Home during the change (11) | Nothing to spend; New payment off; time left |
 | Signers changed (12 to 15) | Old address retired; new address; backups 3 of 3 |
+
+## Rounds
+
+1. First render of all 60 screens. Seen: testnet ticker in shipped rows, buttons not full width on
+   two composed screens, "Over 50 ZEC a we..." cut in Settings, the address warning in grey small
+   type, the move date said twice on the waiting screens, the choose screen never showed the
+   resulting "k of n". All fixed.
+2. Rendered with those fixes but not reviewed: the art slots were dropped at that point and round 3
+   replaced it.
+3. Art slots out, signer avatars in (request, after approve, waiting, signer change). Seen at full
+   size, both themes: the pill's white outline fought the amount, softened to `border.medium`.
+4. 360x640 at 1.0 and 2.0. Seen: the sentence's chips drew at double size at 2.0 (inline widgets
+   are scaled again); fixed. Then: "A looser rule" was false for a period change; Settings groups
+   put back in the shipped order; cancel votes no longer reuse the approval check; the rule-change
+   request gained the signer strip.
 
 ## Discarded, with the reason
 
@@ -128,12 +145,14 @@ Real: `PaymentRequestView`, `PaymentCard`, `RequestCard`, `ReceivedRow`, `Propos
 `showAppConfirm`, `showAppMobileSheet`, `MobileModalScaffold`, tab bar, top nav. Menus, sheets and the
 confirm are opened by a real tap in the test.
 
-Composed from the same parts and values because the shipped screen needs providers or a change in `lib/`:
-Settings, New vault, Join, Home, Enter amount, Review, Signers, Receive, Invite.
+Composed from the same parts and values, because the shipped screen needs providers or the new
+row needs a change in `lib/`: Settings (groups in the shipped order; App group left off), New vault
+(the shipped screen is frame 00), Join, Home, Enter amount, Review, Signers, Receive, Invite.
 
 Needed in `lib/`:
 - `BalanceCard`: `balance` format in place of `compactBalance` (it shows 142.374), plus the two lines under it.
 - `PaymentRequestView`: says "Maya asks to send" after approval too; the gold "Checked on this phone" tick breaks the gold rule; the signer strip sits in its `note` slot for now.
+- `ZecCoin` on Enter amount is a gold disc (shipped); it also breaks the gold rule.
 - `OnboardingBanner` on New vault: left out here with the other art.
 
 ## Small phone, 2.0 text
@@ -142,11 +161,16 @@ No overflow on any final screen at 360x640, 1.0 and 2.0 text, both themes (`rend
 Seen by eye at 2.0: the rule sentence fills the screen and scrolls under the pinned button; the
 request's signer strip and the words card are below the fold; "2 of 3 signers to ..." cuts off on
 the balance card, as it does in the shipped `BalanceCard`; a signer's key wraps when a tag sits
-beside it (shipped `SignerRow`).
+beside it (shipped `SignerRow`). The check image for the wait menu at 2.0 (`1-policy_06`) shows the
+screen without the menu: the chip is below the fold there, so the test's tap missed it.
+
+Settings keeps the shipped group order (Privacy, Security, vault). Large payments is in the first
+screenful at 390x844; at 360x640 it is one row below the fold, under Back up. New vault without the
+banner fits one screen at 390x844, switch included.
 
 ## Open questions
 
-1. The spec fixes the period at 7 days and the wait at 1, 3 or 7 days after approvals close. A day and a month need a counting rule, and a period change needs a place in "stricter or looser"; it is drawn as waiting.
+1. The spec fixes the period at 7 days and the wait at 1, 3 or 7 days after approvals close. A day and a month need a counting rule. A period change is neither a lower amount nor a longer wait, so it is drawn as waiting ("A new period waits like a large payment.").
 2. "2 days after it's proposed" is 24 h to approve plus a 1-day delay. The menu offers 2, 4, 8 days on that basis.
 3. A member removing or replacing themselves: the menu is on other signers only.
 4. Can the proposer withdraw a rule or signer change before anyone approves? "Cancel change" is drawn for both states.

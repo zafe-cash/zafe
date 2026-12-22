@@ -543,7 +543,9 @@ Widget changeRequest(Change change, {bool policy = true}) => Builder(
     title: 'Signer change',
     bottom: buttons('Approve and save backup', ghost: 'Decline'),
     children: [
-      Center(child: quiet('Maya asks to change signers')),
+      Center(
+        child: quiet('Maya asks to change signers', align: TextAlign.center),
+      ),
       gapS,
       ChangeHero(change),
       if (change.risk case final risk?) ...[
