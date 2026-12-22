@@ -221,6 +221,10 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
               maxLines: 1,
             ),
           ),
+        if (widget.note case final note?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          note,
+        ],
         const SizedBox(height: AppSpacing.s),
         if (payment == null)
           Text(
@@ -292,10 +296,6 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
           RecipientsCard.fromProposal(p.payments),
-        ],
-        if (widget.note case final note?) ...[
-          const SizedBox(height: AppSpacing.md),
-          note,
         ],
         const SizedBox(height: AppSpacing.lg),
         _DeviceCheck(id: p.id),

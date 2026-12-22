@@ -19,6 +19,7 @@ import 'package:zafe/src/core/widgets/confirm_option.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_list_row.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
+import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/core/widgets/row_amount.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
@@ -219,10 +220,7 @@ class _GoesOut extends StatelessWidget {
             ],
           ),
         ),
-        if (why != null) ...[
-          _gapXs,
-          _quiet(why!, align: TextAlign.center),
-        ],
+        if (why != null) ...[_gapXs, _quiet(why!, align: TextAlign.center)],
       ],
     );
   }
@@ -271,50 +269,82 @@ class _Rule extends StatelessWidget {
             text: s,
             style: base.copyWith(color: colors.text.brand),
           );
-    return Text.rich(
-      TextSpan(
-        children: [
-          const TextSpan(text: 'Over '),
-          if (was != null) ...[
-            TextSpan(
-              text: was,
-              style: base.copyWith(
-                color: colors.text.muted,
-                decoration: TextDecoration.lineThrough,
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'Over '),
+            if (was != null) ...[
+              TextSpan(
+                text: was,
+                style: base.copyWith(
+                  color: colors.text.muted,
+                  decoration: TextDecoration.lineThrough,
+                ),
               ),
-            ),
-            const TextSpan(text: ' '),
+              const TextSpan(text: ' '),
+            ],
+            value(amount),
+            const TextSpan(text: ' a week, a payment goes out '),
+            value(delay),
+            const TextSpan(text: ' after it’s proposed.'),
           ],
-          value(amount),
-          const TextSpan(text: ' a week, a payment waits '),
-          value(delay),
-          const TextSpan(text: '.'),
-        ],
+        ),
+        textAlign: center ? TextAlign.center : TextAlign.start,
+        style: base.copyWith(height: 1.5),
       ),
-      textAlign: center ? TextAlign.center : TextAlign.start,
-      style: base.copyWith(height: 1.5),
     );
   }
 }
 
-Widget _a1On() => ZafeScreen(
-  title: 'Large payments',
-  bottom: _buttons('Turn off', variant: AppButtonVariant.secondary),
-  children: [
-    _gapS,
-    const _Rule(amount: '50 ZEC', delay: '1 day'),
-    _gap,
-    const _Fact(
-      AppIcons.time,
-      'Proposed now, it goes out $_goes',
-      '1 day to approve, then the wait',
-    ),
-    const _Fact(AppIcons.users, 'Any 2 of 3 can cancel it before then'),
-    _gap,
-    _quiet(
-      'The network holds the wait. Each signer’s Zafe checks the amount.',
-    ),
-  ],
+Widget _a1On({String cancel = 'Any 2 of 3 can cancel it before then'}) =>
+    ZafeScreen(
+      title: 'Large payments',
+      bottom: _buttons('Turn off', variant: AppButtonVariant.secondary),
+      children: [
+        _gapS,
+        const _Rule(amount: '50 ZEC', delay: '2 days'),
+        _gap,
+        _Fact(AppIcons.users, cancel),
+        _gap,
+        _quiet(
+          'The network holds the wait. Each signer’s Zafe checks the amount.',
+        ),
+      ],
+    );
+
+Widget _a1Edit() => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    Widget label(String s) => Text(
+      s,
+      style: AppTypography.labelMedium.copyWith(color: colors.text.secondary),
+    );
+    return ZafeScreen(
+      title: 'Large payments',
+      bottom: _buttons('Done'),
+      children: [
+        _gapS,
+        const _Rule(amount: '50 ZEC', delay: '2 days'),
+        _gap,
+        label('Over, in a week'),
+        _gapXs,
+        MobileTextField(
+          controller: TextEditingController(text: '50'),
+          focusNode: FocusNode(),
+          trailing: Text(
+            'ZEC',
+            style: AppTypography.labelLarge.copyWith(color: colors.text.value),
+          ),
+        ),
+        _gap,
+        label('Goes out after'),
+        _gapXs,
+        _dayPicks(2),
+      ],
+    );
+  },
 );
 
 Widget _a1Off() => Builder(
@@ -340,7 +370,7 @@ Widget _a1Change() => Builder(
     bottom: _buttons('Ask signers', ghost: 'Turn off'),
     children: [
       _gapS,
-      const _Rule(amount: '200 ZEC', delay: '1 day', was: '50'),
+      const _Rule(amount: '200 ZEC', delay: '2 days', was: '50'),
       _gap,
       const _GoesOutLeft('Applies $_goes, once 2 of 3 approve'),
       _gapXs,
@@ -391,7 +421,7 @@ Widget _a1Request() => Builder(
         _gap,
         const _Rule(
           amount: '200 ZEC',
-          delay: '1 day',
+          delay: '2 days',
           was: '50',
           center: true,
           chips: false,
@@ -542,7 +572,7 @@ class _LinePainter extends CustomPainter {
 class _Line extends StatelessWidget {
   const _Line();
   static const amount = '50';
-  static const delay = '1 day';
+  static const delay = '2 days';
 
   @override
   Widget build(BuildContext context) {
@@ -609,7 +639,7 @@ class _Line extends StatelessWidget {
             Expanded(
               flex: 58,
               child: Text(
-                'Waits $delay,\nsigners can cancel',
+                'Goes out $delay later,\nsigners can cancel',
                 textAlign: TextAlign.end,
                 style: AppTypography.labelMedium.copyWith(
                   color: colors.text.accent,
@@ -625,8 +655,8 @@ class _Line extends StatelessWidget {
 
 Widget _dayPicks(int selected) => Row(
   children: [
-    for (final d in [1, 3, 7]) ...[
-      if (d != 1) const SizedBox(width: AppSpacing.xs),
+    for (final d in [2, 4, 8]) ...[
+      if (d != 2) const SizedBox(width: AppSpacing.xs),
       Expanded(
         child: AppButton(
           expand: true,
@@ -635,7 +665,7 @@ Widget _dayPicks(int selected) => Row(
               ? AppButtonVariant.primary
               : AppButtonVariant.secondary,
           onPressed: () {},
-          child: Text('$d day${d == 1 ? '' : 's'}'),
+          child: Text('$d days'),
         ),
       ),
     ],
@@ -652,13 +682,13 @@ Widget _a2On() => Builder(
         _card([const _Line()], padding: const EdgeInsets.all(AppSpacing.md)),
         _gap,
         Text(
-          'Wait',
+          'Goes out after',
           style: AppTypography.labelMedium.copyWith(
             color: colors.text.secondary,
           ),
         ),
         _gapXs,
-        _dayPicks(1),
+        _dayPicks(2),
         _gap,
         _quiet(
           'The network holds the wait. Each signer’s Zafe checks the amount.',
@@ -706,7 +736,7 @@ Widget _a2Create() => Builder(
         _gap,
         const _Line(),
         _gap,
-        _dayPicks(1),
+        _dayPicks(2),
       ]),
     );
   },
@@ -719,7 +749,7 @@ Widget _a3On() => ZafeScreen(
     _card(const [
       DetailRow(label: 'Over, in a week', value: '50 ZEC'),
       DetailDivider(),
-      DetailRow(label: 'Wait', value: '1 day'),
+      DetailRow(label: 'Goes out after', value: '2 days'),
     ]),
     _gapS,
     _quiet('Payments under it go out as soon as 2 of 3 approve.'),
@@ -962,6 +992,144 @@ Widget _homeShell({
       ),
     );
   },
+);
+
+Widget _b1Late() => ZafeScreen(
+  title: 'Payment request',
+  bottom: _buttons('Propose again', ghost: 'Decline'),
+  children: [
+    PaymentRequestView(
+      proposal: _big,
+      members: _members,
+      me: _me,
+      names: SignerNames(local: _names),
+      note: Builder(
+        builder: (context) => Text(
+          'Approvals closed Dec 23, 10:00',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodySmall.copyWith(
+            color: context.colors.text.warning,
+          ),
+        ),
+      ),
+    ),
+  ],
+);
+
+Widget _c3Request() => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    return ZafeScreen(
+      title: 'Signer change',
+      bottom: _buttons('Approve and save backup', ghost: 'Decline'),
+      children: [
+        _gap,
+        const Center(child: SignerTile(keyHex: _maya, size: 56)),
+        _gapS,
+        Text(
+          'Maya asks to move the vault',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
+        _gapXs,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '142.3748',
+                  style: AppTypography.hero.copyWith(color: colors.text.accent),
+                ),
+                TextSpan(
+                  text: ' ZEC',
+                  style: AppTypography.heroTicker.copyWith(
+                    color: colors.text.value,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+          ),
+        ),
+        _gapXs,
+        const _GoesOut(),
+        _gapS,
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s,
+              vertical: AppSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: colors.background.neutralSubtleOpacity,
+              borderRadius: BorderRadius.circular(AppRadii.full),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SignerTile(keyHex: _me, size: 22),
+                const SizedBox(width: 4),
+                const SignerTile(keyHex: _maya, size: 22),
+                const SizedBox(width: 4),
+                const SignerTile(keyHex: _nina, size: 22),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    'To You, Maya and Nina',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        _gapS,
+        Text(
+          'Ravi leaves. Still 2 of 3.',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _card([
+          Text(
+            'Nina’s words',
+            style: AppTypography.labelMedium.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            'regular fancy about business',
+            style: AppTypography.heading.copyWith(color: colors.text.accent),
+          ),
+          _gapS,
+          ConfirmOption(
+            selected: true,
+            label: 'Nina sees the same words',
+            onTap: () {},
+          ),
+        ]),
+      ],
+    );
+  },
+);
+
+Widget _baseRequest() => ZafeScreen(
+  title: 'Payment request',
+  bottom: _buttons('Approve', icon: AppIcons.check, ghost: 'Decline'),
+  children: [
+    PaymentRequestView(
+      proposal: _big,
+      members: _members,
+      me: _me,
+      names: SignerNames(local: _names),
+    ),
+  ],
 );
 
 Widget _b1Home() => _homeShell(
@@ -1569,8 +1737,8 @@ Widget _cPropose() => Builder(
         _gap,
         const _Fact(
           AppIcons.time,
-          '142.3748 ZEC moves to a new address',
-          '2 days after you ask, with 2 of 3 approvals',
+          '142.3748 ZEC moves $_goes',
+          'To a new address, once 2 of 3 approve',
         ),
       ],
     );
@@ -1660,6 +1828,8 @@ Widget _cSigners() => Builder(
 final _screens = <String, Widget Function()>{
   'a1_on': _a1On,
   'a1_off': _a1Off,
+  'a1_edit': _a1Edit,
+  'a1_on_2of2': () => _a1On(cancel: 'Cancelling takes both signers'),
   'a1_change': _a1Change,
   'a1_request': _a1Request,
   'a1_create': _a1Create,
@@ -1669,7 +1839,9 @@ final _screens = <String, Widget Function()>{
   'b1_request': _b1Request,
   'b1_waiting': _b1Waiting,
   'b1_cancelling': () => _b1Waiting(cancel: 'Ravi asked to cancel: 1 of 2'),
+  'b1_late': _b1Late,
   'b1_home': _b1Home,
+  'base_request': _baseRequest,
   'b1_home_cancel': _b1HomeCancel,
   'b2_request': _b2Request,
   'b2_held': _b2Held,
@@ -1677,6 +1849,7 @@ final _screens = <String, Widget Function()>{
   'c_propose': _cPropose,
   'c1_request': _c1Request,
   'c2_request': _c2Request,
+  'c3_request': _c3Request,
   'c_moving': _cMoving,
   'c_home_done': _cHomeDone,
   'c_signers': _cSigners,
