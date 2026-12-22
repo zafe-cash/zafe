@@ -497,7 +497,7 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   `cupertino.dart` in our code, since a mix fails ancestor lookups (`Material`, `Theme`).
   `flutter analyze` flags them as deprecated.
 - FRB: write `Result<T, ZafeError>` in public signatures (a type alias becomes anyhow and drops
-  the typed error). Streams report failures as events, not `Err`.
+  the typed error); `scripts/check_bridge_errors.py`, CI). Streams report failures as events, not `Err`.
 - New in-vault routes go in the `inVault` list in `app.dart`'s redirect. Switch tabs with
   `context.go`, never `push`.
 - Secure storage only through `ZafeSecureStore` (`_PatientStorage`): plugin calls can hang on

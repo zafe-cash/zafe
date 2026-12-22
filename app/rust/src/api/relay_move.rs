@@ -9,8 +9,6 @@ use super::{
     vault::{identity, material, runtime, vault_relay},
 };
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub struct RelayMoveStarted {
     pub link: String,
     pub host: String,
@@ -72,7 +70,7 @@ pub struct MoveLinkInfo {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn parse_move_link(text: String) -> Result<MoveLinkInfo> {
+pub fn parse_move_link(text: String) -> Result<MoveLinkInfo, ZafeError> {
     let link = MoveLink::decode(&text).map_err(|_| ZafeError::invalid("not a move link"))?;
     Ok(MoveLinkInfo {
         vault_id: hex::encode(link.vault_id),
@@ -87,7 +85,7 @@ pub fn start_relay_move(
     material: Vec<u8>,
     new_relay_url: String,
     create_token: Option<String>,
-) -> Result<RelayMoveStarted> {
+) -> Result<RelayMoveStarted, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -110,7 +108,7 @@ pub fn follow_relay_move(
     seeds: Vec<u8>,
     material: Vec<u8>,
     link: String,
-) -> Result<RelayMoveStatus> {
+) -> Result<RelayMoveStatus, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let link = MoveLink::decode(&link).map_err(|_| ZafeError::invalid("not a move link"))?;
@@ -121,7 +119,10 @@ pub fn follow_relay_move(
     Ok(status.into())
 }
 
-pub fn relay_move_status(seeds: Vec<u8>, material: Vec<u8>) -> Result<Option<RelayMoveStatus>> {
+pub fn relay_move_status(
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+) -> Result<Option<RelayMoveStatus>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -129,7 +130,7 @@ pub fn relay_move_status(seeds: Vec<u8>, material: Vec<u8>) -> Result<Option<Rel
     Ok(status.map(Into::into))
 }
 
-pub fn cancel_relay_move(seeds: Vec<u8>, material: Vec<u8>) -> Result<()> {
+pub fn cancel_relay_move(seeds: Vec<u8>, material: Vec<u8>) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -137,7 +138,10 @@ pub fn cancel_relay_move(seeds: Vec<u8>, material: Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-pub fn relay_move_notice(seeds: Vec<u8>, material: Vec<u8>) -> Result<Option<RelayMoveNotice>> {
+pub fn relay_move_notice(
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+) -> Result<Option<RelayMoveNotice>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);

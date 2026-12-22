@@ -72,13 +72,11 @@ fn wire__crate__api__linked__abandon_link_impl(
             let api_pinned = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::linked::abandon_link(api_seeds, api_code, api_pinned)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::linked::abandon_link(api_seeds, api_code, api_pinned)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -110,16 +108,14 @@ fn wire__crate__api__vault_ops__approve_proposal_impl(
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::approve_proposal(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_proposal_id,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::approve_proposal(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_proposal_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -184,12 +180,10 @@ fn wire__crate__api__linked__await_link_hello_impl(
             let api_code = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::linked::await_link_hello(api_seeds, api_code)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::await_link_hello(api_seeds, api_code)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -221,14 +215,11 @@ fn wire__crate__api__linked__await_link_material_impl(
             let api_pinned = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::linked::await_link_material(
-                            api_seeds, api_code, api_pinned,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::linked::await_link_material(api_seeds, api_code, api_pinned)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -291,16 +282,14 @@ fn wire__crate__api__vault_ops__cancel_proposal_impl(
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::cancel_proposal(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_proposal_id,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::cancel_proposal(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_proposal_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -331,13 +320,11 @@ fn wire__crate__api__relay_move__cancel_relay_move_impl(
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::relay_move::cancel_relay_move(api_seeds, api_material)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::relay_move::cancel_relay_move(api_seeds, api_material)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -611,16 +598,11 @@ fn wire__crate__api__link__clear_link_draft_impl(
             let api_cursor = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::clear_link_draft(
-                            api_seeds,
-                            api_material,
-                            api_cursor,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::link::clear_link_draft(api_seeds, api_material, api_cursor)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1203,16 +1185,14 @@ fn wire__crate__api__vault_ops__estimate_fee_impl(
                 <Vec<crate::api::vault_ops::PaymentInput>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::estimate_fee(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_payments,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::estimate_fee(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_payments,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1244,16 +1224,14 @@ fn wire__crate__api__vault_ops__export_history_csv_impl(
             let api_names = <Vec<crate::api::names::SignerName>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::export_history_csv(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_names,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::export_history_csv(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_names,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1327,13 +1305,10 @@ fn wire__crate__api__linked__follow_linked_move_impl(
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::linked::follow_linked_move(api_seeds, api_view)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::follow_linked_move(api_seeds, api_view)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1399,16 +1374,14 @@ fn wire__crate__api__relay_move__follow_relay_move_impl(
             let api_link = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::relay_move::follow_relay_move(
-                            api_seeds,
-                            api_material,
-                            api_link,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::relay_move::follow_relay_move(
+                        api_seeds,
+                        api_material,
+                        api_link,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1438,12 +1411,10 @@ fn wire__crate__api__linked__forget_linked_vault_impl(
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::linked::forget_linked_vault(api_view)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::forget_linked_vault(api_view)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1774,17 +1745,15 @@ fn wire__crate__api__link__link_drafts_impl(
             let api_clean = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::link_drafts(
-                            api_seeds,
-                            api_material,
-                            api_readers,
-                            api_clean,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::link_drafts(
+                        api_seeds,
+                        api_material,
+                        api_readers,
+                        api_clean,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1817,17 +1786,15 @@ fn wire__crate__api__link__link_grant_impl(
             let api_code = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::link_grant(
-                            api_state_dir,
-                            api_seeds,
-                            api_material,
-                            api_code,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::link_grant(
+                        api_state_dir,
+                        api_seeds,
+                        api_material,
+                        api_code,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1860,17 +1827,15 @@ fn wire__crate__api__link__link_refuse_impl(
             let api_code = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::link_refuse(
-                            api_state_dir,
-                            api_seeds,
-                            api_material,
-                            api_code,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::link_refuse(
+                        api_state_dir,
+                        api_seeds,
+                        api_material,
+                        api_code,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1903,17 +1868,15 @@ fn wire__crate__api__link__link_send_material_impl(
             let api_code = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::link_send_material(
-                            api_state_dir,
-                            api_seeds,
-                            api_material,
-                            api_code,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::link_send_material(
+                        api_state_dir,
+                        api_seeds,
+                        api_material,
+                        api_code,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1945,13 +1908,11 @@ fn wire__crate__api__link__link_words_impl(
             let api_code = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::link::link_words(api_seeds, api_material, api_code)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::link::link_words(api_seeds, api_material, api_code)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -1982,13 +1943,10 @@ fn wire__crate__api__link__linked_computers_impl(
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::link::linked_computers(api_seeds, api_material)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::linked_computers(api_seeds, api_material)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2016,12 +1974,10 @@ fn wire__crate__api__linked__linked_vault_info_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::linked::linked_vault_info(api_view)?;
-                    Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                let output_ok = crate::api::linked::linked_vault_info(api_view)?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2048,12 +2004,10 @@ fn wire__crate__api__linked__linked_vault_summary_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::linked::linked_vault_summary(api_view)?;
-                    Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                let output_ok = crate::api::linked::linked_vault_summary(api_view)?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2083,15 +2037,11 @@ fn wire__crate__api__vault_ops__list_proposals_impl(
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::list_proposals(
-                            api_source,
-                            api_lightwalletd_url,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::vault_ops::list_proposals(api_source, api_lightwalletd_url)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2122,13 +2072,10 @@ fn wire__crate__api__linked__load_linked_vault_log_impl(
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::linked::load_linked_vault_log(api_seeds, api_view)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::load_linked_vault_log(api_seeds, api_view)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2159,13 +2106,10 @@ fn wire__crate__api__vault_log__load_vault_log_impl(
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::vault_log::load_vault_log(api_seeds, api_material)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_log::load_vault_log(api_seeds, api_material)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2302,12 +2246,10 @@ fn wire__crate__api__linked__new_link_code_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_server = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::linked::new_link_code(api_server)?;
-                    Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                let output_ok = crate::api::linked::new_link_code(api_server)?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2338,16 +2280,14 @@ fn wire__crate__api__link__notify_readers_moved_impl(
             let api_new_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::notify_readers_moved(
-                            api_seeds,
-                            api_old_material,
-                            api_new_material,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::notify_readers_moved(
+                        api_seeds,
+                        api_old_material,
+                        api_new_material,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2436,12 +2376,10 @@ fn wire__crate__api__link__parse_link_code_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_text = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::link::parse_link_code(api_text)?;
-                    Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                let output_ok = crate::api::link::parse_link_code(api_text)?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2468,12 +2406,10 @@ fn wire__crate__api__relay_move__parse_move_link_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_text = <String>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::relay_move::parse_move_link(api_text)?;
-                    Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                let output_ok = crate::api::relay_move::parse_move_link(api_text)?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2605,16 +2541,14 @@ fn wire__crate__api__vault_ops__propose_payment_impl(
                 <Vec<crate::api::vault_ops::PaymentInput>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::propose_payment(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_payments,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::propose_payment(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_payments,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2645,15 +2579,11 @@ fn wire__crate__api__vault_ops__received_payments_impl(
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::received_payments(
-                            api_source,
-                            api_lightwalletd_url,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::vault_ops::received_payments(api_source, api_lightwalletd_url)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2728,16 +2658,14 @@ fn wire__crate__api__vault_ops__reject_proposal_impl(
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::reject_proposal(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_proposal_id,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::reject_proposal(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_proposal_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2768,13 +2696,11 @@ fn wire__crate__api__relay_move__relay_move_notice_impl(
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::relay_move::relay_move_notice(api_seeds, api_material)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::relay_move::relay_move_notice(api_seeds, api_material)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2805,13 +2731,11 @@ fn wire__crate__api__relay_move__relay_move_status_impl(
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::relay_move::relay_move_status(api_seeds, api_material)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::relay_move::relay_move_status(api_seeds, api_material)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2950,16 +2874,14 @@ fn wire__crate__api__vault_ops__review_proposal_impl(
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::review_proposal(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_proposal_id,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::review_proposal(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_proposal_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -2992,17 +2914,15 @@ fn wire__crate__api__link__revoke_pending_links_impl(
             let api_linked = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::revoke_pending_links(
-                            api_state_dir,
-                            api_seeds,
-                            api_material,
-                            api_linked,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::link::revoke_pending_links(
+                        api_state_dir,
+                        api_seeds,
+                        api_material,
+                        api_linked,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3034,13 +2954,10 @@ fn wire__crate__api__linked__send_draft_impl(
             let api_uri = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::linked::send_draft(api_seeds, api_view, api_uri)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::send_draft(api_seeds, api_view, api_uri)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3072,16 +2989,14 @@ fn wire__crate__api__vault_ops__send_proposal_impl(
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::send_proposal(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_proposal_id,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::send_proposal(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_proposal_id,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3251,17 +3166,15 @@ fn wire__crate__api__relay_move__start_relay_move_impl(
             let api_create_token = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::relay_move::start_relay_move(
-                            api_seeds,
-                            api_material,
-                            api_new_relay_url,
-                            api_create_token,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::relay_move::start_relay_move(
+                        api_seeds,
+                        api_material,
+                        api_new_relay_url,
+                        api_create_token,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3516,16 +3429,14 @@ fn wire__crate__api__vault_ops__tx_chain_facts_impl(
             let api_txid = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::tx_chain_facts(
-                            api_source,
-                            api_lightwalletd_url,
-                            api_txid,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::tx_chain_facts(
+                        api_source,
+                        api_lightwalletd_url,
+                        api_txid,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3556,15 +3467,11 @@ fn wire__crate__api__vault_ops__unapproved_spends_impl(
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::unapproved_spends(
-                            api_source,
-                            api_lightwalletd_url,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::vault_ops::unapproved_spends(api_source, api_lightwalletd_url)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3596,16 +3503,11 @@ fn wire__crate__api__link__unlink_computer_impl(
             let api_reader_hex = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::link::unlink_computer(
-                            api_seeds,
-                            api_material,
-                            api_reader_hex,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::link::unlink_computer(api_seeds, api_material, api_reader_hex)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3636,13 +3538,10 @@ fn wire__crate__api__linked__unlink_this_computer_impl(
             let api_view = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::linked::unlink_this_computer(api_seeds, api_view)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::unlink_this_computer(api_seeds, api_view)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3705,12 +3604,10 @@ fn wire__crate__api__vault_ops__vault_address_impl(
             let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::vault_ops::vault_address(api_source)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::vault_address(api_source)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3741,13 +3638,11 @@ fn wire__crate__api__vault_ops__vault_balance_impl(
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::vault_ops::vault_balance(api_source, api_lightwalletd_url)?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::vault_ops::vault_balance(api_source, api_lightwalletd_url)?;
+                    Ok(output_ok)
+                })())
             }
         },
     )
@@ -3873,17 +3768,15 @@ fn wire__crate__api__linked__watch_linked_vault_impl(
             >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::linked::watch_linked_vault(
-                            api_seeds,
-                            api_view,
-                            api_watch_id,
-                            api_sink,
-                        )?;
-                        Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::linked::watch_linked_vault(
+                        api_seeds,
+                        api_view,
+                        api_watch_id,
+                        api_sink,
+                    )?;
+                    Ok(output_ok)
+                })())
             }
         },
     )

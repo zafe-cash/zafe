@@ -610,7 +610,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedAbandonLinkConstMeta,
         argValues: [seeds, code, pinned],
@@ -646,7 +646,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_approve_result,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsApproveProposalConstMeta,
         argValues: [source, lightwalletdUrl, proposalId],
@@ -716,7 +716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_link_hello,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedAwaitLinkHelloConstMeta,
         argValues: [seeds, code],
@@ -753,7 +753,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedAwaitLinkMaterialConstMeta,
         argValues: [seeds, code, pinned],
@@ -816,7 +816,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsCancelProposalConstMeta,
         argValues: [source, lightwalletdUrl, proposalId],
@@ -851,7 +851,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveCancelRelayMoveConstMeta,
         argValues: [seeds, material],
@@ -1109,7 +1109,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkClearLinkDraftConstMeta,
         argValues: [seeds, material, cursor],
@@ -1649,7 +1649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsEstimateFeeConstMeta,
         argValues: [source, lightwalletdUrl, payments],
@@ -1686,7 +1686,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsExportHistoryCsvConstMeta,
         argValues: [source, lightwalletdUrl, names],
@@ -1762,7 +1762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedFollowLinkedMoveConstMeta,
         argValues: [seeds, view],
@@ -1834,7 +1834,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_relay_move_status,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveFollowRelayMoveConstMeta,
         argValues: [seeds, material, link],
@@ -1865,7 +1865,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedForgetLinkedVaultConstMeta,
         argValues: [view],
@@ -2153,7 +2153,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_link_draft,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkDraftsConstMeta,
         argValues: [seeds, material, readers, clean],
@@ -2191,7 +2191,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkGrantConstMeta,
         argValues: [stateDir, seeds, material, code],
@@ -2229,7 +2229,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkRefuseConstMeta,
         argValues: [stateDir, seeds, material, code],
@@ -2267,7 +2267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkSendMaterialConstMeta,
         argValues: [stateDir, seeds, material, code],
@@ -2304,7 +2304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkWordsConstMeta,
         argValues: [seeds, material, code],
@@ -2338,7 +2338,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_linked_computer,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkLinkedComputersConstMeta,
         argValues: [seeds, material],
@@ -2364,7 +2364,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_linked_vault_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedLinkedVaultInfoConstMeta,
         argValues: [view],
@@ -2387,7 +2387,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_vault_summary,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedLinkedVaultSummaryConstMeta,
         argValues: [view],
@@ -2422,7 +2422,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_proposal_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsListProposalsConstMeta,
         argValues: [source, lightwalletdUrl],
@@ -2457,7 +2457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_vault_log,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedLoadLinkedVaultLogConstMeta,
         argValues: [seeds, view],
@@ -2492,7 +2492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_vault_log,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultLogLoadVaultLogConstMeta,
         argValues: [seeds, material],
@@ -2613,7 +2613,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pending_link_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedNewLinkCodeConstMeta,
         argValues: [server],
@@ -2647,7 +2647,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkNotifyReadersMovedConstMeta,
         argValues: [seeds, oldMaterial, newMaterial],
@@ -2722,7 +2722,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_link_code_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkParseLinkCodeConstMeta,
         argValues: [text],
@@ -2745,7 +2745,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_move_link_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveParseMoveLinkConstMeta,
         argValues: [text],
@@ -2864,7 +2864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsProposePaymentConstMeta,
         argValues: [source, lightwalletdUrl, payments],
@@ -2899,7 +2899,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_received_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsReceivedPaymentsConstMeta,
         argValues: [source, lightwalletdUrl],
@@ -2976,7 +2976,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsRejectProposalConstMeta,
         argValues: [source, lightwalletdUrl, proposalId],
@@ -3011,7 +3011,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_relay_move_notice,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveRelayMoveNoticeConstMeta,
         argValues: [seeds, material],
@@ -3046,7 +3046,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_relay_move_status,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveRelayMoveStatusConstMeta,
         argValues: [seeds, material],
@@ -3189,7 +3189,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_review_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsReviewProposalConstMeta,
         argValues: [source, lightwalletdUrl, proposalId],
@@ -3228,7 +3228,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkRevokePendingLinksConstMeta,
         argValues: [stateDir, seeds, material, linked],
@@ -3265,7 +3265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedSendDraftConstMeta,
         argValues: [seeds, view, uri],
@@ -3301,7 +3301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsSendProposalConstMeta,
         argValues: [source, lightwalletdUrl, proposalId],
@@ -3477,7 +3477,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_relay_move_started,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiRelayMoveStartRelayMoveConstMeta,
         argValues: [seeds, material, newRelayUrl, createToken],
@@ -3682,7 +3682,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_tx_chain_facts,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsTxChainFactsConstMeta,
         argValues: [source, lightwalletdUrl, txid],
@@ -3717,7 +3717,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unapproved_spend_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsUnapprovedSpendsConstMeta,
         argValues: [source, lightwalletdUrl],
@@ -3754,7 +3754,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkUnlinkComputerConstMeta,
         argValues: [seeds, material, readerHex],
@@ -3788,7 +3788,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedUnlinkThisComputerConstMeta,
         argValues: [seeds, view],
@@ -3846,7 +3846,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsVaultAddressConstMeta,
         argValues: [source],
@@ -3878,7 +3878,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_balance,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsVaultBalanceConstMeta,
         argValues: [source, lightwalletdUrl],
@@ -4007,7 +4007,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           },
           codec: SseCodec(
             decodeSuccessData: sse_decode_unit,
-            decodeErrorData: sse_decode_AnyhowException,
+            decodeErrorData: sse_decode_zafe_error,
           ),
           constMeta: kCrateApiLinkedWatchLinkedVaultConstMeta,
           argValues: [seeds, view, watchId, sink],

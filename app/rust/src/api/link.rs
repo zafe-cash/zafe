@@ -14,8 +14,6 @@ use super::{
     vault::{identity, material, runtime, vault_relay},
 };
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -57,7 +55,7 @@ pub fn is_link_code(text: String) -> bool {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn parse_link_code(text: String) -> Result<LinkCodeInfo> {
+pub fn parse_link_code(text: String) -> Result<LinkCodeInfo, ZafeError> {
     let code = LinkCode::decode(&text)?;
     Ok(LinkCodeInfo {
         reader_hex: hex::encode(code.reader.sig_pk),
@@ -82,7 +80,7 @@ pub fn link_grant(
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
@@ -99,7 +97,11 @@ pub fn link_grant(
         .map_err(grant_error)
 }
 
-pub fn link_words(seeds: Vec<u8>, material: Vec<u8>, code: String) -> Result<Option<String>> {
+pub fn link_words(
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+    code: String,
+) -> Result<Option<String>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
@@ -112,7 +114,7 @@ pub fn link_send_material(
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<bool> {
+) -> Result<bool, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
@@ -131,7 +133,7 @@ pub fn link_refuse(
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
@@ -158,7 +160,7 @@ pub fn revoke_pending_links(
     seeds: Vec<u8>,
     material: Vec<u8>,
     linked: Vec<String>,
-) -> Result<u32> {
+) -> Result<u32, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -172,14 +174,18 @@ pub fn revoke_pending_links(
     ))? as u32)
 }
 
-fn reader_key(hex_key: &str) -> Result<[u8; 32]> {
+fn reader_key(hex_key: &str) -> Result<[u8; 32], ZafeError> {
     hex::decode(hex_key.trim())
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or_else(|| ZafeError::invalid("not a computer key"))
 }
 
-pub fn unlink_computer(seeds: Vec<u8>, material: Vec<u8>, reader_hex: String) -> Result<()> {
+pub fn unlink_computer(
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+    reader_hex: String,
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let reader = reader_key(&reader_hex)?;
@@ -197,7 +203,10 @@ pub struct LinkedComputer {
     pub revoked: bool,
 }
 
-pub fn linked_computers(seeds: Vec<u8>, material: Vec<u8>) -> Result<Vec<LinkedComputer>> {
+pub fn linked_computers(
+    seeds: Vec<u8>,
+    material: Vec<u8>,
+) -> Result<Vec<LinkedComputer>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -226,7 +235,7 @@ pub fn link_drafts(
     material: Vec<u8>,
     readers: Vec<String>,
     clean: bool,
-) -> Result<Vec<LinkDraft>> {
+) -> Result<Vec<LinkDraft>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -260,7 +269,7 @@ pub fn link_drafts(
     })
 }
 
-pub fn clear_link_draft(seeds: Vec<u8>, material: Vec<u8>, cursor: u64) -> Result<()> {
+pub fn clear_link_draft(seeds: Vec<u8>, material: Vec<u8>, cursor: u64) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
@@ -276,7 +285,7 @@ pub fn notify_readers_moved(
     seeds: Vec<u8>,
     old_material: Vec<u8>,
     new_material: Vec<u8>,
-) -> Result<u32> {
+) -> Result<u32, ZafeError> {
     let me = identity(&seeds)?;
     let from = self::material(&old_material)?;
     let to = self::material(&new_material)?;

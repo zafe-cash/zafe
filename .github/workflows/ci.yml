@@ -81,6 +81,13 @@ jobs:
       - uses: actions/checkout@v5
       - run: python3 scripts/check_typography.py
 
+  bridge-errors:
+    name: Bridge calls keep their typed error
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_bridge_errors.py
+
   theme-pairs:
     name: Theme colours match in dark and light
     runs-on: ubuntu-latest

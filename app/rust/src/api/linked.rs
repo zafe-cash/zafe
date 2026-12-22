@@ -19,8 +19,6 @@ use super::{
 };
 use crate::frb_generated::StreamSink;
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 fn this_device() -> Device {
     if cfg!(target_os = "windows") {
         Device::Windows
@@ -33,7 +31,7 @@ fn this_device() -> Device {
     }
 }
 
-fn view(bytes: &[u8]) -> Result<ViewMaterial> {
+fn view(bytes: &[u8]) -> Result<ViewMaterial, ZafeError> {
     match ViewMaterial::from_bytes(bytes) {
         Ok(v) => Ok(v),
         Err(e @ NodeError::UnsupportedVersion(_)) => Err(e.into()),
@@ -61,7 +59,7 @@ fn reading(e: NodeError) -> ZafeError {
     }
 }
 
-fn pending(seeds: &[u8], code: &str) -> Result<PendingLink> {
+fn pending(seeds: &[u8], code: &str) -> Result<PendingLink, ZafeError> {
     let code = LinkCode::decode(code)?;
     let seeds = IdentitySeeds::from_bytes(seeds).map_err(|_| ZafeError::invalid("invalid key"))?;
     Ok(
@@ -70,7 +68,7 @@ fn pending(seeds: &[u8], code: &str) -> Result<PendingLink> {
     )
 }
 
-fn pinned(bytes: &[u8]) -> Result<Pinned> {
+fn pinned(bytes: &[u8]) -> Result<Pinned, ZafeError> {
     postcard::from_bytes(bytes).map_err(|_| ZafeError::invalid("invalid link state"))
 }
 
@@ -82,7 +80,7 @@ pub struct PendingLinkInfo {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn new_link_code(server: String) -> Result<PendingLinkInfo> {
+pub fn new_link_code(server: String) -> Result<PendingLinkInfo, ZafeError> {
     let link = PendingLink::new(&server, now(), &mut OsRng)?.with_device(this_device());
     Ok(PendingLinkInfo {
         seeds: link.identity().seeds().to_bytes(),
@@ -98,7 +96,7 @@ pub struct LinkHello {
     pub pinned: Vec<u8>,
 }
 
-pub fn await_link_hello(seeds: Vec<u8>, code: String) -> Result<Option<LinkHello>> {
+pub fn await_link_hello(seeds: Vec<u8>, code: String) -> Result<Option<LinkHello>, ZafeError> {
     identity(&seeds)?;
     let link = pending(&seeds, &code)?;
     let relay = RelayClient::pooled(link.code().server.clone());
@@ -118,7 +116,7 @@ pub fn await_link_material(
     seeds: Vec<u8>,
     code: String,
     pinned: Vec<u8>,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<Vec<u8>>, ZafeError> {
     identity(&seeds)?;
     let link = pending(&seeds, &code)?;
     let confirmed = self::pinned(&pinned)?.words_match();
@@ -128,7 +126,11 @@ pub fn await_link_material(
         .transpose()
 }
 
-pub fn abandon_link(seeds: Vec<u8>, code: String, pinned: Option<Vec<u8>>) -> Result<()> {
+pub fn abandon_link(
+    seeds: Vec<u8>,
+    code: String,
+    pinned: Option<Vec<u8>>,
+) -> Result<(), ZafeError> {
     identity(&seeds)?;
     let link = pending(&seeds, &code)?;
     let pinned = pinned.as_deref().map(self::pinned).transpose()?;
@@ -137,7 +139,7 @@ pub fn abandon_link(seeds: Vec<u8>, code: String, pinned: Option<Vec<u8>>) -> Re
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn linked_vault_summary(view: Vec<u8>) -> Result<VaultSummary> {
+pub fn linked_vault_summary(view: Vec<u8>) -> Result<VaultSummary, ZafeError> {
     Ok(summary_of(&self::view(&view)?.descriptor))
 }
 
@@ -148,7 +150,7 @@ pub struct LinkedVaultInfo {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn linked_vault_info(view: Vec<u8>) -> Result<LinkedVaultInfo> {
+pub fn linked_vault_info(view: Vec<u8>) -> Result<LinkedVaultInfo, ZafeError> {
     let v = self::view(&view)?;
     Ok(LinkedVaultInfo {
         owner_hex: hex::encode(v.owner.sig_pk),
@@ -157,7 +159,7 @@ pub fn linked_vault_info(view: Vec<u8>) -> Result<LinkedVaultInfo> {
     })
 }
 
-pub fn load_linked_vault_log(seeds: Vec<u8>, view: Vec<u8>) -> Result<VaultLog> {
+pub fn load_linked_vault_log(seeds: Vec<u8>, view: Vec<u8>) -> Result<VaultLog, ZafeError> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
@@ -167,7 +169,7 @@ pub fn load_linked_vault_log(seeds: Vec<u8>, view: Vec<u8>) -> Result<VaultLog> 
     Ok(log_of(&state))
 }
 
-pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>> {
+pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>, ZafeError> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
@@ -177,7 +179,7 @@ pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>> {
     Ok(next.to_bytes()?)
 }
 
-pub fn send_draft(seeds: Vec<u8>, view: Vec<u8>, uri: String) -> Result<()> {
+pub fn send_draft(seeds: Vec<u8>, view: Vec<u8>, uri: String) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
@@ -193,7 +195,7 @@ pub fn send_draft(seeds: Vec<u8>, view: Vec<u8>, uri: String) -> Result<()> {
         .map_err(reading)
 }
 
-pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<()> {
+pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
@@ -206,7 +208,7 @@ pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<()> {
     }
 }
 
-pub fn forget_linked_vault(view: Vec<u8>) -> Result<()> {
+pub fn forget_linked_vault(view: Vec<u8>) -> Result<(), ZafeError> {
     let v = self::view(&view)?;
     if let Some(cache) = zafe_core::log_cache::configured() {
         cache.remove(&v.descriptor.vault_id);
@@ -219,7 +221,7 @@ pub fn watch_linked_vault(
     view: Vec<u8>,
     watch_id: i64,
     sink: StreamSink<VaultActivity>,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me: Identity = identity(&seeds)?;
     let v = self::view(&view)?;
     super::watch::start_watch(

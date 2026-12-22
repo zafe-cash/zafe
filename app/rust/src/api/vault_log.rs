@@ -10,8 +10,6 @@ use super::{
     vault::{identity, material, runtime, vault_relay},
 };
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub struct RelayMoveRecord {
     pub relay_url: String,
     pub host: String,
@@ -27,7 +25,7 @@ pub struct VaultLog {
     pub updated_material: Option<Vec<u8>>,
 }
 
-pub fn load_vault_log(seeds: Vec<u8>, material: Vec<u8>) -> Result<VaultLog> {
+pub fn load_vault_log(seeds: Vec<u8>, material: Vec<u8>) -> Result<VaultLog, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let relay = vault_relay(&m);

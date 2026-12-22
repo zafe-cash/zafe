@@ -5,8 +5,6 @@ use zcash_protocol::memo::{Memo, MemoBytes};
 
 use super::{error::ZafeError, vault::network};
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub struct AddressCheck {
     pub valid: bool,
     pub is_public: bool,

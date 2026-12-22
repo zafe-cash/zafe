@@ -16,8 +16,6 @@ use zafe_proto::{Identity, IdentitySeeds, ProtoError};
 
 use super::error::{ZafeError, ZafeErrorKind};
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {

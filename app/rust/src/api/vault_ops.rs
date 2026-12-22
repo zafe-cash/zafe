@@ -17,8 +17,6 @@ use super::{
 };
 use crate::desk::Seat;
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VaultSourceKind {
     Member,
@@ -32,7 +30,7 @@ pub struct VaultSource {
 }
 
 impl VaultSource {
-    fn seat(&self) -> Result<Seat> {
+    fn seat(&self) -> Result<Seat, ZafeError> {
         match self.kind {
             VaultSourceKind::Member => Seat::open(&self.seeds, &self.bytes),
             VaultSourceKind::Linked => {
@@ -137,7 +135,7 @@ pub struct UnapprovedSpendInfo {
     pub mined_height: u32,
 }
 
-fn check_payments(network: &str, payments: &[PaymentInput]) -> Result<()> {
+fn check_payments(network: &str, payments: &[PaymentInput]) -> Result<(), ZafeError> {
     if payments.is_empty() {
         return Err(ZafeError::invalid("Add at least one payment"));
     }
@@ -154,7 +152,7 @@ fn check_payments(network: &str, payments: &[PaymentInput]) -> Result<()> {
     Ok(())
 }
 
-fn payees(network: &str, inputs: Vec<PaymentInput>) -> Result<Vec<PayeeTerms>> {
+fn payees(network: &str, inputs: Vec<PaymentInput>) -> Result<Vec<PayeeTerms>, ZafeError> {
     check_payments(network, &inputs)?;
     Ok(inputs
         .into_iter()
@@ -166,7 +164,7 @@ fn payees(network: &str, inputs: Vec<PaymentInput>) -> Result<Vec<PayeeTerms>> {
         .collect())
 }
 
-fn read_id(text: &str) -> Result<TxId> {
+fn read_id(text: &str) -> Result<TxId, ZafeError> {
     let mut bytes: [u8; 32] = hex::decode(text)
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
@@ -224,7 +222,7 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
     }
 }
 
-pub fn vault_address(source: VaultSource) -> Result<String> {
+pub fn vault_address(source: VaultSource) -> Result<String, ZafeError> {
     let seat = source.seat()?;
     let state = runtime().block_on(async {
         let relay = vault_relay(&seat.material);
@@ -234,7 +232,7 @@ pub fn vault_address(source: VaultSource) -> Result<String> {
     Ok(payments::vault_address(&state, &seat.me)?)
 }
 
-pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Balance> {
+pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Balance, ZafeError> {
     let seen = source.seat()?.overview(&lightwalletd_url)?;
     Ok(Balance {
         height: seen.tip.height,
@@ -244,7 +242,10 @@ pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Ba
     })
 }
 
-pub fn list_proposals(source: VaultSource, lightwalletd_url: String) -> Result<Vec<ProposalInfo>> {
+pub fn list_proposals(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<ProposalInfo>, ZafeError> {
     let seat = source.seat()?;
     let seen = seat.overview(&lightwalletd_url)?;
     Ok(seen
@@ -258,7 +259,7 @@ pub fn list_proposals(source: VaultSource, lightwalletd_url: String) -> Result<V
 pub fn received_payments(
     source: VaultSource,
     lightwalletd_url: String,
-) -> Result<Vec<ReceivedInfo>> {
+) -> Result<Vec<ReceivedInfo>, ZafeError> {
     let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
     Ok(seen
         .received
@@ -282,7 +283,7 @@ fn secs(time: Option<u64>) -> u32 {
 pub fn unapproved_spends(
     source: VaultSource,
     lightwalletd_url: String,
-) -> Result<Vec<UnapprovedSpendInfo>> {
+) -> Result<Vec<UnapprovedSpendInfo>, ZafeError> {
     let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
     Ok(seen
         .unapproved
@@ -314,7 +315,7 @@ pub fn tx_chain_facts(
     source: VaultSource,
     lightwalletd_url: String,
     txid: String,
-) -> Result<TxChainFacts> {
+) -> Result<TxChainFacts, ZafeError> {
     let id = read_id(&txid)?;
     let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
     Ok(facts_in(&seen, &id))
@@ -324,7 +325,7 @@ pub fn estimate_fee(
     source: VaultSource,
     lightwalletd_url: String,
     payments: Vec<PaymentInput>,
-) -> Result<u64> {
+) -> Result<u64, ZafeError> {
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
     seat.at_desk(&lightwalletd_url, async |desk| Ok(desk.quote(payees)?.fee))
@@ -334,7 +335,7 @@ pub fn propose_payment(
     source: VaultSource,
     lightwalletd_url: String,
     payments: Vec<PaymentInput>,
-) -> Result<String> {
+) -> Result<String, ZafeError> {
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
     seat.at_desk(&lightwalletd_url, async |desk| {
@@ -347,7 +348,7 @@ pub fn review_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<ReviewInfo> {
+) -> Result<ReviewInfo, ZafeError> {
     let id = read_id(&proposal_id)?;
     source
         .seat()?
@@ -380,7 +381,7 @@ pub fn approve_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<ApproveResult> {
+) -> Result<ApproveResult, ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
         desk.approve(&id, &mut OsRng).await?;
@@ -396,7 +397,7 @@ pub fn reject_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
         Ok(desk.decline(&id, &mut OsRng).await?)
@@ -407,7 +408,7 @@ pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<Option<String>> {
+) -> Result<Option<String>, ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
         Ok(match desk.cancel(&id, &mut OsRng).await? {
@@ -421,7 +422,7 @@ pub fn send_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<String> {
+) -> Result<String, ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
         let tried = desk.sync(&mut OsRng).await?;
@@ -447,7 +448,7 @@ pub fn export_history_csv(
     source: VaultSource,
     lightwalletd_url: String,
     names: Vec<SignerName>,
-) -> Result<String> {
+) -> Result<String, ZafeError> {
     let seen = source.seat()?.overview(&lightwalletd_url)?;
     Ok(history::to_csv(seen.rows.clone(), &to_map(names)))
 }
