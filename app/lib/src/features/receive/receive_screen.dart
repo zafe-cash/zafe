@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -31,6 +32,14 @@ class ReceiveScreen extends ConsumerWidget {
     if (address == null) {
       return ZafeScreen(
         title: 'Receive',
+        bottom: needsBackup(found.error)
+            ? AppButton(
+                expand: true,
+                leading: const AppIcon(AppIcons.lock, size: 20),
+                onPressed: () => context.push('/export'),
+                child: const Text('Back up now'),
+              )
+            : null,
         children: [
           const SizedBox(height: 120),
           Center(

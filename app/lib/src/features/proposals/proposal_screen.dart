@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
-import '../../core/config/network_upgrade.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_confirm.dart';
@@ -135,27 +134,30 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       context,
       title: 'Cancel this payment?',
       body: p.approvals.any((a) => a != p.author)
-          ? 'It may already be signed, so it can still be sent until it expires. The next payment spends its funds, so only one of them can go out.'
+          ? 'Someone else already approved it, so cancelling needs ${p.threshold} approvals too. Until then it can still be sent.'
           : 'Signers stop working on it and its funds become available for new '
                 'payments. This can\'t be undone.',
       confirmLabel: 'Cancel payment',
       cancelLabel: 'Keep it',
     );
     if (!cancel || !mounted) throw const ActionCancelled();
-    await ref.read(proposalsProvider.notifier).cancel(widget.id);
-    if (mounted) _leave();
-  }
-
-  Future<void> _unlock(String reason, String action) async {
-    if (!await confirmUnlock(context, ref, reason: reason, action: action)) {
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Cancel this payment',
+      action: 'Cancel payment',
+    )) {
       throw const ActionCancelled();
     }
-  }
-
-  Future<void> _invalidate(rust.ProposalInfo p) async {
-    await _unlock('Propose moving these funds back to the vault', 'Propose');
-    final id = await ref.read(proposalsProvider.notifier).replace(p.id);
-    if (mounted) openProposal(context, id);
+    final cancelId = await ref
+        .read(proposalsProvider.notifier)
+        .cancel(widget.id);
+    if (!mounted) return;
+    if (cancelId == null) {
+      _leave();
+    } else {
+      openProposal(context, cancelId);
+    }
   }
 
   void _proposeAgain(rust.ProposalInfo p) {
@@ -204,9 +206,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       );
     }
 
-    final closed =
-        p.stage == rust.ProposalStage.cancelled ||
-        p.stage == rust.ProposalStage.rejected;
+    final closed = proposalClosed(p);
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
     final sent = p.stage == rust.ProposalStage.sent || send?.txid != null;
@@ -400,12 +400,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       if (height != null && p.expiryHeight > 0) ...[
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Expires in ${expiresIn(p, height, nu7Height: nu7ActivationHeight())} if it isn\'t sent.',
+          'Expires in ${expiresIn(p, height)} if it isn\'t sent.',
           textAlign: TextAlign.center,
           style: note,
         ),
       ],
-      if (p.isMine) ...[
+      if (_cancellable(p)) ...[
         const SizedBox(height: AppSpacing.s),
         ActionButton(
           label: 'Cancel payment',
@@ -414,6 +414,19 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         ),
       ],
     ];
+
+    if (_beingCancelled(p)) {
+      return [
+        Text(_cancelNote, textAlign: TextAlign.center, style: note),
+        const SizedBox(height: AppSpacing.s),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => openProposal(context, p.replacedBy!),
+          child: const Text('Open the cancellation'),
+        ),
+      ];
+    }
 
     switch (p.stage) {
       case rust.ProposalStage.open:
@@ -442,38 +455,16 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ),
           ...footer,
         ];
-      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
-          when p.replacedBy != null:
+      case rust.ProposalStage.waiting:
         return [
           Text(
-            'Being made unsendable: a proposal moves its funds back to the vault.',
+            '${sendsIn(p, height)}. Zafe sends it by itself.',
             textAlign: TextAlign.center,
             style: note,
           ),
-          const SizedBox(height: AppSpacing.s),
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.secondary,
-            onPressed: () => openProposal(context, p.replacedBy!),
-            child: const Text('Open that proposal'),
-          ),
+          ...footer.skipWhile((w) => w is! ActionButton),
         ];
-      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
-          when p.stillSendable:
-        return [
-          Text(
-            'It may already be signed, so it can still be sent until it expires. Move its '
-            'funds back to the vault to stop that (needs ${p.threshold} approvals).',
-            textAlign: TextAlign.center,
-            style: note,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          ActionButton(
-            label: 'Make it unsendable',
-            icon: AppIcons.shieldKeyhole,
-            onPressed: () => _invalidate(p),
-          ),
-        ];
+      case rust.ProposalStage.expired:
       case rust.ProposalStage.rejected:
       case rust.ProposalStage.cancelled:
       case rust.ProposalStage.sent:
@@ -516,9 +507,7 @@ extension on _ProposalScreenState {
         ),
       );
     }
-    final closed =
-        p.stage == rust.ProposalStage.cancelled ||
-        p.stage == rust.ProposalStage.rejected;
+    final closed = proposalClosed(p);
     final send = closed ? null : proposals.sends[p.id];
     final sent = p.stage == rust.ProposalStage.sent || send?.txid != null;
     final request =
@@ -631,7 +620,7 @@ extension on _ProposalScreenState {
         false,
       );
     }
-    final cancel = p.isMine
+    final cancel = _cancellable(p)
         ? DeskActionButton(
             label: 'Cancel payment',
             kind: DeskButtonKind.ghost,
@@ -639,7 +628,7 @@ extension on _ProposalScreenState {
           )
         : null;
     final expires = height != null && p.expiryHeight > 0
-        ? 'Expires in ${expiresIn(p, height, nu7Height: nu7ActivationHeight())} if it isn\'t sent.'
+        ? 'Expires in ${expiresIn(p, height)} if it isn\'t sent.'
         : null;
     if (send != null) {
       final sending = send.running;
@@ -678,6 +667,19 @@ extension on _ProposalScreenState {
         false,
       );
     }
+    if (_beingCancelled(p)) {
+      return (
+        _cancelNote,
+        [
+          DeskButton(
+            label: 'Open the cancellation',
+            kind: DeskButtonKind.secondary,
+            onPressed: () => openProposal(context, p.replacedBy!),
+          ),
+        ],
+        false,
+      );
+    }
     switch (p.stage) {
       case rust.ProposalStage.open:
         final missing = p.threshold - p.approvals.length;
@@ -700,33 +702,14 @@ extension on _ProposalScreenState {
           ],
           false,
         );
-      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
-          when p.replacedBy != null:
+      case rust.ProposalStage.waiting:
         return (
-          'Being made unsendable: a proposal moves its funds back to the vault.',
-          [
-            DeskButton(
-              label: 'Open that proposal',
-              kind: DeskButtonKind.secondary,
-              onPressed: () => openProposal(context, p.replacedBy!),
-            ),
-          ],
+          '${sendsIn(p, height)}. Zafe sends it by itself.',
+          [?cancel],
           false,
         );
-      case rust.ProposalStage.cancelled || rust.ProposalStage.rejected
-          when p.stillSendable:
-        return (
-          'It may already be signed, so it can still be sent until it expires. Move its '
-              'funds back to the vault to stop that (needs ${p.threshold} approvals).',
-          [
-            DeskActionButton(
-              label: 'Make it unsendable',
-              large: true,
-              onPressed: () => _invalidate(p),
-            ),
-          ],
-          true,
-        );
+      case rust.ProposalStage.expired:
+        return (null, const [], false);
       case rust.ProposalStage.rejected:
         return ('Rejected. It won\'t be sent.', const [], false);
       case rust.ProposalStage.cancelled:
@@ -736,6 +719,16 @@ extension on _ProposalScreenState {
     }
   }
 }
+
+const _cancelNote =
+    'A cancellation is waiting for approvals. Until it goes through, this payment can still be sent.';
+
+bool _beingCancelled(rust.ProposalInfo p) =>
+    p.replacedBy != null && !proposalClosed(p);
+
+bool _cancellable(rust.ProposalInfo p) =>
+    p.payments.isNotEmpty &&
+    (p.isMine || p.stage == rust.ProposalStage.waiting);
 
 String _screenTitle(rust.ProposalInfo p, int? height) =>
     proposalExpired(p, height)

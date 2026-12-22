@@ -6,5 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-void initLogCache({required String dir}) =>
-    RustLib.instance.api.crateApiAppInitLogCache(dir: dir);
+void initStorage({required String logDir, required String vaultsDir}) => RustLib
+    .instance
+    .api
+    .crateApiAppInitStorage(logDir: logDir, vaultsDir: vaultsDir);

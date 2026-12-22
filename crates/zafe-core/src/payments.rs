@@ -611,6 +611,26 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         }
     }
 
+    fn plan(&self, payees: Vec<PayeeTerms>) -> Result<(Vec<u8>, Purpose, Vec<TxId>), PayError> {
+        let read = read_payees(&payees)?;
+        let purpose = Purpose::Pay(payees);
+        match self.draft(&purpose, &read, &[]) {
+            Err(PayError::Payment(PaymentError::NotEnough { .. } | PaymentError::NoCoins))
+                if !self.my_taken_back().is_empty() =>
+            {
+                let replaces = self.my_taken_back();
+                Ok((self.draft(&purpose, &read, &replaces)?, purpose, replaces))
+            }
+            drafted => Ok((drafted?, purpose, Vec::new())),
+        }
+    }
+
+    pub fn quote(&self, payees: Vec<PayeeTerms>) -> Result<Checked, PayError> {
+        let (pczt, purpose, replaces) = self.plan(payees)?;
+        self.facts
+            .check(&self.state, &self.seed, &pczt, &purpose, &replaces)
+    }
+
     pub fn draft_payment(&self, payees: Vec<PayeeTerms>) -> Result<Vec<u8>, PayError> {
         let read = read_payees(&payees)?;
         self.draft(&Purpose::Pay(payees), &read, &[])
@@ -621,17 +641,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         payees: Vec<PayeeTerms>,
         rng: &mut R,
     ) -> Result<(TxId, Vec<Tried>), PayError> {
-        let read = read_payees(&payees)?;
-        let purpose = Purpose::Pay(payees);
-        let (pczt, replaces) = match self.draft(&purpose, &read, &[]) {
-            Err(PayError::Payment(PaymentError::NotEnough { .. } | PaymentError::NoCoins))
-                if !self.my_taken_back().is_empty() =>
-            {
-                let replaces = self.my_taken_back();
-                (self.draft(&purpose, &read, &replaces)?, replaces)
-            }
-            drafted => (drafted?, Vec::new()),
-        };
+        let (pczt, purpose, replaces) = self.plan(payees)?;
         self.propose(pczt, purpose, replaces, rng).await
     }
 
@@ -653,7 +663,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             at: self.facts.now_secs,
         };
         self.append(&event, None, rng).await?;
-        let tried = self.approve(&id, rng).await?;
+        let tried = self.approve(&id, rng).await.unwrap_or_else(|error| {
+            tracing::warn!("the payment is proposed but not approved yet: {error}");
+            Vec::new()
+        });
         Ok((id, tried))
     }
 

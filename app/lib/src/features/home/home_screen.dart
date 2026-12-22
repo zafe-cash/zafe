@@ -274,7 +274,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   vault.balance!.totalZat,
                                   ref.watch(zecPriceProvider),
                                 ),
-                          confirmingText: _confirmingText(
+                          heldText: _heldText(
                             vault.balance,
                             hide: ref.watch(privacyModeProvider),
                           ),
@@ -478,7 +478,7 @@ class BalanceCard extends StatelessWidget {
     super.key,
     required this.totalZat,
     required this.fiatText,
-    this.confirmingText,
+    this.heldText,
     required this.hidden,
     required this.onToggle,
     required this.threshold,
@@ -487,7 +487,7 @@ class BalanceCard extends StatelessWidget {
 
   final String? fiatText;
 
-  final String? confirmingText;
+  final String? heldText;
   final BigInt? totalZat;
   final bool hidden;
   final VoidCallback onToggle;
@@ -589,7 +589,7 @@ class BalanceCard extends StatelessWidget {
                       color: card.textSecondary,
                     ),
                   ),
-                if (confirmingText case final confirming?)
+                if (heldText case final confirming?)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
@@ -887,13 +887,13 @@ class NoticeCard extends StatelessWidget {
   }
 }
 
-String? _confirmingText(Balance? balance, {required bool hide}) {
+String? _heldText(Balance? balance, {required bool hide}) {
   if (balance == null) return null;
-  final pending = balance.incomingPendingZat + balance.changePendingZat;
-  if (pending <= BigInt.zero) return null;
+  final heldZat = balance.heldZat;
+  if (heldZat <= BigInt.zero) return null;
   final amount = amountWithTicker(
-    ZecAmount.fromZatoshi(pending).balance.amountText,
+    ZecAmount.fromZatoshi(heldZat).balance.amountText,
     hide: hide,
   );
-  return '$amount confirming';
+  return '$amount held for payments';
 }

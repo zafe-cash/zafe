@@ -1,9 +1,12 @@
 use std::{path::PathBuf, sync::OnceLock};
 
 use rand::rngs::OsRng;
+use zafe_bonsai::chain::BLOCKS_PER_DAY;
 use zafe_core::{
+    chain_access::{ChainServer, Lightwalletd},
     file_key::FileKey,
     lightwalletd::{connect_pooled as connect, latest_height},
+    member_keys::PolicyTerms,
     network::ZafeNetwork,
     node::{self, Invite, VaultMaterial},
     relay_client::RelayClient,
@@ -35,7 +38,7 @@ pub(crate) fn identity(seeds: &[u8]) -> Result<Identity, ZafeError> {
     if zafe_core::log_cache::configured().is_none() {
         return Err(ZafeError::new(
             ZafeErrorKind::Other,
-            "the log copy is not set up (init_log_cache was not called)",
+            "the log copy is not set up (init_storage was not called)",
         ));
     }
     match IdentitySeeds::from_bytes(seeds) {
@@ -102,31 +105,83 @@ pub fn parse_invite(invite: String) -> Result<InviteInfo, ZafeError> {
     })
 }
 
+pub struct SpendingPolicy {
+    pub limit_zat: u64,
+    pub period_days: u8,
+    pub delay_days: u8,
+}
+
+pub struct VaultTerms {
+    pub network_name: String,
+    pub threshold: u16,
+    pub members: u16,
+    pub expiry_days: u32,
+    pub policy: Option<SpendingPolicy>,
+}
+
+async fn server_height(lightwalletd_url: &str, network: &str) -> Result<u32, ZafeError> {
+    let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
+    Ok(server.tip().await?.tip.height)
+}
+
 pub fn create_vault(
     relay_url: String,
+    lightwalletd_url: String,
     seeds: Vec<u8>,
     name: String,
-    threshold: u16,
-    members: u16,
+    terms: VaultTerms,
     create_token: Option<String>,
 ) -> Result<String, ZafeError> {
     let me = identity(&seeds)?;
+    let network = network(&terms.network_name)?;
+    let expiry = terms
+        .expiry_days
+        .checked_mul(BLOCKS_PER_DAY)
+        .ok_or_else(|| ZafeError::invalid("payments stay open for 1 to 30 days"))?;
+    let (threshold, members) = (terms.threshold, terms.members);
+    let policy = terms.policy.map(|policy| PolicyTerms {
+        limit: policy.limit_zat,
+        period_days: policy.period_days,
+        delay_days: policy.delay_days,
+    });
     let relay = RelayClient::pooled(relay_url).with_create_token(create_token.as_deref());
     let mut watch = crate::diag::Stopwatch::new("create");
-    let terms = node::Terms::new(&ZafeNetwork::Test, 2);
-    let invite = runtime().block_on(node::create_vault(
-        &relay, &me, &name, threshold, members, terms, &mut OsRng,
-    ));
+    let invite = runtime().block_on(async {
+        let height = server_height(&lightwalletd_url, network.name()).await?;
+        let terms = node::Terms {
+            proposal_expiry_blocks: expiry,
+            policy,
+            ..node::Terms::new(&network, height)
+        };
+        terms.check()?;
+        Ok::<_, ZafeError>(
+            node::create_vault(&relay, &me, &name, threshold, members, terms, &mut OsRng).await?,
+        )
+    });
     watch.lap("relay");
     watch.finish();
     Ok(invite?.encode())
 }
 
-pub fn join_vault(seeds: Vec<u8>, invite: String) -> Result<(), ZafeError> {
+pub fn join_vault(
+    lightwalletd_url: String,
+    network_name: String,
+    seeds: Vec<u8>,
+    invite: String,
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
+    if invite.terms.network != network_name {
+        return Err(ZafeError::invalid(
+            "this vault is on another Zcash network than this app",
+        ));
+    }
     let mut watch = crate::diag::Stopwatch::new("join");
-    let joined = runtime().block_on(node::join_vault(&invite_relay(&invite), &me, &invite));
+    let joined = runtime().block_on(async {
+        invite.check_birthday(server_height(&lightwalletd_url, &network_name).await?)?;
+        node::join_vault(&invite_relay(&invite), &me, &invite).await?;
+        Ok::<_, ZafeError>(())
+    });
     watch.lap("relay");
     watch.finish();
     joined?;
@@ -165,6 +220,43 @@ pub fn setup_step(
         is_creator: me.public().sig_pk == invite.creator,
         safety_number: m.safety_words,
         waiting_for: m.waiting_for.iter().map(hex::encode).collect(),
+    })
+}
+
+pub struct KeysProgress {
+    pub material: Option<Vec<u8>>,
+    pub waiting_for: Vec<String>,
+}
+
+pub fn make_keys_step(
+    seeds: Vec<u8>,
+    invite: String,
+    state_dir: String,
+    confirmed_words: String,
+    create_token: Option<String>,
+) -> Result<KeysProgress, ZafeError> {
+    let me = identity(&seeds)?;
+    let invite = Invite::decode(&invite)?;
+    let relay = invite_relay(&invite).with_create_token(create_token.as_deref());
+    let key = FileKey::derive(&seeds, &invite.vault_id);
+    let progress = runtime().block_on(Box::pin(node::setup_step(
+        &relay,
+        &me,
+        &invite,
+        std::path::Path::new(&state_dir),
+        &key,
+        &confirmed_words,
+        &mut OsRng,
+    )))?;
+    Ok(match progress {
+        node::SetupProgress::Waiting { missing, .. } => KeysProgress {
+            material: None,
+            waiting_for: missing.iter().map(hex::encode).collect(),
+        },
+        node::SetupProgress::Done(material) => KeysProgress {
+            material: Some(material.to_bytes()?),
+            waiting_for: Vec::new(),
+        },
     })
 }
 

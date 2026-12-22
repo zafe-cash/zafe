@@ -7,120 +7,131 @@ import '../frb_generated.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `check_proposal_id`, `check`, `history_rows`, `member`, `not_available_yet`
+// These functions are ignored because they are not marked as `pub`: `check_payments`, `facts_in`, `info_of`, `payees`, `read_id`, `seat`, `secs`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
-
-Future<Uint8List> makeVault({
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultOpsMakeVault(
-  seeds: seeds,
-  invite: invite,
-);
 
 Future<String> vaultAddress({required VaultSource source}) =>
     RustLib.instance.api.crateApiVaultOpsVaultAddress(source: source);
 
-Future<Balance> vaultBalance({required VaultSource source}) =>
-    RustLib.instance.api.crateApiVaultOpsVaultBalance(source: source);
+Future<Balance> vaultBalance({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsVaultBalance(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
-Future<List<ProposalInfo>> listProposals({required VaultSource source}) =>
-    RustLib.instance.api.crateApiVaultOpsListProposals(source: source);
+Future<List<ProposalInfo>> listProposals({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsListProposals(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
-Future<List<ReceivedInfo>> receivedPayments({required VaultSource source}) =>
-    RustLib.instance.api.crateApiVaultOpsReceivedPayments(source: source);
+Future<List<ReceivedInfo>> receivedPayments({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsReceivedPayments(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
 Future<List<UnapprovedSpendInfo>> unapprovedSpends({
   required VaultSource source,
-}) => RustLib.instance.api.crateApiVaultOpsUnapprovedSpends(source: source);
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsUnapprovedSpends(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
 Future<TxChainFacts> txChainFacts({
   required VaultSource source,
+  required String lightwalletdUrl,
   required String txid,
 }) => RustLib.instance.api.crateApiVaultOpsTxChainFacts(
   source: source,
+  lightwalletdUrl: lightwalletdUrl,
   txid: txid,
 );
 
 Future<BigInt> estimateFee({
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required List<PaymentInput> payments,
 }) => RustLib.instance.api.crateApiVaultOpsEstimateFee(
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   payments: payments,
 );
 
 Future<String> proposePayment({
-  required List<int> seeds,
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required List<PaymentInput> payments,
 }) => RustLib.instance.api.crateApiVaultOpsProposePayment(
-  seeds: seeds,
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   payments: payments,
 );
 
 Future<ReviewInfo> reviewProposal({
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required String proposalId,
 }) => RustLib.instance.api.crateApiVaultOpsReviewProposal(
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
 );
 
 Future<ApproveResult> approveProposal({
-  required List<int> seeds,
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required String proposalId,
 }) => RustLib.instance.api.crateApiVaultOpsApproveProposal(
-  seeds: seeds,
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
 );
 
 Future<void> rejectProposal({
-  required List<int> seeds,
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required String proposalId,
 }) => RustLib.instance.api.crateApiVaultOpsRejectProposal(
-  seeds: seeds,
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
 );
 
-Future<void> cancelProposal({
-  required List<int> seeds,
-  required List<int> material,
+Future<String?> cancelProposal({
+  required VaultSource source,
+  required String lightwalletdUrl,
   required String proposalId,
 }) => RustLib.instance.api.crateApiVaultOpsCancelProposal(
-  seeds: seeds,
-  material: material,
-  proposalId: proposalId,
-);
-
-Future<String> replaceProposal({
-  required List<int> seeds,
-  required List<int> material,
-  required String proposalId,
-}) => RustLib.instance.api.crateApiVaultOpsReplaceProposal(
-  seeds: seeds,
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
 );
 
 Future<String> sendProposal({
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required String proposalId,
 }) => RustLib.instance.api.crateApiVaultOpsSendProposal(
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
 );
 
 Future<String> exportHistoryCsv({
-  required List<int> material,
+  required VaultSource source,
+  required String lightwalletdUrl,
   required List<SignerName> names,
 }) => RustLib.instance.api.crateApiVaultOpsExportHistoryCsv(
-  material: material,
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
   names: names,
 );
 
@@ -143,15 +154,13 @@ class ApproveResult {
 class Balance {
   final int height;
   final BigInt spendableZat;
-  final BigInt changePendingZat;
-  final BigInt incomingPendingZat;
+  final BigInt heldZat;
   final BigInt totalZat;
 
   const Balance({
     required this.height,
     required this.spendableZat,
-    required this.changePendingZat,
-    required this.incomingPendingZat,
+    required this.heldZat,
     required this.totalZat,
   });
 
@@ -159,8 +168,7 @@ class Balance {
   int get hashCode =>
       height.hashCode ^
       spendableZat.hashCode ^
-      changePendingZat.hashCode ^
-      incomingPendingZat.hashCode ^
+      heldZat.hashCode ^
       totalZat.hashCode;
 
   @override
@@ -170,8 +178,7 @@ class Balance {
           runtimeType == other.runtimeType &&
           height == other.height &&
           spendableZat == other.spendableZat &&
-          changePendingZat == other.changePendingZat &&
-          incomingPendingZat == other.incomingPendingZat &&
+          heldZat == other.heldZat &&
           totalZat == other.totalZat;
 }
 
@@ -240,7 +247,7 @@ class ProposalInfo {
   final BigInt createdAt;
   final String? txid;
   final int expiryHeight;
-  final bool stillSendable;
+  final int sendsAtHeight;
   final bool sentAnyway;
   final String? replacedBy;
 
@@ -259,7 +266,7 @@ class ProposalInfo {
     required this.createdAt,
     this.txid,
     required this.expiryHeight,
-    required this.stillSendable,
+    required this.sendsAtHeight,
     required this.sentAnyway,
     this.replacedBy,
   });
@@ -280,7 +287,7 @@ class ProposalInfo {
       createdAt.hashCode ^
       txid.hashCode ^
       expiryHeight.hashCode ^
-      stillSendable.hashCode ^
+      sendsAtHeight.hashCode ^
       sentAnyway.hashCode ^
       replacedBy.hashCode;
 
@@ -303,12 +310,20 @@ class ProposalInfo {
           createdAt == other.createdAt &&
           txid == other.txid &&
           expiryHeight == other.expiryHeight &&
-          stillSendable == other.stillSendable &&
+          sendsAtHeight == other.sendsAtHeight &&
           sentAnyway == other.sentAnyway &&
           replacedBy == other.replacedBy;
 }
 
-enum ProposalStage { open, approved, rejected, cancelled, sent }
+enum ProposalStage {
+  open,
+  waiting,
+  approved,
+  rejected,
+  cancelled,
+  expired,
+  sent,
+}
 
 class ReceivedInfo {
   final String txid;
@@ -358,12 +373,16 @@ class ReviewInfo {
   final String problem;
   final BigInt feeZat;
   final BigInt changeZat;
+  final bool isPublic;
+  final bool waits;
 
   const ReviewInfo({
     required this.verified,
     required this.problem,
     required this.feeZat,
     required this.changeZat,
+    required this.isPublic,
+    required this.waits,
   });
 
   @override
@@ -371,7 +390,9 @@ class ReviewInfo {
       verified.hashCode ^
       problem.hashCode ^
       feeZat.hashCode ^
-      changeZat.hashCode;
+      changeZat.hashCode ^
+      isPublic.hashCode ^
+      waits.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -381,7 +402,9 @@ class ReviewInfo {
           verified == other.verified &&
           problem == other.problem &&
           feeZat == other.feeZat &&
-          changeZat == other.changeZat;
+          changeZat == other.changeZat &&
+          isPublic == other.isPublic &&
+          waits == other.waits;
 }
 
 class TxChainFacts {
@@ -429,12 +452,17 @@ class UnapprovedSpendInfo {
 
 class VaultSource {
   final VaultSourceKind kind;
+  final Uint8List seeds;
   final Uint8List bytes;
 
-  const VaultSource({required this.kind, required this.bytes});
+  const VaultSource({
+    required this.kind,
+    required this.seeds,
+    required this.bytes,
+  });
 
   @override
-  int get hashCode => kind.hashCode ^ bytes.hashCode;
+  int get hashCode => kind.hashCode ^ seeds.hashCode ^ bytes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -442,6 +470,7 @@ class VaultSource {
       other is VaultSource &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
+          seeds == other.seeds &&
           bytes == other.bytes;
 }
 

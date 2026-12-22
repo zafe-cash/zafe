@@ -178,16 +178,14 @@ class DeskHero extends ConsumerWidget {
     final fiat = total == null || hide
         ? null
         : fiatText(total, ref.watch(zecPriceProvider));
-    final pending = balance == null
-        ? BigInt.zero
-        : balance.incomingPendingZat + balance.changePendingZat;
-    final confirming = pending > BigInt.zero
-        ? '${amountWithTicker(ZecAmount.fromZatoshi(pending).balance.amountText, hide: hide)} confirming'
+    final heldZat = balance == null ? BigInt.zero : balance.heldZat;
+    final held = heldZat > BigInt.zero
+        ? '${amountWithTicker(ZecAmount.fromZatoshi(heldZat).balance.amountText, hide: hide)} held for payments'
         : null;
     final stale = deskSyncState(ref).failure != null && balance != null
         ? 'balance as of block ${balance.height}'
         : null;
-    final lines = [?fiat, ?confirming, ?stale];
+    final lines = [?fiat, ?held, ?stale];
     final members = summary.members.length;
     final threshold = summary.threshold;
     return Container(
@@ -907,11 +905,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
 bool linkedWaiting(rust.ProposalInfo p, {int? height}) =>
     !proposalExpired(p, height) &&
     (p.stage == rust.ProposalStage.open ||
+        p.stage == rust.ProposalStage.waiting ||
         p.stage == rust.ProposalStage.approved);
 
 String? linkedAside(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.open when p.myVote == rust.MyVote.none =>
     'Approve on your phone',
+  rust.ProposalStage.waiting => 'Sends itself after the delay',
   rust.ProposalStage.approved => 'Send on your phone',
   _ => null,
 };

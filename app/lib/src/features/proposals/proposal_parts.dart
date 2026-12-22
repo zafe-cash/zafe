@@ -52,8 +52,15 @@ class ProposalBody extends ConsumerWidget {
     final showReview =
         !expired &&
         (p.stage == rust.ProposalStage.open ||
+            p.stage == rust.ProposalStage.waiting ||
             p.stage == rust.ProposalStage.approved);
     final txid = p.txid ?? send?.txid;
+    final paidPublicly = !showReview
+        ? null
+        : switch (ref.watch(proposalReviewProvider(p.id)).value) {
+            final r? when r.verified => r.isPublic,
+            _ => null,
+          };
 
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final facts = txid != null && p.stage == rust.ProposalStage.sent
@@ -86,10 +93,8 @@ class ProposalBody extends ConsumerWidget {
             hidden: ref.watch(privacyModeProvider),
             address: payment.address,
             recipients: p.payments.length,
-            strikethrough:
-                expired ||
-                p.stage == rust.ProposalStage.rejected ||
-                p.stage == rust.ProposalStage.cancelled,
+            isPublic: paidPublicly,
+            strikethrough: expired || proposalClosed(p),
             onFullAddress: () => showMobileAddressVerifySheet(
               context,
               title: 'Full address',
@@ -477,6 +482,13 @@ class _ReviewRows extends ConsumerWidget {
                     hide: hide,
                   ),
                 ),
+                if (r.isPublic) ...[
+                  const DetailDivider(),
+                  const DetailRow(
+                    label: 'Public address',
+                    value: 'Anyone can see this payment',
+                  ),
+                ],
                 const DetailDivider(),
                 DetailRow(
                   label: 'Change to vault',

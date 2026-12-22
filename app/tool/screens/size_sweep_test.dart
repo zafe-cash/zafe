@@ -168,7 +168,7 @@ final _cases = <(String, String?, Widget)>[
     BalanceCard(
       totalZat: BigInt.from(2899990000),
       fiatText: null,
-      confirmingText: '3.9999 TAZ confirming',
+      heldText: '3.9999 TAZ held for payments',
       hidden: false,
       onToggle: _noop,
       threshold: 2,

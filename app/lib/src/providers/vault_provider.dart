@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/async/coalesced_run.dart';
 import '../core/config/endpoints.dart';
+import '../core/config/network_config.dart';
 import '../core/diagnostics/crash_log.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/network/tor_setting.dart' show kUseTorKey;
@@ -124,9 +125,17 @@ class VaultState {
   bool get isLinked => view != null;
 
   ops.VaultSource? get source => material != null
-      ? ops.VaultSource(kind: ops.VaultSourceKind.member, bytes: material!)
+      ? ops.VaultSource(
+          kind: ops.VaultSourceKind.member,
+          seeds: identity!,
+          bytes: material!,
+        )
       : view != null
-      ? ops.VaultSource(kind: ops.VaultSourceKind.linked, bytes: view!)
+      ? ops.VaultSource(
+          kind: ops.VaultSourceKind.linked,
+          seeds: identity!,
+          bytes: view!,
+        )
       : null;
 
   bool get canSign => material != null;
@@ -297,10 +306,15 @@ class VaultNotifier extends Notifier<VaultState> {
     final token = createToken?.trim();
     final invite = await rust.createVault(
       relayUrl: relayUrl ?? _endpoints.relayUrl,
+      lightwalletdUrl: _endpoints.lightwalletdUrl,
       seeds: id.seeds,
       name: name,
-      threshold: threshold,
-      members: members,
+      terms: rust.VaultTerms(
+        networkName: kZafeNetwork,
+        threshold: threshold,
+        members: members,
+        expiryDays: expiryDays,
+      ),
       createToken: token == null || token.isEmpty ? null : token,
     );
     final vaultId = rust.parseInvite(invite: invite).vaultId;
@@ -388,7 +402,12 @@ class VaultNotifier extends Notifier<VaultState> {
       return;
     }
     final id = rust.generateIdentity();
-    await rust.joinVault(seeds: id.seeds, invite: trimmed);
+    await rust.joinVault(
+      lightwalletdUrl: _endpoints.lightwalletdUrl,
+      networkName: kZafeNetwork,
+      seeds: id.seeds,
+      invite: trimmed,
+    );
     await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
     await MyName.setPending(vaultId, myName);
     state = state.copyWith(clearReturnTo: true);
@@ -435,12 +454,42 @@ class VaultNotifier extends Notifier<VaultState> {
     return progress;
   }
 
+  Future<List<int>> _finishKeys(String vaultId) async {
+    final seeds = state.identity!, invite = state.invite!;
+    final words = state.membership!.safetyNumber!;
+    final stateDir = await (await ZafePaths.get()).stateDir(vaultId);
+    final createToken = await _store.setupCreateToken(vaultId);
+    while (state.activeId == vaultId) {
+      try {
+        final step = await rust.makeKeysStep(
+          seeds: seeds,
+          invite: invite,
+          stateDir: stateDir,
+          confirmedWords: words,
+          createToken: createToken,
+        );
+        if (step.material case final material?) return material;
+      } on ZafeError catch (e) {
+        if (!_passes(e.kind)) rethrow;
+      }
+      await Future<void>.delayed(_keysPoll);
+    }
+    throw StateError('the setup was left');
+  }
+
+  static const _keysPoll = Duration(seconds: 2);
+
+  static bool _passes(ZafeErrorKind kind) => switch (kind) {
+    ZafeErrorKind.network ||
+    ZafeErrorKind.networkTimeout ||
+    ZafeErrorKind.notReady ||
+    ZafeErrorKind.torConnecting => true,
+    _ => false,
+  };
+
   Future<void> makeVault() async {
     final vaultId = state.activeId!;
-    final material = await ops.makeVault(
-      seeds: state.identity!,
-      invite: state.invite!,
-    );
+    final material = await _finishKeys(vaultId);
     await _store.writeMaterial(vaultId, material);
     await _store.forgetSetupCreateToken(vaultId);
     await rust.forgetSetup(
@@ -517,7 +566,10 @@ class VaultNotifier extends Notifier<VaultState> {
     final watch = Stopwatch()..start();
     try {
       final balance = await ops
-          .vaultBalance(source: source)
+          .vaultBalance(
+            source: source,
+            lightwalletdUrl: _endpoints.lightwalletdUrl,
+          )
           .timeout(_syncTimeout);
       if (watch.elapsed >= _slowSync) {
         unawaited(

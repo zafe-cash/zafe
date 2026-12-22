@@ -17,7 +17,7 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   rejectionThreshold: 2,
   createdAt: BigInt.from(createdAt),
   expiryHeight: 0,
-  stillSendable: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
 );
 

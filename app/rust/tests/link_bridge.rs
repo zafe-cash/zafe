@@ -105,7 +105,10 @@ fn reader_of(code: &linked::PendingLinkInfo) -> String {
 #[test]
 fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     let log_dir = std::env::temp_dir().join(format!("zafe-link-bridge-{}", std::process::id()));
-    rust_lib_zafe::api::app::init_log_cache(log_dir.to_string_lossy().into_owned());
+    rust_lib_zafe::api::app::init_storage(
+        log_dir.to_string_lossy().into_owned(),
+        log_dir.to_string_lossy().into_owned(),
+    );
     let rt = tokio::runtime::Runtime::new().unwrap();
     let url = serve(&rt, zafe_relay::Relay::new().router());
     let relay = RelayClient::new(url.clone());

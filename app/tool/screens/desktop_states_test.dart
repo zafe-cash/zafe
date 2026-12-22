@@ -36,7 +36,7 @@ rust.ProposalInfo _p({
   bool isMine = false,
   int expiryHeight = _height + 6 * 1152,
   bool needsReapproval = false,
-  bool stillSendable = false,
+  int sendsAtHeight = 0,
   bool sentAnyway = false,
   String? txid,
 }) => rust.ProposalInfo(
@@ -60,21 +60,27 @@ rust.ProposalInfo _p({
   createdAt: BigInt.from(1796000000),
   txid: txid,
   expiryHeight: expiryHeight,
-  stillSendable: stillSendable,
+  sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
 );
 
-rust.ReviewInfo _review({bool verified = true}) => rust.ReviewInfo(
-  verified: verified,
-  problem: verified
-      ? ''
-      : 'an output pays an address the request doesn\'t name',
-  feeZat: BigInt.from(15000),
-  changeZat: BigInt.from(237485000),
-);
+rust.ReviewInfo _review({bool verified = true, bool isPublic = false}) =>
+    rust.ReviewInfo(
+      verified: verified,
+      problem: verified
+          ? ''
+          : 'an output pays an address the request doesn\'t name',
+      feeZat: BigInt.from(15000),
+      changeZat: BigInt.from(237485000),
+      isPublic: isPublic,
+      waits: false,
+    );
 
 class _State extends VaultState {
   const _State();
+
+  @override
+  bool get canSign => true;
 
   @override
   rust.VaultSummary? get summary => const rust.VaultSummary(
@@ -93,8 +99,7 @@ class _State extends VaultState {
   rust.Balance? get balance => rust.Balance(
     height: _height,
     spendableZat: BigInt.from(4237485000),
-    changePendingZat: BigInt.zero,
-    incomingPendingZat: BigInt.zero,
+    heldZat: BigInt.zero,
     totalZat: BigInt.from(4237485000),
   );
 }
@@ -148,11 +153,17 @@ void main() {
     final cases = <String, (rust.ProposalInfo, Object?, SendState?)>{
       'check-failed': (_p(), _review(verified: false), null),
       'check-unavailable': (_p(), StateError('offline'), null),
-      'still-sendable': (
-        _p(stage: rust.ProposalStage.cancelled, stillSendable: true),
+      'waiting': (
+        _p(
+          stage: rust.ProposalStage.waiting,
+          approvals: const [_bob, _me],
+          myVote: rust.MyVote.approved,
+          sendsAtHeight: _height + 3456,
+        ),
         _review(),
         null,
       ),
+      'public': (_p(), _review(isPublic: true), null),
       'sent-anyway': (
         _p(
           stage: rust.ProposalStage.sent,

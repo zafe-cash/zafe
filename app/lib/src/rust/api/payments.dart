@@ -43,12 +43,17 @@ int memoLength({required String memo}) =>
 
 class AddressCheck {
   final bool valid;
+  final bool isPublic;
   final String reason;
 
-  const AddressCheck({required this.valid, required this.reason});
+  const AddressCheck({
+    required this.valid,
+    required this.isPublic,
+    required this.reason,
+  });
 
   @override
-  int get hashCode => valid.hashCode ^ reason.hashCode;
+  int get hashCode => valid.hashCode ^ isPublic.hashCode ^ reason.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -56,6 +61,7 @@ class AddressCheck {
       other is AddressCheck &&
           runtimeType == other.runtimeType &&
           valid == other.valid &&
+          isPublic == other.isPublic &&
           reason == other.reason;
 }
 

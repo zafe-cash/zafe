@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/config/network_upgrade.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
@@ -139,8 +138,14 @@ class DeskReviewDocument extends ConsumerWidget {
               _Well(
                 label: p.payments.length > 1
                     ? 'Recipient ${i + 1} · ${_zec(p.payments[i].amountZat, hide: hide)}'
-                    : 'To a shielded address',
-                icon: DeskIcons.shield,
+                    : r?.isPublic ?? false
+                    ? 'To a public address. Anyone can see this payment.'
+                    : 'To',
+                icon: switch (r) {
+                  final r? when r.verified && !r.isPublic => DeskIcons.shield,
+                  final r? when r.isPublic => DeskIcons.eye,
+                  _ => DeskIcons.sent,
+                },
                 copy: p.payments[i].address,
                 footer: p.payments.length > 1 && p.payments[i].memo.isNotEmpty
                     ? '“${p.payments[i].memo}”'
@@ -367,6 +372,7 @@ class _Facts extends ConsumerWidget {
     final rows = <(String, Widget)>[];
     final checking =
         p.stage == rust.ProposalStage.open ||
+        p.stage == rust.ProposalStage.waiting ||
         p.stage == rust.ProposalStage.approved;
     final review = this.review;
     if (checking && review != null) {
@@ -416,7 +422,7 @@ class _Facts extends ConsumerWidget {
     if (checking && height != null && p.expiryHeight > 0) {
       final left = height! >= p.expiryHeight
           ? 'Expired'
-          : 'In ${expiresIn(p, height!, nu7Height: nu7ActivationHeight())}';
+          : 'In ${expiresIn(p, height!)}';
       rows.add((
         'Expires',
         _value(context, '$left · block ${_thousands(p.expiryHeight)}'),

@@ -4956,6 +4956,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "tokio",
+ "zafe-bonsai",
  "zafe-core",
  "zafe-install",
  "zafe-proto",

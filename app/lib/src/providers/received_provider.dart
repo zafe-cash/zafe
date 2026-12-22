@@ -7,6 +7,7 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/feedback/payment_feedback.dart';
 import '../notifications/vault_watch.dart' show recordSeen;
 import '../rust/api/vault_ops.dart' as rust;
+import 'endpoints_provider.dart';
 import 'payment_sounds_provider.dart';
 import 'vault_provider.dart';
 
@@ -50,7 +51,10 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
     }
     _loading = true;
     try {
-      final items = await rust.receivedPayments(source: source);
+      final items = await rust.receivedPayments(
+        source: source,
+        lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
+      );
       if (ref.read(vaultProvider).activeId == vaultId) {
         final previous = state.loaded ? state.items.map((r) => r.txid) : null;
         state = ReceivedState(items: items, loaded: true);

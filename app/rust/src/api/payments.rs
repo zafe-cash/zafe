@@ -1,3 +1,4 @@
+use zafe_bonsai::payment::{paid_as, PaidAs};
 use zafe_core::network::ZafeNetwork;
 use zcash_keys::address::Address;
 use zcash_protocol::memo::{Memo, MemoBytes};
@@ -8,6 +9,7 @@ type Result<T, E = ZafeError> = std::result::Result<T, E>;
 
 pub struct AddressCheck {
     pub valid: bool,
+    pub is_public: bool,
     pub reason: String,
 }
 
@@ -18,28 +20,28 @@ pub fn check_address(network_name: String, address: String) -> AddressCheck {
         Err(e) => {
             return AddressCheck {
                 valid: false,
+                is_public: false,
                 reason: e.message,
             }
         }
     };
-    let payable = matches!(
-        Address::decode(&net, address.trim()),
-        Some(Address::Unified(ua)) if ua.has_orchard()
-    );
-    match payable {
-        true => AddressCheck {
+    let paid_as = paid_as(&net, address.trim());
+    match paid_as {
+        Some(paid_as) => AddressCheck {
             valid: true,
+            is_public: paid_as != PaidAs::Shielded,
             reason: String::new(),
         },
-        false => AddressCheck {
+        None => AddressCheck {
             valid: false,
+            is_public: false,
             reason: {
                 let decodes_on = |name: &str| {
                     ZafeNetwork::from_name(name)
                         .is_some_and(|net| Address::decode(&net, address.trim()).is_some())
                 };
                 if decodes_on(&network_name) {
-                    "Vaults can only pay shielded unified addresses".into()
+                    "A vault can't pay this kind of address".into()
                 } else if ["main", "test", "regtest"]
                     .iter()
                     .any(|other| *other != network_name && decodes_on(other))

@@ -11,6 +11,7 @@ ProposalInfo proposal(
   String author = 'aa',
   List<String> rejections = const [],
   bool sentAnyway = false,
+  int sendsAtHeight = 0,
 }) => ProposalInfo(
   id: id,
   author: author,
@@ -31,7 +32,7 @@ ProposalInfo proposal(
   rejectionThreshold: 2,
   createdAt: BigInt.zero,
   expiryHeight: expiryHeight,
-  stillSendable: false,
+  sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
 );
 

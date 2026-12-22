@@ -179,6 +179,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       setState(() => _keysReady = true);
     } catch (e) {
       if (!mounted) return;
+      if (e is ZafeError && e.kind == ZafeErrorKind.verification) {
+        setState(() {
+          _confirming = false;
+          _stopped = true;
+        });
+        return;
+      }
       setState(() {
         _confirming = false;
         _tapError = zafeErrorMessage(

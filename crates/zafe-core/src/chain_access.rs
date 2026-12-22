@@ -23,6 +23,7 @@ use crate::{
 };
 
 const REREAD_BLOCKS: u32 = 100;
+const TIMES_PER_READ: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ServerTip {
@@ -60,6 +61,8 @@ pub trait ChainServer: Send {
         to: u32,
     ) -> impl Future<Output = Result<Vec<(u64, Vec<u8>)>, ServerError>> + Send;
 
+    fn block_time(&mut self, height: u32) -> impl Future<Output = Result<u64, ServerError>> + Send;
+
     fn send(&mut self, transaction: &[u8]) -> impl Future<Output = Result<(), SendError>> + Send;
 }
 
@@ -72,6 +75,13 @@ impl Lightwalletd {
     pub async fn connect(endpoint: &str, network: &str) -> Result<Self, ServerError> {
         Ok(Self {
             client: lightwalletd::connect(endpoint).await?,
+            network: network.to_owned(),
+        })
+    }
+
+    pub async fn connect_pooled(endpoint: &str, network: &str) -> Result<Self, ServerError> {
+        Ok(Self {
+            client: lightwalletd::connect_pooled(endpoint).await?,
             network: network.to_owned(),
         })
     }
@@ -90,6 +100,10 @@ impl ChainServer for Lightwalletd {
         to: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
         lightwalletd::address_transactions(&mut self.client, address, from, to).await
+    }
+
+    async fn block_time(&mut self, height: u32) -> Result<u64, ServerError> {
+        lightwalletd::block_time(&mut self.client, height).await
     }
 
     async fn send(&mut self, transaction: &[u8]) -> Result<(), SendError> {
@@ -132,6 +146,7 @@ struct ChainCopy {
     height: u32,
     pace: (u32, u64),
     mined: Vec<(u32, Vec<u8>)>,
+    times: BTreeMap<u32, u64>,
 }
 
 impl VaultFiles {
@@ -235,6 +250,7 @@ pub struct ChainView {
     pub chain: Chain<ZafeNetwork>,
     pub tip: Tip,
     pub history: History,
+    pub times: BTreeMap<u32, u64>,
     pub is_off_the_clock: bool,
 }
 
@@ -275,6 +291,8 @@ pub async fn read_chain<S: ChainServer>(
         .saturating_sub(REREAD_BLOCKS)
         .max(birthday)
         .min(tip.height);
+    let mut times = copy.times;
+    times.retain(|height, _| *height < from);
     let mut mined: Vec<Mined> = copy
         .mined
         .into_iter()
@@ -301,6 +319,7 @@ pub async fn read_chain<S: ChainServer>(
         }
     }
     let history = read_history(vaults, &mined)?;
+    read_times(server, &history, &mut times).await;
     if !is_off_the_clock {
         files.write(
             state_dir::CHAIN_COPY,
@@ -313,6 +332,7 @@ pub async fn read_chain<S: ChainServer>(
                     .into_iter()
                     .map(|entry| (entry.height, entry.bytes))
                     .collect(),
+                times: times.clone(),
             },
         )?;
     }
@@ -320,8 +340,35 @@ pub async fn read_chain<S: ChainServer>(
         chain: Chain::new(network, announced_upgrade),
         tip,
         history,
+        times,
         is_off_the_clock,
     })
+}
+
+async fn read_times<S: ChainServer>(
+    server: &mut S,
+    history: &History,
+    times: &mut BTreeMap<u32, u64>,
+) {
+    let mut missing: Vec<u32> = history
+        .movements
+        .iter()
+        .map(|movement| movement.height)
+        .filter(|height| !times.contains_key(height))
+        .collect();
+    missing.sort_unstable_by(|a, b| b.cmp(a));
+    missing.dedup();
+    for height in missing.into_iter().take(TIMES_PER_READ) {
+        match server.block_time(height).await {
+            Ok(time) => {
+                times.insert(height, time);
+            }
+            Err(error) => {
+                tracing::warn!("reading a block's time: {error}");
+                return;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

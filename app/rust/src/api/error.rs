@@ -1,6 +1,13 @@
+use zafe_bonsai::payment::PaymentError;
 use zafe_core::{
-    lightwalletd::ServerError, link::LinkError, net::NetFailure, node::NodeError,
-    price::PriceError, relay_client::RelayClientError,
+    chain_access::ChainError,
+    lightwalletd::ServerError,
+    link::LinkError,
+    net::NetFailure,
+    node::NodeError,
+    payments::{PayError, PaymentStatus},
+    price::PriceError,
+    relay_client::RelayClientError,
 };
 use zafe_proto::UnsupportedVersion;
 
@@ -52,6 +59,13 @@ pub enum ZafeErrorKind {
     NotLinkedHere,
     LinkedVaultMoved,
     NotAvailableYet,
+    BackupFirst,
+    OffTheClock,
+    PaymentRefused,
+    AlreadyApproved,
+    NotEnoughFunds,
+    PaymentOver,
+    BadChainData,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,7 +191,9 @@ impl From<NodeError> for ZafeError {
             NodeError::RelayLostVault { .. } => ZafeErrorKind::RelayLostVault,
             NodeError::NotReady(_) => ZafeErrorKind::NotReady,
             NodeError::Timeout(_) => ZafeErrorKind::Timeout,
-            NodeError::Verification(_) => ZafeErrorKind::Verification,
+            NodeError::Verification(_) | NodeError::PolicyMismatch(_) | NodeError::WordsDiffer => {
+                ZafeErrorKind::Verification
+            }
             NodeError::BadInvite => ZafeErrorKind::InvalidInput,
             NodeError::VaultMoved { .. } => ZafeErrorKind::VaultMoved,
             NodeError::MoveInProgress => ZafeErrorKind::MoveInProgress,
@@ -215,6 +231,66 @@ impl From<NodeError> for ZafeError {
 impl From<RelayClientError> for ZafeError {
     fn from(e: RelayClientError) -> Self {
         NodeError::Relay(e).into()
+    }
+}
+
+impl From<ChainError> for ZafeError {
+    fn from(e: ChainError) -> Self {
+        match e {
+            ChainError::Server(e) => e.into(),
+            ChainError::History(_) | ChainError::WrongHeight { .. } => {
+                Self::new(ZafeErrorKind::BadChainData, e.to_string()).at(ZafeEndpoint::Lightwalletd)
+            }
+            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
+        }
+    }
+}
+
+fn payment_kind(e: &PaymentError) -> (ZafeErrorKind, Option<&'static str>) {
+    let invalid = |why| (ZafeErrorKind::InvalidInput, Some(why));
+    match e {
+        PaymentError::NoCoins
+        | PaymentError::NotEnough { .. }
+        | PaymentError::LeftoverTooSmall { .. } => (ZafeErrorKind::NotEnoughFunds, None),
+        PaymentError::UnusableAddress(_) => invalid("a vault can't pay this address"),
+        PaymentError::ExpiringAddress(_) => {
+            invalid("this address expires too soon. Ask for a new one")
+        }
+        PaymentError::MemoNotPossible(_) => invalid("only shielded addresses can take a memo"),
+        PaymentError::AmountTooSmall(_) => invalid("this amount is too small to send"),
+        PaymentError::PaysTheVault(_) => invalid("this is the vault's own address"),
+        PaymentError::TooLarge { .. } => {
+            invalid("this payment is too large to sign. Send a smaller amount first")
+        }
+        _ => (ZafeErrorKind::Other, None),
+    }
+}
+
+impl From<PayError> for ZafeError {
+    fn from(e: PayError) -> Self {
+        let (kind, message) = match e {
+            PayError::Node(e) => return e.into(),
+            PayError::Chain(e) => return e.into(),
+            PayError::Payment(ref e) => payment_kind(e),
+            PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
+            PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
+            PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
+            PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
+            PayError::Over(PaymentStatus::Expired) => {
+                (ZafeErrorKind::PaymentOver, Some("this payment expired"))
+            }
+            PayError::Over(PaymentStatus::Mined { .. }) => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment was already sent"),
+            ),
+            PayError::Over(_) | PayError::TakenBack => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment was cancelled"),
+            ),
+            PayError::MemoTooLong => (ZafeErrorKind::InvalidInput, None),
+            _ => (ZafeErrorKind::Other, None),
+        };
+        Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))
     }
 }
 

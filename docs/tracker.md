@@ -26,8 +26,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Changing members end to end. Core has the checks (`check_move`, `NextSet`, `KeysAhead`); the log has
       `KeysAhead` entries. `check_move` needs the height at which this phone first saw the move, kept like
       `changes_seen`. Nothing tops up keys ahead yet: 20 sets are announced at setup.
-- [ ] Bridge: `vault_ops.rs` on `payments::Desk`; `create_vault` must pass network, first block, expiry
-      and policy (today: testnet, block 2, no policy), and joining must call `Invite::check_birthday`.
+- [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
+      decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
+- [ ] Bridge calls for the policy (`rules`, `change_policy`, its approvals); Create sends no policy yet.
+- [ ] Before proposing, the app should say that a payment will wait (`Desk::quote` knows).
+- [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
 - [ ] Website, docs pages and store text still describe the shielded FROST vault. They change when the
       new vault ships, not before: the live site follows `main`.

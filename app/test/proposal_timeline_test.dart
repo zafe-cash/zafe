@@ -54,7 +54,7 @@ void main() {
         rejectionThreshold: 1,
         createdAt: BigInt.zero,
         expiryHeight: 0,
-        stillSendable: false,
+        sendsAtHeight: 0,
         sentAnyway: false,
       ),
       members: [a, b],

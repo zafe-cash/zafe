@@ -5,8 +5,12 @@ import 'package:zafe/src/features/send/recipients_csv.dart';
 import 'package:zafe/src/rust/api/payments.dart';
 
 AddressCheck check(String a) => a.startsWith('u')
-    ? const AddressCheck(valid: true, reason: '')
-    : const AddressCheck(valid: false, reason: 'Not a Zcash address');
+    ? const AddressCheck(valid: true, isPublic: false, reason: '')
+    : const AddressCheck(
+        valid: false,
+        isPublic: false,
+        reason: 'Not a Zcash address',
+      );
 
 BigInt? zec(String t) {
   final m = RegExp(r'^(\d+)(?:\.(\d{1,8}))?$').firstMatch(t);

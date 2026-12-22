@@ -24,6 +24,7 @@ cargo test --workspace
 # Three `zafe` processes, a relay and NU8 regtest (offset 30500). Needs the NU8 build of `ths`: `THS`,
 # `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only
 scripts/vault-e2e.sh
+scripts/bridge-e2e.sh                   # the app's bridge calls, two members (offset 30600, same `ths`)
 
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
 
@@ -149,9 +150,11 @@ either. The ones that lose money when broken:
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
-**Where the app plugs in:** `app/rust/src/api/vault_ops.rs` is the only bridge seam; every call there still
-returns `NotAvailableYet`, and the bridge's `create_vault` always makes a testnet vault without a policy.
-`crates/zafe-cli/src/pay.rs` shows every call it needs.
+**Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
+goes through `app/rust/src/desk.rs`: `at_desk` runs one job at a time per vault and member, `overview`
+syncs (which also sends what is approved and due) and `recent_overview` reuses it for 30 s. What a screen
+shows is decided in `zafe_core::overview`, not in the bridge or Dart. State files live in
+`<vaults dir>/<vault id>/state`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`

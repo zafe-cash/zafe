@@ -9,6 +9,9 @@ class UserFacingError implements Exception {
   String toString() => message;
 }
 
+bool needsBackup(Object? error) =>
+    error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
+
 String zafeErrorMessage(
   Object error, {
   String fallback = 'Something went wrong. Try again.',
@@ -107,6 +110,20 @@ String zafeErrorMessage(
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
+    ZafeErrorKind.backupFirst =>
+      'Back up your key first. The vault\'s address shows after that.',
+    ZafeErrorKind.offTheClock =>
+      'The Zcash server\'s blocks don\'t match the time on $thisDevice. Pick '
+          'another server in Settings, or wait a moment.',
+    ZafeErrorKind.badChainData =>
+      'The Zcash server sent payments that don\'t add up. Pick another one in '
+          'Settings.',
+    ZafeErrorKind.paymentRefused =>
+      'This payment failed the check on $thisDevice. Don\'t approve it. (${error.message})',
+    ZafeErrorKind.alreadyApproved => 'You already approved this payment.',
+    ZafeErrorKind.notEnoughFunds =>
+      'Not enough available for this payment and its fee.',
+    ZafeErrorKind.paymentOver => _sentence(error.message),
     ZafeErrorKind.other => fallback,
   };
 }

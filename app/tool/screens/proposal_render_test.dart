@@ -54,7 +54,7 @@ rust.ProposalInfo _proposal({
   createdAt: BigInt.from(1790000000),
   txid: txid,
   expiryHeight: 0,
-  stillSendable: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
 );
 
@@ -63,6 +63,8 @@ final _review = rust.ReviewInfo(
   problem: '',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
+  isPublic: false,
+  waits: false,
 );
 
 Future<void> _loadFonts() async {
@@ -140,6 +142,24 @@ final _scenarios = <String, (String, List<Widget>)>{
       ),
     ],
   ),
+  'proposal_waiting': (
+    'Approved',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.waiting,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+        ),
+        members: _members,
+        me: _me,
+      ),
+      _actions(
+        'Cancel payment',
+        note: 'Sends in about 24 hours. Zafe sends it by itself.',
+      ),
+    ],
+  ),
   'proposal_ready': (
     'Ready to send',
     [
@@ -188,6 +208,7 @@ final _scenarios = <String, (String, List<Widget>)>{
     'Signer rows',
     [
       PaymentCard(
+        isPublic: false,
         label: 'NEW PAYMENT',
         amountText: '12.5',
         address: _addr,
@@ -209,6 +230,7 @@ final _scenarios = <String, (String, List<Widget>)>{
     'Review',
     [
       PaymentCard(
+        isPublic: false,
         label: 'NEW PAYMENT',
         amountText: '12.50',
         address: _addr,

@@ -21,7 +21,8 @@ import '../core/storage/zafe_paths.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../providers/privacy_mode_provider.dart' show kPrivacyModeKey;
 import '../providers/vault_provider.dart' show kActiveVaultKey;
-import '../rust/api/app.dart' show initLogCache;
+import '../core/config/endpoints.dart';
+import '../rust/api/app.dart' show initStorage;
 import '../rust/api/payments.dart' as rust;
 import '../rust/api/link.dart' as rust_link;
 import '../features/link/link_records.dart';
@@ -383,7 +384,8 @@ Future<void> _ensureRust() async {
   try {
     await RustLib.init();
   } catch (_) {}
-  initLogCache(dir: (await ZafePaths.get()).logDir);
+  final paths = await ZafePaths.get();
+  initStorage(logDir: paths.logDir, vaultsDir: paths.vaultsDir);
   _rustReady = true;
 }
 
@@ -522,14 +524,19 @@ Future<void> _checkVault(
     final material = v.material!;
     final source = rust.VaultSource(
       kind: rust.VaultSourceKind.member,
+      seeds: seeds,
       bytes: material,
     );
+    final lightwalletdUrl = ZafeEndpoints.fromPrefs(prefs).lightwalletdUrl;
     final summary = rust_vault.vaultSummary(material: material);
     debugPrint('vault check: ${summary.name}');
 
     int? height;
     try {
-      final balance = await rust.vaultBalance(source: source);
+      final balance = await rust.vaultBalance(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
       height = balance.height;
       await VaultSummaries.write(
         v.id,
@@ -539,11 +546,17 @@ Future<void> _checkVault(
     } catch (_) {}
     List<rust.ReceivedInfo>? received;
     try {
-      received = await rust.receivedPayments(source: source);
+      received = await rust.receivedPayments(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
     } catch (_) {}
     List<rust.UnapprovedSpendInfo>? unapproved;
     try {
-      unapproved = await rust.unapprovedSpends(source: source);
+      unapproved = await rust.unapprovedSpends(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
     } catch (_) {}
     final vaultName = VaultName.display(
       summary.name,
@@ -555,7 +568,10 @@ Future<void> _checkVault(
     }
     List<rust.ProposalInfo> proposals;
     try {
-      proposals = await rust.listProposals(source: source);
+      proposals = await rust.listProposals(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
     } catch (_) {
       final alerts = vaultUpdates(
         previous: await _readSeen(v.id),

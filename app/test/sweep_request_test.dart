@@ -20,6 +20,8 @@ rust.ReviewInfo _review({required bool verified}) => rust.ReviewInfo(
   problem: verified ? '' : 'Change goes to an address that is not the vault',
   feeZat: BigInt.from(10000),
   changeZat: verified ? BigInt.from(149990000) : BigInt.zero,
+  isPublic: false,
+  waits: false,
 );
 
 Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
@@ -42,7 +44,7 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     createdAt: p.createdAt,
     txid: p.txid,
     expiryHeight: p.expiryHeight,
-    stillSendable: p.stillSendable,
+    sendsAtHeight: 0,
     sentAnyway: p.sentAnyway,
     replacedBy: p.replacedBy,
   );

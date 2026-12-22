@@ -198,15 +198,7 @@ pub async fn latest_height(client: &mut Client) -> Result<u32, ServerError> {
         .map_err(|_| server_error("height out of range"))
 }
 
-pub async fn tip_with_time(
-    client: &mut Client,
-) -> Result<crate::chain_access::ServerTip, ServerError> {
-    let info = client
-        .get_lightd_info(service::Empty {})
-        .await
-        .map_err(|e| status_error(&e))?
-        .into_inner();
-    let height = latest_height(client).await?;
+pub async fn block_time(client: &mut Client, height: u32) -> Result<u64, ServerError> {
     let block = client
         .get_block(service::BlockId {
             height: u64::from(height),
@@ -218,11 +210,21 @@ pub async fn tip_with_time(
     if block.height != u64::from(height) {
         return Err(server_error("the server sent another block"));
     }
+    Ok(u64::from(block.time))
+}
+
+pub async fn tip_with_time(
+    client: &mut Client,
+) -> Result<crate::chain_access::ServerTip, ServerError> {
+    let info = client
+        .get_lightd_info(service::Empty {})
+        .await
+        .map_err(|e| status_error(&e))?
+        .into_inner();
+    let height = latest_height(client).await?;
+    let time_secs = block_time(client, height).await?;
     Ok(crate::chain_access::ServerTip {
-        tip: zafe_bonsai::chain::Tip {
-            height,
-            time_secs: u64::from(block.time),
-        },
+        tip: zafe_bonsai::chain::Tip { height, time_secs },
         announced_upgrade: u32::try_from(info.upgrade_height)
             .ok()
             .filter(|upgrade| *upgrade > height),

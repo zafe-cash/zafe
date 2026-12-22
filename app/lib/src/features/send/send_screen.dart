@@ -155,7 +155,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       () => _check = text.isEmpty
           ? null
           : rust_link.isLinkCode(text: text)
-          ? const rust.AddressCheck(valid: false, reason: kLinkCodeElsewhere)
+          ? const rust.AddressCheck(
+              valid: false,
+              isPublic: false,
+              reason: kLinkCodeElsewhere,
+            )
           : rust.checkAddress(networkName: kZafeNetwork, address: text),
     );
   }
@@ -309,10 +313,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   BigInt get _spendable =>
       ref.read(vaultProvider).balance?.spendableZat ?? BigInt.zero;
 
-  BigInt get _confirming {
-    final b = ref.read(vaultProvider).balance;
-    return b == null ? BigInt.zero : b.incomingPendingZat + b.changePendingZat;
-  }
+  BigInt get _held => ref.read(vaultProvider).balance?.heldZat ?? BigInt.zero;
 
   String get _title => switch (_step) {
     _Step.recipient => 'Select recipient',
@@ -384,11 +385,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final colors = context.colors;
     ref.watch(
       vaultProvider.select(
-        (v) => (
-          v.balance?.spendableZat,
-          v.balance?.incomingPendingZat,
-          v.balance?.changePendingZat,
-        ),
+        (v) => (v.balance?.spendableZat, v.balance?.heldZat),
       ),
     );
     return PopScope(
@@ -534,10 +531,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   ],
                 ),
               ),
-              if (_confirming > BigInt.zero) ...[
+              if (_held > BigInt.zero) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '${amountWithTicker(ZecAmount.fromZatoshi(_confirming).balance.amountText, hide: ref.watch(privacyModeProvider))} more is still confirming.',
+                  '${amountWithTicker(ZecAmount.fromZatoshi(_held).balance.amountText, hide: ref.watch(privacyModeProvider))} more is held for other payments.',
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -600,7 +597,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
-              _AddressRow(address: _address.text.trim()),
+              _AddressRow(
+                address: _address.text.trim(),
+                isPublic: _check?.isPublic ?? false,
+              ),
               const SizedBox(height: AppSpacing.s),
               AppTappable(
                 onTap: _editMemo,
@@ -694,6 +694,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           amountText: amount.amountText,
           address: address,
           recipients: payments.length,
+          isPublic: batch
+              ? null
+              : rust
+                    .checkAddress(networkName: kZafeNetwork, address: address)
+                    .isPublic,
           onFullAddress: () => showMobileAddressVerifySheet(
             context,
             title: 'Full address',
@@ -853,8 +858,9 @@ class _Pill extends StatelessWidget {
 }
 
 class _AddressRow extends StatelessWidget {
-  const _AddressRow({required this.address});
+  const _AddressRow({required this.address, required this.isPublic});
   final String address;
+  final bool isPublic;
 
   @override
   Widget build(BuildContext context) {
@@ -877,7 +883,7 @@ class _AddressRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Shielded address',
+                  isPublic ? 'Public address' : 'Shielded address',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                     fontWeight: FontWeight.w600,

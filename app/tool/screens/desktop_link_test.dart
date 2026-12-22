@@ -56,7 +56,6 @@ rust.ProposalInfo _p(
   List<String> approvals = const [_bob],
   rust.MyVote myVote = rust.MyVote.none,
   int expiryHeight = _height + 6 * 1152,
-  bool stillSendable = false,
   String? txid,
 }) => rust.ProposalInfo(
   id: id,
@@ -79,7 +78,7 @@ rust.ProposalInfo _p(
   createdAt: BigInt.from(1796000000),
   txid: txid,
   expiryHeight: expiryHeight,
-  stillSendable: stillSendable,
+  sendsAtHeight: 0,
   sentAnyway: false,
 );
 
@@ -106,12 +105,7 @@ final _proposals = [
   ),
   _p('repropose', author: _owner, myVote: rust.MyVote.approved),
   _p('expired', expiryHeight: _height - 10),
-  _p(
-    'cancelled',
-    stage: rust.ProposalStage.cancelled,
-    stillSendable: true,
-    author: _owner,
-  ),
+  _p('cancelled', stage: rust.ProposalStage.cancelled, author: _owner),
   _p(
     'sent',
     stage: rust.ProposalStage.sent,
@@ -124,8 +118,7 @@ final _proposals = [
 rust.Balance get _balance => rust.Balance(
   height: _height,
   spendableZat: BigInt.from(4237485000),
-  changePendingZat: BigInt.zero,
-  incomingPendingZat: BigInt.zero,
+  heldZat: BigInt.zero,
   totalZat: BigInt.from(4237485000),
 );
 
@@ -354,7 +347,7 @@ const _memberOnly = {
   'Move to another server',
   'See the move',
   'Move',
-  'Make it unsendable',
+  'Open the cancellation',
   'Move funds back to the vault',
   'Restore vault on the server',
   'Follow the server instead',

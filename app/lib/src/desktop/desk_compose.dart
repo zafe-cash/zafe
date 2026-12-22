@@ -169,15 +169,19 @@ extension _DeskCompose on _SendScreenState {
                         : check?.valid == true
                         ? _DeskLine(
                             text: [
-                              'Shielded',
+                              check!.isPublic
+                                  ? 'Public. Anyone can see this payment'
+                                  : 'Shielded',
                               if (known case (_, final memo, final day?))
                                 [
                                   if (memo.isNotEmpty) memo,
                                   'paid ${_deskDate(day)}',
                                 ].join(', '),
                             ].join(' · '),
-                            color: d.okText,
-                            icon: DeskIcons.shield,
+                            color: check.isPublic ? d.muted : d.okText,
+                            icon: check.isPublic
+                                ? DeskIcons.eye
+                                : DeskIcons.shield,
                           )
                         : null,
                   ),
@@ -233,10 +237,10 @@ extension _DeskCompose on _SendScreenState {
                             color: d.destructiveText,
                             icon: DeskIcons.warn,
                           )
-                        : _confirming > BigInt.zero
+                        : _held > BigInt.zero
                         ? _DeskLine(
                             text:
-                                '${zec(_confirming)} more is still confirming.',
+                                '${zec(_held)} more is held for other payments.',
                             color: d.muted,
                           )
                         : null,

@@ -65,7 +65,7 @@ rust.ProposalInfo _proposal(
   createdAt: BigInt.from(createdAt),
   txid: null,
   expiryHeight: 0,
-  stillSendable: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
 );
 
@@ -81,6 +81,8 @@ final _review = rust.ReviewInfo(
   problem: '',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
+  isPublic: false,
+  waits: false,
 );
 
 Future<void> _loadFonts() async {

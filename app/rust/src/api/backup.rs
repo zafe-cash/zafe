@@ -89,7 +89,7 @@ pub fn export_vault_backup(
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {
         ZafeError::new(
             ZafeErrorKind::Other,
-            "the log copy is not set up (init_log_cache was not called)",
+            "the log copy is not set up (init_storage was not called)",
         )
     })?;
     let log = cache
@@ -139,7 +139,7 @@ pub fn import_vault_backup(
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {
         ZafeError::new(
             ZafeErrorKind::Other,
-            "the log copy is not set up (init_log_cache was not called)",
+            "the log copy is not set up (init_storage was not called)",
         )
     })?;
     let vault_id = hex::encode(material.descriptor.vault_id);

@@ -61,6 +61,16 @@ List<TimelineStep> timelineSteps(
       steps.add(const TimelineStep(StepState.failed, 'Cancelled'));
     case rust.ProposalStage.rejected:
       steps.add(const TimelineStep(StepState.failed, 'Won\'t be sent'));
+    case rust.ProposalStage.expired:
+      break;
+    case rust.ProposalStage.waiting:
+      steps.add(
+        TimelineStep(
+          StepState.current,
+          'Waiting out the delay',
+          sendsIn(p, height),
+        ),
+      );
     case rust.ProposalStage.approved:
       steps.add(
         TimelineStep(StepState.current, sending ? 'Sending' : 'Ready to send'),

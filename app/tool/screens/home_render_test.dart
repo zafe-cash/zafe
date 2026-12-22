@@ -47,7 +47,7 @@ rust.ProposalInfo _proposal(
   createdAt: BigInt.from(1790000000),
   txid: null,
   expiryHeight: 0,
-  stillSendable: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
 );
 

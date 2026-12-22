@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `summary_of`, `vault_relay`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `server_height`, `summary_of`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -20,22 +20,31 @@ InviteInfo parseInvite({required String invite}) =>
 
 Future<String> createVault({
   required String relayUrl,
+  required String lightwalletdUrl,
   required List<int> seeds,
   required String name,
-  required int threshold,
-  required int members,
+  required VaultTerms terms,
   String? createToken,
 }) => RustLib.instance.api.crateApiVaultCreateVault(
   relayUrl: relayUrl,
+  lightwalletdUrl: lightwalletdUrl,
   seeds: seeds,
   name: name,
-  threshold: threshold,
-  members: members,
+  terms: terms,
   createToken: createToken,
 );
 
-Future<void> joinVault({required List<int> seeds, required String invite}) =>
-    RustLib.instance.api.crateApiVaultJoinVault(seeds: seeds, invite: invite);
+Future<void> joinVault({
+  required String lightwalletdUrl,
+  required String networkName,
+  required List<int> seeds,
+  required String invite,
+}) => RustLib.instance.api.crateApiVaultJoinVault(
+  lightwalletdUrl: lightwalletdUrl,
+  networkName: networkName,
+  seeds: seeds,
+  invite: invite,
+);
 
 Future<SetupProgress> setupStep({
   required List<int> seeds,
@@ -45,6 +54,20 @@ Future<SetupProgress> setupStep({
   seeds: seeds,
   invite: invite,
   stateDir: stateDir,
+);
+
+Future<KeysProgress> makeKeysStep({
+  required List<int> seeds,
+  required String invite,
+  required String stateDir,
+  required String confirmedWords,
+  String? createToken,
+}) => RustLib.instance.api.crateApiVaultMakeKeysStep(
+  seeds: seeds,
+  invite: invite,
+  stateDir: stateDir,
+  confirmedWords: confirmedWords,
+  createToken: createToken,
 );
 
 Future<void> forgetSetup({required String stateDir}) =>
@@ -148,6 +171,24 @@ class InviteInfo {
           relayUrl == other.relayUrl;
 }
 
+class KeysProgress {
+  final Uint8List? material;
+  final List<String> waitingFor;
+
+  const KeysProgress({this.material, required this.waitingFor});
+
+  @override
+  int get hashCode => material.hashCode ^ waitingFor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KeysProgress &&
+          runtimeType == other.runtimeType &&
+          material == other.material &&
+          waitingFor == other.waitingFor;
+}
+
 class RelayStatusInfo {
   final BigInt? lastReached;
   final BigInt? unreachableSince;
@@ -199,6 +240,31 @@ class SetupProgress {
           isCreator == other.isCreator &&
           safetyNumber == other.safetyNumber &&
           waitingFor == other.waitingFor;
+}
+
+class SpendingPolicy {
+  final BigInt limitZat;
+  final int periodDays;
+  final int delayDays;
+
+  const SpendingPolicy({
+    required this.limitZat,
+    required this.periodDays,
+    required this.delayDays,
+  });
+
+  @override
+  int get hashCode =>
+      limitZat.hashCode ^ periodDays.hashCode ^ delayDays.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpendingPolicy &&
+          runtimeType == other.runtimeType &&
+          limitZat == other.limitZat &&
+          periodDays == other.periodDays &&
+          delayDays == other.delayDays;
 }
 
 class VaultRelaySettings {
@@ -262,4 +328,39 @@ class VaultSummary {
           threshold == other.threshold &&
           members == other.members &&
           birthdayHeight == other.birthdayHeight;
+}
+
+class VaultTerms {
+  final String networkName;
+  final int threshold;
+  final int members;
+  final int expiryDays;
+  final SpendingPolicy? policy;
+
+  const VaultTerms({
+    required this.networkName,
+    required this.threshold,
+    required this.members,
+    required this.expiryDays,
+    this.policy,
+  });
+
+  @override
+  int get hashCode =>
+      networkName.hashCode ^
+      threshold.hashCode ^
+      members.hashCode ^
+      expiryDays.hashCode ^
+      policy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultTerms &&
+          runtimeType == other.runtimeType &&
+          networkName == other.networkName &&
+          threshold == other.threshold &&
+          members == other.members &&
+          expiryDays == other.expiryDays &&
+          policy == other.policy;
 }

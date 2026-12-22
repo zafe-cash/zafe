@@ -11,6 +11,7 @@ pub mod moves;
 pub mod net;
 pub mod network;
 pub mod node;
+pub mod overview;
 pub mod payments;
 pub mod pq;
 pub mod price;

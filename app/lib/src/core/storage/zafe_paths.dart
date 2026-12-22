@@ -10,7 +10,9 @@ class ZafePaths {
   final String dbDir;
   final String _support;
 
-  String vaultDir(String vaultId) => '$_support/vaults/$vaultId';
+  String get vaultsDir => '$_support/vaults';
+
+  String vaultDir(String vaultId) => '$vaultsDir/$vaultId';
 
   Future<String> stateDir(String vaultId) async {
     final dir = Directory('${vaultDir(vaultId)}/state');

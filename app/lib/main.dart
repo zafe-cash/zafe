@@ -52,7 +52,8 @@ Future<void> main() async {
   });
   await RustLib.init();
   await openSealedStore();
-  initLogCache(dir: (await ZafePaths.get()).logDir);
+  final paths = await ZafePaths.get();
+  initStorage(logDir: paths.logDir, vaultsDir: paths.vaultsDir);
   if ((await SharedPreferences.getInstance()).getBool(kUseTorKey) ?? false) {
     torRequest();
   }

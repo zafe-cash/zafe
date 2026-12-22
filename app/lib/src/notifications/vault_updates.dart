@@ -93,7 +93,7 @@ List<VaultUpdate> vaultUpdates({
         ? compactAddress(p.payments.first.address)
         : '${p.payments.length} recipients';
     final what = p.payments.isEmpty
-        ? 'Funds back to the vault (cancels a signed payment)'
+        ? 'Cancels a payment'
         : hideAmounts
         ? 'A payment'
         : '$amount to $to';
@@ -113,6 +113,12 @@ List<VaultUpdate> vaultUpdates({
             ),
           );
         }
+      case rust.ProposalStage.expired:
+        break;
+      case rust.ProposalStage.waiting:
+        out.add(
+          update('payment approved', '$what. It sends itself after the delay.'),
+        );
       case rust.ProposalStage.approved:
         if (beforeStage == rust.ProposalStage.approved.name) break;
         out.add(

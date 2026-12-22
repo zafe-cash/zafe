@@ -42,9 +42,12 @@ class PaymentCard extends StatelessWidget {
     this.recipients = 1,
     this.hidden = false,
     this.strikethrough = false,
+    this.isPublic,
   });
 
   final String amountText;
+
+  final bool? isPublic;
 
   final String? address;
   final VoidCallback? onFullAddress;
@@ -130,6 +133,7 @@ class PaymentCard extends StatelessWidget {
                   _Recipient(
                     address: address!,
                     recipients: recipients,
+                    isPublic: isPublic,
                     onFullAddress: onFullAddress ?? () {},
                   ),
                 ],
@@ -146,8 +150,10 @@ class _Recipient extends StatelessWidget {
   const _Recipient({
     required this.address,
     required this.recipients,
+    required this.isPublic,
     required this.onFullAddress,
   });
+  final bool? isPublic;
   final String address;
   final int recipients;
   final VoidCallback onFullAddress;
@@ -160,11 +166,23 @@ class _Recipient extends StatelessWidget {
       children: [
         Row(
           children: [
-            AppIcon(AppIcons.shieldKeyhole, size: 12, color: card.accent),
-            const SizedBox(width: 4),
+            if (isPublic != null) ...[
+              AppIcon(
+                isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
+                size: 12,
+                color: card.accent,
+              ),
+              const SizedBox(width: 4),
+            ],
             Flexible(
               child: Text(
-                recipients == 1 ? 'Shielded' : '$recipients recipients',
+                recipients > 1
+                    ? '$recipients recipients'
+                    : switch (isPublic) {
+                        true => 'Public',
+                        false => 'Shielded',
+                        null => 'To',
+                      },
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.labelSmall.copyWith(

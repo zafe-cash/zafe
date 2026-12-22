@@ -193,6 +193,10 @@ impl ChainServer for TestChain {
             .collect())
     }
 
+    async fn block_time(&mut self, height: u32) -> Result<u64, ServerError> {
+        Ok(NOW + u64::from(height))
+    }
+
     async fn send(&mut self, bytes: &[u8]) -> Result<(), SendError> {
         let mut node = self.0.lock().unwrap();
         node.offered += 1;

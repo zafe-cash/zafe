@@ -19,6 +19,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../providers/app_notices_provider.dart';
 import '../home/home_screen.dart' show AppNoticeCards;
 import '../../providers/privacy_mode_provider.dart';
+import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/received_provider.dart';
 import '../../providers/vault_names_provider.dart';
@@ -41,7 +42,8 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
   final vault = ref.read(vaultProvider);
   try {
     final csv = await rust.exportHistoryCsv(
-      material: vault.material!,
+      source: vault.source!,
+      lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
       names: MemberNames.toSigners(
         MemberNames.merge(
           ref.read(proposalsProvider).sharedNames,

@@ -69,6 +69,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayMoveStatus dco_decode_box_autoadd_relay_move_status(dynamic raw);
 
   @protected
+  SpendingPolicy dco_decode_box_autoadd_spending_policy(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -79,6 +82,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VaultSource dco_decode_box_autoadd_vault_source(dynamic raw);
+
+  @protected
+  VaultTerms dco_decode_box_autoadd_vault_terms(dynamic raw);
 
   @protected
   ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
@@ -109,6 +115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InviteInfo dco_decode_invite_info(dynamic raw);
+
+  @protected
+  KeysProgress dco_decode_keys_progress(dynamic raw);
 
   @protected
   LinkCodeInfo dco_decode_link_code_info(dynamic raw);
@@ -189,6 +198,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayMoveStatus? dco_decode_opt_box_autoadd_relay_move_status(dynamic raw);
 
   @protected
+  SpendingPolicy? dco_decode_opt_box_autoadd_spending_policy(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -258,6 +270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignerName dco_decode_signer_name(dynamic raw);
 
   @protected
+  SpendingPolicy dco_decode_spending_policy(dynamic raw);
+
+  @protected
   TorState dco_decode_tor_state(dynamic raw);
 
   @protected
@@ -312,6 +327,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultSummary dco_decode_vault_summary(dynamic raw);
 
   @protected
+  VaultTerms dco_decode_vault_terms(dynamic raw);
+
+  @protected
   ZafeEndpoint dco_decode_zafe_endpoint(dynamic raw);
 
   @protected
@@ -357,6 +375,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SpendingPolicy sse_decode_box_autoadd_spending_policy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -367,6 +390,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VaultSource sse_decode_box_autoadd_vault_source(SseDeserializer deserializer);
+
+  @protected
+  VaultTerms sse_decode_box_autoadd_vault_terms(SseDeserializer deserializer);
 
   @protected
   ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
@@ -401,6 +427,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
+
+  @protected
+  KeysProgress sse_decode_keys_progress(SseDeserializer deserializer);
 
   @protected
   LinkCodeInfo sse_decode_link_code_info(SseDeserializer deserializer);
@@ -503,6 +532,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SpendingPolicy? sse_decode_opt_box_autoadd_spending_policy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -576,6 +610,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignerName sse_decode_signer_name(SseDeserializer deserializer);
 
   @protected
+  SpendingPolicy sse_decode_spending_policy(SseDeserializer deserializer);
+
+  @protected
   TorState sse_decode_tor_state(SseDeserializer deserializer);
 
   @protected
@@ -636,6 +673,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultSummary sse_decode_vault_summary(SseDeserializer deserializer);
 
   @protected
+  VaultTerms sse_decode_vault_terms(SseDeserializer deserializer);
+
+  @protected
   ZafeEndpoint sse_decode_zafe_endpoint(SseDeserializer deserializer);
 
   @protected
@@ -690,6 +730,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_spending_policy(
+    SpendingPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -704,6 +750,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_vault_source(
     VaultSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_vault_terms(
+    VaultTerms self,
     SseSerializer serializer,
   );
 
@@ -748,6 +800,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_keys_progress(KeysProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_link_code_info(LinkCodeInfo self, SseSerializer serializer);
@@ -879,6 +934,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_spending_policy(
+    SpendingPolicy? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -984,6 +1045,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_signer_name(SignerName self, SseSerializer serializer);
 
   @protected
+  void sse_encode_spending_policy(
+    SpendingPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_tor_state(TorState self, SseSerializer serializer);
 
   @protected
@@ -1048,6 +1115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_vault_summary(VaultSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vault_terms(VaultTerms self, SseSerializer serializer);
 
   @protected
   void sse_encode_zafe_endpoint(ZafeEndpoint self, SseSerializer serializer);

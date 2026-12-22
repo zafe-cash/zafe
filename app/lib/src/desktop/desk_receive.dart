@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/theme/app_theme.dart';
@@ -85,9 +86,22 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
         title: 'Receive',
         child: Center(
           child: found.hasError
-              ? Text(
-                  zafeErrorMessage(found.error!),
-                  style: DesktopType.body.copyWith(color: d.muted),
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      zafeErrorMessage(found.error!),
+                      style: DesktopType.body.copyWith(color: d.muted),
+                    ),
+                    if (needsBackup(found.error)) ...[
+                      const SizedBox(height: 18),
+                      DeskButton(
+                        label: 'Back up now',
+                        large: true,
+                        onPressed: () => context.push('/export'),
+                      ),
+                    ],
+                  ],
                 )
               : const CircularProgressIndicator(strokeWidth: 2),
         ),

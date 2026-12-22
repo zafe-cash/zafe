@@ -13,6 +13,7 @@ import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
+import 'endpoints_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
 
@@ -100,6 +101,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   VaultState get _vault => ref.read(vaultProvider);
 
+  String get _lightwalletdUrl => ref.read(endpointsProvider).lightwalletdUrl;
+
   static String _fingerprint(List<rust.ProposalInfo> items) => [
     for (final p in items)
       '${p.id}:${p.stage.name}:${p.approvals.length}:${p.rejections.length}',
@@ -178,7 +181,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   }
 
   Future<void> _loadProposals(VaultState vault) async {
-    final items = await rust.listProposals(source: vault.source!);
+    final items = await rust.listProposals(
+      source: vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
+    );
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
     }
@@ -199,8 +205,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<String> proposePayment(List<rust.PaymentInput> payments) async {
     final vault = _vault;
     final id = await rust.proposePayment(
-      seeds: vault.identity!,
-      material: vault.material!,
+      source: vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
       payments: payments,
     );
     ref.read(vaultProvider.notifier).markDirty();
@@ -209,16 +215,23 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   }
 
   Future<BigInt> estimateFee(List<rust.PaymentInput> payments) =>
-      rust.estimateFee(material: _vault.material!, payments: payments);
+      rust.estimateFee(
+        source: _vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+        payments: payments,
+      );
 
-  Future<rust.ReviewInfo> review(String id) =>
-      rust.reviewProposal(material: _vault.material!, proposalId: id);
+  Future<rust.ReviewInfo> review(String id) => rust.reviewProposal(
+    source: _vault.source!,
+    lightwalletdUrl: _lightwalletdUrl,
+    proposalId: id,
+  );
 
   Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
     final vault = _vault;
     final result = await rust.approveProposal(
-      seeds: vault.identity!,
-      material: vault.material!,
+      source: vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
       proposalId: id,
     );
     if (state.sends[id] case final send? when !send.running) {
@@ -231,8 +244,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> reject(String id) async {
     final vault = _vault;
     await rust.rejectProposal(
-      seeds: vault.identity!,
-      material: vault.material!,
+      source: vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
       proposalId: id,
     );
     await refreshFresh();
@@ -304,25 +317,15 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<void> cancel(String id) async {
-    final vault = _vault;
-    await rust.cancelProposal(
-      seeds: vault.identity!,
-      material: vault.material!,
+  Future<String?> cancel(String id) async {
+    final cancelId = await rust.cancelProposal(
+      source: _vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
       proposalId: id,
     );
+    ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
-  }
-
-  Future<String> replace(String id) async {
-    final vault = _vault;
-    final newId = await rust.replaceProposal(
-      seeds: vault.identity!,
-      material: vault.material!,
-      proposalId: id,
-    );
-    await refreshFresh();
-    return newId;
+    return cancelId;
   }
 
   Future<void> startSend(String id) async {
@@ -330,7 +333,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     _setSend(id, const SendState());
     try {
       final txid = await rust.sendProposal(
-        material: _vault.material!,
+        source: _vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
         proposalId: id,
       );
       _setSend(id, SendState(txid: txid));
