@@ -219,13 +219,11 @@ class DeskRequest extends StatefulWidget {
 
 class _DeskRequestState extends State<DeskRequest> {
   final _amount = TextEditingController();
-  final _memo = TextEditingController();
   bool _copied = false;
 
   @override
   void dispose() {
     _amount.dispose();
-    _memo.dispose();
     super.dispose();
   }
 
@@ -237,7 +235,7 @@ class _DeskRequestState extends State<DeskRequest> {
         rust.paymentRequestUri(
           address: widget.address,
           amountZat: zat,
-          memo: _memo.text,
+          memo: '',
         ),
         null,
       );
@@ -250,12 +248,6 @@ class _DeskRequestState extends State<DeskRequest> {
   Widget build(BuildContext context) {
     final d = context.desk;
     final (link, problem) = _link();
-    InputDecoration field(String hint) => InputDecoration(
-      isCollapsed: true,
-      border: InputBorder.none,
-      hintText: hint,
-      hintStyle: DesktopType.lede.copyWith(color: d.muted),
-    );
     Widget box(Widget child) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -307,16 +299,6 @@ class _DeskRequestState extends State<DeskRequest> {
                     style: DesktopType.askTicker.copyWith(color: d.goldText),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            box(
-              TextField(
-                controller: _memo,
-                onChanged: (_) => setState(() => _copied = false),
-                cursorColor: d.brandText,
-                style: DesktopType.lede.copyWith(color: d.ink),
-                decoration: field('Add short encrypted message'),
               ),
             ),
             if (problem != null) ...[

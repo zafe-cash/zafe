@@ -104,6 +104,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   void _deskRefresh() => setState(() {});
 
+  bool get _paysPublicly => _check?.isPublic ?? false;
+
+  String get _sentMemo => _paysPublicly ? '' : _memo;
+
   void _deskSetMemo(String memo) => setState(() => _memo = memo);
 
   @override
@@ -226,7 +230,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   rust.PaymentInput get _current => rust.PaymentInput(
     address: _address.text.trim(),
     amountZat: _amountZat ?? BigInt.zero,
-    memo: _memo,
+    memo: _sentMemo,
   );
 
   List<rust.PaymentInput> get _payments => [..._added, _current];
@@ -501,7 +505,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final colors = context.colors;
     final amount = _amountZat;
     final tooMuch = amount != null && _addedTotal + amount > _spendable;
-    final memoLen = rust.memoLength(memo: _memo);
+    final memoLen = rust.memoLength(memo: _sentMemo);
     final label = amount == null || amount == BigInt.zero
         ? 'Enter amount to continue'
         : tooMuch
@@ -599,42 +603,46 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               const SizedBox(height: AppSpacing.xs),
               _AddressRow(
                 address: _address.text.trim(),
-                isPublic: _check?.isPublic ?? false,
+                isPublic: _paysPublicly,
               ),
-              const SizedBox(height: AppSpacing.s),
-              AppTappable(
-                onTap: _editMemo,
-                child: SizedBox(
-                  height: 44,
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        AppIcons.edit,
-                        size: 20,
-                        color: colors.icon.regular,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          _memo.isEmpty ? 'Add short encrypted message' : _memo,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelLarge.copyWith(
-                            color: colors.text.primary,
+              if (!_paysPublicly) ...[
+                const SizedBox(height: AppSpacing.s),
+                AppTappable(
+                  onTap: _editMemo,
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          AppIcons.edit,
+                          size: 20,
+                          color: colors.icon.regular,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            _memo.isEmpty
+                                ? 'Add short encrypted message'
+                                : _memo,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelLarge.copyWith(
+                              color: colors.text.primary,
+                            ),
                           ),
                         ),
-                      ),
-                      if (_memo.isNotEmpty)
-                        Text(
-                          '$memoLen/512',
-                          style: AppTypography.labelMedium.copyWith(
-                            color: colors.text.muted,
+                        if (_memo.isNotEmpty)
+                          Text(
+                            '$memoLen/512',
+                            style: AppTypography.labelMedium.copyWith(
+                              color: colors.text.muted,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -745,8 +753,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           ),
           child: Column(
             children: [
-              if (!batch && _memo.isNotEmpty) ...[
-                DetailRow(label: 'Message', value: _memo),
+              if (!batch && _sentMemo.isNotEmpty) ...[
+                DetailRow(label: 'Message', value: _sentMemo),
                 const DetailDivider(),
               ],
               DetailRow(

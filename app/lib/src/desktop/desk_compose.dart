@@ -9,7 +9,7 @@ extension _DeskCompose on _SendScreenState {
         amount != null &&
         amount > BigInt.zero &&
         _addedTotal + amount <= _spendable &&
-        rust.memoLength(memo: _memo) <= 512 &&
+        rust.memoLength(memo: _sentMemo) <= 512 &&
         (ref.read(vaultProvider).canSign || _added.isEmpty);
   }
 
@@ -36,7 +36,7 @@ extension _DeskCompose on _SendScreenState {
     final amount = _amountZat;
     final available = _spendable - _addedTotal;
     final tooMuch = amount != null && amount > available;
-    final memoLen = rust.memoLength(memo: _memo);
+    final memoLen = rust.memoLength(memo: _sentMemo);
     final ready = _deskValid;
     final paid = _deskPaid();
     final typed = _address.text.trim();
@@ -245,24 +245,25 @@ extension _DeskCompose on _SendScreenState {
                           )
                         : null,
                   ),
-                  _DeskField(
-                    label: 'Message',
-                    trailing: memoLen > 0
-                        ? '$memoLen/512'
-                        : 'co-signers and the payee see it',
-                    trailingColor: memoLen > 512 ? d.destructiveText : null,
-                    field: _DeskMemo(
-                      value: _memo,
-                      onChanged: (m) => _deskSetMemo(m),
+                  if (!_paysPublicly)
+                    _DeskField(
+                      label: 'Message',
+                      trailing: memoLen > 0
+                          ? '$memoLen/512'
+                          : 'co-signers and the payee see it',
+                      trailingColor: memoLen > 512 ? d.destructiveText : null,
+                      field: _DeskMemo(
+                        value: _memo,
+                        onChanged: (m) => _deskSetMemo(m),
+                      ),
+                      below: memoLen > 512
+                          ? _DeskLine(
+                              text: 'Message is too long',
+                              color: d.destructiveText,
+                              icon: DeskIcons.warn,
+                            )
+                          : null,
                     ),
-                    below: memoLen > 512
-                        ? _DeskLine(
-                            text: 'Message is too long',
-                            color: d.destructiveText,
-                            icon: DeskIcons.warn,
-                          )
-                        : null,
-                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                     child: Wrap(
