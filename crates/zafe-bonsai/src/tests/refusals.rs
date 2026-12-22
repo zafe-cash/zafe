@@ -876,3 +876,16 @@ fn a_move_over_a_held_coin_names_what_it_replaces() {
     world.live = vec![approved];
     assert!(check_move(&world.view(), &pczts, &next, &[]).is_ok());
 }
+
+#[test]
+fn a_coin_listed_twice_cannot_even_be_built() {
+    let world = World::new();
+    let coins = [world.coins[0], world.coins[0]];
+    let draft = honest_draft(&world, &coins, &payees(), None);
+    let refused = assemble(
+        configure(&world.chain, &draft).unwrap(),
+        draft.fee,
+        &mut rng(1),
+    );
+    assert!(matches!(refused, Err(PaymentError::Library { .. })));
+}

@@ -1,5 +1,9 @@
 use ff::PrimeField;
 use orchard::pczt::{Action, Bundle, Output, Spend};
+use pczt::{
+    roles::redactor::{orchard::OrchardRedactor, Redactor},
+    Pczt,
+};
 use zcash_protocol::{local_consensus::LocalNetwork, memo::MemoBytes};
 
 use super::support::*;
@@ -312,51 +316,78 @@ fn a_real_shielded_spend() {
         .any(|refusal| matches!(refusal, Refusal::ShieldedSpend(_))));
 }
 
-#[test]
-fn shielded_amounts_that_do_not_add_up() {
-    let world = World::new();
-    let draft = honest_draft(&world, &world.coins, &payees(), None);
-    let bytes = forge(&world, &draft);
-    let honest = pczt::Pczt::parse(&bytes).unwrap();
-    assert_eq!(*honest.ironwood().value_sum(), (3 * ZEC, true));
-    let mut shifted = honest_draft(&world, &world.coins, &payees(), None);
-    for value in &mut shifted.home_values {
-        *value -= 1;
+fn varint(mut value: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while value >= 0x80 {
+        out.push((value & 0x7f) as u8 | 0x80);
+        value >>= 7;
     }
-    shifted.fee += 4;
-    let mut parts = parts(&world, &shifted);
-    restate_sum(&mut parts, 3 * ZEC + 4);
-    let parts = parts.with_v7_amounts(
-        crate::payment::zatoshis(draft.fee).unwrap(),
-        zcash_protocol::value::Zatoshis::ZERO,
-    );
-    let sealed = crate::payment::seal(parts, &world.vault, &mut rng(2));
-    match sealed {
-        Err(_) => {}
-        Ok(pczt) => assert_eq!(
-            world.refusals(&pczt.serialize().unwrap(), &payees()),
-            [Refusal::WrongShieldedBalance]
-        ),
-    }
+    out.push(value as u8);
+    out
 }
 
-fn restate_sum(parts: &mut PcztParts<LocalNetwork>, paid: u64) {
-    let bundle = parts.ironwood.take().unwrap();
-    let actions = bundle
-        .actions()
-        .iter()
-        .map(|action| rebuild(action, |_| {}))
-        .collect();
-    parts.ironwood = Some(
-        Bundle::parse(
-            actions,
-            bundle.flag_byte(),
-            BundleVersion::ironwood_v3(),
-            (paid, true),
-            bundle.anchor().map(|anchor| anchor.to_bytes()),
-            None,
-            None,
-        )
-        .unwrap(),
+fn patched(bytes: &[u8], old: u64, new: u64, wanted: impl Fn(&Pczt) -> bool) -> Vec<u8> {
+    let (old, new) = (varint(old), varint(new));
+    assert_eq!(old.len(), new.len());
+    (0..bytes.len() - old.len())
+        .filter(|start| bytes[*start..].starts_with(&old))
+        .find_map(|start| {
+            let mut edited = bytes.to_vec();
+            edited[start..start + new.len()].copy_from_slice(&new);
+            Pczt::parse(&edited)
+                .is_ok_and(|pczt| wanted(&pczt))
+                .then_some(edited)
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_stated_shielded_total_that_is_wrong() {
+    let world = World::new();
+    let draft = honest_draft(&world, &world.coins, &payees(), None);
+    let change = draft.home_values[0];
+    assert_eq!(draft.home_values, [change; 4]);
+    let mut bytes = forge(&world, &draft);
+    for position in 0..4 {
+        bytes = patched(&bytes, change, change - 1, |pczt| {
+            *pczt.transparent().pq_outputs()[position].value() == change - 1
+        });
+    }
+    let bytes = patched(&bytes, 3 * ZEC, 3 * ZEC + 4, |pczt| {
+        *pczt.ironwood().value_sum() == (3 * ZEC + 4, true)
+    });
+    assert_eq!(
+        world.refusals(&bytes, &payees()),
+        [Refusal::WrongShieldedBalance]
     );
+}
+
+fn stripped(strip: impl FnOnce(OrchardRedactor<'_>)) -> Vec<Refusal> {
+    let world = World::new();
+    let bytes = forge(&world, &honest_draft(&world, &world.coins, &payees(), None));
+    let bytes = Redactor::new(Pczt::parse(&bytes).unwrap())
+        .unwrap()
+        .redact_ironwood_with(strip)
+        .finish()
+        .serialize()
+        .unwrap();
+    world.refusals(&bytes, &payees())
+}
+
+#[test]
+fn a_shielded_amount_nobody_can_check() {
+    assert_eq!(
+        stripped(|mut bundle| bundle.redact_action(0, |mut one| one.clear_rcv())),
+        [Refusal::WrongShieldedBalance]
+    );
+}
+
+#[test]
+fn a_shielded_part_nobody_can_finish() {
+    for refusals in [
+        stripped(|mut bundle| bundle.clear_bsk()),
+        stripped(|mut bundle| bundle.redact_action(1, |mut one| one.clear_spend_witness())),
+    ] {
+        assert_eq!(refusals, [Refusal::WrongShieldedShape]);
+    }
 }

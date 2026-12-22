@@ -6,8 +6,8 @@ use zcash_protocol::consensus::BlockHeight;
 use super::support::*;
 use crate::{
     payment::{
-        coins_for_payment, configure, cost_of_spending_a_coin, propose_payment, propose_transfer,
-        split_change, worth_moving, Coin, Payee, PaymentError, Proposal,
+        coins_for_payment, configure, cost_of_spending_a_coin, propose_move, propose_payment,
+        propose_transfer, split_change, worth_moving, Coin, Payee, PaymentError, Proposal,
     },
     rules::Delay,
 };
@@ -109,6 +109,27 @@ fn payments_that_cannot_be_made() {
     assert_eq!(
         refused(coins, quantum_payee(56)),
         PaymentError::AmountTooSmall(0)
+    );
+    assert_eq!(
+        propose(&world, coins, &[]).unwrap_err(),
+        PaymentError::NoCoins
+    );
+    assert_eq!(
+        propose_move(
+            &world.chain,
+            &world.vault,
+            &vault(1, 2, &[1, 2]),
+            &[coin(1, 20_000)],
+            &timing(None),
+            &mut rng(1)
+        ),
+        Err(PaymentError::NoCoins)
+    );
+    let mut early = World::new();
+    early.chain = crate::chain::Chain::new(network(TIP + 2), None);
+    assert_eq!(
+        propose(&early, coins, &[legacy_payee(ZEC)]),
+        Err(PaymentError::NotYetPossible)
     );
     let mut memo = legacy_payee(ZEC);
     memo.memo = shielded_payee(11, 1, "x").memo;

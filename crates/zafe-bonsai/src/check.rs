@@ -757,6 +757,14 @@ fn check_actions(
     remaining: &mut Remaining<'_>,
     refusals: &mut Vec<Refusal>,
 ) {
+    let can_be_finished = bundle.bsk().is_some()
+        && bundle
+            .actions()
+            .iter()
+            .all(|action| action.spend().witness().is_some());
+    if !can_be_finished {
+        refusals.push(Refusal::WrongShieldedShape);
+    }
     let mut paid = 0u64;
     for (position, action) in bundle.actions().iter().enumerate() {
         if !is_empty_spend(action) {

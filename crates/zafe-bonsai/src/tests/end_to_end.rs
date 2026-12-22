@@ -1,4 +1,5 @@
 use pczt::Pczt;
+use transparent::builder::{PqSigner, PqSigningOutcome, PqSigningRequest};
 use zcash_primitives::transaction::Transaction;
 
 use super::support::*;
@@ -191,7 +192,32 @@ fn an_approval_counts_only_whole_and_for_its_payment() {
     borrowed.member = person(2);
     let mut stranger = approval.clone();
     stranger.member = person(4);
-    for wrong in [short, swapped, elsewhere, borrowed, stranger] {
+    let mut signer = seed(4).signer().unwrap();
+    signer.register(
+        crate::keys::origin(REGTEST, 0).unwrap(),
+        crate::keys::public_key(&person(4)),
+    );
+    let payment = pczt::roles::signer::Signer::new(Pczt::parse(&pczt).unwrap(), REGTEST).unwrap();
+    let requests: Vec<_> = (0..2)
+        .map(|input| {
+            PqSigningRequest::new(
+                crate::keys::public_key(&person(4)),
+                payment.pq_sighash(input).unwrap(),
+            )
+        })
+        .collect();
+    let PqSigningOutcome::Signed(signatures) = signer.sign(&requests).unwrap() else {
+        unreachable!()
+    };
+    let outsider = Approval {
+        payment: approval.payment,
+        member: person(4),
+        signatures: signatures
+            .iter()
+            .map(|signature| signature.as_bytes().to_vec())
+            .collect(),
+    };
+    for wrong in [outsider, short, swapped, elsewhere, borrowed, stranger] {
         assert!(!tally.is_valid(&wrong));
     }
 }
