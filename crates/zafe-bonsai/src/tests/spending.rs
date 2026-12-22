@@ -41,6 +41,8 @@ fn a_different_approver_for_each_payment_does_not_stretch_the_limit() {
                 world.live.push(Live {
                     id: checked.id(),
                     coins: checked.coins.clone(),
+                    values: vec![COIN; checked.coins.len()],
+                    nullifiers: Vec::new(),
                     outflow: checked.outflow,
                     waits: false,
                     expiry: checked.expiry,

@@ -71,10 +71,16 @@ fn a_staying_member_keeps_the_announced_key() {
 
 #[test]
 fn a_new_person_may_not_use_a_members_key() {
-    let mut disguised = member(3, 1);
+    let mut disguised = member(1, 2);
+    disguised.set = 1;
     disguised.seed_fingerprint = [6; 32];
     let next = Vault::new(REGTEST, 1, 2, vec![member(1, 1), member(2, 1), disguised]).unwrap();
-    assert_eq!(review(next, 0), Err(SetRefusal::BorrowedKey));
+    let mut ahead = announced(1);
+    ahead.announce(&member(1, 0), &[member(1, 2)]).unwrap();
+    assert_eq!(
+        NextSet::review(&vault(0, 2, &[1, 2, 3]), next, &ahead, 0),
+        Err(SetRefusal::BorrowedKey)
+    );
 }
 
 #[test]

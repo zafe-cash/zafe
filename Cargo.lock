@@ -3033,6 +3033,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a3219af97e23b350fa88ac560a9820cf718c008aa0eeb12d31a0eaeb9465e23"
 dependencies = [
  "either",
+ "proptest",
+ "rand 0.10.3",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -5138,6 +5141,7 @@ dependencies = [
  "jubjub",
  "lazy_static",
  "memuse",
+ "proptest",
  "rand 0.10.3",
  "rand_core 0.10.1",
  "rayon",
@@ -8138,7 +8142,9 @@ dependencies = [
  "zafe-proto",
  "zafe-relay",
  "zafe-update",
+ "zcash_address",
  "zcash_client_backend",
+ "zcash_primitives",
  "zcash_protocol",
  "zeroize",
  "zxcvbn",

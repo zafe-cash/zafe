@@ -17,6 +17,7 @@ fn propose(world: &World, coins: &[Coin], payees: &[Payee]) -> Result<Proposal, 
     propose_payment(
         &world.chain,
         &world.vault,
+        &[],
         coins,
         payees,
         &timing(None),

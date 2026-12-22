@@ -23,6 +23,13 @@ impl Tip {
     pub fn is_fresh(&self, now_secs: u64) -> bool {
         self.time_secs.abs_diff(now_secs) <= TIP_CLOCK_SECS
     }
+
+    pub fn keeps_pace_with(&self, earlier: Tip) -> bool {
+        let seconds = self.time_secs.saturating_sub(earlier.time_secs);
+        let expected = seconds / (3600 / u64::from(BLOCKS_PER_HOUR));
+        let allowed = expected / 10 + 3 * u64::from(BLOCKS_PER_HOUR);
+        u64::from(self.height) + allowed >= u64::from(earlier.height) + expected
+    }
 }
 
 impl<P: Parameters + Clone> Chain<P> {

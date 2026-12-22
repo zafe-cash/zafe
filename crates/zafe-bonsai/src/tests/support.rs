@@ -164,6 +164,9 @@ pub struct World {
     pub rules: RuleBook,
     pub left: Vec<Left>,
     pub live: Vec<Live>,
+    pub past: Vec<Vault>,
+    pub received: Vec<Coin>,
+    pub nullifiers: Vec<[u8; 32]>,
 }
 
 impl World {
@@ -177,6 +180,9 @@ impl World {
             coins: vec![coin(1, COIN), coin(2, COIN)],
             current: None,
             rules: book(None),
+            past: Vec::new(),
+            received: (1..=250).map(|number| coin(number, COIN)).collect(),
+            nullifiers: Vec::new(),
             left: Vec::new(),
             live: Vec::new(),
         }
@@ -197,6 +203,9 @@ impl World {
             vault: &self.vault,
             me: self.me,
             coins: &self.coins,
+            past: &self.past,
+            received: &self.received,
+            nullifiers: &self.nullifiers,
             current: self.current.as_ref().unwrap_or(&self.vault),
             rules: &self.rules,
             left: &self.left,
@@ -213,14 +222,10 @@ impl World {
         self.check(pczt, payees).err().unwrap_or_default()
     }
 
-    pub fn check_as(&self, number: u8, pczt: &[u8], intent: Intent<'_>) -> Checked {
+    pub fn approve_as(&self, number: u8, pczt: &[u8], intent: Intent<'_>) -> Approval {
         let mut view = self.view();
         view.me = member(number, self.vault.set());
-        check(&view, pczt, intent, &[]).unwrap()
-    }
-
-    pub fn approve_as(&self, number: u8, pczt: &[u8], intent: Intent<'_>) -> Approval {
-        approve(&self.check_as(number, pczt, intent), &seed(number)).unwrap()
+        approve(&view, pczt, intent, &[], &seed(number)).unwrap()
     }
 }
 
@@ -239,7 +244,7 @@ pub fn honest_draft<'a>(
     };
     let targets = read_payees(
         world.chain.params(),
-        &world.vault,
+        &[&world.vault],
         payees,
         world.tip,
         expiry,
@@ -333,6 +338,8 @@ pub fn live(number: u8, coins: &[u8], outflow: u64, proposer: u8, approvers: &[u
     Live {
         id: TxId::from_bytes([number; 32]),
         coins: coins.iter().map(|number| coin(*number, COIN).id).collect(),
+        values: vec![COIN; coins.len()],
+        nullifiers: Vec::new(),
         outflow,
         waits: false,
         expiry: TIP + WINDOW,

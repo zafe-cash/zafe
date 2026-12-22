@@ -5,6 +5,8 @@ use orchard::{
     note::{ExtractedNoteCommitment, Note, NoteVersion, Rho},
     note_encryption::{IronwoodDomain, IronwoodNoteEncryption},
     pczt::{Action, Bundle as ShieldedBundle},
+    primitives::redpallas::VerificationKey,
+    value::{NoteValue, ValueCommitTrapdoor, ValueCommitment},
     Anchor,
 };
 use pczt::{
@@ -31,11 +33,11 @@ use crate::{
     keys::MemberKey,
     members::NextSet,
     payment::{
-        self, Coin, Destination, Payee, PaymentError, Shape, Target, FINAL_SEQUENCE,
+        self, Coin, Destination, PaidAs, Payee, PaymentError, Shape, Target, FINAL_SEQUENCE,
         MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
-    spending::{period_total, CoinId, Left, Live, ThisPayment},
+    spending::{period_total, possible, CoinId, Left, Live, ThisPayment},
     vault::{cosigner_id, Vault},
 };
 
@@ -97,6 +99,8 @@ pub enum Refusal {
     ShieldedOutputUnreadable(usize),
     #[error("the shielded part isn't built as it should be")]
     WrongShieldedShape,
+    #[error("shielded action {0} reuses another payment's padding")]
+    ReusedPadding(usize),
     #[error("the shielded amounts don't add up")]
     WrongShieldedBalance,
     #[error("the fee is {actual}, not {expected}")]
@@ -144,8 +148,11 @@ pub struct View<'a, P> {
     pub now_secs: u64,
     pub vault: &'a Vault,
     pub current: &'a Vault,
+    pub past: &'a [Vault],
     pub me: MemberKey,
     pub coins: &'a [Coin],
+    pub received: &'a [Coin],
+    pub nullifiers: &'a [[u8; 32]],
     pub rules: &'a RuleBook,
     pub left: &'a [Left],
     pub live: &'a [Live],
@@ -153,8 +160,19 @@ pub struct View<'a, P> {
 }
 
 impl<P> View<'_, P> {
+    fn ours(&self) -> Vec<&Vault> {
+        self.past.iter().chain([self.vault, self.current]).collect()
+    }
+
     fn rules_in_force(&self) -> Option<Rules> {
         self.rules.in_force(self.tip.height)
+    }
+
+    fn holding(&self) -> Vec<Live> {
+        possible(self.live, self.received, self.tip.height, self.window)
+            .into_iter()
+            .filter(|payment| payment.holds_for(&self.me.public_key, self.tip.height))
+            .collect()
     }
 }
 
@@ -188,6 +206,7 @@ pub struct Checked {
     pub coins: Vec<CoinId>,
     pub spent: u64,
     pub payees: Vec<Payee>,
+    pub paid_as: Vec<PaidAs>,
     pub change: u64,
     pub fee: u64,
     pub outflow: u64,
@@ -244,6 +263,7 @@ pub fn check_move<P: Parameters + Clone>(
     pczts: &[Vec<u8>],
     next: &NextSet,
     replaces: &[TxId],
+    seen_at: u32,
 ) -> Result<CheckedMove, Vec<Refusal>> {
     let mut refusals = Vec::new();
     let mut payments: Vec<Checked> = Vec::new();
@@ -265,16 +285,6 @@ pub fn check_move<P: Parameters + Clone>(
     }
     let ids: Vec<TxId> = payments.iter().map(Checked::id).collect();
     held_coins(view, &ids, &moved, replaces, &mut refusals);
-    let proposed_at = payments
-        .iter()
-        .map(|payment| match (payment.wait, view.rules_in_force()) {
-            (Some(wait), Some(rules)) => wait
-                .lock_height
-                .saturating_sub(crate::rules::APPROVAL_BLOCKS + rules.delay.blocks()),
-            _ => payment.expiry.saturating_sub(view.window),
-        })
-        .min()
-        .unwrap_or(view.tip.height);
     let worth = payment::worth_moving(
         view.chain,
         view.vault,
@@ -284,7 +294,7 @@ pub fn check_move<P: Parameters + Clone>(
     .map_err(|error| vec![Refusal::BadPayee(error)])?;
     let forgotten = worth
         .iter()
-        .filter(|coin| coin.height <= proposed_at && !moved.contains(&coin.id))
+        .filter(|coin| coin.height <= seen_at && !moved.contains(&coin.id))
         .count();
     if forgotten > 0 {
         refusals.push(Refusal::LeavesCoins(forgotten));
@@ -321,9 +331,8 @@ fn held_coins<P>(
     replaces: &[TxId],
     refusals: &mut Vec<Refusal>,
 ) {
-    for payment in view.live {
+    for payment in view.holding() {
         if !these.contains(&payment.id)
-            && payment.holds_for(&view.me.public_key, view.tip.height)
             && payment.shares_a_coin(coins)
             && !replaces.contains(&payment.id)
         {
@@ -420,6 +429,7 @@ fn check_goal<P: Parameters + Clone>(
     if !pczt.sapling().spends().is_empty()
         || !pczt.sapling().outputs().is_empty()
         || !pczt.orchard().actions().is_empty()
+        || !has_our_empty_pools(view, &pczt)
     {
         refusals.push(Refusal::ForeignPool);
     }
@@ -437,6 +447,7 @@ fn check_goal<P: Parameters + Clone>(
     };
     let change = check_outputs(&pczt, &transfers.home, &mut remaining, &mut refusals);
     check_shielded(&pczt, &mut remaining, &mut refusals);
+    check_padding(view, &pczt, &mut refusals);
     if !remaining.targets.is_empty() {
         refusals.push(Refusal::MissingPayees(remaining.targets.len()));
     }
@@ -481,7 +492,7 @@ fn check_goal<P: Parameters + Clone>(
     };
     let counted = period_total(
         view.left,
-        view.live,
+        &view.holding(),
         &ThisPayment {
             id,
             coins: &coins,
@@ -530,6 +541,13 @@ fn check_goal<P: Parameters + Clone>(
         spent,
         payees: match goal {
             Goal::Pay(payees) => payees.to_vec(),
+            _ => Vec::new(),
+        },
+        paid_as: match goal {
+            Goal::Pay(payees) => payees
+                .iter()
+                .filter_map(|payee| payment::paid_as(view.chain.params(), &payee.address))
+                .collect(),
             _ => Vec::new(),
         },
         change: change_total,
@@ -658,7 +676,7 @@ fn expected_transfers<P: Parameters + Clone>(
     }
     let targets = match goal {
         Goal::Pay(payees) => {
-            payment::read_payees(view.chain.params(), view.vault, payees, view.tip, expiry)
+            payment::read_payees(view.chain.params(), &view.ours(), payees, view.tip, expiry)
                 .map_err(Refusal::BadPayee)?
         }
         _ => Vec::new(),
@@ -799,9 +817,51 @@ fn check_actions(
             Refusal::UnexpectedShieldedOutput(position)
         });
     }
+    let blinding: ValueCommitTrapdoor = bundle
+        .actions()
+        .iter()
+        .filter_map(|action| action.rcv().as_ref())
+        .sum();
+    let nothing = NoteValue::from_raw(0) - NoteValue::from_raw(0);
+    let expected = ValueCommitment::derive(nothing, blinding).to_bytes();
+    let binding = bundle
+        .bsk()
+        .as_ref()
+        .map(|key| <[u8; 32]>::from(&VerificationKey::from(key)));
+    let is_readable =
+        can_be_finished && bundle.actions().iter().all(|action| action.rcv().is_some());
+    if is_readable && binding != Some(expected) {
+        refusals.push(Refusal::WrongShieldedBalance);
+    }
     if stated != (paid, paid != 0) {
         refusals.push(Refusal::WrongShieldedBalance);
     }
+}
+
+fn check_padding<P>(view: &View<'_, P>, pczt: &Pczt, refusals: &mut Vec<Refusal>) {
+    let Ok(id) = pczt.txid() else {
+        return;
+    };
+    let others = view.holding();
+    let mut seen: Vec<[u8; 32]> = view.nullifiers.to_vec();
+    seen.extend(
+        others
+            .iter()
+            .filter(|payment| payment.id != id)
+            .flat_map(|payment| payment.nullifiers.iter().copied()),
+    );
+    for (position, action) in pczt.ironwood().actions().iter().enumerate() {
+        let nullifier = *action.spend().nullifier();
+        if seen.contains(&nullifier) {
+            refusals.push(Refusal::ReusedPadding(position));
+        }
+        seen.push(nullifier);
+    }
+}
+
+fn has_our_empty_pools<P: Parameters + Clone>(view: &View<'_, P>, pczt: &Pczt) -> bool {
+    payment::sample(view.chain, view.vault, view.tip)
+        .is_ok_and(|ours| ours.sapling() == pczt.sapling() && ours.orchard() == pczt.orchard())
 }
 
 fn is_empty_spend(action: &Action) -> bool {

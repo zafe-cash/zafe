@@ -11,6 +11,7 @@ fn paid(world: &World, coins: &[Coin], payees: &[Payee], delay: Option<Delay>) -
     let proposal = propose_payment(
         &world.chain,
         &world.vault,
+        &[],
         coins,
         payees,
         &timing(delay),

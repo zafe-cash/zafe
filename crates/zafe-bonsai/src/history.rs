@@ -25,12 +25,15 @@ pub struct Movement {
     pub outflow: u64,
     pub waited: bool,
     pub spends: Vec<CoinId>,
+    pub nullifiers: Vec<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct History {
     pub movements: Vec<Movement>,
     pub coins: Vec<(usize, Coin)>,
+    pub mining_rewards: Vec<(usize, Coin)>,
+    pub received: Vec<Coin>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -55,6 +58,8 @@ struct Read {
     outputs: Vec<(usize, Coin)>,
     pays_others: bool,
     waited: bool,
+    is_mining_reward: bool,
+    nullifiers: Vec<[u8; 32]>,
 }
 
 pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, HistoryError> {
@@ -70,6 +75,11 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
     let received: Vec<(usize, Coin)> = transactions
         .iter()
         .flat_map(|read| read.outputs.iter().copied())
+        .collect();
+    let rewards: BTreeSet<[u8; 32]> = transactions
+        .iter()
+        .filter(|read| read.is_mining_reward)
+        .map(|read| *read.id.as_ref())
         .collect();
     let mut spent = BTreeSet::new();
     let mut movements = Vec::new();
@@ -105,15 +115,25 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             outflow: outflow(spends, returned, read.pays_others),
             waited: read.waited,
             spends: ours.iter().map(|coin| coin.id).collect(),
+            nullifiers: read.nullifiers,
         });
     }
     movements.sort_by_key(|movement| (movement.height, *movement.id.as_ref()));
-    let mut coins: Vec<(usize, Coin)> = received
+    let all = received.iter().map(|(_, coin)| *coin).collect();
+    let mut unspent: Vec<(usize, Coin)> = received
         .into_iter()
         .filter(|(_, coin)| !spent.contains(&coin.id))
         .collect();
-    coins.sort_by_key(|(_, coin)| (coin.height, coin.id));
-    Ok(History { movements, coins })
+    unspent.sort_by_key(|(_, coin)| (coin.height, coin.id));
+    let (mining_rewards, coins) = unspent
+        .into_iter()
+        .partition(|(_, coin)| rewards.contains(&coin.id.txid));
+    Ok(History {
+        movements,
+        coins,
+        mining_rewards,
+        received: all,
+    })
 }
 
 fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryError> {
@@ -182,6 +202,17 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
         spends_ours,
         outputs,
         pays_others,
+        is_mining_reward: transaction.coinbase_bundle().is_some(),
+        nullifiers: transaction
+            .ironwood_bundle()
+            .map(|bundle| {
+                bundle
+                    .actions()
+                    .iter()
+                    .map(|action| action.nullifier().to_bytes())
+                    .collect()
+            })
+            .unwrap_or_default(),
         waited: is_waiting(
             transaction.lock_time(),
             u32::from(transaction.expiry_height()),
@@ -208,6 +239,13 @@ impl History {
             .iter()
             .filter(|(owner, _)| *owner == vault)
             .map(|(_, coin)| *coin)
+            .collect()
+    }
+
+    pub fn nullifiers(&self) -> Vec<[u8; 32]> {
+        self.movements
+            .iter()
+            .flat_map(|movement| movement.nullifiers.iter().copied())
             .collect()
     }
 

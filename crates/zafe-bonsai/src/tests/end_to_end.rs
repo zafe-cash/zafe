@@ -16,6 +16,7 @@ fn pay(world: &World, coins: usize, payees: &[Payee], delay: Option<Delay>) -> V
     propose_payment(
         &world.chain,
         &world.vault,
+        &[],
         &world.coins[..coins],
         payees,
         &timing(delay),
@@ -245,9 +246,8 @@ fn a_seed_signs_only_for_its_own_member() {
     let world = World::new();
     let payees = [legacy_payee(ZEC)];
     let pczt = pay(&world, 1, &payees, None);
-    let checked = world.check_as(1, &pczt, Intent::Pay(&payees));
     assert_eq!(
-        crate::approve::approve(&checked, &seed(2)),
+        crate::approve::approve(&world.view(), &pczt, Intent::Pay(&payees), &[], &seed(2)),
         Err(ApprovalError::OtherSeed)
     );
 }
@@ -386,7 +386,7 @@ fn all_coins_move_to_the_next_set_and_late_ones_follow() {
     .unwrap();
     assert!(proposals.len() > 1);
     let pczts: Vec<_> = proposals.into_iter().map(|one| one.pczt).collect();
-    let moved = check_move(&world.view(), &pczts, &next, &[]).unwrap();
+    let moved = check_move(&world.view(), &pczts, &next, &[], TIP).unwrap();
     assert_eq!(moved.left_behind, [coin(41, 10_000)]);
     assert!(moved.payments.iter().all(|payment| payment.wait.is_some()));
 

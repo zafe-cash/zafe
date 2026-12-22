@@ -23,11 +23,12 @@ use zcash_primitives::transaction::{
     sighash::{V7SighashData, V7SignatureContext},
     Transaction,
 };
-use zcash_protocol::TxId;
+use zcash_protocol::{consensus::Parameters, TxId};
 
 use crate::{
-    check::Checked,
+    check::{check, check_move, Checked, Intent, Refusal, View},
     keys::{self, MemberId, MemberSeed, PUBLIC_KEY_BYTES, SIGNATURE_BYTES},
+    members::NextSet,
     payment::{zatoshis, FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
     spending::{is_waiting, outflow, CoinId, Live},
     vault::Vault,
@@ -37,6 +38,8 @@ pub const APPROVAL_VERSION: u16 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ApprovalError {
+    #[error("the payment is refused: {0:?}")]
+    Refused(Vec<Refusal>),
     #[error("this seed belongs to another member")]
     OtherSeed,
     #[error("the payment can't be signed: {0}")]
@@ -104,7 +107,34 @@ impl Approval {
     }
 }
 
-pub fn approve(checked: &Checked, seed: &MemberSeed) -> Result<Approval, ApprovalError> {
+pub fn approve<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczt: &[u8],
+    intent: Intent<'_>,
+    replaces: &[TxId],
+    seed: &MemberSeed,
+) -> Result<Approval, ApprovalError> {
+    let checked = check(view, pczt, intent, replaces).map_err(ApprovalError::Refused)?;
+    sign(&checked, seed)
+}
+
+pub fn approve_move<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczts: &[Vec<u8>],
+    next: &NextSet,
+    replaces: &[TxId],
+    seen_at: u32,
+    seed: &MemberSeed,
+) -> Result<Vec<Approval>, ApprovalError> {
+    check_move(view, pczts, next, replaces, seen_at)
+        .map_err(ApprovalError::Refused)?
+        .payments
+        .iter()
+        .map(|checked| sign(checked, seed))
+        .collect()
+}
+
+fn sign(checked: &Checked, seed: &MemberSeed) -> Result<Approval, ApprovalError> {
     let signing = |error: String| ApprovalError::Signing(error);
     if seed.fingerprint() != checked.me().seed_fingerprint {
         return Err(ApprovalError::OtherSeed);
@@ -238,6 +268,17 @@ pub fn read_live(
                 txid: *input.prevout_txid(),
                 index: *input.prevout_index(),
             })
+            .collect(),
+        values: bundle
+            .pq_inputs()
+            .iter()
+            .map(|input| *input.value())
+            .collect(),
+        nullifiers: pczt
+            .ironwood()
+            .actions()
+            .iter()
+            .map(|action| *action.spend().nullifier())
             .collect(),
         outflow: outflow(spent, returned, pays_others),
         expiry: *pczt.global().expiry_height(),

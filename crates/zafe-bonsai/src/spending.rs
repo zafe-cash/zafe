@@ -1,12 +1,14 @@
 use zcash_protocol::TxId;
 
 use crate::{
+    chain::TIP_LEAD_BLOCKS,
     keys::MemberId,
     payment::{Coin, WAITING_SEQUENCE},
-    rules::{Period, SEND_BLOCKS},
+    rules::{Delay, Period, APPROVAL_BLOCKS, SEND_BLOCKS},
 };
 
 pub const REORG_MARGIN_BLOCKS: u32 = 30;
+const LONGEST_WAIT_BLOCKS: u32 = APPROVAL_BLOCKS + Delay::SevenDays.blocks() + SEND_BLOCKS;
 const EXACT_GROUP_LIMIT: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,6 +28,8 @@ pub struct Left {
 pub struct Live {
     pub id: TxId,
     pub coins: Vec<CoinId>,
+    pub values: Vec<u64>,
+    pub nullifiers: Vec<[u8; 32]>,
     pub outflow: u64,
     pub waits: bool,
     pub expiry: u32,
@@ -44,6 +48,19 @@ impl Live {
         u64::from(tip) <= u64::from(self.expiry) + u64::from(REORG_MARGIN_BLOCKS)
     }
 
+    pub fn is_possible(&self, received: &[Coin], tip: u32, window: u32) -> bool {
+        let longest = window.max(LONGEST_WAIT_BLOCKS);
+        let expires_in_time = u64::from(self.expiry)
+            <= u64::from(tip) + u64::from(TIP_LEAD_BLOCKS) + u64::from(longest);
+        expires_in_time
+            && self.coins.len() == self.values.len()
+            && self.coins.iter().zip(&self.values).all(|(id, value)| {
+                received
+                    .iter()
+                    .any(|coin| coin.id == *id && coin.value == *value)
+            })
+    }
+
     pub fn shares_a_coin(&self, coins: &[CoinId]) -> bool {
         self.coins.iter().any(|coin| coins.contains(coin))
     }
@@ -51,6 +68,13 @@ impl Live {
     pub fn holds_for(&self, me: &MemberId, tip: u32) -> bool {
         (self.approved_by_another() || self.approvers.contains(me)) && self.can_be_mined(tip)
     }
+}
+
+pub fn possible(live: &[Live], received: &[Coin], tip: u32, window: u32) -> Vec<Live> {
+    live.iter()
+        .filter(|payment| payment.is_possible(received, tip, window))
+        .cloned()
+        .collect()
 }
 
 pub fn is_waiting(lock_height: u32, expiry: u32, mut sequences: impl Iterator<Item = u32>) -> bool {

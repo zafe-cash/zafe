@@ -23,7 +23,8 @@ that design and code are in the git tag `mainnet-v0.1.31`, and why it was droppe
 
 - 2 to 10 members, k from 2 to n. One key per member. k = n shows today's warning.
 - A member's seed is 64 random bytes per vault, as identity seeds are today. It never leaves the phone
-  except in the backup.
+  except in the backup. It is a hash (BLAKE2b, personal `Zafe_MemberSeed_`) of the two seeds of the
+  member's app identity, so a backup of the identity restores the key as well.
 - The key for the vault's `s`-th set of members is the ZIP 48 key at account `s`, index 0, regular mode:
   `m_pq / 48' / coin_type' / s' / 133273' / 0' / (0', [01, 00])`.
 - ZIP 48 forbids using one account's key in two policies. `s` is used up
@@ -38,7 +39,13 @@ Today's flow: create, invite, join, compare four words, done. What differs:
 
 - The key generation rounds go. Each app sends one public key, sealed to the other members.
 - The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
-  member's commitment before anything is revealed.
+  member's commitment before anything is revealed. Commitments hide the policy, and a member whose invite
+  had other settings finds out here, before any key is sent.
+- The creator picks the network, the first block, how long payments stay open and the policy; the invite
+  carries them. A joiner refuses a first block more than 100 blocks above the tip.
+- Every member signs one description of the vault: members, keys, k, policy hash, spending policy and the
+  other settings. Its hash is the vault ID that policy changes and later keys are signed for. The creator
+  writes it as the first log entry, and only then sends the log key.
 - Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares the full policy
   hash with the others.
 - ZIP 48 doesn't allow showing the address until the member has confirmed k and n and has a backup of the
@@ -69,6 +76,10 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
    - every input is this vault's coin, with its exact script and key origins
    - every output is a payee as shown or change to this vault; shielded outputs are recomputed from
      their contents, so the payee can really open them
+   - no payee is this vault, at its current or any earlier address: money to an old address would look
+     like it left without counting, or like it stayed when it didn't
+   - the shielded part can really be finished: its binding key fits its amounts, the empty pools are
+     exactly as our builder leaves them, and its padding isn't used by another payment this phone knows
    - the exact fee, and `zip233_amount` of zero, so nothing is burned
    - lock time, sequence and expiry as in §6
    - no coin held by another live payment, unless this one replaces it
@@ -91,6 +102,12 @@ held, and what a new payment can use.
 A payment is at most 300,000 bytes. Beyond that the app first joins coins with a payment to itself.
 If less than 57 zatoshi would be left over, no exact fee is possible, and the app asks for another amount.
 Change is split into up to 4 coins, so one waiting payment doesn't tie up the whole balance.
+
+A mining reward paid to the vault is shown but never used: nodes refuse to spend one next to transparent
+change, so it needs another tool.
+
+The app says of every payee whether it is paid shielded or in public. A unified address with a Sapling
+and a transparent receiver is paid in public, because Zafe can't pay Sapling, and the app warns about it.
 
 A declined payment that someone already approved can still be sent until it expires. The app says so.
 
@@ -130,8 +147,14 @@ the limit, this payment waits.
 - The period is the one of the policy in force at the tip, also for payments made under an earlier policy.
 - Where payments share coins, the count is the most that could really leave. Payments back to the vault
   don't count.
-- Two members who each propose and approve their own payment don't see each other's in the count, so
-  together they can go over once.
+- **One dishonest member can still go over the limit by finishing what others proposed.** Up to n − 1
+  honest members may each have an open proposal within the limit that only they approved. None of them
+  counts the others', so with 2 of n one dishonest member can approve all of them at once, and in the
+  worst case n − 1 times the limit leaves without a delay. Counting payments that only their proposer
+  approved would close this, but then one member could use up everyone's limit.
+- A payment in the log counts, and holds coins, only if this phone knows its coins with those values, and
+  if it expires no later than an app would accept. Otherwise a few members could log a payment from
+  invented coins and make every other payment wait.
 - A server that hides log entries from some members can still make them count too little. The chain shows
   it afterwards, and the unapproved-spend alert covers it.
 
@@ -146,6 +169,10 @@ a 1-day delay goes out 2 days after the proposal.
 | Input sequence | `0xFFFFFFFF` | `0xFFFFFFFE` on every input |
 | Expiry | `T +` the vault's window | `lock_time +` 2 days |
 
+- The app checks a payment again at the moment it signs, not only when it showed it.
+- A server could report a low height with a fresh time and make a delay look longer than it is. So an app
+  remembers the last tip it saw and refuses to sign when the height has fallen behind the clock by more
+  than a tenth of the blocks due since, plus 3 hours. A phone with no earlier tip can't notice this.
 - An app signs an over-limit payment only while `lock_time ≥ its own tip + D`, so the full delay is still
   ahead of every signature. The tip has to be within 30 minutes of the phone's clock.
 - With `0xFFFFFFFF` everywhere the lock is ignored, so apps check the sequence.
@@ -178,6 +205,12 @@ everything a shorter one does and more, so it never lets more out. Anything else
 mixed change or turning it off, applies at a fixed height `E ≥ T + A + D` under the old policy, and apps
 sign only while `E ≥ their tip + D`. Otherwise someone could turn it off and then drain the vault. k
 members can cancel it before `E`.
+
+The log doesn't say reliably when an entry was written, so a member could keep an old, almost approved
+change and complete it months later, after `E`. Each phone therefore notes the height at which it first
+saw a change complete. If the change loosens what that phone enforces, it starts there no sooner than one
+full old delay after that height, whatever the change says. A phone that was off, or was just restored,
+enforces the older, stricter policy for up to that long.
 
 Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
 payment. The signed text holds the vault ID, the new limit, period and delay, `E` and a hash that chains every policy before

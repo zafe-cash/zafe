@@ -108,6 +108,9 @@ fn another_network() {
         me: world.me,
         coins: &world.coins,
         current: &world.vault,
+        past: &[],
+        received: &[],
+        nullifiers: &[],
         rules: &world.rules,
         left: &[],
         live: &[],
@@ -784,10 +787,10 @@ fn a_move_from_an_old_address() {
     )
     .unwrap()
     .pczt];
-    assert!(check_move(&world.view(), &pczts, &next, &[]).is_ok());
+    assert!(check_move(&world.view(), &pczts, &next, &[], TIP).is_ok());
     world.current = Some(vault(2, 2, &[1, 2, 3]));
     assert_eq!(
-        check_move(&world.view(), &pczts, &next, &[]).unwrap_err(),
+        check_move(&world.view(), &pczts, &next, &[], TIP).unwrap_err(),
         [Refusal::NotTheCurrentAddress]
     );
 }
@@ -821,11 +824,11 @@ fn a_move_that_forgets_a_coin() {
     let whole = moving(&world.coins, Some(Delay::OneDay));
     let hasty = moving(&world.coins, None);
     assert_eq!(
-        check_move(&world.view(), &partial, &next, &[]).unwrap_err(),
+        check_move(&world.view(), &partial, &next, &[], TIP).unwrap_err(),
         [Refusal::LeavesCoins(1)]
     );
     assert_eq!(
-        check_move(&world.view(), &hasty, &next, &[]).unwrap_err(),
+        check_move(&world.view(), &hasty, &next, &[], TIP).unwrap_err(),
         [Refusal::MustWait]
     );
     assert_eq!(
@@ -833,7 +836,8 @@ fn a_move_that_forgets_a_coin() {
             &world.view(),
             &[whole[0].clone(), whole[0].clone()],
             &next,
-            &[]
+            &[],
+            TIP
         )
         .unwrap_err(),
         [Refusal::CoinTwice]
@@ -841,11 +845,11 @@ fn a_move_that_forgets_a_coin() {
     let mut late = coin(3, COIN);
     late.height = TIP + 1;
     world.coins.push(late);
-    let moved = check_move(&world.view(), &whole, &next, &[]).unwrap();
+    let moved = check_move(&world.view(), &whole, &next, &[], TIP).unwrap();
     assert_eq!(moved.left_behind, [late]);
     world.rules = book(None);
     world.coins.pop();
-    assert!(check_move(&world.view(), &hasty, &next, &[]).is_ok());
+    assert!(check_move(&world.view(), &hasty, &next, &[], TIP).is_ok());
     assert_eq!(BLOCKS_PER_DAY, 3456);
 }
 
@@ -868,14 +872,14 @@ fn a_move_over_a_held_coin_names_what_it_replaces() {
     let holder = live(50, &[2], ZEC, 2, &[3]);
     world.live = vec![holder.clone()];
     assert_eq!(
-        check_move(&world.view(), &pczts, &next, &[]).unwrap_err(),
+        check_move(&world.view(), &pczts, &next, &[], TIP).unwrap_err(),
         [Refusal::CoinHeld(holder.id)]
     );
-    let moved = check_move(&world.view(), &pczts, &next, &[holder.id]).unwrap();
+    let moved = check_move(&world.view(), &pczts, &next, &[holder.id], TIP).unwrap();
     let mut approved = live(51, &[1, 2], 0, 1, &[1, 3]);
     approved.id = moved.payments[0].id();
     world.live = vec![approved];
-    assert!(check_move(&world.view(), &pczts, &next, &[]).is_ok());
+    assert!(check_move(&world.view(), &pczts, &next, &[], TIP).is_ok());
 }
 
 #[test]

@@ -15,4 +15,5 @@ compile_error!("test-delay shortens the network-enforced delay and never ships")
 #[cfg(test)]
 mod tests;
 
+pub use pczt::Pczt;
 pub use zcash_protocol::TxId;

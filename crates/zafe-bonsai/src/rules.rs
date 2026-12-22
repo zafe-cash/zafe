@@ -24,7 +24,7 @@ pub enum Delay {
 }
 
 impl Delay {
-    pub fn days(self) -> u8 {
+    pub const fn days(self) -> u8 {
         match self {
             Delay::OneDay => 1,
             Delay::ThreeDays => 3,
@@ -32,8 +32,8 @@ impl Delay {
         }
     }
 
-    pub fn blocks(self) -> u32 {
-        u32::from(self.days()) * DELAY_DAY_BLOCKS
+    pub const fn blocks(self) -> u32 {
+        self.days() as u32 * DELAY_DAY_BLOCKS
     }
 
     pub fn from_days(days: u8) -> Option<Self> {
@@ -61,7 +61,7 @@ impl Period {
     }
 
     pub fn blocks(self) -> u32 {
-        u32::from(self.days()) * BLOCKS_PER_DAY
+        self.days() as u32 * BLOCKS_PER_DAY
     }
 
     pub fn from_days(days: u8) -> Option<Self> {
@@ -232,6 +232,8 @@ pub enum PolicyRefusal {
 pub struct RuleBook {
     vault_id: [u8; 32],
     head: [u8; 32],
+    created: Option<Rules>,
+    accepted: Vec<PolicyChange>,
     first: Option<Rules>,
     scheduled: Vec<(u32, Option<Rules>)>,
 }
@@ -247,6 +249,8 @@ impl RuleBook {
         Self {
             vault_id,
             head: created.hash(),
+            created: rules,
+            accepted: Vec::new(),
             first: rules,
             scheduled: Vec::new(),
         }
@@ -341,17 +345,49 @@ impl RuleBook {
         }
         let mut next = self.clone();
         next.head = change.hash();
-        match change.starts {
+        next.accepted.push(*change);
+        next.apply(change.starts, change.rules);
+        Ok(next)
+    }
+
+    fn apply(&mut self, starts: Starts, rules: Option<Rules>) {
+        match starts {
             Starts::AtOnce => {
-                next.first = change.rules;
-                next.scheduled.clear();
+                self.first = rules;
+                self.scheduled.clear();
             }
             Starts::AtHeight(start) => {
-                next.scheduled.retain(|(earlier, _)| *earlier < start);
-                next.scheduled.push((start, change.rules));
+                self.scheduled.retain(|(earlier, _)| *earlier < start);
+                self.scheduled.push((start, rules));
             }
         }
-        Ok(next)
+    }
+
+    pub fn accepted(&self) -> &[PolicyChange] {
+        &self.accepted
+    }
+
+    pub fn as_seen(&self, seen_at: impl Fn(&[u8; 32]) -> u32) -> Self {
+        let mut book = Self {
+            first: self.created,
+            scheduled: Vec::new(),
+            ..self.clone()
+        };
+        for change in &self.accepted {
+            let seen = seen_at(&change.hash());
+            let starts = match book.in_force(seen) {
+                Some(old) if !is_as_strict(change.rules, Some(old)) => {
+                    let full_delay = seen.saturating_add(old.delay.blocks());
+                    Starts::AtHeight(match change.starts {
+                        Starts::AtOnce => full_delay,
+                        Starts::AtHeight(height) => height.max(full_delay),
+                    })
+                }
+                _ => change.starts,
+            };
+            book.apply(starts, change.rules);
+        }
+        book
     }
 
     fn follows(&self, change: &PolicyChange) -> Result<(), PolicyRefusal> {

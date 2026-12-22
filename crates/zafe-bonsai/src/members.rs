@@ -146,8 +146,10 @@ impl NextSet {
             }
         }
         let borrowed = joining.iter().any(|member| {
-            ahead.0.values().any(|known| *known == member.public_key)
-                || current.has_member(&member.public_key)
+            ahead.0.iter().any(|((owner, _), known)| {
+                *known == member.public_key
+                    && staying.iter().any(|stays| stays.seed_fingerprint == *owner)
+            }) || current.has_member(&member.public_key)
         });
         if borrowed {
             return Err(SetRefusal::BorrowedKey);

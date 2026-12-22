@@ -3,6 +3,7 @@ use pczt::{
     roles::{creator::Creator, io_finalizer::IoFinalizer, updater::Updater},
     Pczt,
 };
+use rand_chacha::{rand_core::SeedableRng, ChaCha20Rng};
 use rand_core::CryptoRng;
 use transparent::{
     address::TransparentAddress,
@@ -44,6 +45,7 @@ pub const FINAL_SEQUENCE: u32 = u32::MAX;
 pub const WAITING_SEQUENCE: u32 = u32::MAX - 1;
 pub const LEGACY_DUST: u64 = 54;
 
+const SAMPLE_VALUE: u64 = 100_000_000;
 const SEARCH_STEPS: usize = 100_000;
 const CHANGE_WORTH_SPENDS: u64 = 10;
 const MIN_SHIELDED_ACTIONS: usize = 2;
@@ -108,6 +110,26 @@ pub(crate) fn library<E: std::fmt::Debug>(step: &'static str) -> impl FnOnce(E) 
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidAs {
+    Shielded,
+    Public,
+    PublicThoughShielded,
+}
+
+pub fn paid_as<P: Parameters>(params: &P, address: &str) -> Option<PaidAs> {
+    match Address::decode(params, address)? {
+        Address::Transparent(_) => Some(PaidAs::Public),
+        Address::Unified(unified) => match (unified.orchard(), unified.transparent()) {
+            (Some(_), _) => Some(PaidAs::Shielded),
+            (None, Some(_)) if unified.sapling().is_some() => Some(PaidAs::PublicThoughShielded),
+            (None, Some(_)) => Some(PaidAs::Public),
+            (None, None) => None,
+        },
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
     Transparent(TransparentAddress),
@@ -124,7 +146,7 @@ pub(crate) struct Target {
 
 pub(crate) fn read_payees<P: Parameters>(
     params: &P,
-    vault: &Vault,
+    ours: &[&Vault],
     payees: &[Payee],
     tip: Tip,
     expiry: u32,
@@ -132,13 +154,13 @@ pub(crate) fn read_payees<P: Parameters>(
     payees
         .iter()
         .enumerate()
-        .map(|(position, payee)| read_payee(params, vault, payee, tip, expiry, position))
+        .map(|(position, payee)| read_payee(params, ours, payee, tip, expiry, position))
         .collect()
 }
 
 fn read_payee<P: Parameters>(
     params: &P,
-    vault: &Vault,
+    ours: &[&Vault],
     payee: &Payee,
     tip: Tip,
     expiry: u32,
@@ -180,7 +202,10 @@ fn read_payee<P: Parameters>(
     if payee.amount < smallest {
         return Err(PaymentError::AmountTooSmall(position));
     }
-    if destination == Destination::Pq(vault.receiver()) {
+    if ours
+        .iter()
+        .any(|vault| destination == Destination::Pq(vault.receiver()))
+    {
         return Err(PaymentError::PaysTheVault(position));
     }
     if payee.memo.is_some() && !matches!(destination, Destination::Shielded(_)) {
@@ -632,6 +657,41 @@ fn plan<'a, P: Parameters + Clone>(
     })
 }
 
+pub(crate) fn sample<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    tip: Tip,
+) -> Result<Pczt, PaymentError> {
+    let coins = [Coin {
+        id: CoinId {
+            txid: [1; 32],
+            index: 0,
+        },
+        value: SAMPLE_VALUE,
+        height: tip.height,
+    }];
+    let height = tip.height.saturating_add(1);
+    let shape = Shape {
+        vault,
+        inputs: 1,
+        targets: &[],
+        home_coins: 1,
+    };
+    let fee = shape.fee(chain.params(), height)?;
+    let draft = Draft {
+        from: vault,
+        home: vault,
+        coins: coins.to_vec(),
+        targets: Vec::new(),
+        home_values: vec![SAMPLE_VALUE.saturating_sub(fee)],
+        fee,
+        lock_height: None,
+        expiry: height,
+        height,
+    };
+    finish_draft(chain, &draft, &mut ChaCha20Rng::from_seed([0; 32]))
+}
+
 fn publish<P: Parameters + Clone>(
     chain: &Chain<P>,
     draft: Draft<'_>,
@@ -652,6 +712,7 @@ fn publish<P: Parameters + Clone>(
 pub fn propose_payment<P: Parameters + Clone>(
     chain: &Chain<P>,
     vault: &Vault,
+    past: &[Vault],
     coins: &[Coin],
     payees: &[Payee],
     timing: &Timing,
@@ -661,7 +722,8 @@ pub fn propose_payment<P: Parameters + Clone>(
         return Err(PaymentError::NoCoins);
     }
     let (_, expiry) = timing.heights(chain)?;
-    let targets = read_payees(chain.params(), vault, payees, timing.tip, expiry)?;
+    let ours: Vec<&Vault> = past.iter().chain([vault]).collect();
+    let targets = read_payees(chain.params(), &ours, payees, timing.tip, expiry)?;
     publish(
         chain,
         plan(chain, vault, vault, coins, targets, timing)?,
@@ -738,7 +800,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     timing: &Timing,
 ) -> Result<Vec<Coin>, PaymentError> {
     let (_, expiry) = timing.heights(chain)?;
-    let targets = read_payees(chain.params(), vault, payees, timing.tip, expiry)?;
+    let targets = read_payees(chain.params(), &[vault], payees, timing.tip, expiry)?;
     let mut free = holds.free(coins, replaces);
     free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
     let mut chosen = one_coin_of_each(&free, holds.live, replaces)?;
