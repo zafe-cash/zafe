@@ -15,8 +15,7 @@ import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/received/received_row.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
-import 'package:zafe/src/rust/api/received.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _bob = '5e17b2c9a4d86f3310ab77e2c4d9f1086b3a2c5d7e9f0a1b2c3d4e5f6a7b8c9d';
@@ -47,18 +46,10 @@ rust.ProposalInfo _proposal(
   rejectionThreshold: 2,
   createdAt: BigInt.from(1790000000),
   txid: null,
-  signingStarted: false,
-  oneTap: true,
-  ready: false,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: 0,
-  needsReapproval: false,
-  stillSendable: false,
-  maybeSigned: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
-  needsNewProposal: false,
-  canApproveAgain: false,
+  oneMemberCancels: false,
 );
 
 Future<void> _loadFonts() async {

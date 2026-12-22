@@ -11,21 +11,13 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     log_cache::LogCache,
     moves::{MoveLink, MoveMessage},
-    node::{
-        self, create_vault, followed_relay_in, join_vault, load_state, run_keygen, seal, set_name,
-        Invite, KeygenOptions, MoveStatus, NodeError, VaultMaterial,
-    },
+    node::{self, followed_relay_in, load_state, set_name, MoveStatus, NodeError, VaultMaterial},
     relay_client::RelayClient,
 };
 use zafe_proto::{Envelope, Identity, Kind, MailboxId};
-use zcash_protocol::memo::MemoBytes;
 
 pub mod common;
-use common::{
-    build_pczt, nu6_3_network, receive_ironwood_note,
-    relay_vault::{member_dir, safety_words, setup_key},
-    witness, Out, TARGET_HEIGHT,
-};
+use common::relay_vault::vault_at;
 use zafe_relay::Relay;
 
 async fn serve(relay: Relay) -> String {
@@ -82,7 +74,7 @@ impl World {
 
     fn here(&self, i: usize) -> RelayClient {
         let m = self.material(i);
-        self.client(i, m.relay.url.as_deref().unwrap_or(&self.old))
+        self.client(i, &m.relay.url)
     }
 
     async fn len(&self, i: usize, client: &RelayClient) -> u64 {
@@ -120,28 +112,6 @@ impl World {
         .await
     }
 
-    async fn announce_all(&self) {
-        for i in 0..self.ids.len() {
-            self.announce(i).await;
-        }
-    }
-
-    async fn announce(&self, i: usize) {
-        let client = self.old(i);
-        let m = self.material(i);
-        let (mut chain, mut state) = load_state(&client, &self.ids[i], &m).await.unwrap();
-        node::announce_version(
-            &client,
-            &self.ids[i],
-            &m,
-            &mut chain,
-            &mut state,
-            &mut StdRng::seed_from_u64(300 + i as u64),
-        )
-        .await
-        .unwrap();
-    }
-
     async fn move_to(&self, i: usize, url: &str) -> Result<node::MoveStarted, NodeError> {
         node::move_vault(
             &self.old(i),
@@ -170,14 +140,6 @@ impl World {
     }
 }
 
-fn opts(creator: bool) -> KeygenOptions {
-    KeygenOptions {
-        creator_birthday_height: creator.then_some(2),
-        creator_expiry_blocks: None,
-        max_birthday: None,
-    }
-}
-
 async fn world(t: u16, n: u16, seed: u64) -> World {
     world_on(t, n, seed, serve(Relay::new()).await).await
 }
@@ -185,44 +147,7 @@ async fn world(t: u16, n: u16, seed: u64) -> World {
 async fn world_on(t: u16, n: u16, seed: u64, old: String) -> World {
     let dir = tempfile::tempdir().unwrap();
     let relay = RelayClient::new(&old).with_log_cache(None);
-    let mut rng = StdRng::seed_from_u64(seed);
-    let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
-    let invite = create_vault(&relay, &ids[0], "Grants", t, n, &mut rng)
-        .await
-        .unwrap();
-    let invite = Invite::decode(&invite.encode()).unwrap();
-    for id in &ids[1..] {
-        join_vault(&relay, id, &invite).await.unwrap();
-    }
-    seal(&relay, &ids[0], &invite).await.unwrap();
-    let words = futures::future::join_all(ids.iter().map(|id| safety_words(&relay, id, &invite)))
-        .await
-        .into_iter()
-        .map(Result::unwrap)
-        .next()
-        .unwrap();
-    let net = nu6_3_network();
-    let material = futures::future::join_all(ids.iter().enumerate().map(|(i, id)| {
-        let (relay, invite, words, net) = (&relay, &invite, &words, &net);
-        async move {
-            run_keygen(
-                relay,
-                id,
-                invite,
-                words,
-                net,
-                "regtest",
-                opts(i == 0),
-                member_dir(relay, id),
-                setup_key(id),
-                &mut StdRng::seed_from_u64(seed + 10 + i as u64),
-                Duration::from_secs(120),
-            )
-            .await
-            .unwrap()
-        }
-    }))
-    .await;
+    let (ids, material) = vault_at(&relay, t, n, seed).await;
     let w = World {
         dir,
         old,
@@ -238,7 +163,6 @@ async fn world_on(t: u16, n: u16, seed: u64, old: String) -> World {
 #[tokio::test]
 async fn a_withdrawn_arrival_never_moves_its_phone() {
     let w = world(2, 4, 21).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -273,7 +197,7 @@ async fn a_withdrawn_arrival_never_moves_its_phone() {
         "Bob withdrew: his phone must not follow the switch on its own ({wrote:?})"
     );
     assert_ne!(
-        followed_relay_in(&w.cache_dir(1), &w.material[1]).and_then(|r| r.url),
+        followed_relay_in(&w.cache_dir(1), &w.material[1]).map(|r| r.url),
         Some(zafe_core::moves::normalize_relay_url(&new).unwrap())
     );
 }
@@ -281,7 +205,6 @@ async fn a_withdrawn_arrival_never_moves_its_phone() {
 #[tokio::test]
 async fn a_withdrawn_phone_stops_and_follows_only_on_a_tap() {
     let w = world(2, 4, 22).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -333,7 +256,6 @@ async fn a_withdrawn_phone_stops_and_follows_only_on_a_tap() {
 #[tokio::test]
 async fn a_movers_cancel_on_the_old_relay_stops_the_switch() {
     let w = world(2, 3, 23).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     node::cancel_move(
@@ -362,7 +284,6 @@ async fn a_movers_cancel_on_the_old_relay_stops_the_switch() {
 #[tokio::test]
 async fn a_mover_that_cancelled_follows_only_on_a_tap() {
     let w = world(2, 3, 24).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     node::cancel_move(
@@ -408,7 +329,6 @@ async fn a_mover_that_cancelled_follows_only_on_a_tap() {
 #[tokio::test]
 async fn the_movers_cancel_ends_the_move_whatever_the_arrival_order() {
     let w = world(2, 4, 25).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -448,7 +368,6 @@ async fn the_movers_cancel_ends_the_move_whatever_the_arrival_order() {
 #[tokio::test]
 async fn a_member_cant_claim_another_members_move() {
     let w = world(2, 3, 26).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let label = w.material[0].label();
@@ -513,7 +432,6 @@ async fn a_member_cant_claim_another_members_move() {
 #[tokio::test]
 async fn a_cancelled_phone_cant_arrive_again() {
     let w = world(2, 4, 27).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -535,7 +453,6 @@ async fn a_cancelled_phone_cant_arrive_again() {
 #[tokio::test]
 async fn an_arrival_served_after_its_cancel_doesnt_count() {
     let w = world(2, 4, 28).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -570,7 +487,6 @@ async fn an_arrival_served_after_its_cancel_doesnt_count() {
 #[tokio::test]
 async fn an_arrived_phone_doesnt_write_while_its_new_relay_is_down() {
     let w = world(2, 5, 29).await;
-    w.announce_all().await;
     let (new, down) = serve_breakable(Relay::new(), "/").await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -601,7 +517,6 @@ async fn an_arrived_phone_doesnt_write_while_its_new_relay_is_down() {
 async fn a_write_waits_until_the_move_notices_can_be_read() {
     let (old, inbox_down) = serve_breakable(Relay::new(), "/v1/inbox").await;
     let w = world_on(2, 3, 30, old).await;
-    w.announce_all().await;
     inbox_down.store(true, Ordering::SeqCst);
 
     let old_len = w.old_len().await;
@@ -613,7 +528,6 @@ async fn a_write_waits_until_the_move_notices_can_be_read() {
 #[tokio::test]
 async fn a_phone_that_wrote_after_the_switch_can_still_follow() {
     let w = world(2, 3, 33).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(w.follow(1, &started.link).await.unwrap().switched);
@@ -649,108 +563,9 @@ async fn a_phone_that_wrote_after_the_switch_can_still_follow() {
     );
 }
 
-async fn approve_with_store(
-    relay: &RelayClient,
-    me: &Identity,
-    m: &VaultMaterial,
-    proposal: [u8; 16],
-    store: &mut zafe_core::session::MemoryNonceStore,
-) -> Vec<Vec<u8>> {
-    node::approve(
-        relay,
-        me,
-        m,
-        &nu6_3_network(),
-        &node::ChainView {
-            tip: TIP,
-            spends: Vec::new(),
-            dropped: Vec::new(),
-        },
-        proposal,
-        store,
-        &mut zafe_core::session::MemoryPoolStore::default(),
-        &mut StdRng::seed_from_u64(proposal[0].into()),
-    )
-    .await
-    .unwrap();
-    let (_, state) = load_state(relay, me, m).await.unwrap();
-    state.proposals[&proposal].approvals[&me.public().sig_pk].clone()
-}
-
-#[tokio::test]
-async fn following_a_switch_retires_the_nonce_of_a_dropped_vote() {
-    let w = world(2, 3, 38).await;
-    w.announce_all().await;
-    let id = propose(&w.old(0), &w.ids[0], &w.material[0], 9).await;
-    let new = serve(Relay::new()).await;
-    let started = w.move_to(0, &new).await.unwrap();
-    assert!(w.follow(1, &started.link).await.unwrap().switched);
-    withhold(
-        &w.old,
-        &w.ids[2],
-        w.material[2].label(),
-        Kind::MoveNotice,
-        None,
-    )
-    .await;
-    let mut carol = zafe_core::session::MemoryNonceStore::default();
-    let dropped = approve_with_store(&w.old(2), &w.ids[2], &w.material[2], id, &mut carol).await;
-
-    let status = w.follow(2, &started.link).await;
-    assert!(matches!(status, Ok(ref s) if s.switched), "{status:?}");
-    let again = approve_with_store(&w.here(2), &w.ids[2], &w.material(2), id, &mut carol).await;
-    assert_ne!(
-        again, dropped,
-        "the switch dropped Carol's vote: its nonce is retired, never reposted"
-    );
-}
-
-#[tokio::test]
-async fn a_dropped_part_with_a_possibly_signed_payment_is_never_dropped() {
-    let w = world(2, 3, 34).await;
-    w.announce_all().await;
-    let new = serve(Relay::new()).await;
-    let started = w.move_to(0, &new).await.unwrap();
-    assert!(w.follow(1, &started.link).await.unwrap().switched);
-    withhold(
-        &w.old,
-        &w.ids[2],
-        w.material[2].label(),
-        Kind::MoveNotice,
-        None,
-    )
-    .await;
-
-    let id = propose(&w.old(2), &w.ids[2], &w.material[2], 7).await;
-    approve_on(&w.old(2), &w.ids[2], &w.material[2], id, 2).await;
-    let bob_old = RelayClient::new(&w.old)
-        .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("bob-old"))));
-    approve_on(&bob_old, &w.ids[1], &w.material[1], id, 1).await;
-    let (_, state) = load_state(&w.old(2), &w.ids[2], &w.material(2))
-        .await
-        .unwrap();
-    assert!(state.proposals[&id].possibly_signed, "precondition");
-    let before = LogCache::in_dir(w.cache_dir(2))
-        .read(&w.material[2].descriptor.vault_id)
-        .unwrap()
-        .len();
-
-    let status = w.follow(2, &started.link).await;
-    assert!(
-        matches!(status, Err(NodeError::RelayForked { .. })),
-        "{status:?}"
-    );
-    let after = LogCache::in_dir(w.cache_dir(2))
-        .read(&w.material[2].descriptor.vault_id)
-        .unwrap()
-        .len();
-    assert_eq!(after, before, "Carol's copy is untouched");
-}
-
 #[tokio::test]
 async fn a_members_garbage_move_messages_dont_stop_writes() {
     let w = world(2, 3, 35).await;
-    w.announce_all().await;
     let label = w.material[0].label();
     for kind in [Kind::MoveNotice, Kind::MoveCancelled, Kind::Arrival] {
         let env = Envelope::sealed(
@@ -771,12 +586,11 @@ async fn a_members_garbage_move_messages_dont_stop_writes() {
 #[tokio::test]
 async fn an_early_write_to_the_new_relay_is_a_move_conflict() {
     let w = world(2, 3, 31).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
 
     let mut m = w.material(2);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -813,12 +627,11 @@ async fn an_early_write_to_the_new_relay_is_a_move_conflict() {
 #[tokio::test]
 async fn a_tap_on_move_doesnt_take_a_new_relay_entry_into_the_copy() {
     let w = world(2, 5, 32).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
 
     let mut m = w.material(4);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -853,7 +666,6 @@ async fn a_tap_on_move_doesnt_take_a_new_relay_entry_into_the_copy() {
 #[tokio::test]
 async fn an_arrived_phone_writes_here_again_once_its_move_expires() {
     let w = world(2, 5, 36).await;
-    w.announce_all().await;
     let (new, down) = serve_breakable(Relay::new(), "/").await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut target = started.target.clone();
@@ -966,84 +778,13 @@ async fn serve_breakable(relay: Relay, path: &'static str) -> (String, Arc<Atomi
     (format!("http://{addr}"), down)
 }
 
-const TIP: u32 = TARGET_HEIGHT - 1;
-
-async fn propose(relay: &RelayClient, author: &Identity, m: &VaultMaterial, id: u8) -> [u8; 16] {
-    use orchard::keys::Scope;
-    let fvk = m.vault_keys().unwrap().fvk().clone();
-    let note = receive_ironwood_note(&fvk, fvk.address_at(1u32, Scope::External), 1_000_000);
-    let (anchor, path) = witness(&note);
-    let pczt = build_pczt(
-        &fvk,
-        note,
-        path,
-        anchor,
-        vec![Out {
-            ovk: Some(fvk.to_ovk(Scope::Internal)),
-            recipient: fvk.address_at(0u32, Scope::Internal),
-            value: 990_000,
-            memo: MemoBytes::empty(),
-        }],
-    );
-    let event = zafe_core::vault::VaultEvent::Proposal {
-        id: [id; 16],
-        payments: vec![],
-        pczt_hash: zafe_core::session::pczt_hash(&pczt).unwrap(),
-        pczt: pczt.serialize().unwrap(),
-        tip_height: TIP,
-        created_at: 0,
-        signing_spends: 1,
-        auto_send: false,
-    };
-    let (mut chain, mut state) = load_state(relay, author, m).await.unwrap();
-    node::append_event(
-        relay,
-        author,
-        m,
-        &mut chain,
-        &mut state,
-        &event,
-        &mut StdRng::seed_from_u64(u64::from(id)),
-    )
-    .await
-    .unwrap();
-    [id; 16]
-}
-
-async fn approve_on(
-    relay: &RelayClient,
-    me: &Identity,
-    m: &VaultMaterial,
-    proposal: [u8; 16],
-    seed: u64,
-) {
-    node::approve(
-        relay,
-        me,
-        m,
-        &nu6_3_network(),
-        &node::ChainView {
-            tip: TIP,
-            spends: Vec::new(),
-            dropped: Vec::new(),
-        },
-        proposal,
-        &mut zafe_core::session::MemoryNonceStore::default(),
-        &mut zafe_core::session::MemoryPoolStore::default(),
-        &mut StdRng::seed_from_u64(seed),
-    )
-    .await
-    .unwrap();
-}
-
 #[tokio::test]
 async fn a_move_conflict_doesnt_stop_an_arrived_phones_writes() {
     let w = world(2, 3, 37).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     let mut m = w.material(2);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));
@@ -1071,7 +812,6 @@ async fn a_move_conflict_doesnt_stop_an_arrived_phones_writes() {
 #[tokio::test]
 async fn a_dropped_part_that_isnt_intent_only_is_never_dropped() {
     let w = world(2, 3, 38).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(w.follow(1, &started.link).await.unwrap().switched);
@@ -1084,18 +824,25 @@ async fn a_dropped_part_that_isnt_intent_only_is_never_dropped() {
     )
     .await;
     let old = w.old(2);
-    let (mut chain, mut state) = load_state(&old, &w.ids[2], &w.material(2)).await.unwrap();
-    node::append_event(
-        &old,
+    let (chain, _) = load_state(&old, &w.ids[2], &w.material(2)).await.unwrap();
+    let mut from_a_newer_app = zafe_core::vault::VaultEvent::Name { name: "C".into() }
+        .to_bytes()
+        .unwrap();
+    from_a_newer_app[..2].copy_from_slice(&(zafe_proto::version::VAULT_EVENT + 1).to_le_bytes());
+    let entry = zafe_proto::LogEntry::create(
         &w.ids[2],
-        &w.material(2),
-        &mut chain,
-        &mut state,
-        &zafe_core::vault::VaultEvent::PoolReset,
+        &w.material[2].log_key(),
+        w.material[2].descriptor.vault_id,
+        chain.len(),
+        chain.head(),
+        &from_a_newer_app,
         &mut StdRng::seed_from_u64(9),
     )
-    .await
-    .expect("Carol never saw the switch: she writes to the old relay");
+    .unwrap();
+    old.append_log_to(&w.ids[2], w.material[2].label(), &entry)
+        .await
+        .expect("Carol never saw the switch: she writes to the old relay");
+    load_state(&old, &w.ids[2], &w.material(2)).await.unwrap();
     let before = LogCache::in_dir(w.cache_dir(2))
         .read(&w.material[2].descriptor.vault_id)
         .unwrap();
@@ -1103,7 +850,7 @@ async fn a_dropped_part_that_isnt_intent_only_is_never_dropped() {
     let status = w.follow(2, &started.link).await;
     assert!(
         matches!(status, Err(NodeError::RelayForked { .. })),
-        "a pool reset is evidence, not intent: {status:?}"
+        "an entry this app can't read may be more than intent: {status:?}"
     );
     let after = LogCache::in_dir(w.cache_dir(2))
         .read(&w.material[2].descriptor.vault_id)
@@ -1114,7 +861,6 @@ async fn a_dropped_part_that_isnt_intent_only_is_never_dropped() {
 #[tokio::test]
 async fn a_cancel_counts_before_an_arrival_served_after_it() {
     let w = world(2, 4, 40).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
@@ -1157,13 +903,12 @@ async fn a_cancel_counts_before_an_arrival_served_after_it() {
 #[tokio::test]
 async fn a_switch_checks_the_old_relay_one_last_time() {
     let w = world(2, 4, 39).await;
-    w.announce_all().await;
     let new = serve(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert!(!w.follow(1, &started.link).await.unwrap().switched);
     w.name(2, "C-old").await.unwrap();
     let mut m = w.material(3);
-    m.relay.url = Some(started.target.relay.clone());
+    m.relay.url = started.target.relay.clone();
     m.relay.label = started.target.label;
     let to_new = RelayClient::new(&new)
         .with_log_cache(Some(LogCache::in_dir(w.dir.path().join("mallory-new"))));

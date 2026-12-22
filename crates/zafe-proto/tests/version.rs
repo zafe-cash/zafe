@@ -25,7 +25,7 @@ fn newer(format: Format) -> ProtoError {
 fn envelopes_are_versioned_and_sign_their_version() {
     let mut rng = StdRng::seed_from_u64(1);
     let ids: Vec<Identity> = (0..2).map(|_| Identity::generate(&mut rng)).collect();
-    let env = Envelope::public(&ids[0], MAILBOX, 1, Kind::DkgEcho, b"echo").unwrap();
+    let env = Envelope::public(&ids[0], MAILBOX, 1, Kind::SafetyCommit, b"echo").unwrap();
     assert_eq!(env.header.version, version::ENVELOPE);
     let bytes = env.to_bytes().unwrap();
     assert_eq!(&bytes[..2], &version::ENVELOPE.to_le_bytes());
@@ -107,7 +107,7 @@ fn relay_bodies_are_versioned_and_requests_sign_the_version() {
 fn responses_carry_raw_items_so_one_unknown_item_is_isolated() {
     let mut rng = StdRng::seed_from_u64(4);
     let me = Identity::generate(&mut rng);
-    let good = Envelope::public(&me, MAILBOX, 1, Kind::DkgEcho, b"a").unwrap();
+    let good = Envelope::public(&me, MAILBOX, 1, Kind::SafetyCommit, b"a").unwrap();
     let inbox = InboxResponse {
         envelopes: vec![
             (1, good.to_bytes().unwrap()),

@@ -11,21 +11,14 @@ use rust_lib_zafe::api::watch::{
 };
 use two_members::{serve, two_member_vault};
 use zafe_core::{
-    node::{top_up_pool, VaultMaterial},
+    node::{set_name, VaultMaterial},
     relay_client::RelayClient,
-    session::MemoryPoolStore,
 };
 use zafe_proto::{Envelope, Identity, Kind};
 
-fn start(
-    relay_url: &str,
-    id: &Identity,
-    material: &VaultMaterial,
-    watch_id: i64,
-) -> Receiver<VaultActivity> {
+fn start(id: &Identity, material: &VaultMaterial, watch_id: i64) -> Receiver<VaultActivity> {
     let (tx, rx) = mpsc::channel();
     watch_vault_with(
-        relay_url.to_owned(),
         id.seeds().to_bytes(),
         material.to_bytes().unwrap(),
         watch_id,
@@ -54,14 +47,10 @@ fn assert_ended(rx: &Receiver<VaultActivity>) {
 #[test]
 fn vault_watch_reports_activity_and_stops() {
     let log_dir = std::env::temp_dir().join(format!("zafe-vault-watch-{}", std::process::id()));
-    rust_lib_zafe::api::app::init_log_cache(log_dir.to_string_lossy().into_owned());
-    rust_lib_zafe::api::signing::init_signing(
-        log_dir.join("computer").to_string_lossy().into_owned(),
-        "cash.zafe.Zafe.Test".into(),
+    rust_lib_zafe::api::app::init_storage(
+        log_dir.to_string_lossy().into_owned(),
+        log_dir.to_string_lossy().into_owned(),
     );
-    rust_lib_zafe::power::zafe_signing_hooks(1);
-    rust_lib_zafe::testing::assume_physical_machine();
-    rust_lib_zafe::api::signing::set_window_shown(true);
     let rt = tokio::runtime::Runtime::new().unwrap();
     let url = serve(
         &rt,
@@ -70,33 +59,24 @@ fn vault_watch_reports_activity_and_stops() {
             .router(),
     );
     let relay = RelayClient::new(url.clone());
-    let (ids, materials) = rt.block_on(two_member_vault(&relay));
+    let (ids, material) = rt.block_on(two_member_vault(&relay));
 
-    let events = start(&url, &ids[0], &materials[0], 1);
+    let events = start(&ids[0], &material, 1);
     assert_eq!(next(&events), VaultActivityKind::Connected);
 
     let mut rng = StdRng::seed_from_u64(7);
-    let mut pool = MemoryPoolStore::default();
-    rt.block_on(top_up_pool(
-        &relay,
-        &ids[1],
-        &materials[1],
-        &mut pool,
-        false,
-        None,
-        &mut rng,
-    ))
-    .unwrap();
+    rt.block_on(set_name(&relay, &ids[1], &material, "Bob", &mut rng))
+        .unwrap();
     assert_eq!(next(&events), VaultActivityKind::Activity);
 
-    let vault = materials[0].label();
+    let vault = material.label();
     let envelope = Envelope::sealed(
         &ids[1],
         ids[0].public(),
         vault,
         i64::MAX as u64 - 2,
-        Kind::SigningRequest,
-        b"sign",
+        Kind::LinkSync,
+        b"hello",
         &mut rng,
     )
     .unwrap();
@@ -106,9 +86,9 @@ fn vault_watch_reports_activity_and_stops() {
     stop_vault_watch(1);
     assert_ended(&events);
 
-    let first = start(&url, &ids[0], &materials[0], 2);
+    let first = start(&ids[0], &material, 2);
     assert_eq!(next(&first), VaultActivityKind::Connected);
-    let second = start(&url, &ids[0], &materials[0], 3);
+    let second = start(&ids[0], &material, 3);
     assert_eq!(next(&second), VaultActivityKind::Connected);
     assert_ended(&first);
     stop_vault_watch(2);
@@ -117,8 +97,8 @@ fn vault_watch_reports_activity_and_stops() {
         ids[0].public(),
         vault,
         i64::MAX as u64 - 1,
-        Kind::SigningRequest,
-        b"sign",
+        Kind::LinkSync,
+        b"hello",
         &mut rng,
     )
     .unwrap();
@@ -128,16 +108,16 @@ fn vault_watch_reports_activity_and_stops() {
     assert_ended(&second);
 
     stop_vault_watch(4);
-    let overtaken = start(&url, &ids[0], &materials[0], 4);
+    let overtaken = start(&ids[0], &material, 4);
     assert_ended(&overtaken);
 
     let old = serve(
         &rt,
         axum::Router::new().route("/health", axum::routing::get(|| async { "ok" })),
     );
-    let mut moved = materials[0].clone();
-    moved.relay.url = Some(old.clone());
-    let events = start(&url, &ids[0], &moved, 5);
+    let mut moved = material.clone();
+    moved.relay.url = old.clone();
+    let events = start(&ids[0], &moved, 5);
     assert_eq!(next(&events), VaultActivityKind::Unsupported);
     assert_ended(&events);
 }

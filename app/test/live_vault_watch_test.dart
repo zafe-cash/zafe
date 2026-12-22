@@ -15,7 +15,6 @@ class FakeRust {
   final stopped = <int>[];
 
   Stream<VaultActivity> start({
-    required String relayUrl,
     required List<int> seeds,
     required List<int> material,
     required int watchId,
@@ -64,26 +63,22 @@ void main() {
   group('LiveVaultWatch', () {
     late FakeRust rust;
     late int refreshes;
-    late int inboxes;
     late List<Duration> intervals;
     late LiveVaultWatch watch;
 
     setUp(() {
       rust = FakeRust();
       refreshes = 0;
-      inboxes = 0;
       intervals = [];
       watch = LiveVaultWatch(
         onRefresh: () => refreshes++,
-        onInbox: () => inboxes++,
         onPollIntervalChanged: intervals.add,
         starter: rust.start,
         stopper: rust.stop,
       );
     });
 
-    void startWatch() =>
-        watch.start(relayUrl: 'http://relay', seeds: [1], material: [2]);
+    void startWatch() => watch.start(seeds: [1], material: [2]);
 
     test('events refresh and relax the poll; failures restore it', () async {
       startWatch();
@@ -97,7 +92,6 @@ void main() {
       controller.add(event(VaultActivityKind.activity, inbox: true));
       await pumpEventQueue();
       expect(refreshes, 3);
-      expect(inboxes, 1, reason: 'only the delivery');
       expect(intervals, [LiveActivityPolicy.livePoll], reason: 'unchanged');
 
       controller.add(event(VaultActivityKind.failed, retry: 4));

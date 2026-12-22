@@ -39,7 +39,6 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
   RelayCheckResult _result = const RelayCheckResult.checking();
   final _token = TextEditingController();
   final _tokenFocus = FocusNode();
-  List<String>? _blockers;
 
   bool _sawMoving = false;
 
@@ -52,16 +51,7 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
         if (mounted) setState(() => _result = r);
       });
     }
-    final moves = ref.read(relayMoveProvider.notifier);
-    moves.blockers().then(
-      (b) {
-        if (mounted) setState(() => _blockers = b);
-      },
-      onError: (_) {
-        if (mounted) setState(() => _blockers = const []);
-      },
-    );
-    moves.refresh();
+    ref.read(relayMoveProvider.notifier).refresh();
   }
 
   @override
@@ -188,13 +178,12 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
         children: [MovedBody(vaultName: name, host: status.host)],
       );
     }
-    final blockers = _blockers;
     return ZafeScreen(
       title: 'Server',
       bottom: ActionButton(
         label: 'Move to another server',
         variant: AppButtonVariant.secondary,
-        enabled: blockers != null && blockers.isEmpty && !view.twoMoves,
+        enabled: !view.twoMoves,
         errorFallback: 'Couldn\'t start the move. Try again.',
         onPressed: _move,
       ),
@@ -209,12 +198,6 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
           onTokenChanged: (_) => setState(() {}),
           onSaveToken: _token.text.trim().isEmpty ? null : _saveToken,
           twoMoves: view.twoMoves,
-          mustUpdate: blockers == null || blockers.isEmpty
-              ? null
-              : mustUpdateText([
-                  for (final b in blockers)
-                    memberLabel(b, me: me, names: names),
-                ]),
         ),
       ],
     );
@@ -232,7 +215,6 @@ class VaultServerBody extends StatelessWidget {
     required this.tokenFocus,
     this.onTokenChanged,
     this.onSaveToken,
-    this.mustUpdate,
     this.twoMoves = false,
   });
 
@@ -244,7 +226,6 @@ class VaultServerBody extends StatelessWidget {
   final FocusNode tokenFocus;
   final ValueChanged<String>? onTokenChanged;
   final Future<void> Function()? onSaveToken;
-  final String? mustUpdate;
   final bool twoMoves;
 
   @override
@@ -321,14 +302,6 @@ class VaultServerBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             'Two moves were found. Ask your group which server to use.',
-            style: AppTypography.bodyMedium.copyWith(
-              color: colors.text.warning,
-            ),
-          ),
-        ] else if (mustUpdate != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            mustUpdate!,
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.warning,
             ),

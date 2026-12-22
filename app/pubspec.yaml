@@ -1,5 +1,5 @@
 name: zafe
-description: "Zafe: a shielded multisig for Zcash."
+description: "Zafe: a multisig for Zcash."
 publish_to: 'none'
 version: 0.1.0+1
 

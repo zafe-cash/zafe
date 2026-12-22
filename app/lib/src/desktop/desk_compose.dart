@@ -9,7 +9,7 @@ extension _DeskCompose on _SendScreenState {
         amount != null &&
         amount > BigInt.zero &&
         _addedTotal + amount <= _spendable &&
-        rust.memoLength(memo: _memo) <= 512 &&
+        rust.memoLength(memo: _sentMemo) <= 512 &&
         (ref.read(vaultProvider).canSign || _added.isEmpty);
   }
 
@@ -36,7 +36,7 @@ extension _DeskCompose on _SendScreenState {
     final amount = _amountZat;
     final available = _spendable - _addedTotal;
     final tooMuch = amount != null && amount > available;
-    final memoLen = rust.memoLength(memo: _memo);
+    final memoLen = rust.memoLength(memo: _sentMemo);
     final ready = _deskValid;
     final paid = _deskPaid();
     final typed = _address.text.trim();
@@ -169,15 +169,19 @@ extension _DeskCompose on _SendScreenState {
                         : check?.valid == true
                         ? _DeskLine(
                             text: [
-                              'Shielded',
+                              check!.isPublic
+                                  ? 'Public. Anyone can see this payment'
+                                  : 'Shielded',
                               if (known case (_, final memo, final day?))
                                 [
                                   if (memo.isNotEmpty) memo,
                                   'paid ${_deskDate(day)}',
                                 ].join(', '),
                             ].join(' · '),
-                            color: d.okText,
-                            icon: DeskIcons.shield,
+                            color: check.isPublic ? d.muted : d.okText,
+                            icon: check.isPublic
+                                ? DeskIcons.eye
+                                : DeskIcons.shield,
                           )
                         : null,
                   ),
@@ -233,32 +237,33 @@ extension _DeskCompose on _SendScreenState {
                             color: d.destructiveText,
                             icon: DeskIcons.warn,
                           )
-                        : _confirming > BigInt.zero
+                        : _held > BigInt.zero
                         ? _DeskLine(
                             text:
-                                '${zec(_confirming)} more is still confirming.',
+                                '${zec(_held)} more is held for other payments.',
                             color: d.muted,
                           )
                         : null,
                   ),
-                  _DeskField(
-                    label: 'Message',
-                    trailing: memoLen > 0
-                        ? '$memoLen/512'
-                        : 'co-signers and the payee see it',
-                    trailingColor: memoLen > 512 ? d.destructiveText : null,
-                    field: _DeskMemo(
-                      value: _memo,
-                      onChanged: (m) => _deskSetMemo(m),
+                  if (!_paysPublicly)
+                    _DeskField(
+                      label: 'Message',
+                      trailing: memoLen > 0
+                          ? '$memoLen/512'
+                          : 'co-signers and the payee see it',
+                      trailingColor: memoLen > 512 ? d.destructiveText : null,
+                      field: _DeskMemo(
+                        value: _memo,
+                        onChanged: (m) => _deskSetMemo(m),
+                      ),
+                      below: memoLen > 512
+                          ? _DeskLine(
+                              text: 'Message is too long',
+                              color: d.destructiveText,
+                              icon: DeskIcons.warn,
+                            )
+                          : null,
                     ),
-                    below: memoLen > 512
-                        ? _DeskLine(
-                            text: 'Message is too long',
-                            color: d.destructiveText,
-                            icon: DeskIcons.warn,
-                          )
-                        : null,
-                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                     child: Wrap(

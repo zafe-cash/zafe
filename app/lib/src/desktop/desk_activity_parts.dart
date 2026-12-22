@@ -7,7 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desktop_kit.dart';
 
 const _months = [
@@ -139,18 +139,18 @@ class DeskActivityRow extends StatelessWidget {
       case ProposalActivity(:final proposal):
         final p = proposal;
         final expired = proposalExpired(p, height);
-        faded =
-            expired ||
-            p.stage == rust.ProposalStage.rejected ||
-            p.stage == rust.ProposalStage.cancelled;
+        faded = expired || proposalClosed(p);
         icon = expired
             ? DeskIcons.clock
             : switch (p.stage) {
                 rust.ProposalStage.sent => DeskIcons.sent,
                 rust.ProposalStage.rejected ||
+                rust.ProposalStage.cancelling ||
                 rust.ProposalStage.cancelled => DeskIcons.cross,
                 rust.ProposalStage.approved => DeskIcons.check,
-                rust.ProposalStage.open => DeskIcons.clock,
+                rust.ProposalStage.open ||
+                rust.ProposalStage.waiting ||
+                rust.ProposalStage.expired => DeskIcons.clock,
               };
         title = proposalTitle(p, height: height);
         line = proposalLine(p);
@@ -166,7 +166,7 @@ class DeskActivityRow extends StatelessWidget {
             ? received.memo
             : (item as ReceivedActivity).pending
             ? 'Confirming'
-            : 'Shielded';
+            : 'Confirmed';
         amount =
             '+${ZecAmount.fromZatoshi(received.amountZat).balance.amountText}';
         incoming = true;

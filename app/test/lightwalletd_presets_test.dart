@@ -58,6 +58,6 @@ void main() {
     expect(problem(SyncFailureKind.offline), isFalse);
     expect(problem(SyncFailureKind.timeout, SyncEndpoint.relay), isFalse);
     expect(problem(SyncFailureKind.wrongNetwork, lwd), isFalse);
-    expect(problem(SyncFailureKind.walletDatabase), isFalse);
+    expect(problem(SyncFailureKind.notAvailableYet), isFalse);
   });
 }

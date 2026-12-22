@@ -15,7 +15,6 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
 import '../home/rename_sheet.dart';
 import '../../core/security/desktop_secrets.dart';
-import '../../desktop/desk_received.dart' show showDeskViewingKey;
 
 class VaultActionsMenu extends ConsumerWidget {
   const VaultActionsMenu({super.key, required this.vaultId});
@@ -60,11 +59,6 @@ class VaultActionsMenu extends ConsumerWidget {
               label: 'Back up',
               onTap: () => onVault(() async => context.push('/export')),
             ),
-            AppMenuItem(
-              icon: AppIcons.eye,
-              label: 'Viewing key',
-              onTap: () => onVault(() => openViewingKey(context, ref)),
-            ),
           ],
         ],
         AppMenuItem(
@@ -96,19 +90,6 @@ class VaultActionsMenu extends ConsumerWidget {
   }
 }
 
-Future<void> openViewingKey(BuildContext context, WidgetRef ref) async {
-  if (isDesktopPlatform) return showDeskViewingKey(context);
-  if (!await confirmUnlock(
-    context,
-    ref,
-    reason: 'Show the viewing key',
-    action: 'Show',
-  )) {
-    return;
-  }
-  if (context.mounted) unawaited(context.push('/viewing-key'));
-}
-
 Future<void> confirmRemoveVault(
   BuildContext context,
   WidgetRef ref, {
@@ -124,7 +105,7 @@ Future<void> confirmRemoveVault(
         ? 'It can be linked again from your phone.'
         : threshold == null
         ? '$thisDeviceTitle leaves the setup.'
-        : 'This deletes your key share from $thisDevice. If fewer than '
+        : 'This deletes your key from $thisDevice. If fewer than '
               '$threshold members keep theirs, the funds are lost for good.',
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',

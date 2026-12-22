@@ -14,7 +14,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/animated_keyed_column.dart';
 import '../../core/widgets/app_button.dart';
-import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -22,13 +21,11 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/relay_move_provider.dart';
-import '../../providers/seat_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/payments.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_status.dart';
-import '../signers/keep_seat.dart';
-import 'seat_elsewhere.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show computerName;
 import '../send/payment_link.dart' show LinkedDraft, PendingPaymentLink;
@@ -113,54 +110,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
   bool _following = false;
   String? _followError;
 
-  bool _keeping = false;
-  String? _keepError;
-
-  bool _usingHere = false;
-  String? _seatError;
-
-  Future<void> _useHere() async {
-    if (_usingHere) return;
-    setState(() {
-      _usingHere = true;
-      _seatError = null;
-    });
-    final error = await useThisDeviceTapped(context, ref);
-    if (mounted) {
-      setState(() {
-        _usingHere = false;
-        _seatError = error;
-      });
-    }
-  }
-
-  Future<void> _explainSeat(SeatCopy copy) async {
-    final use = await showAppConfirm(
-      context,
-      title: copy.who,
-      body: '${copy.memo} ${copy.meta}',
-      confirmLabel: useThisDeviceLabel,
-      cancelLabel: 'Not now',
-      destructive: false,
-    );
-    if (use && mounted) await _useHere();
-  }
-
-  Future<void> _keep() async {
-    if (_keeping) return;
-    setState(() {
-      _keeping = true;
-      _keepError = null;
-    });
-    final error = await keepMySeat(context, ref);
-    if (mounted) {
-      setState(() {
-        _keeping = false;
-        _keepError = error;
-      });
-    }
-  }
-
   Future<void> _follow(String link, String vaultName, String host) async {
     if (_following) return;
     if (!await confirmUnlock(
@@ -211,7 +160,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         '';
     final move = moveRequest(ref.watch(relayMoveProvider));
-    final mySeat = proposals.myPendingSeat(me);
     final now = DateTime.now();
     final linkRecords = ref.watch(linkedComputersProvider).records;
     final myComputers = linkRecords.where((r) => r.linked).toList();
@@ -219,12 +167,8 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       for (final d in ref.watch(linkDraftsProvider))
         if (draftLive(d, now)) d,
     ];
-    final seat = ref.watch(seatProvider).value;
-    final seatText = seat == null ? null : seatCopy(seat, vaultName);
     final waiting =
-        (seatText == null ? 0 : 1) +
         (move == null ? 0 : 1) +
-        (mySeat == null ? 0 : 1) +
         drafts.length +
         proposals.items
             .where(
@@ -232,9 +176,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                   needsMyAction(p, height: height) &&
                   !declines.pending.contains(p.id),
             )
-            .length +
-        proposals.seatMoves
-            .where((m) => m.oldKeyHex != me && !m.approvals.contains(me))
             .length;
     final stacks = waiting >= NeedsYou.stackFrom;
     if (!stacks && _open) _open = false;
@@ -255,33 +196,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       }
     }
     final cards = <Widget>[
-      if (seatText != null)
-        RequestCard(
-          key: const ValueKey('seat-here'),
-          tileKey: me ?? '',
-          who: seatText.who,
-          detail: seatText.short,
-          action: _usingHere ? 'Switching...' : useThisDeviceLabel,
-          onTap: tap(() => unawaited(_explainSeat(seatText))),
-          onAction: _useHere,
-          onDecline: () => unawaited(removeSeatHere(context, ref)),
-          declineLabel: 'Remove',
-          error: _seatError,
-        ),
-      if (mySeat case final m?)
-        RequestCard(
-          key: ValueKey('keep:${m.replacement}'),
-          tileKey: m.newKeyHex,
-          who: 'Your seat is moving to a new device',
-          detail: switch (timeLeft(m.completesAt)) {
-            final left? => 'Every approval is in · moves in $left',
-            null => 'Every approval is in',
-          },
-          action: _keeping ? 'Keeping...' : 'Keep my seat',
-          onTap: tap(() => context.go('/signers')),
-          onAction: _keep,
-          error: _keepError,
-        ),
       for (final d in drafts)
         () {
           final request = rust.parsePaymentRequest(
@@ -361,11 +275,10 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 : ZecAmount.fromZatoshi(p.totalZat).activity.amountText,
             detail: NeedsYou._detail(p, height),
             onTap: tap(() => openProposal(context, p.id)),
-            action: p.stage == rust.ProposalStage.approved && !p.needsReapproval
+            action: p.stage == rust.ProposalStage.approved
                 ? 'Send now'
                 : 'Approve',
-            onAction:
-                p.stage == rust.ProposalStage.approved && !p.needsReapproval
+            onAction: p.stage == rust.ProposalStage.approved
                 ? () => NeedsYou._send(context, ref, p.id)
                 : () => openProposal(context, p.id),
             onDecline:
@@ -404,24 +317,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           declineLabel: 'Not now',
           error: _followError,
         ),
-      for (final m in proposals.seatMoves)
-        if (m.oldKeyHex != me && !m.approvals.contains(me))
-          RequestCard(
-            key: ValueKey('m:${m.oldKeyHex}:${m.newKeyHex}'),
-            tileKey: m.oldKeyHex,
-            who: memberLabel(m.oldKeyHex, me: me, names: names),
-            detail: switch (dayOf(m.keptAt)) {
-              final day? =>
-                'Old device kept the seat on $day · call them first',
-              null =>
-                'Moving to a new device · ${m.approvals.length} of ${m.needed} approved',
-            },
-            action: 'Compare safety words',
-            onTap: tap(
-              () =>
-                  context.push('/replace-signer', extra: (m.oldKeyHex, m.code)),
-            ),
-          ),
     ];
     return AnimatedSize(
       duration: AnimatedKeyedColumn.duration,

@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `grant_error`, `now`, `reader_key`
@@ -16,13 +17,11 @@ LinkCodeInfo parseLinkCode({required String text}) =>
     RustLib.instance.api.crateApiLinkParseLinkCode(text: text);
 
 Future<void> linkGrant({
-  required String relayUrl,
   required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkGrant(
-  relayUrl: relayUrl,
   stateDir: stateDir,
   seeds: seeds,
   material: material,
@@ -30,25 +29,21 @@ Future<void> linkGrant({
 );
 
 Future<String?> linkWords({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkWords(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   code: code,
 );
 
 Future<bool> linkSendMaterial({
-  required String relayUrl,
   required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkSendMaterial(
-  relayUrl: relayUrl,
   stateDir: stateDir,
   seeds: seeds,
   material: material,
@@ -56,13 +51,11 @@ Future<bool> linkSendMaterial({
 );
 
 Future<void> linkRefuse({
-  required String relayUrl,
   required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String code,
 }) => RustLib.instance.api.crateApiLinkLinkRefuse(
-  relayUrl: relayUrl,
   stateDir: stateDir,
   seeds: seeds,
   material: material,
@@ -70,13 +63,11 @@ Future<void> linkRefuse({
 );
 
 Future<int> revokePendingLinks({
-  required String relayUrl,
   required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required List<String> linked,
 }) => RustLib.instance.api.crateApiLinkRevokePendingLinks(
-  relayUrl: relayUrl,
   stateDir: stateDir,
   seeds: seeds,
   material: material,
@@ -84,35 +75,29 @@ Future<int> revokePendingLinks({
 );
 
 Future<void> unlinkComputer({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String readerHex,
 }) => RustLib.instance.api.crateApiLinkUnlinkComputer(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   readerHex: readerHex,
 );
 
 Future<List<LinkedComputer>> linkedComputers({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiLinkLinkedComputers(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<List<LinkDraft>> linkDrafts({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required List<String> readers,
   required bool clean,
 }) => RustLib.instance.api.crateApiLinkLinkDrafts(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   readers: readers,
@@ -120,12 +105,10 @@ Future<List<LinkDraft>> linkDrafts({
 );
 
 Future<void> clearLinkDraft({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required BigInt cursor,
 }) => RustLib.instance.api.crateApiLinkClearLinkDraft(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   cursor: cursor,
@@ -135,12 +118,10 @@ BigInt linkDraftLifetimeSecs() =>
     RustLib.instance.api.crateApiLinkLinkDraftLifetimeSecs();
 
 Future<int> notifyReadersMoved({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> oldMaterial,
   required List<int> newMaterial,
 }) => RustLib.instance.api.crateApiLinkNotifyReadersMoved(
-  relayUrl: relayUrl,
   seeds: seeds,
   oldMaterial: oldMaterial,
   newMaterial: newMaterial,

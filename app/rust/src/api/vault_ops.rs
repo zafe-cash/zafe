@@ -1,0 +1,460 @@
+use rand::rngs::OsRng;
+use zafe_bonsai::{payment::PaidAs, TxId};
+use zafe_core::{
+    history,
+    node::{self, NodeError},
+    overview::{Overview, PaymentView, Stage},
+    payments::{self, Cancelled, PayError, SendResult},
+    vault::PayeeTerms,
+    view::ViewMaterial,
+};
+
+use super::{
+    error::{ZafeError, ZafeErrorKind},
+    names::{to_map, SignerName},
+    payments::{check_address, memo_bytes},
+    vault::{runtime, vault_relay},
+};
+use crate::desk::Seat;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultSourceKind {
+    Member,
+    Linked,
+}
+
+pub struct VaultSource {
+    pub kind: VaultSourceKind,
+    pub seeds: Vec<u8>,
+    pub bytes: Vec<u8>,
+}
+
+impl VaultSource {
+    fn seat(&self) -> Result<Seat, ZafeError> {
+        match self.kind {
+            VaultSourceKind::Member => Seat::open(&self.seeds, &self.bytes),
+            VaultSourceKind::Linked => {
+                ViewMaterial::from_bytes(&self.bytes)?;
+                Err(ZafeError::new(
+                    ZafeErrorKind::NotAvailableYet,
+                    "a linked computer can't show this vault yet",
+                ))
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProposalStage {
+    Open,
+    Waiting,
+    Approved,
+    Rejected,
+    Cancelling,
+    Cancelled,
+    Expired,
+    Sent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MyVote {
+    None,
+    Approved,
+    Rejected,
+}
+
+pub struct PaymentInput {
+    pub address: String,
+    pub amount_zat: u64,
+    pub memo: String,
+}
+
+pub struct PaymentInfo {
+    pub address: String,
+    pub amount_zat: u64,
+    pub memo: String,
+}
+
+pub struct ProposalInfo {
+    pub id: String,
+    pub author: String,
+    pub is_mine: bool,
+    pub payments: Vec<PaymentInfo>,
+    pub total_zat: u64,
+    pub stage: ProposalStage,
+    pub approvals: Vec<String>,
+    pub rejections: Vec<String>,
+    pub my_vote: MyVote,
+    pub threshold: u16,
+    pub rejection_threshold: u16,
+    pub created_at: u64,
+    pub txid: Option<String>,
+    pub expiry_height: u32,
+    pub sends_at_height: u32,
+    pub sent_anyway: bool,
+    pub one_member_cancels: bool,
+    pub canceller: Option<String>,
+    pub replaced_by: Option<String>,
+}
+
+pub struct ReviewInfo {
+    pub verified: bool,
+    pub problem: String,
+    pub fee_zat: u64,
+    pub change_zat: u64,
+    pub is_public: bool,
+    pub waits: bool,
+}
+
+pub struct ApproveResult {
+    pub completed: bool,
+}
+
+pub struct Balance {
+    pub height: u32,
+    pub spendable_zat: u64,
+    pub held_zat: u64,
+    pub total_zat: u64,
+}
+
+pub struct ReceivedInfo {
+    pub txid: String,
+    pub amount_zat: u64,
+    pub mined_height: u32,
+    pub block_time_secs: u32,
+    pub confirmations: u32,
+    pub memo: String,
+    pub is_coinbase: bool,
+}
+
+pub struct TxChainFacts {
+    pub mined_height: u32,
+    pub block_time_secs: u32,
+    pub confirmations: u32,
+}
+
+pub struct UnapprovedSpendInfo {
+    pub txid: String,
+    pub mined_height: u32,
+}
+
+fn check_payments(network: &str, payments: &[PaymentInput]) -> Result<(), ZafeError> {
+    if payments.is_empty() {
+        return Err(ZafeError::invalid("Add at least one payment"));
+    }
+    for p in payments {
+        let check = check_address(network.to_owned(), p.address.clone());
+        if !check.valid {
+            return Err(ZafeError::invalid(check.reason));
+        }
+        if p.amount_zat == 0 {
+            return Err(ZafeError::invalid("Amount must be more than zero"));
+        }
+        memo_bytes(&p.memo)?;
+    }
+    Ok(())
+}
+
+fn payees(network: &str, inputs: Vec<PaymentInput>) -> Result<Vec<PayeeTerms>, ZafeError> {
+    check_payments(network, &inputs)?;
+    Ok(inputs
+        .into_iter()
+        .map(|input| PayeeTerms {
+            address: input.address.trim().to_owned(),
+            amount: input.amount_zat,
+            memo: input.memo.into_bytes(),
+        })
+        .collect())
+}
+
+fn read_id(text: &str) -> Result<TxId, ZafeError> {
+    let mut bytes: [u8; 32] = hex::decode(text)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("bad payment id"))?;
+    bytes.reverse();
+    Ok(TxId::from_bytes(bytes))
+}
+
+fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
+    let me = seat.me.public().sig_pk;
+    let descriptor = &seat.material.descriptor;
+    let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
+    let (stage, sends_at_height) = match payment.stage {
+        Stage::Open => (ProposalStage::Open, 0),
+        Stage::Declined => (ProposalStage::Rejected, 0),
+        Stage::Cancelling => (ProposalStage::Cancelling, 0),
+        Stage::Cancelled => (ProposalStage::Cancelled, 0),
+        Stage::Waiting { sends_at } => (ProposalStage::Waiting, sends_at),
+        Stage::Approved => (ProposalStage::Approved, 0),
+        Stage::Sent => (ProposalStage::Sent, 0),
+        Stage::Expired => (ProposalStage::Expired, 0),
+    };
+    let id = payment.id.to_string();
+    ProposalInfo {
+        author: hex::encode(payment.author),
+        is_mine: payment.author == me,
+        payments: payment
+            .payees
+            .iter()
+            .map(|payee| PaymentInfo {
+                address: payee.address.clone(),
+                amount_zat: payee.amount,
+                memo: String::from_utf8_lossy(&payee.memo).into_owned(),
+            })
+            .collect(),
+        total_zat: payment.payees.iter().map(|payee| payee.amount).sum(),
+        stage,
+        approvals: all(&payment.approvers),
+        rejections: all(&payment.decliners),
+        my_vote: if payment.approvers.contains(&me) {
+            MyVote::Approved
+        } else if payment.decliners.contains(&me) {
+            MyVote::Rejected
+        } else {
+            MyVote::None
+        },
+        threshold: descriptor.threshold,
+        rejection_threshold: descriptor.members.len() as u16 + 1 - descriptor.threshold,
+        created_at: payment.at,
+        txid: (stage == ProposalStage::Sent).then(|| id.clone()),
+        expiry_height: payment.expiry,
+        sends_at_height,
+        sent_anyway: payment.sent_anyway,
+        one_member_cancels: payment.one_member_cancels,
+        canceller: payment.canceller.map(hex::encode),
+        replaced_by: payment.cancelled_by.map(|id| id.to_string()),
+        id,
+    }
+}
+
+pub fn vault_address(source: VaultSource) -> Result<String, ZafeError> {
+    let seat = source.seat()?;
+    let state = runtime().block_on(async {
+        let relay = vault_relay(&seat.material);
+        let (_, state) = node::load_state(&relay, &seat.me, &seat.material).await?;
+        Ok::<_, NodeError>(state)
+    })?;
+    Ok(payments::vault_address(&state, &seat.me)?)
+}
+
+pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Balance, ZafeError> {
+    let seen = source.seat()?.overview(&lightwalletd_url)?;
+    Ok(Balance {
+        height: seen.tip.height,
+        spendable_zat: seen.balance.available,
+        held_zat: seen.balance.held,
+        total_zat: seen.balance.total,
+    })
+}
+
+pub fn list_proposals(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<ProposalInfo>, ZafeError> {
+    let seat = source.seat()?;
+    let seen = seat.overview(&lightwalletd_url)?;
+    Ok(seen
+        .payments
+        .iter()
+        .rev()
+        .map(|payment| info_of(payment, &seat))
+        .collect())
+}
+
+pub fn received_payments(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<ReceivedInfo>, ZafeError> {
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .received
+        .iter()
+        .map(|received| ReceivedInfo {
+            txid: received.id.to_string(),
+            amount_zat: received.amount,
+            mined_height: received.facts.height,
+            block_time_secs: secs(received.facts.time_secs),
+            confirmations: received.facts.confirmations,
+            memo: String::new(),
+            is_coinbase: received.is_mining_reward,
+        })
+        .collect())
+}
+
+fn secs(time: Option<u64>) -> u32 {
+    time.and_then(|time| u32::try_from(time).ok()).unwrap_or(0)
+}
+
+pub fn unapproved_spends(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<UnapprovedSpendInfo>, ZafeError> {
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .unapproved
+        .iter()
+        .map(|(id, height)| UnapprovedSpendInfo {
+            txid: id.to_string(),
+            mined_height: *height,
+        })
+        .collect())
+}
+
+fn facts_in(seen: &Overview, id: &TxId) -> TxChainFacts {
+    let found = seen.on_chain.iter().find(|(known, _)| known == id);
+    found.map_or(
+        TxChainFacts {
+            mined_height: 0,
+            block_time_secs: 0,
+            confirmations: 0,
+        },
+        |(_, facts)| TxChainFacts {
+            mined_height: facts.height,
+            block_time_secs: secs(facts.time_secs),
+            confirmations: facts.confirmations,
+        },
+    )
+}
+
+pub fn tx_chain_facts(
+    source: VaultSource,
+    lightwalletd_url: String,
+    txid: String,
+) -> Result<TxChainFacts, ZafeError> {
+    let id = read_id(&txid)?;
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(facts_in(&seen, &id))
+}
+
+pub fn estimate_fee(
+    source: VaultSource,
+    lightwalletd_url: String,
+    payments: Vec<PaymentInput>,
+) -> Result<u64, ZafeError> {
+    let seat = source.seat()?;
+    let payees = payees(&seat.material.descriptor.network, payments)?;
+    seat.at_desk(&lightwalletd_url, async |desk| Ok(desk.quote(payees)?.fee))
+}
+
+pub fn propose_payment(
+    source: VaultSource,
+    lightwalletd_url: String,
+    payments: Vec<PaymentInput>,
+) -> Result<String, ZafeError> {
+    let seat = source.seat()?;
+    let payees = payees(&seat.material.descriptor.network, payments)?;
+    seat.at_desk(&lightwalletd_url, async |desk| {
+        let (id, _) = desk.pay(payees, &mut OsRng).await?;
+        Ok(id.to_string())
+    })
+}
+
+pub fn review_proposal(
+    source: VaultSource,
+    lightwalletd_url: String,
+    proposal_id: String,
+) -> Result<ReviewInfo, ZafeError> {
+    let id = read_id(&proposal_id)?;
+    source
+        .seat()?
+        .at_desk(&lightwalletd_url, async |desk| match desk.review(&id) {
+            Ok(checked) => Ok(ReviewInfo {
+                verified: true,
+                problem: String::new(),
+                fee_zat: checked.fee,
+                change_zat: checked.change,
+                is_public: checked.paid_as.iter().any(|paid| *paid != PaidAs::Shielded),
+                waits: checked.wait.is_some(),
+            }),
+            Err(PayError::Refused(refusals)) => Ok(ReviewInfo {
+                verified: false,
+                problem: refusals
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                fee_zat: 0,
+                change_zat: 0,
+                is_public: false,
+                waits: false,
+            }),
+            Err(error) => Err(error.into()),
+        })
+}
+
+pub fn approve_proposal(
+    source: VaultSource,
+    lightwalletd_url: String,
+    proposal_id: String,
+) -> Result<ApproveResult, ZafeError> {
+    let id = read_id(&proposal_id)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        desk.approve(&id, &mut OsRng).await?;
+        let seen = Overview::of(desk)?;
+        let stage = seen.payment(&id).map(|payment| payment.stage);
+        Ok(ApproveResult {
+            completed: matches!(stage, Some(Stage::Approved | Stage::Sent)),
+        })
+    })
+}
+
+pub fn reject_proposal(
+    source: VaultSource,
+    lightwalletd_url: String,
+    proposal_id: String,
+) -> Result<(), ZafeError> {
+    let id = read_id(&proposal_id)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.decline(&id, &mut OsRng).await?)
+    })
+}
+
+pub fn cancel_proposal(
+    source: VaultSource,
+    lightwalletd_url: String,
+    proposal_id: String,
+) -> Result<Option<String>, ZafeError> {
+    let id = read_id(&proposal_id)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(match desk.cancel(&id, &mut OsRng).await? {
+            Cancelled::TakenBack | Cancelled::Stopped => None,
+            Cancelled::Replaced(cancel) => Some(cancel.to_string()),
+        })
+    })
+}
+
+pub fn send_proposal(
+    source: VaultSource,
+    lightwalletd_url: String,
+    proposal_id: String,
+) -> Result<String, ZafeError> {
+    let id = read_id(&proposal_id)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        let tried = desk.sync(&mut OsRng).await?;
+        let mine = tried.into_iter().find(|tried| tried.payment == id);
+        let seen = Overview::of(desk)?;
+        let payment = seen.payment(&id).ok_or(PayError::UnknownPayment)?;
+        match (payment.stage, mine.map(|tried| tried.result)) {
+            (Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
+            (_, Some(SendResult::Refused(why))) => Err(ZafeError::new(ZafeErrorKind::Other, why)),
+            (Stage::Waiting { .. }, None) => Err(ZafeError::new(
+                ZafeErrorKind::NotReady,
+                "this payment is still waiting out its delay",
+            )),
+            _ => Err(ZafeError::new(
+                ZafeErrorKind::NotReady,
+                "this payment can't be sent now",
+            )),
+        }
+    })
+}
+
+pub fn export_history_csv(
+    source: VaultSource,
+    lightwalletd_url: String,
+    names: Vec<SignerName>,
+) -> Result<String, ZafeError> {
+    let seen = source.seat()?.overview(&lightwalletd_url)?;
+    Ok(history::to_csv(seen.rows.clone(), &to_map(names)))
+}

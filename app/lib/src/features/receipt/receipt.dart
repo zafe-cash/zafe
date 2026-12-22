@@ -158,7 +158,7 @@ class ReceiptCard extends StatelessWidget {
               style: AppTypography.mono.copyWith(color: colors.text.accent),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Shielded Zcash payment · zafe.cash', style: label),
+            Text('Zcash payment · zafe.cash', style: label),
           ],
         ),
       ),

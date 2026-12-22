@@ -1,6 +1,13 @@
+use zafe_bonsai::payment::PaymentError;
 use zafe_core::{
-    link::LinkError, net::NetFailure, node::NodeError, price::PriceError,
-    relay_client::RelayClientError, wallet::WalletError,
+    chain_access::ChainError,
+    lightwalletd::ServerError,
+    link::LinkError,
+    net::NetFailure,
+    node::NodeError,
+    payments::{PayError, PaymentStatus},
+    price::PriceError,
+    relay_client::RelayClientError,
 };
 use zafe_proto::UnsupportedVersion;
 
@@ -10,15 +17,12 @@ pub enum ZafeErrorKind {
     NotReady,
     Timeout,
     Verification,
-    InsufficientFunds,
-    FundsReserved,
     InvalidInput,
     UpdateRequired,
     RelayOutdated,
     RelayStorageFull,
     RelayLogFull,
     RelayFull,
-    TooManySeatMoves,
     RelayRolledBack,
     RelayForked,
     LogCopyInvalid,
@@ -28,29 +32,22 @@ pub enum ZafeErrorKind {
     NetworkTimeout,
     ServerBehind,
     WrongNetwork,
-    WalletDatabase,
     TorConnecting,
     TorFailed,
     VaultNotOnRelay,
     Other,
-    KeygenIncomplete,
     InviteExpired,
     CreateTokenRefused,
     VaultMoved,
     MoveInProgress,
-    MembersMustUpdate,
     MoveNotFound,
     MoveExpired,
     MoveStale,
     TwoMoves,
-    AlreadySigned,
     MoveCancelled,
     MoveUnconfirmed,
     MoveConflict,
     WrongPassword,
-    SeatElsewhere,
-    SeatUnchecked,
-    DeviceStorageFull,
     LinkBadCode,
     LinkExpired,
     LinkOtherServer,
@@ -61,6 +58,14 @@ pub enum ZafeErrorKind {
     Unlinked,
     NotLinkedHere,
     LinkedVaultMoved,
+    NotAvailableYet,
+    BackupFirst,
+    OffTheClock,
+    PaymentRefused,
+    AlreadyApproved,
+    NotEnoughFunds,
+    PaymentOver,
+    BadChainData,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +80,6 @@ pub struct ZafeError {
     pub kind: ZafeErrorKind,
     pub message: String,
     pub endpoint: ZafeEndpoint,
-    pub members: Vec<String>,
 }
 
 impl ZafeError {
@@ -84,7 +88,6 @@ impl ZafeError {
             kind,
             message: message.into(),
             endpoint: ZafeEndpoint::None,
-            members: Vec::new(),
         }
     }
 
@@ -133,8 +136,8 @@ impl From<UnsupportedVersion> for ZafeError {
 
 impl From<NodeError> for ZafeError {
     fn from(e: NodeError) -> Self {
-        if let NodeError::Wallet(w) = e {
-            return w.into();
+        if let NodeError::Server(s) = e {
+            return s.into();
         }
         let endpoint = match &e {
             NodeError::Relay(_)
@@ -181,7 +184,6 @@ impl From<NodeError> for ZafeError {
             NodeError::Relay(RelayClientError::StorageFull { .. }) => {
                 ZafeErrorKind::RelayStorageFull
             }
-            NodeError::Relay(RelayClientError::TooManySeatMoves) => ZafeErrorKind::TooManySeatMoves,
             NodeError::RelayRolledBack { .. } => ZafeErrorKind::RelayRolledBack,
             NodeError::RelayForked { .. } => ZafeErrorKind::RelayForked,
             NodeError::LogCopyInvalid(_) => ZafeErrorKind::LogCopyInvalid,
@@ -189,25 +191,19 @@ impl From<NodeError> for ZafeError {
             NodeError::RelayLostVault { .. } => ZafeErrorKind::RelayLostVault,
             NodeError::NotReady(_) => ZafeErrorKind::NotReady,
             NodeError::Timeout(_) => ZafeErrorKind::Timeout,
-            NodeError::KeygenStalled { .. } => ZafeErrorKind::KeygenIncomplete,
-            NodeError::Verification(_)
-            | NodeError::SafetyNumberMismatch { .. }
-            | NodeError::EchoMismatch => ZafeErrorKind::Verification,
+            NodeError::Verification(_) | NodeError::PolicyMismatch(_) | NodeError::WordsDiffer => {
+                ZafeErrorKind::Verification
+            }
             NodeError::BadInvite => ZafeErrorKind::InvalidInput,
             NodeError::VaultMoved { .. } => ZafeErrorKind::VaultMoved,
             NodeError::MoveInProgress => ZafeErrorKind::MoveInProgress,
-            NodeError::MembersMustUpdate(_) => ZafeErrorKind::MembersMustUpdate,
             NodeError::MoveNotFound => ZafeErrorKind::MoveNotFound,
             NodeError::MoveExpired => ZafeErrorKind::MoveExpired,
             NodeError::MoveStale => ZafeErrorKind::MoveStale,
             NodeError::TwoMoves => ZafeErrorKind::TwoMoves,
-            NodeError::AlreadySigned => ZafeErrorKind::AlreadySigned,
             NodeError::MoveCancelled => ZafeErrorKind::MoveCancelled,
             NodeError::MoveUnconfirmed { .. } => ZafeErrorKind::MoveUnconfirmed,
             NodeError::MoveConflict => ZafeErrorKind::MoveConflict,
-            NodeError::SeatElsewhere { .. } => ZafeErrorKind::SeatElsewhere,
-            NodeError::SeatUnchecked(_) => ZafeErrorKind::SeatUnchecked,
-            NodeError::SeatJournalFull(_) => ZafeErrorKind::DeviceStorageFull,
             NodeError::Link(l) => match l {
                 LinkError::BadCode => ZafeErrorKind::LinkBadCode,
                 LinkError::Expired => ZafeErrorKind::LinkExpired,
@@ -222,27 +218,79 @@ impl From<NodeError> for ZafeError {
             NodeError::Relay(RelayClientError::ReaderRevoked) => ZafeErrorKind::Unlinked,
             _ => ZafeErrorKind::Other,
         };
-        let members = match &e {
-            NodeError::KeygenStalled { missing, .. } => missing.iter().map(hex::encode).collect(),
-            NodeError::MembersMustUpdate(behind) => behind.iter().map(hex::encode).collect(),
-            _ => Vec::new(),
-        };
         let message = match &e {
             NodeError::VaultMoved { url } | NodeError::MoveUnconfirmed { url } => url.clone(),
             NodeError::Link(LinkError::OtherServer { vault, .. }) => vault.clone(),
             NodeError::Link(LinkError::Moved { to }) => to.clone(),
             e => e.to_string(),
         };
-        Self {
-            members,
-            ..Self::new(kind, message).at(endpoint)
-        }
+        Self::new(kind, message).at(endpoint)
     }
 }
 
 impl From<RelayClientError> for ZafeError {
     fn from(e: RelayClientError) -> Self {
         NodeError::Relay(e).into()
+    }
+}
+
+impl From<ChainError> for ZafeError {
+    fn from(e: ChainError) -> Self {
+        match e {
+            ChainError::Server(e) => e.into(),
+            ChainError::History(_) | ChainError::WrongHeight { .. } => {
+                Self::new(ZafeErrorKind::BadChainData, e.to_string()).at(ZafeEndpoint::Lightwalletd)
+            }
+            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
+        }
+    }
+}
+
+fn payment_kind(e: &PaymentError) -> (ZafeErrorKind, Option<&'static str>) {
+    let invalid = |why| (ZafeErrorKind::InvalidInput, Some(why));
+    match e {
+        PaymentError::NoCoins
+        | PaymentError::NotEnough { .. }
+        | PaymentError::LeftoverTooSmall { .. } => (ZafeErrorKind::NotEnoughFunds, None),
+        PaymentError::UnusableAddress(_) => invalid("a vault can't pay this address"),
+        PaymentError::ExpiringAddress(_) => {
+            invalid("this address expires too soon. Ask for a new one")
+        }
+        PaymentError::MemoNotPossible(_) => invalid("only shielded addresses can take a memo"),
+        PaymentError::AmountTooSmall(_) => invalid("this amount is too small to send"),
+        PaymentError::PaysTheVault(_) => invalid("this is the vault's own address"),
+        PaymentError::TooLarge { .. } => {
+            invalid("this payment is too large to sign. Send a smaller amount first")
+        }
+        _ => (ZafeErrorKind::Other, None),
+    }
+}
+
+impl From<PayError> for ZafeError {
+    fn from(e: PayError) -> Self {
+        let (kind, message) = match e {
+            PayError::Node(e) => return e.into(),
+            PayError::Chain(e) => return e.into(),
+            PayError::Payment(ref e) => payment_kind(e),
+            PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
+            PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
+            PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
+            PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
+            PayError::Over(PaymentStatus::Expired) => {
+                (ZafeErrorKind::PaymentOver, Some("this payment expired"))
+            }
+            PayError::Over(PaymentStatus::Mined { .. }) => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment was already sent"),
+            ),
+            PayError::Over(_) | PayError::TakenBack => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment was cancelled"),
+            ),
+            PayError::MemoTooLong => (ZafeErrorKind::InvalidInput, None),
+            _ => (ZafeErrorKind::Other, None),
+        };
+        Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))
     }
 }
 
@@ -256,43 +304,15 @@ impl From<PriceError> for ZafeError {
     }
 }
 
-impl From<WalletError> for ZafeError {
-    fn from(e: WalletError) -> Self {
-        let endpoint = match &e {
-            WalletError::Remote { .. }
-            | WalletError::WrongNetwork { .. }
-            | WalletError::ServerBehind { .. }
-            | WalletError::ServerOnOldChain { .. } => ZafeEndpoint::Lightwalletd,
-            _ => ZafeEndpoint::None,
-        };
+impl From<ServerError> for ZafeError {
+    fn from(e: ServerError) -> Self {
         let kind = match &e {
-            WalletError::Remote { failure, .. } => net_kind(*failure),
-            WalletError::WrongNetwork { .. } => ZafeErrorKind::WrongNetwork,
-            WalletError::ServerBehind { .. } | WalletError::ServerOnOldChain { .. } => {
+            ServerError::Remote { failure, .. } => net_kind(*failure),
+            ServerError::WrongNetwork { .. } => ZafeErrorKind::WrongNetwork,
+            ServerError::ServerBehind { .. } | ServerError::ServerOnOldChain { .. } => {
                 ZafeErrorKind::ServerBehind
             }
-            WalletError::AppOutdated(_) => ZafeErrorKind::UpdateRequired,
-            WalletError::Db(_) | WalletError::WrongKey => ZafeErrorKind::WalletDatabase,
-            WalletError::Payment(_) => ZafeErrorKind::InvalidInput,
-            WalletError::FundsReserved => ZafeErrorKind::FundsReserved,
-            WalletError::Proposal(m) if m.contains("InsufficientFunds") => {
-                ZafeErrorKind::InsufficientFunds
-            }
-            _ => ZafeErrorKind::Other,
         };
-        Self::new(kind, e.to_string()).at(endpoint)
-    }
-}
-
-impl From<anyhow::Error> for ZafeError {
-    fn from(e: anyhow::Error) -> Self {
-        let e = match e.downcast::<NodeError>() {
-            Ok(n) => return n.into(),
-            Err(e) => e,
-        };
-        match e.downcast::<WalletError>() {
-            Ok(w) => w.into(),
-            Err(e) => Self::new(ZafeErrorKind::Other, format!("{e:#}")),
-        }
+        Self::new(kind, e.to_string()).at(ZafeEndpoint::Lightwalletd)
     }
 }

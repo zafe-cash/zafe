@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout/app_column.dart';
-import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/theme/app_theme.dart';
 import '../home/home_screen.dart' show AppNoticeCards;
 import '../../core/widgets/app_button.dart';
@@ -57,7 +56,7 @@ class WelcomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.s),
           Text(
-            'A shielded multisig for Zcash.',
+            'A multisig for Zcash.',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),
@@ -87,7 +86,7 @@ class WelcomeScreen extends ConsumerWidget {
           AppButton(
             expand: true,
             variant: AppButtonVariant.ghost,
-            onPressed: () => _alreadyInAVault(context),
+            onPressed: () => context.push('/restore'),
             child: const Text("I'm already in a vault"),
           ),
           if (centred) const Spacer(),
@@ -192,61 +191,6 @@ class WelcomeScreen extends ConsumerWidget {
       child: scaffold,
     );
   }
-}
-
-Future<void> _alreadyInAVault(BuildContext context) async {
-  final route = await showAppMobileSheet<String>(
-    context: context,
-    builder: (sheetContext) {
-      final colors = sheetContext.colors;
-      void go(String route) => Navigator.of(sheetContext).pop(route);
-      return SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Do you have your backup?',
-                textAlign: TextAlign.center,
-                style: AppTypography.headlineSmall.copyWith(
-                  color: colors.text.accent,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Without one, your co-signers can move your seat to $thisDevice.',
-                textAlign: TextAlign.center,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: colors.text.secondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppButton(
-                expand: true,
-                onPressed: () => go('/restore'),
-                child: const Text('Yes, restore it'),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              AppButton(
-                expand: true,
-                variant: AppButtonVariant.secondary,
-                onPressed: () => go('/recover'),
-                child: const Text('No, ask my co-signers'),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-  if (route != null && context.mounted) context.push(route);
 }
 
 class _ArtPanel extends StatelessWidget {
@@ -395,11 +339,6 @@ class _InfoCard extends StatelessWidget {
       child: Column(
         children: [
           row(
-            AppIcons.shieldKeyhole,
-            'Private by default',
-            'Balances, payments and memos stay shielded.',
-          ),
-          row(
             AppIcons.users,
             'Shared control',
             'Payments go out only when enough members sign.',
@@ -407,7 +346,7 @@ class _InfoCard extends StatelessWidget {
           row(
             AppIcons.key,
             'No single key',
-            'Each member holds one share. The full key never exists.',
+            'Each member holds their own key.',
           ),
         ],
       ),

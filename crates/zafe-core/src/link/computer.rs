@@ -258,7 +258,6 @@ pub async fn await_material(
     if body.anchor.vault_id != pinned.ids.vault || body.anchor.len == 0 {
         return Err(bad("no history to check against"));
     }
-    view.fvk()?;
     let (chain, state, _) = read_log_verified(relay, me, view.ids(), &view.log_key()).await?;
     body.anchor.check(&chain)?;
     check_view(&view, &state)?;
@@ -296,13 +295,12 @@ fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
 }
 
 fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> {
-    let d = &state.descriptor;
-    if d.group_public_key != view.descriptor.group_public_key || d.ufvk != view.descriptor.ufvk {
+    if state.descriptor != view.descriptor {
         return Err(NodeError::Protocol(
             "the vault log belongs to another vault".into(),
         ));
     }
-    if !state.member_identities().contains(&view.owner) {
+    if !state.descriptor.member_identities().contains(&view.owner) {
         return Err(LinkError::OwnerLeft.into());
     }
     if let Some(moved) = state.moved() {

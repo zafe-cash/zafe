@@ -22,7 +22,6 @@ import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart' show DeskSegmented;
 import '../../desktop/desk_onboarding.dart';
-import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_create.dart';
@@ -191,7 +190,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               _Stepper(
-                label: 'Signatures needed',
+                label: 'Approvals needed',
                 value: _threshold,
                 min: 2,
                 max: _members,

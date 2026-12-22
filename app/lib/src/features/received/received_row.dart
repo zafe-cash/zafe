@@ -6,8 +6,8 @@ import '../../core/privacy/amount_display.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
-import '../../rust/api/received.dart' as rust;
 import '../proposals/proposal_status.dart' show formatTimestamp;
+import '../../rust/api/vault_ops.dart' as rust;
 
 const kCoinbaseMaturity = 100;
 

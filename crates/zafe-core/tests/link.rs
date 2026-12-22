@@ -11,9 +11,8 @@ use zafe_core::{
         phone, LinkCode, LinkError, LinkMessage, MaterialBody,
     },
     log_cache::LogCache,
-    node::{load_state, respond, set_name, LogAnchor, NodeError, VaultMaterial},
+    node::{load_state, set_name, LogAnchor, NodeError, VaultMaterial},
     relay_client::{RelayClient, RelayClientError},
-    session::MemoryNonceStore,
     view::{ViewMaterial, ViewRelay},
 };
 use zafe_proto::{Identity, IdentityPublic, MailboxId};
@@ -128,18 +127,13 @@ async fn link_computer(
 
 #[tokio::test]
 async fn a_computer_links_end_to_end_and_reads_the_vault() {
-    let (relay, ids, materials, _) = vault(2, 3, false).await;
+    let (relay, ids, materials) = vault(2, 3).await;
     let dir = tempfile::tempdir().unwrap();
     let linked = link_computer(&relay, &ids[0], &materials[0], dir.path()).await;
     let view = &linked.view;
     assert_eq!(view.descriptor, materials[0].descriptor);
     assert_eq!(view.ids(), materials[0].ids());
     assert_eq!(view.owner, *ids[0].public());
-    assert_eq!(
-        view.fvk().unwrap().to_bytes(),
-        materials[0].vault_keys().unwrap().fvk().to_bytes(),
-        "the descriptor's viewing key is the vault's"
-    );
     assert_eq!(
         ViewMaterial::from_bytes(&view.to_bytes().unwrap()).unwrap(),
         *view
@@ -189,15 +183,14 @@ async fn a_computer_links_end_to_end_and_reads_the_vault() {
 
 #[tokio::test]
 async fn a_substituted_hello_is_ignored() {
-    let (relay, ids, materials, _) = vault(2, 3, false).await;
+    let (relay, ids, materials) = vault(2, 3).await;
     let dir = tempfile::tempdir().unwrap();
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(41);
     let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
     let code = pending.code().clone();
 
-    let (_, other_ids, other_materials, _) =
-        vault_at(relay.clone(), 2, 2, false, 900, |r, _| r.clone()).await;
+    let (other_ids, other_materials) = vault_at(&relay, 2, 2, 900).await;
     let guessed = LinkCode {
         secret: [0x11; 32],
         ..code.clone()
@@ -237,9 +230,8 @@ async fn a_substituted_hello_is_ignored() {
 
 #[tokio::test]
 async fn a_hello_from_someone_who_saw_the_code_gives_other_words() {
-    let (relay, ids, materials, _) = vault(2, 3, false).await;
-    let (_, other_ids, other_materials, _) =
-        vault_at(relay.clone(), 2, 2, false, 901, |r, _| r.clone()).await;
+    let (relay, ids, materials) = vault(2, 3).await;
+    let (other_ids, other_materials) = vault_at(&relay, 2, 2, 901).await;
     let dir = tempfile::tempdir().unwrap();
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(42);
@@ -377,8 +369,8 @@ async fn a_hello_from_someone_who_saw_the_code_gives_other_words() {
 }
 
 #[tokio::test]
-async fn view_material_has_no_share_and_no_vault_secret() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
+async fn view_material_has_no_member_seeds() {
+    let (relay, ids, materials) = vault(2, 2).await;
     let m = &materials[0];
     let view = phone::view_of(m, relay.base_url(), ids[0].public());
     let ViewMaterial {
@@ -393,10 +385,9 @@ async fn view_material_has_no_share_and_no_vault_secret() {
     assert_eq!((url.as_str(), label), (relay.base_url(), m.label()));
     assert_eq!(owner, *ids[0].public());
     let bytes = view.to_bytes().unwrap();
-    for secret in [&m.vault_secret[..], &m.key_package[..]] {
-        assert!(!bytes.windows(secret.len()).any(|w| w == secret));
-    }
-    assert!(!format!("{view:?}").contains(&m.descriptor.ufvk));
+    let seeds = ids[0].seeds().to_bytes();
+    assert!(!bytes.windows(seeds.len()).any(|w| w == seeds));
+    assert!(!format!("{view:?}").contains(&hex::encode(m.log_key)));
     view_material_converts_to_no_vault_material();
 }
 
@@ -442,17 +433,12 @@ fn the_computer_side_never_names_vault_material() {
             !source.contains("VaultMaterial"),
             "{file} names VaultMaterial"
         );
-        assert!(
-            !source.contains("vault_secret"),
-            "{file} names vault_secret"
-        );
-        assert!(!source.contains("key_package"), "{file} names key_package");
     }
 }
 
 #[tokio::test]
 async fn view_material_whose_anchor_the_log_misses_is_refused() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let (relay, ids, materials) = vault(2, 2).await;
     let dir = tempfile::tempdir().unwrap();
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(43);
@@ -572,8 +558,7 @@ fn next_seq() -> u64 {
 async fn a_readers_copy_refuses_a_rolled_back_relay() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3).await;
     let linked = link_computer(&relay, &ids[0], &materials[0], dir.path()).await;
     let me = linked.pending.identity();
     let snap = dir.path().join("old.db");
@@ -599,51 +584,6 @@ async fn a_readers_copy_refuses_a_rolled_back_relay() {
     assert!(
         matches!(err, NodeError::RelayRolledBack { local_len } if local_len == chain.len()),
         "{err:?}"
-    );
-}
-
-#[tokio::test]
-async fn respond_neither_acts_on_nor_acks_link_messages() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
-    let dir = tempfile::tempdir().unwrap();
-    let computer = computer_client(relay.base_url(), dir.path());
-    let mut rng = StdRng::seed_from_u64(44);
-    let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
-    let code = pending.code().clone();
-    let (me, m) = (&ids[0], &materials[0]);
-    phone::grant(&relay, me, m, &code, &pd(dir.path(), me), now())
-        .await
-        .unwrap();
-    hello(&computer, &pending).await.unwrap();
-    let waiting = relay.inbox(me, m.label(), 0).await.unwrap();
-    assert!(waiting
-        .iter()
-        .any(|(_, e)| e.header.kind == zafe_proto::Kind::LinkHello));
-
-    let mut store = MemoryNonceStore::default();
-    let report = respond(
-        &relay,
-        me,
-        m,
-        &common::nu6_3_network(),
-        100,
-        &mut store,
-        &mut rng,
-    )
-    .await
-    .unwrap();
-    assert!(report.answered.is_empty() && report.skipped.is_empty());
-    let after = relay.inbox(me, m.label(), 0).await.unwrap();
-    assert!(
-        after
-            .iter()
-            .any(|(_, e)| e.header.kind == zafe_proto::Kind::LinkHello),
-        "the computer's key is still there for the link flow"
-    );
-    assert!(
-        phone::send_material(&relay, me, m, &code, &pd(dir.path(), me))
-            .await
-            .unwrap()
     );
 }
 
@@ -723,8 +663,7 @@ fn last_delivery(db: &std::path::Path, to: &[u8; 32], from: &[u8; 32]) -> Vec<u8
 async fn only_the_pinned_phone_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3).await;
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(45);
     let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
@@ -771,7 +710,7 @@ async fn only_the_pinned_phone_is_read() {
         me,
         &code.reader,
         label,
-        zafe_proto::Kind::Approval,
+        zafe_proto::Kind::SafetyReveal,
         &LinkMessage::Sync { names: vec![] }.to_padded(),
     )
     .await;
@@ -817,7 +756,7 @@ async fn only_the_pinned_phone_is_read() {
 
 #[tokio::test]
 async fn a_computer_lets_go_before_it_has_the_material() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let (relay, ids, materials) = vault(2, 2).await;
     let dir = tempfile::tempdir().unwrap();
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(47);
@@ -883,7 +822,7 @@ async fn a_computer_lets_go_before_it_has_the_material() {
 
 #[tokio::test]
 async fn material_for_another_owner_vault_or_server_is_refused() {
-    let (relay, ids, materials, _) = vault(2, 3, false).await;
+    let (relay, ids, materials) = vault(2, 3).await;
     let dir = tempfile::tempdir().unwrap();
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(48);
@@ -941,8 +880,7 @@ async fn material_for_another_owner_vault_or_server_is_refused() {
 async fn a_readers_copy_refuses_a_forked_relay() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3).await;
     let linked = link_computer(&relay, &ids[0], &materials[0], dir.path()).await;
     let me = linked.pending.identity();
     let snap = dir.path().join("old.db");
@@ -971,7 +909,7 @@ async fn a_readers_copy_refuses_a_forked_relay() {
 
 #[tokio::test]
 async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let (relay, ids, materials) = vault(2, 2).await;
     let dir = tempfile::tempdir().unwrap();
     let (me, m) = (&ids[0], &materials[0]);
     let linked = link_computer(&relay, me, m, dir.path()).await;
@@ -1006,19 +944,6 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
         .unwrap();
     assert_eq!(drafts.live.len(), 1);
     assert_eq!(drafts.live[0].uri, uri);
-    let mut store = MemoryNonceStore::default();
-    let mut rng = StdRng::seed_from_u64(46);
-    respond(
-        &relay,
-        me,
-        m,
-        &common::nu6_3_network(),
-        100,
-        &mut store,
-        &mut rng,
-    )
-    .await
-    .unwrap();
     let after = relay.inbox(me, m.label(), 0).await.unwrap();
     let drafts_in = |inbox: &[(u64, zafe_proto::Envelope)]| {
         inbox
@@ -1031,7 +956,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
     assert_eq!(
         drafts_in(&before),
         drafts_in(&after),
-        "reading drafts and respond leave the draft where it is"
+        "reading drafts leaves the draft where it is"
     );
 
     let (late, _) = link::draft::drafts(
@@ -1071,8 +996,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
 async fn an_unsigned_hello_with_a_high_seq_never_shadows_the_phones() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 2, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 2).await;
     let computer = computer_client(relay.base_url(), dir.path());
     let mut rng = StdRng::seed_from_u64(49);
     let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
@@ -1109,9 +1033,8 @@ async fn an_unsigned_hello_with_a_high_seq_never_shadows_the_phones() {
 
 #[tokio::test]
 async fn pending_grants_of_two_vaults_share_a_folder() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
-    let (_, other_ids, other_materials, _) =
-        vault_at(relay.clone(), 2, 2, false, 902, |r, _| r.clone()).await;
+    let (relay, ids, materials) = vault(2, 2).await;
+    let (other_ids, other_materials) = vault_at(&relay, 2, 2, 902).await;
     let dir = tempfile::tempdir().unwrap();
     let shared = dir.path().join("shared");
     let mut rng = StdRng::seed_from_u64(50);
@@ -1147,8 +1070,7 @@ async fn pending_grants_of_two_vaults_share_a_folder() {
 async fn a_grant_whose_hello_fails_is_revoked() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 2, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 2).await;
     let full = start_relay_with(zafe_relay::Relay::open(&db).unwrap().with_quotas(
         zafe_relay::quota::Quotas {
             envelopes_per_pair: Some(0),
@@ -1178,8 +1100,7 @@ async fn a_grant_whose_hello_fails_is_revoked() {
 async fn only_the_pinned_phone_can_say_the_vault_moved() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let (relay, ids, materials, _) =
-        vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3, false).await;
+    let (relay, ids, materials) = vault_on(zafe_relay::Relay::open(&db).unwrap(), 2, 3).await;
     let (me, m) = (&ids[0], &materials[0]);
     let linked = link_computer(&relay, me, m, dir.path()).await;
     let reader = *linked.pending.identity().public();
@@ -1228,7 +1149,7 @@ async fn only_the_pinned_phone_can_say_the_vault_moved() {
 
 #[tokio::test]
 async fn a_sweep_forgets_a_grant_the_app_saw_linked_and_never_revokes_it() {
-    let (relay, ids, materials, _) = vault(2, 2, false).await;
+    let (relay, ids, materials) = vault(2, 2).await;
     let dir = tempfile::tempdir().unwrap();
     let mut rng = StdRng::seed_from_u64(48);
     let (me, m) = (&ids[0], &materials[0]);

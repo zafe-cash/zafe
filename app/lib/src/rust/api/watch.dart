@@ -14,12 +14,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 Stream<VaultActivity> watchVault({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required PlatformInt64 watchId,
 }) => RustLib.instance.api.crateApiWatchWatchVault(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   watchId: watchId,

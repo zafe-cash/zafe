@@ -41,12 +41,8 @@ class FakeTorRuntime implements TorRuntime {
   void setDormant(bool dormant) => calls.add('dormant $dormant');
 }
 
-ZafeError torErr(ZafeErrorKind kind) => ZafeError(
-  kind: kind,
-  message: 'detail',
-  endpoint: ZafeEndpoint.none,
-  members: const [],
-);
+ZafeError torErr(ZafeErrorKind kind) =>
+    ZafeError(kind: kind, message: 'detail', endpoint: ZafeEndpoint.none);
 
 ProviderContainer container(FakeTorRuntime runtime, {bool useTor = false}) {
   final c = ProviderContainer(
@@ -241,7 +237,6 @@ void main() {
           kind: ZafeErrorKind.network,
           message: 'x',
           endpoint: ZafeEndpoint.lightwalletd,
-          members: const [],
         ),
         relayError: torErr(ZafeErrorKind.torFailed),
       );

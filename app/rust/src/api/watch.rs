@@ -72,14 +72,13 @@ fn watches() -> &'static watch::Sender<Watches> {
 }
 
 pub fn watch_vault(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     watch_id: i64,
     sink: StreamSink<VaultActivity>,
 ) -> Result<(), ZafeError> {
     let events = sink.clone();
-    if let Err(e) = watch_vault_with(relay_url, seeds, material, watch_id, move |event| {
+    if let Err(e) = watch_vault_with(seeds, material, watch_id, move |event| {
         events.add(event).is_ok()
     }) {
         let _ = sink.add(VaultActivity::failed(e, 0));
@@ -94,7 +93,6 @@ pub fn stop_vault_watch(watch_id: i64) {
 
 #[flutter_rust_bridge::frb(ignore)]
 pub fn watch_vault_with(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     watch_id: i64,
@@ -103,7 +101,7 @@ pub fn watch_vault_with(
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     start_watch(
-        super::vault::vault_relay(&relay_url, &m),
+        super::vault::vault_relay(&m),
         me,
         m.label(),
         m.descriptor.vault_id,

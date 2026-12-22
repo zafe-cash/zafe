@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/send/send_screen.dart' show zecDecimal;
 import 'package:zafe/src/notifications/vault_updates.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'vault_updates_test.dart' show proposal;
 
@@ -38,24 +38,30 @@ void main() {
       },
     );
 
-    test('time left reads in minutes, hours or days (75 s blocks)', () {
+    test('time left reads in minutes, hours or days (25 s blocks)', () {
       expect(expiresIn(open, 999), 'about 1 minute');
-      expect(expiresIn(open, 1000 - 40), 'about 50 minutes');
-      expect(expiresIn(open, 1000 - 48), 'about 1 hour');
-      expect(expiresIn(open, 1000 - 8064 ~/ 8), 'about 21 hours');
-      final week = proposal('p', expiryHeight: 8064);
+      expect(expiresIn(open, 1000 - 120), 'about 50 minutes');
+      expect(expiresIn(open, 1000 - 144), 'about 1 hour');
+      final week = proposal('p', expiryHeight: 7 * 3456);
       expect(expiresIn(week, 0), 'about 7 days');
+      expect(blocksToSeconds(20, 10), 0);
     });
 
-    test('blocks are 75 s before the NU7 upgrade and 25 s from it on', () {
-      expect(blocksToSeconds(0, 1152), 86400);
-      expect(blocksToSeconds(0, 1152, nu7Height: 5000), 86400);
-      expect(blocksToSeconds(5000, 5000 + 3456, nu7Height: 5000), 86400);
-      expect(blocksToSeconds(4000, 6000, nu7Height: 5000), 75000 + 25000);
-      expect(blocksToSeconds(10, 10, nu7Height: 5), 0);
-      expect(blocksToSeconds(20, 10), 0);
-      final week = proposal('p', expiryHeight: 8064);
-      expect(expiresIn(week, 0, nu7Height: 0), 'about 2 days');
+    test('a delayed payment says when it sends and asks for nothing', () {
+      final waiting = proposal(
+        'p',
+        stage: ProposalStage.waiting,
+        myVote: MyVote.approved,
+        expiryHeight: 9000,
+        sendsAtHeight: 3456,
+      );
+      expect(needsMyAction(waiting, height: 0), isFalse);
+      expect(sendsIn(waiting, 0), 'Sends in about 24 hours');
+      expect(sendsIn(waiting, 3456), 'Sends soon');
+      expect(proposalExpired(waiting, 100), isFalse);
+      final expired = proposal('p', stage: ProposalStage.expired);
+      expect(proposalExpired(expired, null), isTrue);
+      expect(needsMyAction(expired), isFalse);
     });
 
     test('expired proposals need no action', () {
@@ -69,38 +75,6 @@ void main() {
     });
   });
 
-  group('approve again', () {
-    final p = proposal(
-      'p',
-      stage: ProposalStage.approved,
-      myVote: MyVote.approved,
-      needsReapproval: true,
-    );
-
-    test('is announced once, and counts as needing action', () {
-      final first = vaultUpdates(
-        previous: snapshotOf([proposal('p', stage: ProposalStage.approved)]),
-        proposals: [p],
-        vaultName: 'Grants',
-        hideAmounts: false,
-      );
-      expect(first.map((u) => u.title), ['Grants: approve a payment again']);
-      final again = vaultUpdates(
-        previous: snapshotOf([p]),
-        proposals: [p],
-        vaultName: 'Grants',
-        hideAmounts: false,
-      );
-      expect(again, isEmpty);
-      expect(
-        actionableCount([
-          proposal('q', myVote: MyVote.approved, needsReapproval: true),
-        ]),
-        1,
-      );
-    });
-  });
-
   test('needs you: what this member must do, and nothing else', () {
     final vote = proposal('a');
     final voted = proposal('b', myVote: MyVote.approved);
@@ -108,20 +82,11 @@ void main() {
       'c',
       stage: ProposalStage.approved,
       myVote: MyVote.approved,
-      ready: true,
-      autoSend: false,
-    );
-    final autoSending = proposal(
-      'd',
-      stage: ProposalStage.approved,
-      myVote: MyVote.approved,
-      ready: true,
     );
     final expired = proposal('e', expiryHeight: 10);
     expect(needsMyAction(vote), isTrue);
     expect(needsMyAction(voted), isFalse);
     expect(needsMyAction(send), isTrue);
-    expect(needsMyAction(autoSending), isFalse);
     expect(needsMyAction(expired, height: 10), isFalse);
   });
 

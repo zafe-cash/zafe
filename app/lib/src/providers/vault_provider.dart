@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/async/coalesced_run.dart';
 import '../core/config/endpoints.dart';
+import '../core/config/network_config.dart';
 import '../core/diagnostics/crash_log.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/network/tor_setting.dart' show kUseTorKey;
@@ -15,13 +16,11 @@ import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/zafe_paths.dart';
-import '../core/storage/wallet_key.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../rust/api/vault.dart' as rust;
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/link.dart' as link_api;
-import '../rust/api/proposals.dart' as proposals_api;
-import '../rust/api/seat.dart' as seat_api;
+import '../rust/api/vault_ops.dart' as ops;
 import '../core/security/app_lock.dart';
 import 'device_lock_provider.dart' show kAppLockKey;
 import 'endpoints_provider.dart';
@@ -29,7 +28,6 @@ import 'payment_sounds_provider.dart' show kPaymentSoundsKey;
 import 'privacy_mode_provider.dart' show kPrivacyModeKey;
 import 'server_failover_provider.dart';
 import 'setup_step.dart';
-import 'sync_progress_provider.dart';
 import 'theme_mode_provider.dart' show kThemeModeKey, themeModeFromName;
 
 const kActiveVaultKey = 'zafe_active_vault';
@@ -59,13 +57,6 @@ class VaultBootstrap {
   static Future<VaultBootstrap> load() async {
     final store = ZafeSecureStore.instance;
     final prefs = await SharedPreferences.getInstance();
-    final migrated = await store.migrateLegacy(
-      (invite) => rust.parseInvite(invite: invite).vaultId,
-    );
-    if (migrated != null) {
-      await (await ZafePaths.get()).migrateLegacy(migrated.id);
-      await prefs.setString(kActiveVaultKey, migrated.id);
-    }
     final vaults = await store.readAll();
     final saved = prefs.getString(kActiveVaultKey);
     final activeId = vaults.any((v) => v.id == saved)
@@ -109,7 +100,7 @@ class VaultState {
 
   final rust.SetupProgress? membership;
 
-  final Map<String, rust.Balance> balances;
+  final Map<String, ops.Balance> balances;
   final bool syncing;
 
   final Object? syncError;
@@ -133,8 +124,22 @@ class VaultState {
 
   bool get isLinked => view != null;
 
+  ops.VaultSource? get source => material != null
+      ? ops.VaultSource(
+          kind: ops.VaultSourceKind.member,
+          seeds: identity!,
+          bytes: material!,
+        )
+      : view != null
+      ? ops.VaultSource(
+          kind: ops.VaultSourceKind.linked,
+          seeds: identity!,
+          bytes: view!,
+        )
+      : null;
+
   bool get canSign => material != null;
-  rust.Balance? get balance => activeId == null ? null : balances[activeId];
+  ops.Balance? get balance => activeId == null ? null : balances[activeId];
 
   bool get hasVault => material != null || view != null;
   bool get isSettingUp => !hasVault && invite != null;
@@ -161,7 +166,7 @@ class VaultState {
     bool clearReturnTo = false,
     rust.SetupProgress? membership,
     bool clearMembership = false,
-    Map<String, rust.Balance>? balances,
+    Map<String, ops.Balance>? balances,
     bool? syncing,
     Object? syncError,
     bool clearSyncError = false,
@@ -181,8 +186,6 @@ class VaultState {
 }
 
 const _syncTimeout = Duration(minutes: 6);
-
-const _preSyncStepTimeout = Duration(seconds: 45);
 
 const _slowSync = Duration(seconds: 45);
 
@@ -237,7 +240,6 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     try {
       await link_api.notifyReadersMoved(
-        relayUrl: _endpoints.relayUrl,
         seeds: seeds,
         oldMaterial: from,
         newMaterial: material,
@@ -304,10 +306,15 @@ class VaultNotifier extends Notifier<VaultState> {
     final token = createToken?.trim();
     final invite = await rust.createVault(
       relayUrl: relayUrl ?? _endpoints.relayUrl,
+      lightwalletdUrl: _endpoints.lightwalletdUrl,
       seeds: id.seeds,
       name: name,
-      threshold: threshold,
-      members: members,
+      terms: rust.VaultTerms(
+        networkName: kZafeNetwork,
+        threshold: threshold,
+        members: members,
+        expiryDays: expiryDays,
+      ),
       createToken: token == null || token.isEmpty ? null : token,
     );
     final vaultId = rust.parseInvite(invite: invite).vaultId;
@@ -331,11 +338,7 @@ class VaultNotifier extends Notifier<VaultState> {
         state.inviteInfo?.creatorHex == rust.identityPublicKey(seeds: seeds);
     if (!creator || (state.membership?.sealed ?? false)) return;
     try {
-      await rust.renewInvite(
-        relayUrl: _endpoints.relayUrl,
-        seeds: seeds,
-        invite: invite,
-      );
+      await rust.renewInvite(seeds: seeds, invite: invite);
     } catch (e) {
       debugPrint('renewing the invite failed: $e');
     }
@@ -351,11 +354,7 @@ class VaultNotifier extends Notifier<VaultState> {
         invite != null &&
         info?.creatorHex == rust.identityPublicKey(seeds: seeds)) {
       try {
-        await rust.cancelSetup(
-          relayUrl: _endpoints.relayUrl,
-          seeds: seeds,
-          invite: invite,
-        );
+        await rust.cancelSetup(seeds: seeds, invite: invite);
       } catch (_) {}
     }
     await removeVault(id);
@@ -386,11 +385,7 @@ class VaultNotifier extends Notifier<VaultState> {
             ),
           );
       try {
-        deleted = await rust.cancelSetup(
-          relayUrl: _endpoints.relayUrl,
-          seeds: seeds,
-          invite: invite,
-        );
+        deleted = await rust.cancelSetup(seeds: seeds, invite: invite);
       } catch (_) {
         deleted = false;
       }
@@ -408,7 +403,8 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     final id = rust.generateIdentity();
     await rust.joinVault(
-      relayUrl: _endpoints.relayUrl,
+      lightwalletdUrl: _endpoints.lightwalletdUrl,
+      networkName: kZafeNetwork,
       seeds: id.seeds,
       invite: trimmed,
     );
@@ -424,7 +420,7 @@ class VaultNotifier extends Notifier<VaultState> {
     required List<int> view,
   }) async {
     if (state.vaults.any((v) => v.id == vaultId && v.ready)) {
-      throw StateError('this computer holds a seat in this vault');
+      throw StateError('this computer is already a member of this vault');
     }
     await _store.addLinked(id: vaultId, identity: identity, view: view);
     state = state.copyWith(clearReturnTo: true);
@@ -443,30 +439,64 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     await _store.add(id: vaultId, identity: identity, invite: invite);
     await _store.writeMaterial(vaultId, material);
-    await proposals_api.markPoolReset(
-      stateDir: await (await ZafePaths.get()).stateDir(vaultId),
-    );
-    await seat_api.restartSeatGuard(vaultId: vaultId);
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
     unawaited(sync());
   }
 
-  Future<rust.SetupProgress> setupStep({String? confirmed}) async {
-    final vaultId = state.activeId!;
+  Future<rust.SetupProgress> setupStep() async {
     final progress = await stepSetup(
-      endpoints: _endpoints,
-      vaultId: vaultId,
+      vaultId: state.activeId!,
       seeds: state.identity!,
       invite: state.invite!,
-      confirmed: confirmed,
     );
     state = state.copyWith(membership: progress);
-    if (progress.material != null) {
-      await _reload(activeId: vaultId);
-      unawaited(sync());
-    }
     return progress;
+  }
+
+  Future<List<int>> _finishKeys(String vaultId) async {
+    final seeds = state.identity!, invite = state.invite!;
+    final words = state.membership!.safetyNumber!;
+    final stateDir = await (await ZafePaths.get()).stateDir(vaultId);
+    final createToken = await _store.setupCreateToken(vaultId);
+    while (state.activeId == vaultId) {
+      try {
+        final step = await rust.makeKeysStep(
+          seeds: seeds,
+          invite: invite,
+          stateDir: stateDir,
+          confirmedWords: words,
+          createToken: createToken,
+        );
+        if (step.material case final material?) return material;
+      } on ZafeError catch (e) {
+        if (!_passes(e.kind)) rethrow;
+      }
+      await Future<void>.delayed(_keysPoll);
+    }
+    throw StateError('the setup was left');
+  }
+
+  static const _keysPoll = Duration(seconds: 2);
+
+  static bool _passes(ZafeErrorKind kind) => switch (kind) {
+    ZafeErrorKind.network ||
+    ZafeErrorKind.networkTimeout ||
+    ZafeErrorKind.notReady ||
+    ZafeErrorKind.torConnecting => true,
+    _ => false,
+  };
+
+  Future<void> makeVault() async {
+    final vaultId = state.activeId!;
+    final material = await _finishKeys(vaultId);
+    await _store.writeMaterial(vaultId, material);
+    await _store.forgetSetupCreateToken(vaultId);
+    await rust.forgetSetup(
+      stateDir: await (await ZafePaths.get()).stateDir(vaultId),
+    );
+    await _reload(activeId: vaultId);
+    unawaited(sync());
   }
 
   Future<void> removeVault(String id) async {
@@ -486,21 +516,13 @@ class VaultNotifier extends Notifier<VaultState> {
         }
       }
       try {
-        await linked_api.forgetLinkedVault(
-          dbDir: (await ZafePaths.get()).dbDir,
-          view: linkedView,
-        );
+        await linked_api.forgetLinkedVault(view: linkedView);
       } catch (e) {
         debugPrint('forgetting the linked vault failed: ${describeError(e)}');
       }
     }
     await _store.remove(id);
     await (await ZafePaths.get()).deleteVault(id);
-    try {
-      await seat_api.forgetSeatGuard(vaultId: id);
-    } catch (e) {
-      debugPrint('forgetting the seat journal failed: ${describeError(e)}');
-    }
     final rest = state.vaults.where((v) => v.id != id).toList();
     final next = state.activeId == id
         ? (rest.where((v) => v.usable).firstOrNull ?? rest.firstOrNull)?.id
@@ -524,16 +546,9 @@ class VaultNotifier extends Notifier<VaultState> {
       _syncRun.run(force, (f) => _syncOnce(force: f));
 
   Future<void> _syncOnce({required bool force}) async {
-    final material = state.material;
-    final view = state.view;
-    final seeds = state.identity;
+    final source = state.source;
     final vaultId = state.activeId;
-    if ((material == null && view == null) ||
-        seeds == null ||
-        vaultId == null ||
-        state.syncing) {
-      return;
-    }
+    if (source == null || vaultId == null || state.syncing) return;
     final last = state.balances[vaultId];
     if (!force && !_dirty && last != null && state.syncError == null) {
       try {
@@ -548,56 +563,19 @@ class VaultNotifier extends Notifier<VaultState> {
         state.syncedAt.containsKey(vaultId) ||
         (await VaultSummaries.read(vaultId)).syncedAt != null;
     state = state.copyWith(syncing: true, firstSync: !seen);
-    final progress = ref.read(syncProgressProvider.notifier)..show(null);
-    final poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      progress.show(rust.syncProgress(vaultId: vaultId));
-    });
-    void stopPolling() {
-      poll.cancel();
-      progress.show(null);
-    }
-
-    var step = 'paths';
     final watch = Stopwatch()..start();
-    final marks = <String, int>{};
-    var mark = Duration.zero;
-    void lap(String done) {
-      marks[done] = (watch.elapsed - mark).inSeconds;
-      mark = watch.elapsed;
-    }
-
     try {
-      final balance = await () async {
-        final paths = await ZafePaths.get().timeout(_preSyncStepTimeout);
-        lap('paths');
-        step = 'wallet key';
-        final dbKey = walletKeyFor(seeds, vaultId);
-        lap('wallet key');
-        step = 'rust sync';
-        if (view != null) {
-          return linked_api.syncLinkedVault(
-            dbDir: paths.dbDir,
-            dbKey: dbKey,
+      final balance = await ops
+          .vaultBalance(
+            source: source,
             lightwalletdUrl: _endpoints.lightwalletdUrl,
-            view: view,
-          );
-        }
-        return rust.syncVault(
-          dbDir: paths.dbDir,
-          dbKey: dbKey,
-          lightwalletdUrl: _endpoints.lightwalletdUrl,
-          relayUrl: _endpoints.relayUrl,
-          seeds: seeds,
-          material: material!,
-        );
-      }().timeout(_syncTimeout);
-      stopPolling();
-      lap('rust sync');
+          )
+          .timeout(_syncTimeout);
       if (watch.elapsed >= _slowSync) {
         unawaited(
           CrashLog.instance?.record(
                 'slow-sync',
-                'took ${watch.elapsed.inSeconds}s: ${marks.entries.map((e) => '${e.key}=${e.value}s').join(' ')}',
+                'took ${watch.elapsed.inSeconds}s',
               ) ??
               Future<void>.value(),
         );
@@ -618,14 +596,13 @@ class VaultNotifier extends Notifier<VaultState> {
         ),
       );
     } catch (e) {
-      stopPolling();
       _dirty = true;
-      debugPrint('sync failed at $step: ${describeError(e)}');
+      debugPrint('sync failed: ${describeError(e)}');
       if (e is TimeoutException || watch.elapsed >= _slowSync) {
         unawaited(
           CrashLog.instance?.record(
                 'sync',
-                'failed at $step after ${watch.elapsed.inSeconds}s: ${describeError(e)}',
+                'failed after ${watch.elapsed.inSeconds}s: ${describeError(e)}',
               ) ??
               Future<void>.value(),
         );

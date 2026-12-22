@@ -8,19 +8,13 @@ use zafe_core::{
         computer::{self, PendingLink, Pinned},
         phone, LinkCode,
     },
-    node,
     relay_client::RelayClient,
     sas,
     view::ViewMaterial,
-    wallet::{connect, payment_uri, PaymentRequest, VaultWallet, WalletKey},
 };
 use zafe_proto::IdentitySeeds;
-use zcash_protocol::memo::Memo;
 
-use super::{
-    network, Home, IDENTITY_FILE, LINK_CODE_FILE, LINK_PINNED_FILE, VIEW_FILE, WALLET_DB_FILE,
-    WALLET_KEY_FILE,
-};
+use super::{Home, IDENTITY_FILE, LINK_CODE_FILE, LINK_PINNED_FILE, VIEW_FILE};
 
 #[derive(Subcommand)]
 pub enum LinkCmd {
@@ -57,16 +51,7 @@ pub enum LinkCmd {
         reader: String,
     },
     View,
-    Sync,
     Unlink,
-    Draft {
-        #[arg(long)]
-        to: String,
-        #[arg(long)]
-        amount: u64,
-        #[arg(long)]
-        memo: Option<String>,
-    },
 }
 
 fn now() -> u64 {
@@ -90,7 +75,7 @@ fn view_relay(relay: &RelayClient, view: &ViewMaterial) -> RelayClient {
     }
 }
 
-pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &str) -> Result<()> {
+pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient) -> Result<()> {
     match cmd {
         LinkCmd::Show { timeout_secs } => Box::pin(show(home, relay, timeout_secs)).await?,
         LinkCmd::Accept {
@@ -183,49 +168,15 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, lightwalletd: &
             let (chain, state) =
                 Box::pin(computer::load_view(&relay, &home.identity()?, &view)).await?;
             println!("vault {}", view.descriptor.name);
-            println!("address {}", node::ufvk_address(&view.descriptor)?);
             println!("log {}", chain.len());
-            for p in state.proposals.values() {
-                let total: u64 = p.payments.iter().map(|x| x.amount_zat).sum();
-                println!(
-                    "{} {:?} {} zat to {} payee(s), approvals {}/{}",
-                    hex::encode(p.id),
-                    p.status,
-                    total,
-                    p.payments.len(),
-                    p.approvals.len(),
-                    view.descriptor.threshold
-                );
+            for member in state.descriptor.member_identities() {
+                println!("member {}", hex::encode(member.sig_pk));
             }
-        }
-        LinkCmd::Sync => {
-            let view = home.view()?;
-            let wallet = Box::pin(open_view_wallet(home, &view, lightwalletd)).await?;
-            let b = wallet.balance()?;
-            println!(
-                "height {} ironwood_spendable {} ironwood_total {} total {} view_only {}",
-                wallet.chain_height()?.unwrap_or(0),
-                b.ironwood_spendable,
-                b.ironwood_total,
-                b.total,
-                wallet.view_only()?
-            );
         }
         LinkCmd::Unlink => {
             let view = home.view()?;
             computer::unlink(&view_relay(relay, &view), &home.identity()?, &view).await?;
             println!("unlinked");
-        }
-        LinkCmd::Draft { to, amount, memo } => {
-            let memo = memo
-                .map(|m| Memo::from_bytes(m.as_bytes()).map(|m| m.encode()))
-                .transpose()?;
-            let payment = PaymentRequest {
-                address: to,
-                amount_zat: amount,
-                memo,
-            };
-            println!("{}", payment_uri(&[payment])?);
         }
     }
     Ok(())
@@ -318,39 +269,4 @@ async fn accept(home: &Home, relay: &RelayClient, words: &str, timeout_secs: u64
     forget_link(home);
     println!("linked {}", view.descriptor.name);
     Ok(())
-}
-
-async fn open_view_wallet(
-    home: &Home,
-    view: &ViewMaterial,
-    lwd: &str,
-) -> Result<VaultWallet<zafe_core::wallet::ZafeNetwork>> {
-    let mut client = connect(lwd).await?;
-    let path = home.path(WALLET_DB_FILE);
-    let key_path = home.path(WALLET_KEY_FILE);
-    let key = match fs::read(&key_path) {
-        Ok(bytes) => WalletKey::from_slice(&bytes)?,
-        Err(_) => {
-            let key = WalletKey::random();
-            fs::write(&key_path, key.as_bytes())?;
-            key
-        }
-    };
-    let mut wallet = if VaultWallet::exists(&path, &key, network()) {
-        VaultWallet::open(&path, &key, network())?
-    } else {
-        let _ = fs::remove_file(&path);
-        VaultWallet::create_view_only(
-            &path,
-            &key,
-            network(),
-            &view.descriptor.name,
-            &view.ufvk()?,
-            view.descriptor.birthday_height,
-            &mut client,
-        )
-        .await?
-    };
-    wallet.sync(&mut client).await?;
-    Ok(wallet)
 }

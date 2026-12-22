@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
@@ -12,13 +13,11 @@ MoveLinkInfo parseMoveLink({required String text}) =>
     RustLib.instance.api.crateApiRelayMoveParseMoveLink(text: text);
 
 Future<RelayMoveStarted> startRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String newRelayUrl,
   String? createToken,
 }) => RustLib.instance.api.crateApiRelayMoveStartRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   newRelayUrl: newRelayUrl,
@@ -26,53 +25,35 @@ Future<RelayMoveStarted> startRelayMove({
 );
 
 Future<RelayMoveStatus> followRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
   required String link,
 }) => RustLib.instance.api.crateApiRelayMoveFollowRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
   link: link,
 );
 
 Future<RelayMoveStatus?> relayMoveStatus({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveRelayMoveStatus(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<void> cancelRelayMove({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveCancelRelayMove(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<RelayMoveNotice?> relayMoveNotice({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayMoveRelayMoveNotice(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  material: material,
-);
-
-Future<List<String>> relayMoveBlockers({
-  required String relayUrl,
-  required List<int> seeds,
-  required List<int> material,
-}) => RustLib.instance.api.crateApiRelayMoveRelayMoveBlockers(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );

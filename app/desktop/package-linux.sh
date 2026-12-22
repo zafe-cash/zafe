@@ -12,10 +12,6 @@ case "$network" in
   regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
-if [ ! -x "$bundle/zafe-tpm-setup" ]; then
-  echo "zafe-tpm-setup is missing from $bundle: build it with cargo build --release -p zafe-tpm --bin zafe-tpm-setup" >&2
-  exit 1
-fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -24,7 +20,7 @@ desktop_entry() {
 [Desktop Entry]
 Type=Application
 Name=$name
-Comment=Shielded multisig for Zcash
+Comment=Multisig for Zcash
 Exec=$1 %u
 Icon=$id
 MimeType=x-scheme-handler/$scheme;
@@ -36,28 +32,11 @@ ENTRY
 
 deb="$work/deb"
 mkdir -p "$deb/DEBIAN" "$deb/opt/$pkg" "$deb/usr/bin" "$deb/usr/share/applications" \
-  "$deb/usr/share/icons/hicolor/256x256/apps" "$deb/usr/lib/udev/rules.d" "$deb/usr/lib/$pkg"
+  "$deb/usr/share/icons/hicolor/256x256/apps"
 cp -a "$bundle/." "$deb/opt/$pkg/"
-mv "$deb/opt/$pkg/zafe-tpm-setup" "$deb/usr/lib/$pkg/zafe-tpm-setup"
-chmod 0755 "$deb/usr/lib/$pkg" "$deb/usr/lib/$pkg/zafe-tpm-setup"
 ln -s "/opt/$pkg/zafe" "$deb/usr/bin/$pkg"
 desktop_entry "/opt/$pkg/zafe" > "$deb/usr/share/applications/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$deb/usr/share/icons/hicolor/256x256/apps/$id.png"
-cat > "$deb/usr/lib/udev/rules.d/70-$pkg-tpm.rules" <<'RULE'
-SUBSYSTEM=="tpmrm", KERNEL=="tpmrm[0-9]*", TAG+="uaccess"
-RULE
-for script in postinst postrm; do
-  cat > "$deb/DEBIAN/$script" <<'SCRIPT'
-#!/bin/sh
-set -e
-if command -v udevadm >/dev/null 2>&1; then
-  udevadm control --reload-rules || true
-  udevadm trigger --subsystem-match=tpmrm --action=change || true
-fi
-exit 0
-SCRIPT
-  chmod 0755 "$deb/DEBIAN/$script"
-done
 if [ -n "${ZAFE_APT_KEYRING:-}" ] && [ "$network" != regtest ]; then
   mkdir -p "$deb/usr/share/keyrings" "$deb/etc/apt/sources.list.d"
   install -m 0644 "$ZAFE_APT_KEYRING" "$deb/usr/share/keyrings/$pkg-archive-keyring.gpg"
@@ -77,8 +56,8 @@ Maintainer: Zafe contributors <support@zafe.cash>
 Homepage: https://zafe.cash
 Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0, libayatana-appindicator3-1, libepoxy0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: gstreamer1.0-pipewire | gstreamer1.0-pulseaudio | gstreamer1.0-alsa
-Description: $name, a shielded multisig for Zcash
- Members of a vault hold one key share each; payments go out when enough
+Description: $name, a multisig for Zcash
+ Members of a vault hold one key each; payments go out when enough
  members approve.
 CONTROL
 dpkg-deb --root-owner-group --build "$deb" "$out/$pkg-$version-amd64.deb" >/dev/null
@@ -92,7 +71,6 @@ fi
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/bin"
 cp -a "$bundle/." "$appdir/usr/bin/"
-rm -f "$appdir/usr/bin/zafe-tpm-setup"
 desktop_entry zafe > "$appdir/$id.desktop"
 cp "$app/linux/runner/resources/app_icon.png" "$appdir/$id.png"
 cat > "$appdir/AppRun" <<'RUN'

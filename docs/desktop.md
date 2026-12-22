@@ -1,5 +1,9 @@
 # Desktop app (Windows, Linux, macOS): plan
 
+**2026-12-22: FROST is gone**, and with it the reasons a computer couldn't hold a signer: no nonces to
+roll back, so no anchors, VM refusal or one-device rule. Passages below that depend on those are out of
+date; the shell, design, linked computer, updates and release parts still hold.
+
 Status 2026-12-07 (branch `desktop`, not released): Linux, Windows and macOS build in CI
 (`desktop-build.yml`, testnet artifacts). Built: runners and app IDs, the sealed password store,
 unlock and idle lock, one instance, Local AppData, desktop navigation and list/detail panes
@@ -204,24 +208,10 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
 
 - **Launch scope: wait for both.** Desktop ships once the member app *and* the linked computer
   work, so phone owners are never pushed to put a second seat on a computer.
-- **Snapshot residual: find a mitigation**, not accept it. The design is in progress, and its
-  exact remaining residual goes back to the user before it is settled.
 - **Publisher: unsigned testnet builds** with sha256 checksums for now; signed releases under a
   company before mainnet. Apple's Developer ID shows the account's legal name (an organization
   needs a D-U-N-S number); Microsoft's Artifact Signing serves individuals only in the USA and
   Canada, elsewhere an OV certificate from a CA.
-- **Signing parity** (2026-12-07): a computer gets a phone's guarantees, one-tap included, by
-  keeping signing nonces where no restore brings them back ([rollback-parity.md](desktop/rollback-parity.md):
-  TPM counter anchor at launch, created by the installer; memory anchor as the fallback). In a
-  VM: no seat, linked computer only. G1 v1 and v3
-  ([g1-design.md](desktop/g1-design.md)) were rejected for parity.
-- **Nonce rollback** ([nonce-rollback.md](desktop/nonce-rollback.md), 2026-12-07): the local rules
-  R1-R4 ship, and **anchored nonces before desktop launches** (see Signing parity above). The
-  silent-signer swap goes: a
-  2-of-3 with a silent round-1 member may cost one more tap.
-- **`alpha` rule amended for the linked computer**: `alpha` never leaves the vault's members
-  *and their linked computers* (a UFVK holder learns nothing from it). The linked computer still
-  never holds seeds, a key share or `sk`.
 - **Linked computer, 2a choices** (2026-12-08): co-signers don't see links yet (needs a log event, phase 3);
   drafts by QR in 2a, over the relay in 2b; the link check is the QR secret, four words and a
   2-minute expiry (not the commit-reveal of seat recovery); 2 readers per member, pruned
@@ -231,12 +221,6 @@ Later or never: [research-desktop-ux §8](desktop/research-desktop-ux.md#8-scope
 
 ## Found on the way
 
-- A restored phone may approve a proposal again and then reject it, after the old phone
-  released a share (`node::approve` lets anyone holding no nonces re-approve;
-  `node::reject` then sees its own nonces). It's bounded, because "possibly signed" stays
-  set, but "reject never follows a released signature" fails for it. Traced in code, not run: it is
-  unconfirmed that replay accepts the second approval or that the app offers it. Needs a test
-  (tracker).
 - `app/tool/screens/welcome_render_test.dart:68` taps a "Server settings" label that `app/lib` no longer has.
 
 ## Linked computer: backend (2a)

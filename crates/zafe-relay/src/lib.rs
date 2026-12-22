@@ -33,13 +33,11 @@ use wait::Waiters;
 use zafe_proto::{
     log::GENESIS_PREV_HASH,
     relay::{
-        encode_body, join_token_hash, AppendResult, CancelSetup, CancelledSeat, CreateMailbox,
-        ForgetPush, InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend,
-        LabelledReplace, LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse,
-        MembersRead, MembersResponse, PendingSeat, PostEnvelope, PqKeyPut, PushPlatform,
-        RecoveryPut, RecoveryRead, RecoveryValueKind, RecoveryValues, RegisterPush, RelayExpiry,
-        RelayInfo, RelayLimits, RelayVersions, Remove, RenewInvite, Reseed, ReseedResponse, Seal,
-        SeatCancel, SeatCancelPost, SeatFinishPost, SeatMoveApproval, SetThreshold, Signed,
+        encode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LogRead,
+        LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, MembersResponse,
+        PostEnvelope, PushPlatform, RegisterPush, RelayExpiry, RelayInfo, RelayLimits,
+        RelayVersions, Remove, RenewInvite, Reseed, ReseedResponse, Seal, SetThreshold, Signed,
         WaitRequest, WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_REQUEST_SKEW_SECS,
         MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
@@ -47,9 +45,6 @@ use zafe_proto::{
     version::{self, UnsupportedVersion},
     Envelope, IdentityPublic, LogEntry, MailboxId, ProtoError, Recipient,
 };
-
-pub const RECOVERY_RETENTION_SECS: u64 = 7 * 24 * 3600;
-pub const MAX_PQ_KEYS_PER_SUBJECT: i64 = 64;
 
 const PAGE: i64 = zafe_proto::relay::READ_PAGE as i64;
 
@@ -129,8 +124,6 @@ pub enum RelayError {
     InviteExpired,
     #[error("mailbox already exists")]
     Exists,
-    #[error("{}", zafe_proto::relay::TOO_MANY_SEAT_MOVES)]
-    TooManySeatMoves,
     #[error("{}", READER_REVOKED)]
     ReaderRevoked,
     #[error("{}", TOO_MANY_READERS)]
@@ -203,10 +196,9 @@ impl IntoResponse for RelayError {
             RelayError::Forbidden | RelayError::ReaderRevoked => StatusCode::FORBIDDEN,
             RelayError::NotFound => StatusCode::NOT_FOUND,
             RelayError::InviteExpired => StatusCode::GONE,
-            RelayError::Exists
-            | RelayError::Replay
-            | RelayError::TooManySeatMoves
-            | RelayError::TooManyReaders => StatusCode::CONFLICT,
+            RelayError::Exists | RelayError::Replay | RelayError::TooManyReaders => {
+                StatusCode::CONFLICT
+            }
             RelayError::Storage | RelayError::UnsupportedVersion(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
@@ -293,39 +285,6 @@ CREATE TABLE IF NOT EXISTS push_tokens (
     token TEXT NOT NULL,
     PRIMARY KEY (mailbox, member)
 );
-CREATE TABLE IF NOT EXISTS seat_moves (
-    mailbox BLOB NOT NULL,
-    move_id BLOB NOT NULL,
-    old BLOB NOT NULL,
-    new_sig BLOB NOT NULL,
-    new_enc BLOB NOT NULL,
-    round INTEGER NOT NULL,
-    status INTEGER NOT NULL,
-    cancel_at INTEGER,
-    cancel_sig BLOB,
-    PRIMARY KEY (mailbox, move_id)
-);
-CREATE TABLE IF NOT EXISTS seat_finishes (
-    mailbox BLOB NOT NULL,
-    move_id BLOB NOT NULL,
-    signer BLOB NOT NULL,
-    PRIMARY KEY (mailbox, move_id, signer)
-);
-CREATE TABLE IF NOT EXISTS recovery_values (
-    subject BLOB NOT NULL,
-    cosigner BLOB NOT NULL,
-    kind INTEGER NOT NULL,
-    signed BLOB NOT NULL,
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY (subject, cosigner, kind)
-);
-CREATE TABLE IF NOT EXISTS recovery_pq_keys (
-    subject BLOB NOT NULL,
-    owner BLOB NOT NULL,
-    signed BLOB NOT NULL,
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY (subject, owner)
-);
 CREATE TABLE IF NOT EXISTS readers (
     mailbox BLOB NOT NULL,
     reader_sig BLOB NOT NULL,
@@ -385,23 +344,7 @@ impl Relay {
             |r| r.get(0),
         )?;
         match found {
-            1..=8 => {
-                if found == 1 {
-                    migrate_from_v1(&conn)?;
-                }
-                if found <= 2 {
-                    migrate_from_v2(&conn)?;
-                }
-                if found <= 3 {
-                    migrate_from_v3(&conn, day(clock()))?;
-                }
-                if found <= 4 {
-                    migrate_from_v4(&conn)?;
-                }
-                if found <= 6 {
-                    migrate_from_v6(&conn)?;
-                }
-            }
+            7..=9 => migrate_from_v9(&conn)?,
             0 if !has_tables => {}
             _ => version::check(version::Format::RelayDb, found)?,
         }
@@ -566,26 +509,13 @@ impl Relay {
             .route("/v1/mailbox/members", post(members))
             .route("/v1/mailbox/info", post(mailbox_info))
             .route("/v1/mailbox/threshold", post(set_threshold))
-            .route("/v1/mailbox/replace", post(retired))
-            .route(
-                "/v1/mailbox/replace-labelled",
-                post(replace_member_labelled),
-            )
-            .route("/v1/seat/finish", post(seat_finish))
-            .route("/v1/seat/cancel", post(seat_cancel))
             .route("/v1/mailbox/reseed", post(reseed))
             .route("/v1/mailboxes", post(mailboxes))
-            .route("/v1/seat-check/put", post(recovery_put))
-            .route("/v1/seat-check/read", post(recovery_read))
-            .route("/v1/seat-check/pq", post(recovery_pq_put))
-            .route("/v1/seat-check/pq-read", post(recovery_pq_read))
             .route("/v1/push/register", post(register_push))
             .route("/v1/push/forget", post(forget_push))
-            .route("/v1/envelope", post(retired))
             .route("/v1/envelope/send", post(post_envelope))
             .route("/v1/inbox", post(inbox))
             .route("/v1/inbox/ack", post(inbox_ack))
-            .route("/v1/log/append", post(retired))
             .route("/v1/log/append-labelled", post(log_append_labelled))
             .route("/v1/log/read", post(log_read))
             .route("/v1/wait", post(wait))
@@ -644,16 +574,6 @@ impl Relay {
                 break;
             }
         }
-        let recovery_cutoff = self.now().saturating_sub(RECOVERY_RETENTION_SECS) as i64;
-        let db = self.db.lock().expect("lock");
-        db.execute(
-            "DELETE FROM recovery_values WHERE created_at < ?1",
-            params![recovery_cutoff],
-        )?;
-        db.execute(
-            "DELETE FROM recovery_pq_keys WHERE created_at < ?1",
-            params![recovery_cutoff],
-        )?;
         Ok(deleted)
     }
 
@@ -806,8 +726,6 @@ fn delete_mailbox(tx: &Connection, id: &MailboxId) -> Result<(), RelayError> {
         "sender_seqs",
         "push_tokens",
         "log_entries",
-        "seat_moves",
-        "seat_finishes",
         "inbox_counts",
         "log_counts",
         "readers",
@@ -821,141 +739,17 @@ fn delete_mailbox(tx: &Connection, id: &MailboxId) -> Result<(), RelayError> {
     Ok(())
 }
 
-fn migrate_from_v1(conn: &Connection) -> Result<(), RelayError> {
+fn migrate_from_v9(conn: &Connection) -> Result<(), RelayError> {
     conn.execute_batch(
         "BEGIN;
-         ALTER TABLE mailboxes ADD COLUMN delivery_bytes INTEGER NOT NULL DEFAULT 0;
-         ALTER TABLE mailboxes ADD COLUMN log_bytes INTEGER NOT NULL DEFAULT 0;
-         UPDATE mailboxes SET
-             delivery_bytes = (SELECT COALESCE(SUM(length(envelope)), 0) FROM deliveries
-                               WHERE mailbox = mailboxes.id),
-             log_bytes = (SELECT COALESCE(SUM(length(entry)), 0) FROM log_entries
-                          WHERE mailbox = mailboxes.id);
-         PRAGMA user_version = 2;
-         COMMIT;",
-    )?;
-    tracing::info!("relay database migrated from schema 1 to 2 (storage counters)");
-    Ok(())
-}
-
-fn migrate_from_v2(conn: &Connection) -> Result<(), RelayError> {
-    conn.execute_batch(
-        "BEGIN;
-         ALTER TABLE mailboxes ADD COLUMN threshold INTEGER NOT NULL DEFAULT 0;
-         PRAGMA user_version = 3;
-         COMMIT;",
-    )?;
-    tracing::info!("relay database migrated from schema 2 to 3 (thresholds)");
-    Ok(())
-}
-
-fn migrate_from_v3(conn: &Connection, today: i64) -> Result<(), RelayError> {
-    conn.execute_batch(&format!(
-        "BEGIN;
-         ALTER TABLE mailboxes ADD COLUMN vault_id BLOB;
-         ALTER TABLE mailboxes ADD COLUMN last_seen_day INTEGER NOT NULL DEFAULT 0;
-         ALTER TABLE mailboxes ADD COLUMN created_day INTEGER NOT NULL DEFAULT 0;
-         ALTER TABLE mailboxes ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
-         UPDATE mailboxes SET vault_id = id, last_seen_day = {today}, created_day = {today},
-             shared = 1;
-         PRAGMA user_version = 4;
-         COMMIT;"
-    ))?;
-    tracing::info!("relay database migrated from schema 3 to 4 (labels, expiry)");
-    Ok(())
-}
-
-fn migrate_from_v4(conn: &Connection) -> Result<(), RelayError> {
-    conn.execute_batch(
-        "BEGIN;
+         DROP TABLE IF EXISTS seat_moves;
+         DROP TABLE IF EXISTS seat_finishes;
          DROP TABLE IF EXISTS recovery_values;
-         PRAGMA user_version = 5;
+         DROP TABLE IF EXISTS recovery_pq_keys;
+         PRAGMA user_version = 10;
          COMMIT;",
     )?;
-    tracing::info!("relay database migrated from schema 4 to 5 (per co-signer recovery)");
-    Ok(())
-}
-
-fn migrate_from_v6(conn: &Connection) -> Result<(), RelayError> {
-    let tx = conn.unchecked_transaction()?;
-    let has_sender: bool = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('deliveries') WHERE name = 'sender')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !has_sender {
-        tx.execute_batch("ALTER TABLE deliveries ADD COLUMN sender BLOB NOT NULL DEFAULT x''")?;
-    }
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS inbox_counts (
-             mailbox BLOB NOT NULL,
-             recipient BLOB NOT NULL,
-             sender BLOB NOT NULL,
-             n INTEGER NOT NULL,
-             bytes INTEGER NOT NULL,
-             PRIMARY KEY (mailbox, recipient, sender)
-         );
-         DELETE FROM inbox_counts;",
-    )?;
-    let mut after = 0i64;
-    loop {
-        let batch: Vec<(i64, Vec<u8>)> = {
-            let mut stmt = tx.prepare(
-                "SELECT rowid, envelope FROM deliveries WHERE rowid > ?1 ORDER BY rowid LIMIT 64",
-            )?;
-            let rows = stmt.query_map(params![after], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<Result<_, _>>()?
-        };
-        let Some(&(last, _)) = batch.last() else {
-            break;
-        };
-        for (rowid, envelope) in &batch {
-            let sender = Envelope::from_bytes(envelope)
-                .map(|e| e.header.from.to_vec())
-                .unwrap_or_default();
-            tx.execute(
-                "UPDATE deliveries SET sender = ?2 WHERE rowid = ?1",
-                params![rowid, sender],
-            )?;
-        }
-        after = last;
-    }
-    tx.execute_batch(
-        "INSERT INTO inbox_counts (mailbox, recipient, sender, n, bytes)
-             SELECT mailbox, recipient, sender, COUNT(*), SUM(length(envelope))
-             FROM deliveries GROUP BY mailbox, recipient, sender;
-         CREATE TABLE IF NOT EXISTS log_counts (
-             mailbox BLOB NOT NULL,
-             author BLOB NOT NULL,
-             bytes INTEGER NOT NULL,
-             PRIMARY KEY (mailbox, author)
-         );
-         DELETE FROM log_counts;",
-    )?;
-    let mut after = 0i64;
-    loop {
-        let batch: Vec<(i64, Vec<u8>, Vec<u8>)> = {
-            let mut stmt = tx.prepare(
-                "SELECT rowid, mailbox, entry FROM log_entries WHERE rowid > ?1
-                 ORDER BY rowid LIMIT 64",
-            )?;
-            let rows = stmt.query_map(params![after], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-            rows.collect::<Result<_, _>>()?
-        };
-        let Some(&(last, _, _)) = batch.last() else {
-            break;
-        };
-        for (_, mailbox, entry) in &batch {
-            let author = LogEntry::from_bytes(entry)
-                .map(|e| e.header.author.to_vec())
-                .unwrap_or_default();
-            count_log(&tx, mailbox, &author, entry.len())?;
-        }
-        after = last;
-    }
-    tx.execute_batch("PRAGMA user_version = 7;")?;
-    tx.commit()?;
-    tracing::info!("relay database migrated from schema 6 to 7 (inbox counters per sender, log counters per author)");
+    tracing::info!("relay database migrated to schema 10 (member key moves dropped)");
     Ok(())
 }
 
@@ -1378,15 +1172,10 @@ async fn mailbox_info(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     if access.keeps_alive() {
         relay.touch(&db, &req.payload.mailbox, &mb, &req.signer.sig_pk)?;
     }
-    let pending = pending_seats(&db, &req.payload.mailbox)?;
-    let vault_id = mb.vault_id.unwrap_or(req.payload.mailbox);
-    let cancelled = cancelled_seats(&db, &vault_id, &req.payload.mailbox)?;
     ok(&MailboxInfo {
         members,
         sealed: mb.sealed,
         threshold: mb.threshold,
-        pending,
-        cancelled,
     })
 }
 
@@ -1407,375 +1196,6 @@ async fn set_threshold(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     )?;
     relay.touch(&db, &p.mailbox, &mb, &req.signer.sig_pk)?;
     ok(&())
-}
-
-async fn retired() -> RelayResult {
-    Err(RelayError::UnsupportedVersion(UnsupportedVersion {
-        format: version::Format::RelayApi,
-        found: version::RELAY_API - 1,
-        supported: version::RELAY_API,
-    }))
-}
-
-const SEAT_PENDING: i64 = 0;
-const SEAT_CANCELLED: i64 = 1;
-const SEAT_FINISHED: i64 = 2;
-
-struct SeatRow {
-    old: [u8; 32],
-    new: IdentityPublic,
-    round: u32,
-    status: i64,
-}
-
-fn seat_row(
-    db: &Connection,
-    id: &MailboxId,
-    move_id: &[u8; 32],
-) -> Result<Option<SeatRow>, RelayError> {
-    let row = db
-        .query_row(
-            "SELECT old, new_sig, new_enc, round, status FROM seat_moves
-             WHERE mailbox = ?1 AND move_id = ?2",
-            params![&id[..], &move_id[..]],
-            |r| {
-                Ok((
-                    r.get::<_, Vec<u8>>(0)?,
-                    r.get::<_, Vec<u8>>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                ))
-            },
-        )
-        .optional()?;
-    row.map(|(old, sig, enc, round, status)| {
-        Ok(SeatRow {
-            old: arr32(old)?,
-            new: IdentityPublic {
-                sig_pk: arr32(sig)?,
-                enc_pk: arr32(enc)?,
-            },
-            round: u32::try_from(round).map_err(|_| RelayError::Storage)?,
-            status,
-        })
-    })
-    .transpose()
-}
-
-fn pending_seats(db: &Connection, id: &MailboxId) -> Result<Vec<PendingSeat>, RelayError> {
-    let mut stmt = db.prepare(
-        "SELECT move_id, old, new_sig, new_enc, round FROM seat_moves
-         WHERE mailbox = ?1 AND status = ?2 ORDER BY move_id",
-    )?;
-    let rows = stmt.query_map(params![&id[..], SEAT_PENDING], |r| {
-        Ok((
-            r.get::<_, Vec<u8>>(0)?,
-            r.get::<_, Vec<u8>>(1)?,
-            r.get::<_, Vec<u8>>(2)?,
-            r.get::<_, Vec<u8>>(3)?,
-            r.get::<_, i64>(4)?,
-        ))
-    })?;
-    rows.map(|r| {
-        let (move_id, old, sig, enc, round) = r?;
-        Ok(PendingSeat {
-            move_id: arr32(move_id)?,
-            old: arr32(old)?,
-            new: IdentityPublic {
-                sig_pk: arr32(sig)?,
-                enc_pk: arr32(enc)?,
-            },
-            round: u32::try_from(round).map_err(|_| RelayError::Storage)?,
-        })
-    })
-    .collect()
-}
-
-fn pending_member(
-    db: &Connection,
-    id: &MailboxId,
-    pk: &[u8; 32],
-) -> Result<Option<IdentityPublic>, RelayError> {
-    Ok(pending_seats(db, id)?
-        .into_iter()
-        .find(|p| &p.new.sig_pk == pk)
-        .map(|p| p.new))
-}
-
-fn drop_finishes(tx: &Connection, id: &MailboxId, moves: &[[u8; 32]]) -> Result<(), RelayError> {
-    for move_id in moves {
-        tx.execute(
-            "DELETE FROM seat_finishes WHERE mailbox = ?1 AND move_id = ?2",
-            params![&id[..], &move_id[..]],
-        )?;
-    }
-    Ok(())
-}
-
-async fn replace_member_labelled(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let req = verified::<LabelledReplace>(&relay, &body)?;
-    let p = req.payload;
-    if p.approvals.len() > usize::from(MAX_MEMBERS) {
-        return Err(RelayError::BadRequest);
-    }
-    let mut keys = std::collections::BTreeSet::new();
-    if !p.approvals.iter().all(|(pk, _)| keys.insert(*pk)) {
-        return Err(RelayError::BadRequest);
-    }
-    let signed_by: std::collections::BTreeSet<[u8; 32]> = p
-        .approvals
-        .iter()
-        .filter(|(pk, signature)| {
-            let by = IdentityPublic {
-                sig_pk: *pk,
-                enc_pk: [0; 32],
-            };
-            p.approval.verify(&by, signature).is_ok()
-        })
-        .map(|(pk, _)| *pk)
-        .collect();
-    replace_in(
-        &relay,
-        &req.signer.sig_pk,
-        &p.mailbox,
-        p.approval,
-        p.approvals.len(),
-        &signed_by,
-    )
-}
-
-fn replace_in(
-    relay: &Relay,
-    signer: &[u8; 32],
-    label: &MailboxId,
-    a: SeatMoveApproval,
-    approvals: usize,
-    signed_by: &std::collections::BTreeSet<[u8; 32]>,
-) -> RelayResult {
-    let move_id = a.move_id();
-    let mut db = relay.db.lock().expect("lock");
-    let tx = db.transaction()?;
-    let mb = mailbox(&tx, label)?;
-    if mb.vault_id.unwrap_or(*label) != a.vault_id {
-        return Err(RelayError::OtherVault);
-    }
-    let current = members_of(&tx, label)?;
-    let is_member = |pk: &[u8; 32]| current.iter().any(|m| &m.sig_pk == pk);
-    if !is_member(signer) {
-        return Err(RelayError::Forbidden);
-    }
-    if approvals > current.len() {
-        return Err(RelayError::BadRequest);
-    }
-    match seat_row(&tx, label, &move_id)? {
-        Some(row) if row.status != SEAT_CANCELLED => return ok(&()),
-        Some(_) => return Err(RelayError::Forbidden),
-        None => {}
-    }
-    if !mb.sealed
-        || mb.threshold == 0
-        || !is_member(&a.old)
-        || is_member(&a.new.sig_pk)
-        || a.new.sig_pk == a.old
-    {
-        return Err(RelayError::Forbidden);
-    }
-    let pending: i64 = tx.query_row(
-        "SELECT COUNT(*) FROM seat_moves WHERE mailbox = ?1 AND old = ?2 AND status = ?3",
-        params![&label[..], &a.old[..], SEAT_PENDING],
-        |r| r.get(0),
-    )?;
-    if pending as usize >= zafe_proto::relay::MAX_PENDING_SEAT_MOVES {
-        return Err(RelayError::TooManySeatMoves);
-    }
-    let approvers = signed_by
-        .iter()
-        .filter(|pk| **pk != a.old && is_member(pk))
-        .count();
-    if approvers < usize::from(mb.threshold) {
-        return Err(RelayError::Forbidden);
-    }
-    tx.execute(
-        "INSERT INTO seat_moves (mailbox, move_id, old, new_sig, new_enc, round, status)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            &label[..],
-            &move_id[..],
-            &a.old[..],
-            &a.new.sig_pk[..],
-            &a.new.enc_pk[..],
-            i64::from(a.round),
-            SEAT_PENDING
-        ],
-    )?;
-    relay.touch(&tx, label, &mb, signer)?;
-    tx.commit()?;
-    drop(db);
-    relay.waiters.signal(label);
-    ok(&())
-}
-
-async fn seat_finish(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let post: SeatFinishPost = zafe_proto::relay::decode_body(&body).map_err(bad_request)?;
-    let f = post.finish;
-    f.verify(&post.by, &post.signature)
-        .map_err(|_| RelayError::Unauthenticated)?;
-    relay.limit_key(&post.by.sig_pk)?;
-    let by = post.by.sig_pk;
-    let mut db = relay.db.lock().expect("lock");
-    let tx = db.transaction()?;
-    let mb = mailbox(&tx, &f.mailbox)?;
-    if mb.vault_id.unwrap_or(f.mailbox) != f.vault_id {
-        return Err(RelayError::OtherVault);
-    }
-    let current = members_of(&tx, &f.mailbox)?;
-    let is_member = |pk: &[u8; 32]| current.iter().any(|m| &m.sig_pk == pk);
-    if !is_member(&by) || by == f.old {
-        return Err(RelayError::Forbidden);
-    }
-    let row = seat_row(&tx, &f.mailbox, &f.move_id)?.ok_or(RelayError::Forbidden)?;
-    if row.old != f.old || row.new.sig_pk != f.new {
-        return Err(RelayError::Forbidden);
-    }
-    if row.status == SEAT_FINISHED {
-        return ok(&());
-    }
-    tx.execute(
-        "INSERT OR IGNORE INTO seat_finishes (mailbox, move_id, signer) VALUES (?1, ?2, ?3)",
-        params![&f.mailbox[..], &f.move_id[..], &by[..]],
-    )?;
-    let finishers: Vec<[u8; 32]> = {
-        let mut stmt =
-            tx.prepare("SELECT signer FROM seat_finishes WHERE mailbox = ?1 AND move_id = ?2")?;
-        let rows = stmt.query_map(params![&f.mailbox[..], &f.move_id[..]], |r| {
-            r.get::<_, Vec<u8>>(0)
-        })?;
-        rows.map(|r| arr32(r?)).collect::<Result<_, _>>()?
-    };
-    let counted = finishers
-        .iter()
-        .filter(|pk| is_member(pk) && **pk != f.old)
-        .count();
-    if counted >= usize::from(mb.threshold) && mb.threshold != 0 && is_member(&f.old) {
-        tx.execute(
-            "DELETE FROM members WHERE mailbox = ?1 AND sig_pk = ?2",
-            params![&f.mailbox[..], &f.old[..]],
-        )?;
-        tx.execute(
-            "DELETE FROM push_tokens WHERE mailbox = ?1 AND member = ?2",
-            params![&f.mailbox[..], &f.old[..]],
-        )?;
-        readers::drop_readers_of(&tx, &f.mailbox, &f.old)?;
-        tx.execute(
-            "INSERT OR REPLACE INTO members (mailbox, sig_pk, enc_pk) VALUES (?1, ?2, ?3)",
-            params![&f.mailbox[..], &row.new.sig_pk[..], &row.new.enc_pk[..]],
-        )?;
-        tx.execute(
-            "UPDATE seat_moves SET status = ?3 WHERE mailbox = ?1 AND move_id = ?2",
-            params![&f.mailbox[..], &f.move_id[..], SEAT_FINISHED],
-        )?;
-        let moot: Vec<[u8; 32]> = pending_seats(&tx, &f.mailbox)?
-            .into_iter()
-            .filter(|p| p.old == f.old || p.new.sig_pk == f.new)
-            .map(|p| p.move_id)
-            .collect();
-        for move_id in &moot {
-            tx.execute(
-                "DELETE FROM seat_moves WHERE mailbox = ?1 AND move_id = ?2",
-                params![&f.mailbox[..], &move_id[..]],
-            )?;
-        }
-        drop_finishes(&tx, &f.mailbox, &moot)?;
-        drop_finishes(&tx, &f.mailbox, &[f.move_id])?;
-    }
-    relay.touch(&tx, &f.mailbox, &mb, &by)?;
-    tx.commit()?;
-    drop(db);
-    relay.waiters.signal(&f.mailbox);
-    ok(&())
-}
-
-async fn seat_cancel(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let post: SeatCancelPost = zafe_proto::relay::decode_body(&body).map_err(bad_request)?;
-    let (c, label) = (post.cancel, post.cancel.mailbox);
-    if post.signature.len() > 128 {
-        return Err(RelayError::BadRequest);
-    }
-    let by = IdentityPublic {
-        sig_pk: c.old,
-        enc_pk: [0; 32],
-    };
-    c.verify(&by, &post.signature)
-        .map_err(|_| RelayError::Unauthenticated)?;
-    let mut db = relay.db.lock().expect("lock");
-    let tx = db.transaction()?;
-    let mb = mailbox(&tx, &label)?;
-    if mb.vault_id.unwrap_or(label) != c.vault_id {
-        return Err(RelayError::OtherVault);
-    }
-    let old = member(&tx, &label, &c.old)?.ok_or(RelayError::Forbidden)?;
-    let row = seat_row(&tx, &label, &c.move_id)?.ok_or(RelayError::Forbidden)?;
-    if row.old != c.old || row.new.sig_pk != c.new || row.round != 0 {
-        return Err(RelayError::Forbidden);
-    }
-    match row.status {
-        SEAT_CANCELLED => return ok(&()),
-        SEAT_PENDING => {}
-        _ => return Err(RelayError::Forbidden),
-    }
-    relay.limit_key(&old.sig_pk)?;
-    tx.execute(
-        "UPDATE seat_moves SET status = ?3, cancel_at = ?4, cancel_sig = ?5
-         WHERE mailbox = ?1 AND move_id = ?2",
-        params![
-            &label[..],
-            &c.move_id[..],
-            SEAT_CANCELLED,
-            i64::try_from(c.at).unwrap_or(i64::MAX),
-            &post.signature[..]
-        ],
-    )?;
-    relay.touch(&tx, &label, &mb, &c.old)?;
-    tx.commit()?;
-    drop(db);
-    relay.waiters.signal(&label);
-    ok(&())
-}
-
-fn cancelled_seats(
-    db: &Connection,
-    vault_id: &MailboxId,
-    id: &MailboxId,
-) -> Result<Vec<CancelledSeat>, RelayError> {
-    let mut stmt = db.prepare(
-        "SELECT move_id, old, new_sig, cancel_at, cancel_sig FROM seat_moves
-         WHERE mailbox = ?1 AND status = ?2 AND cancel_sig IS NOT NULL ORDER BY move_id",
-    )?;
-    let rows = stmt.query_map(params![&id[..], SEAT_CANCELLED], |r| {
-        Ok((
-            r.get::<_, Vec<u8>>(0)?,
-            r.get::<_, Vec<u8>>(1)?,
-            r.get::<_, Vec<u8>>(2)?,
-            r.get::<_, i64>(3)?,
-            r.get::<_, Vec<u8>>(4)?,
-        ))
-    })?;
-    rows.map(|r| {
-        let (move_id, old, new, at, signature) = r?;
-        Ok(CancelledSeat {
-            cancel: SeatCancel {
-                mailbox: *id,
-                vault_id: *vault_id,
-                move_id: arr32(move_id)?,
-                old: arr32(old)?,
-                new: arr32(new)?,
-                at: u64::try_from(at).unwrap_or(0),
-            },
-            signature,
-        })
-    })
-    .collect()
 }
 
 async fn reseed(
@@ -1970,12 +1390,11 @@ async fn mailboxes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let db = relay.db.lock().expect("lock");
     let mut stmt = db.prepare(
         "SELECT mailbox FROM members WHERE sig_pk = ?1 AND enc_pk = ?2
-         UNION SELECT mailbox FROM seat_moves WHERE new_sig = ?1 AND new_enc = ?2 AND status = ?3
          UNION SELECT mailbox FROM readers WHERE reader_sig = ?1 AND reader_enc = ?2 AND revoked = 0
          ORDER BY mailbox",
     )?;
     let rows = stmt.query_map(
-        params![&req.signer.sig_pk[..], &req.signer.enc_pk[..], SEAT_PENDING],
+        params![&req.signer.sig_pk[..], &req.signer.enc_pk[..]],
         |r| r.get::<_, Vec<u8>>(0),
     )?;
     let mailboxes = rows
@@ -1986,128 +1405,6 @@ async fn mailboxes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
         })
         .collect::<Result<Vec<MailboxId>, RelayError>>()?;
     ok(&MailboxesResponse { mailboxes })
-}
-
-async fn recovery_put(
-    State(relay): State<Relay>,
-    Extension(ClientIp(ip)): Extension<ClientIp>,
-    body: Bytes,
-) -> RelayResult {
-    let req = verified::<RecoveryPut>(&relay, &body)?;
-    let p = &req.payload;
-    relay.check_fresh(p.timestamp)?;
-    let signer = req.signer.sig_pk;
-    let by_cosigner = matches!(
-        p.kind,
-        RecoveryValueKind::Announce | RecoveryValueKind::Challenge
-    );
-    let allowed = p.subject != p.cosigner
-        && if by_cosigner {
-            signer == p.cosigner
-        } else {
-            signer == p.subject
-        };
-    if !allowed {
-        return Err(RelayError::Forbidden);
-    }
-    let signed = req.to_bytes().map_err(|_| RelayError::BadRequest)?;
-    if by_cosigner {
-        relay.charge_daily(ip)?;
-    }
-    let db = relay.db.lock().expect("lock");
-    if !by_cosigner {
-        let announced: bool = db.query_row(
-            "SELECT EXISTS (SELECT 1 FROM recovery_values
-                            WHERE subject = ?1 AND cosigner = ?2 AND kind = ?3)",
-            params![
-                &p.subject[..],
-                &p.cosigner[..],
-                RecoveryValueKind::Announce as i64
-            ],
-            |r| r.get(0),
-        )?;
-        if !announced {
-            return Err(RelayError::Forbidden);
-        }
-    }
-    db.execute(
-        "INSERT OR IGNORE INTO recovery_values (subject, cosigner, kind, signed, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![
-            &p.subject[..],
-            &p.cosigner[..],
-            p.kind as i64,
-            &signed[..],
-            relay.now() as i64
-        ],
-    )?;
-    ok(&())
-}
-
-async fn recovery_read(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let req = verified::<RecoveryRead>(&relay, &body)?;
-    relay.check_fresh(req.payload.timestamp)?;
-    let db = relay.db.lock().expect("lock");
-    let mut stmt = db
-        .prepare("SELECT signed FROM recovery_values WHERE subject = ?1 ORDER BY cosigner, kind")?;
-    let values = stmt
-        .query_map(params![&req.payload.subject[..]], |r| {
-            r.get::<_, Vec<u8>>(0)
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    ok(&RecoveryValues { values })
-}
-
-async fn recovery_pq_put(
-    State(relay): State<Relay>,
-    Extension(ClientIp(ip)): Extension<ClientIp>,
-    body: Bytes,
-) -> RelayResult {
-    let req = verified::<PqKeyPut>(&relay, &body)?;
-    let p = &req.payload;
-    relay.check_fresh(p.timestamp)?;
-    if req.signer.sig_pk != p.owner {
-        return Err(RelayError::Forbidden);
-    }
-    if p.key.len() != zafe_proto::relay::PQ_KEY_LEN {
-        return Err(RelayError::BadRequest);
-    }
-    let signed = req.to_bytes().map_err(|_| RelayError::BadRequest)?;
-    relay.charge_daily(ip)?;
-    let db = relay.db.lock().expect("lock");
-    let (count, present): (i64, bool) = db.query_row(
-        "SELECT COUNT(*), COALESCE(MAX(owner = ?2), 0) FROM recovery_pq_keys WHERE subject = ?1",
-        params![&p.subject[..], &p.owner[..]],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    if !present && count >= MAX_PQ_KEYS_PER_SUBJECT {
-        return Err(RelayError::Forbidden);
-    }
-    db.execute(
-        "INSERT OR IGNORE INTO recovery_pq_keys (subject, owner, signed, created_at)
-         VALUES (?1, ?2, ?3, ?4)",
-        params![
-            &p.subject[..],
-            &p.owner[..],
-            &signed[..],
-            relay.now() as i64
-        ],
-    )?;
-    ok(&())
-}
-
-async fn recovery_pq_read(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let req = verified::<RecoveryRead>(&relay, &body)?;
-    relay.check_fresh(req.payload.timestamp)?;
-    let db = relay.db.lock().expect("lock");
-    let mut stmt =
-        db.prepare("SELECT signed FROM recovery_pq_keys WHERE subject = ?1 ORDER BY owner")?;
-    let values = stmt
-        .query_map(params![&req.payload.subject[..]], |r| {
-            r.get::<_, Vec<u8>>(0)
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    ok(&RecoveryValues { values })
 }
 
 async fn register_push(State(relay): State<Relay>, body: Bytes) -> RelayResult {
@@ -2162,7 +1459,7 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
         true => None,
         false => match reader_access(&relay, &tx, &h.mailbox, &h.from)? {
             Access::Reader { member } => Some(member),
-            Access::Member | Access::Pending => return Err(RelayError::Forbidden),
+            Access::Member => return Err(RelayError::Forbidden),
         },
     };
     let sender = h.from;
@@ -2171,11 +1468,6 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
         (Some(owner), Recipient::One(pk)) if pk == owner => vec![pk],
         (Some(_), _) => return Err(RelayError::Forbidden),
         (None, Recipient::One(pk)) if pk != sender && members.iter().any(|m| m.sig_pk == pk) => {
-            vec![pk]
-        }
-        (None, Recipient::One(pk))
-            if pk != sender && pending_member(&tx, &h.mailbox, &pk)?.is_some() =>
-        {
             vec![pk]
         }
         (None, Recipient::One(pk)) if active_reader_of(&tx, &h.mailbox, &pk)? == Some(sender) => {

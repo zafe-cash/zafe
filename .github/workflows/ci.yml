@@ -60,13 +60,6 @@ jobs:
         if: always()
         run: df -h / && du -sh target 2>/dev/null || true
 
-  zip2005-vectors:
-    name: ZIP 2005 vectors (independent Python check)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: python3 scripts/check_zip2005_vectors.py
-
   no-telemetry:
     name: No telemetry dependencies
     runs-on: ubuntu-latest
@@ -87,6 +80,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 scripts/check_typography.py
+
+  bridge-errors:
+    name: Bridge calls keep their typed error
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_bridge_errors.py
 
   theme-pairs:
     name: Theme colours match in dark and light

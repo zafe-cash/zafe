@@ -32,7 +32,6 @@ import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 import '../../desktop/desktop_status.dart' show DeskNotice, deskVaultRelayUrl;
 import '../../desktop/desk_onboarding.dart' show DeskNote;
-import '../../desktop/desk_security_chip.dart' show DeskSecurityChip;
 
 part '../../desktop/desk_status_page.dart';
 

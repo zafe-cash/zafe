@@ -14,8 +14,6 @@ use super::{
     vault::{identity, material, runtime, vault_relay},
 };
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -57,7 +55,7 @@ pub fn is_link_code(text: String) -> bool {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn parse_link_code(text: String) -> Result<LinkCodeInfo> {
+pub fn parse_link_code(text: String) -> Result<LinkCodeInfo, ZafeError> {
     let code = LinkCode::decode(&text)?;
     Ok(LinkCodeInfo {
         reader_hex: hex::encode(code.reader.sig_pk),
@@ -78,16 +76,15 @@ fn grant_error(e: NodeError) -> ZafeError {
 }
 
 pub fn link_grant(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     runtime()
         .block_on(phone::grant(
             &relay,
@@ -101,29 +98,27 @@ pub fn link_grant(
 }
 
 pub fn link_words(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<Option<String>> {
+) -> Result<Option<String>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(phone::await_words(&relay, &me, &m, &code))?)
 }
 
 pub fn link_send_material(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<bool> {
+) -> Result<bool, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(phone::send_material(
         &relay,
         &me,
@@ -134,16 +129,15 @@ pub fn link_send_material(
 }
 
 pub fn link_refuse(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     code: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let code = LinkCode::decode(&code)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     match runtime().block_on(phone::refuse(&relay, &me, &m, &code, Path::new(&state_dir))) {
         Ok(()) => Ok(()),
         Err(NodeError::Relay(
@@ -162,15 +156,14 @@ pub fn link_refuse(
 }
 
 pub fn revoke_pending_links(
-    relay_url: String,
     state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     linked: Vec<String>,
-) -> Result<u32> {
+) -> Result<u32, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let linked: Vec<[u8; 32]> = linked.iter().filter_map(|r| reader_key(r).ok()).collect();
     Ok(runtime().block_on(phone::settle_pending(
         &relay,
@@ -181,7 +174,7 @@ pub fn revoke_pending_links(
     ))? as u32)
 }
 
-fn reader_key(hex_key: &str) -> Result<[u8; 32]> {
+fn reader_key(hex_key: &str) -> Result<[u8; 32], ZafeError> {
     hex::decode(hex_key.trim())
         .ok()
         .and_then(|b| b.try_into().ok())
@@ -189,15 +182,14 @@ fn reader_key(hex_key: &str) -> Result<[u8; 32]> {
 }
 
 pub fn unlink_computer(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     reader_hex: String,
-) -> Result<()> {
+) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let reader = reader_key(&reader_hex)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     match runtime().block_on(phone::unlink(&relay, &me, &m, &reader)) {
         Ok(()) | Err(NodeError::Relay(RelayClientError::ReaderRevoked)) => Ok(()),
         Err(e) => Err(e.into()),
@@ -212,13 +204,12 @@ pub struct LinkedComputer {
 }
 
 pub fn linked_computers(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
-) -> Result<Vec<LinkedComputer>> {
+) -> Result<Vec<LinkedComputer>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let readers = runtime().block_on(phone::linked(&relay, &me, &m))?;
     Ok(readers
         .into_iter()
@@ -240,15 +231,14 @@ pub struct LinkDraft {
 }
 
 pub fn link_drafts(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     readers: Vec<String>,
     clean: bool,
-) -> Result<Vec<LinkDraft>> {
+) -> Result<Vec<LinkDraft>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let mine: Vec<[u8; 32]> = readers.iter().filter_map(|r| reader_key(r).ok()).collect();
     if mine.is_empty() {
         return Ok(Vec::new());
@@ -279,15 +269,10 @@ pub fn link_drafts(
     })
 }
 
-pub fn clear_link_draft(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-    cursor: u64,
-) -> Result<()> {
+pub fn clear_link_draft(seeds: Vec<u8>, material: Vec<u8>, cursor: u64) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     Ok(runtime().block_on(link::ack(&relay, &me, m.label(), &[cursor]))?)
 }
 
@@ -297,15 +282,14 @@ pub fn link_draft_lifetime_secs() -> u64 {
 }
 
 pub fn notify_readers_moved(
-    relay_url: String,
     seeds: Vec<u8>,
     old_material: Vec<u8>,
     new_material: Vec<u8>,
-) -> Result<u32> {
+) -> Result<u32, ZafeError> {
     let me = identity(&seeds)?;
     let from = self::material(&old_material)?;
     let to = self::material(&new_material)?;
-    let old = vault_relay(&relay_url, &from);
-    let new = vault_relay(&relay_url, &to);
+    let old = vault_relay(&from);
+    let new = vault_relay(&to);
     Ok(runtime().block_on(phone::notify_readers_moved(&old, &new, &me, &from, &to))? as u32)
 }

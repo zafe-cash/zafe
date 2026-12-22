@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart';
 import '../rust/api/relay_move.dart' as rust;
-import 'endpoints_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -73,15 +72,12 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
     return RelayMoveView(notNow: Set.of(_notNow));
   }
 
-  String get _relayUrl => ref.read(endpointsProvider).relayUrl;
-
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     if (!vault.canSign || _refreshing) return;
     _refreshing = true;
     try {
       final status = await rust.relayMoveStatus(
-        relayUrl: _relayUrl,
         seeds: vault.identity!,
         material: vault.material!,
       );
@@ -89,7 +85,6 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
       var twoMoves = false;
       try {
         notice = await rust.relayMoveNotice(
-          relayUrl: _relayUrl,
           seeds: vault.identity!,
           material: vault.material!,
         );
@@ -116,7 +111,6 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
   Future<rust.RelayMoveStarted> start(String relayUrl, {String? token}) async {
     final vault = ref.read(vaultProvider);
     final started = await rust.startRelayMove(
-      relayUrl: _relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       newRelayUrl: relayUrl,
@@ -129,7 +123,6 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
   Future<rust.RelayMoveStatus> follow(String link) async {
     final vault = ref.read(vaultProvider);
     final status = await rust.followRelayMove(
-      relayUrl: _relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       link: link,
@@ -142,20 +135,10 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
   Future<void> cancel() async {
     final vault = ref.read(vaultProvider);
     await rust.cancelRelayMove(
-      relayUrl: _relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
     );
     await refresh();
-  }
-
-  Future<List<String>> blockers() async {
-    final vault = ref.read(vaultProvider);
-    return rust.relayMoveBlockers(
-      relayUrl: _relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
   }
 
   void notNow(String link) {

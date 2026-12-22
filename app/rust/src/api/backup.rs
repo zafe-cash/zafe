@@ -14,8 +14,8 @@ impl From<backup::BackupError> for ZafeError {
             WeakPassphrase(_) | NotABackup | WrongPassphraseOrDamaged | UnsupportedVersion(_) => {
                 ZafeErrorKind::InvalidInput
             }
-            NotAMember | WrongAddress | BadParams => ZafeErrorKind::Verification,
-            Encoding(_) => ZafeErrorKind::Other,
+            NotAMember | BadParams => ZafeErrorKind::Verification,
+            Encoding(_) | BadVault(_) => ZafeErrorKind::Other,
         };
         let message = match e {
             WeakPassphrase(hint) => format!("Passphrase too weak: {hint}"),
@@ -79,21 +79,17 @@ pub struct ExportedBackup {
 }
 
 pub fn export_vault_backup(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     invite: String,
     names: Vec<SignerName>,
     passphrase: String,
 ) -> Result<ExportedBackup, ZafeError> {
-    let mut m = super::vault::material(&material)?;
-    if m.relay.url.is_none() {
-        m.relay.url = Some(relay_url.trim_end_matches('/').to_owned());
-    }
+    let m = super::vault::material(&material)?;
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {
         ZafeError::new(
             ZafeErrorKind::Other,
-            "the log copy is not set up (init_log_cache was not called)",
+            "the log copy is not set up (init_storage was not called)",
         )
     })?;
     let log = cache
@@ -143,7 +139,7 @@ pub fn import_vault_backup(
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {
         ZafeError::new(
             ZafeErrorKind::Other,
-            "the log copy is not set up (init_log_cache was not called)",
+            "the log copy is not set up (init_storage was not called)",
         )
     })?;
     let vault_id = hex::encode(material.descriptor.vault_id);

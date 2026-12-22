@@ -34,7 +34,6 @@ class _Api implements RustLibApi {
         vaultId: _vaultId,
         name: 'Ops fund',
         network: 'regtest',
-        address: 'u1',
         threshold: 2,
         members: ['a', 'b', 'c'],
         birthdayHeight: 2,
@@ -42,7 +41,6 @@ class _Api implements RustLibApi {
 
   @override
   Future<List<rust_link.LinkedComputer>> crateApiLinkLinkedComputers({
-    required String relayUrl,
     required List<int> seeds,
     required List<int> material,
   }) async => const [];

@@ -41,11 +41,6 @@ void main() {
       movedToText('Grants', 'relay.dao.org'),
       'Grants moved to relay.dao.org. Move to continue.',
     );
-    expect(mustUpdateText(['Bob']), 'Bob must update Zafe first.');
-    expect(
-      mustUpdateText(['Bob', 'Carol', 'Dan']),
-      'Bob, Carol and Dan must update Zafe first.',
-    );
   });
 
   test(

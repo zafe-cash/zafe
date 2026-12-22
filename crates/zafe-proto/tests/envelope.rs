@@ -12,7 +12,8 @@ fn identities(n: usize) -> (StdRng, Vec<Identity>) {
 #[test]
 fn public_envelope_round_trip() {
     let (_, ids) = identities(2);
-    let env = Envelope::public(&ids[0], MAILBOX, 1, Kind::DkgRound1, b"round-1 package").unwrap();
+    let env =
+        Envelope::public(&ids[0], MAILBOX, 1, Kind::SafetyCommit, b"round-1 package").unwrap();
     let decoded = Envelope::from_bytes(&env.to_bytes().unwrap()).unwrap();
     assert_eq!(decoded, env);
     assert_eq!(
@@ -29,17 +30,17 @@ fn sealed_envelope_only_opens_for_recipient() {
         ids[1].public(),
         MAILBOX,
         1,
-        Kind::DkgRound2,
-        b"secret share",
+        Kind::SafetyCommit,
+        b"secret value",
         &mut rng,
     )
     .unwrap();
     assert_eq!(env.header.to, Recipient::One(ids[1].public().sig_pk));
     assert!(
-        !env.body.windows(12).any(|w| w == b"secret share"),
+        !env.body.windows(12).any(|w| w == b"secret value"),
         "payload must not appear in clear"
     );
-    assert_eq!(env.open(&ids[1], ids[0].public()).unwrap(), b"secret share");
+    assert_eq!(env.open(&ids[1], ids[0].public()).unwrap(), b"secret value");
     assert_eq!(
         env.open(&ids[2], ids[0].public()).unwrap_err(),
         ProtoError::NotForMe
@@ -54,7 +55,7 @@ fn tampering_is_detected() {
         ids[1].public(),
         MAILBOX,
         1,
-        Kind::DkgRound2,
+        Kind::SafetyCommit,
         b"x",
         &mut rng,
     )
@@ -88,7 +89,7 @@ fn ciphertext_cannot_be_moved_to_another_header() {
         ids[1].public(),
         MAILBOX,
         1,
-        Kind::SkContribution,
+        Kind::LinkMaterial,
         b"r_i",
         &mut rng,
     )
@@ -111,8 +112,8 @@ fn ciphertext_cannot_be_moved_to_another_header() {
 fn replay_guard_rejects_old_sequence_numbers() {
     let (_, ids) = identities(1);
     let mut guard = ReplayGuard::default();
-    let e1 = Envelope::public(&ids[0], MAILBOX, 1, Kind::Approval, b"a").unwrap();
-    let e2 = Envelope::public(&ids[0], MAILBOX, 2, Kind::Approval, b"b").unwrap();
+    let e1 = Envelope::public(&ids[0], MAILBOX, 1, Kind::SafetyReveal, b"a").unwrap();
+    let e2 = Envelope::public(&ids[0], MAILBOX, 2, Kind::SafetyReveal, b"b").unwrap();
     guard.check_and_record(&e1.header).unwrap();
     guard.check_and_record(&e2.header).unwrap();
     assert!(matches!(

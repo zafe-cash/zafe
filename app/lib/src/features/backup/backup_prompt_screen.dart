@@ -56,7 +56,7 @@ class BackupPromptScreen extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.s),
         Text(
-          'Your key share exists only on $thisDevice. With a backup, you can restore it '
+          'Your key exists only on $thisDevice. With a backup, you can restore it '
           'yourself if $theDevice is lost.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,

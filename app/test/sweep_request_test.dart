@@ -6,7 +6,7 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/proposals/proposal_parts.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'vault_updates_test.dart' show proposal;
 
@@ -20,10 +20,8 @@ rust.ReviewInfo _review({required bool verified}) => rust.ReviewInfo(
   problem: verified ? '' : 'Change goes to an address that is not the vault',
   feeZat: BigInt.from(10000),
   changeZat: verified ? BigInt.from(149990000) : BigInt.zero,
-  inputZat: verified ? BigInt.from(150000000) : BigInt.zero,
-  spends: 1,
-  expiryHeight: 12000,
-  tipHeight: 2000,
+  isPublic: false,
+  waits: false,
 );
 
 Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
@@ -45,19 +43,12 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     rejectionThreshold: p.rejectionThreshold,
     createdAt: p.createdAt,
     txid: p.txid,
-    signingStarted: p.signingStarted,
-    oneTap: p.oneTap,
-    ready: p.ready,
-    completedByMe: p.completedByMe,
-    autoSend: p.autoSend,
     expiryHeight: p.expiryHeight,
-    needsReapproval: p.needsReapproval,
-    stillSendable: p.stillSendable,
+    sendsAtHeight: 0,
     sentAnyway: p.sentAnyway,
-    maybeSigned: p.maybeSigned,
-    invalidatedBy: p.invalidatedBy,
-    needsNewProposal: p.needsNewProposal,
-    canApproveAgain: p.canApproveAgain,
+    oneMemberCancels: p.oneMemberCancels,
+    canceller: p.canceller,
+    replacedBy: p.replacedBy,
   );
   await tester.pumpWidget(
     ProviderScope(

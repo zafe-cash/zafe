@@ -18,8 +18,7 @@ import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../rust/api/proposals.dart' as rust_proposals;
-import '../../rust/api/repair.dart' as rust_repair;
+import '../../rust/api/payments.dart' as rust_payments;
 import '../../rust/api/link.dart' as rust_link;
 import '../link/link_records.dart' show kLinkCodeElsewhere, kLinkScanRejected;
 import '../../rust/api/vault.dart' as rust;
@@ -47,26 +46,6 @@ class ScanInviteScreen extends StatelessWidget {
   );
 }
 
-class ScanRecoveryScreen extends StatelessWidget {
-  const ScanRecoveryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => QrScanScreen(
-    title: 'Scan recovery code',
-    rejected:
-        'That QR code isn\'t a Zafe recovery code. Scan the one on the "Recover your '
-        'seat" screen.',
-    accept: (raw) {
-      try {
-        rust_repair.parseRecoveryCode(code: raw);
-        return raw.trim();
-      } catch (_) {
-        return null;
-      }
-    },
-  );
-}
-
 class ScanRelayScreen extends StatelessWidget {
   const ScanRelayScreen({super.key});
 
@@ -78,30 +57,10 @@ class ScanRelayScreen extends StatelessWidget {
   );
 }
 
-class ScanSeatLinkScreen extends StatelessWidget {
-  const ScanSeatLinkScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => QrScanScreen(
-    title: 'Scan vault link',
-    rejected:
-        'That QR code isn\'t a vault link. Scan the one on your co-signer\'s '
-        '"Replace a lost device" screen.',
-    accept: (raw) {
-      try {
-        rust_repair.parseSeatLink(text: raw);
-        return raw.trim();
-      } catch (_) {
-        return null;
-      }
-    },
-  );
-}
-
 class ScannedRecipient {
   const ScannedRecipient({required this.raw, required this.request});
   final String raw;
-  final rust_proposals.ScannedRequest request;
+  final rust_payments.ScannedRequest request;
 
   bool get hasAmount => request.payments.any((p) => p.amountZat > BigInt.zero);
 }
@@ -122,7 +81,7 @@ class _ScanRecipientScreenState extends State<ScanRecipientScreen> {
     title: 'Scan recipient',
     rejected: _problem ?? 'That QR code isn\'t a Zcash address.',
     accept: (raw) {
-      final request = rust_proposals.parsePaymentRequest(
+      final request = rust_payments.parsePaymentRequest(
         networkName: widget.network,
         text: raw,
       );

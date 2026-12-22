@@ -31,13 +31,6 @@ String paymentsResumeText(int missing, String host) =>
 String movedToText(String vaultName, String host) =>
     '$vaultName moved to $host. Move to continue.';
 
-String mustUpdateText(List<String> names) {
-  final who = names.length <= 2
-      ? names.join(' and ')
-      : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-  return '$who must update Zafe first.';
-}
-
 bool relayHasNoPush(String url) => relayPresetFor(url)?.operator != 'Zafe';
 
 bool relaySeesIp(String url, {required bool tor}) =>

@@ -1,0 +1,33 @@
+[package]
+name = "zafe-install"
+version = "0.1.0"
+description = "Elevated helper that installs a verified Zafe update on Windows"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+zafe-update = { path = "../zafe-update" }
+thiserror.workspace = true
+sha2 = "0.10"
+rand.workspace = true
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_Storage_FileSystem",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+ed25519-dalek.workspace = true

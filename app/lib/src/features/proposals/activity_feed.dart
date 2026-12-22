@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile/mobile_list_row.dart';
-import '../../rust/api/proposals.dart' as rust;
-import '../../rust/api/received.dart' as rust;
+import '../../rust/api/vault_log.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import '../received/received_row.dart';
 import 'proposal_status.dart';
 

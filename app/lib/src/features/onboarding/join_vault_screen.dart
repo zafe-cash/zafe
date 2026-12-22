@@ -14,7 +14,6 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile_text_field.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart' show relayHost;
 import '../../rust/api/vault.dart' as rust;
@@ -23,7 +22,6 @@ import 'onboarding_art.dart';
 
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_onboarding.dart';
-import '../../desktop/desk_machine_gate.dart' show deskSeatGate;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/keeper.dart' show ZafeLogoTile;
 import '../../rust/api/link.dart' as rust_link;
@@ -195,9 +193,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
               name: info.name,
               threshold: info.threshold,
               members: info.members,
-              relayHost: relayHost(
-                info.relayUrl ?? ref.watch(endpointsProvider).relayUrl,
-              ),
+              relayHost: relayHost(info.relayUrl),
             ),
             style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
           )

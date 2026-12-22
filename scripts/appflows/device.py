@@ -14,16 +14,6 @@ SCREENS = {
     "/welcome": "Create a vault",
     "/create": "New vault",
     "/join": "Join a vault",
-    "/home": "Vault balance",
-    "/settings": "Settings",
-    "/receive": "Receive",
-    "/received/:txid": "Received",
-    "/export": "Back up vault",
-    "/backup-prompt": "Back up vault",
-    "/restore": "Restore vault",
-    "/send": "Select recipient",
-    "/proposal/:id": "Payment",
-    "/proposal/:id/send": "Sending",
 }
 NODE = re.compile(r'^\s*(@e\d+(?:~s\d+)?) \[([^\]]+)\](.*)$')
 FLAGS = re.compile(r'((?: \[[a-z-]+\])*)$')
@@ -152,10 +142,6 @@ class Device:
         agent("back")
         time.sleep(0.6)
 
-    def home(self):
-        self.open()
-        self.on("/home", timeout=60)
-
     def scroll_to(self, text: str):
         agent("scroll", "down", "--until", f'label="{text}"', timeout=90)
 
@@ -206,13 +192,9 @@ class Harness:
     def invite(self) -> str:
         return (Path(self.env.get("ZAFE_HARNESS_DIR", Path.home() / ".cache/zafe-harness")) / "invite").read_text().strip().splitlines()[-1]
 
-    def mine(self, blocks: int):
-        self.run("mine", str(blocks))
-
 
 class Session:
     def __init__(self, log):
         self.log = log
         self.app = Device(log)
         self.h = Harness(log)
-        self.state: dict[str, object] = {}

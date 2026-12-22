@@ -7,17 +7,15 @@ extension _DeskSetup on _SetupScreenState {
     final membership = vault.membership;
     final sealed = membership?.sealed ?? false;
     final isCreator = membership?.isCreator ?? false;
-    final started = membership?.started ?? false;
     final words = membership?.safetyNumber;
     final me = _myKeyHex(vault);
     final members = membership?.members ?? const <String>[];
     final problem = _stopped
-        ? 'The safety check changed after your device took part. Don\'t make '
-              'keys with this setup: abandon it and start again with a new invite.'
+        ? 'The safety check changed after your device took part. '
+              'Abandon this setup and start again with a new invite.'
         : _tapError ?? _error;
 
-    if ((started && membership != null) || _keysReady || _confirming) {
-      final waiting = membership?.keygenWaitingFor ?? const <String>[];
+    if (_keysReady || _confirming) {
       return DeskCeremony(
         step: 3,
         gold: true,
@@ -38,8 +36,8 @@ extension _DeskSetup on _SetupScreenState {
             const SizedBox(height: 8),
             Text(
               _keysReady
-                  ? 'Your share is on $thisDevice.'
-                  : 'Each of you makes a share on your own device. Nothing leaves in one piece.',
+                  ? 'Your key is on $thisDevice.'
+                  : 'Each of you makes a key on your own device.',
               textAlign: TextAlign.center,
               style: DesktopType.body.copyWith(color: d.muted),
             ),
@@ -47,7 +45,7 @@ extension _DeskSetup on _SetupScreenState {
             _MemberChips(
               members: members,
               me: me,
-              waiting: waiting,
+              waiting: _keysReady ? const [] : members,
               doneWord: 'done',
             ),
             const SizedBox(height: 18),
@@ -170,7 +168,7 @@ extension _DeskSetup on _SetupScreenState {
                     DeskButton(
                       label: 'They match',
                       large: true,
-                      onPressed: words == null ? null : () => _confirm(words),
+                      onPressed: words == null ? null : _confirm,
                     ),
                   ],
                 ),

@@ -20,7 +20,7 @@ case "$network" in
 esac
 publisher="${ZAFE_MSIX_PUBLISHER:-CN=Zafe Test}"
 publisher_name="${ZAFE_MSIX_PUBLISHER_NAME:-Zafe contributors}"
-for file in zafe.exe zafe-tpm-setup.exe; do
+for file in zafe.exe zafe-install-update.exe; do
   if [ ! -f "$release/$file" ]; then
     echo "$file is missing from $release" >&2
     exit 1

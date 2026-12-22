@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/security/app_lock_gate.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/payments.dart' as rust;
 
 Future<void> _loadFonts() async {
   final families = <String, List<String>>{

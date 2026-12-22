@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 THS_VERSION=0.5.1
+RUNTIME=${THS_RUNTIME_DIR:-}
 THS=${THS:-ths}
 NAME=${ZAFE_REGTEST_NAME:-zafe-regtest}
 OFFSET=${ZAFE_REGTEST_PORT_OFFSET:-0}
@@ -17,7 +18,7 @@ fi
 "$DIR/down.sh" >/dev/null 2>&1 || true
 mkdir -p "$STATE"
 LOG="$STATE/$NAME.log"
-setsid nohup "$THS" --name "$NAME" start --no-open --port-offset "$OFFSET" > "$LOG" 2>&1 < /dev/null &
+setsid nohup "$THS" --name "$NAME" start --no-open --port-offset "$OFFSET" ${RUNTIME:+--runtime-dir "$RUNTIME"} > "$LOG" 2>&1 < /dev/null &
 echo $! > "$STATE/$NAME.pid"
 
 for _ in $(seq 600); do

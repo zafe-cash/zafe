@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/zafe-core", "crates/zafe-proto", "crates/zafe-tpm", "crates/zafe-update", "crates/zafe-relay", "crates/zafe-cli", "app/rust"]
+members = ["crates/zafe-bonsai", "crates/zafe-core", "crates/zafe-proto", "crates/zafe-install", "crates/zafe-update", "crates/zafe-relay", "crates/zafe-cli", "app/rust"]
 
 [workspace.package]
 edition = "2021"
@@ -9,32 +9,19 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/zafe-cash/zafe"
 
 [workspace.dependencies]
-reddsa = { version = "=0.5.2", default-features = false, features = ["std", "frost", "serde"] }
-frost-rerandomized = { version = "=3.0.0", features = ["serde"] }
-frost-core = "=3.0.0"
-orchard = { version = "=0.17.0", default-features = false, features = ["std", "circuit", "multicore"] }
-pczt = { version = "=0.10.0", features = ["orchard", "signer", "prover", "io-finalizer", "spend-finalizer", "tx-extractor"] }
-zcash_primitives = "=0.32.0"
-zcash_protocol = { version = "=0.12.0", features = ["local-consensus"] }
-zcash_keys = { version = "=0.18.0", features = ["orchard", "unstable-frost"] }
-zcash_client_backend = { version = "=0.25.0", features = ["orchard", "pczt", "lightwalletd-tonic", "lightwalletd-tonic-transport", "lightwalletd-tonic-tls-webpki-roots", "sync", "tor"] }
-zcash_client_sqlite = { version = "=0.23.0", features = ["orchard", "transparent-inputs", "serde"] }
-
-zcash_spec = "=0.2.1"
-zip321 = "=0.10.0"
-zcash_address = "=0.15.0"
+orchard = { version = "=0.17.0", default-features = false, features = ["std"] }
+zcash_protocol = { version = "=0.12.1", features = ["local-consensus"] }
+zcash_keys = { version = "=0.18.1", features = ["orchard"] }
+zcash_client_backend = { version = "=0.26.0", features = ["lightwalletd-tonic", "lightwalletd-tonic-transport", "lightwalletd-tonic-tls-webpki-roots", "tor"] }
+zip321 = "=0.11.0"
+zcash_address = "=0.15.1"
 tonic = { version = "0.14", features = ["tls-ring", "tls-webpki-roots"] }
-async-trait = "0.1"
 rusqlite = { version = "0.37", features = ["bundled"] }
-pasta_curves = "0.5"
-group = "0.13"
-ff = "0.13"
 blake2b_simd = "1"
 subtle = "2.6"
 blake3 = "1"
 rand = "0.8"
 rand10 = { package = "rand", version = "0.10" }
-ff14 = { package = "ff", version = "0.14" }
 rand_core = "0.6"
 thiserror = "2"
 zeroize = { version = "1", features = ["zeroize_derive"] }
@@ -56,24 +43,6 @@ anyhow = "1"
 reqwest = { version = "0.12", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde_json = "1"
-incrementalmerkletree = "0.9"
-shardtree = "0.8"
-zcash_note_encryption = "0.5"
 
 [profile.dev.package."*"]
 opt-level = 3
-
-[patch.crates-io]
-zcash_protocol = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_primitives = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_keys = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_encoding = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-pczt = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_client_backend = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_client_sqlite = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zip321 = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-zcash_pool_migration = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-equihash = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }
-f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "50f1b7158409be4b8358e31e1cdc36d20a38a758" }

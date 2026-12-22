@@ -10,25 +10,16 @@ license.workspace = true
 name = "zafe"
 path = "src/main.rs"
 
+[features]
+test-delay = ["zafe-core/test-delay"]
+
 [dependencies]
+zafe-bonsai = { path = "../zafe-bonsai" }
 zafe-core = { path = "../zafe-core" }
 zafe-proto = { path = "../zafe-proto" }
-reddsa.workspace = true
-orchard.workspace = true
-pczt.workspace = true
-zcash_keys.workspace = true
-zcash_note_encryption.workspace = true
-zcash_protocol.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 rand.workspace = true
 hex.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 postcard.workspace = true
-
-[dev-dependencies]
-zcash_primitives.workspace = true
-incrementalmerkletree.workspace = true
-shardtree.workspace = true

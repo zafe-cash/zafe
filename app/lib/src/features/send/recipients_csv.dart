@@ -1,4 +1,5 @@
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/payments.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 
 const kMaxMemoBytes = 512;
 

@@ -16,7 +16,7 @@ enum SyncFailureKind {
 
   wrongNetwork,
 
-  walletDatabase,
+  notAvailableYet,
 
   updateRequired,
 
@@ -57,7 +57,7 @@ class SyncFailure {
     SyncFailureKind.timeout => 'Server not responding',
     SyncFailureKind.serverBehind => 'Server behind',
     SyncFailureKind.wrongNetwork => 'Wrong network',
-    SyncFailureKind.walletDatabase => 'Storage problem',
+    SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',
     SyncFailureKind.relayOutdated => 'Server outdated',
     SyncFailureKind.relayRolledBack => 'Server lost data',
@@ -80,7 +80,7 @@ class SyncFailure {
     SyncFailureKind.timeout => 'The server isn\'t responding',
     SyncFailureKind.serverBehind => 'The Zcash server is behind',
     SyncFailureKind.wrongNetwork => 'The Zcash server is on another network',
-    SyncFailureKind.walletDatabase => 'Wallet storage problem',
+    SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update Zafe',
     SyncFailureKind.relayOutdated => 'The server needs an update',
     SyncFailureKind.relayRolledBack => 'The server lost part of the vault',
@@ -111,8 +111,8 @@ class SyncFailure {
     SyncFailureKind.wrongNetwork =>
       'The Zcash server serves a different network than this vault. Pick a server '
           'for the right network in Settings.',
-    SyncFailureKind.walletDatabase =>
-      '$thisDeviceTitle couldn\'t read the vault\'s wallet data. Your keys and funds are safe; the data can be rebuilt.',
+    SyncFailureKind.notAvailableYet =>
+      'This version of Zafe can\'t show the vault\'s balance and payments yet.',
     SyncFailureKind.updateRequired =>
       'The server or another member uses a newer version of Zafe. Update the app.',
     SyncFailureKind.relayOutdated =>
@@ -191,7 +191,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     ZafeErrorKind.networkTimeout => SyncFailureKind.timeout,
     ZafeErrorKind.serverBehind => SyncFailureKind.serverBehind,
     ZafeErrorKind.wrongNetwork => SyncFailureKind.wrongNetwork,
-    ZafeErrorKind.walletDatabase => SyncFailureKind.walletDatabase,
+    ZafeErrorKind.notAvailableYet => SyncFailureKind.notAvailableYet,
     ZafeErrorKind.updateRequired => SyncFailureKind.updateRequired,
     ZafeErrorKind.relayOutdated => SyncFailureKind.relayOutdated,
     ZafeErrorKind.relayRolledBack => SyncFailureKind.relayRolledBack,
@@ -205,7 +205,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
   };
   final keepsEndpoint = switch (kind) {
     SyncFailureKind.offline ||
-    SyncFailureKind.walletDatabase ||
+    SyncFailureKind.notAvailableYet ||
     SyncFailureKind.updateRequired ||
     SyncFailureKind.torConnecting ||
     SyncFailureKind.torFailed => false,
@@ -239,6 +239,7 @@ SyncFailure? homeSyncFailure({Object? syncError, Object? relayError}) {
       detail: '${sync!.detail}\n${relay!.detail}',
     );
   }
+  if (sync?.kind == SyncFailureKind.notAvailableYet) return relay ?? sync;
   return sync ?? relay;
 }
 

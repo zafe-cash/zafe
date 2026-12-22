@@ -1,6 +1,6 @@
 use zafe_core::{
+    lightwalletd::{check_server, connect},
     relay_client::RelayClient,
-    wallet::{check_server, connect},
 };
 
 use super::{

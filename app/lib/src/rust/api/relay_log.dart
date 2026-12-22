@@ -8,21 +8,17 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 Future<int> restoreRelay({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayLogRestoreRelay(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );
 
 Future<int> followRelay({
-  required String relayUrl,
   required List<int> seeds,
   required List<int> material,
 }) => RustLib.instance.api.crateApiRelayLogFollowRelay(
-  relayUrl: relayUrl,
   seeds: seeds,
   material: material,
 );

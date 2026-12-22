@@ -38,10 +38,6 @@ class ZafeSecureStore {
 
   static const _registryKey = 'zafe_vaults';
 
-  static const _legacyIdentityKey = 'zafe_identity_seeds';
-  static const _legacyInviteKey = 'zafe_invite';
-  static const _legacyMaterialKey = 'zafe_vault_material';
-
   final _SecretStorage _storage = usesSealedStore
       ? const _SealedStorage()
       : const _PatientStorage(
@@ -142,37 +138,6 @@ class ZafeSecureStore {
   Future<void> forgetSetupCreateToken(String id) =>
       _storage.delete(key: _key(id, 'createToken'));
 
-  static const _recoveryKey = 'zafe_recovery_identity';
-
-  Future<Uint8List?> readRecoveryIdentity() => _readBytes(_recoveryKey);
-
-  Future<void> writeRecoveryIdentity(List<int> seeds) =>
-      _writeBytes(_recoveryKey, seeds);
-
-  Future<void> deleteRecoveryIdentity() async {
-    await _storage.delete(key: _recoveryKey);
-    await _storage.delete(key: _recoveryLinkKey);
-    await _storage.delete(key: _recoveryConfirmedKey);
-  }
-
-  static const _recoveryConfirmedKey = 'zafe_recovery_confirmed';
-
-  Future<List<String>> readRecoveryConfirmed() async {
-    final raw = await _storage.read(key: _recoveryConfirmedKey);
-    return raw == null || raw.isEmpty ? const [] : raw.split(',');
-  }
-
-  Future<void> writeRecoveryConfirmed(List<String> keys) =>
-      _storage.write(key: _recoveryConfirmedKey, value: keys.join(','));
-
-  static const _recoveryLinkKey = 'zafe_recovery_seat_link';
-
-  Future<String?> readRecoveryLink() => _storage.read(key: _recoveryLinkKey);
-
-  Future<void> writeRecoveryLink(String? link) => link == null
-      ? _storage.delete(key: _recoveryLinkKey)
-      : _storage.write(key: _recoveryLinkKey, value: link);
-
   Future<BigInt?> balance(String id) async {
     final raw = await _storage.read(key: _key(id, 'balance'));
     return raw == null ? null : BigInt.tryParse(raw);
@@ -186,7 +151,6 @@ class ZafeSecureStore {
       'identity',
       'invite',
       'material',
-      'walletKey',
       'balance',
       'createToken',
       'view',
@@ -199,26 +163,6 @@ class ZafeSecureStore {
       for (final x in await vaultIds())
         if (x != id) x,
     ]);
-  }
-
-  Future<StoredVault?> migrateLegacy(
-    String Function(String invite) vaultIdOf,
-  ) async {
-    final invite = await _storage.read(key: _legacyInviteKey);
-    final identity = await _readBytes(_legacyIdentityKey);
-    if (invite == null || identity == null) return null;
-    final id = vaultIdOf(invite);
-    await add(id: id, identity: identity, invite: invite);
-    final material = await _readBytes(_legacyMaterialKey);
-    if (material != null) await writeMaterial(id, material);
-    for (final key in [
-      _legacyIdentityKey,
-      _legacyInviteKey,
-      _legacyMaterialKey,
-    ]) {
-      await _storage.delete(key: key);
-    }
-    return read(id);
   }
 }
 

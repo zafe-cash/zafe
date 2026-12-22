@@ -17,7 +17,6 @@ import '../../core/widgets/mobile/mobile_review_row.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/point_row.dart';
 import '../../notifications/vault_watch.dart' show scheduleLinkNotice;
-import '../../providers/endpoints_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -84,7 +83,7 @@ class LinkIntroView extends StatelessWidget {
             PointRow(
               icon: AppIcons.lock,
               title: 'Never signs',
-              body: 'Your key share stays on this phone.',
+              body: 'Your key stays on this phone.',
               last: true,
             ),
           ],
@@ -459,7 +458,6 @@ class LinkSteps {
   final Future<void> Function() refuse;
 
   static Future<LinkSteps> bridge({
-    required String relayUrl,
     required String vaultId,
     required List<int> seeds,
     required List<int> material,
@@ -468,27 +466,20 @@ class LinkSteps {
     final stateDir = await (await ZafePaths.get()).stateDir(vaultId);
     return LinkSteps(
       grant: () => rust_link.linkGrant(
-        relayUrl: relayUrl,
         stateDir: stateDir,
         seeds: seeds,
         material: material,
         code: code,
       ),
-      words: () => rust_link.linkWords(
-        relayUrl: relayUrl,
-        seeds: seeds,
-        material: material,
-        code: code,
-      ),
+      words: () =>
+          rust_link.linkWords(seeds: seeds, material: material, code: code),
       send: () => rust_link.linkSendMaterial(
-        relayUrl: relayUrl,
         stateDir: stateDir,
         seeds: seeds,
         material: material,
         code: code,
       ),
       refuse: () => rust_link.linkRefuse(
-        relayUrl: relayUrl,
         stateDir: stateDir,
         seeds: seeds,
         material: material,
@@ -535,7 +526,6 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
     if (given != null) return Future.value(given);
     final vault = ref.read(vaultProvider);
     return LinkSteps.bridge(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
       vaultId: _vaultId,
       seeds: vault.identity!,
       material: vault.material!,

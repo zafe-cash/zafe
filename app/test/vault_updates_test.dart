@@ -1,21 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/notifications/vault_updates.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
-import 'package:zafe/src/rust/api/received.dart';
-import 'package:zafe/src/rust/api/spends.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 ProposalInfo proposal(
   String id, {
   ProposalStage stage = ProposalStage.open,
   MyVote myVote = MyVote.none,
   bool isMine = false,
-  bool ready = false,
-  bool autoSend = true,
-  bool needsReapproval = false,
   int expiryHeight = 0,
   String author = 'aa',
   List<String> rejections = const [],
   bool sentAnyway = false,
+  String? canceller,
+  int sendsAtHeight = 0,
 }) => ProposalInfo(
   id: id,
   author: author,
@@ -35,18 +32,11 @@ ProposalInfo proposal(
   threshold: 2,
   rejectionThreshold: 2,
   createdAt: BigInt.zero,
-  signingStarted: false,
-  oneTap: true,
-  ready: ready,
-  completedByMe: false,
-  autoSend: autoSend,
   expiryHeight: expiryHeight,
-  needsReapproval: needsReapproval,
-  stillSendable: false,
-  maybeSigned: false,
+  sendsAtHeight: sendsAtHeight,
   sentAnyway: sentAnyway,
-  needsNewProposal: false,
-  canApproveAgain: false,
+  oneMemberCancels: false,
+  canceller: canceller,
 );
 
 ReceivedInfo receipt(String txid, {bool coinbase = false}) => ReceivedInfo(
@@ -71,6 +61,18 @@ List<VaultUpdate> updates(
 );
 
 void main() {
+  test('a delayed payment is announced once, however it is voted on', () {
+    ProposalInfo waiting(MyVote vote) =>
+        proposal('w', stage: ProposalStage.waiting, myVote: vote);
+    final open = snapshotOf([proposal('w')]);
+    final before = snapshotOf([waiting(MyVote.none)]);
+    expect(
+      updates(open, [waiting(MyVote.none)]).single.title,
+      'Grants: payment approved',
+    );
+    expect(updates(before, [waiting(MyVote.approved)]), isEmpty);
+  });
+
   test('signers this device named are mentioned by name', () {
     const names = {'aa': 'Alice', 'bb': 'Bob'};
     List<VaultUpdate> named(
@@ -98,7 +100,7 @@ void main() {
     );
     expect(
       named(
-        {'p1': 'open/none/false'},
+        {'p1': 'open/none'},
         proposal(
           'p1',
           stage: ProposalStage.rejected,
@@ -108,10 +110,17 @@ void main() {
       '1.5 TAZ to uregtes .... 3456789. Rejected by Bob (bb), Alice (aa).',
     );
     expect(
+      named(
+        {'p1': 'open/none'},
+        proposal('p1', stage: ProposalStage.cancelling, canceller: 'bb'),
+      ).single.body,
+      '1.5 TAZ to uregtes .... 3456789. Cancelled by Bob (bb).',
+    );
+    expect(
       named({
-        'p1': 'open/none/false',
-      }, proposal('p1', stage: ProposalStage.cancelled)).single.body,
-      '1.5 TAZ to uregtes .... 3456789. Cancelled by Alice (aa).',
+        'p1': 'cancelling/none',
+      }, proposal('p1', stage: ProposalStage.cancelled, canceller: 'bb')),
+      isEmpty,
     );
   });
 
@@ -136,34 +145,19 @@ void main() {
     expect(updates(snapshotOf([p]), [p]), isEmpty);
   });
 
-  test(
-    'ready to send is announced only when the proposer chose manual send',
-    () {
-      final before = snapshotOf([proposal('p1', myVote: MyVote.approved)]);
-      final manual = proposal(
-        'p1',
-        stage: ProposalStage.approved,
-        myVote: MyVote.approved,
-        ready: true,
-        autoSend: false,
-      );
-      final auto = proposal(
-        'p1',
-        stage: ProposalStage.approved,
-        myVote: MyVote.approved,
-        ready: true,
-      );
-      expect(
-        updates(before, [manual]).single.title,
-        'Grants: payment ready to send',
-      );
-      expect(
-        updates(before, [auto]),
-        isEmpty,
-        reason: 'the completing signer sends it',
-      );
-    },
-  );
+  test('an approved payment is announced once', () {
+    final before = snapshotOf([proposal('p1', myVote: MyVote.approved)]);
+    final approved = proposal(
+      'p1',
+      stage: ProposalStage.approved,
+      myVote: MyVote.approved,
+    );
+    expect(
+      updates(before, [approved]).single.title,
+      'Grants: payment ready to send',
+    );
+    expect(updates(snapshotOf([approved]), [approved]), isEmpty);
+  });
 
   test('sent and rejected are announced', () {
     final before = snapshotOf([proposal('p1'), proposal('p2')]);
@@ -231,104 +225,6 @@ void main() {
       );
       expect(receivedOnly.keys, containsAll(['p1', 'rx:t2', kReceivedMarker]));
       expect(receivedOnly.containsKey('rx:t1'), isFalse);
-    });
-  });
-
-  group('seat moves', () {
-    SeatMove move({List<String> approvals = const ['bb']}) => SeatMove(
-      oldKeyHex: 'aa',
-      newKeyHex: 'ff',
-      approvals: approvals,
-      needed: 2,
-      code: 'zafe-recover-v1:00',
-    );
-    List<VaultUpdate> moves(
-      SeenSnapshot previous,
-      List<SeatMove> now, {
-      String me = 'cc',
-    }) => vaultUpdates(
-      previous: previous,
-      proposals: const [],
-      vaultName: 'Grants',
-      hideAmounts: false,
-      seatMoves: now,
-      me: me,
-      names: const {'aa': 'Alice'},
-    );
-
-    test('a new pending move is announced once, by name', () {
-      final before = snapshotOf(const [], seatMoves: const []);
-      final u = moves(before, [move()]);
-      expect(u.single.title, 'Grants: a signer lost their device');
-      expect(u.single.body, startsWith('Alice (aa) is moving to a new device.'));
-      expect(u.single.proposalId, startsWith(kSeatMovePrefix));
-      final after = snapshotOf(const [], seatMoves: [move()], previous: before);
-      expect(moves(after, [move()]), isEmpty);
-    });
-
-    test('the seat\'s own phone hears first; approvers don\'t again', () {
-      final before = snapshotOf(const [], seatMoves: const []);
-      final own = moves(before, [move()], me: 'aa');
-      expect(own.single.title, 'Grants: someone asked to move your seat');
-      expect(own.single.body, contains('call your co-signers'));
-      expect(moves(before, [move()], me: 'bb'), isEmpty);
-    });
-
-    PendingSeatMove pending({bool canKeep = true}) => PendingSeatMove(
-      replacement: BigInt.from(7),
-      oldKeyHex: 'aa',
-      newKeyHex: 'ff',
-      canKeep: canKeep,
-      helpers: const ['bb', 'cc'],
-      helped: const [],
-      stopped: const [],
-    );
-    List<VaultUpdate> keeps(
-      SeenSnapshot? previous, {
-      String me = 'aa',
-      bool canKeep = true,
-    }) => vaultUpdates(
-      previous: previous,
-      proposals: const [],
-      vaultName: 'Grants',
-      hideAmounts: false,
-      pendingSeatMoves: [pending(canKeep: canKeep)],
-      me: me,
-    );
-
-    test(
-      'the old phone is told its seat is moving, once, even on a fresh install',
-      () {
-        final fresh = keeps(null);
-        expect(
-          fresh.single.title,
-          'Grants: your seat is moving to a new device',
-        );
-        expect(fresh.single.body, contains('Keep my seat'));
-        expect(fresh.single.proposalId, startsWith(kKeepSeatPrefix));
-        final seen = snapshotOf(const [], pendingSeatMoves: [pending()]);
-        expect(keeps(seen), isEmpty);
-        expect(keeps(const {}, me: 'bb'), isEmpty);
-        expect(keeps(const {}, canKeep: false), isEmpty);
-      },
-    );
-
-    test('snapshots from before moves were tracked announce none', () {
-      expect(moves(snapshotOf(const []), [move()]), isEmpty);
-    });
-
-    test('recording proposals keeps the moves, and the other way round', () {
-      final both = snapshotOf(const [], seatMoves: [move()]);
-      final proposalsOnly = snapshotOf([proposal('p1')], previous: both);
-      expect(proposalsOnly.keys, containsAll(['p1', kSeatMoveMarker]));
-      expect(proposalsOnly.keys.any((k) => k.startsWith('mv:aa')), isTrue);
-      final movesOnly = snapshotOf(
-        null,
-        seatMoves: const [],
-        previous: proposalsOnly,
-      );
-      expect(movesOnly.keys, containsAll(['p1', kSeatMoveMarker]));
-      expect(movesOnly.keys.any((k) => k.startsWith('mv:aa')), isFalse);
     });
   });
 

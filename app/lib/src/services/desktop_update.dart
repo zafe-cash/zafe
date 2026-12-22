@@ -11,7 +11,7 @@ import '../core/errors/sync_failure.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/platform/desktop_window.dart';
 import '../core/security/desktop_secrets.dart' show isDesktopOs;
-import '../features/signers/keep_seat.dart' show dayOf;
+import '../core/formatting/day_label.dart';
 import '../providers/device_lock_provider.dart' show appLockedProvider;
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';

@@ -52,9 +52,7 @@ void main() {
     expect(find.text('zcash server page'), findsOneWidget);
   });
 
-  testWidgets('already in a vault asks about the backup, then opens the path', (
-    tester,
-  ) async {
+  testWidgets('already in a vault opens the restore screen', (tester) async {
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = const Size(600 * 3, 900 * 3);
     addTearDown(tester.view.reset);
@@ -64,10 +62,6 @@ void main() {
         GoRoute(
           path: '/restore',
           builder: (_, _) => const Text('restore page'),
-        ),
-        GoRoute(
-          path: '/recover',
-          builder: (_, _) => const Text('recover page'),
         ),
       ],
     );
@@ -94,18 +88,8 @@ void main() {
     await tester.pump();
     expect(find.text('Restore from backup'), findsNothing);
 
-    for (final (choice, page) in [
-      ('Yes, restore it', 'restore page'),
-      ('No, ask my co-signers', 'recover page'),
-    ]) {
-      await tester.tap(find.text("I'm already in a vault"));
-      await tester.pumpAndSettle();
-      expect(find.text('Do you have your backup?'), findsOneWidget);
-      await tester.tap(find.text(choice));
-      await tester.pumpAndSettle();
-      expect(find.text(page), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-    }
+    await tester.tap(find.text("I'm already in a vault"));
+    await tester.pumpAndSettle();
+    expect(find.text('restore page'), findsOneWidget);
   });
 }

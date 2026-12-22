@@ -16,7 +16,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/features/proposals/proposal_parts.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _bob = '5e17b2c9a4d86f3310ab77e2c4d9f1086b3a2c5d7e9f0a1b2c3d4e5f6a7b8c9d';
@@ -31,9 +31,9 @@ rust.ProposalInfo _proposal({
   List<String> approvals = const [],
   List<String> rejections = const [],
   rust.MyVote myVote = rust.MyVote.none,
-  bool ready = false,
   bool mine = false,
   String? txid,
+  String? canceller,
 }) => rust.ProposalInfo(
   id: 'p1',
   author: _bob,
@@ -54,18 +54,11 @@ rust.ProposalInfo _proposal({
   rejectionThreshold: 2,
   createdAt: BigInt.from(1790000000),
   txid: txid,
-  signingStarted: false,
-  oneTap: true,
-  ready: ready,
-  completedByMe: false,
-  autoSend: true,
   expiryHeight: 0,
-  needsReapproval: false,
-  stillSendable: false,
-  maybeSigned: false,
+  sendsAtHeight: 0,
   sentAnyway: false,
-  needsNewProposal: false,
-  canApproveAgain: false,
+  oneMemberCancels: false,
+  canceller: canceller,
 );
 
 final _review = rust.ReviewInfo(
@@ -73,10 +66,8 @@ final _review = rust.ReviewInfo(
   problem: '',
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
-  inputZat: BigInt.from(1487500000),
-  spends: 2,
-  expiryHeight: 12000,
-  tipHeight: 2000,
+  isPublic: false,
+  waits: false,
 );
 
 Future<void> _loadFonts() async {
@@ -154,6 +145,54 @@ final _scenarios = <String, (String, List<Widget>)>{
       ),
     ],
   ),
+  'proposal_waiting': (
+    'Approved',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.waiting,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+        ),
+        members: _members,
+        me: _me,
+      ),
+      _actions(
+        'Cancel payment',
+        note: 'Sends in about 24 hours. Zafe sends it by itself.',
+      ),
+    ],
+  ),
+  'proposal_cancelling': (
+    'Cancelling',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelling,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
+  'proposal_cancelled': (
+    'Cancelled',
+    [
+      ProposalBody(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelled,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
   'proposal_ready': (
     'Ready to send',
     [
@@ -162,7 +201,6 @@ final _scenarios = <String, (String, List<Widget>)>{
           stage: rust.ProposalStage.approved,
           approvals: [_bob, _me],
           myVote: rust.MyVote.approved,
-          ready: true,
         ),
         members: _members,
         me: _me,
@@ -203,6 +241,7 @@ final _scenarios = <String, (String, List<Widget>)>{
     'Signer rows',
     [
       PaymentCard(
+        isPublic: false,
         label: 'NEW PAYMENT',
         amountText: '12.5',
         address: _addr,
@@ -224,6 +263,7 @@ final _scenarios = <String, (String, List<Widget>)>{
     'Review',
     [
       PaymentCard(
+        isPublic: false,
         label: 'NEW PAYMENT',
         amountText: '12.50',
         address: _addr,

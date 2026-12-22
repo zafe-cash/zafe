@@ -19,7 +19,7 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import 'proposal_status.dart';
 import 'proposal_timeline.dart';
 import '../../core/widgets/line_icon.dart';
@@ -47,14 +47,20 @@ class ProposalBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = proposal;
-    final progress = send?.progress;
     final sending = send?.running ?? false;
     final expired = proposalExpired(p, height);
     final showReview =
         !expired &&
         (p.stage == rust.ProposalStage.open ||
+            p.stage == rust.ProposalStage.waiting ||
             p.stage == rust.ProposalStage.approved);
-    final txid = p.txid ?? progress?.txid;
+    final txid = p.txid ?? send?.txid;
+    final paidPublicly = !showReview
+        ? null
+        : switch (ref.watch(proposalReviewProvider(p.id)).value) {
+            final r? when r.verified => r.isPublic,
+            _ => null,
+          };
 
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final facts = txid != null && p.stage == rust.ProposalStage.sent
@@ -87,10 +93,8 @@ class ProposalBody extends ConsumerWidget {
             hidden: ref.watch(privacyModeProvider),
             address: payment.address,
             recipients: p.payments.length,
-            strikethrough:
-                expired ||
-                p.stage == rust.ProposalStage.rejected ||
-                p.stage == rust.ProposalStage.cancelled,
+            isPublic: paidPublicly,
+            strikethrough: expired || proposalClosed(p),
             onFullAddress: () => showMobileAddressVerifySheet(
               context,
               title: 'Full address',
@@ -163,9 +167,8 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
     final p = widget.proposal;
     final hide = ref.watch(privacyModeProvider);
     final payment = p.payments.isEmpty ? null : p.payments.first;
-    final review = payment == null
-        ? ref.watch(proposalReviewProvider(p.id)).value
-        : null;
+    final review = ref.watch(proposalReviewProvider(p.id)).value;
+    final paidPublicly = review?.verified == true ? review!.isPublic : null;
     final amountZat = payment != null
         ? p.totalZat
         : review?.verified == true
@@ -255,12 +258,14 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AppIcon(
-                      AppIcons.shieldKeyhole,
-                      size: 14,
-                      color: colors.icon.brand,
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
+                    if (paidPublicly != null) ...[
+                      AppIcon(
+                        paidPublicly ? AppIcons.eye : AppIcons.shieldKeyhole,
+                        size: 14,
+                        color: colors.icon.brand,
+                      ),
+                      const SizedBox(width: AppSpacing.xxs),
+                    ],
                     Flexible(
                       child: Text(
                         p.payments.length > 1
@@ -283,6 +288,18 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
               ),
             ),
           ),
+        if (paidPublicly == true) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            p.payments.length > 1
+                ? 'Includes a public address. Anyone can see that payment.'
+                : 'Public address. Anyone can see this payment.',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+        ],
         if (payment != null &&
             p.payments.length == 1 &&
             payment.memo.isNotEmpty) ...[
@@ -485,6 +502,13 @@ class _ReviewRows extends ConsumerWidget {
                     hide: hide,
                   ),
                 ),
+                if (r.isPublic) ...[
+                  const DetailDivider(),
+                  const DetailRow(
+                    label: 'Public address',
+                    value: 'Anyone can see this payment',
+                  ),
+                ],
                 const DetailDivider(),
                 DetailRow(
                   label: 'Change to vault',

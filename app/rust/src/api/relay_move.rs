@@ -9,8 +9,6 @@ use super::{
     vault::{identity, material, runtime, vault_relay},
 };
 
-type Result<T, E = ZafeError> = std::result::Result<T, E>;
-
 pub struct RelayMoveStarted {
     pub link: String,
     pub host: String,
@@ -72,7 +70,7 @@ pub struct MoveLinkInfo {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn parse_move_link(text: String) -> Result<MoveLinkInfo> {
+pub fn parse_move_link(text: String) -> Result<MoveLinkInfo, ZafeError> {
     let link = MoveLink::decode(&text).map_err(|_| ZafeError::invalid("not a move link"))?;
     Ok(MoveLinkInfo {
         vault_id: hex::encode(link.vault_id),
@@ -83,15 +81,14 @@ pub fn parse_move_link(text: String) -> Result<MoveLinkInfo> {
 }
 
 pub fn start_relay_move(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     new_relay_url: String,
     create_token: Option<String>,
-) -> Result<RelayMoveStarted> {
+) -> Result<RelayMoveStarted, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let started = runtime().block_on(Box::pin(node::move_vault(
         &relay,
         &me,
@@ -108,15 +105,14 @@ pub fn start_relay_move(
 }
 
 pub fn follow_relay_move(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     link: String,
-) -> Result<RelayMoveStatus> {
+) -> Result<RelayMoveStatus, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let link = MoveLink::decode(&link).map_err(|_| ZafeError::invalid("not a move link"))?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let status = runtime().block_on(Box::pin(node::follow_move(
         &relay, &me, &m, &link, &mut OsRng,
     )))?;
@@ -124,33 +120,31 @@ pub fn follow_relay_move(
 }
 
 pub fn relay_move_status(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
-) -> Result<Option<RelayMoveStatus>> {
+) -> Result<Option<RelayMoveStatus>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let status = runtime().block_on(Box::pin(node::move_progress(&relay, &me, &m, &mut OsRng)))?;
     Ok(status.map(Into::into))
 }
 
-pub fn cancel_relay_move(relay_url: String, seeds: Vec<u8>, material: Vec<u8>) -> Result<()> {
+pub fn cancel_relay_move(seeds: Vec<u8>, material: Vec<u8>) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     runtime().block_on(Box::pin(node::cancel_move(&relay, &me, &m, &mut OsRng)))?;
     Ok(())
 }
 
 pub fn relay_move_notice(
-    relay_url: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
-) -> Result<Option<RelayMoveNotice>> {
+) -> Result<Option<RelayMoveNotice>, ZafeError> {
     let me = identity(&seeds)?;
     let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
+    let relay = vault_relay(&m);
     let notice = runtime().block_on(Box::pin(node::move_notice(&relay, &me, &m)))?;
     let mine = node::move_state(&relay, &m);
     let Some(n) = notice else { return Ok(None) };
@@ -178,30 +172,6 @@ pub fn relay_move_notice(
         members,
         moved: n.moved,
     }))
-}
-
-pub fn relay_move_blockers(
-    relay_url: String,
-    seeds: Vec<u8>,
-    material: Vec<u8>,
-) -> Result<Vec<String>> {
-    let me = identity(&seeds)?;
-    let m = self::material(&material)?;
-    let relay = vault_relay(&relay_url, &m);
-    let state = match runtime().block_on(node::load_state(&relay, &me, &m)) {
-        Ok((_, state)) => state,
-        Err(_) => match node::state_from_copy(&relay, &m)? {
-            Some((state, _)) => state,
-            None => return Ok(Vec::new()),
-        },
-    };
-    let mine = me.public().sig_pk;
-    Ok(state
-        .members_needing_update()
-        .into_iter()
-        .filter(|pk| *pk != mine)
-        .map(hex::encode)
-        .collect())
 }
 
 #[flutter_rust_bridge::frb(sync)]

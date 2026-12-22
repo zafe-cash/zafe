@@ -7,9 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `note_count`, `open_wallet`, `open`, `record_synced`, `remove_wallet_files`, `runtime`, `sent_txs`, `synced_tip`, `synced_view`, `vault_relay`, `wallet_key`, `wallet_lock`, `wallet_path`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SyncProgressSlot`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `server_height`, `summary_of`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -22,136 +20,90 @@ InviteInfo parseInvite({required String invite}) =>
 
 Future<String> createVault({
   required String relayUrl,
+  required String lightwalletdUrl,
   required List<int> seeds,
   required String name,
-  required int threshold,
-  required int members,
+  required VaultTerms terms,
   String? createToken,
 }) => RustLib.instance.api.crateApiVaultCreateVault(
   relayUrl: relayUrl,
+  lightwalletdUrl: lightwalletdUrl,
   seeds: seeds,
   name: name,
-  threshold: threshold,
-  members: members,
+  terms: terms,
   createToken: createToken,
 );
 
 Future<void> joinVault({
-  required String relayUrl,
+  required String lightwalletdUrl,
+  required String networkName,
   required List<int> seeds,
   required String invite,
 }) => RustLib.instance.api.crateApiVaultJoinVault(
-  relayUrl: relayUrl,
+  lightwalletdUrl: lightwalletdUrl,
+  networkName: networkName,
   seeds: seeds,
   invite: invite,
 );
 
 Future<SetupProgress> setupStep({
-  required String relayUrl,
-  required String lightwalletdUrl,
-  required String networkName,
   required List<int> seeds,
   required String invite,
   required String stateDir,
-  String? confirmedSafetyNumber,
-  int? birthdayHeight,
-  int? expiryDays,
-  String? createToken,
 }) => RustLib.instance.api.crateApiVaultSetupStep(
-  relayUrl: relayUrl,
-  lightwalletdUrl: lightwalletdUrl,
-  networkName: networkName,
   seeds: seeds,
   invite: invite,
   stateDir: stateDir,
-  confirmedSafetyNumber: confirmedSafetyNumber,
-  birthdayHeight: birthdayHeight,
-  expiryDays: expiryDays,
+);
+
+Future<KeysProgress> makeKeysStep({
+  required List<int> seeds,
+  required String invite,
+  required String stateDir,
+  required String confirmedWords,
+  String? createToken,
+}) => RustLib.instance.api.crateApiVaultMakeKeysStep(
+  seeds: seeds,
+  invite: invite,
+  stateDir: stateDir,
+  confirmedWords: confirmedWords,
   createToken: createToken,
 );
 
-Future<void> forgetKeygen({required String stateDir}) =>
-    RustLib.instance.api.crateApiVaultForgetKeygen(stateDir: stateDir);
+Future<void> forgetSetup({required String stateDir}) =>
+    RustLib.instance.api.crateApiVaultForgetSetup(stateDir: stateDir);
 
-Future<bool> renewInvite({
-  required String relayUrl,
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultRenewInvite(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  invite: invite,
-);
+Future<bool> renewInvite({required List<int> seeds, required String invite}) =>
+    RustLib.instance.api.crateApiVaultRenewInvite(seeds: seeds, invite: invite);
 
-Future<bool> cancelSetup({
-  required String relayUrl,
-  required List<int> seeds,
-  required String invite,
-}) => RustLib.instance.api.crateApiVaultCancelSetup(
-  relayUrl: relayUrl,
-  seeds: seeds,
-  invite: invite,
-);
+Future<bool> cancelSetup({required List<int> seeds, required String invite}) =>
+    RustLib.instance.api.crateApiVaultCancelSetup(seeds: seeds, invite: invite);
 
 VaultSummary vaultSummary({required List<int> material}) =>
     RustLib.instance.api.crateApiVaultVaultSummary(material: material);
 
-String vaultViewingKey({required List<int> material}) =>
-    RustLib.instance.api.crateApiVaultVaultViewingKey(material: material);
-
-double? syncProgress({required String vaultId}) =>
-    RustLib.instance.api.crateApiVaultSyncProgress(vaultId: vaultId);
-
-Uint8List walletDbKey({required List<int> seeds, required String vaultId}) =>
-    RustLib.instance.api.crateApiVaultWalletDbKey(
-      seeds: seeds,
-      vaultId: vaultId,
-    );
+int? nu7ActivationHeight({required String network}) =>
+    RustLib.instance.api.crateApiVaultNu7ActivationHeight(network: network);
 
 Future<int> chainTip({required String lightwalletdUrl}) => RustLib.instance.api
     .crateApiVaultChainTip(lightwalletdUrl: lightwalletdUrl);
 
-Future<Balance> syncVault({
-  required String dbDir,
-  required List<int> dbKey,
-  required String lightwalletdUrl,
-  required String relayUrl,
-  required List<int> seeds,
-  required List<int> material,
-}) => RustLib.instance.api.crateApiVaultSyncVault(
-  dbDir: dbDir,
-  dbKey: dbKey,
-  lightwalletdUrl: lightwalletdUrl,
-  relayUrl: relayUrl,
-  seeds: seeds,
-  material: material,
-);
-
 Future<void> registerPush({
-  required String relayUrl,
   required List<int> seeds,
-  required String vaultId,
   Uint8List? material,
   String? invite,
   required String platform,
   required String token,
 }) => RustLib.instance.api.crateApiVaultRegisterPush(
-  relayUrl: relayUrl,
   seeds: seeds,
-  vaultId: vaultId,
   material: material,
   invite: invite,
   platform: platform,
   token: token,
 );
 
-VaultRelaySettings vaultRelaySettings({
-  required List<int> material,
-  required String defaultRelayUrl,
-}) => RustLib.instance.api.crateApiVaultVaultRelaySettings(
-  material: material,
-  defaultRelayUrl: defaultRelayUrl,
-);
+VaultRelaySettings vaultRelaySettings({required List<int> material}) =>
+    RustLib.instance.api.crateApiVaultVaultRelaySettings(material: material);
 
 Uint8List setVaultCreateToken({required List<int> material, String? token}) =>
     RustLib.instance.api.crateApiVaultSetVaultCreateToken(
@@ -159,55 +111,8 @@ Uint8List setVaultCreateToken({required List<int> material, String? token}) =>
       token: token,
     );
 
-Uint8List? pinVaultRelay({
-  required List<int> material,
-  required String relayUrl,
-}) => RustLib.instance.api.crateApiVaultPinVaultRelay(
-  material: material,
-  relayUrl: relayUrl,
-);
-
 RelayStatusInfo vaultRelayStatus({required String vaultId}) =>
     RustLib.instance.api.crateApiVaultVaultRelayStatus(vaultId: vaultId);
-
-class Balance {
-  final int height;
-  final BigInt spendableZat;
-  final BigInt lockedZat;
-  final BigInt changePendingZat;
-  final BigInt incomingPendingZat;
-  final BigInt totalZat;
-
-  const Balance({
-    required this.height,
-    required this.spendableZat,
-    required this.lockedZat,
-    required this.changePendingZat,
-    required this.incomingPendingZat,
-    required this.totalZat,
-  });
-
-  @override
-  int get hashCode =>
-      height.hashCode ^
-      spendableZat.hashCode ^
-      lockedZat.hashCode ^
-      changePendingZat.hashCode ^
-      incomingPendingZat.hashCode ^
-      totalZat.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Balance &&
-          runtimeType == other.runtimeType &&
-          height == other.height &&
-          spendableZat == other.spendableZat &&
-          lockedZat == other.lockedZat &&
-          changePendingZat == other.changePendingZat &&
-          incomingPendingZat == other.incomingPendingZat &&
-          totalZat == other.totalZat;
-}
 
 class IdentityInfo {
   final Uint8List seeds;
@@ -233,7 +138,7 @@ class InviteInfo {
   final int threshold;
   final int members;
   final String creatorHex;
-  final String? relayUrl;
+  final String relayUrl;
 
   const InviteInfo({
     required this.vaultId,
@@ -241,7 +146,7 @@ class InviteInfo {
     required this.threshold,
     required this.members,
     required this.creatorHex,
-    this.relayUrl,
+    required this.relayUrl,
   });
 
   @override
@@ -264,6 +169,24 @@ class InviteInfo {
           members == other.members &&
           creatorHex == other.creatorHex &&
           relayUrl == other.relayUrl;
+}
+
+class KeysProgress {
+  final Uint8List? material;
+  final List<String> waitingFor;
+
+  const KeysProgress({this.material, required this.waitingFor});
+
+  @override
+  int get hashCode => material.hashCode ^ waitingFor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KeysProgress &&
+          runtimeType == other.runtimeType &&
+          material == other.material &&
+          waitingFor == other.waitingFor;
 }
 
 class RelayStatusInfo {
@@ -290,10 +213,6 @@ class SetupProgress {
   final bool isCreator;
   final String? safetyNumber;
   final List<String> waitingFor;
-  final bool started;
-  final String? keygenStage;
-  final List<String> keygenWaitingFor;
-  final Uint8List? material;
 
   const SetupProgress({
     required this.members,
@@ -301,10 +220,6 @@ class SetupProgress {
     required this.isCreator,
     this.safetyNumber,
     required this.waitingFor,
-    required this.started,
-    this.keygenStage,
-    required this.keygenWaitingFor,
-    this.material,
   });
 
   @override
@@ -313,11 +228,7 @@ class SetupProgress {
       sealed.hashCode ^
       isCreator.hashCode ^
       safetyNumber.hashCode ^
-      waitingFor.hashCode ^
-      started.hashCode ^
-      keygenStage.hashCode ^
-      keygenWaitingFor.hashCode ^
-      material.hashCode;
+      waitingFor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -328,32 +239,47 @@ class SetupProgress {
           sealed == other.sealed &&
           isCreator == other.isCreator &&
           safetyNumber == other.safetyNumber &&
-          waitingFor == other.waitingFor &&
-          started == other.started &&
-          keygenStage == other.keygenStage &&
-          keygenWaitingFor == other.keygenWaitingFor &&
-          material == other.material;
+          waitingFor == other.waitingFor;
+}
+
+class SpendingPolicy {
+  final BigInt limitZat;
+  final int periodDays;
+  final int delayDays;
+
+  const SpendingPolicy({
+    required this.limitZat,
+    required this.periodDays,
+    required this.delayDays,
+  });
+
+  @override
+  int get hashCode =>
+      limitZat.hashCode ^ periodDays.hashCode ^ delayDays.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpendingPolicy &&
+          runtimeType == other.runtimeType &&
+          limitZat == other.limitZat &&
+          periodDays == other.periodDays &&
+          delayDays == other.delayDays;
 }
 
 class VaultRelaySettings {
   final String url;
-  final bool usesDefault;
   final String label;
   final bool hasCreateToken;
 
   const VaultRelaySettings({
     required this.url,
-    required this.usesDefault,
     required this.label,
     required this.hasCreateToken,
   });
 
   @override
-  int get hashCode =>
-      url.hashCode ^
-      usesDefault.hashCode ^
-      label.hashCode ^
-      hasCreateToken.hashCode;
+  int get hashCode => url.hashCode ^ label.hashCode ^ hasCreateToken.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -361,7 +287,6 @@ class VaultRelaySettings {
       other is VaultRelaySettings &&
           runtimeType == other.runtimeType &&
           url == other.url &&
-          usesDefault == other.usesDefault &&
           label == other.label &&
           hasCreateToken == other.hasCreateToken;
 }
@@ -370,7 +295,6 @@ class VaultSummary {
   final String vaultId;
   final String name;
   final String network;
-  final String address;
   final int threshold;
   final List<String> members;
   final int birthdayHeight;
@@ -379,7 +303,6 @@ class VaultSummary {
     required this.vaultId,
     required this.name,
     required this.network,
-    required this.address,
     required this.threshold,
     required this.members,
     required this.birthdayHeight,
@@ -390,7 +313,6 @@ class VaultSummary {
       vaultId.hashCode ^
       name.hashCode ^
       network.hashCode ^
-      address.hashCode ^
       threshold.hashCode ^
       members.hashCode ^
       birthdayHeight.hashCode;
@@ -403,8 +325,42 @@ class VaultSummary {
           vaultId == other.vaultId &&
           name == other.name &&
           network == other.network &&
-          address == other.address &&
           threshold == other.threshold &&
           members == other.members &&
           birthdayHeight == other.birthdayHeight;
+}
+
+class VaultTerms {
+  final String networkName;
+  final int threshold;
+  final int members;
+  final int expiryDays;
+  final SpendingPolicy? policy;
+
+  const VaultTerms({
+    required this.networkName,
+    required this.threshold,
+    required this.members,
+    required this.expiryDays,
+    this.policy,
+  });
+
+  @override
+  int get hashCode =>
+      networkName.hashCode ^
+      threshold.hashCode ^
+      members.hashCode ^
+      expiryDays.hashCode ^
+      policy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultTerms &&
+          runtimeType == other.runtimeType &&
+          networkName == other.networkName &&
+          threshold == other.threshold &&
+          members == other.members &&
+          expiryDays == other.expiryDays &&
+          policy == other.policy;
 }

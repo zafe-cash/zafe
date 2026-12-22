@@ -85,14 +85,14 @@ async fn one_member_cant_fill_another_members_inbox_for_everyone() {
 
     let mut flooded = 0;
     for seq in 1..=cap {
-        if send(&app, &ids[0], &ids[1], seq, Kind::DkgEcho).await == StatusCode::OK {
+        if send(&app, &ids[0], &ids[1], seq, Kind::SafetyCommit).await == StatusCode::OK {
             flooded += 1;
         }
     }
     assert!(flooded > 0, "the flood was refused outright");
     assert_eq!(
-        send(&app, &ids[2], &ids[1], 1, Kind::SigningRequest).await,
+        send(&app, &ids[2], &ids[1], 1, Kind::SafetyReveal).await,
         StatusCode::OK,
-        "member 1 must still receive the leader's signing request"
+        "member 1 must still receive another member's message"
     );
 }

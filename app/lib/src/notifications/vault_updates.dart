@@ -1,12 +1,9 @@
-import '../core/errors/sync_failure.dart' show formatSince;
 import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/amount_display.dart';
-import '../core/security/desktop_secrets.dart';
 import '../features/proposals/proposal_status.dart' show needsMyAction;
-import '../rust/api/proposals.dart' as rust;
-import '../rust/api/received.dart' as rust;
-import '../rust/api/spends.dart' as rust;
+import '../rust/api/payments.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 
 class VaultUpdate {
   const VaultUpdate({
@@ -31,40 +28,13 @@ const kReceivedMarker = 'rx:*';
 
 String receivedKey(String txid) => '$kReceivedPrefix$txid';
 
-const kSeatMovePrefix = 'mv:';
-
-const kSeatMoveMarker = 'mv:*';
-
-String seatMoveKey(rust.SeatMove m) =>
-    '$kSeatMovePrefix${m.oldKeyHex}:${m.newKeyHex}';
-
-const kKeepSeatPrefix = 'ks:';
-
-String keepSeatKey(rust.PendingSeatMove m) =>
-    '$kKeepSeatPrefix${m.replacement}:${m.newKeyHex}';
-
 const kUnapprovedPrefix = 'sp:';
 
 String unapprovedKey(String txid) => '$kUnapprovedPrefix$txid';
 
-String unapprovedSpendText({
-  DateTime? fromCopyAt,
-  bool notification = false,
-  DateTime? now,
-}) {
-  final base = notification
-      ? 'A transaction spent this vault\'s funds with no approved payment. '
-            'Open Zafe and check with the other members now.'
-      : 'Check with the other members now.';
-  return fromCopyAt == null
-      ? base
-      : '$base Based on $thisDevice\'s history from ${formatSince(fromCopyAt, now: now)}.';
-}
+const kUnapprovedSpendText = 'Check with the other members now.';
 
-String reapprovalKey(String proposalId) => 're:$proposalId';
-
-String seenKey(rust.ProposalInfo p) =>
-    '${p.stage.name}/${p.myVote.name}/${p.ready}';
+String seenKey(rust.ProposalInfo p) => '${p.stage.name}/${p.myVote.name}';
 
 List<VaultUpdate> vaultUpdates({
   required SeenSnapshot? previous,
@@ -73,11 +43,7 @@ List<VaultUpdate> vaultUpdates({
   required bool hideAmounts,
   List<rust.ReceivedInfo> received = const [],
   Map<String, String> names = const {},
-  List<rust.SeatMove> seatMoves = const [],
-  List<rust.PendingSeatMove> pendingSeatMoves = const [],
   List<rust.UnapprovedSpendInfo> unapprovedSpends = const [],
-  DateTime? unapprovedFromCopyAt,
-  String? me,
 }) {
   String? nameOf(String keyHex) {
     final n = names[keyHex]?.trim();
@@ -91,21 +57,9 @@ List<VaultUpdate> vaultUpdates({
       VaultUpdate(
         proposalId: unapprovedKey(s.txid),
         title: '$vaultName: money left without approval',
-        body: unapprovedSpendText(
-          fromCopyAt: unapprovedFromCopyAt,
-          notification: true,
-        ),
-      ),
-    );
-  }
-  for (final m in pendingSeatMoves) {
-    if (m.oldKeyHex != me || !m.canKeep) continue;
-    if (previous?.containsKey(keepSeatKey(m)) ?? false) continue;
-    out.add(
-      VaultUpdate(
-        proposalId: keepSeatKey(m),
-        title: '$vaultName: your seat is moving to a new device',
-        body: 'Still $yourDevice? Open Zafe and tap Keep my seat.',
+        body:
+            'A transaction spent this vault\'s funds with no approved payment. '
+            'Open Zafe and check with the other members now.',
       ),
     );
   }
@@ -127,43 +81,7 @@ List<VaultUpdate> vaultUpdates({
       );
     }
   }
-  if (previous.containsKey(kSeatMoveMarker)) {
-    for (final m in seatMoves) {
-      final key = seatMoveKey(m);
-      if (previous.containsKey(key) || m.approvals.contains(me)) continue;
-      if (m.oldKeyHex == me) {
-        out.add(
-          VaultUpdate(
-            proposalId: key,
-            title: '$vaultName: someone asked to move your seat',
-            body: 'If this is still $yourDevice, call your co-signers now.',
-          ),
-        );
-        continue;
-      }
-      final who = nameOf(m.oldKeyHex) ?? 'A signer';
-      out.add(
-        VaultUpdate(
-          proposalId: key,
-          title: '$vaultName: a signer lost their device',
-          body:
-              '$who is moving to a new device. Compare safety words with them in '
-              'Signers.',
-        ),
-      );
-    }
-  }
   for (final p in proposals) {
-    if (p.needsReapproval && !previous.containsKey(reapprovalKey(p.id))) {
-      out.add(
-        VaultUpdate(
-          proposalId: p.id,
-          title: '$vaultName: approve a payment again',
-          body:
-              'A signing round didn\'t finish. Approve again so the payment can be sent.',
-        ),
-      );
-    }
     final before = previous[p.id];
     if (before == seenKey(p)) continue;
     final beforeStage = before?.split('/').first;
@@ -175,7 +93,7 @@ List<VaultUpdate> vaultUpdates({
         ? compactAddress(p.payments.first.address)
         : '${p.payments.length} recipients';
     final what = p.payments.isEmpty
-        ? 'Funds back to the vault (cancels a signed payment)'
+        ? 'Cancels a payment'
         : hideAmounts
         ? 'A payment'
         : '$amount to $to';
@@ -195,19 +113,17 @@ List<VaultUpdate> vaultUpdates({
             ),
           );
         }
-      case rust.ProposalStage.approved:
-        if (beforeStage == rust.ProposalStage.approved.name &&
-            before!.endsWith('/${p.ready}')) {
-          break;
-        }
-        if (p.ready && p.autoSend) break;
+      case rust.ProposalStage.expired:
+        break;
+      case rust.ProposalStage.waiting:
+        if (beforeStage == rust.ProposalStage.waiting.name) break;
         out.add(
-          update(
-            p.ready ? 'payment ready to send' : 'payment approved',
-            p.ready
-                ? '$what. Every signature is in; any signer can send it.'
-                : '$what. Open Zafe to collect signatures and send.',
-          ),
+          update('payment approved', '$what. It sends itself after the delay.'),
+        );
+      case rust.ProposalStage.approved:
+        if (beforeStage == rust.ProposalStage.approved.name) break;
+        out.add(
+          update('payment ready to send', '$what. Any signer can send it.'),
         );
       case rust.ProposalStage.sent:
         out.add(update('payment sent', what));
@@ -222,8 +138,11 @@ List<VaultUpdate> vaultUpdates({
             by.isEmpty ? what : '$what. Rejected by ${by.join(', ')}.',
           ),
         );
+      case rust.ProposalStage.cancelling:
       case rust.ProposalStage.cancelled:
-        final by = p.isMine ? null : nameOf(p.author);
+        if (beforeStage == rust.ProposalStage.cancelling.name) break;
+        final canceller = p.canceller;
+        final by = canceller == null ? null : nameOf(canceller);
         out.add(
           update(
             'payment cancelled',
@@ -238,40 +157,21 @@ List<VaultUpdate> vaultUpdates({
 SeenSnapshot snapshotOf(
   List<rust.ProposalInfo>? proposals, {
   List<rust.ReceivedInfo>? received,
-  List<rust.SeatMove>? seatMoves,
-  List<rust.PendingSeatMove>? pendingSeatMoves,
   List<rust.UnapprovedSpendInfo>? unapprovedSpends,
   SeenSnapshot previous = const {},
 }) => {
   if (proposals == null)
     for (final e in previous.entries)
       if (!e.key.startsWith(kReceivedPrefix) &&
-          !e.key.startsWith(kSeatMovePrefix) &&
-          !e.key.startsWith(kKeepSeatPrefix) &&
           !e.key.startsWith(kUnapprovedPrefix))
         e.key: e.value,
-  if (pendingSeatMoves == null)
-    for (final e in previous.entries)
-      if (e.key.startsWith(kKeepSeatPrefix)) e.key: e.value,
-  if (pendingSeatMoves != null)
-    for (final m in pendingSeatMoves) keepSeatKey(m): '',
   if (unapprovedSpends == null)
     for (final e in previous.entries)
       if (e.key.startsWith(kUnapprovedPrefix)) e.key: e.value,
   if (unapprovedSpends != null)
     for (final s in unapprovedSpends) unapprovedKey(s.txid): '',
-  if (seatMoves == null)
-    for (final e in previous.entries)
-      if (e.key.startsWith(kSeatMovePrefix)) e.key: e.value,
-  if (seatMoves != null) ...{
-    kSeatMoveMarker: '',
-    for (final m in seatMoves) seatMoveKey(m): '',
-  },
   if (proposals != null)
     for (final p in proposals) p.id: seenKey(p),
-  if (proposals != null)
-    for (final p in proposals)
-      if (p.needsReapproval) reapprovalKey(p.id): '',
   if (received == null)
     for (final e in previous.entries)
       if (e.key.startsWith(kReceivedPrefix)) e.key: e.value,

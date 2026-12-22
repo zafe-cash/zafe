@@ -45,7 +45,7 @@ fn move_dir(relay: &RelayClient) -> Result<std::path::PathBuf, NodeError> {
 
 pub fn move_state(relay: &RelayClient, material: &VaultMaterial) -> Option<MoveState> {
     let dir = relay.log_cache()?.dir().to_path_buf();
-    MoveState::load(&dir, &material.descriptor.vault_id, &material.vault_secret)
+    MoveState::load(&dir, &material.descriptor.vault_id, &material.log_key)
 }
 
 fn save_move(
@@ -53,7 +53,7 @@ fn save_move(
     material: &VaultMaterial,
     ms: &MoveState,
 ) -> Result<(), NodeError> {
-    ms.save(&move_dir(relay)?, &material.vault_secret)
+    ms.save(&move_dir(relay)?, &material.log_key)
         .map_err(|e| NodeError::Io(format!("move state: {e}")))
 }
 
@@ -63,10 +63,10 @@ pub fn followed_relay(material: &VaultMaterial) -> Option<VaultRelay> {
 }
 
 pub fn followed_relay_in(dir: &std::path::Path, material: &VaultMaterial) -> Option<VaultRelay> {
-    let ms = MoveState::load(dir, &material.descriptor.vault_id, &material.vault_secret)?;
+    let ms = MoveState::load(dir, &material.descriptor.vault_id, &material.log_key)?;
     let relay = if ms.switched {
         VaultRelay {
-            url: Some(ms.target.relay.clone()),
+            url: ms.target.relay.clone(),
             label: ms.target.label,
             create_token: ms.create_token.clone(),
         }
@@ -103,34 +103,6 @@ async fn state_here(
     }
 }
 
-pub async fn announce_version<R: RngCore + CryptoRng>(
-    relay: &RelayClient,
-    me: &Identity,
-    material: &VaultMaterial,
-    chain: &mut Chain,
-    state: &mut VaultState,
-    rng: &mut R,
-) -> Result<bool, NodeError> {
-    let pk = me.public().sig_pk;
-    if state.descriptor.member(&pk).is_none()
-        || state.member_versions.get(&pk).copied().unwrap_or(0) >= version::VAULT_EVENT
-    {
-        return Ok(false);
-    }
-    let name = state.names.get(&pk).cloned().unwrap_or_default();
-    Box::pin(append_event(
-        relay,
-        me,
-        material,
-        chain,
-        state,
-        &VaultEvent::Name { name },
-        rng,
-    ))
-    .await?;
-    Ok(true)
-}
-
 async fn send_move_message<R: RngCore + CryptoRng>(
     relay: &RelayClient,
     me: &Identity,
@@ -150,6 +122,7 @@ async fn send_move_message<R: RngCore + CryptoRng>(
 
 fn others(state: &VaultState, me: &Identity) -> Vec<IdentityPublic> {
     state
+        .descriptor
         .member_identities()
         .into_iter()
         .filter(|m| m.sig_pk != me.public().sig_pk)
@@ -262,30 +235,13 @@ pub async fn move_vault<R: RngCore + CryptoRng>(
     }
     let url = normalize_relay_url(new_url)
         .ok_or_else(|| NodeError::Protocol(format!("not a relay address: {new_url}")))?;
-    let (mut chain, mut state) = Box::pin(state_here(relay, me, material)).await?;
+    let (chain, state) = Box::pin(state_here(relay, me, material)).await?;
     if let Some(m) = state.moved() {
         if m.target.label != material.relay.label {
             return Err(NodeError::VaultMoved {
                 url: m.target.relay.clone(),
             });
         }
-    }
-    if state
-        .member_versions
-        .get(&me.public().sig_pk)
-        .copied()
-        .unwrap_or(0)
-        < version::VAULT_EVENT
-    {
-        let _ = Box::pin(announce_version(
-            relay, me, material, &mut chain, &mut state, rng,
-        ))
-        .await;
-    }
-    let mut behind = state.members_needing_update();
-    behind.retain(|pk| *pk != me.public().sig_pk);
-    if !behind.is_empty() {
-        return Err(NodeError::MembersMustUpdate(behind));
     }
     let mut label = [0u8; 16];
     rng.fill_bytes(&mut label);
@@ -316,7 +272,7 @@ pub async fn move_vault<R: RngCore + CryptoRng>(
         arrival_delivered: false,
         from: material.relay.clone(),
     };
-    ms.save(&dir, &material.vault_secret)
+    ms.save(&dir, &material.log_key)
         .map_err(|e| NodeError::Io(format!("move state: {e}")))?;
     let new = relay.at(&url).with_create_token(token.as_deref());
     let ids = VaultIds {
@@ -365,7 +321,12 @@ impl Arrivals {
 }
 
 fn mover_of(state: &VaultState, target: &MoveTarget) -> Option<[u8; 32]> {
-    let members: Vec<[u8; 32]> = state.member_identities().iter().map(|m| m.sig_pk).collect();
+    let members: Vec<[u8; 32]> = state
+        .descriptor
+        .member_identities()
+        .iter()
+        .map(|m| m.sig_pk)
+        .collect();
     target.mover_among(&members)
 }
 
@@ -470,17 +431,14 @@ async fn new_relay_history(
     let new = old.at(&link.relay);
     let bare = new.clone().with_log_cache(None);
     let (theirs, their_state, _) = Box::pin(read_log_verified(&bare, me, ids, &key)).await?;
-    let d = &their_state.descriptor;
-    if d.group_public_key != material.descriptor.group_public_key
-        || d.ufvk != material.descriptor.ufvk
-    {
+    if their_state.descriptor != material.descriptor {
         return Err(NodeError::Protocol(
             "the vault log belongs to another vault".into(),
         ));
     }
     let relay_len = theirs.len();
     let switched = switched_by(&their_state, &link.move_id);
-    let mut replace = None;
+    let mut replace = false;
     let (chain, state) = match load_copy(old, ids.vault, &key)? {
         None => (theirs, their_state),
         Some((ours, our_state)) => {
@@ -513,22 +471,16 @@ async fn new_relay_history(
                     ) {
                         return Err(NodeError::RelayForked { index: i });
                     }
-                    replace = Some(dropped_record(
-                        &ours.entries()[i as usize..],
-                        &key,
-                        &me.public().sig_pk,
-                        Some(&our_state),
-                        &their_state,
-                    ));
+                    replace = true;
                     (theirs, their_state)
                 }
             }
         }
     };
     Box::pin(check_relay_membership(&bare, me, link.label, &state)).await?;
-    if let Some(retired) = &replace {
+    if replace {
         if let Some(cache) = old.log_cache() {
-            replace_copy(cache, &ids.vault, retired, chain.entries())?;
+            cache.replace(&ids.vault, chain.entries())?;
         }
     } else if switched && chain.len() == relay_len {
         keep_copy(old, &chain);
@@ -541,32 +493,22 @@ fn droppable(dropped: &[LogEntry], key: &LogKey, ours: &VaultState, theirs: &Vau
         let Ok(bytes) = e.decrypt(key) else {
             return false;
         };
-        match VaultEvent::from_bytes_versioned(&bytes) {
-            Ok((
-                VaultEvent::Name { .. }
+        matches!(
+            VaultEvent::from_bytes(&bytes),
+            Ok(VaultEvent::Name { .. }
                 | VaultEvent::BackupVerified { .. }
-                | VaultEvent::Commitments { .. }
-                | VaultEvent::Proposal { .. }
-                | VaultEvent::Cancelled { .. },
-                _,
-            )) => true,
-            Ok((VaultEvent::Vote { shares, .. }, _)) => shares.is_empty(),
-            _ => false,
-        }
+                | VaultEvent::Payment { .. }
+                | VaultEvent::Decline { .. }
+                | VaultEvent::TakeBack { .. }
+                | VaultEvent::KeysAhead { .. }
+                | VaultEvent::Sent { .. })
+        )
     });
-    let signed_kept = ours
-        .proposals
-        .iter()
-        .filter(|(_, p)| p.possibly_signed)
-        .all(|(id, _)| theirs.proposals.get(id).is_some_and(|p| p.possibly_signed));
-    let members = |s: &VaultState| -> BTreeSet<[u8; 32]> {
-        s.member_identities().iter().map(|m| m.sig_pk).collect()
-    };
     let moves_kept = ours
         .moves
         .iter()
         .all(|m| switched_by(theirs, &m.target.move_id));
-    intent_only && signed_kept && moves_kept && members(ours) == members(theirs)
+    intent_only && moves_kept
 }
 
 fn switched_by(state: &VaultState, move_id: &[u8; 16]) -> bool {
@@ -650,7 +592,7 @@ pub async fn follow_move<R: RngCore + CryptoRng>(
         }
         ms.moved_seen = true;
         ms.switched = true;
-        ms.save(&dir, &material.vault_secret)
+        ms.save(&dir, &material.log_key)
             .map_err(|e| NodeError::Io(format!("move state: {e}")))?;
         let _ = relay.forget_push(me, material.label()).await;
         return Box::pin(status_of(relay, me, material)).await;
@@ -702,7 +644,7 @@ pub async fn follow_move<R: RngCore + CryptoRng>(
         arrival_delivered: false,
         from: material.relay.clone(),
     };
-    ms.save(&dir, &material.vault_secret)
+    ms.save(&dir, &material.log_key)
         .map_err(|e| NodeError::Io(format!("move state: {e}")))?;
     Box::pin(deliver_arrival(&new, me, &state, &mut ms, rng)).await;
     save_move(relay, material, &ms)?;
@@ -741,7 +683,12 @@ fn status(
     me: &Identity,
     mut arrived: Vec<[u8; 32]>,
 ) -> MoveStatus {
-    let order: Vec<[u8; 32]> = state.member_identities().iter().map(|m| m.sig_pk).collect();
+    let order: Vec<[u8; 32]> = state
+        .descriptor
+        .member_identities()
+        .iter()
+        .map(|m| m.sig_pk)
+        .collect();
     arrived.sort_by_key(|pk| order.iter().position(|o| o == pk).unwrap_or(usize::MAX));
     arrived.dedup();
     MoveStatus {
@@ -899,11 +846,10 @@ async fn switch_relay<R: RngCore + CryptoRng>(
             .map_err(NodeError::Invalid)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
-        journal_own(new, me, &chain, &entry)?;
         match Box::pin(append_entry(new, me, ids, &entry)).await? {
             AppendResult::Appended { .. } => {
                 chain
-                    .append(entry.clone(), &state.log_authors())
+                    .append(entry.clone(), &state.descriptor.member_identities())
                     .map_err(proto)?;
                 state.apply_entry(&entry, &key);
                 keep_copy(new, &chain);
@@ -1023,17 +969,14 @@ fn verify_moved_entry(
     {
         return false;
     }
-    let Ok((
-        VaultEvent::VaultMoved {
-            target: t,
-            arrivals,
-            ..
-        },
-        _,
-    )) = entry
+    let Ok(VaultEvent::VaultMoved {
+        target: t,
+        arrivals,
+        ..
+    }) = entry
         .decrypt(key)
         .map_err(|_| ())
-        .and_then(|b| VaultEvent::from_bytes_versioned(&b).map_err(|_| ()))
+        .and_then(|b| VaultEvent::from_bytes(&b).map_err(|_| ()))
     else {
         return false;
     };

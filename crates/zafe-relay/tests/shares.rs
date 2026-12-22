@@ -121,7 +121,7 @@ async fn send_at(
         to.public(),
         mailbox,
         seq,
-        Kind::DkgEcho,
+        Kind::SafetyCommit,
         payload,
         &mut rng,
     )
@@ -250,7 +250,7 @@ async fn a_large_vaults_pair_share_holds_one_full_envelope() {
     assert_eq!(
         send(&app, &ids[0], &ids[1], 1, &request).await,
         StatusCode::OK,
-        "the leader's signing request doesn't fit an empty inbox share"
+        "a full-size message doesn't fit an empty inbox share"
     );
 }
 
@@ -378,17 +378,17 @@ async fn a_nearly_full_relay_keeps_room_for_established_vaults() {
 }
 
 #[tokio::test]
-async fn a_large_vaults_leader_can_send_one_round() {
+async fn a_member_of_a_large_vault_can_send_one_long_message_to_half_of_it() {
     let app = relay(Quotas::hosted()).router();
     let ids = ids(64, 5);
     open_mailbox(&app, &ids).await;
-    let mut request = vec![0u8; 70 * 1024];
-    rand::RngCore::fill_bytes(&mut StdRng::seed_from_u64(9), &mut request);
-    for (seq, signer) in ids[1..33].iter().enumerate() {
+    let mut long = vec![0u8; 70 * 1024];
+    rand::RngCore::fill_bytes(&mut StdRng::seed_from_u64(9), &mut long);
+    for (seq, member) in ids[1..33].iter().enumerate() {
         assert_eq!(
-            send(&app, &ids[0], signer, seq as u64 + 1, &request).await,
+            send(&app, &ids[0], member, seq as u64 + 1, &long).await,
             StatusCode::OK,
-            "the leader's request to signer {} of 32 was refused",
+            "the message to member {} of 32 was refused",
             seq + 1
         );
     }

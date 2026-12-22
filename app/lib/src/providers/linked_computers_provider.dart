@@ -7,7 +7,6 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_paths.dart';
 import '../features/link/link_records.dart';
 import '../rust/api/link.dart' as rust_link;
-import 'endpoints_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -102,12 +101,10 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
 
   Future<void> sweepPendingLinks() async {
     final vaults = ref.read(vaultProvider).vaults.where((v) => v.ready);
-    final relayUrl = ref.read(endpointsProvider).relayUrl;
     var done = true;
     for (final v in vaults) {
       try {
         await rust_link.revokePendingLinks(
-          relayUrl: relayUrl,
           stateDir: await (await ZafePaths.get()).stateDir(v.id),
           seeds: v.identity!,
           material: v.material!,
@@ -148,7 +145,6 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
     try {
       final records = await LinkRecords.read(id);
       final listed = await rust_link.linkedComputers(
-        relayUrl: ref.read(endpointsProvider).relayUrl,
         seeds: vault.identity!,
         material: vault.material!,
       );
@@ -195,7 +191,6 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
   Future<void> unlink(String reader) async {
     final vault = ref.read(vaultProvider);
     await rust_link.unlinkComputer(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       readerHex: reader,
@@ -258,7 +253,6 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
     _loading = true;
     try {
       final drafts = await rust_link.linkDrafts(
-        relayUrl: ref.read(endpointsProvider).relayUrl,
         seeds: vault.identity!,
         material: vault.material!,
         readers: mine,
@@ -280,7 +274,6 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
         if (d.cursor != cursor) d,
     ];
     await rust_link.clearLinkDraft(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
       seeds: vault.identity!,
       material: vault.material!,
       cursor: cursor,

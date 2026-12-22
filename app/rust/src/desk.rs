@@ -1,0 +1,146 @@
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use rand::rngs::OsRng;
+use zafe_core::{
+    chain_access::{ChainServer, Lightwalletd, VaultFiles},
+    file_key::FileKey,
+    node::VaultMaterial,
+    overview::Overview,
+    payments::Desk,
+};
+use zafe_proto::Identity;
+
+use crate::api::{
+    error::{ZafeError, ZafeErrorKind},
+    vault::{identity, material, runtime, vault_relay},
+};
+
+const RECENT: Duration = Duration::from_secs(30);
+
+type Key = ([u8; 16], [u8; 32]);
+type Turns = HashMap<Key, Arc<tokio::sync::Mutex<()>>>;
+type Seen = HashMap<Key, (Instant, Arc<Overview>)>;
+
+static VAULTS_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
+static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+
+fn locked<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn configure(vaults_dir: PathBuf) {
+    *locked(&VAULTS_DIR) = Some(vaults_dir);
+}
+
+fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
+    locked(&TURNS)
+        .get_or_insert_with(HashMap::new)
+        .entry(key)
+        .or_default()
+        .clone()
+}
+
+fn remember(key: Key, overview: Arc<Overview>) {
+    locked(&SEEN)
+        .get_or_insert_with(HashMap::new)
+        .insert(key, (Instant::now(), overview));
+}
+
+fn forget(key: &Key) {
+    if let Some(seen) = locked(&SEEN).as_mut() {
+        seen.remove(key);
+    }
+}
+
+fn recent(key: &Key) -> Option<Arc<Overview>> {
+    locked(&SEEN)
+        .as_ref()?
+        .get(key)
+        .filter(|(at, _)| at.elapsed() < RECENT)
+        .map(|(_, overview)| overview.clone())
+}
+
+pub(crate) struct Seat {
+    pub me: Identity,
+    pub material: VaultMaterial,
+    key: Key,
+    files: VaultFiles,
+}
+
+impl Seat {
+    pub fn open(seeds: &[u8], bytes: &[u8]) -> Result<Self, ZafeError> {
+        let me = identity(seeds)?;
+        let material = material(bytes)?;
+        let vault_id = material.descriptor.vault_id;
+        let dir = locked(&VAULTS_DIR)
+            .as_ref()
+            .ok_or_else(|| ZafeError::new(ZafeErrorKind::Other, "no place for the vault's files"))?
+            .join(hex::encode(vault_id))
+            .join("state");
+        Ok(Self {
+            key: (vault_id, me.public().sig_pk),
+            files: VaultFiles::new(dir, FileKey::derive(seeds, &vault_id)),
+            me,
+            material,
+        })
+    }
+
+    async fn now(&self, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
+        if self.material.descriptor.network == "regtest" {
+            return Ok(server.tip().await?.tip.time_secs);
+        }
+        Ok(SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs()))
+    }
+
+    pub fn at_desk<T>(
+        &self,
+        lightwalletd_url: &str,
+        act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
+    ) -> Result<T, ZafeError> {
+        runtime().block_on(async {
+            let turn = turn(self.key);
+            let _turn = turn.lock().await;
+            forget(&self.key);
+            let network = &self.material.descriptor.network;
+            let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
+            let now = self.now(&mut server).await?;
+            let relay = vault_relay(&self.material);
+            let mut desk = Box::pin(Desk::open(
+                &relay,
+                &self.me,
+                &self.material,
+                &mut server,
+                &self.files,
+                now,
+            ))
+            .await?;
+            Box::pin(act(&mut desk)).await
+        })
+    }
+
+    pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
+        self.at_desk(lightwalletd_url, async |desk| {
+            if let Err(error) = desk.sync(&mut OsRng).await {
+                eprintln!("sending approved payments: {error}");
+            }
+            let overview = Arc::new(Overview::of(desk)?);
+            remember(self.key, overview.clone());
+            Ok(overview)
+        })
+    }
+
+    pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
+        match recent(&self.key) {
+            Some(overview) => Ok(overview),
+            None => self.overview(lightwalletd_url),
+        }
+    }
+}

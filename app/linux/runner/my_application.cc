@@ -7,7 +7,6 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "payment_sounds.h"
-#include "signing_hooks.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -129,14 +128,10 @@ static gboolean my_application_local_command_line(GApplication* application,
 }
 
 static void my_application_startup(GApplication* application) {
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
-  signing_hooks_start();
 }
 
 static void my_application_shutdown(GApplication* application) {
-  signing_hooks_stop();
-
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 

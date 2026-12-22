@@ -76,7 +76,6 @@ void main() {
 
   for (final (what, amount, by) in [
     ('a payment', '100', null),
-    ('a seat move', null, null),
     ('a relay move', null, 'mover'),
   ]) {
     testWidgets('the key after a name is never cut ($what)', (tester) async {

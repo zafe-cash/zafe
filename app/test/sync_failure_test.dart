@@ -5,12 +5,7 @@ import 'package:zafe/src/rust/api/error.dart';
 ZafeError err(
   ZafeErrorKind kind, [
   ZafeEndpoint endpoint = ZafeEndpoint.none,
-]) => ZafeError(
-  kind: kind,
-  message: 'detail',
-  endpoint: endpoint,
-  members: const [],
-);
+]) => ZafeError(kind: kind, message: 'detail', endpoint: endpoint);
 
 void main() {
   group('classifySyncFailure', () {
@@ -61,12 +56,24 @@ void main() {
       });
     });
 
+    test('an unavailable balance never hides a server problem', () {
+      final both = homeSyncFailure(
+        syncError: err(ZafeErrorKind.notAvailableYet),
+        relayError: err(ZafeErrorKind.network, ZafeEndpoint.relay),
+      );
+      expect(both!.kind, SyncFailureKind.relayUnreachable);
+      final alone = homeSyncFailure(
+        syncError: err(ZafeErrorKind.notAvailableYet),
+      );
+      expect(alone!.statusLabel, 'Not available yet');
+    });
+
     test('device and app problems name no server', () {
       final db = classifySyncFailure(
-        err(ZafeErrorKind.walletDatabase),
+        err(ZafeErrorKind.notAvailableYet),
         fallback: SyncEndpoint.lightwalletd,
       );
-      expect(db.kind, SyncFailureKind.walletDatabase);
+      expect(db.kind, SyncFailureKind.notAvailableYet);
       expect(db.endpoint, isNull);
       final update = classifySyncFailure(
         err(ZafeErrorKind.updateRequired, ZafeEndpoint.relay),
@@ -185,7 +192,6 @@ void main() {
         kind: ZafeErrorKind.relayMembership,
         message: 'x',
         endpoint: ZafeEndpoint.relay,
-        members: const [],
       ),
     );
     expect(c.kind, SyncFailureKind.relayMembership);

@@ -11,7 +11,7 @@ import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/amount_display.dart';
-import '../../rust/api/vault.dart' show Balance;
+import '../../rust/api/vault_ops.dart' show Balance;
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/theme/app_theme.dart';
@@ -21,7 +21,6 @@ import '../../core/widgets/app_tappable.dart';
 import '../../notifications/notification_primer.dart';
 import '../../notifications/vault_watch.dart';
 import '../../providers/app_notices_provider.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../services/live_vault_watch.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../vaults/vault_emblem.dart';
@@ -29,8 +28,7 @@ import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
-import '../../core/errors/sync_failure.dart';
-import '../../notifications/vault_updates.dart' show unapprovedSpendText;
+import '../../notifications/vault_updates.dart' show kUnapprovedSpendText;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import '../../providers/proposals_provider.dart';
@@ -41,7 +39,6 @@ import '../../core/privacy/privacy_mask.dart';
 import '../proposals/activity_feed.dart';
 import '../proposals/proposal_status.dart' show needsMyAction;
 import '../../providers/other_vaults_waiting_provider.dart';
-import '../../providers/sync_progress_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show clockTime, computerName, shortDay;
@@ -63,11 +60,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   late final LiveVaultWatch _live = LiveVaultWatch(
     onRefresh: () => ref.read(proposalsProvider.notifier).refreshSoon(),
-    onInbox: () =>
-        ref.read(proposalsProvider.notifier).respondPolicy.inboxNews(),
     onPollIntervalChanged: (_) {
-      ref.read(proposalsProvider.notifier).respondPolicy.live =
-          _live.policy.live;
       if (_poll != null) _startPoll();
     },
   );
@@ -76,17 +69,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() => pinLegacyRelays(ref));
     Future.microtask(_refresh);
     _startPoll();
     unawaited(_startWatch());
     Future.microtask(_startLive);
     ref.listenManual(
       vaultProvider.select((v) => v.activeId),
-      (_, _) => _startLive(),
-    );
-    ref.listenManual(
-      endpointsProvider.select((e) => e.relayUrl),
       (_, _) => _startLive(),
     );
     ref.listenManual(
@@ -111,11 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _live.stop();
       return;
     }
-    _live.start(
-      relayUrl: ref.read(endpointsProvider).relayUrl,
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
+    _live.start(seeds: vault.identity!, material: vault.material!);
   }
 
   final _linkNoticesShown = <String>{};
@@ -212,10 +196,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     } else if (failure != null) {
       syncLabel = failure.statusLabel;
     } else if (vault.syncing) {
-      syncLabel = syncingLabel(
-        firstSync: vault.firstSync,
-        progress: ref.watch(syncProgressProvider),
-      );
+      syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (vault.balance != null) {
       syncLabel = 'Synced';
     } else {
@@ -293,7 +274,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   vault.balance!.totalZat,
                                   ref.watch(zecPriceProvider),
                                 ),
-                          confirmingText: _confirmingText(
+                          heldText: _heldText(
                             vault.balance,
                             hide: ref.watch(privacyModeProvider),
                           ),
@@ -346,12 +327,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ],
                         ),
                       const SizedBox(height: AppSpacing.md),
-                      if (unapproved.spends.isNotEmpty) ...[
+                      if (unapproved.isNotEmpty) ...[
                         NoticeCard(
                           title: 'Money left without approval',
-                          body: unapprovedSpendText(
-                            fromCopyAt: fromUnixSeconds(unapproved.fromCopyAt),
-                          ),
+                          body: kUnapprovedSpendText,
                           onTap: () => context.go('/activity'),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -372,7 +351,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         NoticeCard(
                           title: 'Back up this vault',
                           body:
-                              'It holds money, and your key share lives only on '
+                              'It holds money, and your key lives only on '
                               '$thisDevice',
                           onTap: () => context.push('/export'),
                         ),
@@ -499,7 +478,7 @@ class BalanceCard extends StatelessWidget {
     super.key,
     required this.totalZat,
     required this.fiatText,
-    this.confirmingText,
+    this.heldText,
     required this.hidden,
     required this.onToggle,
     required this.threshold,
@@ -508,7 +487,7 @@ class BalanceCard extends StatelessWidget {
 
   final String? fiatText;
 
-  final String? confirmingText;
+  final String? heldText;
   final BigInt? totalZat;
   final bool hidden;
   final VoidCallback onToggle;
@@ -610,7 +589,7 @@ class BalanceCard extends StatelessWidget {
                       color: card.textSecondary,
                     ),
                   ),
-                if (confirmingText case final confirming?)
+                if (heldText case final confirming?)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
@@ -908,13 +887,13 @@ class NoticeCard extends StatelessWidget {
   }
 }
 
-String? _confirmingText(Balance? balance, {required bool hide}) {
+String? _heldText(Balance? balance, {required bool hide}) {
   if (balance == null) return null;
-  final pending = balance.incomingPendingZat + balance.changePendingZat;
-  if (pending <= BigInt.zero) return null;
+  final heldZat = balance.heldZat;
+  if (heldZat <= BigInt.zero) return null;
   final amount = amountWithTicker(
-    ZecAmount.fromZatoshi(pending).balance.amountText,
+    ZecAmount.fromZatoshi(heldZat).balance.amountText,
     hide: hide,
   );
-  return '$amount confirming';
+  return '$amount held for payments';
 }

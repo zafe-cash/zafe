@@ -6,15 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/theme/app_theme.dart';
+import '../providers/vault_address_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/decimal_amount_input_formatter.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -77,7 +79,34 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final d = context.desk;
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();
-    final address = summary.address;
+    final found = ref.watch(vaultAddressProvider);
+    final address = found.value;
+    if (address == null) {
+      return DeskPushedPage(
+        title: 'Receive',
+        child: Center(
+          child: found.hasError
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      zafeErrorMessage(found.error!),
+                      style: DesktopType.body.copyWith(color: d.muted),
+                    ),
+                    if (needsBackup(found.error)) ...[
+                      const SizedBox(height: 18),
+                      DeskButton(
+                        label: 'Back up now',
+                        large: true,
+                        onPressed: () => context.push('/export'),
+                      ),
+                    ],
+                  ],
+                )
+              : const CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     return DeskPushedPage(
       title: 'Receive',
@@ -166,7 +195,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Shielded address of $name. Anyone can send to it; only the vault can spend.',
+                  'Address of $name. Anyone can send to it; only the vault can spend.',
                   textAlign: TextAlign.center,
                   style: DesktopType.body.copyWith(color: d.muted),
                 ),
@@ -190,13 +219,11 @@ class DeskRequest extends StatefulWidget {
 
 class _DeskRequestState extends State<DeskRequest> {
   final _amount = TextEditingController();
-  final _memo = TextEditingController();
   bool _copied = false;
 
   @override
   void dispose() {
     _amount.dispose();
-    _memo.dispose();
     super.dispose();
   }
 
@@ -208,7 +235,7 @@ class _DeskRequestState extends State<DeskRequest> {
         rust.paymentRequestUri(
           address: widget.address,
           amountZat: zat,
-          memo: _memo.text,
+          memo: '',
         ),
         null,
       );
@@ -221,12 +248,6 @@ class _DeskRequestState extends State<DeskRequest> {
   Widget build(BuildContext context) {
     final d = context.desk;
     final (link, problem) = _link();
-    InputDecoration field(String hint) => InputDecoration(
-      isCollapsed: true,
-      border: InputBorder.none,
-      hintText: hint,
-      hintStyle: DesktopType.lede.copyWith(color: d.muted),
-    );
     Widget box(Widget child) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -278,16 +299,6 @@ class _DeskRequestState extends State<DeskRequest> {
                     style: DesktopType.askTicker.copyWith(color: d.goldText),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            box(
-              TextField(
-                controller: _memo,
-                onChanged: (_) => setState(() => _copied = false),
-                cursorColor: d.brandText,
-                style: DesktopType.lede.copyWith(color: d.ink),
-                decoration: field('Add short encrypted message'),
               ),
             ),
             if (problem != null) ...[

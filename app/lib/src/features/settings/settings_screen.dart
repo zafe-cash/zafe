@@ -25,7 +25,6 @@ import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../notifications/notification_primer.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
-import '../vaults/vault_actions.dart' show openViewingKey;
 import 'zcash_server_screen.dart' show endpointHost;
 import 'tor_setting_row.dart';
 import '../../core/widgets/app_segmented.dart';
@@ -187,12 +186,6 @@ class SettingsScreen extends ConsumerWidget {
                         },
                         chevron: true,
                         onTap: () => context.push('/export'),
-                      ),
-                      row(
-                        icon: AppIcons.key,
-                        label: 'Viewing key',
-                        chevron: true,
-                        onTap: () => openViewingKey(context, ref),
                       ),
                       row(
                         icon: AppIcons.shieldKeyhole,

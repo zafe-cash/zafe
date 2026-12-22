@@ -29,16 +29,17 @@ import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/security/unlock_gate.dart';
+import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
-import '../../rust/api/proposals.dart' as rust;
+import '../../rust/api/payments.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
 import '../scan/qr_scan_screen.dart' show ScannedRecipient;
 import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
 import '../../providers/linked_computers_provider.dart' show linkDraftsProvider;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
-import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -103,6 +104,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   void _deskRefresh() => setState(() {});
 
+  bool get _paysPublicly => _check?.isPublic ?? false;
+
+  String get _sentMemo => _paysPublicly ? '' : _memo;
+
   void _deskSetMemo(String memo) => setState(() => _memo = memo);
 
   @override
@@ -154,7 +159,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       () => _check = text.isEmpty
           ? null
           : rust_link.isLinkCode(text: text)
-          ? const rust.AddressCheck(valid: false, reason: kLinkCodeElsewhere)
+          ? const rust.AddressCheck(
+              valid: false,
+              isPublic: false,
+              reason: kLinkCodeElsewhere,
+            )
           : rust.checkAddress(networkName: kZafeNetwork, address: text),
     );
   }
@@ -221,7 +230,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   rust.PaymentInput get _current => rust.PaymentInput(
     address: _address.text.trim(),
     amountZat: _amountZat ?? BigInt.zero,
-    memo: _memo,
+    memo: _sentMemo,
   );
 
   List<rust.PaymentInput> get _payments => [..._added, _current];
@@ -308,10 +317,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   BigInt get _spendable =>
       ref.read(vaultProvider).balance?.spendableZat ?? BigInt.zero;
 
-  BigInt get _confirming {
-    final b = ref.read(vaultProvider).balance;
-    return b == null ? BigInt.zero : b.incomingPendingZat + b.changePendingZat;
-  }
+  BigInt get _held => ref.read(vaultProvider).balance?.heldZat ?? BigInt.zero;
 
   String get _title => switch (_step) {
     _Step.recipient => 'Select recipient',
@@ -336,7 +342,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   }
 
   bool _isOwn(String address) {
-    final own = ref.read(vaultProvider).summary?.address;
+    final own = ref.read(vaultAddressProvider).value;
     return own != null && own == address.trim();
   }
 
@@ -346,10 +352,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         'This payment goes to the vault\'s own address. Pick another recipient.',
       );
     }
-    if (isDesktopPlatform && !await seatAllowedHere(context)) {
-      throw const ActionCancelled();
-    }
-    if (!mounted) throw const ActionCancelled();
     if (!await confirmUnlock(
       context,
       ref,
@@ -365,7 +367,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     try {
       final id = await ref
           .read(proposalsProvider.notifier)
-          .proposeAndApprove(payments: _payments, autoSend: true);
+          .proposePayment(_payments);
       if (widget.prefill?.draft case final draft?) {
         unawaited(
           ref
@@ -387,11 +389,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final colors = context.colors;
     ref.watch(
       vaultProvider.select(
-        (v) => (
-          v.balance?.spendableZat,
-          v.balance?.incomingPendingZat,
-          v.balance?.changePendingZat,
-        ),
+        (v) => (v.balance?.spendableZat, v.balance?.heldZat),
       ),
     );
     return PopScope(
@@ -507,7 +505,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final colors = context.colors;
     final amount = _amountZat;
     final tooMuch = amount != null && _addedTotal + amount > _spendable;
-    final memoLen = rust.memoLength(memo: _memo);
+    final memoLen = rust.memoLength(memo: _sentMemo);
     final label = amount == null || amount == BigInt.zero
         ? 'Enter amount to continue'
         : tooMuch
@@ -537,10 +535,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   ],
                 ),
               ),
-              if (_confirming > BigInt.zero) ...[
+              if (_held > BigInt.zero) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '${amountWithTicker(ZecAmount.fromZatoshi(_confirming).balance.amountText, hide: ref.watch(privacyModeProvider))} more is still confirming.',
+                  '${amountWithTicker(ZecAmount.fromZatoshi(_held).balance.amountText, hide: ref.watch(privacyModeProvider))} more is held for other payments.',
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -603,41 +601,48 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
-              _AddressRow(address: _address.text.trim()),
-              const SizedBox(height: AppSpacing.s),
-              AppTappable(
-                onTap: _editMemo,
-                child: SizedBox(
-                  height: 44,
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        AppIcons.edit,
-                        size: 20,
-                        color: colors.icon.regular,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          _memo.isEmpty ? 'Add short encrypted message' : _memo,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelLarge.copyWith(
-                            color: colors.text.primary,
+              _AddressRow(
+                address: _address.text.trim(),
+                isPublic: _paysPublicly,
+              ),
+              if (!_paysPublicly) ...[
+                const SizedBox(height: AppSpacing.s),
+                AppTappable(
+                  onTap: _editMemo,
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          AppIcons.edit,
+                          size: 20,
+                          color: colors.icon.regular,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            _memo.isEmpty
+                                ? 'Add short encrypted message'
+                                : _memo,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelLarge.copyWith(
+                              color: colors.text.primary,
+                            ),
                           ),
                         ),
-                      ),
-                      if (_memo.isNotEmpty)
-                        Text(
-                          '$memoLen/512',
-                          style: AppTypography.labelMedium.copyWith(
-                            color: colors.text.muted,
+                        if (_memo.isNotEmpty)
+                          Text(
+                            '$memoLen/512',
+                            style: AppTypography.labelMedium.copyWith(
+                              color: colors.text.muted,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -697,6 +702,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           amountText: amount.amountText,
           address: address,
           recipients: payments.length,
+          isPublic: batch
+              ? null
+              : rust
+                    .checkAddress(networkName: kZafeNetwork, address: address)
+                    .isPublic,
           onFullAddress: () => showMobileAddressVerifySheet(
             context,
             title: 'Full address',
@@ -743,8 +753,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           ),
           child: Column(
             children: [
-              if (!batch && _memo.isNotEmpty) ...[
-                DetailRow(label: 'Message', value: _memo),
+              if (!batch && _sentMemo.isNotEmpty) ...[
+                DetailRow(label: 'Message', value: _sentMemo),
                 const DetailDivider(),
               ],
               DetailRow(
@@ -856,8 +866,9 @@ class _Pill extends StatelessWidget {
 }
 
 class _AddressRow extends StatelessWidget {
-  const _AddressRow({required this.address});
+  const _AddressRow({required this.address, required this.isPublic});
   final String address;
+  final bool isPublic;
 
   @override
   Widget build(BuildContext context) {
@@ -880,7 +891,7 @@ class _AddressRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Shielded address',
+                  isPublic ? 'Public address' : 'Shielded address',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                     fontWeight: FontWeight.w600,

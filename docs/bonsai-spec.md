@@ -1,0 +1,256 @@
+# Zafe vault on Bonsai: specification
+
+**Moved.** The current version is `spec.md` on the `bonsai` branch (worktree `~/zafe-bonsai`). This copy
+stopped on 2026-12-22.
+
+Draft 2, 2026-12-22. Nothing here is built. It replaces a longer draft from the same day, which had
+grown envelopes, heirs, call scripts and yearly checks that a multisig doesn't need.
+
+**The product doesn't change:** members share a vault, someone proposes a payment, k of n approve, it
+is sent. FROST signing underneath is replaced by a ZIP 48 post-quantum multisig, and a spending policy
+is added. Anything not mentioned here stays as in [spec.md](../spec.md).
+
+Tests behind this: [bonsai-multisig.md](bonsai-multisig.md). Trade-offs against FROST:
+[bonsai-vs-frost.md](bonsai-vs-frost.md).
+
+## 1. What a member notices
+
+| | |
+|---|---|
+| Approving | One tap, any time. No rounds and no phones online together |
+| Balance | Public. Anyone you pay, or who has the address, can see the vault's balance and payments. Receive says so |
+| Replacing a member | The money moves to a new address. Name, history and policy stay |
+| Backup | The same encrypted file, saved again when members change |
+| Spending policy | New and optional |
+
+## 2. Keys
+
+- 2 to 10 members, k from 2 to n. One key per member. k = n shows today's warning.
+- A member's seed is 64 random bytes per vault, as identity seeds are today. It never leaves the phone
+  except in the backup.
+- The key for the vault's `s`-th set of members is the ZIP 48 key at account `s`, index 0, regular mode:
+  `m_pq / 48' / coin_type' / s' / 133273' / 0' / (0', [01, 00])`.
+- ZIP 48 forbids using one account's key in two policies. `s` is used up
+  once someone other than its proposer approves a change of members. One change can be open at a time.
+- Each app logs its public keys for the next 20 values of `s` ahead of time, so an offline member doesn't
+  hold up a change. Later top-ups are signed with the member's current Bonsai key.
+
+## 3. Creating a vault
+
+Today's flow: create, invite, join, compare four words, done. What differs:
+
+- The key generation rounds go. Each app sends one public key, sealed to the other members.
+- The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
+  member's commitment before anything is revealed.
+- Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares the full policy
+  hash with the others.
+- ZIP 48 doesn't allow showing the address until the member has confirmed k and n and has a backup of the
+  policy. So "Back up" comes before Receive, on that member's phone only. Nobody waits for anyone else's
+  backup.
+
+## 4. Backup
+
+The existing encrypted file, new version: seed (keys and app identity), log key, every ZIP 48 policy the
+vault has had, vault log copy, server. One file and one
+password restore everything. A lost phone means restoring the file on a new one. The vault and address
+stay the same.
+
+Approving a change of members saves the new file first, so the money never sits behind keys nobody has
+backed up. An older file still works while the server is up: the old log ends with a pointer to the new
+one, sealed to each member who stays (§7). Without the server it opens only the old address, so Home
+shows today's "Back up this vault" until each member has saved again. Signers shows who has.
+
+A member who lost both phone and backup is replaced (§7). More than n − k such losses lose the money.
+
+## 5. Payments
+
+1. **Propose.** The app builds a v7 PCZT with the vault's coins, payees, change to the same address, the
+   exact ZIP 317 fee, and an expiry of 7 days or the vault's setting.
+2. **Check.** Every app checks it on its own before signing, and refuses otherwise:
+   - this network, v7, the current branch ID, no other transparent inputs, no Sapling or Orchard part,
+     no real Ironwood spends
+   - every input is this vault's coin, with its exact script and key origins
+   - every output is a payee as shown or change to this vault; shielded outputs are recomputed from
+     their contents, so the payee can really open them
+   - the exact fee, and `zip233_amount` of zero, so nothing is burned
+   - lock time, sequence and expiry as in §6
+   - no coin held by another live payment, unless this one replaces it
+3. **Approve.** The app signs each input with context `ZcashT` and logs the signatures, 7,812 bytes per
+   coin. An approval can't be withdrawn, as the app says today. It counts only if the signature of
+   every coin verifies.
+4. **Send.** The app that adds the k-th approval combines the first k valid ones in
+   log order and sends. Nobody is asked after that. Any member's app
+   can do it if that one fails.
+
+**Coins.** A payment holds its coins while someone other than its proposer has approved it and it can
+still be mined. A payment that replaces others must spend a coin of each, so only one can happen.
+
+A payment is at most 300,000 bytes. Beyond that the app first joins coins with a payment to itself.
+Change is split into up to 4 coins, so one waiting payment doesn't tie up the whole balance.
+
+A declined payment that someone already approved can still be sent until it expires. The app says so.
+
+## 6. Spending policy
+
+Optional, off by default, set at creation or later under Settings.
+
+**"Payments over 50 ZEC a week wait 1 day after approval closes."** Two values: a **limit** per 7 days,
+from 0 to any amount, and a **delay** of 1, 3 or 7 days. It isn't an allowance one person can spend
+alone, as on Safe or Squads: every payment still needs k approvals, and the wording must not suggest
+otherwise.
+
+### Who enforces what
+
+- **The network enforces the delay.** The payment's `lock_time` is signed, and nodes refuse the
+  transaction until that block. Tested on testnet: refused one block early, mined in the first block
+  allowed.
+- **Members' apps enforce the limit.** The chain can't see it. Each app adds up the week itself and
+  refuses to sign a payment over the limit unless it has the delay. One honest app among the k signers is
+  enough. k members using other software can ignore it. The app must not claim more than this.
+
+### Counting
+
+The week is what left the vault in the last 24,192 blocks, plus every payment that can still be mined and
+that someone other than its proposer has approved, declined or not, plus this one. If the total is over
+the limit, this payment waits.
+
+- Counting only fully approved payments would let one member collect a different approver for each of
+  several payments and finish them all at once.
+- A payment only its proposer approved doesn't count, so one member can't make everyone else wait.
+- Of payments that share a coin, only the largest counts. Payments back to the vault don't count.
+- A server that hides log entries from some members can still make them count too little. The chain shows
+  it afterwards, and the unapproved-spend alert covers it.
+
+### Times
+
+`T` is the tip when proposed, `A` the time to approve, always 24 hours, `D` the delay, in 25 s blocks. So
+a 1-day delay goes out 2 days after the proposal.
+
+| | Within the limit | Over it |
+|---|---|---|
+| `lock_time` | 0 | `T + A + D` |
+| Input sequence | `0xFFFFFFFF` | `0xFFFFFFFE` on every input |
+| Expiry | `T +` the vault's window | `lock_time +` 2 days |
+
+- An app signs an over-limit payment only while `lock_time ≥ its own tip + D`, so the full delay is still
+  ahead of every signature. The tip has to be within 30 minutes of the phone's clock.
+- With `0xFFFFFFFF` everywhere the lock is ignored, so apps check the sequence.
+- Neither height may cross a network upgrade the app knows of: signatures stop working there. The app
+  then shows the date from which it can be proposed.
+- The app shows the date it goes out, not the length of the delay.
+
+### Cancelling
+
+**Any one member can cancel a waiting payment, alone.** (Decided 2026-12-23.)
+
+- The proposer logs the payment together with its cancel: a payment to ourselves that spends one of its
+  coins, has no lock and expires in the same block. Approving signs both, or neither. An approval without
+  the cancel signature doesn't count.
+- Whoever cancels adds their own signature if they hadn't approved, logs it and sends the cancel at once.
+  No other phone has to be online. No app sends a cancel before a member asks.
+- A member who cancels before k approvals stops the payment in every app. If fewer than k cancel
+  signatures exist, the next phones that open add theirs by themselves.
+- It has to be mined before the payment goes out.
+
+**What it doesn't stop.** The network needs only the k payment signatures, so someone on modified
+software can sign the payment and keep back the cancel signature. With one such approver, a member who
+didn't approve can still cancel alone. With more, or in 2 of 2 and 3 of 3, it can fail.
+
+**What it costs.** One member can block every payment over the limit until the others replace them.
+So a change of members or of the policy can't be cancelled by one member: that takes k.
+
+Payments that don't wait work as before: their proposer takes them back while nobody else has approved,
+and after that a cancel takes k approvals.
+
+### Sending when the delay ends
+
+Every member's app keeps the finished transaction and sends it at the right block. On Android that is an
+alarm that starts an expedited job; it worked from deep sleep on an emulator. If no phone manages it,
+Home shows "Ready to send" for two days. After that the payment expires and nothing has moved.
+
+### Changing the policy
+
+A change takes k members. A lower limit or a longer delay applies at once. Anything else, including a
+mixed change or turning it off, applies at a fixed height `E ≥ T + A + D` under the old policy, and apps
+sign only while `E ≥ their tip + D`. Otherwise someone could turn it off and then drain the vault. k
+members can cancel it before `E`.
+
+Members sign the change with their Bonsai key under context `ZafePolicy1`, which can never be valid as a
+payment. The signed text holds the vault ID, the hash of the policy it replaces, the new values and `E`,
+so an old one can't be used again.
+
+## 7. Replacing, adding and removing members
+
+ZIP 48 ties an address to its keys, so every change moves the money.
+
+1. A member proposes it: who joins, who leaves, the new k.
+2. Someone new joins by invite and compares four words with the members who approve.
+3. Every app checks each staying member's new key against the one logged ahead of time (§2), and shows
+   anything else as a new person.
+4. k members approve. That signs one or more payments that move the coins to the new address, all in one
+   approval, leaving out coins worth less than their fee. With a policy set they always wait for the delay;
+   without one they go out at once.
+5. The new members get a new mailbox and log key. Someone removed can't read what comes after. The app
+   shows it as the same vault, with the old history. The old log ends with a pointer to the new one,
+   sealed to each member who stays.
+
+**The old address** keeps working for whoever holds k of its keys, and that may stop being the current
+members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. So from the
+first change the app says "Don't use the old address" and prompts to share the new one. While enough
+current members still hold old keys it offers to move late payments across. Coins from an old address may
+only go to the current one.
+
+This replaces today's seat repair and seat moves.
+
+## 8. Server and log
+
+The server, invites, sealed messages, log, server moves and Tor stay. The server still sees no keys,
+address or amounts. No new routes are needed for payments.
+
+New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change, change
+of members, sent. They get their own event version. FROST vault logs don't change.
+
+An approval is about 8 KB per coin: ten payments a month with three signers and two coins each is about
+6 MB a year, against a hosted quota of 512 MB.
+
+Not needed for these vaults: key generation rounds, nonces, one-tap pools, signing rounds, a leader, seat
+repair, nonce anchors.
+
+## 9. FROST vaults
+
+Upstream expects money left in FROST vaults to be lost when Ironwood is frozen or upgraded
+([pqzcash#49](https://github.com/zcash/pqzcash/issues/49)). The next release stops creating them on
+mainnet and tells any with a balance to move it out. There is no automatic move.
+
+## 10. Build order
+
+0. Move from the librustzcash git patch to the released crates, as one change, with FROST tests passing.
+1. Keys, setup, payment checks and signing in a new module, with vectors checked by a separate Python
+   script.
+2. Three command-line members on regtest with NU8: create, pay, restore from backup.
+3. Spending policy.
+4. Replacing members.
+5. The app.
+
+Every refusal in §5 and §6 has a test that breaks exactly that rule.
+
+**Upstream.** Nothing blocks the build. The released crates have the policy type, its check against a
+PCZT (`pczt::zip48::pq::verify_pq_policy`), signing and finalizing. `zcash_transparent` 0.13.1 always
+builds PQ inputs as final, so setting `lock_time` alone gives a payment that can be mined at once, with no
+error. The app replaces each input with a non-final one (`pq_inputs_mut`, `PqInput::parse`) before the
+PCZT is created; signers and the final transaction are both checked for it. Tested offline on the released
+crates. Reported as librustzcash#3825. Useful but not needed:
+librustzcash#3777, #3783.
+
+**Before mainnet:** the Bonsai audit is published, ZIP 48's open change (zips#1590) is settled, and a
+vault has been opened from its backup file without Zafe's server.
+
+## 11. Left out, and why
+
+| | |
+|---|---|
+| Paper keys, heirs, yearly checks, call prompts | Not what a multisig is for |
+| Recovery from 24 words, key list on chain | Works on testnet, but the backup file covers the need |
+| Key health checks | Later, if vaults go quiet |
+| Hardware wallets | Later: none signs ZIP 48 multisig in public firmware yet |
+| Timed inheritance | Needs relative timelocks, which Zcash doesn't have |

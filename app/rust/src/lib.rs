@@ -1,6 +1,4 @@
 pub mod api;
+mod desk;
 mod diag;
 mod frb_generated;
-pub mod power;
-pub mod signing;
-pub mod testing;

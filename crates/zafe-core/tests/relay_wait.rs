@@ -79,7 +79,7 @@ async fn long_polls_answer_on_activity_and_time_out_otherwise() {
         ids[1].public(),
         mailbox,
         1,
-        Kind::SigningRequest,
+        Kind::SafetyReveal,
         b"please sign",
         &mut rng,
     )

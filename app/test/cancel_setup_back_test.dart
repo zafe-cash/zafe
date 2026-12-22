@@ -30,6 +30,7 @@ class _Api implements RustLibApi {
         threshold: 2,
         members: 3,
         creatorHex: _me,
+        relayUrl: 'https://relay.example.org',
       );
 
   @override
@@ -48,14 +49,11 @@ class _Vault extends VaultNotifier {
       sealed: false,
       isCreator: true,
       waitingFor: [],
-      started: false,
-      keygenWaitingFor: [],
     ),
   );
 
   @override
-  Future<rust.SetupProgress> setupStep({String? confirmed}) async =>
-      state.membership!;
+  Future<rust.SetupProgress> setupStep() async => state.membership!;
 
   @override
   Future<void> renewInvite() async {}

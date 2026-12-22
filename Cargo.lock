@@ -602,7 +602,16 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08807e080ed7f9d5433fa9b275196cfc35414f66a0c79d864dc51a0d825231a3"
 dependencies = [
- "bit-vec",
+ "bit-vec 0.8.0",
+]
+
+[[package]]
+name = "bit-set"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
+dependencies = [
+ "bit-vec 0.10.2",
 ]
 
 [[package]]
@@ -610,6 +619,16 @@ name = "bit-vec"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5e764a1d40d510daf35e07be9eb06e75770908c27d411ee6c92109c9840eaaf7"
+
+[[package]]
+name = "bit-vec"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
+dependencies = [
+ "borsh",
+ "serde",
+]
 
 [[package]]
 name = "bitflags"
@@ -708,17 +727,6 @@ dependencies = [
 
 [[package]]
 name = "bls12_381"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7bc6d6292be3a19e6379786dac800f551e5865a5bb51ebbe3064ab80433f403"
-dependencies = [
- "ff 0.13.1",
- "rand_core 0.6.4",
- "subtle",
-]
-
-[[package]]
-name = "bls12_381"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18f887f26229478dcd0e0d063566b51c68fb55a38fba21799c5f3371a74ec61f"
@@ -729,6 +737,30 @@ dependencies = [
  "rand_core 0.10.1",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "borsh"
+version = "1.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
+dependencies = [
+ "borsh-derive",
+ "bytes",
+ "cfg_aliases",
+]
+
+[[package]]
+name = "borsh-derive"
+version = "1.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1a69e8200f49ed7aa75b19107fae0a78aaf87356cb2383f959e4933a22f44c5"
+dependencies = [
+ "once_cell",
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -1037,12 +1069,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "const-crc32-nostd"
-version = "1.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "808ac43170e95b11dd23d78aa9eaac5bea45776a602955552c4e833f3f0f823d"
-
-[[package]]
 name = "const-oid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1281,15 +1307,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "daggy"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "804169db156b21258a2545757336922d93dfa229892c75911a0ad141aa0ff241"
-dependencies = [
- "petgraph",
 ]
 
 [[package]]
@@ -1557,21 +1574,10 @@ dependencies = [
  "proc-macro2",
  "quote",
  "sha3 0.12.0",
- "strum 0.27.2",
+ "strum",
  "syn 3.0.6",
  "unicode-ident",
  "void",
-]
-
-[[package]]
-name = "derive-getters"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74ef43543e701c01ad77d3a5922755c6a1d71b22d942cb8042be4994b380caff"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -1941,7 +1947,8 @@ dependencies = [
 [[package]]
 name = "equihash"
 version = "0.3.1"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49eac9289a160ac92d99537b3434a1a3696df0177fe2c66818bdb9a33b6d5770"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -1987,7 +1994,8 @@ dependencies = [
 [[package]]
 name = "f4jumble"
 version = "0.1.2"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cae5503f6dc8629246d7e9b3450d3712e5be20f2ed7f9fb6b67212a4f315adc"
 dependencies = [
  "blake2b_simd",
 ]
@@ -2010,7 +2018,7 @@ version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1e1dacd0d2082dfcf1351c4bdd566bbe89a2b263235a2b50058f1e130a47277"
 dependencies = [
- "bit-set",
+ "bit-set 0.8.0",
  "regex-automata",
  "regex-syntax",
 ]
@@ -2036,7 +2044,6 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c0b50bfb653653f9ca9095b427bed08ab8d75a137839d9ad64eb11810d5b6393"
 dependencies = [
- "bitvec",
  "rand_core 0.6.4",
  "subtle",
 ]
@@ -2219,41 +2226,6 @@ dependencies = [
  "num-bigint 0.5.1",
  "num-integer",
  "num-traits",
-]
-
-[[package]]
-name = "frost-core"
-version = "3.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81ef2787af391c7e8bedc037a3b9ea03dde803fbd93e778e6bb369547800e5cd"
-dependencies = [
- "byteorder",
- "const-crc32-nostd",
- "derive-getters",
- "document-features",
- "hex",
- "itertools",
- "postcard",
- "rand_core 0.6.4",
- "serde",
- "serdect",
- "thiserror 2.0.21",
- "visibility",
- "zeroize",
- "zeroize_derive",
-]
-
-[[package]]
-name = "frost-rerandomized"
-version = "3.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f4c5cedd2426728adef2c0b1720f57676354c473836d1ccc50d0f0d1c91942b"
-dependencies = [
- "derive-getters",
- "document-features",
- "frost-core",
- "hex",
- "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -2572,7 +2544,7 @@ dependencies = [
  "group 0.14.0",
  "halo2_poseidon",
  "halo2_proofs",
- "pasta_curves 0.6.1",
+ "pasta_curves",
  "rand 0.10.3",
  "sinsemilla",
  "subtle",
@@ -2594,7 +2566,7 @@ dependencies = [
  "bitvec",
  "ff 0.14.0",
  "group 0.14.0",
- "pasta_curves 0.6.1",
+ "pasta_curves",
 ]
 
 [[package]]
@@ -2609,7 +2581,7 @@ dependencies = [
  "halo2_legacy_pdqsort",
  "indexmap 2.14.2",
  "maybe-rayon",
- "pasta_curves 0.6.1",
+ "pasta_curves",
  "rand 0.10.3",
  "rand_core 0.10.1",
  "tracing",
@@ -3061,6 +3033,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a3219af97e23b350fa88ac560a9820cf718c008aa0eeb12d31a0eaeb9465e23"
 dependencies = [
  "either",
+ "proptest",
+ "rand 0.10.3",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -3252,26 +3227,12 @@ dependencies = [
 
 [[package]]
 name = "jubjub"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8499f7a74008aafbecb2a2e608a3e13e4dd3e84df198b604451efe93f2de6e61"
-dependencies = [
- "bitvec",
- "bls12_381 0.8.0",
- "ff 0.13.1",
- "group 0.13.0",
- "rand_core 0.6.4",
- "subtle",
-]
-
-[[package]]
-name = "jubjub"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95fdd9a071f72385ed8b17d819f273d73c3887a93d34d2ac1419fca5b25dbbd2"
 dependencies = [
  "bitvec",
- "bls12_381 0.9.0",
+ "bls12_381",
  "ff 0.14.0",
  "group 0.14.0",
  "rand_core 0.10.1",
@@ -3385,7 +3346,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "133c182a6a2c87864fe97778797e46c7e999672690dc9fa3ee8e241aa4a9c13f"
 dependencies = [
  "cc",
- "openssl-sys",
  "pkg-config",
  "vcpkg",
 ]
@@ -3864,28 +3824,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
-name = "openssl-src"
-version = "300.6.1+3.6.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846"
-dependencies = [
- "cc",
-]
-
-[[package]]
-name = "openssl-sys"
-version = "0.9.117"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b47e7e6bb2c38cd930d25a23b40fa52e068c10e85f3e03a7f5ba5aaca5713695"
-dependencies = [
- "cc",
- "libc",
- "openssl-src",
- "pkg-config",
- "vcpkg",
-]
-
-[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3913,11 +3851,11 @@ dependencies = [
  "lazy_static",
  "memuse",
  "nonempty",
- "pasta_curves 0.6.1",
+ "pasta_curves",
  "rand 0.10.3",
  "rand_core 0.10.1",
  "rayon",
- "reddsa 0.6.1",
+ "reddsa",
  "serde",
  "sinsemilla",
  "subtle",
@@ -4047,21 +3985,6 @@ dependencies = [
 
 [[package]]
 name = "pasta_curves"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3437083215c505e867eea5478371feba43d7689d6d15ec0a209eb46fb0d4cda6"
-dependencies = [
- "blake2b_simd",
- "ff 0.13.1",
- "group 0.13.0",
- "lazy_static",
- "rand 0.8.8",
- "static_assertions",
- "subtle",
-]
-
-[[package]]
-name = "pasta_curves"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0ed53ba43531a06e1f82020907cf192fc3c25d7c0baf5c49c547b74e7103b62"
@@ -4094,19 +4017,20 @@ dependencies = [
 
 [[package]]
 name = "pczt"
-version = "0.10.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3ac2079994e757146732b5add3c5795ec15a9de4d8996e88ab34e576eca24c5"
 dependencies = [
  "blake2b_simd",
- "bls12_381 0.9.0",
+ "bls12_381",
  "corez",
  "document-features",
  "ff 0.14.0",
  "getset",
- "jubjub 0.11.1",
+ "jubjub",
  "nonempty",
  "orchard",
- "pasta_curves 0.6.1",
+ "pasta_curves",
  "postcard",
  "rand_core 0.10.1",
  "redjubjub",
@@ -4115,12 +4039,15 @@ dependencies = [
  "serde",
  "serde_with",
  "subtle",
+ "zcash_address",
+ "zcash_keys",
  "zcash_note_encryption",
  "zcash_primitives",
  "zcash_protocol",
  "zcash_script",
  "zcash_transparent",
  "zeroize",
+ "zip32",
 ]
 
 [[package]]
@@ -4417,6 +4344,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "proptest"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
+dependencies = [
+ "bit-set 0.11.1",
+ "bit-vec 0.10.2",
+ "bitflags 2.13.2",
+ "chacha20 0.10.2",
+ "core_detect",
+ "num-traits",
+ "rand 0.10.3",
+ "rand_xorshift",
+ "regex-syntax",
+ "rusty-fork",
+ "tempfile",
+ "unarray",
+]
+
+[[package]]
 name = "prost"
 version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4484,6 +4431,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "quick-error"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quinn"
@@ -4655,16 +4608,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
-name = "rand_distr"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d431c2703ccf129de4d45253c03f49ebb22b97d6ad79ee3ecfc7e3f4862c1d8"
-dependencies = [
- "num-traits",
- "rand 0.10.3",
-]
-
-[[package]]
 name = "rand_jitter"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4680,6 +4623,15 @@ name = "rand_pcg"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
+dependencies = [
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_xorshift"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core 0.10.1",
 ]
@@ -4728,25 +4680,6 @@ dependencies = [
 
 [[package]]
 name = "reddsa"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4784b85c8bfd17b36b86e664e6e504ecdb586001086ee23749e4a633bbb84832"
-dependencies = [
- "blake2b_simd",
- "byteorder",
- "frost-rerandomized",
- "group 0.13.0",
- "hex",
- "jubjub 0.10.0",
- "pasta_curves 0.5.2",
- "rand_core 0.6.4",
- "serde",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "reddsa"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a70b6dbd7b3277cbd4d89ee750a30bebab3b9951ee4e166ce15c00975fe410f"
@@ -4755,8 +4688,8 @@ dependencies = [
  "byteorder",
  "group 0.14.0",
  "hex",
- "jubjub 0.11.1",
- "pasta_curves 0.6.1",
+ "jubjub",
+ "pasta_curves",
  "rand_core 0.10.1",
  "serde",
  "thiserror 2.0.21",
@@ -4770,7 +4703,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19ff57b3369b472353110bea305ced2612a1380e2d2079dd26c200ed42064421"
 dependencies = [
  "rand_core 0.10.1",
- "reddsa 0.6.1",
+ "reddsa",
  "thiserror 2.0.21",
  "zeroize",
 ]
@@ -4987,7 +4920,6 @@ dependencies = [
  "libsqlite3-sys",
  "smallvec",
  "time",
- "uuid",
 ]
 
 [[package]]
@@ -5006,31 +4938,29 @@ dependencies = [
 name = "rust_lib_zafe"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "argon2",
  "axum",
  "bip0039",
  "chacha20poly1305 0.10.1",
  "embed-resource",
  "flutter_rust_bridge",
- "futures",
  "hex",
  "image",
  "liblzma-sys",
  "orchard",
  "postcard",
  "rand 0.8.8",
- "reddsa 0.5.2",
  "rqrr",
  "rxing",
  "serde",
  "subtle",
  "tempfile",
  "tokio",
+ "zafe-bonsai",
  "zafe-core",
+ "zafe-install",
  "zafe-proto",
  "zafe-relay",
- "zafe-tpm",
  "zcash_address",
  "zcash_keys",
  "zcash_protocol",
@@ -5124,6 +5054,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty-fork"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc6bf79ff24e648f6da1f8d1f011e9cac26491b619e6b9280f2b47f1774e6ee2"
+dependencies = [
+ "fnv",
+ "quick-error",
+ "tempfile",
+ "wait-timeout",
+]
+
+[[package]]
 name = "rxing"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5187,7 +5129,7 @@ dependencies = [
  "bitvec",
  "blake2b_simd",
  "blake2s_simd",
- "bls12_381 0.9.0",
+ "bls12_381",
  "corez",
  "document-features",
  "ff 0.14.0",
@@ -5197,9 +5139,10 @@ dependencies = [
  "group 0.14.0",
  "hex",
  "incrementalmerkletree",
- "jubjub 0.11.1",
+ "jubjub",
  "lazy_static",
  "memuse",
+ "proptest",
  "rand 0.10.3",
  "rand_core 0.10.1",
  "rayon",
@@ -5240,30 +5183,6 @@ dependencies = [
  "ref-cast",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "schemerz"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85a66556ccb695e22d08620703a9526806e533de0094fe993896932592ba3a6c"
-dependencies = [
- "daggy",
- "indexmap 2.14.2",
- "log",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "schemerz-rusqlite"
-version = "0.371.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c29c257d3233449db8224f7f0fcf51373b59755aec356d8648dc694804132d60"
-dependencies = [
- "rusqlite",
- "schemerz",
- "uuid",
 ]
 
 [[package]]
@@ -5458,16 +5377,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serdect"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a84f14a19e9a014bb9f4512488d9829a68e04ecabffb0f9904cd1ace94598177"
-dependencies = [
- "base16ct",
- "serde",
-]
-
-[[package]]
 name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5621,7 +5530,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae8be47763e68830322a21f6f79ed3f69910f7613d190844f054425c5740615d"
 dependencies = [
  "group 0.14.0",
- "pasta_curves 0.6.1",
+ "pasta_curves",
  "subtle",
 ]
 
@@ -5769,32 +5678,11 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "strum"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af23d6f6c1a224baef9d3f61e287d2761385a5b88fdab4eb4c6f11aeb54c4bcf"
-dependencies = [
- "strum_macros 0.27.2",
-]
-
-[[package]]
-name = "strum"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd"
 dependencies = [
- "strum_macros 0.28.0",
-]
-
-[[package]]
-name = "strum_macros"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7695ce3845ea4b33927c055a39dc438a45b059f7c1b3d91d38d10355fb8cbca7"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "strum_macros",
 ]
 
 [[package]]
@@ -6488,7 +6376,7 @@ dependencies = [
  "serde",
  "serde-value",
  "serde_ignored",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "toml 1.1.6+spec-1.1.0",
  "tor-basic-utils",
@@ -6611,7 +6499,7 @@ dependencies = [
  "serde_json",
  "signature",
  "static_assertions",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "time",
  "tor-async-utils",
@@ -6647,7 +6535,7 @@ dependencies = [
  "paste",
  "retry-error",
  "static_assertions",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "tracing",
  "void",
@@ -6689,7 +6577,7 @@ dependencies = [
  "rand 0.10.3",
  "safelog",
  "serde",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "tor-async-utils",
  "tor-basic-utils",
@@ -6728,7 +6616,7 @@ dependencies = [
  "retry-error",
  "safelog",
  "slotmap-careful",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "tor-async-utils",
  "tor-basic-utils",
@@ -6865,7 +6753,7 @@ dependencies = [
  "safelog",
  "serde",
  "serde_with",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "tor-basic-utils",
  "tor-bytes",
@@ -6994,7 +6882,7 @@ dependencies = [
  "num_enum",
  "rand 0.10.3",
  "serde",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "time",
  "tor-basic-utils",
@@ -7039,7 +6927,7 @@ dependencies = [
  "serde_with",
  "signature",
  "smallvec",
- "strum 0.28.0",
+ "strum",
  "subtle",
  "thiserror 2.0.21",
  "time",
@@ -7124,7 +7012,7 @@ dependencies = [
  "slotmap-careful",
  "smallvec",
  "static_assertions",
- "strum 0.28.0",
+ "strum",
  "subtle",
  "thiserror 2.0.21",
  "tokio",
@@ -7238,7 +7126,7 @@ dependencies = [
  "pin-project",
  "priority-queue",
  "slotmap-careful",
- "strum 0.28.0",
+ "strum",
  "thiserror 2.0.21",
  "tor-error",
  "tor-general-addr",
@@ -7457,6 +7345,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unarray"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
+
+[[package]]
 name = "uncased"
 version = "0.9.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7549,18 +7443,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
-name = "uuid"
-version = "1.26.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ef6dac1e96601b4fb3acccccff2139741fcb757cb9a36089bf5be91cfb285ce"
-dependencies = [
- "getrandom 0.4.3",
- "js-sys",
- "serde_core",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7612,6 +7494,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
 dependencies = [
  "cc",
+ "libc",
+]
+
+[[package]]
+name = "wait-timeout"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11"
+dependencies = [
  "libc",
 ]
 
@@ -8168,28 +8059,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "zafe-bonsai"
+version = "0.0.0"
+dependencies = [
+ "blake2b_simd",
+ "ff 0.14.0",
+ "hex",
+ "nonempty",
+ "orchard",
+ "pczt",
+ "proptest",
+ "rand_chacha 0.10.0",
+ "rand_core 0.10.1",
+ "sapling-crypto",
+ "secp256k1",
+ "secrecy",
+ "thiserror 2.0.21",
+ "zcash_address",
+ "zcash_keys",
+ "zcash_note_encryption",
+ "zcash_primitives",
+ "zcash_protocol",
+ "zcash_transparent",
+ "zeroize",
+ "zip32",
+ "zpq-blake2-160",
+]
+
+[[package]]
 name = "zafe-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "hex",
- "incrementalmerkletree",
- "orchard",
- "pczt",
  "postcard",
  "rand 0.8.8",
- "reddsa 0.5.2",
- "serde",
- "serde_json",
- "shardtree",
  "tokio",
+ "zafe-bonsai",
  "zafe-core",
  "zafe-proto",
- "zcash_keys",
- "zcash_note_encryption",
- "zcash_primitives",
- "zcash_protocol",
 ]
 
 [[package]]
@@ -8197,7 +8106,6 @@ name = "zafe-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
- "async-trait",
  "axum",
  "base64 0.22.1",
  "bip0039",
@@ -8206,34 +8114,23 @@ dependencies = [
  "bytes",
  "chacha20poly1305 0.10.1",
  "ed25519-dalek",
- "ff 0.13.1",
- "ff 0.14.0",
- "frost-core",
- "frost-rerandomized",
  "futures",
- "group 0.13.0",
  "hex",
  "http-body-util",
  "hyper",
  "hyper-util",
- "incrementalmerkletree",
  "ml-kem",
- "orchard",
- "pasta_curves 0.5.2",
- "pczt",
  "postcard",
  "rand 0.10.3",
  "rand 0.8.8",
  "rand_core 0.6.4",
  "rcgen",
- "reddsa 0.5.2",
  "reqwest",
  "rusqlite",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "shardtree",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -8242,23 +8139,29 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
- "tracing-subscriber",
- "zafe-core",
+ "zafe-bonsai",
  "zafe-proto",
  "zafe-relay",
- "zafe-tpm",
  "zafe-update",
  "zcash_address",
  "zcash_client_backend",
- "zcash_client_sqlite",
- "zcash_keys",
- "zcash_note_encryption",
  "zcash_primitives",
  "zcash_protocol",
- "zcash_spec",
  "zeroize",
- "zip321",
  "zxcvbn",
+]
+
+[[package]]
+name = "zafe-install"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "embed-resource",
+ "rand 0.8.8",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "zafe-update",
 ]
 
 [[package]]
@@ -8301,23 +8204,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zafe-tpm"
-version = "0.1.0"
-dependencies = [
- "ed25519-dalek",
- "embed-resource",
- "libc",
- "rand 0.8.8",
- "serde",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
- "zafe-proto",
- "zafe-update",
- "zeroize",
-]
-
-[[package]]
 name = "zafe-update"
 version = "0.1.0"
 dependencies = [
@@ -8331,8 +8217,9 @@ dependencies = [
 
 [[package]]
 name = "zcash_address"
-version = "0.15.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5946cda23d6c1117816f63e2f72db219ff9df1acb27d079983e0666b856b455e"
 dependencies = [
  "bech32",
  "bs58",
@@ -8344,17 +8231,15 @@ dependencies = [
 
 [[package]]
 name = "zcash_client_backend"
-version = "0.25.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59f1d79b7a3e785ee21bef7bfb5f35ff945ce281ecaf11297a5974e0e0773050"
 dependencies = [
  "arti-client",
- "async-trait",
  "base64 0.22.1",
  "bech32",
- "bip32",
- "bls12_381 0.9.0",
+ "bls12_381",
  "bs58",
- "byteorder",
  "document-features",
  "dynosaur",
  "flume",
@@ -8370,17 +8255,14 @@ dependencies = [
  "memuse",
  "nonempty",
  "orchard",
- "pasta_curves 0.6.1",
- "pczt",
+ "pasta_curves",
  "percent-encoding",
- "postcard",
  "prost",
  "rand 0.10.3",
  "rand_core 0.10.1",
  "rayon",
  "rust_decimal",
  "sapling-crypto",
- "secp256k1",
  "secrecy",
  "serde",
  "serde_json",
@@ -8411,57 +8293,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "zcash_client_sqlite"
-version = "0.23.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
-dependencies = [
- "bip32",
- "bitflags 2.13.2",
- "bs58",
- "byteorder",
- "document-features",
- "group 0.14.0",
- "hex",
- "incrementalmerkletree",
- "jubjub 0.11.1",
- "maybe-rayon",
- "nonempty",
- "orchard",
- "pczt",
- "prost",
- "rand 0.10.3",
- "rand_core 0.10.1",
- "rand_distr",
- "regex",
- "rusqlite",
- "sapling-crypto",
- "schemerz",
- "schemerz-rusqlite",
- "secp256k1",
- "secrecy",
- "serde",
- "shardtree",
- "static_assertions",
- "subtle",
- "time",
- "tracing",
- "uuid",
- "zcash_address",
- "zcash_client_backend",
- "zcash_encoding",
- "zcash_keys",
- "zcash_pool_migration",
- "zcash_primitives",
- "zcash_protocol",
- "zcash_script",
- "zcash_transparent",
- "zip32",
-]
-
-[[package]]
 name = "zcash_encoding"
 version = "0.6.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "794f61a459ad5cd3dd60ab5b2e9a1756fe0de2bedbf8c256d510886c7b507d81"
 dependencies = [
  "corez",
  "hex",
@@ -8470,13 +8305,14 @@ dependencies = [
 
 [[package]]
 name = "zcash_keys"
-version = "0.18.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8533b32e75145a5325b08f1ea48e7dc1196fa1ba552d6583e43ba448189ba95f"
 dependencies = [
  "bech32",
  "bip32",
  "blake2b_simd",
- "bls12_381 0.9.0",
+ "bls12_381",
  "bs58",
  "corez",
  "document-features",
@@ -8513,30 +8349,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "zcash_pool_migration"
-version = "0.2.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
-dependencies = [
- "blake2b_simd",
- "corez",
- "getset",
- "incrementalmerkletree",
- "libm",
- "orchard",
- "pczt",
- "rand_core 0.10.1",
- "shardtree",
- "zcash_client_backend",
- "zcash_keys",
- "zcash_primitives",
- "zcash_protocol",
- "zip32",
-]
-
-[[package]]
 name = "zcash_primitives"
-version = "0.32.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.32.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "672b83aae12c81f6cba6fde80a858d5f307894ab627905ada71a1277c3a13cb7"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -8545,7 +8361,7 @@ dependencies = [
  "ff 0.14.0",
  "hex",
  "incrementalmerkletree",
- "jubjub 0.11.1",
+ "jubjub",
  "memuse",
  "nonempty",
  "orchard",
@@ -8563,8 +8379,9 @@ dependencies = [
 
 [[package]]
 name = "zcash_protocol"
-version = "0.12.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ac8b7e3a46e90f13bb984e2ab5c450cd3943b4d3d7c280b0e766b69e721b77b"
 dependencies = [
  "corez",
  "document-features",
@@ -8602,8 +8419,9 @@ dependencies = [
 
 [[package]]
 name = "zcash_transparent"
-version = "0.13.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0acaf64f84f9fcfaa8c62ad5aa9176091d1ee45859a13cdb6d2a2cac23482460"
 dependencies = [
  "bip32",
  "corez",
@@ -8614,6 +8432,7 @@ dependencies = [
  "secp256k1",
  "sha2 0.10.9",
  "zcash_script",
+ "zeroize",
  "zpq-blake2-160",
 ]
 
@@ -8728,8 +8547,9 @@ dependencies = [
 
 [[package]]
 name = "zip321"
-version = "0.10.0"
-source = "git+https://github.com/zcash/librustzcash?rev=50f1b7158409be4b8358e31e1cdc36d20a38a758#50f1b7158409be4b8358e31e1cdc36d20a38a758"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e59a6c6294138d4730a3e8ac5b1fc37260f38b2e3925a54690fa02a4aafbf5a4"
 dependencies = [
  "base64 0.22.1",
  "nom",

@@ -3,13 +3,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{de::DeserializeOwned, Serialize};
 use zafe_proto::{
     relay::{
-        decode_body, encode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox,
-        ForgetPush, InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend,
-        LabelledReplace, LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse,
-        MembersRead, MembersResponse, PostEnvelope, PushPlatform, RecoveryPut, RecoveryRead,
-        RecoveryValueKind, RecoveryValues, RegisterPush, RelayInfo, Remove, RenewInvite, Reseed,
-        ReseedResponse, Seal, SeatCancel, SeatCancelPost, SeatFinish, SeatFinishPost,
-        SeatMoveApproval, SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
+        decode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LogRead,
+        LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, MembersResponse,
+        PostEnvelope, PushPlatform, RegisterPush, RelayInfo, Remove, RenewInvite, Reseed,
+        ReseedResponse, Seal, SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
         MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
     relay::{
@@ -49,8 +47,6 @@ pub enum RelayClientError {
     RelayTooOld { route: &'static str },
     #[error("this relay needs a create token")]
     CreateTokenRefused,
-    #[error("the server holds too many open moves for this seat")]
-    TooManySeatMoves,
     #[error("this computer was unlinked from the vault")]
     ReaderRevoked,
     #[error("this member already has two linked computers on the server")]
@@ -459,9 +455,6 @@ impl RelayClient {
                 detail: String::from_utf8_lossy(&bytes).into_owned(),
             });
         }
-        if status == 409 && bytes == zafe_proto::relay::TOO_MANY_SEAT_MOVES.as_bytes() {
-            return Err(RelayClientError::TooManySeatMoves);
-        }
         if status == 409 && bytes == TOO_MANY_READERS.as_bytes() {
             return Err(RelayClientError::TooManyReaders);
         }
@@ -583,139 +576,6 @@ impl RelayClient {
             Err(RelayClientError::Status { status: 404, .. }) => Ok(false),
             Err(e) => Err(e),
         }
-    }
-
-    pub async fn replace_member_at(
-        &self,
-        who: &Identity,
-        mailbox: MailboxId,
-        approval: SeatMoveApproval,
-        approvals: Vec<([u8; 32], Vec<u8>)>,
-    ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/mailbox/replace-labelled";
-        self.signed(
-            ROUTE,
-            who,
-            LabelledReplace {
-                mailbox,
-                approval,
-                approvals,
-            },
-        )
-        .await
-        .map_err(route_missing(ROUTE))
-    }
-
-    pub async fn finish_seat_move(
-        &self,
-        who: &Identity,
-        finish: SeatFinish,
-    ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/seat/finish";
-        let post = SeatFinishPost {
-            finish,
-            by: *who.public(),
-            signature: finish.sign(who).map_err(|_| RelayClientError::Encoding)?,
-        };
-        let body = encode_body(&post).map_err(|_| RelayClientError::Encoding)?;
-        decode_body(&self.post(ROUTE, body).await.map_err(route_missing(ROUTE))?).map_err(decoding)
-    }
-
-    pub async fn cancel_seat_move(
-        &self,
-        cancel: SeatCancel,
-        signature: Vec<u8>,
-    ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/seat/cancel";
-        let post = SeatCancelPost { cancel, signature };
-        let body = encode_body(&post).map_err(|_| RelayClientError::Encoding)?;
-        decode_body(&self.post(ROUTE, body).await.map_err(route_missing(ROUTE))?).map_err(decoding)
-    }
-
-    pub async fn recovery_put(
-        &self,
-        who: &Identity,
-        subject: [u8; 32],
-        cosigner: [u8; 32],
-        kind: RecoveryValueKind,
-        value: [u8; 32],
-    ) -> Result<(), RelayClientError> {
-        let payload = RecoveryPut {
-            subject,
-            cosigner,
-            kind,
-            value,
-            timestamp: now(),
-        };
-        self.signed::<_, ()>("/v1/seat-check/put", who, payload)
-            .await
-    }
-
-    pub async fn pq_key_put(
-        &self,
-        who: &Identity,
-        subject: [u8; 32],
-        key: &crate::pq::PqPublic,
-    ) -> Result<(), RelayClientError> {
-        let payload = zafe_proto::relay::PqKeyPut {
-            subject,
-            owner: who.public().sig_pk,
-            key: key.to_bytes(),
-            timestamp: now(),
-        };
-        self.signed::<_, ()>("/v1/seat-check/pq", who, payload)
-            .await
-    }
-
-    pub async fn pq_keys_read(
-        &self,
-        who: &Identity,
-        subject: [u8; 32],
-    ) -> Result<std::collections::BTreeMap<[u8; 32], crate::pq::PqPublic>, RelayClientError> {
-        let read = RecoveryRead {
-            subject,
-            timestamp: now(),
-        };
-        let response: RecoveryValues = self.signed("/v1/seat-check/pq-read", who, read).await?;
-        Ok(response
-            .values
-            .iter()
-            .filter_map(|b| Signed::<zafe_proto::relay::PqKeyPut>::from_bytes(b).ok())
-            .filter_map(|s| {
-                let p = s.verify().ok()?;
-                if p.subject != subject || s.signer.sig_pk != p.owner {
-                    return None;
-                }
-                let key = crate::pq::PqPublic::from_bytes(&p.key).ok()?;
-                Some((p.owner, key))
-            })
-            .collect())
-    }
-
-    pub async fn recovery_read(
-        &self,
-        who: &Identity,
-        subject: [u8; 32],
-    ) -> Result<Vec<Signed<RecoveryPut>>, RelayClientError> {
-        let read = RecoveryRead {
-            subject,
-            timestamp: now(),
-        };
-        let response: RecoveryValues = self.signed("/v1/seat-check/read", who, read).await?;
-        Ok(response
-            .values
-            .iter()
-            .filter_map(|b| Signed::<RecoveryPut>::from_bytes(b).ok())
-            .filter(|s| {
-                s.verify().is_ok_and(|p| {
-                    let by = match p.kind {
-                        RecoveryValueKind::Announce | RecoveryValueKind::Challenge => p.cosigner,
-                        RecoveryValueKind::Commit | RecoveryValueKind::Reveal => p.subject,
-                    };
-                    p.subject == subject && s.signer.sig_pk == by
-                })
-            })
-            .collect())
     }
 
     pub async fn mailboxes(&self, who: &Identity) -> Result<Vec<MailboxId>, RelayClientError> {

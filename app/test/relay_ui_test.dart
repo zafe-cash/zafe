@@ -8,10 +8,7 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart'
     show inviteFact;
 import 'package:zafe/src/features/settings/relay_picker.dart';
-import 'package:zafe/src/notifications/vault_updates.dart'
-    show unapprovedSpendText;
 import 'package:zafe/src/rust/api/endpoints.dart';
-import 'package:zafe/src/core/security/desktop_secrets.dart' show thisDevice;
 
 RelayCheck _check({bool tooOld = false, bool push = true}) => RelayCheck(
   tooOld: tooOld,
@@ -100,18 +97,6 @@ void main() {
       expect(f.statusLabel, 'Can\'t reach server');
       expect(f.explanation, contains('funds are safe'));
       expect(f.explanation, contains('until the server is back'));
-    });
-
-    test('the spend alert says when it ran from this phone\'s history', () {
-      expect(unapprovedSpendText(), isNot(contains('history')));
-      expect(
-        unapprovedSpendText(
-          fromCopyAt: DateTime(2026, 10, 25, 9, 14),
-          now: now,
-        ),
-        endsWith('Based on $thisDevice\'s history from 09:14.'),
-      );
-      expect(unapprovedSpendText(notification: true), contains('Open Zafe'));
     });
 
     test('Unix seconds from Rust', () {

@@ -12,6 +12,46 @@ update it in the same change when you finish, defer or find something. `§` refe
 
 Last updated: 2026-11-16.
 
+
+## Now: Bonsai vaults (since 2026-12-22, branch `bonsai`)
+
+FROST is removed; items that were only about it are gone from this file (git history has them).
+Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.md).
+
+- [x] Delete FROST from the code: core, CLI, relay, bridge, app (2026-12-22).
+- [x] Vault core (`crates/zafe-bonsai`): keys, payment checks, signing, policy; security review fixes in
+      `tests/review.rs` (2026-12-22).
+- [x] Setup, log entries, payments, policy and backup in `zafe-core` and the CLI (2026-12-22):
+      `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
+- [ ] Changing members end to end. Core has the checks (`check_move`, `NextSet`, `KeysAhead`); the log has
+      `KeysAhead` entries. `check_move` needs the height at which this phone first saw the move, kept like
+      `changes_seen`. Nothing tops up keys ahead yet: 20 sets are announced at setup.
+- [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
+      decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
+- [ ] Bridge calls for the policy (`rules`, `change_policy`, its approvals); Create sends no policy yet.
+- [ ] Before proposing, the app should say that a payment will wait (`Desk::quote` knows).
+- [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
+      phone, approve, a payment over the limit waits, cancel it (the old way, with two
+      approvals). Not run: the send at the end of the delay on a
+      phone (`bridge_e2e` covers it), notifications, and the hidden message field on a device.
+- [x] One member cancels a waiting payment alone (2026-12-23, user decision; `VAULT_EVENT` 14). Not run on a
+      phone yet. When member changes are built, they must not get this cancel.
+- [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the
+      cancel without a `Cancel` entry (a linked computer too, once those work): the app then shows "Cancelled"
+      with no name. Show it as an alert.
+- [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
+      `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
+- [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
+- [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
+- [ ] Website, docs pages and store text still describe the shielded FROST vault. They change when the
+      new vault ships, not before: the live site follows `main`.
+- [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
+      vaults. The two in use that day are the user's own; the other five were last opened in October or
+      November. The user should empty their own first, and release notes say how to move money out.
+- [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
+      ths#479.
+- [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
+
 ## Now: relay moves (merged 2026-10-27)
 
 `relay-client` was merged into `main` on 2026-10-27 (`9724b0c`): the testnet relay
@@ -52,8 +92,6 @@ Ship order (relays decode envelope kinds, so an old relay rejects move messages)
 Done on the branch:
 - [x] Relay: labelled mailboxes, `GET /v1/info`, `/v1/push/forget`, mailbox expiry,
       create token, `RELAY_DB` 4 (2026-10-25).
-- [x] Client foundations (phase 2a): per-vault relay in `VaultMaterial` 2, random labels,
-      `INVITE` 3, `BACKUP` 3 with the log copy, `REPAIR` 3 anchors, seat links (2026-10-25).
 - [x] App (phase 2b): server picker, per-vault server, create token, outage status, seat
       links (2026-10-25; `docs/app-notes.md`).
 - [x] Moving a vault (phase 3): `VaultMoved` (`VAULT_EVENT` 10, gated), sealed arrivals,
@@ -81,8 +119,6 @@ Done on the branch:
 Open from moves:
 - [x] Leaving a fork after a move: following voids the copy's old-relay entries after the
       point the histories part when they are intent only (security review 2026-11, batch 5).
-- [ ] A fork after a move that holds evidence (shares, seat moves) still ends in
-      `RelayForked`, and no screen offers `node::follow_relay` for the new relay.
 - [ ] The mover's waiting room updates only on the next vault refresh (up to a minute in
       the emulator run): refresh it when an arrival lands.
 - [ ] Site page `zafe.cash/move` (opens the app with the fragment; explains a move to
@@ -92,9 +128,6 @@ Open from moves:
       restore drill; `docs/relay-move.md` §5). With one preset per network in
       `relay_presets.dart`, the Status screen's 6-hour move suggestion
       (`suggestedServer`) never finds another server, so it never shows.
-- [x] A recovered seat without a pool (seen 2026-10-26: C one-tap, B2 interactive, no
-      round possible): from `VAULT_EVENT` 12 C approves again with commitments (**Approve
-      again**; CLI `zafe approve`), shares kept (security review batch 3, 2026-11-14).
 - Known limit: after a switch a phone stops reading the old relay's notices, so only
   stragglers and followers detect `TwoMoves` (`docs/relay-move.md` §9).
 
@@ -106,22 +139,6 @@ no external audit yet.
 
 - [ ] **(you)** External security audit (`docs/audit-scope.md`); record the audited
       commit here. It is the last mainnet gate; the beta label stays until then.
-- [ ] Post-quantum `sk` transport (zips#895; spec §7.6). Built 2026-11-20: a hybrid
-      ML-KEM-768 layer under the X25519 envelope for setup contributions (`DKG_ROUND1` 4)
-      and recovery sigmas (`REPAIR` 4).
-      - Recovery keys travel on the relay's `/v1/seat-check/pq` (`RELAY_DB` 8).
-      - The gate: the recovering phone commits only to co-signers that published a key,
-        and retries name only helpers that have one.
-      - To finish:
-        - promote the relay before the app ships (older relays answer 404, and recovery
-          says "update the server");
-        - an independent audit.
-      - What stays open: vaults set up or recovered with 0.1.29 or earlier stay exposed
-        (`sk` is fixed). An older app that writes a retry naming older helpers can still
-        send classically. The FROST shares and the setup log key stay classical (§7.6
-        item 6).
-      - Retention: `respond` acks the setup envelopes after keygen, so the relay doesn't
-        keep them the full 30 days.
 - [ ] **NU8 port** (found 2026-12-15). NU8 is live on testnet since 4,726,000 (2026-12-11)
       and activates on mainnet at 3,685,000, about 2026-12-17 03:20 UTC (ZIP 280, branch id
       `0x42E13092`). Shipped builds pin `zcash_protocol` 0.11.0-pre.0, which has no `Nu8`.
@@ -203,9 +220,6 @@ Done:
 - [x] Mainnet dry runs with real funds (2026-10-12): CLI co-signer, then two phones;
       backup, remove, restore; the `PoolReset` fix shipped as `mainnet-v0.1.2`. Not
       covered: a 3-of-5 vault, sending through Tor on mainnet, iOS.
-- [x] Seat move and share repair on a phone (testnet, 2026-10-16/17), the phone as helper
-      and as the new device. A repaired share signed in the emulator run (2026-10-26),
-      not yet on a phone.
 - [x] Release pipeline: `release.yml` (testnet `v*`), `release-mainnet.yml` (`mainnet-v*`:
       APK and Play internal AAB), `play-promote.yml` (production; the update priority
       comes from `docs/releases/<version>.md`). `docs/releasing.md`.
@@ -249,15 +263,11 @@ Done:
 - [ ] Zcash server failover: switch back to the chosen server when it recovers; fail over
       in background checks too (`docs/app-notes.md` "Zcash server list").
 - [ ] Background checks don't watch the mempool (only the foreground does).
-- [ ] A member whose phone lost its pool nonces approves interactively; show that their
-      approval still needs a signing round.
 - [ ] Rename a vault: carry the local name in backups. A vault-wide name needs a signed
       event and a `VAULT_EVENT` bump *(idea)*.
 - [ ] Batch payments: edit a recipient in place (today: remove and re-add).
 - [ ] "Check my backup" later (type the passphrase again).
 - [ ] Import a vault as view-only (auditor mode from a UFVK).
-- [ ] Address book via `ADDRESS_BOOK` proposals (t approvals, no FROST); warn on unknown
-      recipients (§11.2).
 - [ ] Rules via `RULES` proposals: per-transaction and per-period limits, allowlist-only,
       extra approvals for large payments; apps enforce them before voting and signing
       (§11.1).
@@ -296,8 +306,6 @@ Never checked on a real phone:
 - [ ] Build and run at all.
 - [ ] Associated Domains (`applinks:<host>`) and the team's app ID in the AASA
       (`ZAFE_IOS_APP_IDS`).
-- [ ] Exclude the nonce directory and `<appSupport>/tor` from backups
-      (`isExcludedFromBackup`).
 - [ ] Platform channels: `xyz.zafe/payment_feedback` (AVAudioPlayer; the ringer switch
       silences it) and `xyz.zafe/modal_corners` (port Vizor's `NativeModalCorners`).
 - [ ] Clipboard sensitivity flag, screen-capture shield, screenshot warning, app-switcher
@@ -310,17 +318,12 @@ Never checked on a real phone:
 - [ ] When iOS ships: email the iPhone waitlist, then delete the `zafe-waitlist` store (the
       privacy policy promises it).
 - *(idea)* CommonCrypto instead of vendored OpenSSL for SQLCipher (smaller binary).
-- *(idea)* Keychain `first_unlock_this_device` for shares from day one (Vizor's
-      `KeychainAccessibilityMigrator.swift`).
 
 ## Relay
 
-- [ ] `catch_relay_up` across seat moves (open since the 2026-10-07 audit, §9).
 - [x] Other members resend a dropped transaction from the signed bytes the log's
       broadcast carries (`SignedBroadcast`, `VAULT_EVENT` 12, 2026-11-14).
 - *(idea)* Compact the log (old commitment batches); hide the author key in entry headers.
-- *(idea)* The leader polls its inbox twice a second while collecting shares; it could use
-  `/v1/wait`.
 - *(idea)* Paid hosted tiers (D3 limits).
 - *(idea)* Relay as a Tor onion service; per-vault Tor circuits; pooled relay connections
   over Tor (needs the arti client, which upstream's `Client` doesn't expose).
@@ -345,21 +348,6 @@ Never checked on a real phone:
       `sync::run` repeating "rewinding to h-10" forever when `truncate_to_height` is a
       no-op. Drafts for the user's review first.
 
-- [ ] **(you)** Post the Discord pointer in `#frost` (`upstream-asks.md`); follow up.
-- [ ] **(you)** Answer Daira's question on how ZIP 2005 could be clearer (draft in chat,
-      2026-10-01); offer a zips PR.
-- [ ] ZIP 2005 vectors cross-check: frost-tools#609 and PR #610 (2026-10-04), open,
-      awaiting review (checked 2026-10-27).
-- [ ] FROST book `book/src/zcash/technical-details.md` says to throw `sk` away and that the
-      key share is the only secret (against ZIP 2005): send a docs PR.
-- [ ] U4: COCKTAIL-DKG with Pallas (frost#1033). Align our `sk` agreement with the ZIP 312
-      draft (zips#895, "Contributory Generation of sk") when it is usable.
-- [ ] RedPallas FROST moves to the FROST repo (frost#963): switch crates when it ships.
-- [ ] frost#1082 (resharing): answered the revocation question 2026-10-04
-      (https://github.com/ZcashFoundation/frost/issues/1082#issuecomment-5982780783);
-      follow up if ZF wants a spec.
-- [ ] frost-tools#433 (send the group description and threshold to DKG participants):
-      design proposed 2026-10-03; waiting for answers to its two questions before a PR.
 - [ ] ZIP 321 link security (zodl-project#60): proposal posted 2026-10-04
       (https://github.com/zodl-inc/zodl-project/issues/60#issuecomment-5982699354);
       nothing built until they answer.
@@ -370,29 +358,11 @@ Never checked on a real phone:
       (2026-09-30); desktop bench 2.85 s → 0.57 s for a warm 2-action proof. Adopting it
       means the whole `zakura-*` stack (as Vizor did). Next: a spike branch,
       `scripts/android-bench.sh`, regtest e2e and the zcash-sign cross-check.
-- [x] frost-zec interop (zafe#8; Khadim's ZCG grant #490, approved 2026-11-09): `zafe
-      interop` (CLI) speaks its `frost-zec-interop-v0` files with zafe-core's own keygen,
-      signing and `verify_pczt`; `crates/zafe-cli/tests/interop.rs` covers zafe↔zafe and,
-      with `FROST_ZEC_BIN`, zafe↔frost-zec. Merged in #9 (2026-11-10).
-- [x] Live mainnet 2-of-2 with frost-zec (2026-11-10, vault `3698a4f9…2482`): spend 1
-      frost-zec coordinating, Zafe co-signing (`904905d8…fece8`); spend 2 Zafe proposing,
-      proving, coordinating and broadcasting, frost-zec co-signing
-      (`2e41dc225386fec1625f9b00f52b9ab8e92b7fa56656f854b5ae2bbcea23fa7e`).
 - [ ] Stack plan: become the shared multisig layer other wallets build on. Tracked in
       `docs/stack-plan.md` (research: `docs/stack-design.md`), not here.
 
 ## Later (M3/M4, §16)
 
-- [ ] Rotation with the same address and t (§10.2): add members by repair toward a new
-      identifier (§10.4.2; on our pins 2-of-3 → 2-of-4 signs once members add the new
-      verifying share, checked 2026-10-04); remove members by DKG refresh (§10.4.1).
-- [ ] Change t on the same key by resharing (§10.4.4): our own code (not in frost-core,
-      frost#1082), spec and external audit first; reference test
-      `crates/zafe-core/tests/reshare.rs`. Old shares kept by a removed member still sign
-      at the old t: rotation is for friendly changes only.
-- [ ] One-time ceremony encryption keys (§10.4.4): forward secrecy for DKG, refresh,
-      reshare and repair messages; must ship before refresh or reshare.
-- [ ] Migration to a new vault (hostile removal; change t until resharing ships) (§10.3).
 - [ ] Desktop app (Windows, Linux, macOS): plan and open decisions in
       [desktop.md](desktop.md); research in [desktop/](desktop/research-desktop-ux.md).
 - [ ] Linked computer (view and draft, the phone signs): ships with the desktop app ([desktop.md](desktop.md)).
@@ -412,24 +382,6 @@ Never checked on a real phone:
       test (card, UAC, relaunch, anchor kept); SignPath after the first unsigned release;
       winget; Sparkle once macOS is Developer ID signed (the card links the release until
       then); zsync for the AppImage (full download today).
-- [ ] Nonce rollback: R1-R4 built 2026-12-07 (rounds, `NONCES` 3 pin, copy before share,
-      hedged nonces; tests in `crates/zafe-core/tests/nonce_rollback.rs`). Anchored nonces (TPM
-      counter at launch, memory fallback, VM refuses a seat) due before any desktop release
-      ([desktop/rollback-parity.md](desktop/rollback-parity.md) §4.11 build order). Stage 1
-      (core store behind a counter trait with a fake, `tests/anchored_store.rs`) built
-      2026-12-08. Stage 2 (`crates/zafe-tpm`: TPM counter + install id, define/undefine,
-      PCP-wrapped secret, Linux sealed secret, Windows write-through rename) built 2026-12-08;
-      exercised on the Windows laptop as a standard user, the elevated define not yet run;
-      Linux untested on hardware. Stage 4 core (memory anchor store with sleep backstop,
-      release marks + automatic re-approval of a lost unreleased nonce, the phone rule, a
-      one-open anchored snapshot; `tests/reapproval.rs`) built 2026-12-08. Stage 3a wiring
-      (desktop store selection, sleep hooks in the runners, `zafe-tpm-setup` and the installer
-      step, VM detection, rollback-parity §6g) built 2026-12-08, runners and installers not run.
-      Secure this computer and VM screens built 2026-12-08 (design frames 25-27; the decline
-      refusal is detected only after a tap: no bridge field says it in advance). Next: the
-      AppImage elevated step, key-only
-      loss recovery, `one_tap_stuck`, pruning the taken list and release marks, a macOS run
-      of the sleep clock and hooks.
 - [ ] Windows: a record path that fails `trusted_folder` (install outside Program Files,
       `flutter run`, an MSIX package) makes `signing::chosen` error, so the app has no
       computer store at all instead of the memory anchor (traced from the code 2026-12-08,
@@ -465,7 +417,6 @@ Never checked on a real phone:
       the old phone released a share ([desktop.md](desktop.md) "Found on the way").
 - [ ] `app/tool/screens/welcome_render_test.dart:68` taps a stale "Server settings" label.
 - [ ] dApp SDK: proposal requests from other apps.
-- [ ] Hardware members (Keystone, Ledger) if they gain FROST support.
 - [ ] Payment disclosures (ZIP 311-style proofs for auditors).
 
 ## Tech debt and gotchas
@@ -490,8 +441,6 @@ Never checked on a real phone:
 - Backups are passive copies; moving to a new phone = restore there, then Remove on the old
   one (2026-09-30).
 - Member tiles are derived from keys; names are labels shown beside them (2026-10-01).
-- One-tap and interactive approvals never mix; a payment no group can complete offers
-  "Propose again" (2026-10-15).
 - Mainnet beta: label only, no caps (2026-10-07).
 - Setup: no threshold presets, no t = n sheet, no "before you invite" brief, no same-room QR,
   no readiness card or Receive interstitial (2026-10-16, user).
@@ -532,15 +481,6 @@ Paths in parentheses are in Vizor's repo (chainapsis/vizor-wallet) unless they s
 - Avatar step after creating or joining a vault.
 - Android back-exit guard; iOS number-pad Done bar.
 - Widgetbook galleries and headless PNG renders for design review.
-- Coinholder voting for vaults (`docs/coinholder-voting.md`, revised 2026-11-20): t members
-  FROST-sign the delegation. Target: votes FROST-signed too, which needs ZKP2 to witness
-  `ak` instead of `vsk` (a small circuit diff, a new verifying key on the vote chain) and an
-  external `VoteSigner` upstream; prototype on zafe-cash/voting-circuits
-  `threshold-vote-signer`, proposed in
-  [valargroup/voting-circuits#145](https://github.com/valargroup/voting-circuits/issues/145). Fallback: the leader's
-  per-ballot hotkey, revealed afterwards for members to check. First move to the
-  stable librustzcash NU7 releases, then add `zcash_voting` with `lrz` (as ZODL does), then
-  a regtest spike. Coinholder grants rounds (a Q3 one ran) are likely to recur.
 - Multi-part QR to move a vault between phones without a file.
 - Reproducible / F-Droid builds (Vizor's `scripts/build-android-reproducible.sh`).
 
@@ -555,8 +495,6 @@ App, M1 (spec §16):
 - [x] Proposal expiry: per-vault approval window (1/3/7/14 days at creation, 1-30
       accepted), expiry heights rounded to 144 blocks, "Expired" and "Propose again"
       (2026-09-30).
-- [x] One-tap approvals and auto-send (§9.5.2); pools published at the end of keygen;
-      groups need only their own members' pools (`VAULT_EVENT` 6, 2026-10-07).
 - [x] Notifications: relay FCM pushes on every log append, background checks
       (WorkManager, FCM wake-up), dead tokens pruned (2026-09-29 to 2026-10-12).
 - [x] Tor: "Use Tor" per phone, fail-closed for lightwalletd and the relay (2026-10-01;
@@ -582,8 +520,6 @@ App, M1 (spec §16):
       viewing-key export, backup health in the log (2026-09-30 to 2026-10-01).
 - [x] Batch payments (up to 50, CSV import), CSV history export, recipient QR and ZIP 321
       payment links, `zcash:` links from other apps, app lock (2026-09-30 to 2026-10-04).
-- [x] Seat repair without a backup (§10.1, §10.4.2), safety words for recovery
-      (2026-10-01, 2026-10-15).
 - [x] Zcash server list with latency and failover (2026-10-06).
 - [x] Unapproved-spend alert (`spend_watch`, 2026-10-07).
 - [x] Relay rollback and loss checks, restore onto a relay, "Follow the relay" (2026-10-07;
@@ -593,10 +529,6 @@ App, M1 (spec §16):
 - [x] Vizor core resynced to `4bff2e7` (`docs/vizor-reference.md` §11).
 
 Security audit and races (2026-10-14, fixed by 2026-10-15; `docs/audit-scope.md`):
-- [x] One-tap vote kept before append, duplicate-send detection, envelope seq re-seal,
-      former members' entries accepted (H1), M1-M5 and L1-L10 fixed (commit-reveal safety
-      words, `VAULT_EVENT` 9, `SilentSigners`, encrypted nonce files, ...), app hardening.
-- [x] `sk` agreement committed in DKG round 1 (`DKG_ROUND1` 3, 2026-10-01).
 - [x] Padding could raise the fee (reported by Daniel Gorgonha (DeegaLabs), 2026-11-12, a57718b): `verify_pczt` took the
       action count from the PCZT, so a builder could add dummy actions and take 5,000 zat
       each from change. Now actions ≤ max(2, vault spends, payments + change outputs ≤ 4)
@@ -620,29 +552,14 @@ Security audit and races (2026-10-14, fixed by 2026-10-15; `docs/audit-scope.md`
 
 Security review 2026-11, batch 1: safety words, recovery and address
 (`docs/security-review-2026-11.md`; not committed yet, 2026-11-13):
-- [x] Setup secret bound to the sealed member list (`sas::secret`); seat recovery runs one
-      check per co-signer (`/v1/seat-check/*`, `RELAY_DB` 5); the recovering phone takes a
-      vault only through a co-signer confirmed with **Words match**; descriptor address
-      checked against the UFVK and shown from it; co-signers' seat-check writes charged per
-      address; `RepairRetry` needs every named helper (`VAULT_EVENT` 11, **Agree**). Live run on the
-      emulator 2026-11-13 (360x640 dp, 2.0 text): phone as new device with CLI co-signers
-      (no vault until "Words match", then recovered) and phone as co-signer for a CLI new
-      device. Not live-tested: the Agree flow for repair restarts.
 - [x] Stateless reveals could be reset by a hostile relay (found 2026-11-13): reveals are
       pinned now (setup `safety.pin`; recovery pin per (new identity, co-signer)), and the
       setup value is random per attempt (`safety.secret`), so rejoining never reuses it.
 - [x] Version transitions: from v11 only current members raise the version floor or count
       as newer ("update Zafe" hint only; transition notes in the review doc).
-- [ ] Ship with the relay first: the new app needs `/v1/seat-check/*` (an older relay
-      answers 404, "doesn't support safe seat recovery yet"), and an older app's seat
-      recovery fails on the new relay the same way.
 
 Security review 2026-11, batch 2: seat moves (findings A, B, E; not committed yet,
 2026-11-13):
-- [x] t approvals leave a move pending; the seat switches once every helper logged
-      `RepairHelped` after its 72 h (its own clock, `<move id>.seen`); only the old key's
-      `KeepSeat` voids a first-round move, a second round can't be kept (`VAULT_EVENT` 12).
-      A helper's seat switching restarts the repairs it helps (new attempt).
 - [x] Relay follows signatures (`RELAY_API` 2, `RELAY_DB` 6): approvals add a pending key,
       t finishes from members who read the switch remove the old key, the old key cancels;
       `/v1/envelope`, `/v1/log/append`, `/v1/mailbox/replace` answer 426.
@@ -660,28 +577,10 @@ Security review 2026-11, batch 2: seat moves (findings A, B, E; not committed ye
 
 Security review 2026-11, batch 3: proposals (rules 4, 5; findings G, I, J; not committed
 yet, 2026-11-14; review doc "Proposals"):
-- [x] Possibly signed drives holds, "still sendable", spend-alert grace and votes: a new
-      payment must spend a note of every signed cancelled/rejected one that can still mine
-      (`check_vote`, `propose` prefers those notes); a share only for logged votes; "sent"
-      needs the signed transaction (`SignedBroadcast`); reservations need a second member and
-      end at the window from the claimed tip; commitments after one-tap shares; no reject
-      after a released signature; change recovered with the internal OVK, value balance and
-      flags checked; nonce `take` claims by rename; leaders drop bad shares and commitments
-      (`VAULT_EVENT` 12). Follow-up: the spend alert accounts a signed cancelled payment's
-      txid at any time (no grace; shown as **Sent anyway**); a restored phone may reject
-      what nobody signed.
 - [x] Live emulator run (2026-11-16): a signed payment cancelled, a new proposal refused
       ("funds were just moved") until the sweep was deep, **Make it unsendable** (request
       shows 4.9999 TAZ), approved and sent; the cancelled one stops reading "can still be
       sent" once the sweep is 30 blocks deep.
-- [x] Live: after a one-tap approval the payment offers no Decline ("You approved and
-      signed this payment"), 2026-11-16.
-- [ ] Live: **Approve again** after another signer approves interactively (the harness
-      CLI approves one-tap while pools last; `tests/one_tap_retry.rs` and `bridge_e2e` cover it).
-- [x] Round 2 (zafe-e4): own shares never reserve; a W only blocks proposals logged after
-      it; `propose` spends a note of every live W (`wallet::ForcedInputs`); a dropped
-      broadcast counts as a W (2026-11-14).
-- [x] `zafe interop` against frost-zec still passes (keygen, both signing roles; 2026-11-14).
 
 Security review 2026-11, batch 4: relay server (rule 7, NEW 6-9; not committed yet,
 2026-11-14; review doc "Relay server"):
@@ -727,12 +626,7 @@ Site (`docs/site.md`):
       (2026-10-23).
 
 Upstream:
-- [x] ZF questions U1, U2, U3, U5 answered (frost#1094, Discord; 2026-09-21 to
-      2026-10-01; `upstream-asks.md`).
 - [x] thus-spoke-zakura #124 (Ironwood fix) merged 2026-10-01; #145/#146 (`ths stop`)
       fixed in 0.4.0; regtest runs through `ths` since 2026-10-04.
 
 CI:
-- [x] `ci.yml`: fmt, clippy `-D warnings`, tests, ZIP 2005 vectors, no-telemetry, Flutter
-      analyze and test (docs sync, typography and theme pairs come with `relay-client`).
-      Regtest and Docker tests stay manual.

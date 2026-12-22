@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/config/network_upgrade.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
@@ -11,57 +10,16 @@ import '../core/privacy/privacy_mask.dart';
 import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/storage/member_names.dart' show SignerNames;
 import '../core/theme/app_theme.dart';
-import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/proposal_status.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
-import '../rust/api/error.dart';
-import '../rust/api/proposals.dart' as rust;
-import '../rust/api/signing.dart' show AnchorKind;
-import 'desk_security_chip.dart' show anchorStateProvider;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desk_activity_parts.dart';
 import 'desktop_kit.dart';
 
 String _zec(BigInt zat, {bool hide = false}) =>
     amountWithTicker(ZecAmount.fromZatoshi(zat).balance.amountText, hide: hide);
-
-class DeclineRefusals extends Notifier<Map<String, AnchorKind>> {
-  @override
-  Map<String, AnchorKind> build() => const {};
-
-  void refuse(String id, AnchorKind kind) => state = {...state, id: kind};
-}
-
-final declineRefusedProvider =
-    NotifierProvider<DeclineRefusals, Map<String, AnchorKind>>(
-      DeclineRefusals.new,
-    );
-
-Future<void> deskDecline(
-  WidgetRef ref,
-  String id,
-  Future<void> Function() decline,
-) async {
-  try {
-    await decline();
-  } on ZafeError catch (e) {
-    if (e.kind != ZafeErrorKind.alreadySigned) rethrow;
-    ref.invalidate(anchorStateProvider);
-    final anchor = await ref
-        .read(anchorStateProvider.future)
-        .catchError((_) => null);
-    if (anchor == null || !anchor.failClosed) rethrow;
-    ref.read(declineRefusedProvider.notifier).refuse(id, anchor.kind);
-    throw const ActionCancelled();
-  }
-}
-
-String declineRefusedNote({required String proposer, required bool mine}) {
-  const why =
-      'This computer can\'t tell whether its signature left, so it can\'t decline.';
-  return mine ? '$why Cancel it instead.' : '$why $proposer can cancel.';
-}
 
 class DeskReviewDocument extends ConsumerWidget {
   const DeskReviewDocument({
@@ -180,8 +138,14 @@ class DeskReviewDocument extends ConsumerWidget {
               _Well(
                 label: p.payments.length > 1
                     ? 'Recipient ${i + 1} · ${_zec(p.payments[i].amountZat, hide: hide)}'
-                    : 'To a shielded address',
-                icon: DeskIcons.shield,
+                    : r?.isPublic ?? false
+                    ? 'To a public address. Anyone can see this payment.'
+                    : 'To',
+                icon: switch (r) {
+                  final r? when r.verified && !r.isPublic => DeskIcons.shield,
+                  final r? when r.isPublic => DeskIcons.eye,
+                  _ => DeskIcons.sent,
+                },
                 copy: p.payments[i].address,
                 footer: p.payments.length > 1 && p.payments[i].memo.isNotEmpty
                     ? '“${p.payments[i].memo}”'
@@ -189,6 +153,14 @@ class DeskReviewDocument extends ConsumerWidget {
                 child: GroupedAddress(address: p.payments[i].address),
               ),
             ],
+            if (p.payments.length > 1 && (r?.isPublic ?? false))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(36, 14, 36, 0),
+                child: Text(
+                  'Includes a public address. Anyone can see that payment.',
+                  style: DesktopType.body.copyWith(color: d.inkSecondary),
+                ),
+              ),
             if (p.payments.length == 1 && p.payments.first.memo.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(36, 18, 36, 0),
@@ -408,6 +380,7 @@ class _Facts extends ConsumerWidget {
     final rows = <(String, Widget)>[];
     final checking =
         p.stage == rust.ProposalStage.open ||
+        p.stage == rust.ProposalStage.waiting ||
         p.stage == rust.ProposalStage.approved;
     final review = this.review;
     if (checking && review != null) {
@@ -457,7 +430,7 @@ class _Facts extends ConsumerWidget {
     if (checking && height != null && p.expiryHeight > 0) {
       final left = height! >= p.expiryHeight
           ? 'Expired'
-          : 'In ${expiresIn(p, height!, nu7Height: nu7ActivationHeight())}';
+          : 'In ${expiresIn(p, height!)}';
       rows.add((
         'Expires',
         _value(context, '$left · block ${_thousands(p.expiryHeight)}'),

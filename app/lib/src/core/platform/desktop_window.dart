@@ -11,7 +11,6 @@ import '../../notifications/vault_watch.dart' show checkVaultAndNotify;
 import '../../providers/vault_provider.dart' show kActiveVaultKey;
 import '../config/network_config.dart';
 import '../security/desktop_secrets.dart' show isDesktopOs, rootNavigatorKey;
-import '../storage/computer_signing.dart';
 import '../widgets/app_confirm.dart';
 
 const kKeepRunningKey = 'zafe_keep_running';
@@ -52,7 +51,6 @@ class DesktopWindow with WindowListener, TrayListener {
     await windowManager.setMinimumSize(const Size(940, 560));
     await windowManager.setPreventClose(true);
     windowManager.addListener(this);
-    computerWindowFocused(await windowManager.isFocused());
     if (_hasTray) await _startTray();
     _checks = Timer.periodic(kDesktopCheckEvery, (_) => unawaited(_check()));
   }
@@ -95,7 +93,6 @@ class DesktopWindow with WindowListener, TrayListener {
 
   Future<void> _hide() async {
     _visible = false;
-    computerWindowFocused(false);
     await windowManager.hide();
   }
 
@@ -150,14 +147,7 @@ class DesktopWindow with WindowListener, TrayListener {
   @override
   void onWindowFocus() {
     _visible = true;
-    computerWindowFocused(true);
   }
-
-  @override
-  void onWindowBlur() => computerWindowFocused(false);
-
-  @override
-  void onWindowMinimize() => computerWindowFocused(false);
 
   @override
   void onTrayIconMouseDown() => unawaited(show());

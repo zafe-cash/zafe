@@ -10,7 +10,7 @@ import '../providers/proposals_provider.dart';
 import '../providers/received_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
-import '../rust/api/proposals.dart' as rust;
+import '../rust/api/vault_ops.dart' as rust;
 import 'desk_activity_parts.dart';
 import 'desk_home.dart' show DeskEmpty;
 import 'desktop_kit.dart';

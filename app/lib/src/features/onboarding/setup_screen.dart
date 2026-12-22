@@ -43,7 +43,6 @@ class SetupScreen extends ConsumerStatefulWidget {
 class _SetupScreenState extends ConsumerState<SetupScreen> {
   Timer? _poll;
   bool _leaving = false;
-  bool _done = false;
 
   bool _gone = false;
   String? _error;
@@ -69,28 +68,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   Future<void>? _step;
 
-  Future<void>? _tap;
   DateTime? _lastPoll;
 
   static const _wordsPoll = Duration(seconds: 10);
 
-  Future<void> _refresh({String? confirmed}) async {
-    if (confirmed != null) {
-      final step = _runStep(confirmed: confirmed);
-      _tap = step;
-      try {
-        await step;
-      } finally {
-        if (identical(_tap, step)) _tap = null;
-      }
-      return;
-    }
-    if (_step != null || _tap != null) return;
-    final m = ref.read(vaultProvider).membership;
-    final waitingForTap =
-        m != null && m.sealed && m.safetyNumber != null && !m.started;
+  Future<void> _refresh() async {
+    if (_step != null || _confirming) return;
     final last = _lastPoll;
-    if (waitingForTap &&
+    if (ref.read(vaultProvider).membership?.safetyNumber != null &&
         last != null &&
         DateTime.now().difference(last) < _wordsPoll) {
       return;
@@ -105,22 +90,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
-  Future<void> _runStep({String? confirmed}) async {
-    if (_leaving || _done) return;
+  Future<void> _runStep() async {
+    if (_leaving || _keysReady) return;
     try {
-      final p = await ref
-          .read(vaultProvider.notifier)
-          .setupStep(confirmed: confirmed);
-      if (p.material != null && mounted && !_done) {
-        _done = true;
-        _poll?.cancel();
-        if (ref.read(vaultProvider).membership?.started ?? false) {
-          setState(() => _keysReady = true);
-        } else {
-          context.go('/backup-prompt');
-        }
-        return;
-      }
+      await ref.read(vaultProvider.notifier).setupStep();
       if (mounted && (_error != null || _gone)) {
         setState(() {
           _error = null;
@@ -134,8 +107,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           _gone = true;
           _error = null;
         });
-      } else if (confirmed != null) {
-        rethrow;
       } else if (e is ZafeError && e.kind == ZafeErrorKind.verification) {
         setState(() => _stopped = true);
       } else {
@@ -196,22 +167,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   bool _stopped = false;
 
-  Future<void> _confirm(String words) async {
+  Future<void> _confirm() async {
     setState(() {
       _confirming = true;
       _tapError = null;
     });
     try {
-      await _refresh(confirmed: words);
+      await ref.read(vaultProvider.notifier).makeVault();
+      if (!mounted) return;
+      _poll?.cancel();
+      setState(() => _keysReady = true);
     } catch (e) {
       if (!mounted) return;
-      final stopped = e is ZafeError && e.kind == ZafeErrorKind.verification;
+      if (e is ZafeError && e.kind == ZafeErrorKind.verification) {
+        setState(() {
+          _confirming = false;
+          _stopped = true;
+        });
+        return;
+      }
       setState(() {
         _confirming = false;
-        _stopped = stopped;
-        _tapError = stopped
-            ? null
-            : zafeErrorMessage(e, fallback: 'Couldn\'t start. Try again.');
+        _tapError = zafeErrorMessage(
+          e,
+          fallback: 'Couldn\'t start. Try again.',
+        );
       });
     }
   }
@@ -227,18 +207,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final sealed = membership?.sealed ?? false;
     final isCreator = membership?.isCreator ?? false;
 
-    final started = membership?.started ?? false;
     final words = membership?.safetyNumber;
 
-    if ((started && membership != null) || _keysReady || _confirming) {
+    if (_keysReady || _confirming) {
       return CreatingKeysScreen(
         ready: _keysReady,
         onReady: () {
           if (mounted) context.go('/backup-prompt');
         },
-        waiting: membership == null || membership.keygenWaitingFor.isEmpty
-            ? null
-            : waitingText(membership.keygenWaitingFor, me: _myKeyHex(vault)),
         onAbandon: _leaving ? null : _abandon,
       );
     }
@@ -250,12 +226,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         onPressed: () => _cancel(creator: false, confirm: false),
         child: const Text('Leave setup'),
       );
-    } else if (sealed && words != null && !started && !_stopped) {
+    } else if (sealed && words != null && !_stopped) {
       bottom = ActionButton(
         label: 'They match',
         icon: AppIcons.check,
         errorFallback: 'Couldn\'t start. Try again.',
-        onPressed: () => _confirm(words),
+        onPressed: _confirm,
       );
     }
 
@@ -291,17 +267,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             expected: info.members,
             threshold: info.threshold,
             myKeyHex: _myKeyHex(vault),
-            waiting: !sealed
-                ? const []
-                : started
-                ? membership?.keygenWaitingFor ?? const []
-                : membership?.waitingFor ?? const [],
+            waiting: sealed ? membership?.waitingFor ?? const [] : const [],
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
-                  ? 'The safety check changed after $yourDevice took part. Don\'t '
-                        'make keys with this setup: abandon it and start again with a '
-                        'new invite.'
+                  ? 'The safety check changed after $yourDevice took part. '
+                        'Abandon this setup and start again with a new invite.'
                   : _tapError ?? _error)
               case final error?)
             Text(
@@ -314,7 +285,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             _Hint(
               text: 'You can close Zafe. It tells you when it\'s your turn.',
             ),
-          if (sealed && membership != null && !started && !_stopped)
+          if (sealed && membership != null && !_stopped)
             SetupSafetyWordsCard(
               words: words,
               waiting: membership.waitingFor.length,
@@ -669,20 +640,9 @@ class _Hint extends StatelessWidget {
   }
 }
 
-String waitingText(List<String> missing, {String? me}) {
-  final who = missing.where((k) => k != me).map(shortKey).toList();
-  final names = switch (who.length) {
-    0 => 'the other members',
-    1 => who.single,
-    _ => '${who.sublist(0, who.length - 1).join(', ')} and ${who.last}',
-  };
-  return 'Waiting for $names.';
-}
-
 class CreatingKeysScreen extends StatelessWidget {
   const CreatingKeysScreen({
     super.key,
-    this.waiting,
     this.onAbandon,
     this.ready = false,
     this.onReady,
@@ -691,7 +651,6 @@ class CreatingKeysScreen extends StatelessWidget {
   final bool ready;
   final VoidCallback? onReady;
 
-  final String? waiting;
   final VoidCallback? onAbandon;
 
   @override
@@ -747,10 +706,8 @@ class CreatingKeysScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           ready
-                              ? 'Your share is on $thisDevice.'
-                              : waiting == null
-                              ? 'You can close Zafe. It tells you when the vault is ready.'
-                              : '$waiting You can close Zafe. It tells you when the vault is ready.',
+                              ? 'Your key is on $thisDevice.'
+                              : 'Keep Zafe open.',
                           style: AppTypography.bodyMedium.copyWith(
                             color: colors.text.secondary,
                           ),

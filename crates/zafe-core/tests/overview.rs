@@ -1,0 +1,352 @@
+pub mod common;
+
+use std::sync::{
+    atomic::{AtomicI64, Ordering},
+    Arc,
+};
+
+use axum::{extract::Request, http::StatusCode, middleware, response::IntoResponse};
+use common::{
+    chain::{TestChain, NOW, START, ZEC},
+    regtest_terms,
+    relay_vault::vault_with,
+};
+use rand::{rngs::StdRng, SeedableRng};
+use zafe_bonsai::{
+    approve::{approve, finish},
+    chain::{Chain, Tip},
+    check::{Intent, View},
+    payment::{propose_payment, Payee, Timing},
+    rules::RuleBook,
+    Pczt, TxId,
+};
+use zafe_core::{
+    chain_access::{ChainServer, VaultFiles},
+    file_key::FileKey,
+    history::Direction,
+    log_cache::LogCache,
+    member_keys::{member_seed, PolicyTerms},
+    network::ZafeNetwork,
+    node::{Terms, VaultMaterial},
+    overview::{Overview, Stage},
+    payments::{Cancelled, Desk},
+    relay_client::RelayClient,
+    vault::PayeeTerms,
+    zrng::zrng,
+};
+use zafe_proto::Identity;
+use zcash_address::{ToAddress, ZcashAddress};
+use zcash_protocol::consensus::NetworkType;
+
+const NEVER: i64 = i64::MAX;
+
+struct Member {
+    id: Identity,
+    relay: RelayClient,
+    material: VaultMaterial,
+    files: VaultFiles,
+    chain: TestChain,
+    _dir: tempfile::TempDir,
+}
+
+struct World {
+    chain: TestChain,
+    members: Vec<Member>,
+    writes_left: Arc<AtomicI64>,
+}
+
+fn rng() -> StdRng {
+    StdRng::from_entropy()
+}
+
+fn payee(amount: u64) -> PayeeTerms {
+    PayeeTerms {
+        address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [7; 20]).encode(),
+        amount,
+        memo: Vec::new(),
+    }
+}
+
+async fn relay_that_can_fail() -> (RelayClient, Arc<AtomicI64>) {
+    let writes_left = Arc::new(AtomicI64::new(NEVER));
+    let left = writes_left.clone();
+    let router = zafe_relay::Relay::new().router().layer(middleware::from_fn(
+        move |request: Request, next: middleware::Next| {
+            let left = left.clone();
+            async move {
+                let is_write = request.uri().path().starts_with("/v1/log/append");
+                if is_write && left.fetch_sub(1, Ordering::SeqCst) <= 0 {
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
+                next.run(request).await
+            }
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (RelayClient::new(format!("http://{address}")), writes_left)
+}
+
+async fn world(seed: u64, terms: Terms) -> World {
+    let (relay, writes_left) = relay_that_can_fail().await;
+    let (ids, materials) = vault_with(&relay, 2, 3, seed, terms).await;
+    let chain = TestChain::new();
+    chain.fund(
+        &materials[0].descriptor.vault().unwrap().address(),
+        &[50 * ZEC],
+    );
+    let members = ids
+        .into_iter()
+        .zip(materials)
+        .map(|(id, material)| {
+            let dir = tempfile::tempdir().unwrap();
+            let key = FileKey::derive(&id.public().sig_pk, &material.descriptor.vault_id);
+            Member {
+                relay: relay
+                    .clone()
+                    .with_log_cache(Some(LogCache::in_dir(dir.path().join("log")))),
+                files: VaultFiles::new(dir.path().join("vault"), key),
+                chain: chain.clone(),
+                id,
+                material,
+                _dir: dir,
+            }
+        })
+        .collect();
+    World {
+        chain,
+        members,
+        writes_left,
+    }
+}
+
+impl Member {
+    async fn at<T>(&mut self, act: impl AsyncFnOnce(&mut Desk<'_, TestChain>) -> T) -> T {
+        let mut desk = Desk::open(
+            &self.relay,
+            &self.id,
+            &self.material,
+            &mut self.chain,
+            &self.files,
+            NOW,
+        )
+        .await
+        .unwrap();
+        act(&mut desk).await
+    }
+
+    async fn overview(&mut self) -> Overview {
+        self.at(async |desk| Overview::of(desk).unwrap()).await
+    }
+
+    async fn stage(&mut self, id: TxId) -> Stage {
+        self.overview().await.payment(&id).unwrap().stage
+    }
+
+    async fn pay(&mut self, amount: u64) -> TxId {
+        self.at(async |desk| desk.pay(vec![payee(amount)], &mut rng()).await)
+            .await
+            .unwrap()
+            .0
+    }
+
+    async fn approve(&mut self, id: TxId) {
+        self.at(async |desk| desk.approve(&id, &mut rng()).await)
+            .await
+            .unwrap();
+    }
+
+    fn key(&self) -> [u8; 32] {
+        self.id.public().sig_pk
+    }
+}
+
+#[tokio::test]
+async fn receiving_and_paying_read_as_they_happened() {
+    let mut world = world(1, regtest_terms()).await;
+    let quote = world.members[0]
+        .at(async |desk| desk.quote(vec![payee(3 * ZEC)]).unwrap())
+        .await;
+    let id = world.members[0].pay(3 * ZEC).await;
+    let seen = world.members[1].overview().await;
+    let received = &seen.received[..];
+    assert_eq!(received.len(), 1);
+    assert_eq!(received[0].amount, 50 * ZEC);
+    assert_eq!(received[0].facts.height, START + 1);
+    assert_eq!(
+        received[0].facts.time_secs,
+        Some(NOW + u64::from(START) + 1)
+    );
+    assert_eq!(received[0].facts.confirmations, 1);
+    assert!(!received[0].is_mining_reward);
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.stage, Stage::Open);
+    assert_eq!(payment.author, world.members[0].key());
+    assert_eq!(payment.approvers, [world.members[0].key()]);
+    assert_eq!(payment.payees, [payee(3 * ZEC)]);
+
+    world.members[1].approve(id).await;
+    assert_eq!(world.members[2].stage(id).await, Stage::Sent);
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    assert!(!seen.payment(&id).unwrap().sent_anyway);
+    assert_eq!(seen.received.len(), 1);
+    assert_eq!(seen.unapproved, []);
+    assert_eq!(seen.balance.total, 47 * ZEC - quote.fee);
+    let sent = seen
+        .rows
+        .iter()
+        .find(|row| row.direction == Direction::Sent)
+        .unwrap();
+    assert_eq!(sent.amount_zat, i128::from(3 * ZEC));
+    assert_eq!(sent.fee_zat, Some(quote.fee));
+    assert_eq!(sent.proposer, Some(world.members[0].key()));
+    assert_eq!(sent.approvers.len(), 2);
+}
+
+#[tokio::test]
+async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
+    let mut terms = regtest_terms();
+    terms.policy = Some(PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    });
+    let mut world = world(2, terms).await;
+    let quote = world.members[0]
+        .at(async |desk| desk.quote(vec![payee(20 * ZEC)]).unwrap())
+        .await;
+    assert!(quote.wait.is_some());
+    let id = world.members[0].pay(20 * ZEC).await;
+    world.members[1].approve(id).await;
+    assert!(matches!(
+        world.members[2].stage(id).await,
+        Stage::Waiting { sends_at } if sends_at > START
+    ));
+    let cancelled = world.members[2]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Cancelled::Stopped);
+    let seen = world.members[0].overview().await;
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Cancelling);
+    world.chain.mine(1);
+    let seen = world.members[1].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.stage, Stage::Cancelled);
+    assert_eq!(payment.canceller, Some(world.members[2].key()));
+    assert_eq!(seen.payments.len(), 1);
+    assert!(seen.unapproved.is_empty());
+    let row = seen
+        .rows
+        .iter()
+        .find(|row| row.direction == Direction::Sent)
+        .unwrap();
+    assert_eq!(row.amount_zat, 0);
+    assert!(row.fee_zat.unwrap() > 0);
+}
+
+#[tokio::test]
+async fn enough_declines_close_a_payment_and_time_ends_one() {
+    let mut world = world(3, regtest_terms()).await;
+    let id = world.members[0].pay(ZEC).await;
+    for (member, expected) in [(1, Stage::Open), (2, Stage::Declined)] {
+        world.members[member]
+            .at(async |desk| desk.decline(&id, &mut rng()).await)
+            .await
+            .unwrap();
+        assert_eq!(world.members[0].stage(id).await, expected);
+    }
+    world.members[1].approve(id).await;
+    world.chain.mine(1);
+    let seen = world.members[0].overview().await;
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    let second = world.members[0].pay(ZEC).await;
+    world.chain.mine(30_000);
+    assert_eq!(world.members[1].stage(second).await, Stage::Expired);
+}
+
+#[tokio::test]
+async fn a_payment_taken_back_reads_as_cancelled() {
+    let mut world = world(4, regtest_terms()).await;
+    let id = world.members[0].pay(ZEC).await;
+    let cancelled = world.members[0]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    assert_eq!(cancelled, Cancelled::TakenBack);
+    assert_eq!(world.members[1].stage(id).await, Stage::Cancelled);
+}
+
+#[tokio::test]
+async fn a_proposed_payment_is_never_reported_as_failed() {
+    let mut world = world(5, regtest_terms()).await;
+    world.writes_left.store(1, Ordering::SeqCst);
+    let id = world.members[0].pay(ZEC).await;
+    world.writes_left.store(NEVER, Ordering::SeqCst);
+    let seen = world.members[0].overview().await;
+    assert_eq!(seen.payments.len(), 1);
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!((payment.stage, payment.approvers.len()), (Stage::Open, 0));
+    world.members[0].approve(id).await;
+    world.members[1].approve(id).await;
+    assert_eq!(world.members[2].stage(id).await, Stage::Sent);
+}
+
+#[tokio::test]
+async fn a_spend_the_log_never_saw_is_reported() {
+    let mut world = world(6, regtest_terms()).await;
+    let coins = world.members[0]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await;
+    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let vault = world.members[0].material.descriptor.vault().unwrap();
+    let tip = Tip {
+        height: world.chain.height(),
+        time_secs: NOW,
+    };
+    let window = 24_192;
+    let payees = [Payee {
+        address: payee(ZEC).address,
+        amount: ZEC,
+        memo: None,
+    }];
+    let timing = Timing {
+        tip,
+        window,
+        delay: None,
+    };
+    let proposal =
+        propose_payment(&chain, &vault, &[], &coins, &payees, &timing, &mut zrng()).unwrap();
+    let approvals: Vec<_> = world.members[..2]
+        .iter()
+        .map(|member| {
+            let seed = member_seed(&member.id);
+            let view = View {
+                chain: &chain,
+                tip,
+                now_secs: NOW,
+                vault: &vault,
+                current: &vault,
+                past: &[],
+                me: vault.own_key(&seed).unwrap(),
+                coins: &coins,
+                received: &coins,
+                nullifiers: &[],
+                rules: &RuleBook::new([1; 32], None),
+                left: &[],
+                live: &[],
+                window,
+            };
+            approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap()
+        })
+        .collect();
+    let pczt = Pczt::parse(&proposal.pczt).unwrap();
+    let finished = finish(&pczt, &vault, &approvals, None, &mut zrng()).unwrap();
+    world.chain.send(&finished.bytes).await.unwrap();
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.unapproved, [(finished.id, START + 2)]);
+}

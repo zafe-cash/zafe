@@ -7,12 +7,11 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-import 'proposals.dart';
-import 'received.dart';
 import 'vault.dart';
+import 'vault_log.dart';
 import 'watch.dart';
 
-// These functions are ignored because they are not marked as `pub`: `items`, `pending`, `pinned`, `reading`, `this_device`, `view_relay`, `view_wallet_path`, `view`
+// These functions are ignored because they are not marked as `pub`: `pending`, `pinned`, `reading`, `this_device`, `view_relay`, `view`
 
 PendingLinkInfo newLinkCode({required String server}) =>
     RustLib.instance.api.crateApiLinkedNewLinkCode(server: server);
@@ -49,47 +48,10 @@ VaultSummary linkedVaultSummary({required List<int> view}) =>
 LinkedVaultInfo linkedVaultInfo({required List<int> view}) =>
     RustLib.instance.api.crateApiLinkedLinkedVaultInfo(view: view);
 
-String linkedViewingKey({required List<int> view}) =>
-    RustLib.instance.api.crateApiLinkedLinkedViewingKey(view: view);
-
-Future<Balance> syncLinkedVault({
-  required String dbDir,
-  required List<int> dbKey,
-  required String lightwalletdUrl,
-  required List<int> view,
-}) => RustLib.instance.api.crateApiLinkedSyncLinkedVault(
-  dbDir: dbDir,
-  dbKey: dbKey,
-  lightwalletdUrl: lightwalletdUrl,
-  view: view,
-);
-
-Future<List<ReceivedInfo>> linkedReceived({
-  required String dbDir,
-  required List<int> dbKey,
-  required List<int> view,
-}) => RustLib.instance.api.crateApiLinkedLinkedReceived(
-  dbDir: dbDir,
-  dbKey: dbKey,
-  view: view,
-);
-
-Future<TxChainFacts> linkedTxChainFacts({
-  required String dbDir,
-  required List<int> dbKey,
-  required List<int> view,
-  required String txid,
-}) => RustLib.instance.api.crateApiLinkedLinkedTxChainFacts(
-  dbDir: dbDir,
-  dbKey: dbKey,
-  view: view,
-  txid: txid,
-);
-
-Future<ProposalList> linkedProposals({
+Future<VaultLog> loadLinkedVaultLog({
   required List<int> seeds,
   required List<int> view,
-}) => RustLib.instance.api.crateApiLinkedLinkedProposals(
+}) => RustLib.instance.api.crateApiLinkedLoadLinkedVaultLog(
   seeds: seeds,
   view: view,
 );
@@ -120,13 +82,8 @@ Future<void> unlinkThisComputer({
   view: view,
 );
 
-Future<void> forgetLinkedVault({
-  required String dbDir,
-  required List<int> view,
-}) => RustLib.instance.api.crateApiLinkedForgetLinkedVault(
-  dbDir: dbDir,
-  view: view,
-);
+Future<void> forgetLinkedVault({required List<int> view}) =>
+    RustLib.instance.api.crateApiLinkedForgetLinkedVault(view: view);
 
 Stream<VaultActivity> watchLinkedVault({
   required List<int> seeds,

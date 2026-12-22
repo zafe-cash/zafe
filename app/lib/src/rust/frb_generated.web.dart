@@ -11,24 +11,19 @@ import 'api/backup.dart';
 import 'api/desktop_store.dart';
 import 'api/endpoints.dart';
 import 'api/error.dart';
-import 'api/history.dart';
 import 'api/link.dart';
 import 'api/linked.dart';
-import 'api/mempool.dart';
 import 'api/names.dart';
+import 'api/payments.dart';
 import 'api/price.dart';
-import 'api/proposals.dart';
 import 'api/qr.dart';
-import 'api/received.dart';
 import 'api/relay_log.dart';
 import 'api/relay_move.dart';
-import 'api/repair.dart';
-import 'api/seat.dart';
-import 'api/signing.dart';
-import 'api/spends.dart';
 import 'api/tor.dart';
 import 'api/update.dart';
 import 'api/vault.dart';
+import 'api/vault_log.dart';
+import 'api/vault_ops.dart';
 import 'api/watch.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -47,16 +42,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
-  RustStreamSink<MempoolEvent> dco_decode_StreamSink_mempool_event_Sse(
-    dynamic raw,
-  );
-
-  @protected
-  RustStreamSink<SendProgress> dco_decode_StreamSink_send_progress_Sse(
-    dynamic raw,
-  );
-
-  @protected
   RustStreamSink<VaultActivity> dco_decode_StreamSink_vault_activity_Sse(
     dynamic raw,
   );
@@ -68,12 +53,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck dco_decode_address_check(dynamic raw);
 
   @protected
-  AnchorKind dco_decode_anchor_kind(dynamic raw);
-
-  @protected
-  AnchorState dco_decode_anchor_state(dynamic raw);
-
-  @protected
   ApproveResult dco_decode_approve_result(dynamic raw);
 
   @protected
@@ -83,22 +62,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
-  ApproveResult dco_decode_box_autoadd_approve_result(dynamic raw);
-
-  @protected
-  double dco_decode_box_autoadd_f_64(dynamic raw);
-
-  @protected
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
-
-  @protected
-  MachineCheck dco_decode_box_autoadd_machine_check(dynamic raw);
 
   @protected
   RelayMoveNotice dco_decode_box_autoadd_relay_move_notice(dynamic raw);
 
   @protected
   RelayMoveStatus dco_decode_box_autoadd_relay_move_status(dynamic raw);
+
+  @protected
+  SpendingPolicy dco_decode_box_autoadd_spending_policy(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -110,10 +83,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateOffer dco_decode_box_autoadd_update_offer(dynamic raw);
 
   @protected
-  ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
+  VaultSource dco_decode_box_autoadd_vault_source(dynamic raw);
 
   @protected
-  CosignerWords dco_decode_cosigner_words(dynamic raw);
+  VaultTerms dco_decode_box_autoadd_vault_terms(dynamic raw);
+
+  @protected
+  ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
 
   @protected
   DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
@@ -143,6 +119,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo dco_decode_invite_info(dynamic raw);
 
   @protected
+  KeysProgress dco_decode_keys_progress(dynamic raw);
+
+  @protected
   LinkCodeInfo dco_decode_link_code_info(dynamic raw);
 
   @protected
@@ -164,9 +143,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
-  List<CosignerWords> dco_decode_list_cosigner_words(dynamic raw);
-
-  @protected
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
@@ -180,9 +156,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PaymentInput> dco_decode_list_payment_input(dynamic raw);
-
-  @protected
-  List<PendingSeatMove> dco_decode_list_pending_seat_move(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -200,37 +173,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RelayMoveRecord> dco_decode_list_relay_move_record(dynamic raw);
 
   @protected
-  List<RepairInfo> dco_decode_list_repair_info(dynamic raw);
-
-  @protected
-  List<RepairRestart> dco_decode_list_repair_restart(dynamic raw);
-
-  @protected
   List<ScannedPayment> dco_decode_list_scanned_payment(dynamic raw);
-
-  @protected
-  List<SeatKeep> dco_decode_list_seat_keep(dynamic raw);
-
-  @protected
-  List<SeatMove> dco_decode_list_seat_move(dynamic raw);
 
   @protected
   List<SignerName> dco_decode_list_signer_name(dynamic raw);
 
   @protected
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
-
-  @protected
-  MachineCheck dco_decode_machine_check(dynamic raw);
-
-  @protected
-  MachineVerdict dco_decode_machine_verdict(dynamic raw);
-
-  @protected
-  MempoolEvent dco_decode_mempool_event(dynamic raw);
-
-  @protected
-  MempoolStatus dco_decode_mempool_status(dynamic raw);
 
   @protected
   MoveLinkInfo dco_decode_move_link_info(dynamic raw);
@@ -242,22 +191,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
-  ApproveResult? dco_decode_opt_box_autoadd_approve_result(dynamic raw);
-
-  @protected
-  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
-
-  @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
-
-  @protected
-  MachineCheck? dco_decode_opt_box_autoadd_machine_check(dynamic raw);
 
   @protected
   RelayMoveNotice? dco_decode_opt_box_autoadd_relay_move_notice(dynamic raw);
 
   @protected
   RelayMoveStatus? dco_decode_opt_box_autoadd_relay_move_status(dynamic raw);
+
+  @protected
+  SpendingPolicy? dco_decode_opt_box_autoadd_spending_policy(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -287,34 +230,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PendingLinkInfo dco_decode_pending_link_info(dynamic raw);
 
   @protected
-  PendingSeatMove dco_decode_pending_seat_move(dynamic raw);
-
-  @protected
   ProposalInfo dco_decode_proposal_info(dynamic raw);
-
-  @protected
-  ProposalList dco_decode_proposal_list(dynamic raw);
 
   @protected
   ProposalStage dco_decode_proposal_stage(dynamic raw);
 
   @protected
-  ProposeOutcome dco_decode_propose_outcome(dynamic raw);
-
-  @protected
   ReceivedInfo dco_decode_received_info(dynamic raw);
-
-  @protected
-  RecoveryCode dco_decode_recovery_code(dynamic raw);
-
-  @protected
-  RecoveryCodeInfo dco_decode_recovery_code_info(dynamic raw);
-
-  @protected
-  RecoveryProgress dco_decode_recovery_progress(dynamic raw);
-
-  @protected
-  RecoveryStage dco_decode_recovery_stage(dynamic raw);
 
   @protected
   RelayCheck dco_decode_relay_check(dynamic raw);
@@ -335,12 +257,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayStatusInfo dco_decode_relay_status_info(dynamic raw);
 
   @protected
-  RepairInfo dco_decode_repair_info(dynamic raw);
-
-  @protected
-  RepairRestart dco_decode_repair_restart(dynamic raw);
-
-  @protected
   ReviewInfo dco_decode_review_info(dynamic raw);
 
   @protected
@@ -350,34 +266,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest dco_decode_scanned_request(dynamic raw);
 
   @protected
-  SeatInfo dco_decode_seat_info(dynamic raw);
-
-  @protected
-  SeatKeep dco_decode_seat_keep(dynamic raw);
-
-  @protected
-  SeatLinkInfo dco_decode_seat_link_info(dynamic raw);
-
-  @protected
-  SeatMove dco_decode_seat_move(dynamic raw);
-
-  @protected
-  SeatState dco_decode_seat_state(dynamic raw);
-
-  @protected
-  SecureOutcome dco_decode_secure_outcome(dynamic raw);
-
-  @protected
-  SendProgress dco_decode_send_progress(dynamic raw);
-
-  @protected
-  SendStage dco_decode_send_stage(dynamic raw);
-
-  @protected
   SetupProgress dco_decode_setup_progress(dynamic raw);
 
   @protected
   SignerName dco_decode_signer_name(dynamic raw);
+
+  @protected
+  SpendingPolicy dco_decode_spending_policy(dynamic raw);
 
   @protected
   TorState dco_decode_tor_state(dynamic raw);
@@ -401,9 +296,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnapprovedSpendInfo dco_decode_unapproved_spend_info(dynamic raw);
 
   @protected
-  UnapprovedSpends dco_decode_unapproved_spends(dynamic raw);
-
-  @protected
   void dco_decode_unit(dynamic raw);
 
   @protected
@@ -422,10 +314,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultActivityKind dco_decode_vault_activity_kind(dynamic raw);
 
   @protected
+  VaultLog dco_decode_vault_log(dynamic raw);
+
+  @protected
   VaultRelaySettings dco_decode_vault_relay_settings(dynamic raw);
 
   @protected
+  VaultSource dco_decode_vault_source(dynamic raw);
+
+  @protected
+  VaultSourceKind dco_decode_vault_source_kind(dynamic raw);
+
+  @protected
   VaultSummary dco_decode_vault_summary(dynamic raw);
+
+  @protected
+  VaultTerms dco_decode_vault_terms(dynamic raw);
 
   @protected
   ZafeEndpoint dco_decode_zafe_endpoint(dynamic raw);
@@ -440,16 +344,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
-  RustStreamSink<MempoolEvent> sse_decode_StreamSink_mempool_event_Sse(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RustStreamSink<SendProgress> sse_decode_StreamSink_send_progress_Sse(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   RustStreamSink<VaultActivity> sse_decode_StreamSink_vault_activity_Sse(
     SseDeserializer deserializer,
   );
@@ -461,12 +355,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck sse_decode_address_check(SseDeserializer deserializer);
 
   @protected
-  AnchorKind sse_decode_anchor_kind(SseDeserializer deserializer);
-
-  @protected
-  AnchorState sse_decode_anchor_state(SseDeserializer deserializer);
-
-  @protected
   ApproveResult sse_decode_approve_result(SseDeserializer deserializer);
 
   @protected
@@ -476,20 +364,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
-  ApproveResult sse_decode_box_autoadd_approve_result(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
-
-  @protected
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
-
-  @protected
-  MachineCheck sse_decode_box_autoadd_machine_check(
-    SseDeserializer deserializer,
-  );
 
   @protected
   RelayMoveNotice sse_decode_box_autoadd_relay_move_notice(
@@ -498,6 +373,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelayMoveStatus sse_decode_box_autoadd_relay_move_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpendingPolicy sse_decode_box_autoadd_spending_policy(
     SseDeserializer deserializer,
   );
 
@@ -511,10 +391,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateOffer sse_decode_box_autoadd_update_offer(SseDeserializer deserializer);
 
   @protected
-  ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
+  VaultSource sse_decode_box_autoadd_vault_source(SseDeserializer deserializer);
 
   @protected
-  CosignerWords sse_decode_cosigner_words(SseDeserializer deserializer);
+  VaultTerms sse_decode_box_autoadd_vault_terms(SseDeserializer deserializer);
+
+  @protected
+  ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
 
   @protected
   DesktopStoreEntry sse_decode_desktop_store_entry(
@@ -548,6 +431,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
 
   @protected
+  KeysProgress sse_decode_keys_progress(SseDeserializer deserializer);
+
+  @protected
   LinkCodeInfo sse_decode_link_code_info(SseDeserializer deserializer);
 
   @protected
@@ -569,11 +455,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
-  List<CosignerWords> sse_decode_list_cosigner_words(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
     SseDeserializer deserializer,
   );
@@ -591,11 +472,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PaymentInput> sse_decode_list_payment_input(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<PendingSeatMove> sse_decode_list_pending_seat_move(
     SseDeserializer deserializer,
   );
 
@@ -621,23 +497,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<RepairInfo> sse_decode_list_repair_info(SseDeserializer deserializer);
-
-  @protected
-  List<RepairRestart> sse_decode_list_repair_restart(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<ScannedPayment> sse_decode_list_scanned_payment(
     SseDeserializer deserializer,
   );
-
-  @protected
-  List<SeatKeep> sse_decode_list_seat_keep(SseDeserializer deserializer);
-
-  @protected
-  List<SeatMove> sse_decode_list_seat_move(SseDeserializer deserializer);
 
   @protected
   List<SignerName> sse_decode_list_signer_name(SseDeserializer deserializer);
@@ -646,18 +508,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UnapprovedSpendInfo> sse_decode_list_unapproved_spend_info(
     SseDeserializer deserializer,
   );
-
-  @protected
-  MachineCheck sse_decode_machine_check(SseDeserializer deserializer);
-
-  @protected
-  MachineVerdict sse_decode_machine_verdict(SseDeserializer deserializer);
-
-  @protected
-  MempoolEvent sse_decode_mempool_event(SseDeserializer deserializer);
-
-  @protected
-  MempoolStatus sse_decode_mempool_status(SseDeserializer deserializer);
 
   @protected
   MoveLinkInfo sse_decode_move_link_info(SseDeserializer deserializer);
@@ -669,20 +519,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
-  ApproveResult? sse_decode_opt_box_autoadd_approve_result(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
-
-  @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  MachineCheck? sse_decode_opt_box_autoadd_machine_check(
     SseDeserializer deserializer,
   );
 
@@ -693,6 +530,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelayMoveStatus? sse_decode_opt_box_autoadd_relay_move_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpendingPolicy? sse_decode_opt_box_autoadd_spending_policy(
     SseDeserializer deserializer,
   );
 
@@ -728,34 +570,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PendingLinkInfo sse_decode_pending_link_info(SseDeserializer deserializer);
 
   @protected
-  PendingSeatMove sse_decode_pending_seat_move(SseDeserializer deserializer);
-
-  @protected
   ProposalInfo sse_decode_proposal_info(SseDeserializer deserializer);
-
-  @protected
-  ProposalList sse_decode_proposal_list(SseDeserializer deserializer);
 
   @protected
   ProposalStage sse_decode_proposal_stage(SseDeserializer deserializer);
 
   @protected
-  ProposeOutcome sse_decode_propose_outcome(SseDeserializer deserializer);
-
-  @protected
   ReceivedInfo sse_decode_received_info(SseDeserializer deserializer);
-
-  @protected
-  RecoveryCode sse_decode_recovery_code(SseDeserializer deserializer);
-
-  @protected
-  RecoveryCodeInfo sse_decode_recovery_code_info(SseDeserializer deserializer);
-
-  @protected
-  RecoveryProgress sse_decode_recovery_progress(SseDeserializer deserializer);
-
-  @protected
-  RecoveryStage sse_decode_recovery_stage(SseDeserializer deserializer);
 
   @protected
   RelayCheck sse_decode_relay_check(SseDeserializer deserializer);
@@ -776,12 +597,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayStatusInfo sse_decode_relay_status_info(SseDeserializer deserializer);
 
   @protected
-  RepairInfo sse_decode_repair_info(SseDeserializer deserializer);
-
-  @protected
-  RepairRestart sse_decode_repair_restart(SseDeserializer deserializer);
-
-  @protected
   ReviewInfo sse_decode_review_info(SseDeserializer deserializer);
 
   @protected
@@ -791,34 +606,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest sse_decode_scanned_request(SseDeserializer deserializer);
 
   @protected
-  SeatInfo sse_decode_seat_info(SseDeserializer deserializer);
-
-  @protected
-  SeatKeep sse_decode_seat_keep(SseDeserializer deserializer);
-
-  @protected
-  SeatLinkInfo sse_decode_seat_link_info(SseDeserializer deserializer);
-
-  @protected
-  SeatMove sse_decode_seat_move(SseDeserializer deserializer);
-
-  @protected
-  SeatState sse_decode_seat_state(SseDeserializer deserializer);
-
-  @protected
-  SecureOutcome sse_decode_secure_outcome(SseDeserializer deserializer);
-
-  @protected
-  SendProgress sse_decode_send_progress(SseDeserializer deserializer);
-
-  @protected
-  SendStage sse_decode_send_stage(SseDeserializer deserializer);
-
-  @protected
   SetupProgress sse_decode_setup_progress(SseDeserializer deserializer);
 
   @protected
   SignerName sse_decode_signer_name(SseDeserializer deserializer);
+
+  @protected
+  SpendingPolicy sse_decode_spending_policy(SseDeserializer deserializer);
 
   @protected
   TorState sse_decode_tor_state(SseDeserializer deserializer);
@@ -844,9 +638,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  UnapprovedSpends sse_decode_unapproved_spends(SseDeserializer deserializer);
-
-  @protected
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
@@ -867,12 +658,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  VaultLog sse_decode_vault_log(SseDeserializer deserializer);
+
+  @protected
   VaultRelaySettings sse_decode_vault_relay_settings(
     SseDeserializer deserializer,
   );
 
   @protected
+  VaultSource sse_decode_vault_source(SseDeserializer deserializer);
+
+  @protected
+  VaultSourceKind sse_decode_vault_source_kind(SseDeserializer deserializer);
+
+  @protected
   VaultSummary sse_decode_vault_summary(SseDeserializer deserializer);
+
+  @protected
+  VaultTerms sse_decode_vault_terms(SseDeserializer deserializer);
 
   @protected
   ZafeEndpoint sse_decode_zafe_endpoint(SseDeserializer deserializer);
@@ -890,18 +693,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_StreamSink_mempool_event_Sse(
-    RustStreamSink<MempoolEvent> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_StreamSink_send_progress_Sse(
-    RustStreamSink<SendProgress> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_StreamSink_vault_activity_Sse(
     RustStreamSink<VaultActivity> self,
     SseSerializer serializer,
@@ -914,12 +705,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_address_check(AddressCheck self, SseSerializer serializer);
 
   @protected
-  void sse_encode_anchor_kind(AnchorKind self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_anchor_state(AnchorState self, SseSerializer serializer);
-
-  @protected
   void sse_encode_approve_result(ApproveResult self, SseSerializer serializer);
 
   @protected
@@ -929,23 +714,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_approve_result(
-    ApproveResult self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
-
-  @protected
   void sse_encode_box_autoadd_link_hello(
     LinkHello self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_machine_check(
-    MachineCheck self,
     SseSerializer serializer,
   );
 
@@ -962,6 +732,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_spending_policy(
+    SpendingPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -974,13 +750,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_zafe_error(
-    ZafeError self,
+  void sse_encode_box_autoadd_vault_source(
+    VaultSource self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_cosigner_words(CosignerWords self, SseSerializer serializer);
+  void sse_encode_box_autoadd_vault_terms(
+    VaultTerms self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_zafe_error(
+    ZafeError self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_desktop_store_entry(
@@ -1019,6 +804,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_keys_progress(KeysProgress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_link_code_info(LinkCodeInfo self, SseSerializer serializer);
 
   @protected
@@ -1044,12 +832,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_cosigner_words(
-    List<CosignerWords> self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_list_desktop_store_entry(
@@ -1082,12 +864,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_pending_seat_move(
-    List<PendingSeatMove> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -1115,28 +891,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_repair_info(
-    List<RepairInfo> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_repair_restart(
-    List<RepairRestart> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_scanned_payment(
     List<ScannedPayment> self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_list_seat_keep(List<SeatKeep> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_seat_move(List<SeatMove> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_signer_name(
@@ -1151,21 +909,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_machine_check(MachineCheck self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_machine_verdict(
-    MachineVerdict self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_mempool_event(MempoolEvent self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mempool_status(MempoolStatus self, SseSerializer serializer);
-
-  @protected
   void sse_encode_move_link_info(MoveLinkInfo self, SseSerializer serializer);
 
   @protected
@@ -1175,23 +918,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_box_autoadd_approve_result(
-    ApproveResult? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
-
-  @protected
   void sse_encode_opt_box_autoadd_link_hello(
     LinkHello? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_machine_check(
-    MachineCheck? self,
     SseSerializer serializer,
   );
 
@@ -1204,6 +932,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_relay_move_status(
     RelayMoveStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_spending_policy(
+    SpendingPolicy? self,
     SseSerializer serializer,
   );
 
@@ -1250,46 +984,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_pending_seat_move(
-    PendingSeatMove self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_proposal_info(ProposalInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_proposal_list(ProposalList self, SseSerializer serializer);
 
   @protected
   void sse_encode_proposal_stage(ProposalStage self, SseSerializer serializer);
 
   @protected
-  void sse_encode_propose_outcome(
-    ProposeOutcome self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_received_info(ReceivedInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_recovery_code(RecoveryCode self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_recovery_code_info(
-    RecoveryCodeInfo self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_recovery_progress(
-    RecoveryProgress self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_recovery_stage(RecoveryStage self, SseSerializer serializer);
 
   @protected
   void sse_encode_relay_check(RelayCheck self, SseSerializer serializer);
@@ -1325,12 +1026,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_repair_info(RepairInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_repair_restart(RepairRestart self, SseSerializer serializer);
-
-  @protected
   void sse_encode_review_info(ReviewInfo self, SseSerializer serializer);
 
   @protected
@@ -1346,34 +1041,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_seat_info(SeatInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_seat_keep(SeatKeep self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_seat_link_info(SeatLinkInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_seat_move(SeatMove self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_seat_state(SeatState self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_secure_outcome(SecureOutcome self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_send_progress(SendProgress self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_send_stage(SendStage self, SseSerializer serializer);
-
-  @protected
   void sse_encode_setup_progress(SetupProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_signer_name(SignerName self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_spending_policy(
+    SpendingPolicy self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_tor_state(TorState self, SseSerializer serializer);
@@ -1400,12 +1077,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_unapproved_spends(
-    UnapprovedSpends self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
@@ -1427,13 +1098,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_vault_log(VaultLog self, SseSerializer serializer);
+
+  @protected
   void sse_encode_vault_relay_settings(
     VaultRelaySettings self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_vault_source(VaultSource self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vault_source_kind(
+    VaultSourceKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_vault_summary(VaultSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vault_terms(VaultTerms self, SseSerializer serializer);
 
   @protected
   void sse_encode_zafe_endpoint(ZafeEndpoint self, SseSerializer serializer);

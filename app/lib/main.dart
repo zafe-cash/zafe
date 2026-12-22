@@ -15,7 +15,6 @@ import 'src/core/platform/instance_lock.dart';
 import 'src/core/platform/orientation_policy.dart';
 import 'src/core/platform/share_cache.dart';
 import 'src/core/security/desktop_secrets.dart';
-import 'src/core/storage/computer_signing.dart';
 import 'src/core/storage/zafe_paths.dart';
 import 'src/desktop/desk_link.dart' show dropPendingLink;
 import 'src/notifications/vault_watch.dart';
@@ -53,15 +52,8 @@ Future<void> main() async {
   });
   await RustLib.init();
   await openSealedStore();
-  initLogCache(dir: (await ZafePaths.get()).logDir);
-  await initComputerSigning();
-  const seatWait = int.fromEnvironment(
-    'ZAFE_SEAT_MOVE_WAIT_SECS',
-    defaultValue: -1,
-  );
-  if (kDebugMode && seatWait >= 0) {
-    debugSeatMoveWait(secs: BigInt.from(seatWait));
-  }
+  final paths = await ZafePaths.get();
+  initStorage(logDir: paths.logDir, vaultsDir: paths.vaultsDir);
   if ((await SharedPreferences.getInstance()).getBool(kUseTorKey) ?? false) {
     torRequest();
   }

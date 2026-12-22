@@ -4,8 +4,10 @@ use zafe_proto::{
     Identity, IdentityPublic, MailboxId,
 };
 
+use crate::file_key::FileKey;
+
 const ARRIVAL_DOMAIN: &[u8] = b"Zafe relay move arrival v1";
-const STATE_KEY_DOMAIN: &str = "Zafe relay move state key v1";
+const STATE_KEY_DOMAIN: &str = "Zafe relay move state key v2";
 const MOVE_ID_DOMAIN: &str = "Zafe relay move id v1";
 
 pub const MOVE_LIFETIME_SECS: u64 = 14 * 24 * 3600;
@@ -198,26 +200,26 @@ impl MoveState {
         !self.switched && !self.cancelled && !self.moved_seen && !self.target.expired(now)
     }
 
-    fn file_key(vault_secret: &[u8; 32]) -> crate::nonce_store::NonceKey {
-        crate::nonce_store::NonceKey::from_raw(blake3::derive_key(STATE_KEY_DOMAIN, vault_secret))
+    fn file_key(log_key: &[u8; 32]) -> FileKey {
+        FileKey::from_raw(blake3::derive_key(STATE_KEY_DOMAIN, log_key))
     }
 
     fn file_name(vault: &MailboxId) -> String {
         format!("{}.move", hex::encode(vault))
     }
 
-    pub fn load(dir: &std::path::Path, vault: &MailboxId, vault_secret: &[u8; 32]) -> Option<Self> {
+    pub fn load(dir: &std::path::Path, vault: &MailboxId, log_key: &[u8; 32]) -> Option<Self> {
         let name = Self::file_name(vault);
         let bytes = std::fs::read(dir.join(&name)).ok()?;
         let body = version::unframe(Format::MoveState, &bytes).ok()?;
-        let plain = Self::file_key(vault_secret).open(&name, body)?;
+        let plain = Self::file_key(log_key).open(&name, body)?;
         postcard::from_bytes(&plain).ok()
     }
 
-    pub fn save(&self, dir: &std::path::Path, vault_secret: &[u8; 32]) -> std::io::Result<()> {
+    pub fn save(&self, dir: &std::path::Path, log_key: &[u8; 32]) -> std::io::Result<()> {
         let name = Self::file_name(&self.target.vault_id);
         let plain = postcard::to_allocvec(self).map_err(std::io::Error::other)?;
-        let sealed = Self::file_key(vault_secret).seal(&name, &plain);
+        let sealed = Self::file_key(log_key).seal(&name, &plain);
         std::fs::create_dir_all(dir)?;
         crate::durable::write(&dir.join(name), &version::frame(Format::MoveState, &sealed))
     }

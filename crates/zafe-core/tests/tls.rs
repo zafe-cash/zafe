@@ -13,7 +13,7 @@ use tokio_rustls::{
     server::TlsStream,
     TlsAcceptor,
 };
-use zafe_core::{relay_client::RelayClient, wallet};
+use zafe_core::{lightwalletd, relay_client::RelayClient};
 use zafe_proto::Identity;
 
 struct TlsListener {
@@ -156,7 +156,7 @@ async fn relay_client_checks_the_hostname() {
 #[tokio::test]
 async fn lightwalletd_client_uses_tls_for_https() {
     let mut server = start_tls_relay().await;
-    let err = wallet::connect(&format!("https://localhost:{}", server.port))
+    let err = lightwalletd::connect(&format!("https://localhost:{}", server.port))
         .await
         .expect_err("self-signed must be refused");
     assert!(
@@ -166,7 +166,7 @@ async fn lightwalletd_client_uses_tls_for_https() {
     assert!(
         matches!(
             err,
-            wallet::WalletError::Remote {
+            lightwalletd::ServerError::Remote {
                 failure: zafe_core::net::NetFailure::Tls,
                 ..
             }
@@ -181,7 +181,7 @@ async fn lightwalletd_client_uses_tls_for_https() {
 async fn public_testnet_lightwalletd_over_tls() {
     let endpoint = std::env::var("ZAFE_TESTNET_LIGHTWALLETD")
         .unwrap_or_else(|_| "https://testnet.zec.rocks:443".into());
-    let mut client = wallet::connect(&endpoint).await.expect("connect");
-    let height = wallet::latest_height(&mut client).await.expect("tip");
+    let mut client = lightwalletd::connect(&endpoint).await.expect("connect");
+    let height = lightwalletd::latest_height(&mut client).await.expect("tip");
     assert!(height > 3_000_000, "testnet tip {height}");
 }

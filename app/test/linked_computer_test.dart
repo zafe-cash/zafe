@@ -13,7 +13,7 @@ import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
-import 'package:zafe/src/rust/api/proposals.dart' as rust;
+import 'package:zafe/src/rust/api/payments.dart' as rust;
 
 const _address =
     'uregtest1zkuzfv5m3yhv2j4fmvq5rjurkxenxyq8r7h4daun2zkznrjaa8ra8asgdm8wwgwjvlwwrxx7347r8w0ee6dqyw4rufw4wg9djwcr6frzkezmdw6dud3wsm99eany5r8wgsctlxquu009nzd6hsme2tcsk0v3sgjvxa70er7h27z5epr67p5q767s2z5gt88paru56mxpm6pwz0cu35m';
@@ -45,7 +45,7 @@ void main() {
     expect(linked.isLinked, isTrue);
     expect(linked.canSign, isFalse);
     expect(linked.material, isNull);
-    final seat = VaultState(
+    final member = VaultState(
       vaults: [
         StoredVault(
           id: 'aa',
@@ -56,8 +56,12 @@ void main() {
       ],
       activeId: 'aa',
     );
-    expect(seat.canSign, isTrue);
-    expect(seat.isLinked, isFalse, reason: 'a seat wins over a stale view');
+    expect(member.canSign, isTrue);
+    expect(
+      member.isLinked,
+      isFalse,
+      reason: 'membership wins over a stale view',
+    );
   });
 
   test('a link record survives the store and unknown fields fall back', () {

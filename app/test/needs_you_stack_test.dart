@@ -9,7 +9,7 @@ import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
-import 'package:zafe/src/rust/api/proposals.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'vault_updates_test.dart' show proposal;
 
