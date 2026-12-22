@@ -58,6 +58,18 @@ List<VaultUpdate> updates(
 );
 
 void main() {
+  test('a delayed payment is announced once, however it is voted on', () {
+    ProposalInfo waiting(MyVote vote) =>
+        proposal('w', stage: ProposalStage.waiting, myVote: vote);
+    final open = snapshotOf([proposal('w')]);
+    final before = snapshotOf([waiting(MyVote.none)]);
+    expect(
+      updates(open, [waiting(MyVote.none)]).single.title,
+      'Grants: payment approved',
+    );
+    expect(updates(before, [waiting(MyVote.approved)]), isEmpty);
+  });
+
   test('signers this device named are mentioned by name', () {
     const names = {'aa': 'Alice', 'bb': 'Bob'};
     List<VaultUpdate> named(

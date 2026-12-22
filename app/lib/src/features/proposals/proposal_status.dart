@@ -66,7 +66,7 @@ String _title(rust.ProposalInfo p) => switch (p.stage) {
     p.myVote == rust.MyVote.none
         ? 'Needs your approval'
         : 'Waiting for approvals',
-  rust.ProposalStage.waiting => 'Waiting out the delay',
+  rust.ProposalStage.waiting => 'Waiting',
   rust.ProposalStage.approved => 'Ready to send',
   rust.ProposalStage.rejected => 'Rejected',
   rust.ProposalStage.cancelled => 'Cancelled',

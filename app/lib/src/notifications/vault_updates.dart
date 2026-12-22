@@ -116,6 +116,7 @@ List<VaultUpdate> vaultUpdates({
       case rust.ProposalStage.expired:
         break;
       case rust.ProposalStage.waiting:
+        if (beforeStage == rust.ProposalStage.waiting.name) break;
         out.add(
           update('payment approved', '$what. It sends itself after the delay.'),
         );

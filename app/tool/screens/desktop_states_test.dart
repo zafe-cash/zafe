@@ -248,7 +248,12 @@ void main() {
       for (final (size, scale, tag) in [
         (const Size(1280, 800), 1.0, ''),
         (const Size(940, 560), 2.0, '-min-200'),
+        (const Size(360, 1100), 1.0, '-phone'),
+        (const Size(360, 640), 2.0, '-phone-200'),
       ]) {
+        debugDefaultTargetPlatformOverride = tag.startsWith('-phone')
+            ? TargetPlatform.android
+            : TargetPlatform.linux;
         for (final (theme, data) in [
           ('light', AppThemeData.light),
           ('dark', AppThemeData.dark),

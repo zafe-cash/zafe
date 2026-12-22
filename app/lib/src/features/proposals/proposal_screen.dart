@@ -458,7 +458,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       case rust.ProposalStage.waiting:
         return [
           Text(
-            '${sendsIn(p, height)}. Zafe sends it by itself.',
+            'Zafe sends it by itself.',
             textAlign: TextAlign.center,
             style: note,
           ),

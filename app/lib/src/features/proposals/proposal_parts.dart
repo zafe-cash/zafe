@@ -164,9 +164,8 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
     final p = widget.proposal;
     final hide = ref.watch(privacyModeProvider);
     final payment = p.payments.isEmpty ? null : p.payments.first;
-    final review = payment == null
-        ? ref.watch(proposalReviewProvider(p.id)).value
-        : null;
+    final review = ref.watch(proposalReviewProvider(p.id)).value;
+    final paidPublicly = review?.verified == true ? review!.isPublic : null;
     final amountZat = payment != null
         ? p.totalZat
         : review?.verified == true
@@ -252,12 +251,14 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AppIcon(
-                      AppIcons.shieldKeyhole,
-                      size: 14,
-                      color: colors.icon.brand,
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
+                    if (paidPublicly != null) ...[
+                      AppIcon(
+                        paidPublicly ? AppIcons.eye : AppIcons.shieldKeyhole,
+                        size: 14,
+                        color: colors.icon.brand,
+                      ),
+                      const SizedBox(width: AppSpacing.xxs),
+                    ],
                     Flexible(
                       child: Text(
                         p.payments.length > 1
@@ -280,6 +281,18 @@ class _PaymentRequestViewState extends ConsumerState<PaymentRequestView> {
               ),
             ),
           ),
+        if (paidPublicly == true) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            p.payments.length > 1
+                ? 'Includes a public address. Anyone can see that payment.'
+                : 'Public address. Anyone can see this payment.',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+        ],
         if (payment != null &&
             p.payments.length == 1 &&
             payment.memo.isNotEmpty) ...[

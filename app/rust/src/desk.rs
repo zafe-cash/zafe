@@ -24,10 +24,11 @@ const RECENT: Duration = Duration::from_secs(30);
 
 type Key = ([u8; 16], [u8; 32]);
 type Turns = HashMap<Key, Arc<tokio::sync::Mutex<()>>>;
+type Seen = HashMap<Key, (Instant, Arc<Overview>)>;
 
 static VAULTS_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
-static SEEN: Mutex<Option<HashMap<Key, (Instant, Arc<Overview>)>>> = Mutex::new(None);
+static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
 
 fn locked<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)

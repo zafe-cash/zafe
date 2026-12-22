@@ -153,6 +153,14 @@ class DeskReviewDocument extends ConsumerWidget {
                 child: GroupedAddress(address: p.payments[i].address),
               ),
             ],
+            if (p.payments.length > 1 && (r?.isPublic ?? false))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(36, 14, 36, 0),
+                child: Text(
+                  'Includes a public address. Anyone can see that payment.',
+                  style: DesktopType.body.copyWith(color: d.inkSecondary),
+                ),
+              ),
             if (p.payments.length == 1 && p.payments.first.memo.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(36, 18, 36, 0),
