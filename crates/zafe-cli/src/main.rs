@@ -22,6 +22,7 @@ const VIEW_FILE: &str = "view.bin";
 const LINK_CODE_FILE: &str = "link-code.txt";
 const LINK_PINNED_FILE: &str = "link-pinned.bin";
 const LOG_DIR: &str = "log";
+const STATE_DIR: &str = "state";
 
 #[derive(Parser)]
 #[command(

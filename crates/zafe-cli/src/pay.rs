@@ -315,8 +315,10 @@ pub async fn run(
 }
 
 pub(crate) fn vault_files(home: &Home, material: &VaultMaterial) -> Result<VaultFiles> {
-    let key = home.file_key(&material.descriptor.vault_id)?;
-    Ok(VaultFiles::new(home.0.clone(), key))
+    let vault_id = material.descriptor.vault_id;
+    let key = home.file_key(&vault_id)?;
+    let dir = home.0.join(crate::STATE_DIR).join(hex::encode(vault_id));
+    Ok(VaultFiles::new(dir, key))
 }
 
 async fn policy<S: ChainServer>(
