@@ -52,7 +52,7 @@ void main() {
   test('held line leads with what is free and says until when', () {
     expect(
       heldLine(_balance(), [waiting], clock: clockAt(), me: me),
-      '42.3748 free · 100.00 held until $out',
+      '42.3748 free · 100 held until $out',
     );
     expect(
       heldLine(_balance(held: 0), [waiting], clock: clockAt(), me: me),
@@ -64,7 +64,7 @@ void main() {
     final mine = pay('m', author: me, approvals: [me]);
     expect(
       heldLine(_balance(), [mine], clock: clockAt(), me: me),
-      '42.3748 free · 100.00 set aside for your payment',
+      '42.3748 free · 100 set aside for your payment',
     );
   });
 
@@ -88,7 +88,7 @@ void main() {
         clock: late,
         me: me,
       ),
-      '42.3748 free · 100.00 held until ${dayOf(expires)}',
+      '42.3748 free · 100 held until ${dayOf(expires)}',
     );
   });
 

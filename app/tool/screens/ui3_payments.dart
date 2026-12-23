@@ -9,7 +9,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_review_row.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
-import 'package:zafe/src/features/proposals/proposal_status.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 import 'package:zafe/src/features/received/received_row.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -203,8 +203,8 @@ rust.ProposalInfo _sent(String id, num amount, int at) => payment(
 
 List<Widget> recentRows() => [
   ReceivedRow(received: received.first, onTap: () {}),
-  ProposalRow(proposal: _sent('s2', 15.5, 1797680000), onTap: () {}),
-  ProposalRow(proposal: _sent('s1', 3, 1797500000), onTap: () {}),
+  PaymentRow(proposal: _sent('s2', 15.5, 1797680000), hideAmount: false),
+  PaymentRow(proposal: _sent('s1', 3, 1797500000), hideAmount: false),
 ];
 
 Widget askCard({

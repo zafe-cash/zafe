@@ -19,6 +19,7 @@ import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
+import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_parts.dart';
 import '../proposals/proposal_status.dart';
@@ -86,7 +87,7 @@ class PaymentPageBody extends ConsumerWidget {
           label: 'Holds',
           value: hide
               ? zec(p.holdsZat)
-              : '${zec(p.holdsZat)} (${ZecAmount.fromZatoshi(p.totalZat).activity.amountText} + ${ZecAmount.fromZatoshi(checked.changeZat).activity.amountText} change)',
+              : '${zecText(p.holdsZat)} (${ZecAmount.fromZatoshi(p.totalZat).activity.amountText} + ${ZecAmount.fromZatoshi(checked.changeZat).activity.amountText} change)',
         ),
       if (checked != null)
         DetailRow(
@@ -136,7 +137,16 @@ class PaymentPageBody extends ConsumerWidget {
             chip: PayeeChip(
               address: payment.address,
               recipients: p.payments.length,
-              isPublic: checked?.isPublic,
+              isPublic:
+                  checked?.isPublic ??
+                  (p.payments.length > 1
+                      ? null
+                      : payments_api
+                            .checkAddress(
+                              networkName: kZafeNetwork,
+                              address: payment.address,
+                            )
+                            .isPublic),
               onCard: true,
               onTap: () => showMobileAddressVerifySheet(
                 context,
@@ -306,7 +316,16 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           PayeeChip(
             address: payment.address,
             recipients: p.payments.length,
-            isPublic: checked?.isPublic,
+            isPublic:
+                checked?.isPublic ??
+                (p.payments.length > 1
+                    ? null
+                    : payments_api
+                          .checkAddress(
+                            networkName: kZafeNetwork,
+                            address: payment.address,
+                          )
+                          .isPublic),
             firstPayment: model.firstPayment,
             onTap: () => showMobileAddressVerifySheet(
               context,

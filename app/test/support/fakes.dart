@@ -23,6 +23,8 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/providers/zec_price_provider.dart';
+import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
@@ -374,7 +376,19 @@ class FakeSeen extends SeenCancels {
   }
 }
 
+class FakePrice extends ZecPriceNotifier {
+  @override
+  double? build() => null;
+}
+
+class FakeUpdate extends AppUpdateNotifier {
+  @override
+  AppUpdateState build() => AppUpdateState.values.first;
+}
+
 List<Override> homeOverrides() => [
+  zecPriceProvider.overrideWith(FakePrice.new),
+  appUpdateProvider.overrideWith(FakeUpdate.new),
   seenCancelsProvider.overrideWith(FakeSeen.new),
   receivedProvider.overrideWith(FakeReceived.new),
   unapprovedSpendsProvider.overrideWith(FakeSpends.new),

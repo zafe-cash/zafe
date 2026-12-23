@@ -62,6 +62,7 @@ final _waiting = pay(
 );
 
 void main() {
+  setUpAll(mockBridge);
   testWidgets('waiting page shows the date and one quiet cancel', (
     tester,
   ) async {

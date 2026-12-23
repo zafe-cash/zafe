@@ -20,7 +20,7 @@ import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/payments/payment_page.dart';
-import 'package:zafe/src/features/proposals/proposal_status.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/features/received/received_row.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/features/settings/vault_protection_screen.dart';
@@ -210,7 +210,7 @@ Widget _home() => Builder(
                       ),
                       onTap: () {},
                     ),
-                    ProposalRow(
+                    PaymentRow(
                       proposal: _proposal(
                         'p3',
                         300000000,
@@ -219,9 +219,9 @@ Widget _home() => Builder(
                         author: _ravi,
                         createdAt: 1789600000,
                       ),
-                      onTap: () {},
+                      hideAmount: false,
                     ),
-                    ProposalRow(
+                    PaymentRow(
                       proposal: _proposal(
                         'p4',
                         80000000,
@@ -229,7 +229,7 @@ Widget _home() => Builder(
                         approvals: const [_maya, _me],
                         createdAt: 1789100000,
                       ),
-                      onTap: () {},
+                      hideAmount: false,
                     ),
                   ]) ...[row, const SizedBox(height: AppSpacing.s)],
                 ],

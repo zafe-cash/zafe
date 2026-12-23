@@ -245,7 +245,7 @@ class HomeView extends ConsumerWidget {
             MobileTopNav.account(
               accountName: ref.watch(activeVaultNameProvider) ?? summary.name,
               syncLabel: syncLabel,
-              syncLabelColor: failing
+              syncLabelColor: failing || syncLabel == 'Server behind'
                   ? colors.sync.textError
                   : tor.enabled
                   ? colors.sync.torText

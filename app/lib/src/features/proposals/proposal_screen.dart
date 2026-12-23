@@ -292,15 +292,22 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             input(replacesOld: ref.watch(proposalReplacesProvider(p.id)).value),
           )
         : first;
+    final actions = _actions(p, model, send: send);
     return PopScope(
       canPop: !sending,
       child: ZafeScreen(
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
+        bottom: actions.isEmpty
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: actions,
+              ),
         children: [
           PaymentPageBody(input: input(), model: model, send: send),
-          const SizedBox(height: AppSpacing.lg),
-          ..._actions(p, model, send: send),
+          const SizedBox(height: AppSpacing.md),
         ],
       ),
     );

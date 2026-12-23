@@ -66,7 +66,7 @@ String? heldLine(
   required String? me,
 }) {
   if (balance == null || balance.heldZat <= BigInt.zero) return null;
-  String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).balance.amountText;
+  String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
   final lead = '${zec(balance.spendableZat)} free · ${zec(balance.heldZat)}';
   final holders = proposals.where(_holds).toList();
   if (holders.isEmpty || clock == null) return '$lead held';

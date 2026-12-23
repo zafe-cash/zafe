@@ -7,9 +7,10 @@ import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/payments/payment_page.dart';
-import 'package:zafe/src/features/proposals/proposal_timeline.dart';
+import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 
+import 'support/fakes.dart' show mockBridge;
 import 'vault_updates_test.dart' show proposal;
 
 class _Privacy extends PrivacyModeNotifier {
@@ -18,6 +19,7 @@ class _Privacy extends PrivacyModeNotifier {
 }
 
 void main() {
+  setUpAll(mockBridge);
   final alice = 'a1' * 32, bob = 'b0' * 32, mallory = 'c3' * 32;
   final members = [alice, bob, mallory];
 
@@ -69,7 +71,15 @@ void main() {
         isFalse,
         reason: shown,
       );
-      final steps = timelineSteps(p, members: members, me: bob, names: names);
+      final steps = paymentHistory(
+        PaymentPageInput(
+          proposal: p,
+          me: bob,
+          members: members,
+          names: names,
+          clock: null,
+        ),
+      );
       expect(steps.first.title, contains('c3c3c3...c3c3'));
     });
   }

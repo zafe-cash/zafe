@@ -831,7 +831,10 @@ void main() {
           ...vaultOverrides(
             items: c.items,
             calls: [],
-            vault: FakeVaultState(held: c.held),
+            vault: FakeVaultState(
+              held: c.held,
+              at: c.name.contains('behind') ? null : c.clockNow,
+            ),
             review: c.review,
             policy: c.policy ?? _pol(),
             quote: c.quote,
