@@ -274,7 +274,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let mine_alone = vault_ops::propose_payment(a.source(), server(), pay(ZEC)).unwrap();
     let cancel = vault_ops::cancel_proposal(a.source(), server(), mine_alone.clone()).unwrap();
     assert_eq!(cancel.missing_signatures, 1);
-    let held = vault_ops::propose_payment(a.source(), server(), pay(ZEC)).unwrap_err();
+    let held = vault_ops::propose_payment(b.source(), server(), pay(ZEC)).unwrap_err();
     assert_eq!(held.kind, ZafeErrorKind::PaymentRefused);
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelling);
     mine(1);
