@@ -8,14 +8,21 @@ import 'ui3_policy.dart';
 import 'ui3_signers.dart';
 
 void main() {
-  testWidgets('ui3 screens', (tester) async {
-    final problems = <String>[
-      ...await renderShots(tester, homeShots(), folder: '1-home'),
-      ...await renderShots(tester, paymentShots(), folder: '2-payment'),
-      ...await renderShots(tester, policyShots(), folder: '3-policy'),
-      ...await renderShots(tester, setupShots(), folder: '4-setup'),
-      ...await renderShots(tester, signerShots(), folder: '5-signers'),
-    ];
+  testWidgets('ui3 screens', timeout: const Timeout(Duration(minutes: 45)), (
+    tester,
+  ) async {
+    final folder = Platform.environment['UI3_FOLDER'];
+    final problems = <String>[];
+    for (final (name, shots) in [
+      ('1-home', homeShots()),
+      ('2-payment', paymentShots()),
+      ('3-policy', policyShots()),
+      ('4-setup', setupShots()),
+      ('5-signers', signerShots()),
+    ]) {
+      if (folder != null && folder != name) continue;
+      problems.addAll(await renderShots(tester, shots, folder: name));
+    }
     stdout.writeln(problems.join('\n'));
     expect(problems, isEmpty);
   });

@@ -17,17 +17,16 @@ import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/row_amount.dart';
-import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 import 'package:zafe/src/features/vaults/vault_emblem.dart';
 
 import 'ui3_kit.dart';
 
 const kTicker = kZcashDefaultCurrencyTicker;
-const goesOutDay = 'Thu, Dec 24';
-const goesOutTime = 'Thu, Dec 24, around 10:00';
-const approveByDay = 'Wed, Dec 23';
-const approveByTime = 'Wed, Dec 23, around 10:00';
+const goesOutDay = 'Thu, Dec\u00a024';
+const goesOutTime = 'Thu, Dec\u00a024, around\u00a010:00';
+const approveByDay = 'Wed, Dec\u00a023';
+const approveByTime = 'Wed, Dec\u00a023, around\u00a010:00';
 const sendByDay = 'Sat, Dec 26';
 const payeeShort = 'u1k3v8m .... f6d8s0a';
 
@@ -95,7 +94,9 @@ class StepRow extends StatelessWidget {
     this.amount,
     this.faded = false,
     this.chevron = false,
+    this.leading,
   });
+  final Widget? leading;
   final String icon;
   final String title;
   final String detail;
@@ -128,7 +129,9 @@ class StepRow extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: AppIcon(icon, size: 18, color: colors.icon.regular),
+                child:
+                    leading ??
+                    AppIcon(icon, size: 18, color: colors.icon.regular),
               ),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
@@ -144,7 +147,7 @@ class StepRow extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      detail,
+                      large ? detail.replaceAll('\u00a0', ' ') : detail,
                       style: AppTypography.labelLarge.copyWith(
                         color: colors.text.secondary,
                       ),
@@ -421,7 +424,9 @@ class ProtoHome extends ConsumerWidget {
     this.inProgress = const [],
     this.recent = const [],
     this.canPay = true,
+    this.sync = 'Synced',
   });
+  final String sync;
   final num total;
   final String? heldText;
   final List<Widget> notices;
@@ -437,25 +442,17 @@ class ProtoHome extends ConsumerWidget {
       bottom: false,
       child: Column(
         children: [
-          const MobileTopNav.account(
+          MobileTopNav.account(
             accountName: 'Grants',
-            syncLabel: 'Synced',
-            avatar: VaultEmblem(vaultId: vaultId),
+            syncLabel: sync,
+            avatar: const VaultEmblem(vaultId: vaultId),
           ),
           Expanded(
             child: MobileTopScrollFade(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                 children: [
-                  BalanceCard(
-                    totalZat: BigInt.from(zec(total)),
-                    fiatText: null,
-                    heldText: heldText,
-                    hidden: false,
-                    onToggle: () {},
-                    threshold: 2,
-                    members: 3,
-                  ),
+                  BalanceX(total: total, line: heldText),
                   gapS,
                   Row(
                     children: [
@@ -517,20 +514,23 @@ class ProtoHome extends ConsumerWidget {
                     child: inProgress.isEmpty
                         ? const SizedBox(width: double.infinity)
                         : Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.xs,
-                              vertical: AppSpacing.s,
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.s,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const SectionHead('In progress'),
-                                gapM,
-                                for (var i = 0; i < inProgress.length; i++) ...[
-                                  if (i > 0) gapS,
-                                  inProgress[i],
+                            child: MobileSurfaceCard(
+                              cornerRadius: AppRadii.large,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SectionHead('In progress'),
+                                  gapS,
+                                  for (
+                                    var i = 0;
+                                    i < inProgress.length;
+                                    i++
+                                  ) ...[if (i > 0) gapS, inProgress[i]],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                   ),
@@ -572,7 +572,7 @@ class RuleCard extends StatelessWidget {
     super.key,
     this.limit = '50',
     this.period = '7 days',
-    this.delay = '1 day',
+    this.delay = '2 days',
     this.k = 2,
     this.n = 3,
   });
@@ -617,7 +617,7 @@ class RuleCard extends StatelessWidget {
           const DetailDivider(),
           part(
             'Above that',
-            'Approve within 1 day. It goes out $delay after that, unless a signer cancels it.',
+            'Goes out $delay after it is proposed, unless a signer cancels it. Approve in the first day.',
           ),
         ],
       ),
@@ -951,4 +951,122 @@ class SettingsGroup extends StatelessWidget {
       ],
     ),
   );
+}
+
+class BalanceX extends StatelessWidget {
+  const BalanceX({super.key, required this.total, this.line});
+  final num total;
+  final String? line;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = context.colors.vaultCard;
+    final whole = total.toStringAsFixed(4);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+      decoration: BoxDecoration(
+        color: card.background,
+        borderRadius: BorderRadius.circular(AppRadii.large),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AppIcon(
+                AppIcons.zcashCurrency,
+                size: 18,
+                color: card.textSecondary,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  'Vault balance',
+                  style: AppTypography.labelMedium.copyWith(
+                    color: card.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: card.chip,
+                  borderRadius: BorderRadius.circular(AppRadii.xSmall),
+                ),
+                alignment: Alignment.center,
+                child: AppIcon(AppIcons.eye, size: 16, color: card.text),
+              ),
+            ],
+          ),
+          const SizedBox(height: 56),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: whole,
+                    style: AppTypography.hero.copyWith(color: card.text),
+                  ),
+                  TextSpan(
+                    text: ' $kTicker',
+                    style: AppTypography.heroTicker.copyWith(
+                      color: card.ticker,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topLeft,
+            child: line == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    child: Text(
+                      line!,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: card.textSecondary,
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                Container(
+                  width: 10,
+                  height: 10,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i < 2 ? card.accent : null,
+                    border: Border.all(
+                      color: i < 2 ? card.accent : card.emptyDot,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  '2 of 3 signers to send',
+                  style: AppTypography.labelSmall.copyWith(
+                    color: card.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
 import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
-import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
@@ -10,9 +9,7 @@ import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_review_row.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
-import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 import 'package:zafe/src/features/received/received_row.dart';
@@ -20,94 +17,10 @@ import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'ui3_kit.dart';
 import 'ui3_parts.dart';
+import 'ui3_parts2.dart';
 
 const _done = stDone;
-const _now = stNow;
 const _failed = stFailed;
-
-final _ask = payment(
-  'ask',
-  80,
-  memo: 'Q1 grants',
-  approvals: const [maya],
-  oneMemberCancels: true,
-  sendsAtHeight: tipHeight + 6912,
-  expiryHeight: tipHeight + 6912 * 2,
-);
-
-final _small = payment('small', 12.5, memo: 'Audit', approvals: const [maya]);
-
-List<Widget> recentRows() => [
-  ReceivedRow(received: received.first, onTap: () {}),
-  ProposalRow(
-    proposal: payment(
-      's1',
-      3,
-      stage: rust.ProposalStage.sent,
-      approvals: const [maya, me],
-      createdAt: 1797500000,
-    ),
-    onTap: () {},
-  ),
-];
-
-Widget _askCard({String detail = 'Q1 grants · waits until $goesOutDay'}) =>
-    RequestCard(
-      tileKey: maya,
-      who: 'Maya',
-      amount: '80',
-      detail: detail,
-      action: 'Approve',
-      onTap: () {},
-      onAction: () {},
-      onDecline: () {},
-    );
-
-const _waitingRow = StepRow(
-  icon: AppIcons.time,
-  title: 'Goes out $goesOutDay',
-  detail: 'Approved by Maya and you',
-  amount: '80',
-);
-
-const _held = '100 held until $goesOutDay · 42.3748 free';
-
-Widget _request({
-  required rust.ProposalInfo p,
-  Widget? note,
-  bool blocked = false,
-}) => ZafeScreen(
-  title: 'Payment request',
-  bottom: Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ActionButton(
-        label: 'Approve',
-        icon: AppIcons.check,
-        doneLabel: 'Approved',
-        enabled: !blocked,
-        onPressed: () async {},
-      ),
-      gap,
-      ActionButton(
-        label: 'Decline',
-        variant: AppButtonVariant.ghost,
-        onPressed: () async {},
-      ),
-    ],
-  ),
-  children: [
-    PaymentRequestView(
-      proposal: p,
-      members: members3,
-      me: me,
-      names: names,
-      height: tipHeight,
-      note: note,
-    ),
-  ],
-);
 
 Widget _compose({
   required String amount,
@@ -124,7 +37,16 @@ Widget _compose({
       body: SafeArea(
         child: Column(
           children: [
-            MobileTopNav.back(title: 'Enter amount', onBack: () {}),
+            MobileTopNav.back(
+              title: 'Enter amount',
+              onBack: () {},
+              titleMaxLines: MediaQuery.textScalerOf(context).scale(10) > 13
+                  ? 2
+                  : 1,
+              height: MediaQuery.textScalerOf(context).scale(10) > 13
+                  ? 104
+                  : 72,
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -271,42 +193,236 @@ Widget _compose({
   },
 );
 
+List<Widget> recentRows() => [
+  ReceivedRow(received: received.first, onTap: () {}),
+  ProposalRow(
+    proposal: payment(
+      's1',
+      3,
+      stage: rust.ProposalStage.sent,
+      approvals: const [maya, me],
+      createdAt: 1797500000,
+    ),
+    onTap: () {},
+  ),
+];
+
+Widget askCard({
+  String who = 'Maya asks to send',
+  String key = maya,
+  String amount = '80',
+  String detail = 'To $payeeFull · "Q1 grants"\nWaits until $goesOutDay',
+  String action = 'Review',
+}) => RequestCard(
+  tileKey: key,
+  who: who,
+  amount: amount,
+  detail: detail,
+  action: action,
+  onTap: () {},
+  onAction: () {},
+);
+
+const waitingRow = StepRow(
+  icon: AppIcons.time,
+  leading: WaitRing(0.35),
+  title: 'Goes out $goesOutDay',
+  detail: 'Q1 grants · to $payeeFull',
+  amount: '80',
+);
+
+const collectingRow = StepRow(
+  icon: AppIcons.users,
+  leading: WaitRing(0.2),
+  title: 'Needs 1 more approval',
+  detail: 'Q1 grants · by $approveByDay, would go out $goesOutDay',
+  amount: '80',
+);
+
+const heldLine = '42.3748 free · 100 held until $goesOutDay';
+
+Widget requestScreen({
+  String asker = maya,
+  String line = 'Maya asks to send',
+  String amount = '80.00',
+  String memo = 'Q1 grants',
+  Widget? wait,
+  bool first = false,
+  String approve = 'Approve',
+  String? refused,
+  String? reason,
+  Future<void> Function()? onApprove,
+  VoidCallback? onDone,
+}) => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    return Screen2(
+      title: 'Payment request',
+      bottom: [
+        ActionButton(
+          label: approve,
+          icon: AppIcons.check,
+          doneLabel: 'Approved',
+          enabled: refused == null,
+          onPressed: onApprove ?? () async {},
+          onDone: onDone,
+        ),
+        gap,
+        ActionButton(
+          label: 'Decline',
+          variant: AppButtonVariant.ghost,
+          onPressed: () async {},
+        ),
+      ],
+      children: [
+        gapM,
+        Center(child: SignerTile(keyHex: asker, size: 56)),
+        gapS,
+        Text(
+          line,
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
+        gap,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: amount,
+                  style: AppTypography.hero.copyWith(color: colors.text.accent),
+                ),
+                TextSpan(
+                  text: ' $kTicker',
+                  style: AppTypography.heroTicker.copyWith(
+                    color: colors.text.value,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        gapS,
+        ToChip(first: first),
+        gapS,
+        Text(
+          '"$memo"',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
+        ),
+        if (wait != null) ...[gapM, wait],
+        if (refused != null) ...[
+          gapM,
+          WaitNote(
+            icon: AppIcons.warningCircle,
+            pill: refused,
+            lines: [?reason],
+          ),
+        ],
+        if (refused == null) ...[
+          gapM,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(AppIcons.checkCircle, size: 18, color: colors.icon.value),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  'Checked on this phone',
+                  style: AppTypography.bodyMediumStrong.copyWith(
+                    color: colors.text.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        gapS,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Details',
+              style: AppTypography.labelLarge.copyWith(
+                color: colors.text.secondary,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xxs),
+            Transform.rotate(
+              angle: 1.5708,
+              child: AppIcon(
+                AppIcons.chevronForward,
+                size: 16,
+                color: colors.icon.muted,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+
+const waitPill = WaitNote(
+  pill: 'Waits until $goesOutDay',
+  lines: ['Over 50 $kTicker in 7 days.'],
+);
+
 Widget _review({
   required String amount,
   required List<Widget> rows,
   Widget? above,
-}) => ZafeScreen(
+}) => Screen2(
   title: 'Review payment',
-  children: [
-    PaymentCard(
-      label: 'New payment',
-      amountText: amount,
-      address: payee,
-      isPublic: false,
-      onFullAddress: () {},
-    ),
-    if (above != null) ...[gapS, above],
-    gapM,
-    Rows(rows),
-    const SizedBox(height: AppSpacing.lg),
+  bottom: [
     ActionButton(
       label: 'Propose and approve',
       icon: AppIcons.plane,
       onPressed: () async {},
     ),
-    gapS,
+    gap,
     ghost('Cancel'),
+  ],
+  children: [
+    Hero2(label: 'New payment', amount: amount),
+    if (above != null) ...[gapS, above],
+    gapM,
+    Rows(rows),
   ],
 );
 
-const _fee = DetailRow(label: 'Network fee', value: '0.0001 $kTicker');
-const _message = DetailRow(label: 'Message', value: 'Q1 grants');
+const _approvals = DetailRow(label: 'Approvals', value: '2 of 3 signers');
+
+List<TimelineStep> _mine() => const [
+  TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
+  TimelineStep(_done, 'Approved by You', 'Dec 22, 10:00'),
+];
 
 List<TimelineStep> _approved() => const [
   TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
-  TimelineStep(_done, 'Approved by Maya'),
-  TimelineStep(_done, 'Approved by You'),
+  TimelineStep(_done, 'Approved by Maya', 'Dec 22, 10:00'),
+  TimelineStep(_done, 'Approved by You', 'Dec 22, 14:05'),
 ];
+
+const _goesOut = NextLine(
+  'Goes out $goesOutDay',
+  body: 'Around 10:00, unless a signer cancels it.',
+  ring: 0.35,
+  onCard: true,
+);
+
+const _needsOne = NextLine(
+  'Needs 1 more approval',
+  body: 'By $approveByTime. Then it would go out $goesOutDay.',
+  ring: 0.2,
+  onCard: true,
+);
+
+const _confirmBody =
+    '80 $kTicker to $payeeShort. Maya and Ravi see that you cancelled it.';
 
 Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
@@ -314,14 +430,121 @@ Future<void> _tap(WidgetTester tester, String label) async {
 
 List<Shot> homeShots() => [
   Shot(
+    'home-idle',
+    baseOverrides(),
+    child: () => ProtoHome(recent: recentRows()),
+  ),
+  Shot(
     'home-collecting',
+    baseOverrides(),
+    child: () => ProtoHome(
+      heldText: '42.3748 free · 100 set aside for your payment',
+      inProgress: const [collectingRow],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-asked',
+    baseOverrides(),
+    child: () => ProtoHome(needsYou: [askCard()], recent: recentRows()),
+  ),
+  Shot(
+    'home-waiting',
+    baseOverrides(),
+    child: () => ProtoHome(
+      heldText: heldLine,
+      inProgress: const [waitingRow],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-both',
+    baseOverrides(),
+    child: () => ProtoHome(
+      heldText: heldLine,
+      needsYou: [
+        askCard(
+          who: 'Ravi asks to send',
+          key: ravi,
+          amount: '12.5',
+          detail: 'To $payeeFull · "Audit"',
+        ),
+      ],
+      inProgress: const [waitingRow],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-changes',
     baseOverrides(),
     child: () => ProtoHome(
       inProgress: const [
         StepRow(
+          icon: AppIcons.time,
+          leading: WaitRing(0.35),
+          title: 'Policy changes $goesOutDay',
+          detail: 'Up to 200 $kTicker in 7 days',
+        ),
+        StepRow(
           icon: AppIcons.users,
-          title: '1 of 2 approved',
-          detail: 'Approve by $approveByDay',
+          leading: WaitRing(0.2),
+          title: 'Nina replaces Ravi',
+          detail: '1 of 2 approved, by $approveByDay',
+        ),
+      ],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-cancelled-mine',
+    baseOverrides(),
+    child: () => ProtoHome(
+      notices: const [
+        Alert(
+          'Ravi cancelled your payment',
+          body: '80 $kTicker to $payeeFull',
+          chevron: true,
+        ),
+      ],
+      recent: [
+        const StepRow(
+          icon: AppIcons.cross,
+          title: 'Cancelled by Ravi',
+          detail: 'Q1 grants · Dec 23, 14:20',
+          amount: '80',
+          faded: true,
+        ),
+        ...recentRows(),
+      ],
+    ),
+  ),
+  Shot(
+    'home-ready',
+    baseOverrides(),
+    child: () => ProtoHome(
+      heldText: '42.3748 free · 100 held until $expiresDay',
+      needsYou: [
+        askCard(
+          who: 'Ready to send',
+          detail: 'To $payeeFull · "Q1 grants"\nSend before $expiresDay, 10:00',
+          action: 'Send now',
+        ),
+      ],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-server-behind',
+    baseOverrides(),
+    child: () => ProtoHome(
+      sync: 'Server behind',
+      heldText: '42.3748 free · 100 held until about $goesOutDay',
+      inProgress: const [
+        StepRow(
+          icon: AppIcons.time,
+          leading: WaitRing(0.35),
+          title: 'Goes out about $goesOutDay',
+          detail: 'Q1 grants · to $payeeFull',
           amount: '80',
         ),
       ],
@@ -342,19 +565,20 @@ List<Shot> homeShots() => [
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
                 children: [
-                  MobileSurfaceCard(
+                  const MobileSurfaceCard(
                     cornerRadius: AppRadii.large,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SectionHead('In progress'),
+                        SectionHead('In progress'),
                         gapS,
-                        _waitingRow,
+                        waitingRow,
                         gapS,
-                        const StepRow(
+                        StepRow(
                           icon: AppIcons.users,
-                          title: '1 of 2 approved',
-                          detail: 'Hosting · expires Dec 29',
+                          leading: WaitRing(0.1),
+                          title: 'Needs 1 more approval',
+                          detail: 'Hosting · by Dec 29',
                           amount: '12.5',
                         ),
                       ],
@@ -366,19 +590,19 @@ List<Shot> homeShots() => [
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SectionHead('This week'),
+                        const SectionHead('Last 7 days'),
+                        gapS,
+                        ReceivedRow(received: received.first, onTap: () {}),
                         gapS,
                         const StepRow(
                           icon: AppIcons.cross,
                           title: 'Cancelled by Ravi',
-                          detail: 'Dec 21, 14:20',
+                          detail: 'Rent · Dec 21, 14:20',
                           amount: '40',
                           faded: true,
                         ),
                         gapS,
-                        ...[
-                          for (final row in recentRows()) ...[row, gapS],
-                        ],
+                        recentRows().last,
                       ],
                     ),
                   ),
@@ -390,128 +614,18 @@ List<Shot> homeShots() => [
       ),
     ),
   ),
-  Shot(
-    'home-queue-tab',
-    baseOverrides(),
-    child: () => ProtoHome(
-      heldText: _held,
-      notices: const [
-        StepRow(
-          icon: AppIcons.history,
-          title: '2 in the queue',
-          detail: '1 needs you',
-          chevron: true,
-        ),
-      ],
-      recent: recentRows(),
-    ),
-  ),
-  Shot(
-    'home-idle',
-    baseOverrides(),
-    child: () => ProtoHome(recent: recentRows()),
-  ),
-  Shot(
-    'home-asked',
-    baseOverrides(),
-    child: () => ProtoHome(needsYou: [_askCard()], recent: recentRows()),
-  ),
-  Shot(
-    'home-waiting',
-    baseOverrides(),
-    child: () => ProtoHome(
-      heldText: _held,
-      inProgress: const [_waitingRow],
-      recent: recentRows(),
-    ),
-  ),
-  Shot(
-    'home-both',
-    baseOverrides(),
-    child: () => ProtoHome(
-      heldText: _held,
-      needsYou: [
-        RequestCard(
-          tileKey: ravi,
-          who: 'Ravi',
-          amount: '12.5',
-          detail: 'Audit',
-          action: 'Approve',
-          onTap: () {},
-          onAction: () {},
-          onDecline: () {},
-        ),
-      ],
-      inProgress: const [_waitingRow],
-      recent: recentRows(),
-    ),
-  ),
-  Shot(
-    'home-cancelled-mine',
-    baseOverrides(),
-    child: () => ProtoHome(
-      notices: [
-        NoticeCard(
-          title: 'Ravi cancelled your payment',
-          body: '80 $kTicker to $payeeShort. Nothing left the vault.',
-          onTap: () {},
-        ),
-      ],
-      recent: [
-        const StepRow(
-          icon: AppIcons.cross,
-          title: 'Cancelled by Ravi',
-          detail: 'Dec 23, 14:20',
-          amount: '80',
-          faded: true,
-        ),
-        ...recentRows(),
-      ],
-    ),
-  ),
-  Shot(
-    'home-ready',
-    baseOverrides(),
-    child: () => ProtoHome(
-      heldText: '100 held for a payment · 42.3748 free',
-      needsYou: [
-        RequestCard(
-          tileKey: maya,
-          who: 'Maya',
-          amount: '80',
-          detail: 'Ready since $goesOutDay · send by $sendByDay',
-          action: 'Send now',
-          onTap: () {},
-          onAction: () {},
-        ),
-      ],
-      recent: recentRows(),
-    ),
-  ),
 ];
 
-const _waitStrip = NextStrip(
-  'Goes out $goesOutTime',
-  detail: 'Unless a signer cancels it. Zafe sends it by itself.',
-);
-
 List<Shot> paymentShots() => [
-  Shot(
-    'compose-waits',
-    baseOverrides(),
-    child: () => _compose(
-      amount: '80',
-      available: '142.3748',
-      note: const WaitNote(
-        pill: 'Waits until $goesOutDay',
-        lines: ['With this, more than 50 $kTicker leaves in 7 days.'],
-      ),
-    ),
-  ),
   Shot(
     'compose-within',
     baseOverrides(),
     child: () => _compose(amount: '12.5', available: '142.3748'),
+  ),
+  Shot(
+    'compose-waits',
+    baseOverrides(),
+    child: () => _compose(amount: '80', available: '142.3748', note: waitPill),
   ),
   Shot(
     'compose-held',
@@ -519,37 +633,31 @@ List<Shot> paymentShots() => [
     child: () => _compose(
       amount: '60',
       available: '42.3748',
-      held: '100 more is held for a payment until $goesOutDay.',
+      held: 'An 80 $kTicker payment holds 100 until $goesOutDay.',
       tooMuch: true,
     ),
+  ),
+  Shot(
+    'review-within',
+    baseOverrides(),
+    child: () =>
+        _review(amount: '12.50', rows: const [message, _approvals, fee]),
   ),
   Shot(
     'review-waits',
     baseOverrides(),
     child: () => _review(
       amount: '80.00',
-      above: const NextStrip(
+      above: const Strip(
         'Waits until $goesOutDay',
-        detail:
-            'More than 50 $kTicker would leave in 7 days. Any signer can cancel it while it waits.',
+        body:
+            'Over 50 $kTicker in 7 days. Any signer can cancel it until then.',
       ),
       rows: const [
-        _message,
+        message,
         DetailRow(label: 'Approve by', value: approveByTime),
-        DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
-        _fee,
-      ],
-    ),
-  ),
-  Shot(
-    'review-within',
-    baseOverrides(),
-    child: () => _review(
-      amount: '12.50',
-      rows: const [
-        DetailRow(label: 'Message', value: 'Audit'),
-        DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
-        _fee,
+        _approvals,
+        fee,
       ],
     ),
   ),
@@ -558,83 +666,184 @@ List<Shot> paymentShots() => [
     baseOverrides(),
     child: () => _review(
       amount: '30.00',
-      above: const NextStrip(
-        'Only this or Ravi\'s 15 $kTicker can go out',
-        detail:
-            'Together they pass 50 $kTicker in 7 days. The one approved first goes out. The other has to be proposed again.',
+      above: const Strip(
+        'Only one of them can go out',
+        body:
+            'This or Ravi\'s 15 $kTicker. 18.5 counted + 15 + 30 is over 50 $kTicker in 7 days. The other has to be proposed again.',
         icon: AppIcons.warningCircle,
       ),
       rows: const [
         DetailRow(label: 'Message', value: 'Hosting'),
-        DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
-        _fee,
+        _approvals,
+        fee,
       ],
     ),
   ),
   Shot(
-    'request-waits',
-    baseOverrides(items: [_ask], waits: true),
-    child: () => _request(
-      p: _ask,
-      note: const WaitNote(
-        pill: 'Waits until $goesOutDay',
-        lines: ['More than 50 $kTicker in 7 days. Approve by $approveByTime.'],
+    'review-same-money',
+    baseOverrides(),
+    child: () => _review(
+      amount: '30.00',
+      above: const Strip(
+        'Only one of them can go out',
+        body:
+            'This or Ravi\'s 15 $kTicker. Both would spend the same 100 $kTicker. The other has to be proposed again.',
+        icon: AppIcons.warningCircle,
       ),
+      rows: const [
+        DetailRow(label: 'Message', value: 'Hosting'),
+        _approvals,
+        fee,
+      ],
     ),
   ),
   Shot(
     'request-within',
-    baseOverrides(items: [_small]),
-    child: () => _request(p: _small),
+    baseOverrides(),
+    child: () => requestScreen(
+      amount: '12.50',
+      memo: 'Audit',
+      approve: 'Approve and send',
+    ),
+  ),
+  Shot(
+    'request-waits',
+    baseOverrides(),
+    child: () => requestScreen(
+      wait: waitPill,
+      first: true,
+      approve: 'Approve and start the wait',
+    ),
+  ),
+  Shot(
+    'request-more-needed',
+    baseOverrides(),
+    child: () => requestScreen(
+      wait: const WaitNote(
+        pill: 'Waits until $goesOutDay',
+        lines: ['Over 50 $kTicker in 7 days. Needs 2 more by $approveByDay.'],
+      ),
+    ),
+  ),
+  Shot(
+    'request-refused-again',
+    baseOverrides(),
+    child: () => requestScreen(
+      amount: '30.00',
+      memo: 'Hosting',
+      refused: 'This phone won\'t approve it',
+      reason:
+          'Only one of this and Ravi\'s 15 $kTicker can go out, and Ravi\'s has 2 approvals. Maya has to propose it again.',
+    ),
+  ),
+  Shot(
+    'request-refused-time',
+    baseOverrides(),
+    child: () => requestScreen(
+      wait: waitPill,
+      refused: 'This phone won\'t approve it',
+      reason: 'It can\'t check the wait now. The server\'s time is off.',
+    ),
+  ),
+  Shot(
+    'request-refused-mismatch',
+    baseOverrides(),
+    child: () => requestScreen(
+      refused: 'This phone won\'t approve it',
+      reason: 'It doesn\'t match what is shown. Don\'t approve it anywhere.',
+    ),
   ),
   Shot(
     'pay-collecting',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Proposed',
-      next: const NextStrip(
-        'Approve by $approveByTime',
-        detail: 'Then it waits until $goesOutDay.',
+      next: _needsOne,
+      steps: _mine(),
+      rows: const [message, fee],
+      bottom: [ghost('Cancel payment')],
+    ),
+  ),
+  Shot(
+    'pay-unapproved',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Proposed',
+      next: const NextLine(
+        'Not approved by you yet',
+        body: 'Approving didn\'t go through. Approve by $approveByTime.',
+        icon: AppIcons.warningCircle,
+        onCard: true,
+      ),
+      steps: const [TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00')],
+      rows: const [message, fee],
+      bottom: [primary('Approve', icon: AppIcons.check)],
+    ),
+  ),
+  Shot(
+    'pay-declined-by-me',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Proposed',
+      next: const NextLine(
+        'Ravi can still approve it',
+        body: 'By $approveByTime. Then it would go out $goesOutDay.',
+        ring: 0.2,
+        onCard: true,
       ),
       steps: const [
-        TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by You'),
-        TimelineStep(_now, 'Waiting for 1 more approval', 'Maya or Ravi'),
+        TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_done, 'Approved by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_failed, 'Declined by You', 'Dec 22, 14:05'),
       ],
-      rows: const [_message, _fee],
-      bottom: [ghost('Cancel payment')],
+      rows: const [message, fee],
+      bottom: const [Quiet('Cancel payment')],
+      keepPinned: true,
+    ),
+  ),
+  Shot(
+    'pay-declined',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Declined',
+      next: const NextLine(
+        'Maya\'s approval works until Tue, Dec 29',
+        body: 'Signed outside Zafe it could still go out.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
+      amount: '12.50',
+      steps: const [
+        TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_done, 'Approved by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_failed, 'Declined by Ravi', 'Dec 22, 12:30'),
+        TimelineStep(_failed, 'Declined by You', 'Dec 22, 14:05'),
+      ],
+      rows: const [DetailRow(label: 'Message', value: 'Audit')],
     ),
   ),
   Shot(
     'pay-waiting',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Waiting',
-      next: _waitStrip,
-      steps: [
-        ..._approved(),
-        const TimelineStep(_now, 'Waiting 1 day', 'Over 50 $kTicker in 7 days'),
-      ],
-      rows: const [_message, _fee],
-      bottom: [secondary('Cancel payment')],
+      next: _goesOut,
+      steps: _approved(),
+      rows: const [message, holds, fee],
+      bottom: const [Quiet('Cancel payment')],
+      keepPinned: true,
     ),
   ),
   Shot(
     'pay-cancel-confirm',
     baseOverrides(),
     child: () => Builder(
-      builder: (context) => PaymentPage(
+      builder: (context) => PaymentPage2(
         title: 'Waiting',
-        next: _waitStrip,
-        steps: [
-          ..._approved(),
-          const TimelineStep(
-            _now,
-            'Waiting 1 day',
-            'Over 50 $kTicker in 7 days',
-          ),
-        ],
-        rows: const [_message, _fee],
+        next: _goesOut,
+        steps: _approved(),
+        rows: const [message, holds, fee],
+        keepPinned: true,
         bottom: [
           AppButton(
             expand: true,
@@ -642,8 +851,7 @@ List<Shot> paymentShots() => [
             onPressed: () => showAppConfirm(
               context,
               title: 'Cancel this payment?',
-              body:
-                  '80 $kTicker to $payeeShort won\'t go out. Maya and Ravi see that you cancelled it. It can be proposed again.',
+              body: _confirmBody,
               confirmLabel: 'Cancel payment',
               cancelLabel: 'Keep it',
             ),
@@ -655,106 +863,155 @@ List<Shot> paymentShots() => [
     after: (tester) => _tap(tester, 'Cancel payment'),
   ),
   Shot(
-    'pay-cancelling',
+    'pay-cancelling-needs-phone',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Cancelling',
-      next: const NextStrip(
-        'Cancelling',
-        detail:
-            'Confirming on the network, a few minutes. The 100 $kTicker it held is free again after that.',
+      next: const NextLine(
+        'Needs Maya\'s or Ravi\'s phone to open Zafe',
+        body: 'Until then it can still go out $goesOutDay.',
         icon: AppIcons.renew,
+        onCard: true,
       ),
       steps: [
         ..._approved(),
-        const TimelineStep(_now, 'Cancelled by You', 'Dec 23, 14:20'),
+        const TimelineStep(_done, 'Cancel asked by You', 'Dec 23, 14:20'),
       ],
-      rows: const [_message],
+      rows: const [message],
+    ),
+  ),
+  Shot(
+    'pay-cancelling',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Cancelling',
+      next: const NextLine(
+        'Confirming on the network',
+        body: 'Until it confirms, it can still go out $goesOutDay.',
+        icon: AppIcons.renew,
+        onCard: true,
+      ),
+      steps: [
+        ..._approved(),
+        const TimelineStep(_done, 'Cancel asked by You', 'Dec 23, 14:20'),
+      ],
+      rows: const [message],
     ),
   ),
   Shot(
     'pay-cancelled-by-me',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Cancelled',
       struck: true,
+      next: const NextLine(
+        'It can\'t go out',
+        body: 'The cancel confirmed Dec 23, 14:31.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
       steps: [
         ..._approved(),
-        const TimelineStep(
-          _failed,
-          'Cancelled by You',
-          'Dec 23, 14:20. Nothing left the vault.',
-        ),
+        const TimelineStep(_failed, 'Cancelled by You', 'Dec 23, 14:20'),
       ],
-      rows: const [_message],
-      bottom: [secondary('Propose again')],
+      rows: const [message],
+      bottom: const [Quiet('Propose again')],
     ),
   ),
   Shot(
     'pay-cancelled-by-other',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Cancelled',
       struck: true,
-      steps: const [
-        TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by You'),
-        TimelineStep(_done, 'Approved by Maya'),
-        TimelineStep(
-          _failed,
-          'Cancelled by Ravi',
-          'Dec 23, 14:20. Nothing left the vault.',
-        ),
+      next: const NextLine(
+        'It can\'t go out',
+        body: 'The cancel confirmed Dec 23, 14:31.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
+      steps: [
+        ..._mine(),
+        const TimelineStep(_done, 'Approved by Maya', 'Dec 22, 14:05'),
+        const TimelineStep(_failed, 'Cancelled by Ravi', 'Dec 23, 14:20'),
       ],
-      rows: const [_message],
-      notes: const [
-        Note(
-          'Any signer can cancel a payment while it waits. If one keeps doing it, the others can remove them in Signers.',
-        ),
+      rows: const [message],
+      bottom: const [Quiet('Propose again')],
+    ),
+  ),
+  Shot(
+    'pay-stopped',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Stopped',
+      struck: true,
+      next: const NextLine(
+        'Your approval works until $expiresDay',
+        body:
+            'Zafe won\'t approve or send it. Signed outside Zafe it could still go out.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
+      steps: [
+        ..._mine(),
+        const TimelineStep(_failed, 'Stopped by You', 'Dec 22, 11:40'),
       ],
-      bottom: [secondary('Propose again')],
+      rows: const [message],
     ),
   ),
   Shot(
     'pay-cancelled-no-name',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Cancelled',
       struck: true,
-      next: NoticeCard(
-        title: 'No signer asked for this in Zafe',
-        body:
-            'Someone who can read this vault sent the cancel another way. Check with the other signers.',
+      next: const NextLine(
+        'It can\'t go out',
+        body: 'Its cancel confirmed Dec 23, 14:31.',
+        icon: AppIcons.cross,
+        onCard: true,
       ),
-      steps: [
-        ..._approved(),
-        const TimelineStep(
-          _failed,
-          'Cancelled',
-          'Dec 23, 14:20. Nothing left the vault.',
-        ),
-      ],
-      rows: const [_message],
-      bottom: [secondary('Propose again')],
+      alert: const Alert(
+        'Cancelled outside Zafe',
+        body: 'No signer\'s Zafe asked for this. Ask Maya and Ravi who did.',
+      ),
+      steps: _approved(),
+      rows: const [message],
+    ),
+  ),
+  Shot(
+    'pay-money-gone',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Not sent',
+      struck: true,
+      alert: const Alert(
+        'A payment Zafe doesn\'t know spent its money',
+        body:
+            '100 $kTicker left the vault on Dec 23, 14:31. Ask Maya and Ravi now.',
+        chevron: true,
+      ),
+      steps: _approved(),
+      rows: const [message],
     ),
   ),
   Shot(
     'pay-sent-anyway',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Sent anyway',
-      next: NoticeCard(
-        title: '80 $kTicker went out',
+      alert: const Alert(
+        '80 $kTicker went out after you cancelled',
         body:
-            'The cancel didn\'t confirm before the payment went out. Check with the other signers.',
+            'It was signed outside Zafe, or the cancel was too late. Ask Maya and Ravi which app they approved with.',
       ),
       steps: [
         ..._approved(),
-        const TimelineStep(_failed, 'Cancelled by You', 'Dec 24, 09:40'),
+        const TimelineStep(_done, 'Cancel asked by You', 'Dec 24, 09:40'),
         const TimelineStep(_done, 'Sent', 'Dec 24, 10:02'),
       ],
       rows: const [
-        _message,
+        message,
         DetailRow(label: 'Tx ID', value: '9f3c2a1b...b2a1f0e9'),
       ],
     ),
@@ -762,37 +1019,54 @@ List<Shot> paymentShots() => [
   Shot(
     'pay-not-approved',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
+      title: 'Not approved',
+      next: const NextLine(
+        'Your approval works until $expiresDay',
+        body:
+            'It needed 2 by $approveByDay. Zafe won\'t approve it now. Signed outside Zafe it could still go out.',
+        icon: AppIcons.time,
+        onCard: true,
+      ),
+      steps: _mine(),
+      rows: const [message],
+      bottom: [
+        const Note('The new one replaces this. Only one can go out.'),
+        gapS,
+        primary('Propose again'),
+      ],
+    ),
+  ),
+  Shot(
+    'pay-expired',
+    baseOverrides(),
+    child: () => PaymentPage2(
       title: 'Expired',
       struck: true,
-      steps: const [
-        TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by You'),
-        TimelineStep(
-          _failed,
-          'Not approved in time',
-          'It needed 2 approvals by $approveByDay. Nothing left the vault.',
-        ),
-      ],
-      rows: const [_message],
-      bottom: [primary('Propose again')],
+      next: const NextLine(
+        'It can\'t go out',
+        body: 'Expired $expiresDay.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
+      steps: _mine(),
+      rows: const [message],
+      bottom: const [Quiet('Propose again')],
     ),
   ),
   Shot(
     'pay-ready',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Ready to send',
-      next: const NextStrip(
-        'Send by $sendByDay',
-        detail: 'No phone sent it on $goesOutDay. After $sendByDay it expires.',
+      next: const NextLine(
+        'Send before $expiresDay, 10:00',
+        body: 'No phone has sent it yet. After that it expires.',
+        ring: 1,
+        onCard: true,
       ),
-      steps: [
-        ..._approved(),
-        const TimelineStep(_done, 'Waited 1 day'),
-        const TimelineStep(_now, 'Ready to send'),
-      ],
-      rows: const [_message, _fee],
+      steps: _approved(),
+      rows: const [message, fee],
       bottom: [
         primary('Send now', icon: AppIcons.plane),
         gap,
@@ -801,24 +1075,37 @@ List<Shot> paymentShots() => [
     ),
   ),
   Shot(
+    'pay-sending',
+    baseOverrides(),
+    child: () => PaymentPage2(
+      title: 'Sending',
+      next: const NextLine(
+        'On its way',
+        body: 'Sent to the network Dec 24, 10:02. Not confirmed yet.',
+        icon: AppIcons.plane,
+        onCard: true,
+      ),
+      steps: _approved(),
+      rows: const [message, fee],
+      bottom: const [Quiet('Send again')],
+    ),
+  ),
+  Shot(
     'pay-pair',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Proposed',
       amount: '30.00',
-      next: const NextStrip(
-        'Only this or Ravi\'s 15 $kTicker can go out',
-        detail: 'Together they pass 50 $kTicker in 7 days.',
-        icon: AppIcons.warningCircle,
+      next: const NextLine(
+        'Needs 1 more approval',
+        body: 'Only this or Ravi\'s 15 $kTicker can go out.',
+        ring: 0.1,
+        onCard: true,
       ),
-      steps: const [
-        TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by You'),
-        TimelineStep(_now, 'Waiting for 1 more approval', 'Maya or Ravi'),
-      ],
+      steps: _mine(),
       rows: const [
         DetailRow(label: 'Message', value: 'Hosting'),
-        _fee,
+        fee,
       ],
       bottom: [ghost('Cancel payment')],
     ),
@@ -826,94 +1113,29 @@ List<Shot> paymentShots() => [
   Shot(
     'pay-pair-lost',
     baseOverrides(),
-    child: () => PaymentPage(
+    child: () => PaymentPage2(
       title: 'Not sent',
       amount: '30.00',
       struck: true,
-      steps: const [
-        TimelineStep(_done, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by You'),
-        TimelineStep(
-          _failed,
-          'Ravi\'s 15 $kTicker went out instead',
-          'Dec 22, 16:05. Together they passed 50 $kTicker in 7 days.',
-        ),
-      ],
+      next: const NextLine(
+        'It can\'t go out',
+        body: 'Ravi\'s 15 $kTicker went out instead, Dec 22, 16:05.',
+        icon: AppIcons.cross,
+        onCard: true,
+      ),
+      steps: _mine(),
       rows: const [DetailRow(label: 'Message', value: 'Hosting')],
-      notes: const [Note('Proposed again now, it waits until Fri, Dec 25.')],
       bottom: [primary('Propose again')],
-    ),
-  ),
-  Shot(
-    'pay-declined-by-me',
-    baseOverrides(),
-    child: () => PaymentPage(
-      title: 'Proposed',
-      next: const NextStrip(
-        'Approve by $approveByTime',
-        detail: 'Then it waits until $goesOutDay.',
-      ),
-      steps: const [
-        TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
-        TimelineStep(_done, 'Approved by Maya'),
-        TimelineStep(_failed, 'Declined by You'),
-        TimelineStep(_now, 'Waiting for 1 more approval', 'Ravi'),
-      ],
-      rows: const [_message, _fee],
-      bottom: [ghost('Cancel payment')],
-    ),
-  ),
-  Shot(
-    'review-same-coin',
-    baseOverrides(),
-    child: () => _review(
-      amount: '30.00',
-      above: const NextStrip(
-        'Only this or Ravi\'s 15 $kTicker can go out',
-        detail:
-            'Both need the same coin in the vault. The one approved first goes out. The other has to be proposed again.',
-        icon: AppIcons.warningCircle,
-      ),
-      rows: const [
-        DetailRow(label: 'Message', value: 'Hosting'),
-        DetailRow(label: 'Approvals needed', value: '2 of 3 signers'),
-        _fee,
-      ],
-    ),
-  ),
-  Shot(
-    'request-blocked',
-    baseOverrides(items: [_small]),
-    child: () => _request(
-      p: _small,
-      blocked: true,
-      note: const WaitNote(
-        icon: AppIcons.warningCircle,
-        pill: 'Can\'t be approved now',
-        lines: [
-          'Ravi\'s 15 $kTicker was approved first and only one of the two can go out.',
-        ],
-      ),
     ),
   ),
 ];
 
-Widget motionAskCard() => _askCard();
-
-Widget motionWaitingRow() => _waitingRow;
-
-String motionHeld() => _held;
-
-rust.ProposalInfo motionAsk() => _ask;
-
-Widget motionWaitingPage(VoidCallback onCancel) => PaymentPage(
+Widget motionWaiting(VoidCallback onCancel) => PaymentPage2(
   title: 'Waiting',
-  next: _waitStrip,
-  steps: [
-    ..._approved(),
-    const TimelineStep(_now, 'Waiting 1 day', 'Over 50 $kTicker in 7 days'),
-  ],
-  rows: const [_message, _fee],
+  next: _goesOut,
+  steps: _approved(),
+  rows: const [message, holds, fee],
+  keepPinned: true,
   bottom: [
     AppButton(
       expand: true,
@@ -924,17 +1146,19 @@ Widget motionWaitingPage(VoidCallback onCancel) => PaymentPage(
   ],
 );
 
-Widget motionCancellingPage() => PaymentPage(
+Widget motionCancelling() => PaymentPage2(
   title: 'Cancelling',
-  next: const NextStrip(
-    'Cancelling',
-    detail:
-        'Confirming on the network, a few minutes. The 100 $kTicker it held is free again after that.',
+  next: const NextLine(
+    'Confirming on the network',
+    body: 'Until it confirms, it can still go out $goesOutDay.',
     icon: AppIcons.renew,
+    onCard: true,
   ),
   steps: [
     ..._approved(),
-    const TimelineStep(_now, 'Cancelled by You', 'Dec 23, 14:20'),
+    const TimelineStep(_done, 'Cancel asked by You', 'Dec 23, 14:20'),
   ],
-  rows: const [_message],
+  rows: const [message],
 );
+
+const motionConfirmBody = _confirmBody;

@@ -5,13 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
-import 'package:zafe/src/core/widgets/action_button.dart';
-import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_confirm.dart';
-import 'package:zafe/src/core/widgets/app_icon.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'ui3_kit.dart';
@@ -32,56 +28,63 @@ class _ApproveState extends State<_Approve> {
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: const Duration(milliseconds: 220),
     child: _stage == 0
-        ? ZafeScreen(
+        ? KeyedSubtree(
             key: const ValueKey('request'),
-            title: 'Payment request',
-            bottom: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ActionButton(
-                  label: 'Approve',
-                  icon: AppIcons.check,
-                  doneLabel: 'Approved',
-                  onPressed: () =>
-                      Future<void>.delayed(const Duration(milliseconds: 700)),
-                  onDone: () {
-                    setState(() => _stage = 1);
-                    Future<void>.delayed(
-                      const Duration(milliseconds: 500),
-                      () => setState(() => _stage = 2),
-                    );
-                  },
-                ),
-                gap,
-                ActionButton(
-                  label: 'Decline',
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () async {},
-                ),
-              ],
+            child: requestScreen(
+              wait: waitPill,
+              first: true,
+              approve: 'Approve and start the wait',
+              onApprove: () =>
+                  Future<void>.delayed(const Duration(milliseconds: 700)),
+              onDone: () {
+                setState(() => _stage = 1);
+                Future<void>.delayed(
+                  const Duration(milliseconds: 450),
+                  () => setState(() => _stage = 2),
+                );
+              },
             ),
-            children: [
-              PaymentRequestView(
-                proposal: motionAsk(),
-                members: members3,
-                me: me,
-                names: names,
-                height: tipHeight,
-                note: const WaitNote(
-                  pill: 'Waits until $goesOutDay',
-                  lines: [
-                    'More than 50 $kTicker in 7 days. Approve by $approveByTime.',
-                  ],
-                ),
-              ),
-            ],
           )
         : ProtoHome(
             key: const ValueKey('home'),
-            heldText: _stage == 2 ? motionHeld() : null,
-            needsYou: [if (_stage == 1) motionAskCard()],
-            inProgress: [if (_stage == 2) motionWaitingRow()],
+            heldText: _stage == 2 ? heldLine : null,
+            notices: [
+              AnimatedSize(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: _stage == 1
+                      ? Padding(
+                          key: const ValueKey('ask'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SectionHead('Needs you', brand: true),
+                              gapS,
+                              askCard(),
+                            ],
+                          ),
+                        )
+                      : const MobileSurfaceCard(
+                          key: ValueKey('row'),
+                          cornerRadius: AppRadii.large,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SectionHead('In progress'),
+                              gapS,
+                              waitingRow,
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+            ],
             recent: recentRows(),
           ),
   );
@@ -101,25 +104,26 @@ class _CancelState extends State<_Cancel> {
     final yes = await showAppConfirm(
       context,
       title: 'Cancel this payment?',
-      body:
-          '80 $kTicker to $payeeShort won\'t go out. Maya and Ravi see that you cancelled it. It can be proposed again.',
+      body: motionConfirmBody,
       confirmLabel: 'Cancel payment',
       cancelLabel: 'Keep it',
     );
-    if (yes && mounted) setState(() => _cancelled = true);
+    if (!yes || !mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (mounted) setState(() => _cancelled = true);
   }
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 180),
     child: _cancelled
         ? KeyedSubtree(
             key: const ValueKey('cancelling'),
-            child: motionCancellingPage(),
+            child: motionCancelling(),
           )
         : KeyedSubtree(
             key: const ValueKey('waiting'),
-            child: motionWaitingPage(_ask),
+            child: motionWaiting(_ask),
           ),
   );
 }
@@ -143,7 +147,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
-          overrides: baseOverrides(items: [motionAsk()], waits: true),
+          overrides: baseOverrides(),
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             builder: (context, app) => RepaintBoundary(
@@ -186,7 +190,9 @@ void main() {
       }
     }
 
-    await record('approve', const _Approve(), [('Approve', 2900)]);
+    await record('approve', const _Approve(), [
+      ('Approve and start the wait', 3000),
+    ]);
     await record('cancel', const _Cancel(), [
       ('Cancel payment', 900),
       ('Cancel payment', 900),

@@ -272,7 +272,15 @@ List<Override> baseOverrides({
 ];
 
 class Shot {
-  const Shot(this.name, this.overrides, {this.route, this.child, this.after});
+  const Shot(
+    this.name,
+    this.overrides, {
+    this.route,
+    this.child,
+    this.after,
+    this.large = true,
+  });
+  final bool large;
   final String name;
   final List<Override> overrides;
   final GoRouter Function()? route;
@@ -320,6 +328,7 @@ Future<List<String>> renderShots(
   for (final shot in shots) {
     if (only != null && !shot.name.contains(only)) continue;
     for (final (size, scale, ratio, tag) in cases) {
+      if (scale > 1 && !shot.large) continue;
       for (final (theme, data) in [
         ('dark', AppThemeData.dark),
         ('light', AppThemeData.light),

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide StepState;
 import 'package:zafe/src/core/layout/mobile/app_mobile_sheet.dart';
 import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
-import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
@@ -16,10 +15,10 @@ import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 
 import 'ui3_kit.dart';
 import 'ui3_parts.dart';
+import 'ui3_parts2.dart';
 import 'ui3_payments.dart' show recentRows;
 
 const _title = 'Spending policy';
-const _applies = 'Thu, Dec 24, around 10:00';
 
 Widget _settings({required String policy}) => Builder(
   builder: (context) => tabShell(
@@ -117,38 +116,35 @@ Widget _headline(BuildContext context, String text) => Text(
   ),
 );
 
-Widget _editor({
-  required String limit,
-  String period = '7 days',
-  String delay = '1 day',
-  required Widget applies,
-  String? was,
-}) => ZafeScreen(
-  title: _title,
-  bottom: ActionButton(label: 'Propose and approve', onPressed: () async {}),
-  children: [
-    const FieldLabel('Limit'),
-    gap,
-    Field(limit, suffix: kTicker),
-    if (was != null) ...[gap, Note(was, start: true)],
-    gapM,
-    Choices(
-      label: 'Counted over',
-      options: const ['1 day', '7 days', '30 days'],
-      selected: period,
-    ),
-    gapM,
-    Choices(
-      label: 'Wait above the limit',
-      options: const ['1 day', '3 days', '7 days'],
-      selected: delay,
-    ),
-    gapM,
-    RuleCard(limit: limit, period: period, delay: delay),
-    gapS,
-    applies,
-  ],
-);
+Widget _editor({required String limit, required Widget applies, String? was}) =>
+    Screen2(
+      title: _title,
+      bottom: [
+        ActionButton(label: 'Propose and approve', onPressed: () async {}),
+      ],
+      children: [
+        const FieldLabel('Limit'),
+        gap,
+        Field(limit, suffix: kTicker),
+        if (was != null) ...[gap, Note(was, start: true)],
+        gapM,
+        const Choices(
+          label: 'In any',
+          options: ['1 day', '7 days', '30 days'],
+          selected: '7 days',
+        ),
+        gapM,
+        const Choices(
+          label: 'Above it, goes out after',
+          options: ['2 days', '4 days', '8 days'],
+          selected: '2 days',
+        ),
+        gapM,
+        RuleCard(limit: limit),
+        gapS,
+        applies,
+      ],
+    );
 
 Widget _on({
   Widget? top,
@@ -157,21 +153,17 @@ Widget _on({
   List<Widget> bottom = const [],
   Widget? under,
 }) => Builder(
-  builder: (context) => ZafeScreen(
+  builder: (context) => Screen2(
     title: _title,
-    bottom: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: bottom,
-    ),
+    bottom: bottom,
     children: [
       if (top != null) ...[top, gapM],
       RuleCard(k: k, n: n),
       if (under != null) ...[gapS, under],
       gapM,
-      Rows(const [
+      const Rows([
         DetailRow(
-          label: 'Sent in the last 7 days',
+          label: 'Counts toward the limit',
           value: '18.5 of 50 $kTicker',
         ),
       ]),
@@ -195,6 +187,7 @@ Widget _on({
 
 Widget _enforced(BuildContext context) => MobileModalScaffold(
   title: 'How it\'s enforced',
+  titleMaxLines: 2,
   onClose: () {},
   child: const Column(
     children: [
@@ -208,13 +201,18 @@ Widget _enforced(BuildContext context) => MobileModalScaffold(
         icon: AppIcons.users,
         title: 'Signers\' apps count the limit',
         body:
-            'Each Zafe adds up what left the vault and won\'t approve past the limit without the wait. Signers who all use other software can skip it.',
+            'Each Zafe adds up what left and won\'t approve past the limit without the wait. 2 signers on other software can skip it.',
       ),
       PointRow(
-        icon: AppIcons.cross,
+        icon: AppIcons.warningCircle,
         title: 'A cancel can fail',
         body:
-            'It works when the signers approved in Zafe. Approvers on other software can hold back their part, and then a cancelled payment still goes out.',
+            'It needs the approvers\' apps to help. Zafe always does. Other software may not, and then the payment goes out.',
+      ),
+      PointRow(
+        icon: AppIcons.user,
+        title: 'A signer who cancels everything',
+        body: 'The others can remove them in Signers. That takes 2 of 3.',
         last: true,
       ),
     ],
@@ -223,29 +221,35 @@ Widget _enforced(BuildContext context) => MobileModalScaffold(
 
 Widget _policyAsk({
   required String what,
-  required String was,
+  required String now,
   required Widget strip,
-  List<Widget> rows = const [],
-}) => ZafeScreen(
+  Widget? rule,
+}) => Screen2(
   title: 'Policy change',
-  bottom: approveDecline(),
+  bottom: [
+    ActionButton(
+      label: 'Approve',
+      icon: AppIcons.check,
+      doneLabel: 'Approved',
+      onPressed: () async {},
+    ),
+    gap,
+    ghost('Not now'),
+  ],
   children: [
     ChangeAsk(
       asker: maya,
       line: 'Maya asks to change the spending policy',
       what: what,
-      was: was,
+      was: now,
       children: [
+        if (rule != null) ...[rule, gapS],
         strip,
-        if (rows.isNotEmpty) ...[gapM, Rows(rows)],
         gapM,
-        const ProposalTimeline(
-          steps: [
-            TimelineStep(stDone, 'Proposed by Maya', 'Dec 22, 10:00'),
-            TimelineStep(stDone, 'Approved by Maya'),
-            TimelineStep(stNow, 'Waiting for 1 more approval', 'You or Ravi'),
-          ],
-        ),
+        const History([
+          TimelineStep(stDone, 'Proposed by Maya', 'Dec 22, 10:00'),
+          TimelineStep(stDone, 'Approved by Maya', 'Dec 22, 10:00'),
+        ]),
       ],
     ),
   ],
@@ -254,9 +258,9 @@ Widget _policyAsk({
 Widget _create({required bool policy}) => Builder(
   builder: (context) {
     final colors = context.colors;
-    return ZafeScreen(
+    return Screen2(
       title: 'New vault',
-      bottom: ActionButton(label: 'Create vault', onPressed: () async {}),
+      bottom: [ActionButton(label: 'Create vault', onPressed: () async {})],
       children: [
         if (!policy) ...[const OnboardingBanner('create_stones'), gapM],
         if (!policy) ...[
@@ -307,10 +311,10 @@ Widget _create({required bool policy}) => Builder(
                   AppSwitch(value: policy, onChanged: (_) {}),
                 ],
               ),
-              if (!policy) ...[
+              ...[
                 gap,
                 Text(
-                  'Make payments past a limit wait, so any signer can cancel one nobody expected.',
+                  'Payments past a limit wait, and any signer can cancel one.',
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -326,15 +330,15 @@ Widget _create({required bool policy}) => Builder(
           const Field('50', suffix: kTicker),
           gapM,
           const Choices(
-            label: 'Counted over',
+            label: 'In any',
             options: ['1 day', '7 days', '30 days'],
             selected: '7 days',
           ),
           gapM,
           const Choices(
-            label: 'Wait above the limit',
-            options: ['1 day', '3 days', '7 days'],
-            selected: '1 day',
+            label: 'Above it, goes out after',
+            options: ['2 days', '4 days', '8 days'],
+            selected: '2 days',
           ),
           gapM,
           const RuleCard(),
@@ -356,9 +360,9 @@ Widget _create({required bool policy}) => Builder(
 Widget joinScreen({required String fact, String name = ''}) => Builder(
   builder: (context) {
     final colors = context.colors;
-    return ZafeScreen(
+    return Screen2(
       title: 'Join a vault',
-      bottom: ActionButton(label: 'Join vault', onPressed: () async {}),
+      bottom: [ActionButton(label: 'Join vault', onPressed: () async {})],
       children: [
         MobileSurfaceCard(
           cornerRadius: AppRadii.large,
@@ -408,17 +412,16 @@ List<Shot> policyShots() => [
     'policy-off',
     baseOverrides(),
     child: () => Builder(
-      builder: (context) => ZafeScreen(
+      builder: (context) => Screen2(
         title: _title,
-        bottom: primary('Set a policy'),
+        bottom: [primary('Set a policy')],
         children: [
           _headline(context, 'Every payment goes out when 2 of 3 approve.'),
           gapM,
           const PointRow(
             icon: AppIcons.time,
-            title: 'Make payments past a limit wait',
-            body:
-                'You set the limit and the wait: 1, 3 or 7 days before they go out.',
+            title: 'Payments past a limit wait',
+            body: 'You set the limit and how long: 2, 4 or 8 days.',
           ),
           const PointRow(
             icon: AppIcons.cross,
@@ -428,7 +431,7 @@ List<Shot> policyShots() => [
           const PointRow(
             icon: AppIcons.users,
             title: 'Setting or changing it takes 2 of 3',
-            body: 'Every payment still needs 2 approvals.',
+            body: 'Loosening it or turning it off waits too.',
             last: true,
           ),
         ],
@@ -440,7 +443,7 @@ List<Shot> policyShots() => [
     baseOverrides(),
     child: () => _editor(
       limit: '50',
-      applies: const NextStrip(
+      applies: const Strip(
         'Applies when 2 of 3 approve',
         icon: AppIcons.checkCircle,
       ),
@@ -449,19 +452,19 @@ List<Shot> policyShots() => [
   Shot(
     'policy-on',
     baseOverrides(),
-    child: () => _on(bottom: [secondary('Change'), gap, ghost('Turn off')]),
+    child: () => _on(bottom: [const Quiet('Change'), gap, ghost('Turn off')]),
   ),
   Shot(
-    'policy-on-2of2',
+    'policy-on-3of4',
     baseOverrides(),
     child: () => _on(
-      k: 2,
-      n: 2,
+      k: 3,
+      n: 4,
       under: const Note(
-        'With 2 of 2, a signer on other software can block a cancel.',
+        'With 3 of 4, signers on other software can block a cancel.',
         start: true,
       ),
-      bottom: [secondary('Change'), gap, ghost('Turn off')],
+      bottom: [const Quiet('Change'), gap, ghost('Turn off')],
     ),
   ),
   Shot(
@@ -470,7 +473,7 @@ List<Shot> policyShots() => [
     child: () => Builder(
       builder: (context) => Stack(
         children: [
-          _on(bottom: [secondary('Change'), gap, ghost('Turn off')]),
+          _on(bottom: [const Quiet('Change'), gap, ghost('Turn off')]),
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -491,10 +494,10 @@ List<Shot> policyShots() => [
     child: () => _editor(
       limit: '200',
       was: 'Now 50 $kTicker',
-      applies: const NextStrip(
-        'Applies $_applies',
-        detail:
-            'Looser than now, so it waits like a payment over the limit. The current policy holds until then.',
+      applies: const Strip(
+        'Applies $goesOutDay',
+        body:
+            'Around 10:00, if 2 of 3 approve by $approveByDay. A looser policy always waits. It can\'t be taken back.',
       ),
     ),
   ),
@@ -504,9 +507,9 @@ List<Shot> policyShots() => [
     child: () => _editor(
       limit: '20',
       was: 'Now 50 $kTicker',
-      applies: const NextStrip(
+      applies: const Strip(
         'Applies when 2 of 3 approve',
-        detail: 'Stricter than now, so it doesn\'t wait.',
+        body: 'A stricter policy doesn\'t wait. It can\'t be taken back.',
         icon: AppIcons.checkCircle,
       ),
     ),
@@ -515,11 +518,11 @@ List<Shot> policyShots() => [
     'policy-pending',
     baseOverrides(),
     child: () => _on(
-      top: const NextStrip(
-        'A change needs 1 more approval',
-        detail:
-            'You asked: limit 200 $kTicker, now 50. If approved by $approveByDay it applies $goesOutDay.',
-        icon: AppIcons.users,
+      top: const Strip(
+        'Needs 1 more approval by $approveByDay',
+        body:
+            'You proposed up to 200 $kTicker in 7 days. It would apply $goesOutDay. If nobody approves, it lapses.',
+        ring: 0.2,
       ),
     ),
   ),
@@ -527,11 +530,13 @@ List<Shot> policyShots() => [
     'policy-scheduled',
     baseOverrides(),
     child: () => _on(
-      top: const NextStrip(
-        'Changes $_applies',
-        detail: 'Limit 200 $kTicker, now 50. Approved by Maya and you.',
+      top: const Strip(
+        'Changes $goesOutDay',
+        body:
+            'Around 10:00, to up to 200 $kTicker in 7 days. Approved by Maya and you.',
+        ring: 0.35,
       ),
-      bottom: [ghost('Ask to keep the current policy')],
+      bottom: [ghost('Keep 50 $kTicker (needs 2 of 3)')],
     ),
   ),
   Shot(
@@ -541,12 +546,11 @@ List<Shot> policyShots() => [
       needsYou: [
         RequestCard(
           tileKey: maya,
-          who: 'Maya',
-          detail: 'Spending policy: limit 200 $kTicker, now 50',
+          who: 'Maya asks to change the policy',
+          detail: 'Up to 200 $kTicker in 7 days, now 50',
           action: 'Review',
           onTap: () {},
           onAction: () {},
-          onDecline: () {},
         ),
       ],
       recent: recentRows(),
@@ -556,11 +560,12 @@ List<Shot> policyShots() => [
     'policy-ask-looser',
     baseOverrides(),
     child: () => _policyAsk(
-      what: 'Limit 200 $kTicker',
-      was: 'Now 50 $kTicker in 7 days',
-      strip: const NextStrip(
-        'Would apply $_applies',
-        detail: 'Looser than now. The current policy holds until then.',
+      what: 'New spending policy',
+      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
+      rule: const RuleCard(limit: '200'),
+      strip: const Strip(
+        'Would apply $goesOutDay',
+        body: 'Around 10:00. Until then the current policy holds.',
       ),
     ),
   ),
@@ -568,11 +573,11 @@ List<Shot> policyShots() => [
     'policy-ask-stricter',
     baseOverrides(),
     child: () => _policyAsk(
-      what: 'Limit 20 $kTicker',
-      was: 'Now 50 $kTicker in 7 days',
-      strip: const NextStrip(
+      what: 'New spending policy',
+      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
+      rule: const RuleCard(limit: '20'),
+      strip: const Strip(
         'Applies when 2 of 3 approve',
-        detail: 'Stricter than now, so it doesn\'t wait.',
         icon: AppIcons.checkCircle,
       ),
     ),
@@ -582,11 +587,11 @@ List<Shot> policyShots() => [
     baseOverrides(),
     child: () => _policyAsk(
       what: 'No spending policy',
-      was: 'Now payments past 50 $kTicker in 7 days wait 1 day',
-      strip: const NextStrip(
-        'Would apply $_applies',
-        detail:
-            'After that every payment goes out when 2 of 3 approve, and none can be cancelled by one signer.',
+      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
+      strip: const Strip(
+        'Would apply $goesOutDay',
+        body:
+            'Around 10:00. After that every payment goes out when 2 of 3 approve, and none can be cancelled by one signer.',
       ),
     ),
   ),
