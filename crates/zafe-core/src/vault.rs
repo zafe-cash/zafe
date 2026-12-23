@@ -352,10 +352,32 @@ pub struct LoggedPayment {
     pub taken_back: bool,
     pub sent: Option<u64>,
     pub cancel: Option<ReadyCancel>,
+    pub steps: Vec<Step>,
     pub live: Live,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepKind {
+    Approved,
+    Declined,
+    CancelAsked,
+    CancelSigned,
+    TakenBack,
+    Sent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub kind: StepKind,
+    pub author: [u8; 32],
+    pub at: u64,
+}
+
 impl LoggedPayment {
+    fn note(&mut self, kind: StepKind, author: [u8; 32], at: u64) {
+        self.steps.push(Step { kind, author, at });
+    }
+
     pub fn is_taken_back(&self) -> bool {
         self.taken_back && !self.live.approved_by_another()
     }
@@ -599,23 +621,30 @@ impl VaultState {
                 self.add_payment(index, &own_key, proposed)?;
             }
             VaultEvent::Approval {
-                approval, cancel, ..
+                approval,
+                cancel,
+                at,
             } => {
                 let approval = own_signature(index, &own_key, &approval)?;
                 let cancel = cancel
                     .map(|bytes| own_signature(index, &own_key, &bytes))
                     .transpose()?;
+                let payment = approval.payment;
                 self.add_approval(index, &author, approval, cancel)?;
+                self.payment_mut(index, payment.as_ref())?
+                    .note(StepKind::Approved, author, at);
             }
             VaultEvent::Cancel {
-                payment, signature, ..
+                payment,
+                signature,
+                at,
             } => {
                 let signature = signature
                     .map(|bytes| own_signature(index, &own_key, &bytes))
                     .transpose()?;
                 let vault = self.vault.clone();
-                let cancel = self
-                    .payment_mut(index, &payment)?
+                let payment = self.payment_mut(index, &payment)?;
+                let cancel = payment
                     .cancel
                     .as_mut()
                     .ok_or(VaultError::CannotCancel(index))?;
@@ -625,23 +654,30 @@ impl VaultState {
                     }
                     cancel.add(signature);
                 }
+                let kind = match cancel.asked_by {
+                    None => StepKind::CancelAsked,
+                    Some(_) => StepKind::CancelSigned,
+                };
                 cancel.asked_by.get_or_insert(author);
+                payment.note(kind, author, at);
             }
-            VaultEvent::Decline { payment, .. } => {
+            VaultEvent::Decline { payment, at } => {
                 let payment = self.payment_mut(index, &payment)?;
                 if payment.live.approvers.contains(&own_key.public_key) {
                     return Err(VaultError::AlreadyApproved(index));
                 }
                 if !payment.declined.contains(&author) {
                     payment.declined.push(author);
+                    payment.note(StepKind::Declined, author, at);
                 }
             }
-            VaultEvent::TakeBack { payment, .. } => {
+            VaultEvent::TakeBack { payment, at } => {
                 let payment = self.payment_mut(index, &payment)?;
                 if payment.author != author || payment.live.approved_by_another() {
                     return Err(VaultError::CannotTakeBack(index));
                 }
                 payment.taken_back = true;
+                payment.note(StepKind::TakenBack, author, at);
             }
             VaultEvent::PolicyChange {
                 change,
@@ -702,7 +738,10 @@ impl VaultState {
                 if payment.live.approvers.len() < required {
                     return Err(VaultError::NotApproved(index));
                 }
-                payment.sent.get_or_insert(at);
+                if payment.sent.is_none() {
+                    payment.sent = Some(at);
+                    payment.note(StepKind::Sent, author, at);
+                }
             }
         }
         Ok(())
@@ -772,6 +811,7 @@ impl VaultState {
                 taken_back: false,
                 sent: None,
                 cancel,
+                steps: Vec::new(),
                 live,
             }),
         );
@@ -819,6 +859,9 @@ impl VaultState {
             known.add(signature);
         }
         payment.declined.retain(|declined| declined != author);
+        payment
+            .steps
+            .retain(|step| step.kind != StepKind::Declined || step.author != *author);
         Ok(())
     }
 

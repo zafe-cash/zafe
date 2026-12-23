@@ -351,7 +351,7 @@ extension _DeskCompose on _SendScreenState {
         ref
             .watch(proposalsProvider)
             .items
-            .where((p) => p.stage == rust.ProposalStage.sent)
+            .where((p) => proposalSent(p))
             .toList()
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     for (final p in sent) {

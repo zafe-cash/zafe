@@ -31,7 +31,7 @@ use zafe_core::{
     overview::{Overview, Spender, Stage},
     payments::{Cancelled, Desk},
     relay_client::RelayClient,
-    vault::PayeeTerms,
+    vault::{PayeeTerms, StepKind},
     zrng::zrng,
 };
 use zafe_proto::Identity;
@@ -166,7 +166,7 @@ impl Member {
 async fn receiving_and_paying_read_as_they_happened() {
     let mut world = world(1, regtest_terms()).await;
     let quote = world.members[0]
-        .at(async |desk| desk.quote(vec![payee(3 * ZEC)]).unwrap())
+        .at(async |desk| desk.quote(vec![payee(3 * ZEC)]).unwrap().0)
         .await;
     let id = world.members[0].pay(3 * ZEC).await;
     let seen = world.members[1].overview().await;
@@ -216,7 +216,7 @@ async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
     });
     let mut world = world(2, terms).await;
     let quote = world.members[0]
-        .at(async |desk| desk.quote(vec![payee(20 * ZEC)]).unwrap())
+        .at(async |desk| desk.quote(vec![payee(20 * ZEC)]).unwrap().0)
         .await;
     assert!(quote.wait.is_some());
     let id = world.members[0].pay(20 * ZEC).await;
@@ -229,7 +229,13 @@ async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
         .at(async |desk| desk.cancel(&id, &mut rng()).await)
         .await
         .unwrap();
-    assert_eq!(cancelled, Cancelled::Stopped);
+    assert_eq!(
+        cancelled,
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
+    );
     let seen = world.members[0].overview().await;
     assert_eq!(seen.payment(&id).unwrap().stage, Stage::Cancelling);
     world.chain.mine(1);
@@ -413,10 +419,14 @@ async fn enough_declines_close_a_payment_and_time_ends_one() {
             .unwrap();
         assert_eq!(world.members[0].stage(id).await, expected);
     }
-    world.members[1].approve(id).await;
-    world.chain.mine(1);
     let seen = world.members[0].overview().await;
-    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    let steps = &seen.payment(&id).unwrap().steps;
+    let kinds: Vec<StepKind> = steps.iter().map(|step| step.kind).collect();
+    assert_eq!(
+        kinds,
+        [StepKind::Approved, StepKind::Declined, StepKind::Declined]
+    );
+    assert!(steps.iter().all(|step| step.at > 0));
     let second = world.members[0].pay(ZEC).await;
     world.chain.mine(30_000);
     assert_eq!(world.members[1].stage(second).await, Stage::Expired);

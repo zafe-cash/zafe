@@ -63,7 +63,7 @@ class ProposalBody extends ConsumerWidget {
           };
 
     final payment = p.payments.isEmpty ? null : p.payments.first;
-    final facts = txid != null && p.stage == rust.ProposalStage.sent
+    final facts = txid != null && proposalSent(p)
         ? ref.watch(txChainFactsProvider(txid)).value
         : null;
     final mined = facts != null && facts.minedHeight > 0;

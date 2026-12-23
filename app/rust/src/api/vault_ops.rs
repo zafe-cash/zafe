@@ -1,5 +1,6 @@
 use rand::rngs::OsRng;
 use zafe_bonsai::{
+    check::{Refusal, RefusalKind},
     payment::PaidAs,
     rules::{Rules, Starts},
     TxId,
@@ -9,7 +10,7 @@ use zafe_core::{
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult},
-    vault::PayeeTerms,
+    vault::{PayeeTerms, Step, StepKind},
     view::ViewMaterial,
 };
 
@@ -54,10 +55,56 @@ pub enum ProposalStage {
     Waiting,
     Approved,
     Rejected,
+    NotApproved,
+    Stopped,
     Cancelling,
     Cancelled,
+    Lost,
     Expired,
+    Sending,
     Sent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProposalStep {
+    Approved,
+    Declined,
+    CancelAsked,
+    CancelSigned,
+    TakenBack,
+    Sent,
+}
+
+pub struct ProposalStepInfo {
+    pub step: ProposalStep,
+    pub author: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpenderKind {
+    ItsCancel,
+    Payment,
+    CancelOfPayment,
+    Unknown,
+}
+
+pub struct SpenderInfo {
+    pub kind: SpenderKind,
+    pub id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusalReason {
+    Over,
+    CantJudge,
+    DontApprove,
+}
+
+pub struct CancelResult {
+    pub replaced_by: Option<String>,
+    pub missing_signatures: u32,
+    pub refused: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,13 +141,16 @@ pub struct ProposalInfo {
     pub created_at: u64,
     pub txid: Option<String>,
     pub expiry_height: u32,
-    pub sends_at_height: u32,
+    pub sends_at_height: Option<u32>,
+    pub holds_zat: u64,
+    pub steps: Vec<ProposalStepInfo>,
+    pub cancel_signers: Vec<String>,
+    pub spender: Option<SpenderInfo>,
     pub sent_anyway: bool,
     pub one_member_cancels: bool,
     pub canceller: Option<String>,
     pub replaced_by: Option<String>,
     pub competes_with: Vec<String>,
-    pub lost_to: Option<String>,
     pub approve_by_height: Option<u32>,
     pub nobody_asked_to_cancel: bool,
 }
@@ -108,6 +158,7 @@ pub struct ProposalInfo {
 pub struct ReviewInfo {
     pub verified: bool,
     pub problem: String,
+    pub refusal: Option<RefusalReason>,
     pub fee_zat: u64,
     pub change_zat: u64,
     pub is_public: bool,
@@ -119,6 +170,7 @@ pub struct PaymentQuote {
     pub sends_at_height: Option<u32>,
     pub counted_zat: u64,
     pub competes_with: Vec<String>,
+    pub replaces: Vec<String>,
 }
 
 pub struct PolicyChangeInfo {
@@ -147,6 +199,7 @@ pub struct ApproveResult {
 
 pub struct Balance {
     pub height: u32,
+    pub tip_time_secs: u64,
     pub spendable_zat: u64,
     pub held_zat: u64,
     pub total_zat: u64,
@@ -211,19 +264,51 @@ fn read_id(text: &str) -> Result<TxId, ZafeError> {
     Ok(TxId::from_bytes(bytes))
 }
 
+fn info_of_step(step: &Step) -> ProposalStepInfo {
+    ProposalStepInfo {
+        step: match step.kind {
+            StepKind::Approved => ProposalStep::Approved,
+            StepKind::Declined => ProposalStep::Declined,
+            StepKind::CancelAsked => ProposalStep::CancelAsked,
+            StepKind::CancelSigned => ProposalStep::CancelSigned,
+            StepKind::TakenBack => ProposalStep::TakenBack,
+            StepKind::Sent => ProposalStep::Sent,
+        },
+        author: hex::encode(step.author),
+        at: step.at,
+    }
+}
+
+fn info_of_spender(spender: Spender) -> SpenderInfo {
+    let (kind, id) = match spender {
+        Spender::ItsCancel(id) => (SpenderKind::ItsCancel, id),
+        Spender::Payment(id) => (SpenderKind::Payment, id),
+        Spender::CancelOf(id) => (SpenderKind::CancelOfPayment, id),
+        Spender::Unknown(id) => (SpenderKind::Unknown, id),
+    };
+    SpenderInfo {
+        kind,
+        id: id.to_string(),
+    }
+}
+
 fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
     let me = seat.me.public().sig_pk;
     let descriptor = &seat.material.descriptor;
     let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
-    let (stage, sends_at_height) = match payment.stage {
-        Stage::Open => (ProposalStage::Open, 0),
-        Stage::Declined => (ProposalStage::Rejected, 0),
-        Stage::Cancelling => (ProposalStage::Cancelling, 0),
-        Stage::Stopped | Stage::Cancelled | Stage::Lost => (ProposalStage::Cancelled, 0),
-        Stage::Waiting { sends_at } => (ProposalStage::Waiting, sends_at),
-        Stage::Approved => (ProposalStage::Approved, 0),
-        Stage::Sending | Stage::Sent => (ProposalStage::Sent, 0),
-        Stage::NotApproved | Stage::Expired => (ProposalStage::Expired, 0),
+    let stage = match payment.stage {
+        Stage::Open => ProposalStage::Open,
+        Stage::Declined => ProposalStage::Rejected,
+        Stage::NotApproved => ProposalStage::NotApproved,
+        Stage::Stopped => ProposalStage::Stopped,
+        Stage::Cancelling => ProposalStage::Cancelling,
+        Stage::Cancelled => ProposalStage::Cancelled,
+        Stage::Lost => ProposalStage::Lost,
+        Stage::Waiting { .. } => ProposalStage::Waiting,
+        Stage::Approved => ProposalStage::Approved,
+        Stage::Sending => ProposalStage::Sending,
+        Stage::Sent => ProposalStage::Sent,
+        Stage::Expired => ProposalStage::Expired,
     };
     let id = payment.id.to_string();
     ProposalInfo {
@@ -252,9 +337,13 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         threshold: descriptor.threshold,
         rejection_threshold: descriptor.members.len() as u16 + 1 - descriptor.threshold,
         created_at: payment.at,
-        txid: (stage == ProposalStage::Sent).then(|| id.clone()),
+        txid: matches!(stage, ProposalStage::Sending | ProposalStage::Sent).then(|| id.clone()),
         expiry_height: payment.expiry,
-        sends_at_height,
+        sends_at_height: payment.sends_at,
+        holds_zat: payment.holds,
+        steps: payment.steps.iter().map(info_of_step).collect(),
+        cancel_signers: all(&payment.cancel_signers),
+        spender: payment.spender.map(info_of_spender),
         sent_anyway: payment.sent_anyway,
         one_member_cancels: payment.one_member_cancels,
         canceller: payment.canceller.map(hex::encode),
@@ -264,10 +353,6 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
             .iter()
             .map(ToString::to_string)
             .collect(),
-        lost_to: match payment.spender {
-            Some(Spender::Payment(id)) => Some(id.to_string()),
-            _ => None,
-        },
         approve_by_height: payment.approve_by,
         nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         id,
@@ -288,6 +373,7 @@ pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Ba
     let seen = source.seat()?.overview(&lightwalletd_url)?;
     Ok(Balance {
         height: seen.tip.height,
+        tip_time_secs: seen.tip.time_secs,
         spendable_zat: seen.balance.available,
         held_zat: seen.balance.held,
         total_zat: seen.balance.total,
@@ -381,7 +467,7 @@ pub fn quote_payment(
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
     seat.at_desk(&lightwalletd_url, async |desk| {
-        let quote = desk.quote(payees)?;
+        let (quote, replaces) = desk.quote(payees)?;
         Ok(PaymentQuote {
             fee_zat: quote.fee,
             sends_at_height: quote.wait.map(|wait| wait.lock_height),
@@ -391,6 +477,7 @@ pub fn quote_payment(
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            replaces: replaces.iter().map(ToString::to_string).collect(),
         })
     })
 }
@@ -519,6 +606,7 @@ pub fn review_proposal(
             Ok(checked) => Ok(ReviewInfo {
                 verified: true,
                 problem: String::new(),
+                refusal: None,
                 fee_zat: checked.fee,
                 change_zat: checked.change,
                 is_public: checked.paid_as.iter().any(|paid| *paid != PaidAs::Shielded),
@@ -531,6 +619,16 @@ pub fn review_proposal(
                     .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join("; "),
+                refusal: refusals.iter().map(Refusal::kind).max().map(reason_of),
+                fee_zat: 0,
+                change_zat: 0,
+                is_public: false,
+                waits: false,
+            }),
+            Err(PayError::OffTheClock) => Ok(ReviewInfo {
+                verified: false,
+                problem: PayError::OffTheClock.to_string(),
+                refusal: Some(RefusalReason::CantJudge),
                 fee_zat: 0,
                 change_zat: 0,
                 is_public: false,
@@ -538,6 +636,14 @@ pub fn review_proposal(
             }),
             Err(error) => Err(error.into()),
         })
+}
+
+fn reason_of(kind: RefusalKind) -> RefusalReason {
+    match kind {
+        RefusalKind::Over => RefusalReason::Over,
+        RefusalKind::CantJudge => RefusalReason::CantJudge,
+        RefusalKind::DontApprove => RefusalReason::DontApprove,
+    }
 }
 
 pub fn approve_proposal(
@@ -571,12 +677,25 @@ pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<Option<String>, ZafeError> {
+) -> Result<CancelResult, ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        let nothing = CancelResult {
+            replaced_by: None,
+            missing_signatures: 0,
+            refused: None,
+        };
         Ok(match desk.cancel(&id, &mut OsRng).await? {
-            Cancelled::TakenBack | Cancelled::Stopped => None,
-            Cancelled::Replaced(cancel) => Some(cancel.to_string()),
+            Cancelled::TakenBack => nothing,
+            Cancelled::Asked { missing, refused } => CancelResult {
+                missing_signatures: missing as u32,
+                refused,
+                ..nothing
+            },
+            Cancelled::Replaced(cancel) => CancelResult {
+                replaced_by: Some(cancel.to_string()),
+                ..nothing
+            },
         })
     })
 }

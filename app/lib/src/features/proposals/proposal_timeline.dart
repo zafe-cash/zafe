@@ -59,6 +59,7 @@ List<TimelineStep> timelineSteps(
           'It was signed before it was ${declined ? 'declined' : 'cancelled'}',
         ),
       );
+    case rust.ProposalStage.sending:
     case rust.ProposalStage.sent:
       steps.add(const TimelineStep(StepState.done, 'Sent'));
     case rust.ProposalStage.cancelling:
@@ -69,10 +70,13 @@ List<TimelineStep> timelineSteps(
           'The funds are going back to the vault',
         ),
       );
+    case rust.ProposalStage.stopped:
+    case rust.ProposalStage.lost:
     case rust.ProposalStage.cancelled:
       steps.add(TimelineStep(StepState.failed, cancelledBy ?? 'Cancelled'));
     case rust.ProposalStage.rejected:
       steps.add(const TimelineStep(StepState.failed, 'Won\'t be sent'));
+    case rust.ProposalStage.notApproved:
     case rust.ProposalStage.expired:
       break;
     case rust.ProposalStage.waiting:

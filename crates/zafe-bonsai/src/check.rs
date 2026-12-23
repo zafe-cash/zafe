@@ -143,6 +143,35 @@ pub enum Refusal {
     Unsignable(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RefusalKind {
+    Over,
+    CantJudge,
+    DontApprove,
+}
+
+impl Refusal {
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::MustWait
+            | Self::MustNotWait
+            | Self::TooLateToSign
+            | Self::WaitTooLong
+            | Self::Expired
+            | Self::CoinHeld(_)
+            | Self::ReplacesNothing(_)
+            | Self::LeavesCoins(_) => RefusalKind::Over,
+            Self::WrongVersion
+            | Self::WrongBranch
+            | Self::NotAMember
+            | Self::StaleTip
+            | Self::UnknownCoin(_)
+            | Self::CrossesUpgrade(_) => RefusalKind::CantJudge,
+            _ => RefusalKind::DontApprove,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct View<'a, P> {
     pub chain: &'a Chain<P>,

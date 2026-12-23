@@ -232,14 +232,12 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert!(!approved.completed);
     let waiting = b.payment(&large);
     assert_eq!(waiting.stage, ProposalStage::Waiting);
-    assert!(waiting.sends_at_height > b.balance().height);
+    assert!(waiting.sends_at_height > Some(b.balance().height));
     let early = vault_ops::send_proposal(b.source(), server(), large.clone()).unwrap_err();
     assert_eq!(early.kind, ZafeErrorKind::NotReady);
 
-    assert_eq!(
-        vault_ops::cancel_proposal(b.source(), server(), large.clone()).unwrap(),
-        None
-    );
+    let cancel = vault_ops::cancel_proposal(b.source(), server(), large.clone()).unwrap();
+    assert_eq!((cancel.missing_signatures, cancel.refused), (0, None));
     assert_eq!(a.payment(&large).stage, ProposalStage::Cancelling);
     mine(1);
     assert_eq!(b.payment(&large).stage, ProposalStage::Cancelled);
@@ -274,10 +272,12 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert!(quote.sends_at_height.is_some() && quote.counted_zat > 2 * ZEC);
 
     let mine_alone = vault_ops::propose_payment(a.source(), server(), pay(ZEC)).unwrap();
-    assert_eq!(
-        vault_ops::cancel_proposal(a.source(), server(), mine_alone.clone()).unwrap(),
-        None
-    );
+    let cancel = vault_ops::cancel_proposal(a.source(), server(), mine_alone.clone()).unwrap();
+    assert_eq!(cancel.missing_signatures, 1);
+    let held = vault_ops::propose_payment(a.source(), server(), pay(ZEC)).unwrap_err();
+    assert_eq!(held.kind, ZafeErrorKind::PaymentRefused);
+    assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelling);
+    mine(1);
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelled);
     vault_ops::reject_proposal(
         b.source(),

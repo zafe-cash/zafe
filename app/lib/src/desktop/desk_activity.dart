@@ -10,7 +10,6 @@ import '../providers/proposals_provider.dart';
 import '../providers/received_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
-import '../rust/api/vault_ops.dart' as rust;
 import 'desk_activity_parts.dart';
 import 'desk_home.dart' show DeskEmpty;
 import 'desktop_kit.dart';
@@ -33,8 +32,7 @@ bool _keep(ActivityItem item, DeskFilter f, int? height) => switch (f) {
   DeskFilter.all => true,
   DeskFilter.needsYou =>
     item is ProposalActivity && needsMyAction(item.proposal, height: height),
-  DeskFilter.sent =>
-    item is ProposalActivity && item.proposal.stage == rust.ProposalStage.sent,
+  DeskFilter.sent => item is ProposalActivity && proposalSent(item.proposal),
   DeskFilter.received => item is ReceivedActivity,
 };
 

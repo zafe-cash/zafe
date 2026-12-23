@@ -11,7 +11,7 @@ use crate::{
     chain_access::ChainServer,
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
-    vault::{LoggedPayment, PayeeTerms, Purpose, VaultState},
+    vault::{LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +56,8 @@ pub struct PaymentView {
     pub competes_with: Vec<TxId>,
     pub spender: Option<Spender>,
     pub sends_at: Option<u32>,
+    pub holds: u64,
+    pub steps: Vec<Step>,
     pub cancel_signers: Vec<[u8; 32]>,
     pub approve_by: Option<u32>,
     pub nobody_asked_to_cancel: bool,
@@ -107,21 +109,12 @@ pub struct Overview {
     pub rows: Vec<HistoryRow>,
 }
 
-pub fn stage(
-    state: &VaultState,
-    payment: &LoggedPayment,
-    status: PaymentStatus,
-    spender: Option<Spender>,
-) -> Stage {
+pub fn stage(payment: &LoggedPayment, status: PaymentStatus, spender: Option<Spender>) -> Stage {
     match status {
-        PaymentStatus::Open if state.is_declined(payment) => Stage::Declined,
+        PaymentStatus::Declined => Stage::Declined,
         PaymentStatus::Open => Stage::Open,
-        PaymentStatus::Cancelled
-            if payment.live.approved_by_another() || state.can_send_cancel(payment) =>
-        {
-            Stage::Cancelling
-        }
-        PaymentStatus::TakenBack | PaymentStatus::Cancelled => Stage::Stopped,
+        PaymentStatus::Cancelled => Stage::Cancelling,
+        PaymentStatus::TakenBack => Stage::Stopped,
         PaymentStatus::CoinsSpentElsewhere { .. } => match spender {
             Some(Spender::ItsCancel(_)) => Stage::Cancelled,
             Some(Spender::Payment(_) | Spender::CancelOf(_))
@@ -253,13 +246,15 @@ fn view_of<S: ChainServer>(
         author: payment.author,
         at: payment.at,
         payees: payees_of(payment),
-        stage: stage(state, payment, status, spender),
+        stage: stage(payment, status, spender),
         spender,
         sends_at: payment
             .live
             .waits
             .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
         cancel_signers: cancel_signers_of(state, payment),
+        holds: payment.live.values.iter().sum(),
+        steps: payment.steps.clone(),
         approvers: approvers_of(state, payment),
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,

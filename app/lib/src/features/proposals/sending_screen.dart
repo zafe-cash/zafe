@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'proposal_status.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/mobile/mobile_transaction_progress_screen.dart';
@@ -39,7 +40,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
       final state = ref.read(proposalsProvider);
       final send = state.sends[widget.id];
       final p = state.byId(widget.id);
-      final alreadySent = p?.stage == rust.ProposalStage.sent;
+      final alreadySent = proposalSent(p);
       if (!alreadySent && !(send?.running ?? false) && send?.txid == null) {
         unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
       }
@@ -69,7 +70,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     final state = ref.watch(proposalsProvider);
     final send = state.sends[widget.id];
     final p = state.byId(widget.id);
-    final sent = p?.stage == rust.ProposalStage.sent || send?.txid != null;
+    final sent = proposalSent(p) || send?.txid != null;
     final failed = !sent && send?.error != null;
     final phase = sent
         ? MobileTransactionProgressPhase.succeeded
