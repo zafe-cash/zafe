@@ -220,6 +220,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final names = ref.watch(signerNamesProvider);
     PaymentPageInput input({bool? replacesOld}) => PaymentPageInput(
       proposal: p,
@@ -246,42 +247,46 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         review: review.value,
         policy: ref.watch(policyProvider).value?.now,
       );
-      return ZafeScreen(
-        title: 'Payment request',
-        bottom: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ActionButton(
-              label: model.approveLabel,
-              icon: AppIcons.check,
-              doneLabel: 'Approved',
-              enabled: model.canApprove || _holdRequest,
-              onPressed: _approveRequest,
-              onDone: _afterApprove,
-            ),
-            if (model.canCancel) ...[
-              const SizedBox(height: AppSpacing.xs),
-              ActionButton(
-                label: 'Cancel payment',
-                variant: AppButtonVariant.secondary,
-                doneLabel: 'Cancel asked',
-                onPressed: () => _cancelPayment(p),
-              ),
-            ],
+      final buttons = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ActionButton(
+            label: model.approveLabel,
+            icon: AppIcons.check,
+            doneLabel: 'Approved',
+            enabled: model.canApprove || _holdRequest,
+            onPressed: _approveRequest,
+            onDone: _afterApprove,
+          ),
+          if (model.canCancel) ...[
             const SizedBox(height: AppSpacing.xs),
             ActionButton(
-              label: 'Decline',
-              variant: AppButtonVariant.ghost,
-              doneLabel: 'Declined',
-              onPressed: _declineRequest,
-              onDone: () {
-                if (mounted) setState(() => _holdRequest = false);
-              },
+              label: 'Cancel payment',
+              variant: AppButtonVariant.secondary,
+              doneLabel: 'Cancel asked',
+              onPressed: () => _cancelPayment(p),
             ),
           ],
-        ),
-        children: [PaymentRequestBody(input: input(), model: model)],
+          const SizedBox(height: AppSpacing.xs),
+          ActionButton(
+            label: 'Decline',
+            variant: AppButtonVariant.ghost,
+            doneLabel: 'Declined',
+            onPressed: _declineRequest,
+            onDone: () {
+              if (mounted) setState(() => _holdRequest = false);
+            },
+          ),
+        ],
+      );
+      return ZafeScreen(
+        title: 'Payment request',
+        bottom: large ? null : buttons,
+        children: [
+          PaymentRequestBody(input: input(), model: model),
+          if (large) ...[const SizedBox(height: AppSpacing.md), buttons],
+        ],
       );
     }
 
@@ -298,7 +303,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       child: ZafeScreen(
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
-        bottom: actions.isEmpty
+        bottom: actions.isEmpty || large
             ? null
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -308,6 +313,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         children: [
           PaymentPageBody(input: input(), model: model, send: send),
           const SizedBox(height: AppSpacing.md),
+          if (large) ...actions,
         ],
       ),
     );

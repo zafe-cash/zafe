@@ -15,6 +15,7 @@ import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/payments.dart' as rust_payments;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -138,6 +139,16 @@ class _Api implements RustLibApi {
 
   @override
   int crateApiDesktopStoreDesktopStoreMinPasswordChars() => 10;
+
+  @override
+  rust_payments.AddressCheck crateApiPaymentsCheckAddress({
+    required String networkName,
+    required String address,
+  }) => const rust_payments.AddressCheck(
+    valid: true,
+    isPublic: false,
+    reason: '',
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
