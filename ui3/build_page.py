@@ -5,75 +5,87 @@ ROOT = pathlib.Path(__file__).parent
 
 JOURNEYS = [
     (
-        "pay",
-        "1. A payment that has to wait",
-        "Grants is a 2 of 3 vault: You, Maya, Ravi. Its policy: up to 50 ZEC in 7 days goes out when 2 approve, anything past that waits a day. Maya asks for 80 ZEC.",
+        "propose",
+        "1. You propose a payment that has to wait",
+        "Grants is a 2 of 3 vault. You, Maya and Ravi sign. Its policy lets up to 50 ZEC in 7 days go out when 2 approve. Anything past that waits a day. Every screen on this page is your phone unless a step says otherwise.",
         [
-            ("2-payment/compose-waits", "Maya", "Types 80. The wait shows as the amount passes the limit."),
-            ("2-payment/review-waits", "Maya", "Review gives the date before she commits. The button says what it does."),
-            ("2-payment/pay-collecting", "Maya", "She lands on the payment's page. One strip says what is next and by when."),
+            ("1-home/home-idle", "You", "Home. New payment."),
+            ("2-payment/compose-waits", "You", "You type 80. The wait shows as the amount passes the limit."),
+            ("2-payment/review-waits", "You", "Review gives the date before you commit. The button says what it does."),
+            ("2-payment/pay-collecting", "You", "You land on the payment's page. One strip says what is next and by when."),
+            ("1-home/home-collecting", "You", "Back on Home it sits under In progress until someone approves."),
+        ],
+    ),
+    (
+        "approve",
+        "2. Maya proposes one and you approve it",
+        "The same payment from the other side. Maya asked for 80 ZEC.",
+        [
             ("1-home/home-asked", "You", "A notification brings you to Home. The card carries the wait."),
-            ("2-payment/request-waits", "You", "Tap the card. Same two buttons as every request."),
-            ("1-home/home-waiting", "You, Ravi, Maya", "Approved. Everyone's Home now shows it under In progress, and what is held."),
-            ("2-payment/pay-waiting", "Anyone", "Tap the row. Goes out Thursday unless a signer cancels it."),
+            ("2-payment/request-waits", "You", "Tap the card. The same two buttons as every request."),
+            ("1-home/home-waiting", "You", "Approved. Every signer's Home now shows it under In progress, with what is held."),
+            ("2-payment/pay-waiting", "You", "Tap the row. It goes out Thursday unless a signer cancels it."),
+            ("1-home/activity", "You", "Activity has the same split. What is in motion, then what happened."),
         ],
     ),
     (
         "cancel",
-        "2. One signer stops it",
-        "Any one signer can cancel a waiting payment, alone and at once. Ravi didn't approve this one and doesn't recognise the payee.",
+        "3. One signer stops it",
+        "Any one signer can cancel a waiting payment, alone and at once. On Wednesday you learn the payee's address was wrong.",
         [
-            ("2-payment/pay-waiting", "Ravi", "From Home, In progress, the row. Cancel is here and never the filled button."),
-            ("2-payment/pay-cancel-confirm", "Ravi", "One confirm. It names the payment, who will see it, and the way back."),
-            ("2-payment/pay-cancelling", "Ravi", "After his unlock. The cancel has to confirm on the network."),
-            ("1-home/home-cancelled-mine", "Maya", "The proposer is told by name, on Home and by notification."),
-            ("2-payment/pay-cancelled-by-other", "Maya", "Her page. One line says why Ravi could, and what the others can do if it keeps happening."),
+            ("2-payment/pay-waiting", "You", "Home, In progress, the row. Cancel is here and is never the filled button."),
+            ("2-payment/pay-cancel-confirm", "You", "One confirm. It names the payment, who will see it, and the way back."),
+            ("2-payment/pay-cancelling", "You", "After your unlock. The cancel has to confirm on the network."),
+            ("2-payment/pay-cancelled-by-me", "You", "Done. Nothing left the vault."),
+            ("1-home/home-cancelled-mine", "Other side", "When Ravi cancels a payment you proposed, your Home says so by name."),
+            ("2-payment/pay-cancelled-by-other", "Other side", "Its page. One line says why Ravi could, and what the others can do if it keeps happening."),
         ],
     ),
     (
         "policy",
-        "3. Seeing and changing the policy",
+        "4. Seeing and changing the policy",
         "The policy is off by default. A vault that never turns it on gets one row in Settings and one switch in Create, nothing else.",
         [
             ("3-policy/settings-on", "You", "Settings, in the vault's group."),
-            ("3-policy/policy-on", "You", "The rule as two cases, how much has gone out, and how it is enforced."),
+            ("3-policy/policy-on", "You", "The rule as two cases, how much counts so far, and how it is enforced."),
             ("3-policy/policy-enforced", "You", "What the network holds and what only the apps hold."),
-            ("3-policy/policy-change-looser", "Maya", "Change. A looser policy can't apply at once, and the screen says when it would."),
-            ("3-policy/home-policy-ask", "You", "Her change arrives like a payment."),
-            ("3-policy/policy-ask-looser", "You", "The new value is the hero. Approve or decline."),
-            ("3-policy/policy-scheduled", "Anyone", "Approved. The current rule holds until the date."),
+            ("3-policy/policy-change-looser", "You", "Change. A looser policy can't apply at once, and the screen says when it would."),
+            ("3-policy/policy-pending", "You", "Proposed. The current rule stays on screen."),
+            ("3-policy/home-policy-ask", "Other side", "When Maya proposes a change, it arrives like a payment."),
+            ("3-policy/policy-ask-looser", "Other side", "The new value is the hero. Approve or decline."),
+            ("3-policy/policy-scheduled", "You", "Approved by two. The current rule holds until the date."),
         ],
     ),
     (
         "create",
-        "4. A new vault",
+        "5. A new vault",
         "Creating and joining keep today's flow. The policy can be set here, and whoever joins sees it before they agree.",
         [
-            ("4-setup/create-off", "Maya", "New vault. One switch more than today."),
-            ("4-setup/create-on", "Maya", "On, it opens the same three controls and the rule in words."),
-            ("4-setup/join", "Ravi", "The invite shows what he is joining. The safety words that follow cover it."),
-            ("5-signers/receive", "Anyone", "Receive says the balance is public. The vault's address is a transparent one."),
+            ("4-setup/create-off", "You", "New vault. One switch more than today."),
+            ("4-setup/create-on", "You", "On, it opens the same three controls and the rule in words."),
+            ("4-setup/join", "Invited signer", "The invite shows what they are joining. The safety words that follow cover it."),
+            ("5-signers/receive", "You", "Receive says the balance is public. The vault's address is a transparent one."),
         ],
     ),
     (
         "signers",
-        "5. Replacing a signer",
+        "6. Replacing a signer",
         "Ravi lost his phone and has no backup. Changing signers gives the vault a new address and moves all the money, so it is the heaviest thing a vault does.",
         [
-            ("5-signers/signers", "Maya", "Signers tab."),
-            ("5-signers/signer-menu", "Maya", "Tap Ravi."),
-            ("5-signers/replace", "Maya", "Who joins, how many approve, and what will happen, before anything is proposed."),
-            ("5-signers/invite", "Maya", "An invite for Nina alone."),
-            ("5-signers/nina-join", "Nina", "She sees whom she replaces and the rule."),
+            ("5-signers/signers", "You", "Signers tab."),
+            ("5-signers/signer-menu", "You", "Tap Ravi."),
+            ("5-signers/replace", "You", "Who joins, how many approve, and what will happen, before anything is proposed."),
+            ("5-signers/invite", "You", "An invite for Nina alone."),
+            ("5-signers/change-proposed", "You", "Nothing can be approved until she has joined."),
+            ("5-signers/nina-join", "Nina", "Her phone. She sees whom she replaces and the rule."),
             ("5-signers/nina-waiting", "Nina", "Her words, and what she is waiting for."),
-            ("5-signers/home-change-ask", "You", "On your Home."),
-            ("5-signers/change-ask", "You", "Who leaves, who joins, how much moves and when."),
+            ("5-signers/change-ask-proposer", "You", "She joined. Now you can approve. Who leaves, who joins, how much moves and when."),
             ("5-signers/change-words", "You", "Approve starts here. Words with Nina, then your new backup, then it signs."),
-            ("5-signers/change-scheduled", "Anyone", "Approved. The move waits like a payment past the limit."),
-            ("5-signers/home-change-waiting", "Anyone", "Until then the vault can't pay, and Home says why."),
-            ("5-signers/home-after-change", "Anyone", "Moved."),
-            ("5-signers/receive-new", "Anyone", "The new address, and what happens to money sent to the old one."),
-            ("5-signers/signers-after", "Anyone", "Signers shows who has saved the new backup."),
+            ("5-signers/change-scheduled", "You", "Maya approved too. The move waits like a payment past the limit."),
+            ("5-signers/home-change-waiting", "You", "Until it moves the vault can't pay, and Home says why."),
+            ("5-signers/home-after-change", "You", "Moved."),
+            ("5-signers/receive-new", "You", "The new address, and a plain warning about the old one."),
+            ("5-signers/signers-after", "You", "Signers shows who has saved the new backup."),
         ],
     ),
 ]
@@ -85,7 +97,7 @@ STATES = [
             ("2-payment/pay-not-approved", "Nobody gave the second approval within a day."),
             ("1-home/home-ready", "The wait ended and no phone was on to send it."),
             ("2-payment/pay-ready", "Any signer sends it, for two more days."),
-            ("2-payment/pay-sent-anyway", "A cancel that lost. The app says the money left."),
+            ("2-payment/pay-sent-anyway", "A cancel that lost. The app says the money left, as a warning."),
             ("2-payment/pay-cancelled-no-name", "Cancelled, and no signer asked for it in Zafe."),
         ],
     ),
@@ -94,6 +106,7 @@ STATES = [
         [
             ("2-payment/review-pair", "Together they would pass the limit."),
             ("2-payment/review-same-coin", "Or they need the same coin. A vault funded once has one coin."),
+            ("2-payment/pay-pair", "The page of one of them."),
             ("2-payment/request-blocked", "The other was approved first."),
             ("2-payment/pay-pair-lost", "Afterwards, on the one that lost."),
             ("2-payment/compose-held", "Not enough free because a waiting payment holds it."),
@@ -103,9 +116,9 @@ STATES = [
         "Other roles on the same payment",
         [
             ("2-payment/pay-declined-by-me", "You declined. A decline is a vote, so Cancel stays."),
-            ("2-payment/pay-cancelled-by-me", "You cancelled."),
             ("2-payment/request-within", "A payment within the limit. Nothing new."),
             ("2-payment/review-within", "Its review. Only the button's words changed."),
+            ("2-payment/compose-within", "Its amount step, as shipped."),
             ("1-home/home-both", "Something to do and something in motion."),
         ],
     ),
@@ -118,19 +131,21 @@ STATES = [
             ("3-policy/policy-change-stricter", "A stricter change applies when approved."),
             ("3-policy/policy-ask-stricter", "The approver's view of it."),
             ("3-policy/policy-ask-off", "Turning it off waits too."),
-            ("3-policy/policy-pending", "A change that still needs an approval."),
             ("3-policy/policy-on-2of2", "With 2 of 2 the cancel is weaker, and the screen says so."),
         ],
     ),
     (
         "Signers, the other cases",
         [
+            ("5-signers/home-change-ask", "Another signer proposed the change."),
+            ("5-signers/change-ask", "Its request, on your phone."),
+            ("5-signers/change-words-differ", "The words didn't match."),
             ("5-signers/add", "Add a signer."),
             ("5-signers/remove", "Remove one. 2 of 2 gets the warning the app already has."),
             ("5-signers/change-ask-remove", "Its request."),
             ("5-signers/change-ask-no-policy", "A vault with no policy moves at once."),
-            ("5-signers/change-proposed", "The proposer's page before Nina joins."),
-            ("5-signers/home-late-money", "Money arrived at the old address."),
+            ("5-signers/home-late-money", "Money arrived at the old address and can be moved."),
+            ("5-signers/home-late-stuck", "It arrived and can't be moved by this vault's signers."),
         ],
     ),
 ]
@@ -253,7 +268,7 @@ code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text); 
 <div class="grid">
 <div class="box"><h4>What is new in the product</h4><p>A vault can set a spending policy. Past a limit, a payment waits 1, 3 or 7 days after it is approved. While it waits, any one signer can cancel it alone. Changing signers moves the money to a new address.</p></div>
 <div class="box"><h4>What the design has to do</h4><p>A wait nobody notices protects nothing. So every signer always sees what is about to happen to the money, on which date, and what they can do about it. Vaults that leave the policy off see almost none of this.</p></div>
-<div class="box"><h4>How to read this page</h4><p>Five journeys, left to right, each step says who is holding the phone. Then the edge cases, how it moves, small phones with large text, and what is still open. The switch on the right changes the theme. Click a phone for full size.</p></div>
+<div class="box"><h4>How to read this page</h4><p>Six journeys, in order. Each step says whose phone it is. Then the edge cases, how it moves, small phones with large text, and what is still open. The switch on the right changes the theme. Click a phone for full size.</p></div>
 </div>
 </header>
 <nav><div><div class="links">{{nav}}<a href="#states">Edge cases</a><a href="#motion">Motion</a><a href="#small">Small phones</a><a href="#why">Why this shape</a><a href="#open">Open</a></div><button id="theme" type="button">Light theme</button></div></nav>
@@ -324,8 +339,8 @@ Home ─ Needs you card ─────────► Request (payment, policy 
 </div>
 <h3>What research changed</h3>
 <ul>
-<li>Coinbase's vault names two phases, approval and then the wait. The earlier draft folded them into "2 days after it's proposed". Here they are "Approve by" and "Goes out".</li>
-<li>Safe's recovery has a review window and sends no notification at all. Bitkey notifies on every channel during its delay and tells you what to do in both cases. So everyone is told when a wait starts, and the message says how to stop it.</li>
+<li>Coinbase's vault (read as a search summary, its help page refuses automated readers) names two phases, approval and then the wait. The earlier draft folded them into "2 days after it's proposed". Here they are "Approve by" and "Goes out".</li>
+<li>Safe's recovery has a review window and sends no notification at all. Bitkey's help, also via a search summary, describes notices on every channel during its delay and what to do in both cases. So everyone is told when a wait starts, and the message says how to stop it.</li>
 <li>On Safe, "spending limit" means an allowance one person spends alone. Ours never removes an approval. So the screen is "Spending policy" and the rule always contains the word "wait".</li>
 <li>Casa and the Bitcoin Design Guide start a key replacement from the key, back up before moving, and tell you what to update afterwards. So Replace starts on the signer's row.</li>
 <li>ICANN's domain transfer has a dated window, goes through by default and one party can stop it. That is our rule, and its wording became "Goes out Thursday unless a signer cancels it".</li>

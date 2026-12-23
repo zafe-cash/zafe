@@ -135,22 +135,21 @@ Widget _whatHappens({required bool policy}) => Column(
     const PointRow(
       icon: AppIcons.wallet,
       title: 'The vault gets a new address',
-      body:
-          'Give it to whoever pays you. Money sent to the old one still arrives, and signers move it across.',
+      body: 'Give the new one to whoever pays you, and stop using the old one.',
     ),
     PointRow(
       icon: AppIcons.time,
       title: policy
-          ? '142.3748 $kTicker moves on $goesOutDay'
+          ? '142.3748 $kTicker moves after a 1-day wait'
           : '142.3748 $kTicker moves when 2 of 3 approve',
       body: policy
-          ? 'A change of signers waits like a payment past the limit. Until then nobody can pay from the vault.'
+          ? 'A change of signers waits like a payment past the limit. From the second approval until it moves, nobody can pay from the vault.'
           : 'It goes to the new address at once.',
     ),
     const PointRow(
       icon: AppIcons.lock,
       title: 'Every signer saves a new backup',
-      body: 'Each does it as they approve.',
+      body: 'Each does it before they approve.',
       last: true,
     ),
   ],
@@ -301,7 +300,7 @@ Widget _ask({
             TimelineStep(
               stNow,
               'Waiting for 1 more approval',
-              'You or Ravi, by $approveByDay',
+              'You, by $approveByDay',
             ),
           ],
         ),
@@ -471,15 +470,78 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _changePage(
       next: const NextStrip(
-        'Approve by $approveByTime',
-        detail: 'Then the vault moves on $goesOutDay.',
+        'Waiting for Nina to join',
+        detail:
+            'Then each signer who approves checks safety words with her. The invite works until $approveByDay.',
+        icon: AppIcons.user,
       ),
       steps: const [
         TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
-        TimelineStep(stDone, 'Approved by You', 'New backup saved'),
         TimelineStep(stNow, 'Waiting for Nina to join', 'Invite sent'),
       ],
       bottom: [secondary('Show invite'), gap, ghost('Take back')],
+    ),
+  ),
+  Shot(
+    'change-ask-proposer',
+    baseOverrides(),
+    child: () => ZafeScreen(
+      title: 'Signer change',
+      bottom: approveDecline(
+        note: 'Next: compare safety words with Nina, then save a new backup.',
+      ),
+      children: [
+        const ChangeAsk(
+          asker: me,
+          tiles: SwapTiles(leaves: ravi, joins: nina),
+          line: 'You asked to change signers',
+          what: 'Nina replaces Ravi',
+          was: 'Still 2 of 3 to send',
+          children: [
+            NextStrip(
+              'Vault would move $_moves',
+              detail:
+                  '142.3748 $kTicker goes to a new address. Nobody can pay from the vault until then.',
+            ),
+            gapM,
+            ProposalTimeline(
+              steps: [
+                TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
+                TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
+                TimelineStep(
+                  stNow,
+                  'Waiting for 2 approvals',
+                  'You and Maya, by $approveByDay',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+  Shot(
+    'change-words-differ',
+    baseOverrides(),
+    child: () => ZafeScreen(
+      title: 'Signer change',
+      children: [
+        _changeHead(what: 'Nina replaces Ravi', sub: 'Still 2 of 3 to send'),
+        gapS,
+        const NoticeCard(
+          title: 'Words differed',
+          body:
+              'You declined the change. Someone else may hold Nina\'s invite. Tell the other signers not to approve it.',
+        ),
+        gapM,
+        const ProposalTimeline(
+          steps: [
+            TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
+            TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
+            TimelineStep(stFailed, 'Declined by You', 'Safety words differed'),
+          ],
+        ),
+      ],
     ),
   ),
   Shot(
@@ -511,7 +573,7 @@ List<Shot> signerShots() => [
           steps: [
             TimelineStep(stDone, 'You joined', 'Dec 22, 11:30'),
             TimelineStep(stDone, 'Approved by Maya', 'Words checked'),
-            TimelineStep(stNow, 'Waiting for 1 more approval', 'You or Ravi'),
+            TimelineStep(stNow, 'Waiting for 1 more approval'),
           ],
         ),
       ],
@@ -586,10 +648,10 @@ List<Shot> signerShots() => [
         detail: 'Nobody can pay from the vault until then.',
       ),
       steps: const [
-        TimelineStep(stDone, 'Proposed by Maya', 'Dec 22, 10:00'),
+        TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
         TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
-        TimelineStep(stDone, 'Approved by Maya', 'Words checked, backup saved'),
         TimelineStep(stDone, 'Approved by You', 'Words checked, backup saved'),
+        TimelineStep(stDone, 'Approved by Maya', 'Words checked, backup saved'),
         TimelineStep(stNow, 'Waiting 1 day'),
       ],
       bottom: [ghost('Ask to cancel the change')],
@@ -620,7 +682,7 @@ List<Shot> signerShots() => [
       notices: [
         NoticeCard(
           title: 'The vault has a new address',
-          body: 'Give it to whoever pays you.',
+          body: 'Give it to whoever pays you. Don\'t use the old one.',
           warning: false,
           onTap: () {},
         ),
@@ -650,7 +712,7 @@ List<Shot> signerShots() => [
     child: () => _receive(
       address: _newAddress,
       lines: const [
-        'New since Dec 24. Money sent to the old address still arrives, and signers move it across.',
+        'New since Dec 24. Don\'t use the old address. Money sent there needs 2 of its old signers to move.',
         'Anyone with this address can see the vault\'s balance and payments.',
       ],
     ),
@@ -675,6 +737,22 @@ List<Shot> signerShots() => [
           action: 'Move it here',
           onTap: () {},
           onAction: () {},
+        ),
+      ],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'home-late-stuck',
+    baseOverrides(),
+    child: () => ProtoHome(
+      total: 142.3747,
+      notices: [
+        NoticeCard(
+          title: '0.5 $kTicker at an old address',
+          body:
+              'It needs 2 of that address\'s signers and only you are still in this vault. Ask Ravi or Dana to help move it.',
+          onTap: () {},
         ),
       ],
       recent: recentRows(),

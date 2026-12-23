@@ -8,6 +8,7 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_review_row.dart';
+import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
@@ -313,6 +314,83 @@ Future<void> _tap(WidgetTester tester, String label) async {
 
 List<Shot> homeShots() => [
   Shot(
+    'home-collecting',
+    baseOverrides(),
+    child: () => ProtoHome(
+      inProgress: const [
+        StepRow(
+          icon: AppIcons.users,
+          title: '1 of 2 approved',
+          detail: 'Approve by $approveByDay',
+          amount: '80',
+        ),
+      ],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
+    'activity',
+    baseOverrides(),
+    child: () => tabShell(
+      tab: 1,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const MobileTopNav.back(title: 'Activity'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
+                children: [
+                  MobileSurfaceCard(
+                    cornerRadius: AppRadii.large,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SectionHead('In progress'),
+                        gapS,
+                        _waitingRow,
+                        gapS,
+                        const StepRow(
+                          icon: AppIcons.users,
+                          title: '1 of 2 approved',
+                          detail: 'Hosting · expires Dec 29',
+                          amount: '12.5',
+                        ),
+                      ],
+                    ),
+                  ),
+                  gapM,
+                  MobileSurfaceCard(
+                    cornerRadius: AppRadii.large,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SectionHead('This week'),
+                        gapS,
+                        const StepRow(
+                          icon: AppIcons.cross,
+                          title: 'Cancelled by Ravi',
+                          detail: 'Dec 21, 14:20',
+                          amount: '40',
+                          faded: true,
+                        ),
+                        gapS,
+                        ...[
+                          for (final row in recentRows()) ...[row, gapS],
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+  Shot(
     'home-queue-tab',
     baseOverrides(),
     child: () => ProtoHome(
@@ -451,9 +529,9 @@ List<Shot> paymentShots() => [
     child: () => _review(
       amount: '80.00',
       above: const NextStrip(
-        'Goes out $goesOutTime',
+        'Waits until $goesOutDay',
         detail:
-            'It waits because more than 50 $kTicker would leave in 7 days. Any signer can cancel it until then.',
+            'More than 50 $kTicker would leave in 7 days. Any signer can cancel it while it waits.',
       ),
       rows: const [
         _message,
@@ -481,7 +559,7 @@ List<Shot> paymentShots() => [
     child: () => _review(
       amount: '30.00',
       above: const NextStrip(
-        'Only this or Ravi\'s 35 $kTicker can go out',
+        'Only this or Ravi\'s 15 $kTicker can go out',
         detail:
             'Together they pass 50 $kTicker in 7 days. The one approved first goes out. The other has to be proposed again.',
         icon: AppIcons.warningCircle,
@@ -643,11 +721,10 @@ List<Shot> paymentShots() => [
     child: () => PaymentPage(
       title: 'Cancelled',
       struck: true,
-      next: const NextStrip(
-        'No signer asked for this in Zafe',
-        detail:
+      next: NoticeCard(
+        title: 'No signer asked for this in Zafe',
+        body:
             'Someone who can read this vault sent the cancel another way. Check with the other signers.',
-        icon: AppIcons.warning,
       ),
       steps: [
         ..._approved(),
@@ -666,11 +743,10 @@ List<Shot> paymentShots() => [
     baseOverrides(),
     child: () => PaymentPage(
       title: 'Sent anyway',
-      next: const NextStrip(
-        '80 $kTicker left the vault',
-        detail:
+      next: NoticeCard(
+        title: '80 $kTicker went out',
+        body:
             'The cancel didn\'t confirm before the payment went out. Check with the other signers.',
-        icon: AppIcons.warning,
       ),
       steps: [
         ..._approved(),
@@ -731,7 +807,7 @@ List<Shot> paymentShots() => [
       title: 'Proposed',
       amount: '30.00',
       next: const NextStrip(
-        'Only this or Ravi\'s 35 $kTicker can go out',
+        'Only this or Ravi\'s 15 $kTicker can go out',
         detail: 'Together they pass 50 $kTicker in 7 days.',
         icon: AppIcons.warningCircle,
       ),
@@ -759,7 +835,7 @@ List<Shot> paymentShots() => [
         TimelineStep(_done, 'Approved by You'),
         TimelineStep(
           _failed,
-          'Ravi\'s 35 $kTicker went out instead',
+          'Ravi\'s 15 $kTicker went out instead',
           'Dec 22, 16:05. Together they passed 50 $kTicker in 7 days.',
         ),
       ],
@@ -793,7 +869,7 @@ List<Shot> paymentShots() => [
     child: () => _review(
       amount: '30.00',
       above: const NextStrip(
-        'Only this or Ravi\'s 35 $kTicker can go out',
+        'Only this or Ravi\'s 15 $kTicker can go out',
         detail:
             'Both need the same coin in the vault. The one approved first goes out. The other has to be proposed again.',
         icon: AppIcons.warningCircle,
@@ -815,7 +891,7 @@ List<Shot> paymentShots() => [
         icon: AppIcons.warningCircle,
         pill: 'Can\'t be approved now',
         lines: [
-          'Ravi\'s 35 $kTicker was approved first and only one of the two can go out.',
+          'Ravi\'s 15 $kTicker was approved first and only one of the two can go out.',
         ],
       ),
     ),

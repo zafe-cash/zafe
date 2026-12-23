@@ -109,6 +109,10 @@ last day the hour only. No minutes anywhere, no "about 2 days".
   (404): search snippets only. No screenshots of any product's waiting screen could be viewed, so
   every statement about *layout* in other products is from text, not from seeing the screen.
 - The CCS 2023 paper's body. Apple's HIG pages (script-rendered).
+- Coinbase, Bitkey and Argent were tried again in a real browser (agent-browser). All three stop at a
+  Cloudflare bot check, which I did not try to get past. These three shaped the two-phase wording and
+  the notification most, so treat those two decisions as resting on search summaries plus first
+  principles.
 - No product was installed or signed in to.
 
 ## What changed in the design because of this

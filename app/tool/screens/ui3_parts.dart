@@ -106,6 +106,12 @@ class StepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final amountText = RowAmount(
+      '$amount $kTicker',
+      color: faded ? colors.text.muted : colors.text.accent,
+      tickerColor: faded ? colors.text.muted : colors.text.value,
+    );
     return AppTappable(
       onTap: () {},
       child: ConstrainedBox(
@@ -143,17 +149,15 @@ class StepRow extends StatelessWidget {
                         color: colors.text.secondary,
                       ),
                     ),
+                    if (amount != null && large)
+                      Align(alignment: Alignment.centerLeft, child: amountText),
                   ],
                 ),
               ),
-              if (amount != null)
+              if (amount != null && !large)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 128),
-                  child: RowAmount(
-                    '$amount $kTicker',
-                    color: faded ? colors.text.muted : colors.text.accent,
-                    tickerColor: faded ? colors.text.muted : colors.text.value,
-                  ),
+                  child: amountText,
                 ),
               if (chevron)
                 AppIcon(
