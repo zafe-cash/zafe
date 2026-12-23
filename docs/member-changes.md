@@ -76,9 +76,11 @@ All of these, at the moment of signing, and again if another log entry got in fi
 - the payments: `check_move` (this vault's coins, every output to N's address, exact fee, with a policy the
   full delay, no coin worth moving left behind that was mined before this phone first saw the payments).
   Two kinds of coin may stay behind, and are late coins afterwards:
-  - coins of a payment that has k signatures in the log, or whose cancel has: one of the two can be mined
-    whatever the move says, and would take the rest of that move payment down with it. Any other payment
-    that holds coins is named by the move as replaced, and its coins move
+  - coins of a payment that has k signatures in the log, or whose cancel has, or whose cancel was asked
+    for while someone besides its proposer had approved it: one of the two can be mined whatever the move
+    says, and would take the rest of that move payment down with it. Such a cancel goes on and finishes.
+    Any other payment that holds coins, or that looks over but can still be mined (taken back, declined,
+    late, proposed again), is named by the move as replaced, and its coins move
   - when more than 64 coins are worth moving, all but the 64 largest. A move is one log entry, and 64 coins
     with their signatures fit one. A coin is worth moving when it is worth more than the fee to spend it
     plus the smallest output nodes relay
@@ -148,13 +150,18 @@ members, or it lapses when its payments expire.
   and takes the coins. They can finish such a payment only with k signatures, which they don't have unless
   honest members signed it earlier; then that one payment can be mined first, the one move payment that
   shares its coins fails, and those coins are late coins. Nothing else fails.
+- *Their own waiting payment, cancelled by themselves.* Nobody else signed it, so it can't be mined and
+  its coins move. Apps still complete its cancel, as for any payment; once that cancel has k signatures
+  its one coin stays out until the cancel is mined, a block later.
 - *Waiting payments and their cancels.* A cancel needs k signatures like everything else. Signatures given
   with approvals count, so two members who approved a waiting payment can ask for its cancel and honest
   apps complete it, also while a half-signed move names that payment: otherwise one member could switch
   off everyone's right to cancel by logging a move. If that cancel is mined, the one move payment that
   shares its coin fails and its coins are late coins. Once a move has k approvals apps neither complete
-  nor start a cancel for a payment it replaces. A cancel that already has k signatures keeps its coin out
-  of the move.
+  nor start a cancel for a payment it replaces. A cancel asked for a payment others approved keeps that
+  payment's coins out of any move built afterwards.
+- *Signing twice.* A member who signed one set of a change's payments can sign a newer set of the same
+  change: both pay the same new address.
 - *Approved.* Calling off takes k signatures on a payment back to O. Fewer than k can propose it and nothing
   happens.
 - *The spending policy.* A policy change takes k. Fewer than k can't make one, so they can't make approvers

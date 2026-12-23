@@ -124,6 +124,13 @@ String zafeErrorMessage(
     ZafeErrorKind.notEnoughFunds =>
       'Not enough available for this payment and its fee.',
     ZafeErrorKind.paymentOver => _sentence(error.message),
+    ZafeErrorKind.membersChanging ||
+    ZafeErrorKind.movedToNewMembers ||
+    ZafeErrorKind.memberChangeNotReady ||
+    ZafeErrorKind.saveNextVaultFirst ||
+    ZafeErrorKind.wordsNotConfirmed ||
+    ZafeErrorKind.wordsDiffer ||
+    ZafeErrorKind.tooFewOldKeys => _sentence(error.message),
     ZafeErrorKind.other => fallback,
   };
 }

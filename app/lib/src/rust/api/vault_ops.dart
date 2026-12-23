@@ -6,10 +6,12 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`
+// These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> vaultAddress({required VaultSource source}) =>
@@ -774,7 +776,7 @@ class SpenderInfo {
           id == other.id;
 }
 
-enum SpenderKind { itsCancel, payment, cancelOfPayment, unknown }
+enum SpenderKind { itsCancel, payment, cancelOfPayment, unknown, memberChange }
 
 class TxChainFacts {
   final int minedHeight;

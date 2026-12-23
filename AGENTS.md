@@ -171,8 +171,10 @@ either. The ones that lose money when broken:
   entry: a `ZafeMembers1` statement plus every payment's signatures. **No one-member cancel, no take-back after
   another signature**; `Approval`/`Decline`/`TakeBack`/`Cancel` on a move payment are refused in replay
   (`PartOfAChange`). A move leaves out only coins of payments whose payment or cancel has k signatures
-  (`Live::outruns_a_move`) and coins beyond the 64 largest; `back_cancels` never signs for a payment a move
-  replaces. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
+  (`Live::outruns_a_move`, also a cancel asked for a payment someone besides its proposer approved) and coins
+  beyond the 64 largest; `back_cancels` stops only for a payment a move **with k approvals** replaces. A change
+  is done only through a set with k approvals in the log; replay takes a move only if every output pays the
+  new vault and every payment it names shares a coin with it. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
   with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
   (`Desk::move_late_coins`). The new mailbox is made with the relay's reseed call and its label is a hash of
   the new log key.

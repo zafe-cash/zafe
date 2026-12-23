@@ -10,6 +10,7 @@ import 'api/endpoints.dart';
 import 'api/error.dart';
 import 'api/link.dart';
 import 'api/linked.dart';
+import 'api/members.dart';
 import 'api/names.dart';
 import 'api/payments.dart';
 import 'api/price.dart';
@@ -22,10 +23,13 @@ import 'api/vault.dart';
 import 'api/vault_log.dart';
 import 'api/vault_ops.dart';
 import 'api/watch.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -129,7 +133,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo dco_decode_invite_info(dynamic raw);
 
   @protected
+  JoinInviteInfo dco_decode_join_invite_info(dynamic raw);
+
+  @protected
+  JoinPeer dco_decode_join_peer(dynamic raw);
+
+  @protected
+  JoinStep dco_decode_join_step(dynamic raw);
+
+  @protected
+  JoinerInfo dco_decode_joiner_info(dynamic raw);
+
+  @protected
+  JoinerState dco_decode_joiner_state(dynamic raw);
+
+  @protected
   KeysProgress dco_decode_keys_progress(dynamic raw);
+
+  @protected
+  LateCoinsInfo dco_decode_late_coins_info(dynamic raw);
 
   @protected
   LinkCodeInfo dco_decode_link_code_info(dynamic raw);
@@ -156,10 +178,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
+  List<JoinPeer> dco_decode_list_join_peer(dynamic raw);
+
+  @protected
+  List<JoinerInfo> dco_decode_list_joiner_info(dynamic raw);
+
+  @protected
+  List<LateCoinsInfo> dco_decode_list_late_coins_info(dynamic raw);
+
+  @protected
   List<LinkDraft> dco_decode_list_link_draft(dynamic raw);
 
   @protected
   List<LinkedComputer> dco_decode_list_linked_computer(dynamic raw);
+
+  @protected
+  List<MemberChangeInfo> dco_decode_list_member_change_info(dynamic raw);
 
   @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
@@ -199,6 +233,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
+
+  @protected
+  MemberChangeAction dco_decode_member_change_action(dynamic raw);
+
+  @protected
+  MemberChangeInfo dco_decode_member_change_info(dynamic raw);
+
+  @protected
+  MemberChangeProposed dco_decode_member_change_proposed(dynamic raw);
+
+  @protected
+  MemberChangeStage dco_decode_member_change_stage(dynamic raw);
 
   @protected
   MoveLinkInfo dco_decode_move_link_info(dynamic raw);
@@ -508,7 +554,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
 
   @protected
+  JoinInviteInfo sse_decode_join_invite_info(SseDeserializer deserializer);
+
+  @protected
+  JoinPeer sse_decode_join_peer(SseDeserializer deserializer);
+
+  @protected
+  JoinStep sse_decode_join_step(SseDeserializer deserializer);
+
+  @protected
+  JoinerInfo sse_decode_joiner_info(SseDeserializer deserializer);
+
+  @protected
+  JoinerState sse_decode_joiner_state(SseDeserializer deserializer);
+
+  @protected
   KeysProgress sse_decode_keys_progress(SseDeserializer deserializer);
+
+  @protected
+  LateCoinsInfo sse_decode_late_coins_info(SseDeserializer deserializer);
 
   @protected
   LinkCodeInfo sse_decode_link_code_info(SseDeserializer deserializer);
@@ -537,10 +601,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<JoinPeer> sse_decode_list_join_peer(SseDeserializer deserializer);
+
+  @protected
+  List<JoinerInfo> sse_decode_list_joiner_info(SseDeserializer deserializer);
+
+  @protected
+  List<LateCoinsInfo> sse_decode_list_late_coins_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LinkDraft> sse_decode_list_link_draft(SseDeserializer deserializer);
 
   @protected
   List<LinkedComputer> sse_decode_list_linked_computer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<MemberChangeInfo> sse_decode_list_member_change_info(
     SseDeserializer deserializer,
   );
 
@@ -598,6 +678,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UnapprovedSpendInfo> sse_decode_list_unapproved_spend_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeAction sse_decode_member_change_action(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeInfo sse_decode_member_change_info(SseDeserializer deserializer);
+
+  @protected
+  MemberChangeProposed sse_decode_member_change_proposed(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeStage sse_decode_member_change_stage(
     SseDeserializer deserializer,
   );
 
@@ -969,7 +1067,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_join_invite_info(
+    JoinInviteInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_join_peer(JoinPeer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_join_step(JoinStep self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_joiner_info(JoinerInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_joiner_state(JoinerState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_keys_progress(KeysProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_late_coins_info(LateCoinsInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_link_code_info(LinkCodeInfo self, SseSerializer serializer);
@@ -1005,6 +1124,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_join_peer(List<JoinPeer> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_joiner_info(
+    List<JoinerInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_late_coins_info(
+    List<LateCoinsInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_link_draft(
     List<LinkDraft> self,
     SseSerializer serializer,
@@ -1013,6 +1147,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_linked_computer(
     List<LinkedComputer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_member_change_info(
+    List<MemberChangeInfo> self,
     SseSerializer serializer,
   );
 
@@ -1088,6 +1228,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_unapproved_spend_info(
     List<UnapprovedSpendInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_action(
+    MemberChangeAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_info(
+    MemberChangeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_proposed(
+    MemberChangeProposed self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_stage(
+    MemberChangeStage self,
     SseSerializer serializer,
   );
 

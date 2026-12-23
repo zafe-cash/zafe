@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'error.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `check_new_password`, `derive`, `header`, `locked`, `open_with`, `other`, `parse`, `save`, `seal`, `with_open`, `wrong_password`
