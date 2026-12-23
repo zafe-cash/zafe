@@ -34,6 +34,10 @@ pub struct VaultSource {
 }
 
 impl VaultSource {
+    pub(crate) fn member_seat(&self) -> Result<Seat, ZafeError> {
+        self.seat()
+    }
+
     fn seat(&self) -> Result<Seat, ZafeError> {
         match self.kind {
             VaultSourceKind::Member => Seat::open(&self.seeds, &self.bytes),

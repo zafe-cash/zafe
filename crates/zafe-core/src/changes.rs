@@ -113,9 +113,7 @@ impl Facts {
                 .payments
                 .iter()
                 .filter_map(|id| state.payment(id))
-                .find(|payment| {
-                    self.is_live(&payment.live) && self.tip() < payment.live.expiry
-                });
+                .find(|payment| self.is_live(&payment.live) && self.tip() < payment.live.expiry);
             return match still_possible {
                 None => ChangeStatus::Lapsed,
                 Some(payment) => ChangeStatus::Approved {
@@ -183,6 +181,11 @@ impl Facts {
             return Err(PayError::ChangeTakenBack);
         }
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        if normalize_relay_url(&material.relay.url).as_deref() != Some(&change.terms.relay_url) {
+            return Err(node_error(
+                "the vault moved to another server since: propose the change again",
+            ));
+        }
         match self.busy(state) {
             Some((_, ChangeStatus::Done { .. })) => return Err(PayError::Moved),
             Some((other, _)) if other.id != *id => return Err(PayError::MembersChanging),
@@ -233,6 +236,18 @@ impl<S: ChainServer> Desk<'_, S> {
         self.facts.change_status(&self.state, change)
     }
 
+    pub fn predates_this_phone(&self, height: u32) -> bool {
+        let earlier_vaults = self.state.earlier.len();
+        if self.earlier.len() >= earlier_vaults {
+            return false;
+        }
+        self.facts
+            .view
+            .history
+            .first_received_by(self.facts.current)
+            .is_none_or(|first| height < first)
+    }
+
     pub fn has_moved(&self) -> Option<&LoggedChange> {
         match self.facts.busy(&self.state) {
             Some((change, ChangeStatus::Done { .. })) => Some(change),
@@ -240,14 +255,23 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
-    fn relay_of(&self, change: &LoggedChange) -> RelayClient {
-        let url = &change.terms.relay_url;
-        if url.trim_end_matches('/') == self.relay.base_url() {
-            return self.relay.clone();
+    fn creating_relay(&self) -> RelayClient {
+        let token = self
+            .relay
+            .create_token()
+            .or(self.material.relay.create_token.as_deref())
+            .map(str::to_owned);
+        self.relay.clone().with_create_token(token.as_deref())
+    }
+
+    fn relay_of(&self, change: &LoggedChange) -> Result<RelayClient, PayError> {
+        let here = normalize_relay_url(&self.material.relay.url);
+        if here.as_deref() != Some(change.terms.relay_url.as_str()) {
+            return Err(node_error(
+                "the vault moved to another server since: propose the change again",
+            ));
         }
-        self.relay
-            .at(url)
-            .with_create_token(self.material.relay.create_token.as_deref())
+        Ok(self.creating_relay())
     }
 
     fn own_record(&self, change: &LoggedChange) -> Result<KeyRecord, PayError> {
@@ -268,7 +292,7 @@ impl<S: ChainServer> Desk<'_, S> {
         let Some(room) = &change.terms.room else {
             return Ok(Vec::new());
         };
-        let relay = self.relay_of(change);
+        let relay = self.relay_of(change)?;
         relay
             .join(self.me, room.label, room.join_token)
             .await
@@ -302,9 +326,9 @@ impl<S: ChainServer> Desk<'_, S> {
                 tracing::warn!("comparing words: {error}");
                 None
             });
-            let is_confirmed = compared.as_ref().is_some_and(|compared| {
-                confirmed.get(&identity.sig_pk) == Some(&compared.words)
-            });
+            let is_confirmed = compared
+                .as_ref()
+                .is_some_and(|compared| confirmed.get(&identity.sig_pk) == Some(&compared.words));
             out.push(Candidate {
                 identity,
                 compared,
@@ -380,7 +404,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 };
                 rng.fill_bytes(&mut room.label);
                 rng.fill_bytes(&mut room.join_token);
-                self.relay
+                self.creating_relay()
                     .create_mailbox(self.me, room.label, &room.join_token, ROOM_PLACES)
                     .await
                     .map_err(NodeError::from)?;
@@ -463,7 +487,7 @@ impl<S: ChainServer> Desk<'_, S> {
             if confirmed.len() != usize::from(change.terms.joining) {
                 return Ok(());
             }
-            let relay = self.relay_of(&change);
+            let relay = self.relay_of(&change)?;
             let messages = read_room(&relay, self.me, room.label, id)
                 .await
                 .map_err(PayError::Node)?;
@@ -503,7 +527,14 @@ impl<S: ChainServer> Desk<'_, S> {
             }
             let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
             let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
-            let inner = seal_to(self.me, &member.identity, &pq_key, &context_id(&context), &plain, rng);
+            let inner = seal_to(
+                self.me,
+                &member.identity,
+                &pq_key,
+                &context_id(&context),
+                &plain,
+                rng,
+            );
             let envelope = Envelope::sealed(
                 self.me,
                 &member.identity,
@@ -563,7 +594,7 @@ impl<S: ChainServer> Desk<'_, S> {
         let key = LogKey::from_bytes(next_key.epoch, next_key.key);
         let descriptor = &formed.descriptor;
         own_key(formed.next.vault(), &self.seed)?;
-        let relay = self.relay_of(change);
+        let relay = self.relay_of(change)?;
         Box::pin(node::read_next_log(&relay, self.me, descriptor, &key)).await?;
         let next = VaultMaterial {
             descriptor: descriptor.clone(),
@@ -602,8 +633,15 @@ impl<S: ChainServer> Desk<'_, S> {
             &formed.vault_hash,
             &formed.log_key_hash,
         )?;
-        let relay = self.relay_of(&change);
-        Box::pin(node::attest_backup(&relay, self.me, next, backed_up_at, rng)).await?;
+        let relay = self.relay_of(&change)?;
+        Box::pin(node::attest_backup(
+            &relay,
+            self.me,
+            next,
+            backed_up_at,
+            rng,
+        ))
+        .await?;
         if formed.ready.contains(&signature.member) {
             return Ok(());
         }
@@ -628,14 +666,20 @@ impl<S: ChainServer> Desk<'_, S> {
         let Some(formed) = &change.formed else {
             return Ok(());
         };
-        let relay = self.relay_of(&change);
+        let relay = self.relay_of(&change)?;
         if change.author == self.my_pk() {
             let next_key = self.next_key(&change)?;
             let key = LogKey::from_bytes(next_key.epoch, next_key.key);
             let opened = self.sent_marker(id, LOG_OPENED);
             if self.files.record::<bool>(&opened)?.is_none() {
                 node::open_next_log(&relay, self.me, &formed.descriptor, &key, rng).await?;
-                Box::pin(node::read_next_log(&relay, self.me, &formed.descriptor, &key)).await?;
+                Box::pin(node::read_next_log(
+                    &relay,
+                    self.me,
+                    &formed.descriptor,
+                    &key,
+                ))
+                .await?;
                 self.files.keep_record(&opened, &true)?;
             }
             if let Some(room) = &change.terms.room {
@@ -821,7 +865,10 @@ impl<S: ChainServer> Desk<'_, S> {
             .filter(|payment| payment.shares_a_coin(&moved))
             .map(|payment| payment.id)
             .collect();
-        let pczts = proposals.into_iter().map(|proposal| proposal.pczt).collect();
+        let pczts = proposals
+            .into_iter()
+            .map(|proposal| proposal.pczt)
+            .collect();
         Ok((pczts, replaces))
     }
 
@@ -832,8 +879,7 @@ impl<S: ChainServer> Desk<'_, S> {
     ) -> Result<Vec<Tried>, PayError> {
         let me = self.my_pk();
         let my_key = self.my_id()?;
-        self.facts
-            .may_change(&self.state, &me, self.material, id)?;
+        self.facts.may_change(&self.state, &me, self.material, id)?;
         let change = self.found(id)?.clone();
         if change.terms.joining > 0 {
             let candidates = Box::pin(self.candidates(id)).await?;
@@ -950,13 +996,8 @@ impl<S: ChainServer> Desk<'_, S> {
             &mut zrng(),
         )?;
         let replaces = moves.payments.clone();
-        let (payment, _) = Box::pin(self.propose(
-            proposal.pczt,
-            Purpose::ToOurselves,
-            replaces,
-            rng,
-        ))
-        .await?;
+        let (payment, _) =
+            Box::pin(self.propose(proposal.pczt, Purpose::ToOurselves, replaces, rng)).await?;
         Ok(payment)
     }
 

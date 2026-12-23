@@ -34,6 +34,7 @@ pub struct History {
     pub coins: Vec<(usize, Coin)>,
     pub mining_rewards: Vec<(usize, Coin)>,
     pub received: Vec<Coin>,
+    pub first_received: Vec<(usize, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -120,6 +121,13 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
     }
     movements.sort_by_key(|movement| (movement.height, *movement.id.as_ref()));
     let all = received.iter().map(|(_, coin)| *coin).collect();
+    let mut first_received: Vec<(usize, u32)> = Vec::new();
+    for (owner, coin) in &received {
+        match first_received.iter_mut().find(|(known, _)| known == owner) {
+            Some((_, height)) => *height = (*height).min(coin.height),
+            None => first_received.push((*owner, coin.height)),
+        }
+    }
     let mut unspent: Vec<(usize, Coin)> = received
         .into_iter()
         .filter(|(_, coin)| !spent.contains(&coin.id))
@@ -133,6 +141,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         coins,
         mining_rewards,
         received: all,
+        first_received,
     })
 }
 
@@ -240,6 +249,13 @@ impl History {
             .filter(|(owner, _)| *owner == vault)
             .map(|(_, coin)| *coin)
             .collect()
+    }
+
+    pub fn first_received_by(&self, vault: usize) -> Option<u32> {
+        self.first_received
+            .iter()
+            .find(|(owner, _)| *owner == vault)
+            .map(|(_, height)| *height)
     }
 
     pub fn nullifiers(&self) -> Vec<[u8; 32]> {

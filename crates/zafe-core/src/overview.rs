@@ -9,9 +9,10 @@ use zafe_bonsai::{
 
 use crate::{
     chain_access::ChainServer,
+    changes::{Candidate, ChangeStatus},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
-    vault::{LoggedPayment, PayeeTerms, Purpose, VaultState},
+    vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, VaultState},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,8 +298,13 @@ impl Overview {
                 rows.push(returned);
                 continue;
             }
-            let Some(payment) = state.payment(&movement.id) else {
-                unapproved.push((movement.id, movement.height));
+            let logged = std::iter::once(state)
+                .chain(desk.earlier_states())
+                .find_map(|known| Some((known, known.payment(&movement.id)?)));
+            let Some((state, payment)) = logged else {
+                if !desk.predates_this_phone(movement.height) {
+                    unapproved.push((movement.id, movement.height));
+                }
                 rows.push(row(Direction::Sent, left));
                 continue;
             };
@@ -329,6 +335,7 @@ impl Overview {
             payments: desk
                 .payments()
                 .into_iter()
+                .filter(|(payment, _)| !matches!(payment.purpose, Purpose::Move { .. }))
                 .map(|(payment, status)| view_of(desk, payment, status))
                 .collect(),
             received,
@@ -341,4 +348,245 @@ impl Overview {
     pub fn payment(&self, id: &TxId) -> Option<&PaymentView> {
         self.payments.iter().find(|payment| payment.id == *id)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinerStage {
+    Invited,
+    Joined,
+    WordsToCompare,
+    WordsConfirmed,
+    Named,
+    Ready,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinerView {
+    pub identity: Option<[u8; 32]>,
+    pub stage: JoinerStage,
+    pub words: Option<String>,
+    pub confirmed_by_me: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeAction {
+    Nothing,
+    WaitForJoiners,
+    CompareWords,
+    SaveAndBackUp,
+    WaitForOthers,
+    Approve,
+    Follow,
+    Left,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeView {
+    pub id: [u8; 32],
+    pub proposer: [u8; 32],
+    pub at: u64,
+    pub status: ChangeStatus,
+    pub leaving: Vec<[u8; 32]>,
+    pub staying: Vec<[u8; 32]>,
+    pub joiners: Vec<JoinerView>,
+    pub old_size: (u16, u16),
+    pub new_size: (u16, u16),
+    pub everyone_must_approve: bool,
+    pub ready: Vec<[u8; 32]>,
+    pub ready_needed: u16,
+    pub approvers: Vec<[u8; 32]>,
+    pub approve_by: Option<u32>,
+    pub sends_at: Option<u32>,
+    pub moving: u64,
+    pub left_behind: u64,
+    pub late_coins_can_follow: bool,
+    pub can_take_back: bool,
+    pub action: ChangeAction,
+}
+
+fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView> {
+    let mut joiners: Vec<JoinerView> = match &change.formed {
+        Some(formed) => formed
+            .joiners
+            .iter()
+            .map(|joiner| {
+                let candidate = candidates
+                    .iter()
+                    .find(|candidate| candidate.identity == joiner.identity);
+                let is_ready = formed.ready.contains(&joiner.keys.key.0);
+                JoinerView {
+                    identity: Some(joiner.identity.sig_pk),
+                    stage: if is_ready {
+                        JoinerStage::Ready
+                    } else {
+                        JoinerStage::Named
+                    },
+                    words: candidate
+                        .and_then(|candidate| candidate.compared.as_ref())
+                        .map(|compared| compared.words.clone()),
+                    confirmed_by_me: candidate.is_some_and(|candidate| candidate.confirmed),
+                }
+            })
+            .collect(),
+        None => candidates
+            .iter()
+            .map(|candidate| JoinerView {
+                identity: Some(candidate.identity.sig_pk),
+                stage: match (&candidate.compared, candidate.confirmed) {
+                    (None, _) => JoinerStage::Joined,
+                    (Some(_), false) => JoinerStage::WordsToCompare,
+                    (Some(_), true) => JoinerStage::WordsConfirmed,
+                },
+                words: candidate
+                    .compared
+                    .as_ref()
+                    .map(|compared| compared.words.clone()),
+                confirmed_by_me: candidate.confirmed,
+            })
+            .collect(),
+    };
+    while joiners.len() < usize::from(change.terms.joining) {
+        joiners.push(JoinerView {
+            identity: None,
+            stage: JoinerStage::Invited,
+            words: None,
+            confirmed_by_me: false,
+        });
+    }
+    joiners
+}
+
+fn change_view<S: ChainServer>(
+    desk: &Desk<'_, S>,
+    change: &LoggedChange,
+    candidates: &[Candidate],
+) -> Result<ChangeView, PayError> {
+    let state = desk.state();
+    let me = desk.me.public().sig_pk;
+    let status = desk.change_status(change);
+    let old = &state.descriptor;
+    let staying: Vec<[u8; 32]> = old
+        .members
+        .iter()
+        .map(|member| member.identity.sig_pk)
+        .filter(|pk| change.stays(pk))
+        .collect();
+    let new_members = staying.len() as u16 + change.terms.joining;
+    let required = state.vault.required();
+    let moves = change.approved(required).or(change.moves.last());
+    let payments: Vec<&LoggedPayment> = moves
+        .iter()
+        .flat_map(|moves| &moves.payments)
+        .filter_map(|id| state.payment(id))
+        .map(|payment| payment.as_ref())
+        .collect();
+    let total: u64 = desk.balance()?.total;
+    let moving: u64 = match moves {
+        Some(_) => payments
+            .iter()
+            .flat_map(|payment| &payment.live.values)
+            .sum(),
+        None => desk.balance()?.available,
+    };
+    let ready: Vec<[u8; 32]> = change
+        .formed
+        .iter()
+        .flat_map(|formed| {
+            formed
+                .descriptor
+                .members
+                .iter()
+                .filter(|member| formed.ready.contains(&member.keys.key.0))
+                .map(|member| member.identity.sig_pk)
+        })
+        .collect();
+    let approvers: Vec<[u8; 32]> = moves
+        .iter()
+        .flat_map(|moves| &moves.approvers)
+        .filter_map(|member| state.author_of(member))
+        .collect();
+    let joiners = joiners_of(change, candidates);
+    let i_stay = change.stays(&me);
+    let words_open = joiners.iter().any(|joiner| !joiner.confirmed_by_me);
+    let all_joined = joiners
+        .iter()
+        .all(|joiner| joiner.stage == JoinerStage::Ready);
+    let action = match status {
+        ChangeStatus::Done { .. } if i_stay => ChangeAction::Follow,
+        ChangeStatus::Done { .. } => ChangeAction::Left,
+        ChangeStatus::Approved { .. } | ChangeStatus::TakenBack | ChangeStatus::Lapsed => {
+            ChangeAction::Nothing
+        }
+        ChangeStatus::Gathering | ChangeStatus::Formed
+            if joiners
+                .iter()
+                .any(|joiner| joiner.words.is_some() && !joiner.confirmed_by_me) =>
+        {
+            ChangeAction::CompareWords
+        }
+        ChangeStatus::Gathering => ChangeAction::WaitForJoiners,
+        ChangeStatus::Formed if words_open => ChangeAction::WaitForJoiners,
+        ChangeStatus::Formed if i_stay && !ready.contains(&me) => ChangeAction::SaveAndBackUp,
+        ChangeStatus::Formed
+            if !all_joined || ready.len() < usize::from(change.terms.threshold) =>
+        {
+            ChangeAction::WaitForOthers
+        }
+        ChangeStatus::Formed if approvers.contains(&me) => ChangeAction::WaitForOthers,
+        ChangeStatus::Formed => ChangeAction::Approve,
+    };
+    let my_key = old.member(&me).map(|member| member.keys.key.0);
+    Ok(ChangeView {
+        id: change.id,
+        proposer: change.author,
+        at: change.at,
+        status,
+        leaving: change.terms.leaving.clone(),
+        old_size: (old.threshold, old.members.len() as u16),
+        new_size: (change.terms.threshold, new_members),
+        everyone_must_approve: change.terms.threshold == new_members
+            && usize::from(old.threshold) != old.members.len(),
+        ready,
+        ready_needed: change.terms.threshold,
+        approvers,
+        approve_by: payments
+            .first()
+            .filter(|_| matches!(status, ChangeStatus::Formed))
+            .and_then(|payment| desk.approve_by(payment)),
+        sends_at: match status {
+            ChangeStatus::Approved { sends_at } => sends_at,
+            _ => None,
+        },
+        moving,
+        left_behind: total.saturating_sub(moving),
+        late_coins_can_follow: staying.len() >= usize::from(old.threshold),
+        can_take_back: change.author == me
+            && !change.taken_back
+            && matches!(status, ChangeStatus::Gathering | ChangeStatus::Formed)
+            && my_key.is_some_and(|key| !change.signed_by_another(&key)),
+        staying,
+        joiners,
+        action,
+    })
+}
+
+pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<ChangeView>, PayError> {
+    let mut views = Vec::new();
+    for change in &desk.state().changes {
+        let is_open = matches!(
+            desk.change_status(change),
+            ChangeStatus::Gathering | ChangeStatus::Formed
+        );
+        let candidates = match is_open && change.terms.joining > 0 {
+            true => Box::pin(desk.candidates(&change.id))
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!("reading who joined: {error}");
+                    Vec::new()
+                }),
+            false => Vec::new(),
+        };
+        views.push(change_view(desk, change, &candidates)?);
+    }
+    Ok(views)
 }

@@ -23,9 +23,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/review.rs` (2026-12-22).
 - [x] Setup, log entries, payments, policy and backup in `zafe-core` and the CLI (2026-12-22):
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
-- [ ] Changing members end to end. Core has the checks (`check_move`, `NextSet`, `KeysAhead`); the log has
-      `KeysAhead` entries. `check_move` needs the height at which this phone first saw the move, kept like
-      `changes_seen`. Nothing tops up keys ahead yet: 20 sets are announced at setup.
+- [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
+      `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
+- [ ] Changing members, left open: the bridge calls in `api/members.rs` have no Dart glue yet (regenerate with
+      the screens) and new errors arrive as `Other` with their text; nothing sends the new log key again to a
+      stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
+      never deleted; no "decline" for a change.
+- [ ] Decide: late coins need k of the old members among the current ones. Should members who left be able
+      to help move them (their apps refuse everything on the old vault today)?
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
 - [ ] Bridge calls for the policy (`rules`, `change_policy`, its approvals); Create sends no policy yet.

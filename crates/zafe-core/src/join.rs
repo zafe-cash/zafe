@@ -6,11 +6,11 @@ use std::{
 use rand_core::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use zafe_bonsai::members::sign_ready;
-use zcash_protocol::consensus::Parameters;
 use zafe_proto::{
     version::{self, Format},
     Envelope, Identity, IdentityPublic, Kind, LogKey, MailboxId, Recipient,
 };
+use zcash_protocol::consensus::Parameters;
 
 use crate::{
     file_key::FileKey,
@@ -169,9 +169,8 @@ pub(crate) async fn read_room(
                 .ok()
                 .and_then(|sealed| open_from(me, &sender, change, &sealed)),
         };
-        let message = plain.and_then(|plain| {
-            version::decode::<ChangeMessage>(Format::ChangeMessage, &plain).ok()
-        });
+        let message = plain
+            .and_then(|plain| version::decode::<ChangeMessage>(Format::ChangeMessage, &plain).ok());
         if let Some(message) = message {
             out.push((sender, message));
         }
@@ -249,7 +248,8 @@ fn own_record(me: &Identity, invite: &JoinInvite) -> Result<KeyRecord, NodeError
     let network = ZafeNetwork::from_name(&invite.network)
         .ok_or_else(|| NodeError::BadTerms("unknown network".into()))?
         .network_type();
-    KeyRecord::of(me, network, invite.set).map_err(|error| NodeError::Verification(error.to_string()))
+    KeyRecord::of(me, network, invite.set)
+        .map_err(|error| NodeError::Verification(error.to_string()))
 }
 
 pub fn join_dir(base: &Path, invite: &JoinInvite) -> PathBuf {

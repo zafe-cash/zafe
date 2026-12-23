@@ -5,6 +5,7 @@ pub mod endpoints;
 pub mod error;
 pub mod link;
 pub mod linked;
+pub mod members;
 pub mod names;
 pub mod payments;
 pub mod price;

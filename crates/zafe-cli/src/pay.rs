@@ -110,7 +110,7 @@ fn zec(amount: u64) -> String {
     format!("{whole}.{part}")
 }
 
-async fn now(server: &mut Lightwalletd, network: &str) -> Result<u64> {
+pub(crate) async fn now(server: &mut Lightwalletd, network: &str) -> Result<u64> {
     if network == "regtest" {
         return Ok(server.tip().await?.tip.time_secs);
     }
@@ -126,7 +126,7 @@ fn payment_id(text: &str) -> Result<TxId> {
 }
 
 impl Home {
-    fn file_key(&self, vault_id: &[u8; 16]) -> Result<FileKey> {
+    pub(crate) fn file_key(&self, vault_id: &[u8; 16]) -> Result<FileKey> {
         Ok(FileKey::derive(
             &fs::read(self.path(IDENTITY_FILE))?,
             vault_id,
@@ -314,7 +314,7 @@ pub async fn run(
     Ok(())
 }
 
-fn vault_files(home: &Home, material: &VaultMaterial) -> Result<VaultFiles> {
+pub(crate) fn vault_files(home: &Home, material: &VaultMaterial) -> Result<VaultFiles> {
     let key = home.file_key(&material.descriptor.vault_id)?;
     Ok(VaultFiles::new(home.0.clone(), key))
 }
@@ -401,7 +401,7 @@ fn print_review<S: ChainServer>(desk: &Desk<'_, S>, id: &TxId) -> Result<()> {
     Ok(())
 }
 
-fn print_tried(tried: &[Tried]) {
+pub(crate) fn print_tried(tried: &[Tried]) {
     for one in tried {
         match &one.result {
             SendResult::Accepted => println!("sent {}", one.payment),

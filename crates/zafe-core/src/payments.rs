@@ -1336,7 +1336,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 }
 
-pub(crate) fn note_changes(facts: &mut Facts, state: &VaultState, files: &VaultFiles) -> Result<(), PayError> {
+pub(crate) fn note_changes(
+    facts: &mut Facts,
+    state: &VaultState,
+    files: &VaultFiles,
+) -> Result<(), PayError> {
     let tip = facts.view.tip;
     if facts.view.is_off_the_clock || !tip.is_fresh(facts.now_secs) {
         return Ok(());

@@ -1,6 +1,7 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 mod link;
+mod members;
 mod pay;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -16,6 +17,7 @@ use zafe_proto::{Identity, IdentitySeeds};
 const IDENTITY_FILE: &str = "identity.bin";
 const INVITE_FILE: &str = "invite.txt";
 const VAULT_FILE: &str = "vault.bin";
+const JOIN_FILE: &str = "join.txt";
 const VIEW_FILE: &str = "view.bin";
 const LINK_CODE_FILE: &str = "link-code.txt";
 const LINK_PINNED_FILE: &str = "link-pinned.bin";
@@ -73,6 +75,8 @@ enum Command {
     },
     #[command(subcommand)]
     Link(link::LinkCmd),
+    #[command(subcommand)]
+    Members(members::MembersCmd),
     #[command(flatten)]
     Pay(pay::PayCmd),
 }
@@ -166,6 +170,9 @@ async fn main() -> Result<()> {
         }
         Command::Restore { passphrase, backup } => pay::restore(&home, &backup, &passphrase)?,
         Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay)).await?,
+        Command::Members(cmd) => {
+            Box::pin(members::run(cmd, &home, &relay, &cli.server, &mut rng)).await?;
+        }
         Command::RestoreRelay => {
             let material = home.material()?;
             let token = cli

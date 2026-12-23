@@ -44,11 +44,17 @@ fn hash32(personal: &[u8; 16], parts: &[&[u8]]) -> [u8; 32] {
 }
 
 pub fn log_key_hash(key: &LogKey) -> [u8; 32] {
-    hash32(PERSONAL_LOG_KEY, &[&key.epoch.to_le_bytes(), key.as_bytes()])
+    hash32(
+        PERSONAL_LOG_KEY,
+        &[&key.epoch.to_le_bytes(), key.as_bytes()],
+    )
 }
 
 pub fn next_label(key: &LogKey) -> zafe_proto::MailboxId {
-    let hash = hash32(PERSONAL_NEXT_LABEL, &[&key.epoch.to_le_bytes(), key.as_bytes()]);
+    let hash = hash32(
+        PERSONAL_NEXT_LABEL,
+        &[&key.epoch.to_le_bytes(), key.as_bytes()],
+    );
     hash[..16].try_into().expect("16 bytes")
 }
 
@@ -221,11 +227,7 @@ impl VaultDescriptor {
             .iter()
             .map(|policy| Vault::from_policy_bytes(network, policy).map_err(|error| bad(&error)))
             .collect::<Result<Vec<_>, _>>()?;
-        let sets: Vec<u32> = vaults
-            .iter()
-            .map(Vault::set)
-            .chain([self.set])
-            .collect();
+        let sets: Vec<u32> = vaults.iter().map(Vault::set).chain([self.set]).collect();
         if !sets.windows(2).all(|pair| pair[0] < pair[1]) || self.sets_used < self.set {
             return Err(bad(&"the earlier member sets are out of order"));
         }
@@ -1092,7 +1094,9 @@ impl VaultState {
         leaving.dedup();
         if leaving.len() != terms.leaving.len()
             || leaving.contains(&author)
-            || leaving.iter().any(|pk| self.descriptor.member(pk).is_none())
+            || leaving
+                .iter()
+                .any(|pk| self.descriptor.member(pk).is_none())
         {
             return Err(bad("who leaves"));
         }
@@ -1197,7 +1201,9 @@ impl VaultState {
         let mut expected = stayers.clone();
         expected.sort();
         if sealed_to != expected {
-            return Err(bad(&"the log key isn't sealed to exactly the staying members"));
+            return Err(bad(
+                &"the log key isn't sealed to exactly the staying members",
+            ));
         }
         for joiner in &joiners {
             let pk = joiner.identity.sig_pk;
@@ -1317,13 +1323,24 @@ impl VaultState {
             || ids.iter().any(|id| self.payments.contains_key(id.as_ref()));
         let set = moves_id(&change, &ids);
         let position = self.change_position(index, &change)?;
-        if repeats || self.changes[position].moves.iter().any(|moves| moves.id == set) {
+        if repeats
+            || self.changes[position]
+                .moves
+                .iter()
+                .any(|moves| moves.id == set)
+        {
             return Err(VaultError::RepeatedPayment(index));
         }
         let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
         let mut payments = Vec::new();
         for (pczt, approval) in pczts.into_iter().zip(approvals) {
-            let live = self.read_move(&pczt, &formed, own_key.public_key, &[approval.clone()], index);
+            let live = self.read_move(
+                &pczt,
+                &formed,
+                own_key.public_key,
+                &[approval.clone()],
+                index,
+            );
             let live = live.ok_or_else(|| bad("a payment that isn't a move to the new members"))?;
             payments.push(LoggedPayment {
                 index,
@@ -1397,14 +1414,23 @@ impl VaultState {
             .iter()
             .filter_map(|id| self.payments.get(id.as_ref()).cloned())
             .collect();
-        let slices: Vec<&[u8]> = logged.iter().map(|payment| payment.pczt.as_slice()).collect();
+        let slices: Vec<&[u8]> = logged
+            .iter()
+            .map(|payment| payment.pczt.as_slice())
+            .collect();
         let approvals = self.read_signed(index, own_key, &formed.vault_hash, &slices, signed)?;
         let mut updated = Vec::new();
         for (payment, approval) in logged.iter().zip(approvals) {
             let mut all = payment.approvals.clone();
             all.push(approval);
             let live = self
-                .read_move(&payment.pczt, &formed, payment.live.proposer, &all, payment.index)
+                .read_move(
+                    &payment.pczt,
+                    &formed,
+                    payment.live.proposer,
+                    &all,
+                    payment.index,
+                )
                 .ok_or(VaultError::BadApproval(index))?;
             updated.push((live, all));
         }
@@ -1453,8 +1479,8 @@ impl VaultState {
         };
         let mut ours = ours;
         ours.push(vault.as_ref());
-        let live = read_live(&pczt, &vault, &ours, proposer.public_key, &[], index)
-            .map_err(|_| bad())?;
+        let live =
+            read_live(&pczt, &vault, &ours, proposer.public_key, &[], index).map_err(|_| bad())?;
         if live.coins.is_empty() {
             return Err(bad());
         }

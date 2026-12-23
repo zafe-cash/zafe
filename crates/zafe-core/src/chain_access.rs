@@ -253,7 +253,11 @@ impl VaultFiles {
         self.read(name, Format::ChangeFile)
     }
 
-    pub(crate) fn keep_record<T: Serialize>(&self, name: &str, value: &T) -> Result<(), ChainError> {
+    pub(crate) fn keep_record<T: Serialize>(
+        &self,
+        name: &str,
+        value: &T,
+    ) -> Result<(), ChainError> {
         self.write(name, Format::ChangeFile, value)
     }
 

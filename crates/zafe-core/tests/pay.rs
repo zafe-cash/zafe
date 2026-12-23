@@ -983,7 +983,7 @@ async fn every_member_replays_the_same_vault() {
         assert_eq!(state.entry_hashes, first.entry_hashes);
     }
     assert_eq!(first.payments.len(), 2);
-    assert_eq!(Arc::strong_count(&first.vault), 1);
+    assert_eq!(Arc::strong_count(&first.vault), 1 + first.payments.len());
 }
 
 #[tokio::test]

@@ -21,8 +21,7 @@ use crate::{
     members::{KeysAhead, NextSet},
     payment::{
         assemble, configure, hold_until, propose_move, propose_transfer, seal_naming, PaymentError,
-        MOST_MOVED_COINS,
-        WAITING_SEQUENCE,
+        MOST_MOVED_COINS, WAITING_SEQUENCE,
     },
     rules::{Delay, Period, Rules, APPROVAL_BLOCKS},
 };

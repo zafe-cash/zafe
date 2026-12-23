@@ -1,7 +1,7 @@
 # Zafe: multisig for Zcash
 
-Specification, draft, 2026-12-22. Built and tested in the command-line member: everything but replacing
-members (§7). The app doesn't use it yet.
+Specification, draft, 2026-12-23. Built and tested in the command-line member, replacing members (§7)
+included; the app has no screens for §7 yet.
 
 Members share a vault, someone proposes a payment, k of n approve, it is sent. Vaults are ZIP 48 k-of-n
 scripts with post-quantum (Bonsai) keys, plus an optional spending policy.
@@ -28,11 +28,13 @@ that design and code are in the git tag `mainnet-v0.1.31`, and why it was droppe
   member's app identity, so a backup of the identity restores the key as well.
 - The key for the vault's `s`-th set of members is the ZIP 48 key at account `s`, index 0, regular mode:
   `m_pq / 48' / coin_type' / s' / 133273' / 0' / (0', [01, 00])`.
-- ZIP 48 forbids using one account's key in two policies. `s` is used up
-  once someone other than its proposer approves a change of members. One change can be open at a time.
+- ZIP 48 forbids using one account's key in two policies. Every proposed change of members takes the next
+  `s`, so a number is never used for two sets of members, and several changes can be proposed side by side.
+  (Using a number up only on the first approval let two members void everyone else's change by approving
+  their own first.)
 - Each app logs its public keys for the next 20 values of `s` ahead of time, so an offline member doesn't
-  hold up a change. Later top-ups are signed with the member's current Bonsai key, under
-  context `ZafeKeysAhead1`.
+  hold up a change, and logs more whenever fewer than 20 are left above the highest `s` proposed. These
+  are signed with the member's current Bonsai key, under context `ZafeKeysAhead1`.
 
 ## 3. Creating a vault
 
@@ -220,28 +222,38 @@ every policy before it, so an old one can't be used again, even if the values co
 
 ## 7. Replacing, adding and removing members
 
-ZIP 48 ties an address to its keys, so every change moves the money.
+ZIP 48 ties an address to its keys, so every change moves the money. The full design, with what is logged
+and signed, races, crashes and threats: [docs/member-changes.md](docs/member-changes.md).
 
-1. A member proposes it: who joins, who leaves, the new k.
-2. Someone new joins by invite and compares four words with the members who approve.
-3. Every app checks each staying member's new key against the one logged ahead of time (§2), and
-   refuses the change if it differs. Only someone who joins by invite is new. A new member's key can't be
-   one a staying member announced; keys announced by someone who leaves are ignored, or they could block
-   the person who replaces them.
-4. k members approve. That signs one or more payments that move the coins to the new address, all in one
-   approval, leaving out coins worth less than their fee. An app refuses if the move leaves behind a coin
-   worth moving that was mined before this phone first saw the move. With a policy set they always wait for the delay;
-   without one they go out at once. While they wait, the vault can't pay anyone, and the app says so
-   before the change is proposed.
-5. The new members get a new mailbox and log key. Someone removed can't read what comes after. The app
-   shows it as the same vault, with the old history. The old log ends with a pointer to the new one,
-   sealed to each member who stays.
+1. A member who stays proposes it: who leaves, how many join, the new k. The new vault keeps the spending
+   policy in force.
+2. Someone new joins by invite. Each member who will approve compares four words with each new member, one
+   pair at a time; the words cover the new member's keys.
+3. Every app derives the new vault itself: each staying member's key is the one logged ahead of time (§2),
+   new members are the ones named by the proposer, and an app approves only if those are the people it
+   compared words with. A new member's key can't be one a member announced.
+4. Every new member, and at least k' members of the new vault in all, first prove they hold their new key
+   and have the new vault saved and backed up: each signs a `ready` statement with that key. A staying
+   member who approves must be among them.
+5. k members approve. That signs a statement naming the new vault, and the payments that move the coins to
+   the new address, all in one approval: every coin worth its fee, at most the 64 largest. Left out are
+   coins of a payment that already has k signatures, or whose cancel has. An app refuses if the move
+   leaves behind another coin worth moving that was mined before this phone first saw the move. With a
+   policy set the payments always wait for the delay; without one they go out at once. A vault with no
+   coins changes members by the statement alone.
+6. From the k-th approval until the move is mined or can no longer be, the vault pays nobody, changes no
+   policy and approves no other change. One member can't cancel it. Before anyone else approved, the
+   proposer takes it back; after that k members call it off by sending a coin of each payment back to the
+   vault.
+7. The new members get a new mailbox and log key. Someone removed can't read what comes after. The old log
+   holds the new log key sealed to each member who stays, so a member who was away, or restores an older
+   backup, follows from there. The app shows it as the same vault, with the old history.
 
 **The old address** keeps working for whoever holds k of its keys, and that may stop being the current
 members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. So from the
 first change the app says "Don't use the old address" and prompts to share the new one. While enough
-current members still hold old keys it offers to move late payments across. Coins from an old address may
-only go to the current one.
+current members still hold old keys it offers to move late payments across: a payment logged in the
+current vault, signed with the old keys, that can only pay the current address and never waits.
 
 This replaces today's seat repair and seat moves.
 
@@ -251,7 +263,7 @@ The server, invites, sealed messages, log, server moves and Tor stay. The server
 address or amounts. No new routes are needed for payments.
 
 New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change, change
-of members, sent. They get their own event version.
+of members (proposed, joined, ready, move, approval, taken back), sent. They get their own event version.
 
 An approval is about 8 KB per coin: ten payments a month with three signers and two coins each is about
 6 MB a year, against a hosted quota of 512 MB.

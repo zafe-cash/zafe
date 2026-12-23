@@ -25,6 +25,7 @@ cargo test --workspace
 # `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only
 scripts/vault-e2e.sh
 scripts/bridge-e2e.sh                   # the app's bridge calls, two members (offset 30600, same `ths`)
+scripts/members-e2e.sh                  # replace a member with a policy set, late coin, restore (offset 30700)
 
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
 
@@ -157,6 +158,21 @@ either. The ones that lose money when broken:
   a tap**: `back_cancels` signs a cancel another member asked for while signatures are missing; it can only
   return a coin to the vault. Changes of members or policy
   must stay at k, or a member could block their own removal.
+- **Changing members** ([docs/member-changes.md](docs/member-changes.md); `zafe_core::{changes, join}`, replay in
+  `vault.rs`): the old log gets `ChangeProposed` (its own set number each), `ChangeJoined` (proposer only: joiners'
+  keys, the new log key's hash and the key sealed to each stayer), `ChangeReady`, `ChangeMove`/`ChangeApproval`,
+  `ChangeTakeBack`. The new vault's description is derived in replay (`Formed`), never taken from a message.
+  **An app signs the move only after** its own four-word check with every joiner (pairwise, `join::compare_with`),
+  `ready` from every joiner and at least k' members (signed with the new key over the new description's hash),
+  its own next material saved (`VaultMaterial.next`), the policy unchanged, and `check_move`. Approval is one
+  entry: a `ZafeMembers1` statement plus every payment's signatures. **No one-member cancel, no take-back after
+  another signature**; `Approval`/`Decline`/`TakeBack`/`Cancel` on a move payment are refused in replay
+  (`PartOfAChange`). A move leaves out only coins of payments whose payment or cancel has k signatures
+  (`Live::outruns_a_move`) and coins beyond the 64 largest; `back_cancels` never signs for a payment a move
+  replaces. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
+  with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
+  (`Desk::move_late_coins`). The new mailbox is made with the relay's reseed call and its label is a hash of
+  the new log key.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
@@ -180,6 +196,10 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   dropped the older decoders: **a relay from this branch locks out every shipped app**, and testnet's
   deploys on push to `main`. The ZIP 48 vault filled in those same unshipped versions and added
   `SAFETY_REVEAL`, `SETUP_MESSAGE`, `SETUP_LOG_KEY`, `CHAIN_COPY`, `READY_PAYMENT` and `CHANGES_SEEN` (1).
+  Changing members (2026-12-23) raised `VAULT_EVENT` 15 (the `Change*` entries, `Purpose::Move`/`FromOld`),
+  `DESCRIPTOR` 3 (`previous`, `earlier`, `sets_used`; a description with `previous` needs only its author's
+  signature in `Created`) and `VAULT_MATERIAL` 4 (`next`, `before`), added `CHANGE_MESSAGE`, `CHANGE_FILE` and
+  `JOIN_INVITE` (1) and the envelope kind `Change` (appended, no `ENVELOPE` bump). Older vault files don't load.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
