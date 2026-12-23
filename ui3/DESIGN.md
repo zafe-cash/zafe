@@ -52,6 +52,8 @@ at commit f9af10d. `P.` = `ProposalInfo` (from `list_proposals`), `B.` = `Balanc
 not in this file (signer names from `SignerNames`, k and n from the vault's terms, the vault name,
 sync state); **fixed** = fixed text; **NO SOURCE** = nothing supplies it today (listed in section 9).
 
+**Exact words.** Where a table says "fixed" or names only part of a screen, the full text is the string in `app/tool/screens/ui3_payments.dart`, `ui3_policy.dart` and `ui3_parts.dart`, as rendered in `screens/`.
+
 **Dates from heights.** `day(h)` = `B.tip_time_secs` + (h − `B.height`) × seconds per block, shown
 as "Thu, Dec 24" in the phone's zone. The seconds per block are NO SOURCE in the bridge (an app
 constant today). The time of day is shown only in the last 24 hours ("today, around 14:00"); never
