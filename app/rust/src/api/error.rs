@@ -73,6 +73,7 @@ pub enum ZafeErrorKind {
     WordsNotConfirmed,
     WordsDiffer,
     TooFewOldKeys,
+    AskAMemberForVault,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,6 +319,7 @@ impl From<PayError> for ZafeError {
             }
             PayError::WordsDiffer => (ZafeErrorKind::WordsDiffer, None),
             PayError::TooFewOldKeys => (ZafeErrorKind::TooFewOldKeys, None),
+            PayError::AskAMember => (ZafeErrorKind::AskAMemberForVault, None),
             _ => (ZafeErrorKind::Other, None),
         };
         Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))

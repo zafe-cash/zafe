@@ -308,7 +308,12 @@ pub async fn run(
                 print_status(&desk, &id);
             }
         },
-        PayCmd::Sync => print_tried(&desk.sync(rng).await?),
+        PayCmd::Sync => {
+            print_tried(&desk.sync(rng).await?);
+            if let Some(before) = material.before.as_deref() {
+                print_tried(&desk.resend_earlier(&vault_files(home, before)?).await?);
+            }
+        }
         PayCmd::Policy(cmd) => policy(cmd, &mut desk, rng).await?,
     }
     Ok(())

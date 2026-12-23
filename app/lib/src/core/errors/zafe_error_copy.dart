@@ -130,7 +130,8 @@ String zafeErrorMessage(
     ZafeErrorKind.saveNextVaultFirst ||
     ZafeErrorKind.wordsNotConfirmed ||
     ZafeErrorKind.wordsDiffer ||
-    ZafeErrorKind.tooFewOldKeys => _sentence(error.message),
+    ZafeErrorKind.tooFewOldKeys ||
+    ZafeErrorKind.askAMemberForVault => _sentence(error.message),
     ZafeErrorKind.other => fallback,
   };
 }

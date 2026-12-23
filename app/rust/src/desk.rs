@@ -71,6 +71,7 @@ pub(crate) struct Seat {
     pub material: VaultMaterial,
     key: Key,
     files: VaultFiles,
+    earlier: Option<VaultFiles>,
 }
 
 impl Seat {
@@ -84,9 +85,19 @@ impl Seat {
             .join(hex::encode(vault_id))
             .join("state")
             .join(hex::encode(me.public().sig_pk));
+        let earlier = material.before.as_ref().and_then(|before| {
+            let before_id = before.descriptor.vault_id;
+            let dir = locked(&VAULTS_DIR)
+                .as_ref()?
+                .join(hex::encode(before_id))
+                .join("state")
+                .join(hex::encode(me.public().sig_pk));
+            Some(VaultFiles::new(dir, FileKey::derive(seeds, &before_id)))
+        });
         Ok(Self {
             key: (vault_id, me.public().sig_pk),
             files: VaultFiles::new(dir, FileKey::derive(seeds, &vault_id)),
+            earlier,
             me,
             material,
         })
@@ -131,6 +142,11 @@ impl Seat {
         self.at_desk(lightwalletd_url, async |desk| {
             if let Err(error) = desk.sync(&mut OsRng).await {
                 eprintln!("sending approved payments: {error}");
+            }
+            if let Some(earlier) = &self.earlier {
+                if let Err(error) = desk.resend_earlier(earlier).await {
+                    eprintln!("sending the earlier vault's payments again: {error}");
+                }
             }
             let overview = Arc::new(Overview::of(desk)?);
             remember(self.key, overview.clone());

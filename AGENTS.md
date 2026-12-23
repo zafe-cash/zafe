@@ -183,6 +183,8 @@ either. The ones that lose money when broken:
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
   payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
 - **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.
+- `test-faults` (zafe-core, on only in its own dev-dependencies) lets a test make a proposer seal a wrong log
+  key. Nothing else may read it.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
@@ -210,6 +212,8 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   `DESCRIPTOR` 3 (`previous`, `earlier`, `sets_used`; a description with `previous` needs only its author's
   signature in `Created`) and `VAULT_MATERIAL` 4 (`next`, `before`), added `CHANGE_MESSAGE`, `CHANGE_FILE` and
   `JOIN_INVITE` (1) and the envelope kind `Change` (appended, no `ENVELOPE` bump). Older vault files don't load.
+  `ChangeKey` (a staying member sends the new log key again) was appended under the same `VAULT_EVENT` 15,
+  which never left this branch; from the first build testers get, a new entry kind needs a bump and a gate.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.

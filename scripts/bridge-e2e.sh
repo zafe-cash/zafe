@@ -30,4 +30,4 @@ ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$B
 RELAY_PID=$!
 curl -sf --retry 50 --retry-delay 1 --retry-connrefused "$ZAFE_RELAY/health" >/dev/null
 cd "$ROOT"
-cargo test -p rust_lib_zafe --test bridge_e2e -- --ignored --nocapture
+cargo test -p rust_lib_zafe --test bridge_e2e -- --ignored --nocapture --test-threads=1

@@ -98,6 +98,7 @@ key for N and said their material is saved**, as judged by every honest signer.
 | `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid |
 | `ChangeApproval` | any member | which payments, statement signature, payment signatures | statement and every payment signature verify; one per member per set of payments |
 | `ChangeTakeBack` | the proposer | change | nobody else has signed a move |
+| `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed |
 
 Signatures on payments are ordinary ZIP 48 signatures (context `ZcashT`) by O's keys. Two statements are
 new: `ready` (`ZafeReady1`, by keys of N) and the approval (`ZafeMembers1`, by keys of O). Neither context
@@ -244,6 +245,14 @@ payment (or its cancel) has k signatures in the log. "Its 20 ZEC change moves la
 "After this, money sent to the old address can't be moved" is true only when `late_coins_can_follow` is
 false; otherwise the current members can move it.
 
+## After the switch: a reorganisation
+
+A phone keeps a finished move for a day after it was mined (`KEEP_SENT_BLOCKS`), also when it first saw
+the move already mined. After the switch every sync of the new vault calls `resend_earlier` with the old
+vault's material and files: if the move is no longer in the chain it is sent again. A day after it was
+mined the file is dropped and the call does nothing. The app's sync and the CLI's `sync` do this; a
+reorganisation deeper than a day is not covered.
+
 ## The old address
 
 From the first change the old address is retired. Coins that arrive there later, or stayed behind, are
@@ -290,7 +299,7 @@ alert for spends from before the first coin reached N.
 | The member being removed | Propose waiting payments over every coin, again and again | With fewer than k signatures neither the payment nor its cancel can be mined; the move replaces them and takes the coins |
 | k − 1 members holding one honest earlier approval | Finish that payment to break the move | Only the move payment sharing its coins fails; those coins are late coins. The rest moves |
 | Anyone | Send hundreds of small coins so the move doesn't fit | The move takes the 64 largest coins; the rest are late coins |
-| Proposer | Give members different log keys | The log key's hash is in the log; each member checks its key against it and reads N's first entry before `ready` |
+| Proposer | Give members different log keys | The log key's hash is in the log; each member checks its key against it and reads N's first entry before `ready`. A stayer who is ready seals the key again to every stayer who isn't (`ChangeKey`, any staying member to another), and sends the new vault again to every joiner who isn't; a key is taken only if it matches the hash |
 | Proposer | Describe another vault to a joiner | The joiner's `ready` then signs another vault ID and never counts; the joiner trusts the proposer only after its own words with the proposer match |
 | Someone with the room invite | Join as a fake joiner | No member's words with the real person match; the proposer forms only with joiners whose words it confirmed |
 | A member of O (they all hold the room invite) | Fill the room so the real joiner can't enter | The room has 64 places and every app compares with all of them, the proposer first. The proposer removes a stranger (`Desk::dismiss`), its app removes everyone not named once the change is formed, and renews the invite on every sync. A member who keeps at it is removed first, by a change without joiners, which needs no room |
@@ -319,11 +328,6 @@ alert for spends from before the first coin reached N.
   member who is away logged ahead; changes that keep that member wait until their app is opened.
 - Late coins need k of the old vault's members among the current ones. Replace three of a 3 of 5 and what
   arrives at the old address later can't be moved by the app.
-- A proposer can seal a wrong log key to a stayer who is away. That stayer's key is in N and can sign, but
-  the app can't open N's log until another member sends the key again; nothing does that yet.
-- After phones switched, a reorganisation deeper than 30 blocks can undo the move. The old vault's files
-  still hold the finished payments, but nothing opens the old vault again by itself: the app has to keep
-  sending for it (`send_ready` with the old material), which is not wired up.
 - If k members sign a move without logging their approvals and send it themselves, the money is at the new
   address but apps don't switch until the approvals are in the log.
 - A move without payments has no end date: it can be completed later, though each honest signer checks
@@ -331,8 +335,11 @@ alert for spends from before the first coin reached N.
 - A member who restores a backup in the middle of a change with new members has lost its word checks and
   can't redo them (the new member's phone pinned the old commitment). That member can't approve this
   change; with nobody new it just gets ready again.
-- A phone holds one pending new vault at a time. Getting ready for a second change replaces the first.
-- A stayer who was away while the vault also moved server can't follow by itself: the app asks for the
-  change to be proposed again, which is wrong once it is done. It needs the new material from a member.
+- A phone holds one pending new vault at a time. Getting ready for a second change replaces the first on
+  that phone, and it then can't approve the first without saving it again. Its seat in the first is not
+  lost: if the first change happens, the phone, or a restored backup that holds only the second, follows
+  from the old log, where the first vault's key is sealed to it (tested).
+- A stayer who was away while the vault also moved server can't follow by itself: the app says to ask a
+  member for the vault (`PayError::AskAMember`). Nothing hands the material over yet.
 - A move carries at most 64 coins. The rest follow as late coins, 64 at a time.
 - An empty vault switches at once, even with a policy: there is nothing for a delay to hold back.

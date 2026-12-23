@@ -6,9 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`

@@ -3,10 +3,12 @@ use std::{path::PathBuf, process::Command, time::Duration};
 use rust_lib_zafe::api::{
     app::init_storage,
     error::ZafeErrorKind,
+    members::{self, MemberChangeAction, MemberChangeInfo, MemberChangeStage},
     vault::{self, SpendingPolicy, VaultTerms},
     vault_log,
     vault_ops::{
-        self, MyVote, PaymentInput, ProposalInfo, ProposalStage, VaultSource, VaultSourceKind,
+        self, MyVote, PaymentInput, ProposalInfo, ProposalStage, SpenderKind, VaultSource,
+        VaultSourceKind,
     },
 };
 
@@ -296,4 +298,159 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(all[0].stage, ProposalStage::Rejected);
     let broke = vault_ops::propose_payment(a.source(), server(), pay(500 * ZEC)).unwrap_err();
     assert_eq!(broke.kind, ZafeErrorKind::NotEnoughFunds);
+}
+
+fn change_seen_by(phone: &Phone, id: &str) -> MemberChangeInfo {
+    members::member_changes(phone.source(), server())
+        .unwrap()
+        .into_iter()
+        .find(|change| change.id == id)
+        .unwrap()
+}
+
+#[test]
+#[ignore = "needs regtest: scripts/bridge-e2e.sh"]
+fn two_phones_take_in_a_third_and_the_money_follows() {
+    let root = tempfile::tempdir().unwrap();
+    let mut phones = ["a", "b"].map(|name| Phone::new(root.path(), name));
+    set_up(&mut phones, None);
+    fund(&phones, 3);
+    let old_address = vault_ops::vault_address(phones[0].source()).unwrap();
+    let open = vault_ops::propose_payment(phones[0].source(), server(), pay(ZEC)).unwrap();
+
+    let proposed =
+        members::propose_member_change(phones[0].source(), server(), Vec::new(), 1, 2).unwrap();
+    let invite = proposed.invite.clone().unwrap();
+    let seen = members::read_join_invite(invite.clone()).unwrap();
+    assert_eq!((seen.threshold, seen.members), (2, 3));
+    let mut carol = Phone::new(root.path(), "c");
+    let join = |carol: &Phone, words: &str| {
+        carol.here();
+        members::join_step(
+            carol.seeds.clone(),
+            invite.clone(),
+            carol.setup_dir(),
+            words.into(),
+        )
+        .unwrap()
+    };
+    for _ in 0..4 {
+        join(&carol, "");
+        for phone in &phones {
+            change_seen_by(phone, &proposed.id);
+        }
+    }
+    let carol_key = vault::identity_public_key(carol.seeds.clone()).unwrap();
+    let hers = join(&carol, "");
+    let mut with_the_proposer = String::new();
+    for phone in &phones {
+        let key = vault::identity_public_key(phone.seeds.clone()).unwrap();
+        let change = change_seen_by(phone, &proposed.id);
+        assert_eq!(change.action, MemberChangeAction::CompareWords);
+        let words = change.joiners[0].words.clone().unwrap();
+        let peer = hers.peers.iter().find(|peer| peer.member == key).unwrap();
+        assert_eq!(peer.words.as_ref(), Some(&words));
+        if peer.is_proposer {
+            with_the_proposer = words.clone();
+        }
+        let wrong = members::confirm_joiner_words(
+            phone.source(),
+            server(),
+            proposed.id.clone(),
+            carol_key.clone(),
+            "one two three four".into(),
+        );
+        assert_eq!(wrong.unwrap_err().kind, ZafeErrorKind::WordsDiffer);
+        members::confirm_joiner_words(
+            phone.source(),
+            server(),
+            proposed.id.clone(),
+            carol_key.clone(),
+            words,
+        )
+        .unwrap();
+    }
+    change_seen_by(&phones[0], &proposed.id);
+    change_seen_by(&phones[0], &proposed.id);
+    let early = members::approve_member_change(phones[0].source(), server(), proposed.id.clone());
+    assert_eq!(early.unwrap_err().kind, ZafeErrorKind::MemberChangeNotReady);
+    carol.material = join(&carol, &with_the_proposer).material.unwrap();
+    carol.here();
+    members::join_ready(
+        carol.seeds.clone(),
+        invite.clone(),
+        carol.setup_dir(),
+        carol.material.clone(),
+        1,
+    )
+    .unwrap();
+    change_seen_by(&phones[0], &proposed.id);
+    for phone in &mut phones {
+        let change = change_seen_by(phone, &proposed.id);
+        assert_eq!(change.action, MemberChangeAction::SaveAndBackUp);
+        phone.material =
+            members::next_vault_material(phone.source(), server(), proposed.id.clone()).unwrap();
+        members::ready_for_member_change(phone.source(), server(), proposed.id.clone(), 1).unwrap();
+    }
+    let change = change_seen_by(&phones[1], &proposed.id);
+    assert_eq!(change.action, MemberChangeAction::Approve);
+    assert_eq!((change.moving_zat, change.left_behind_zat), (15 * ZEC, 0));
+    assert!(change.late_coins_can_follow);
+    assert_eq!((change.new_threshold, change.new_members), (2, 3));
+    for phone in &phones {
+        members::approve_member_change(phone.source(), server(), proposed.id.clone()).unwrap();
+    }
+    mine(1);
+    let done = change_seen_by(&phones[0], &proposed.id);
+    assert_eq!(done.stage, MemberChangeStage::Done);
+    assert_eq!(done.action, MemberChangeAction::Follow);
+    let moved = vault_ops::propose_payment(phones[1].source(), server(), pay(ZEC)).unwrap_err();
+    assert_eq!(moved.kind, ZafeErrorKind::MovedToNewMembers);
+    let not_deep = members::follow_member_change(phones[0].source(), server()).unwrap();
+    assert!(not_deep.is_none());
+    mine(30);
+    let before = phones[0].source();
+    for phone in &mut phones {
+        phone.material = members::follow_member_change(phone.source(), server())
+            .unwrap()
+            .unwrap();
+    }
+    let lost = vault_ops::list_proposals(before, server())
+        .unwrap()
+        .into_iter()
+        .find(|payment| payment.id == open)
+        .unwrap();
+    let spender = lost.spender.unwrap();
+    assert_eq!(spender.kind, SpenderKind::MemberChange);
+    assert_eq!(spender.id, proposed.id);
+
+    let new_address = vault_ops::vault_address(carol.source()).unwrap();
+    assert_ne!(new_address, old_address);
+    assert_eq!(
+        vault_ops::vault_address(phones[0].source()).unwrap(),
+        new_address
+    );
+    let arrived = carol.balance().total_zat;
+    assert!(
+        arrived < 15 * ZEC && arrived > 15 * ZEC - ZEC / 100,
+        "{arrived}"
+    );
+
+    ths(&["faucet", &old_address, "--amount", "2"]);
+    mine(1);
+    let late = members::late_coins(phones[0].source(), server()).unwrap();
+    assert_eq!(
+        (late[0].amount_zat, late[0].holders, late[0].required),
+        (2 * ZEC, 2, 2)
+    );
+    for phone in &phones {
+        members::move_late_coins(phone.source(), server()).unwrap();
+    }
+    mine(1);
+    let total = carol.balance().total_zat;
+    assert!(total > arrived + 2 * ZEC - ZEC / 100, "{total}");
+    let paid = vault_ops::propose_payment(carol.source(), server(), pay(ZEC)).unwrap();
+    vault_ops::approve_proposal(phones[1].source(), server(), paid.clone()).unwrap();
+    mine(1);
+    assert_eq!(carol.payment(&paid).stage, ProposalStage::Sent);
 }
