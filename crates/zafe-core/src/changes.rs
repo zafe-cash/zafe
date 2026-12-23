@@ -42,6 +42,32 @@ use crate::{
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const LOG_OPENED: &str = "log";
+const KEYS_AGAIN: &str = "keys-again";
+
+#[cfg(feature = "test-faults")]
+pub mod faults {
+    use std::sync::Mutex;
+
+    static SPOILED: Mutex<Vec<([u8; 32], [u8; 32])>> = Mutex::new(Vec::new());
+
+    pub fn seal_a_wrong_key(from: [u8; 32], to: [u8; 32]) {
+        SPOILED.lock().expect("not poisoned").push((from, to));
+    }
+
+    pub(crate) fn is_spoiled(from: &[u8; 32], to: &[u8; 32]) -> bool {
+        SPOILED
+            .lock()
+            .expect("not poisoned")
+            .contains(&(*from, *to))
+    }
+}
+
+#[cfg(not(feature = "test-faults"))]
+mod faults {
+    pub(crate) fn is_spoiled(_: &[u8; 32], _: &[u8; 32]) -> bool {
+        false
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeStatus {
@@ -273,9 +299,12 @@ impl<S: ChainServer> Desk<'_, S> {
     fn relay_of(&self, change: &LoggedChange) -> Result<RelayClient, PayError> {
         let here = normalize_relay_url(&self.material.relay.url);
         if here.as_deref() != Some(change.terms.relay_url.as_str()) {
-            return Err(node_error(
-                "the vault moved to another server since: propose the change again",
-            ));
+            return Err(match self.change_status(change) {
+                ChangeStatus::Done { .. } => PayError::AskAMember,
+                _ => {
+                    node_error("the vault moved to another server since: propose the change again")
+                }
+            });
         }
         Ok(self.creating_relay())
     }
@@ -402,6 +431,26 @@ impl<S: ChainServer> Desk<'_, S> {
             }
         }
         Ok(())
+    }
+
+    pub async fn keep_rooms(&self) {
+        let open: Vec<[u8; 32]> = self
+            .state
+            .changes
+            .iter()
+            .filter(|change| {
+                matches!(
+                    self.change_status(change),
+                    ChangeStatus::Gathering | ChangeStatus::Formed
+                )
+            })
+            .map(|change| change.id)
+            .collect();
+        for id in open {
+            if let Err(error) = Box::pin(self.keep_the_room(&id)).await {
+                tracing::warn!("keeping the room of a change: {error}");
+            }
+        }
     }
 
     pub async fn confirm_words(
@@ -550,35 +599,12 @@ impl<S: ChainServer> Desk<'_, S> {
             key: *key.as_bytes(),
             create_token: self.material.relay.create_token.clone(),
         };
-        let plain = version::encode(Format::ChangeFile, &next_key).map_err(NodeError::from)?;
         let mut keys = Vec::new();
         for member in &self.state.descriptor.members {
             let pk = member.identity.sig_pk;
-            if change.terms.leaving.contains(&pk) {
-                continue;
+            if !change.terms.leaving.contains(&pk) {
+                keys.push((pk, self.seal_key(id, member, &next_key, rng)?));
             }
-            let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
-            let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
-            let inner = seal_to(
-                self.me,
-                &member.identity,
-                &pq_key,
-                &context_id(&context),
-                &plain,
-                rng,
-            );
-            let envelope = Envelope::sealed(
-                self.me,
-                &member.identity,
-                self.material.label(),
-                0,
-                Kind::Change,
-                &inner,
-                rng,
-            )
-            .and_then(|envelope| envelope.to_bytes())
-            .map_err(|error| node_error(format!("{error:?}")))?;
-            keys.push((pk, envelope));
         }
         Ok(VaultEvent::ChangeJoined {
             change: *id,
@@ -666,33 +692,139 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(())
     }
 
-    fn next_key(&self, change: &LoggedChange) -> Result<NextKey, PayError> {
-        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
-        let me = self.my_pk();
-        let sealed = formed
-            .keys
-            .iter()
-            .find(|(pk, _)| *pk == me)
-            .map(|(_, sealed)| sealed)
-            .ok_or(PayError::NotStaying)?;
-        let proposer = self
-            .state
-            .descriptor
-            .member(&change.author)
-            .ok_or(PayError::WrongLogKey)?
-            .identity;
+    fn open_key(&self, change: &LoggedChange, from: &[u8; 32], sealed: &[u8]) -> Option<NextKey> {
+        let formed = change.formed.as_ref()?;
+        let sender = self.state.descriptor.member(from)?.identity;
         let context = [NEXT_KEY_CONTEXT, change.id.as_slice()].concat();
         let next_key = Envelope::from_bytes(sealed)
             .ok()
-            .and_then(|envelope| envelope.open(self.me, &proposer).ok())
-            .and_then(|inner| open_from(self.me, &proposer, &context_id(&context), &inner))
-            .and_then(|plain| version::decode::<NextKey>(Format::ChangeFile, &plain).ok())
-            .ok_or(PayError::WrongLogKey)?;
+            .and_then(|envelope| envelope.open(self.me, &sender).ok())
+            .and_then(|inner| open_from(self.me, &sender, &context_id(&context), &inner))
+            .and_then(|plain| version::decode::<NextKey>(Format::ChangeFile, &plain).ok())?;
         let key = LogKey::from_bytes(next_key.epoch, next_key.key);
-        if log_key_hash(&key) != formed.log_key_hash {
-            return Err(PayError::WrongLogKey);
+        (log_key_hash(&key) == formed.log_key_hash).then_some(next_key)
+    }
+
+    fn next_key(&self, change: &LoggedChange) -> Result<NextKey, PayError> {
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let me = self.my_pk();
+        if !formed.keys.iter().any(|(pk, _)| *pk == me) {
+            return Err(PayError::NotStaying);
         }
-        Ok(next_key)
+        let first = formed
+            .keys
+            .iter()
+            .filter(|(pk, _)| *pk == me)
+            .map(|(_, sealed)| (&change.author, sealed));
+        let again = formed
+            .sent_again
+            .iter()
+            .filter(|sent| sent.to == me)
+            .map(|sent| (&sent.from, &sent.sealed));
+        first
+            .chain(again)
+            .find_map(|(from, sealed)| self.open_key(change, from, sealed))
+            .ok_or(PayError::WrongLogKey)
+    }
+
+    fn seal_key<R: RngCore + CryptoRng>(
+        &self,
+        id: &[u8; 32],
+        member: &crate::vault::MemberInfo,
+        next_key: &NextKey,
+        rng: &mut R,
+    ) -> Result<Vec<u8>, PayError> {
+        let spoiled = NextKey {
+            key: next_key.key.map(|byte| !byte),
+            ..next_key.clone()
+        };
+        let is_spoiled = faults::is_spoiled(&self.my_pk(), &member.identity.sig_pk);
+        let next_key = if is_spoiled { &spoiled } else { next_key };
+        let plain = version::encode(Format::ChangeFile, next_key).map_err(NodeError::from)?;
+        let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
+        let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
+        let inner = seal_to(
+            self.me,
+            &member.identity,
+            &pq_key,
+            &context_id(&context),
+            &plain,
+            rng,
+        );
+        Envelope::sealed(
+            self.me,
+            &member.identity,
+            self.material.label(),
+            0,
+            Kind::Change,
+            &inner,
+            rng,
+        )
+        .and_then(|envelope| envelope.to_bytes())
+        .map_err(|error| node_error(format!("{error:?}")))
+    }
+
+    async fn send_keys_again<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let change = self.found(id)?.clone();
+        let me = self.my_pk();
+        let Some(formed) = &change.formed else {
+            return Ok(());
+        };
+        let key_of = |pk: &[u8; 32]| formed.descriptor.member(pk).map(|member| member.keys.key.0);
+        let is_ready = |pk: &[u8; 32]| key_of(pk).is_some_and(|key| formed.ready.contains(&key));
+        if change.author == me || !change.stays(&me) || !is_ready(&me) {
+            return Ok(());
+        }
+        let Ok(next_key) = self.next_key(&change) else {
+            return Ok(());
+        };
+        let marker = self.sent_marker(id, KEYS_AGAIN);
+        if self.files.record::<bool>(&marker)?.is_none() {
+            let mut keys = Vec::new();
+            for member in &self.state.descriptor.members {
+                let pk = member.identity.sig_pk;
+                let already = formed
+                    .sent_again
+                    .iter()
+                    .any(|sent| sent.to == pk && sent.from == me);
+                if pk != me && change.stays(&pk) && !is_ready(&pk) && !already {
+                    keys.push((pk, self.seal_key(id, member, &next_key, rng)?));
+                }
+            }
+            if !keys.is_empty() {
+                let event = VaultEvent::ChangeKey { change: *id, keys };
+                self.append(&event, StillFine::Always, rng).await?;
+            }
+            self.files.keep_record(&marker, &true)?;
+        }
+        let Some(room) = &change.terms.room else {
+            return Ok(());
+        };
+        let relay = self.relay_of(&change)?;
+        for joiner in &formed.joiners {
+            let name = format!("{KEYS_AGAIN}-{}", hex::encode(joiner.identity.sig_pk));
+            let marker = self.sent_marker(id, &name);
+            let waits = !formed.ready.contains(&joiner.keys.key.0);
+            if !waits || self.files.record::<bool>(&marker)?.is_some() {
+                continue;
+            }
+            let pq_key = PqPublic::from_bytes(&joiner.pq_key).map_err(node_error)?;
+            let message = ChangeMessage::Formed {
+                terms: change.terms.clone(),
+                descriptor: Box::new(formed.descriptor.clone()),
+                log_key_epoch: next_key.epoch,
+                log_key: next_key.key,
+                create_token: next_key.create_token.clone(),
+            };
+            let to = (&joiner.identity, &pq_key);
+            send_sealed(&relay, self.me, room.label, id, to, &message, rng).await?;
+            self.files.keep_record(&marker, &true)?;
+        }
+        Ok(())
     }
 
     pub async fn next_material(&self, id: &[u8; 32]) -> Result<VaultMaterial, PayError> {
@@ -797,11 +929,15 @@ impl<S: ChainServer> Desk<'_, S> {
                         continue;
                     }
                     let pq_key = PqPublic::from_bytes(&joiner.pq_key).map_err(node_error)?;
+                    let is_spoiled = faults::is_spoiled(&self.my_pk(), &joiner.identity.sig_pk);
                     let message = ChangeMessage::Formed {
                         terms: change.terms.clone(),
                         descriptor: Box::new(formed.descriptor.clone()),
                         log_key_epoch: next_key.epoch,
-                        log_key: next_key.key,
+                        log_key: match is_spoiled {
+                            true => next_key.key.map(|byte| !byte),
+                            false => next_key.key,
+                        },
                         create_token: next_key.create_token.clone(),
                     };
                     let to = (&joiner.identity, &pq_key);
@@ -889,9 +1025,12 @@ impl<S: ChainServer> Desk<'_, S> {
             })
             .map(|change| (change.id, change.formed.is_some()))
             .collect();
+        self.keep_rooms().await;
         for (id, is_formed) in open {
-            if let Err(error) = Box::pin(self.keep_the_room(&id)).await {
-                tracing::warn!("keeping the room of a change: {error}");
+            if is_formed {
+                if let Err(error) = Box::pin(self.send_keys_again(&id, rng)).await {
+                    tracing::warn!("sending the new log key again: {error}");
+                }
             }
             let tended = if is_formed {
                 Box::pin(self.serve_joiners(&id, rng)).await

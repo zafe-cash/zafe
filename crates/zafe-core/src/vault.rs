@@ -347,6 +347,10 @@ pub enum VaultEvent {
         change: [u8; 32],
         at: u64,
     },
+    ChangeKey {
+        change: [u8; 32],
+        keys: Vec<([u8; 32], Vec<u8>)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,7 +402,15 @@ pub struct Formed {
     pub joiners: Vec<Joiner>,
     pub log_key_hash: [u8; 32],
     pub keys: Vec<([u8; 32], Vec<u8>)>,
+    pub sent_again: Vec<KeySentAgain>,
     pub ready: Vec<MemberId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeySentAgain {
+    pub from: [u8; 32],
+    pub to: [u8; 32],
+    pub sealed: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1041,6 +1053,29 @@ impl VaultState {
                 approval,
                 ..
             } => self.approve_change(index, &own_key, &change, &moves, &approval)?,
+            VaultEvent::ChangeKey { change, keys } => {
+                let position = self.change_position(index, &change)?;
+                let stays = |pk: &[u8; 32]| {
+                    self.descriptor.member(pk).is_some() && self.changes[position].stays(pk)
+                };
+                let fits = keys.len() <= usize::from(crate::node::MAX_MEMBERS)
+                    && stays(&author)
+                    && keys.iter().all(|(to, _)| stays(to) && *to != author);
+                if !fits {
+                    return Err(VaultError::BadChange(
+                        index,
+                        "the log key goes only from one staying member to another".into(),
+                    ));
+                }
+                let formed = self.formed_mut(index, &change)?;
+                for (to, sealed) in keys {
+                    formed.sent_again.push(KeySentAgain {
+                        from: author,
+                        to,
+                        sealed,
+                    });
+                }
+            }
             VaultEvent::ChangeTakeBack { change, .. } => {
                 let position = self.change_position(index, &change)?;
                 let logged = &mut self.changes[position];
@@ -1299,6 +1334,7 @@ impl VaultState {
             joiners,
             log_key_hash,
             keys,
+            sent_again: Vec::new(),
             ready: Vec::new(),
         });
         Ok(())

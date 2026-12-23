@@ -85,6 +85,10 @@ impl TestChain {
         });
     }
 
+    pub fn reorganise_from(&self, height: u32) {
+        self.set(|node| node.mined.retain(|(mined, _)| *mined < height));
+    }
+
     pub fn mine_to(&self, height: u32) {
         self.mine(height - self.height());
     }

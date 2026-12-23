@@ -33,6 +33,7 @@ use crate::{
 };
 
 const REPEATS: u32 = 20;
+pub const KEEP_SENT_BLOCKS: u32 = zafe_bonsai::chain::BLOCKS_PER_DAY;
 const MOST_RIVALS: usize = 8;
 const MOST_REPLACED: usize = 8;
 const PLANS: usize = 3;
@@ -109,6 +110,8 @@ pub enum PayError {
     NoLateCoins,
     #[error("too few current members hold the old keys to move what is at the old address")]
     TooFewOldKeys,
+    #[error("the vault has new members and a new server: ask one of them for the vault")]
+    AskAMember,
     #[error("a payment is still being cancelled: finish that first")]
     CancelFirst(TxId),
 }
@@ -565,7 +568,7 @@ async fn send_kept<S: ChainServer>(
             .mined_at(&id)
             .or_else(|| history.spent_elsewhere(&id, &coins));
         if let Some(height) = settled {
-            if facts.is_deep(height) {
+            if height.saturating_add(KEEP_SENT_BLOCKS) <= facts.tip() {
                 files.forget_ready(&ready.id)?;
             }
             continue;
@@ -633,6 +636,20 @@ fn pays_one_of(payment: &LoggedPayment, payees: &[PayeeTerms]) -> bool {
     }
 }
 
+pub async fn resend_earlier<S: ChainServer>(
+    server: &mut S,
+    material: &VaultMaterial,
+    earlier: &VaultFiles,
+) -> Result<Vec<Tried>, PayError> {
+    let Some(before) = material.before.as_deref() else {
+        return Ok(Vec::new());
+    };
+    if earlier.all_ready()?.is_empty() {
+        return Ok(Vec::new());
+    }
+    send_ready(server, before, earlier).await
+}
+
 pub struct Desk<'a, S> {
     pub(crate) relay: &'a RelayClient,
     pub(crate) me: &'a Identity,
@@ -687,6 +704,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     pub fn state(&self) -> &VaultState {
         &self.state
+    }
+
+    pub async fn resend_earlier(&mut self, earlier: &VaultFiles) -> Result<Vec<Tried>, PayError> {
+        resend_earlier(self.server, self.material, earlier).await
     }
 
     pub fn earlier_states(&self) -> &[VaultState] {
@@ -1517,8 +1538,13 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     fn keep_approved(&self) -> Result<(), PayError> {
         for payment in self.state.payments.values() {
-            let is_over =
-                !self.facts.is_live(&payment.live) || self.facts.tip() >= payment.live.expiry;
+            let mined = self.facts.view.history.mined_at(&payment.live.id);
+            let may_come_back = matches!(payment.purpose, Purpose::Move { .. })
+                && mined.is_some_and(|height| {
+                    height.saturating_add(KEEP_SENT_BLOCKS) > self.facts.tip()
+                });
+            let is_over = (!self.facts.is_live(&payment.live) && !may_come_back)
+                || self.facts.tip() >= payment.live.expiry;
             let finished = match &payment.cancel {
                 Some(cancel) if cancel.asked_by.is_some() => {
                     if self.files.ready(&payment.live.id)?.is_some() {

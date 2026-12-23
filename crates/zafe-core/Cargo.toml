@@ -8,6 +8,7 @@ license.workspace = true
 
 [features]
 test-delay = ["zafe-bonsai/test-delay"]
+test-faults = []
 
 [dependencies]
 zafe-bonsai = { path = "../zafe-bonsai" }
@@ -47,6 +48,7 @@ sha2 = "0.10"
 rusqlite.workspace = true
 
 [dev-dependencies]
+zafe-core = { path = ".", features = ["test-faults"] }
 zcash_address.workspace = true
 zcash_primitives = "=0.32.1"
 ed25519-dalek.workspace = true

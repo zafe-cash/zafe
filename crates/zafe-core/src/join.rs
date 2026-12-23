@@ -330,11 +330,16 @@ pub async fn join_step<R: RngCore + CryptoRng>(
     if confirmed != proposer.words {
         return Err(NodeError::WordsDiffer);
     }
-    let formed = read_room(relay, me, invite.room, &invite.change)
+    let compared: Vec<[u8; 32]> = words
+        .iter()
+        .filter(|peer| peer.words.is_some())
+        .map(|peer| peer.peer)
+        .collect();
+    let mut offers: Vec<_> = read_room(relay, me, invite.room, &invite.change)
         .await?
         .into_iter()
-        .filter(|(sender, _)| sender.sig_pk == invite.proposer)
-        .find_map(|(_, message)| match message {
+        .filter(|(sender, _)| compared.contains(&sender.sig_pk))
+        .filter_map(|(sender, message)| match message {
             ChangeMessage::Formed {
                 terms,
                 descriptor,
@@ -342,19 +347,33 @@ pub async fn join_step<R: RngCore + CryptoRng>(
                 log_key,
                 create_token,
             } => Some((
+                sender.sig_pk,
                 terms,
                 *descriptor,
                 LogKey::from_bytes(log_key_epoch, log_key),
                 create_token,
             )),
             _ => None,
-        });
-    let Some((terms, descriptor, log_key, create_token)) = formed else {
+        })
+        .collect();
+    offers.sort_by_key(|(sender, ..)| *sender != invite.proposer);
+    let mut opened = None;
+    for (_, terms, descriptor, log_key, create_token) in offers {
+        if check_formed(me, invite, &record, &terms, &descriptor).is_err() {
+            continue;
+        }
+        let next_relay = relay.at(&terms.relay_url);
+        match Box::pin(read_next_log(&next_relay, me, &descriptor, &log_key)).await {
+            Ok(_) => {
+                opened = Some((terms, descriptor, log_key, create_token));
+                break;
+            }
+            Err(error) => tracing::warn!("opening the new vault's log: {error}"),
+        }
+    }
+    let Some((terms, descriptor, log_key, create_token)) = opened else {
         return waiting(words, true);
     };
-    check_formed(me, invite, &record, &terms, &descriptor)?;
-    let relay = relay.at(&terms.relay_url);
-    Box::pin(read_next_log(&relay, me, &descriptor, &log_key)).await?;
     let policies = descriptor
         .policies()
         .map_err(|error| NodeError::Verification(error.to_string()))?;

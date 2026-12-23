@@ -290,6 +290,9 @@ async fn a_refused_payment_is_offered_again_and_a_swallowed_one_too() {
     assert!(world.members[0].files.ready(&id).unwrap().is_some());
     world.chain.mine(40);
     assert_eq!(world.members[0].sync().await, []);
+    assert!(world.members[0].files.ready(&id).unwrap().is_some());
+    world.chain.mine(3456);
+    assert_eq!(world.members[0].sync().await, []);
     assert!(world.members[0].files.ready(&id).unwrap().is_none());
 }
 
