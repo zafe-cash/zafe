@@ -65,6 +65,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
 
   @protected
+  RefusalDetail dco_decode_box_autoadd_refusal_detail(dynamic raw);
+
+  @protected
   RefusalReason dco_decode_box_autoadd_refusal_reason(dynamic raw);
 
   @protected
@@ -167,6 +170,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PaymentInput> dco_decode_list_payment_input(dynamic raw);
 
   @protected
+  List<PolicyApprovalInfo> dco_decode_list_policy_approval_info(dynamic raw);
+
+  @protected
   List<PolicyChangeInfo> dco_decode_list_policy_change_info(dynamic raw);
 
   @protected
@@ -207,6 +213,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  RefusalDetail? dco_decode_opt_box_autoadd_refusal_detail(dynamic raw);
 
   @protected
   RefusalReason? dco_decode_opt_box_autoadd_refusal_reason(dynamic raw);
@@ -254,7 +263,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PendingLinkInfo dco_decode_pending_link_info(dynamic raw);
 
   @protected
+  PolicyApprovalInfo dco_decode_policy_approval_info(dynamic raw);
+
+  @protected
   PolicyChangeInfo dco_decode_policy_change_info(dynamic raw);
+
+  @protected
+  PolicyChangeQuote dco_decode_policy_change_quote(dynamic raw);
 
   @protected
   PolicyInfo dco_decode_policy_info(dynamic raw);
@@ -273,6 +288,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReceivedInfo dco_decode_received_info(dynamic raw);
+
+  @protected
+  RefusalDetail dco_decode_refusal_detail(dynamic raw);
 
   @protected
   RefusalReason dco_decode_refusal_reason(dynamic raw);
@@ -412,6 +430,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
 
   @protected
+  RefusalDetail sse_decode_box_autoadd_refusal_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RefusalReason sse_decode_box_autoadd_refusal_reason(
     SseDeserializer deserializer,
   );
@@ -532,6 +555,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PolicyApprovalInfo> sse_decode_list_policy_approval_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PolicyChangeInfo> sse_decode_list_policy_change_info(
     SseDeserializer deserializer,
   );
@@ -586,6 +614,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RefusalDetail? sse_decode_opt_box_autoadd_refusal_detail(
     SseDeserializer deserializer,
   );
 
@@ -649,7 +682,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PendingLinkInfo sse_decode_pending_link_info(SseDeserializer deserializer);
 
   @protected
+  PolicyApprovalInfo sse_decode_policy_approval_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PolicyChangeInfo sse_decode_policy_change_info(SseDeserializer deserializer);
+
+  @protected
+  PolicyChangeQuote sse_decode_policy_change_quote(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PolicyInfo sse_decode_policy_info(SseDeserializer deserializer);
@@ -668,6 +711,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReceivedInfo sse_decode_received_info(SseDeserializer deserializer);
+
+  @protected
+  RefusalDetail sse_decode_refusal_detail(SseDeserializer deserializer);
 
   @protected
   RefusalReason sse_decode_refusal_reason(SseDeserializer deserializer);
@@ -816,6 +862,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_link_hello(
     LinkHello self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_refusal_detail(
+    RefusalDetail self,
     SseSerializer serializer,
   );
 
@@ -979,6 +1031,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_policy_approval_info(
+    List<PolicyApprovalInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_policy_change_info(
     List<PolicyChangeInfo> self,
     SseSerializer serializer,
@@ -1047,6 +1105,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_link_hello(
     LinkHello? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_refusal_detail(
+    RefusalDetail? self,
     SseSerializer serializer,
   );
 
@@ -1126,8 +1190,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_policy_approval_info(
+    PolicyApprovalInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_policy_change_info(
     PolicyChangeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_change_quote(
+    PolicyChangeQuote self,
     SseSerializer serializer,
   );
 
@@ -1151,6 +1227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_received_info(ReceivedInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_refusal_detail(RefusalDetail self, SseSerializer serializer);
 
   @protected
   void sse_encode_refusal_reason(RefusalReason self, SseSerializer serializer);

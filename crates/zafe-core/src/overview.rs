@@ -3,12 +3,12 @@ use std::collections::BTreeSet;
 use zafe_bonsai::{
     chain::Tip,
     payment::Balance,
-    rules::{leaves_full_delay, Rules, Starts, SEND_BLOCKS},
+    rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
 };
 
 use crate::{
-    chain_access::ChainServer,
+    chain_access::{ChainServer, ChainView},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
     vault::{LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -55,6 +55,7 @@ pub struct PaymentView {
     pub canceller: Option<[u8; 32]>,
     pub competes_with: Vec<TxId>,
     pub spender: Option<Spender>,
+    pub settled: Option<ChainFacts>,
     pub sends_at: Option<u32>,
     pub holds: u64,
     pub steps: Vec<Step>,
@@ -70,8 +71,10 @@ pub struct PolicyChangeView {
     pub at: u64,
     pub rules: Option<Rules>,
     pub starts: Starts,
-    pub approvers: Vec<[u8; 32]>,
+    pub approvals: Vec<([u8; 32], u64)>,
+    pub approve_by: Option<u32>,
     pub accepted: bool,
+    pub lapsed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,23 +171,19 @@ fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError>
         changes: state
             .policy_changes
             .iter()
-            .filter(|logged| {
-                logged.accepted
-                    || (logged.change.replaces == state.policy.head()
-                        && can_still_pass(logged.change.starts))
-            })
             .map(|logged| PolicyChangeView {
                 id: logged.change.hash(),
                 author: logged.author,
                 at: logged.at,
                 rules: logged.change.rules,
                 starts: logged.change.starts,
-                approvers: logged
-                    .signatures
-                    .iter()
-                    .filter_map(|signature| state.author_of(&signature.member))
-                    .collect(),
+                approvals: logged.approved_at.clone(),
+                approve_by: rules_now
+                    .and_then(|rules| last_approval_height(logged.change.starts, rules.delay)),
                 accepted: logged.accepted,
+                lapsed: !logged.accepted
+                    && (logged.change.replaces != state.policy.head()
+                        || !can_still_pass(logged.change.starts)),
             })
             .collect(),
     })
@@ -215,6 +214,14 @@ fn spender_of<S: ChainServer>(
             None => Spender::Unknown(spender),
         },
     })
+}
+
+fn facts_at(chain: &ChainView, height: u32) -> ChainFacts {
+    ChainFacts {
+        height,
+        time_secs: chain.times.get(&height).copied(),
+        confirmations: chain.tip.height.saturating_sub(height).saturating_add(1),
+    }
 }
 
 fn cancel_signers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
@@ -248,6 +255,12 @@ fn view_of<S: ChainServer>(
         payees: payees_of(payment),
         stage: stage(payment, status, spender),
         spender,
+        settled: match status {
+            PaymentStatus::Mined { height } | PaymentStatus::CoinsSpentElsewhere { height } => {
+                Some(facts_at(desk.chain(), height))
+            }
+            _ => None,
+        },
         sends_at: payment
             .live
             .waits
@@ -293,11 +306,7 @@ impl Overview {
             .iter()
             .map(|(_, coin)| coin.id.txid)
             .collect();
-        let facts = |height: u32| ChainFacts {
-            height,
-            time_secs: chain.times.get(&height).copied(),
-            confirmations: tip.height.saturating_sub(height).saturating_add(1),
-        };
+        let facts = |height: u32| facts_at(chain, height);
         let mut received = Vec::new();
         let mut unapproved = Vec::new();
         let mut on_chain = Vec::new();

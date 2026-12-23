@@ -396,6 +396,7 @@ pub struct LoggedPolicyChange {
     pub at: u64,
     pub change: PolicyChange,
     pub signatures: Vec<StatementSignature>,
+    pub approved_at: Vec<([u8; 32], u64)>,
     pub accepted: bool,
 }
 
@@ -700,16 +701,21 @@ impl VaultState {
                     at,
                     change,
                     signatures: Vec::new(),
+                    approved_at: Vec::new(),
                     accepted: false,
                 });
-                if let Err(error) = self.sign_policy_change(index, &own_key, &hash, signature) {
+                if let Err(error) =
+                    self.sign_policy_change(index, (&author, at), &own_key, &hash, signature)
+                {
                     self.policy_changes.pop();
                     return Err(error);
                 }
             }
             VaultEvent::PolicyApproval {
-                change, signature, ..
-            } => self.sign_policy_change(index, &own_key, &change, signature)?,
+                change,
+                signature,
+                at,
+            } => self.sign_policy_change(index, (&author, at), &own_key, &change, signature)?,
             VaultEvent::KeysAhead {
                 first_set,
                 keys,
@@ -868,6 +874,7 @@ impl VaultState {
     fn sign_policy_change(
         &mut self,
         index: u64,
+        (author, at): (&[u8; 32], u64),
         own_key: &MemberKey,
         hash: &[u8; 32],
         signature: Vec<u8>,
@@ -897,6 +904,7 @@ impl VaultState {
             return Err(bad());
         }
         logged.signatures.push(signature);
+        logged.approved_at.push((*author, at));
         if let Ok(next) = self
             .policy
             .accept(&logged.change, &self.vault, &logged.signatures)

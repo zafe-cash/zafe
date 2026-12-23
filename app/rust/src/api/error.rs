@@ -274,7 +274,7 @@ impl From<PayError> for ZafeError {
             PayError::Payment(ref e) => payment_kind(e),
             PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
-            PayError::CancelFirst => (
+            PayError::CancelFirst(_) => (
                 ZafeErrorKind::PaymentRefused,
                 Some("a payment is still being cancelled. Try again when it's done"),
             ),

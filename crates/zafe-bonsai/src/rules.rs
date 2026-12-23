@@ -140,6 +140,13 @@ pub fn leaves_full_delay(height: u32, tip: u32, delay: Delay) -> bool {
     u64::from(height) >= u64::from(tip) + u64::from(delay.blocks())
 }
 
+pub fn last_approval_height(starts: Starts, delay: Delay) -> Option<u32> {
+    match starts {
+        Starts::AtOnce => None,
+        Starts::AtHeight(height) => Some(height.saturating_sub(delay.blocks())),
+    }
+}
+
 pub fn is_not_too_far(height: u32, tip: u32, delay: Delay) -> bool {
     u64::from(height)
         <= u64::from(tip)

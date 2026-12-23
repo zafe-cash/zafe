@@ -11,7 +11,7 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
     approve::{approve, Approval},
     chain::{Chain, Tip},
-    check::{Intent, Refusal, View},
+    check::{Intent, Refusal, RefusalKind, View},
     keys::MemberSeed,
     payment::{propose_payment, Payee, PaymentError, Timing},
     rules::{Delay, Period, RuleBook, Rules},
@@ -714,6 +714,35 @@ async fn a_member_who_says_one_thing_and_pays_another_is_refused() {
     ));
 }
 
+fn kinds(result: Result<impl std::fmt::Debug, PayError>) -> Vec<RefusalKind> {
+    match result {
+        Err(PayError::Refused(why)) => why.iter().map(Refusal::kind).collect(),
+        other => panic!("it should be refused: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_says_whether_to_wait_to_worry_or_that_its_over() {
+    let (mut lied, id) = common_world_with_lie(&[]).await;
+    let worry = kinds(lied.members[1].approve(id).await);
+    assert_eq!(worry.iter().max(), Some(&RefusalKind::DontApprove));
+
+    let mut unseen = world(83, None, &[50 * ZEC]).await;
+    let id = unseen.members[0].pay(ZEC).await.unwrap();
+    unseen.chain.set(|node| node.hides = vec![0]);
+    let wait = kinds(unseen.members[1].approve(id).await);
+    assert_eq!(wait.iter().max(), Some(&RefusalKind::CantJudge));
+
+    let coins = [20 * ZEC, 20 * ZEC, 20 * ZEC];
+    let mut rivals = world(84, Some(policy()), &coins).await;
+    rivals.members[2].pay(ZEC).await.unwrap();
+    let second = rivals.members[2].pay(8 * ZEC).await.unwrap();
+    let first = rivals.members[0].pay(6 * ZEC).await.unwrap();
+    rivals.members[1].approve(first).await.unwrap();
+    let over = kinds(rivals.members[1].approve(second).await);
+    assert_eq!(over, [RefusalKind::Over]);
+}
+
 async fn common_world_with_lie(_: &[u8]) -> (World, TxId) {
     let mut world = world(12, None, &[50 * ZEC]).await;
     let scratch = VaultFiles::new(
@@ -967,7 +996,7 @@ async fn paying_again_after_a_cancel_without_enough_signatures_never_pays_twice(
     assert_eq!(world.members[0].status(old).await, PaymentStatus::Cancelled);
     assert!(matches!(
         world.members[4].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst)
+        Err(PayError::CancelFirst(_))
     ));
     world.members[2].sync().await;
     world.chain.mine(1);
@@ -987,7 +1016,7 @@ async fn a_new_payment_never_takes_the_money_of_a_cancel_on_its_way() {
     let refused = world.members[4]
         .at(async |desk| desk.pay(other(), &mut rng()).await)
         .await;
-    assert!(matches!(refused.unwrap(), Err(PayError::CancelFirst)));
+    assert!(matches!(refused.unwrap(), Err(PayError::CancelFirst(_))));
     world.members[2].sync().await;
     world.chain.mine(1);
     world.members[4]
@@ -1013,6 +1042,66 @@ async fn a_corrected_payment_is_not_beaten_by_the_cancel_of_the_mistake() {
 }
 
 #[tokio::test]
+async fn a_phone_that_read_the_log_before_the_correction_never_signs_the_old_cancel() {
+    let mut world = world(80, Some(policy()), &[50 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[0].cancel(mistake).await.unwrap();
+    let [first, second, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let (right, tried) = third
+        .at(async |desk| {
+            let right = first.pay(5 * ZEC).await.unwrap();
+            (right, desk.sync(&mut rng()).await.unwrap())
+        })
+        .await
+        .unwrap();
+    assert!(tried.is_empty());
+    second.approve(right).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].status(right).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_correction_drafted_before_the_cancel_was_ready_waits_for_it() {
+    let mut world = world(81, Some(policy()), &[50 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[0].cancel(mistake).await.unwrap();
+    let [first, _, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let refused = first
+        .at(async |desk| {
+            assert_eq!(third.sync().await, [SendResult::Accepted]);
+            desk.pay(vec![payee(5 * ZEC)], &mut rng()).await
+        })
+        .await
+        .unwrap();
+    assert!(matches!(refused, Err(PayError::CancelFirst(id)) if id == mistake));
+}
+
+#[tokio::test]
+async fn a_payment_sent_in_the_background_is_logged_by_the_next_visit() {
+    let mut world = world(82, Some(policy()), &[50 * ZEC]).await;
+    let (id, sends_at) = waiting(&mut world, &[1]).await;
+    let member = &mut world.members[1];
+    member.sync().await;
+    world.chain.mine_to(sends_at);
+    let member = &mut world.members[1];
+    let sent = send_ready(&mut member.chain, &member.material, &member.files)
+        .await
+        .unwrap();
+    assert_eq!(sent[0].result, SendResult::Accepted);
+    world.chain.mine(1);
+    assert_eq!(world.members[1].sync().await, []);
+    let state = world.members[0].state().await;
+    assert!(state.payment(&id).unwrap().sent.is_some());
+}
+
+#[tokio::test]
 async fn a_new_payment_never_holds_back_the_cancel_of_one_that_others_approved() {
     let mut world = world_of((3, 5), 79, waiting_terms(), &[50 * ZEC, 50 * ZEC]).await;
     let old = world.members[0].pay(20 * ZEC).await.unwrap();
@@ -1020,7 +1109,7 @@ async fn a_new_payment_never_holds_back_the_cancel_of_one_that_others_approved()
     world.members[0].cancel(old).await.unwrap();
     assert!(matches!(
         world.members[0].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst)
+        Err(PayError::CancelFirst(_))
     ));
     assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
 }

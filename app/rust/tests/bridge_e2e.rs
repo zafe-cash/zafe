@@ -240,7 +240,9 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!((cancel.missing_signatures, cancel.refused), (0, None));
     assert_eq!(a.payment(&large).stage, ProposalStage::Cancelling);
     mine(1);
-    assert_eq!(b.payment(&large).stage, ProposalStage::Cancelled);
+    let cancelled = b.payment(&large);
+    assert_eq!(cancelled.stage, ProposalStage::Cancelled);
+    assert!(cancelled.settled_height.is_some() && cancelled.settled_time_secs.is_some());
     assert!(vault_ops::unapproved_spends(a.source(), server())
         .unwrap()
         .is_empty());
@@ -256,9 +258,10 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
         })
     };
     let looser_starts = vault_ops::quote_policy_change(a.source(), server(), None).unwrap();
-    assert!(looser_starts.unwrap() > b.balance().height);
+    assert!(looser_starts.starts_at_height > looser_starts.approve_by_height);
+    assert!(looser_starts.approve_by_height > Some(b.balance().height));
     let at_once = vault_ops::quote_policy_change(a.source(), server(), stricter()).unwrap();
-    assert_eq!(at_once, None);
+    assert_eq!(at_once.starts_at_height, None);
     let change = vault_ops::propose_policy_change(a.source(), server(), stricter()).unwrap();
     vault_ops::list_proposals(b.source(), server()).unwrap();
     let seen = vault_ops::vault_policy(b.source(), server()).unwrap();
@@ -268,6 +271,8 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     vault_ops::list_proposals(a.source(), server()).unwrap();
     let seen = vault_ops::vault_policy(a.source(), server()).unwrap();
     assert_eq!(seen.now.unwrap().limit_zat, ZEC);
+    assert_eq!(seen.changes[0].approvals.len(), 2);
+    assert!(!seen.changes[0].lapsed && seen.changes[0].approvals[1].at > 0);
     let quote = vault_ops::quote_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
     assert!(quote.sends_at_height.is_some() && quote.counted_zat > 2 * ZEC);
 
@@ -276,6 +281,8 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(cancel.missing_signatures, 1);
     let held = vault_ops::propose_payment(b.source(), server(), pay(ZEC)).unwrap_err();
     assert_eq!(held.kind, ZafeErrorKind::PaymentRefused);
+    let quote = vault_ops::quote_payment(b.source(), server(), pay(ZEC)).unwrap();
+    assert_eq!(quote.cancel_first, Some(mine_alone.clone()));
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelling);
     mine(1);
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelled);

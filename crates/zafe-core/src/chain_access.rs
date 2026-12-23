@@ -201,7 +201,27 @@ impl VaultFiles {
         )
     }
 
+    fn sent_path(&self, id: &[u8; 32]) -> PathBuf {
+        self.dir.join(format!("{}.sent", Self::ready_name(id)))
+    }
+
+    pub fn note_sent(&self, id: &[u8; 32]) -> Result<(), ChainError> {
+        let path = self.sent_path(id);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(files)?;
+        }
+        crate::durable::write(&path, &[]).map_err(files)
+    }
+
+    pub fn was_sent(&self, id: &TxId) -> bool {
+        self.sent_path(id.as_ref()).exists()
+    }
+
     pub fn forget_ready(&self, id: &[u8; 32]) -> Result<(), ChainError> {
+        let sent = self.sent_path(id);
+        if sent.exists() {
+            crate::durable::remove(&sent).map_err(files)?;
+        }
         crate::durable::remove(&self.dir.join(Self::ready_name(id))).map_err(files)
     }
 

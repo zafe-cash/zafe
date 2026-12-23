@@ -4398,6 +4398,20 @@ impl SseDecode for Vec<crate::api::vault_ops::PaymentInput> {
     }
 }
 
+impl SseDecode for Vec<crate::api::vault_ops::PolicyApprovalInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = vec![];
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::vault_ops::PolicyApprovalInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::vault_ops::PolicyChangeInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4571,6 +4585,19 @@ impl SseDecode for Option<crate::api::linked::LinkHello> {
     }
 }
 
+impl SseDecode for Option<crate::api::vault_ops::RefusalDetail> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::vault_ops::RefusalDetail>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::vault_ops::RefusalReason> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4736,15 +4763,19 @@ impl SseDecode for crate::api::vault_ops::PaymentQuote {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_feeZat = <u64>::sse_decode(deserializer);
         let mut var_sendsAtHeight = <Option<u32>>::sse_decode(deserializer);
+        let mut var_approveByHeight = <Option<u32>>::sse_decode(deserializer);
         let mut var_countedZat = <u64>::sse_decode(deserializer);
         let mut var_competesWith = <Vec<String>>::sse_decode(deserializer);
         let mut var_replaces = <Vec<String>>::sse_decode(deserializer);
+        let mut var_cancelFirst = <Option<String>>::sse_decode(deserializer);
         return crate::api::vault_ops::PaymentQuote {
             fee_zat: var_feeZat,
             sends_at_height: var_sendsAtHeight,
+            approve_by_height: var_approveByHeight,
             counted_zat: var_countedZat,
             competes_with: var_competesWith,
             replaces: var_replaces,
+            cancel_first: var_cancelFirst,
         };
     }
 }
@@ -4765,6 +4796,18 @@ impl SseDecode for crate::api::linked::PendingLinkInfo {
     }
 }
 
+impl SseDecode for crate::api::vault_ops::PolicyApprovalInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_author = <String>::sse_decode(deserializer);
+        let mut var_at = <u64>::sse_decode(deserializer);
+        return crate::api::vault_ops::PolicyApprovalInfo {
+            author: var_author,
+            at: var_at,
+        };
+    }
+}
+
 impl SseDecode for crate::api::vault_ops::PolicyChangeInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4773,18 +4816,35 @@ impl SseDecode for crate::api::vault_ops::PolicyChangeInfo {
         let mut var_createdAt = <u64>::sse_decode(deserializer);
         let mut var_policy = <Option<crate::api::vault::SpendingPolicy>>::sse_decode(deserializer);
         let mut var_startsAtHeight = <Option<u32>>::sse_decode(deserializer);
-        let mut var_approvals = <Vec<String>>::sse_decode(deserializer);
+        let mut var_approveByHeight = <Option<u32>>::sse_decode(deserializer);
+        let mut var_approvals =
+            <Vec<crate::api::vault_ops::PolicyApprovalInfo>>::sse_decode(deserializer);
         let mut var_approvedByMe = <bool>::sse_decode(deserializer);
         let mut var_accepted = <bool>::sse_decode(deserializer);
+        let mut var_lapsed = <bool>::sse_decode(deserializer);
         return crate::api::vault_ops::PolicyChangeInfo {
             id: var_id,
             author: var_author,
             created_at: var_createdAt,
             policy: var_policy,
             starts_at_height: var_startsAtHeight,
+            approve_by_height: var_approveByHeight,
             approvals: var_approvals,
             approved_by_me: var_approvedByMe,
             accepted: var_accepted,
+            lapsed: var_lapsed,
+        };
+    }
+}
+
+impl SseDecode for crate::api::vault_ops::PolicyChangeQuote {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_startsAtHeight = <Option<u32>>::sse_decode(deserializer);
+        let mut var_approveByHeight = <Option<u32>>::sse_decode(deserializer);
+        return crate::api::vault_ops::PolicyChangeQuote {
+            starts_at_height: var_startsAtHeight,
+            approve_by_height: var_approveByHeight,
         };
     }
 }
@@ -4834,6 +4894,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
         let mut var_cancelSigners = <Vec<String>>::sse_decode(deserializer);
         let mut var_spender =
             <Option<crate::api::vault_ops::SpenderInfo>>::sse_decode(deserializer);
+        let mut var_settledHeight = <Option<u32>>::sse_decode(deserializer);
+        let mut var_settledTimeSecs = <Option<u64>>::sse_decode(deserializer);
         let mut var_sentAnyway = <bool>::sse_decode(deserializer);
         let mut var_oneMemberCancels = <bool>::sse_decode(deserializer);
         let mut var_canceller = <Option<String>>::sse_decode(deserializer);
@@ -4861,6 +4923,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
             steps: var_steps,
             cancel_signers: var_cancelSigners,
             spender: var_spender,
+            settled_height: var_settledHeight,
+            settled_time_secs: var_settledTimeSecs,
             sent_anyway: var_sentAnyway,
             one_member_cancels: var_oneMemberCancels,
             canceller: var_canceller,
@@ -4942,6 +5006,24 @@ impl SseDecode for crate::api::vault_ops::ReceivedInfo {
             confirmations: var_confirmations,
             memo: var_memo,
             is_coinbase: var_isCoinbase,
+        };
+    }
+}
+
+impl SseDecode for crate::api::vault_ops::RefusalDetail {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::vault_ops::RefusalDetail::Clock,
+            1 => crate::api::vault_ops::RefusalDetail::UnknownMoney,
+            2 => crate::api::vault_ops::RefusalDetail::NewerFormat,
+            3 => crate::api::vault_ops::RefusalDetail::OverTheLimit,
+            4 => crate::api::vault_ops::RefusalDetail::PolicyChanged,
+            5 => crate::api::vault_ops::RefusalDetail::TooLate,
+            6 => crate::api::vault_ops::RefusalDetail::Rival,
+            7 => crate::api::vault_ops::RefusalDetail::Other,
+            _ => unreachable!("Invalid variant for RefusalDetail: {}", inner),
         };
     }
 }
@@ -5092,6 +5174,9 @@ impl SseDecode for crate::api::vault_ops::ReviewInfo {
         let mut var_problem = <String>::sse_decode(deserializer);
         let mut var_refusal =
             <Option<crate::api::vault_ops::RefusalReason>>::sse_decode(deserializer);
+        let mut var_detail =
+            <Option<crate::api::vault_ops::RefusalDetail>>::sse_decode(deserializer);
+        let mut var_rival = <Option<String>>::sse_decode(deserializer);
         let mut var_feeZat = <u64>::sse_decode(deserializer);
         let mut var_changeZat = <u64>::sse_decode(deserializer);
         let mut var_isPublic = <bool>::sse_decode(deserializer);
@@ -5100,6 +5185,8 @@ impl SseDecode for crate::api::vault_ops::ReviewInfo {
             verified: var_verified,
             problem: var_problem,
             refusal: var_refusal,
+            detail: var_detail,
+            rival: var_rival,
             fee_zat: var_feeZat,
             change_zat: var_changeZat,
             is_public: var_isPublic,
@@ -6253,9 +6340,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PaymentQuote {
         [
             self.fee_zat.into_into_dart().into_dart(),
             self.sends_at_height.into_into_dart().into_dart(),
+            self.approve_by_height.into_into_dart().into_dart(),
             self.counted_zat.into_into_dart().into_dart(),
             self.competes_with.into_into_dart().into_dart(),
             self.replaces.into_into_dart().into_dart(),
+            self.cancel_first.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6295,6 +6384,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::linked::PendingLinkInfo>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PolicyApprovalInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.author.into_into_dart().into_dart(),
+            self.at.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::PolicyApprovalInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::PolicyApprovalInfo>
+    for crate::api::vault_ops::PolicyApprovalInfo
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::PolicyApprovalInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PolicyChangeInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -6303,9 +6413,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PolicyChangeInfo {
             self.created_at.into_into_dart().into_dart(),
             self.policy.into_into_dart().into_dart(),
             self.starts_at_height.into_into_dart().into_dart(),
+            self.approve_by_height.into_into_dart().into_dart(),
             self.approvals.into_into_dart().into_dart(),
             self.approved_by_me.into_into_dart().into_dart(),
             self.accepted.into_into_dart().into_dart(),
+            self.lapsed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6318,6 +6430,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::PolicyChangeInfo>
     for crate::api::vault_ops::PolicyChangeInfo
 {
     fn into_into_dart(self) -> crate::api::vault_ops::PolicyChangeInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PolicyChangeQuote {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.starts_at_height.into_into_dart().into_dart(),
+            self.approve_by_height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::PolicyChangeQuote
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::PolicyChangeQuote>
+    for crate::api::vault_ops::PolicyChangeQuote
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::PolicyChangeQuote {
         self
     }
 }
@@ -6369,6 +6502,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalInfo {
             self.steps.into_into_dart().into_dart(),
             self.cancel_signers.into_into_dart().into_dart(),
             self.spender.into_into_dart().into_dart(),
+            self.settled_height.into_into_dart().into_dart(),
+            self.settled_time_secs.into_into_dart().into_dart(),
             self.sent_anyway.into_into_dart().into_dart(),
             self.one_member_cancels.into_into_dart().into_dart(),
             self.canceller.into_into_dart().into_dart(),
@@ -6492,6 +6627,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::ReceivedInfo>
     for crate::api::vault_ops::ReceivedInfo
 {
     fn into_into_dart(self) -> crate::api::vault_ops::ReceivedInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::RefusalDetail {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Clock => 0.into_dart(),
+            Self::UnknownMoney => 1.into_dart(),
+            Self::NewerFormat => 2.into_dart(),
+            Self::OverTheLimit => 3.into_dart(),
+            Self::PolicyChanged => 4.into_dart(),
+            Self::TooLate => 5.into_dart(),
+            Self::Rival => 6.into_dart(),
+            Self::Other => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::RefusalDetail
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::RefusalDetail>
+    for crate::api::vault_ops::RefusalDetail
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::RefusalDetail {
         self
     }
 }
@@ -6677,6 +6839,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ReviewInfo {
             self.verified.into_into_dart().into_dart(),
             self.problem.into_into_dart().into_dart(),
             self.refusal.into_into_dart().into_dart(),
+            self.detail.into_into_dart().into_dart(),
+            self.rival.into_into_dart().into_dart(),
             self.fee_zat.into_into_dart().into_dart(),
             self.change_zat.into_into_dart().into_dart(),
             self.is_public.into_into_dart().into_dart(),
@@ -7554,6 +7718,16 @@ impl SseEncode for Vec<crate::api::vault_ops::PaymentInput> {
     }
 }
 
+impl SseEncode for Vec<crate::api::vault_ops::PolicyApprovalInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::vault_ops::PolicyApprovalInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::vault_ops::PolicyChangeInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7691,6 +7865,16 @@ impl SseEncode for Option<crate::api::linked::LinkHello> {
     }
 }
 
+impl SseEncode for Option<crate::api::vault_ops::RefusalDetail> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::vault_ops::RefusalDetail>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::vault_ops::RefusalReason> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7822,9 +8006,11 @@ impl SseEncode for crate::api::vault_ops::PaymentQuote {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u64>::sse_encode(self.fee_zat, serializer);
         <Option<u32>>::sse_encode(self.sends_at_height, serializer);
+        <Option<u32>>::sse_encode(self.approve_by_height, serializer);
         <u64>::sse_encode(self.counted_zat, serializer);
         <Vec<String>>::sse_encode(self.competes_with, serializer);
         <Vec<String>>::sse_encode(self.replaces, serializer);
+        <Option<String>>::sse_encode(self.cancel_first, serializer);
     }
 }
 
@@ -7838,6 +8024,14 @@ impl SseEncode for crate::api::linked::PendingLinkInfo {
     }
 }
 
+impl SseEncode for crate::api::vault_ops::PolicyApprovalInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.author, serializer);
+        <u64>::sse_encode(self.at, serializer);
+    }
+}
+
 impl SseEncode for crate::api::vault_ops::PolicyChangeInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -7846,9 +8040,19 @@ impl SseEncode for crate::api::vault_ops::PolicyChangeInfo {
         <u64>::sse_encode(self.created_at, serializer);
         <Option<crate::api::vault::SpendingPolicy>>::sse_encode(self.policy, serializer);
         <Option<u32>>::sse_encode(self.starts_at_height, serializer);
-        <Vec<String>>::sse_encode(self.approvals, serializer);
+        <Option<u32>>::sse_encode(self.approve_by_height, serializer);
+        <Vec<crate::api::vault_ops::PolicyApprovalInfo>>::sse_encode(self.approvals, serializer);
         <bool>::sse_encode(self.approved_by_me, serializer);
         <bool>::sse_encode(self.accepted, serializer);
+        <bool>::sse_encode(self.lapsed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::vault_ops::PolicyChangeQuote {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u32>>::sse_encode(self.starts_at_height, serializer);
+        <Option<u32>>::sse_encode(self.approve_by_height, serializer);
     }
 }
 
@@ -7886,6 +8090,8 @@ impl SseEncode for crate::api::vault_ops::ProposalInfo {
         <Vec<crate::api::vault_ops::ProposalStepInfo>>::sse_encode(self.steps, serializer);
         <Vec<String>>::sse_encode(self.cancel_signers, serializer);
         <Option<crate::api::vault_ops::SpenderInfo>>::sse_encode(self.spender, serializer);
+        <Option<u32>>::sse_encode(self.settled_height, serializer);
+        <Option<u64>>::sse_encode(self.settled_time_secs, serializer);
         <bool>::sse_encode(self.sent_anyway, serializer);
         <bool>::sse_encode(self.one_member_cancels, serializer);
         <Option<String>>::sse_encode(self.canceller, serializer);
@@ -7961,6 +8167,28 @@ impl SseEncode for crate::api::vault_ops::ReceivedInfo {
         <u32>::sse_encode(self.confirmations, serializer);
         <String>::sse_encode(self.memo, serializer);
         <bool>::sse_encode(self.is_coinbase, serializer);
+    }
+}
+
+impl SseEncode for crate::api::vault_ops::RefusalDetail {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::vault_ops::RefusalDetail::Clock => 0,
+                crate::api::vault_ops::RefusalDetail::UnknownMoney => 1,
+                crate::api::vault_ops::RefusalDetail::NewerFormat => 2,
+                crate::api::vault_ops::RefusalDetail::OverTheLimit => 3,
+                crate::api::vault_ops::RefusalDetail::PolicyChanged => 4,
+                crate::api::vault_ops::RefusalDetail::TooLate => 5,
+                crate::api::vault_ops::RefusalDetail::Rival => 6,
+                crate::api::vault_ops::RefusalDetail::Other => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -8062,6 +8290,8 @@ impl SseEncode for crate::api::vault_ops::ReviewInfo {
         <bool>::sse_encode(self.verified, serializer);
         <String>::sse_encode(self.problem, serializer);
         <Option<crate::api::vault_ops::RefusalReason>>::sse_encode(self.refusal, serializer);
+        <Option<crate::api::vault_ops::RefusalDetail>>::sse_encode(self.detail, serializer);
+        <Option<String>>::sse_encode(self.rival, serializer);
         <u64>::sse_encode(self.fee_zat, serializer);
         <u64>::sse_encode(self.change_zat, serializer);
         <bool>::sse_encode(self.is_public, serializer);

@@ -9,8 +9,8 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> vaultAddress({required VaultSource source}) =>
     RustLib.instance.api.crateApiVaultOpsVaultAddress(source: source);
@@ -75,7 +75,7 @@ Future<PolicyInfo> vaultPolicy({
   lightwalletdUrl: lightwalletdUrl,
 );
 
-Future<int?> quotePolicyChange({
+Future<PolicyChangeQuote> quotePolicyChange({
   required VaultSource source,
   required String lightwalletdUrl,
   SpendingPolicy? policy,
@@ -304,25 +304,31 @@ class PaymentInput {
 class PaymentQuote {
   final BigInt feeZat;
   final int? sendsAtHeight;
+  final int? approveByHeight;
   final BigInt countedZat;
   final List<String> competesWith;
   final List<String> replaces;
+  final String? cancelFirst;
 
   const PaymentQuote({
     required this.feeZat,
     this.sendsAtHeight,
+    this.approveByHeight,
     required this.countedZat,
     required this.competesWith,
     required this.replaces,
+    this.cancelFirst,
   });
 
   @override
   int get hashCode =>
       feeZat.hashCode ^
       sendsAtHeight.hashCode ^
+      approveByHeight.hashCode ^
       countedZat.hashCode ^
       competesWith.hashCode ^
-      replaces.hashCode;
+      replaces.hashCode ^
+      cancelFirst.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -331,9 +337,29 @@ class PaymentQuote {
           runtimeType == other.runtimeType &&
           feeZat == other.feeZat &&
           sendsAtHeight == other.sendsAtHeight &&
+          approveByHeight == other.approveByHeight &&
           countedZat == other.countedZat &&
           competesWith == other.competesWith &&
-          replaces == other.replaces;
+          replaces == other.replaces &&
+          cancelFirst == other.cancelFirst;
+}
+
+class PolicyApprovalInfo {
+  final String author;
+  final BigInt at;
+
+  const PolicyApprovalInfo({required this.author, required this.at});
+
+  @override
+  int get hashCode => author.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyApprovalInfo &&
+          runtimeType == other.runtimeType &&
+          author == other.author &&
+          at == other.at;
 }
 
 class PolicyChangeInfo {
@@ -342,9 +368,11 @@ class PolicyChangeInfo {
   final BigInt createdAt;
   final SpendingPolicy? policy;
   final int? startsAtHeight;
-  final List<String> approvals;
+  final int? approveByHeight;
+  final List<PolicyApprovalInfo> approvals;
   final bool approvedByMe;
   final bool accepted;
+  final bool lapsed;
 
   const PolicyChangeInfo({
     required this.id,
@@ -352,9 +380,11 @@ class PolicyChangeInfo {
     required this.createdAt,
     this.policy,
     this.startsAtHeight,
+    this.approveByHeight,
     required this.approvals,
     required this.approvedByMe,
     required this.accepted,
+    required this.lapsed,
   });
 
   @override
@@ -364,9 +394,11 @@ class PolicyChangeInfo {
       createdAt.hashCode ^
       policy.hashCode ^
       startsAtHeight.hashCode ^
+      approveByHeight.hashCode ^
       approvals.hashCode ^
       approvedByMe.hashCode ^
-      accepted.hashCode;
+      accepted.hashCode ^
+      lapsed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -378,9 +410,29 @@ class PolicyChangeInfo {
           createdAt == other.createdAt &&
           policy == other.policy &&
           startsAtHeight == other.startsAtHeight &&
+          approveByHeight == other.approveByHeight &&
           approvals == other.approvals &&
           approvedByMe == other.approvedByMe &&
-          accepted == other.accepted;
+          accepted == other.accepted &&
+          lapsed == other.lapsed;
+}
+
+class PolicyChangeQuote {
+  final int? startsAtHeight;
+  final int? approveByHeight;
+
+  const PolicyChangeQuote({this.startsAtHeight, this.approveByHeight});
+
+  @override
+  int get hashCode => startsAtHeight.hashCode ^ approveByHeight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyChangeQuote &&
+          runtimeType == other.runtimeType &&
+          startsAtHeight == other.startsAtHeight &&
+          approveByHeight == other.approveByHeight;
 }
 
 class PolicyInfo {
@@ -442,6 +494,8 @@ class ProposalInfo {
   final List<ProposalStepInfo> steps;
   final List<String> cancelSigners;
   final SpenderInfo? spender;
+  final int? settledHeight;
+  final BigInt? settledTimeSecs;
   final bool sentAnyway;
   final bool oneMemberCancels;
   final String? canceller;
@@ -470,6 +524,8 @@ class ProposalInfo {
     required this.steps,
     required this.cancelSigners,
     this.spender,
+    this.settledHeight,
+    this.settledTimeSecs,
     required this.sentAnyway,
     required this.oneMemberCancels,
     this.canceller,
@@ -500,6 +556,8 @@ class ProposalInfo {
       steps.hashCode ^
       cancelSigners.hashCode ^
       spender.hashCode ^
+      settledHeight.hashCode ^
+      settledTimeSecs.hashCode ^
       sentAnyway.hashCode ^
       oneMemberCancels.hashCode ^
       canceller.hashCode ^
@@ -532,6 +590,8 @@ class ProposalInfo {
           steps == other.steps &&
           cancelSigners == other.cancelSigners &&
           spender == other.spender &&
+          settledHeight == other.settledHeight &&
+          settledTimeSecs == other.settledTimeSecs &&
           sentAnyway == other.sentAnyway &&
           oneMemberCancels == other.oneMemberCancels &&
           canceller == other.canceller &&
@@ -632,12 +692,25 @@ class ReceivedInfo {
           isCoinbase == other.isCoinbase;
 }
 
+enum RefusalDetail {
+  clock,
+  unknownMoney,
+  newerFormat,
+  overTheLimit,
+  policyChanged,
+  tooLate,
+  rival,
+  other,
+}
+
 enum RefusalReason { over, cantJudge, dontApprove }
 
 class ReviewInfo {
   final bool verified;
   final String problem;
   final RefusalReason? refusal;
+  final RefusalDetail? detail;
+  final String? rival;
   final BigInt feeZat;
   final BigInt changeZat;
   final bool isPublic;
@@ -647,6 +720,8 @@ class ReviewInfo {
     required this.verified,
     required this.problem,
     this.refusal,
+    this.detail,
+    this.rival,
     required this.feeZat,
     required this.changeZat,
     required this.isPublic,
@@ -658,6 +733,8 @@ class ReviewInfo {
       verified.hashCode ^
       problem.hashCode ^
       refusal.hashCode ^
+      detail.hashCode ^
+      rival.hashCode ^
       feeZat.hashCode ^
       changeZat.hashCode ^
       isPublic.hashCode ^
@@ -671,6 +748,8 @@ class ReviewInfo {
           verified == other.verified &&
           problem == other.problem &&
           refusal == other.refusal &&
+          detail == other.detail &&
+          rival == other.rival &&
           feeZat == other.feeZat &&
           changeZat == other.changeZat &&
           isPublic == other.isPublic &&

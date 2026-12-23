@@ -161,13 +161,47 @@ impl Refusal {
             | Self::CoinHeld(_)
             | Self::ReplacesNothing(_)
             | Self::LeavesCoins(_) => RefusalKind::Over,
-            Self::WrongVersion
+            Self::Unreadable(_)
+            | Self::WrongVersion
             | Self::WrongBranch
+            | Self::UnknownData
             | Self::NotAMember
             | Self::StaleTip
             | Self::UnknownCoin(_)
-            | Self::CrossesUpgrade(_) => RefusalKind::CantJudge,
-            _ => RefusalKind::DontApprove,
+            | Self::CrossesUpgrade(_)
+            | Self::Policy(_) => RefusalKind::CantJudge,
+            Self::TooLarge
+            | Self::WrongNetwork
+            | Self::StillOpen
+            | Self::AlreadyAuthorized
+            | Self::ForeignInput
+            | Self::ForeignPool
+            | Self::NoInputs
+            | Self::ForeignCoin(_)
+            | Self::WrongCoinValue(_)
+            | Self::WrongScript(_)
+            | Self::WrongKeyOrigins(_)
+            | Self::CoinTwice
+            | Self::BadPayee(_)
+            | Self::UnexpectedOutput(_)
+            | Self::UnexpectedPqOutput(_)
+            | Self::UnexpectedShieldedOutput(_)
+            | Self::MissingPayees(_)
+            | Self::WrongChange
+            | Self::ShieldedSpend(_)
+            | Self::ShieldedOutputUnreadable(_)
+            | Self::WrongShieldedShape
+            | Self::ReusedPadding(_)
+            | Self::WrongShieldedBalance
+            | Self::WrongFee { .. }
+            | Self::Burns(_)
+            | Self::WaitSwitchedOff
+            | Self::UnknownSequence
+            | Self::WaitWithoutHeight
+            | Self::WrongExpiry
+            | Self::CancelsNothing
+            | Self::NotTheCurrentAddress
+            | Self::Unsignable(_) => RefusalKind::DontApprove,
         }
     }
 }

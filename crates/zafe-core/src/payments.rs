@@ -73,7 +73,7 @@ pub enum PayError {
     #[error("back up this member first: the vault's address is shown after that")]
     BackupFirst,
     #[error("a payment is still being cancelled: finish that first")]
-    CancelFirst,
+    CancelFirst(TxId),
 }
 
 fn list(refusals: &[Refusal]) -> String {
@@ -121,6 +121,7 @@ pub enum Cancelled {
 enum StillFine<'a> {
     Always,
     Approving(&'a TxId),
+    Cancelling(&'a TxId),
     New(&'a VaultEvent),
 }
 
@@ -191,9 +192,14 @@ impl Facts {
 
     fn approve_by(&self, state: &VaultState, live: &Live) -> Option<u32> {
         let sends_at = live.expiry.saturating_sub(SEND_BLOCKS);
-        let rules = self.policy(state).in_force(self.tip());
         live.waits
-            .then(|| rules.map_or(0, |rules| sends_at.saturating_sub(rules.delay.blocks())))
+            .then(|| self.last_approval_before(state, sends_at))
+    }
+
+    fn last_approval_before(&self, state: &VaultState, sends_at: u32) -> u32 {
+        self.policy(state)
+            .in_force(self.tip())
+            .map_or(0, |rules| sends_at.saturating_sub(rules.delay.blocks()))
     }
 
     fn status(&self, state: &VaultState, payment: &LoggedPayment) -> PaymentStatus {
@@ -495,12 +501,42 @@ async fn send_kept<S: ChainServer>(
             Ok(()) => SendResult::Accepted,
             Err(error) => send_error(error),
         };
+        if result == SendResult::Accepted {
+            files.note_sent(&ready.id)?;
+        }
         tried.push(Tried {
             payment: id,
             result,
         });
     }
     Ok(tried)
+}
+
+fn is_proposed_again(facts: &Facts, state: &VaultState, payment: &LoggedPayment) -> bool {
+    state.payments.values().any(|later| {
+        later.author == payment.author
+            && later.index > payment.index
+            && later.live.shares_a_coin(&payment.live.coins)
+            && matches!(
+                facts.status(state, later),
+                PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved
+            )
+    })
+}
+
+fn yields_to_a_correction(facts: &Facts, state: &VaultState, payment: &LoggedPayment) -> bool {
+    !payment.live.approved_by_another() && is_proposed_again(facts, state, payment)
+}
+
+fn meets_a_ready_cancel(facts: &Facts, state: &VaultState, replaces: &[TxId]) -> bool {
+    replaces
+        .iter()
+        .filter_map(|id| state.payment(id))
+        .any(|payment| {
+            payment.is_cancelled()
+                && state.can_send_cancel(payment)
+                && facts.status(state, payment) == PaymentStatus::Cancelled
+        })
 }
 
 type Plan = (Vec<u8>, Purpose, Vec<TxId>);
@@ -569,6 +605,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     pub fn approve_by(&self, payment: &LoggedPayment) -> Option<u32> {
         self.facts.approve_by(&self.state, &payment.live)
+    }
+
+    pub fn last_approval_before(&self, sends_at: u32) -> u32 {
+        self.facts.last_approval_before(&self.state, sends_at)
     }
 
     pub fn counted(&self) -> Result<u64, PayError> {
@@ -656,15 +696,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     fn is_proposed_again(&self, payment: &LoggedPayment) -> bool {
-        self.state.payments.values().any(|later| {
-            later.author == payment.author
-                && later.index > payment.index
-                && later.live.shares_a_coin(&payment.live.coins)
-                && matches!(
-                    self.status(later),
-                    PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved
-                )
-        })
+        is_proposed_again(&self.facts, &self.state, payment)
     }
 
     fn given_up(&self) -> Vec<TxId> {
@@ -900,22 +932,22 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<Plan, PayError> {
-        if self
+        let same_payee = self
             .cancelling()
-            .any(|payment| pays_one_of(payment, &payees))
-        {
-            return Err(PayError::CancelFirst);
+            .find(|payment| pays_one_of(payment, &payees));
+        if let Some(blocking) = same_payee {
+            return Err(PayError::CancelFirst(blocking.live.id));
         }
         let (pczt, purpose, replaces) = self.plan_around(payees)?;
         let coins = self
             .facts
             .check(&self.state, &self.seed, &pczt, &purpose, &replaces)?
             .coins;
-        if self
+        let same_coins = self
             .cancelling()
-            .any(|payment| payment.live.shares_a_coin(&coins))
-        {
-            return Err(PayError::CancelFirst);
+            .find(|payment| payment.live.shares_a_coin(&coins));
+        if let Some(blocking) = same_coins {
+            return Err(PayError::CancelFirst(blocking.live.id));
         }
         Ok((pczt, purpose, replaces))
     }
@@ -1032,6 +1064,14 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             let checked = match still_fine {
                 StillFine::Always => return Ok(()),
                 StillFine::Approving(id) => may_approve(facts, state, seed, id),
+                StillFine::Cancelling(id) => {
+                    return match state.payment(id) {
+                        Some(payment) if yields_to_a_correction(facts, state, payment) => {
+                            Err(NodeError::NoLongerFine("it was proposed again".into()))
+                        }
+                        _ => Ok(()),
+                    }
+                }
                 StillFine::New(VaultEvent::Payment {
                     pczt,
                     purpose,
@@ -1040,6 +1080,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 }) => {
                     let replaces: Vec<TxId> =
                         replaces.iter().map(|id| TxId::from_bytes(*id)).collect();
+                    if meets_a_ready_cancel(facts, state, &replaces) {
+                        return Err(NodeError::NoLongerFine("its cancel is ready".into()));
+                    }
                     facts.check(state, seed, pczt, purpose, &replaces)
                 }
                 StillFine::New(_) => return Ok(()),
@@ -1166,7 +1209,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .filter(|payment| {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
-                    && (payment.live.approved_by_another() || !self.is_proposed_again(payment))
+                    && !yields_to_a_correction(&self.facts, &self.state, payment)
                     && self.facts.is_live(&payment.live)
                     && self.facts.tip() < payment.live.expiry
             })
@@ -1200,7 +1243,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature: Some(signature.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Always, rng).await
+        self.append(&event, StillFine::Cancelling(id), rng).await
     }
 
     async fn stop<R: RngCore + CryptoRng>(
@@ -1309,22 +1352,21 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         self.back_cancels(rng).await;
         self.keep_approved()?;
         let tried = send_kept(self.server, &self.facts, self.files).await?;
-        for sent in tried
-            .iter()
-            .filter(|sent| sent.result == SendResult::Accepted)
-        {
-            let is_logged = self
-                .state
-                .payment(&sent.payment)
-                .is_none_or(|payment| payment.sent.is_some());
-            if !is_logged {
-                let event = VaultEvent::Sent {
-                    payment: *sent.payment.as_ref(),
-                    at: self.facts.now_secs,
-                };
-                if let Err(error) = self.append(&event, StillFine::Always, rng).await {
-                    tracing::warn!("noting a sent payment in the log: {error}");
-                }
+        let unlogged: Vec<TxId> = self
+            .state
+            .payments
+            .values()
+            .filter(|payment| payment.sent.is_none() && self.state.is_approved(payment))
+            .map(|payment| payment.live.id)
+            .filter(|id| self.files.was_sent(id))
+            .collect();
+        for id in unlogged {
+            let event = VaultEvent::Sent {
+                payment: *id.as_ref(),
+                at: self.facts.now_secs,
+            };
+            if let Err(error) = self.append(&event, StillFine::Always, rng).await {
+                tracing::warn!("noting a sent payment in the log: {error}");
             }
         }
         Ok(tried)
