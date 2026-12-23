@@ -1,0 +1,245 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+Map<String, Widget Function(GoRouterState)> _routes() => {
+  '/home': (_) => HomeView(onRefresh: () async {}),
+  '/proposal/:id': (s) => Text('PAYMENT ${s.pathParameters['id']}'),
+  '/spending-policy': (_) => const Text('POLICY ROUTE'),
+  '/spending-policy/change/:id': (s) =>
+      Text('CHANGE ${s.pathParameters['id']}'),
+  '/send': (_) => const Text('COMPOSE ROUTE'),
+  '/receive': (_) => const Text('RECEIVE ROUTE'),
+  '/activity': (_) => const Text('ACTIVITY ROUTE'),
+};
+
+Future<void> _home(
+  WidgetTester tester, {
+  List<rust.ProposalInfo> items = const [],
+  num held = 0,
+  rust.PolicyInfo? policy,
+  VaultState? vault,
+  DateTime? clockNow,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  await pumpRoute(
+    tester,
+    location: '/home',
+    routes: _routes(),
+    size: const Size(600, 2600),
+    overrides: [
+      ...vaultOverrides(
+        items: items,
+        calls: [],
+        vault: vault ?? FakeVaultState(held: held),
+        policy: policy,
+        clockNow: clockNow,
+      ),
+      ...homeOverrides(),
+    ],
+  );
+  await settleTaps(tester);
+}
+
+void main() {
+  setUpAll(mockBridge);
+  final out = dayOf(goesOut).replaceAll('\u00a0', ' ');
+
+  testWidgets('idle Home: balance, actions, no empty sections', (tester) async {
+    await _home(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('142.3748'));
+    expect(shown, contains('2 of 3 signers to send'));
+    expect(shown, isNot(contains('Needs you')));
+    expect(shown, isNot(contains('In progress')));
+    expect(shown, isNot(contains('free ·')));
+    expect(find.text('New payment'), findsOneWidget);
+  });
+
+  testWidgets('a request needs me: one card with Review and the wait', (
+    tester,
+  ) async {
+    await _home(tester, items: [pay('a')], held: 100);
+    final shown = shownText(tester);
+    expect(shown, contains('Needs you'));
+    expect(shown, contains('Maya asks to send'));
+    expect(shown, contains('"Q1 grants"'));
+    expect(shown, contains('Waits until $out'));
+    expect(find.text('Decline'), findsNothing);
+    await tester.tap(find.text('Review'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT a'), findsOneWidget);
+  });
+
+  testWidgets('a waiting payment is In progress with its date, and held', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      held: 100,
+      items: [
+        pay('w', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('In progress'));
+    expect(shown, contains('Goes out $out'));
+    expect(shown, contains('42.3748 free · 100.00 held until $out'));
+    expect(shown, isNot(contains('Needs you')));
+    await tester.tap(find.text('Goes out ${dayOf(goesOut)}'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT w'), findsOneWidget);
+  });
+
+  testWidgets('both sections at once, and finished ones in Recent activity', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      held: 100,
+      items: [
+        pay('n', amount: 12.5, memo: 'Audit', waits: false),
+        pay('w', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+        pay(
+          's',
+          amount: 15.5,
+          memo: '',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.sent,
+          settled: DateTime(2026, 12, 19, 17, 3),
+        ),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown.indexOf('Needs you'), lessThan(shown.indexOf('In progress')));
+    expect(
+      shown.indexOf('In progress'),
+      lessThan(shown.indexOf('Recent activity')),
+    );
+    expect(shown, contains('Sent'));
+    expect(shown, contains('Dec 19, 17:03'));
+  });
+
+  testWidgets('ready to send keeps Send now on the card', (tester) async {
+    await _home(
+      tester,
+      held: 100,
+      items: [
+        pay('r', approvals: [maya, me], stage: rust.ProposalStage.approved),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Ready to send'));
+    expect(shown, contains('Send before'));
+    expect(find.text('Send now'), findsOneWidget);
+  });
+
+  testWidgets('a cancel by someone else is a notice that opens the payment', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      items: [
+        pay(
+          'x',
+          author: me,
+          approvals: [me, maya],
+          stage: rust.ProposalStage.cancelled,
+          canceller: ravi,
+          settled: DateTime(2026, 12, 23, 14, 31),
+        ),
+      ],
+    );
+    expect(shownText(tester), contains('Ravi cancelled your payment'));
+    await tester.tap(find.text('Ravi cancelled your payment'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT x'), findsOneWidget);
+  });
+
+  testWidgets('a policy change asked of me is a Review card', (tester) async {
+    await _home(
+      tester,
+      policy: rust.PolicyInfo(
+        height: tipHeight,
+        now: policy50,
+        countedZat: zat(18.5),
+        changes: [
+          rust.PolicyChangeInfo(
+            id: 'c1',
+            author: maya,
+            createdAt: secs(proposedAt),
+            policy: policyOf(200),
+            startsAtHeight: heightAt(goesOut),
+            approveByHeight: heightAt(approveBy),
+            approvals: [
+              rust.PolicyApprovalInfo(author: maya, at: secs(proposedAt)),
+            ],
+            approvedByMe: false,
+            accepted: false,
+            lapsed: false,
+          ),
+          rust.PolicyChangeInfo(
+            id: 'old',
+            author: ravi,
+            createdAt: secs(proposedAt),
+            policy: policyOf(500),
+            approvals: const [],
+            approvedByMe: false,
+            accepted: false,
+            lapsed: true,
+          ),
+        ],
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Maya asks to change the policy'));
+    expect(shown, contains('Limit 200'));
+    expect(shown, isNot(contains('Limit 500')));
+    await tester.tap(find.text('Review'));
+    await settleTaps(tester);
+    expect(find.text('CHANGE c1'), findsOneWidget);
+  });
+
+  testWidgets('a scheduled policy change shows on Home with its day', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      policy: rust.PolicyInfo(
+        height: tipHeight,
+        now: policy50,
+        countedZat: zat(18.5),
+        nextHeight: heightAt(goesOut),
+        next: policyOf(200),
+        changes: const [],
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Policy changes $out'));
+    await tester.tap(find.text('Policy changes ${dayOf(goesOut)}'));
+    await settleTaps(tester);
+    expect(find.text('POLICY ROUTE'), findsOneWidget);
+  });
+
+  testWidgets('server behind: says so and dates read about', (tester) async {
+    await _home(
+      tester,
+      held: 100,
+      items: [
+        pay('w', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+      ],
+      clockNow: now.add(const Duration(hours: 2)),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Server behind'));
+    expect(shown, contains('Goes out about $out'));
+  });
+}

@@ -8,7 +8,13 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/security/device_auth.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart'
+    show backupStatusProvider;
+import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/chain_clock_provider.dart';
+import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
+import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/member_names_provider.dart';
@@ -16,6 +22,7 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -221,6 +228,7 @@ List<Override> vaultOverrides({
   bool allowUnlock = true,
   List<rust.ProposalInfo> Function(String call)? after,
   rust.PaymentQuote? quote,
+  DateTime? clockNow,
 }) => [
   vaultProvider.overrideWith(() => FakeVault(vault ?? FakeVaultState())),
   proposalsProvider.overrideWith(
@@ -237,7 +245,9 @@ List<Override> vaultOverrides({
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) async => policy),
   proposalReplacesProvider.overrideWith((ref, id) async => true),
-  nowProvider.overrideWithValue(() => (vault as FakeVaultState?)?.at ?? now),
+  nowProvider.overrideWithValue(
+    () => clockNow ?? (vault as FakeVaultState?)?.at ?? now,
+  ),
 ];
 
 Future<void> pumpRoute(
@@ -316,6 +326,14 @@ class FakeApi implements RustLibApi {
     final name = invocation.memberName.toString();
     if (name.contains('WatchVault')) return const Stream<Never>.empty();
     if (name.contains('StopVaultWatch')) return null;
+    if (name.contains('DesktopStoreReadAll')) {
+      return Future.value(<DesktopStoreEntry>[]);
+    }
+    if (name.contains('DesktopStoreRead')) return Future<String?>.value();
+    if (name.contains('DesktopStoreWrite') ||
+        name.contains('DesktopStoreDelete')) {
+      return Future<void>.value();
+    }
     return super.noSuchMethod(invocation);
   }
 }
@@ -327,3 +345,29 @@ void mockBridge() {
   _mocked = true;
   RustLib.initMock(api: FakeApi());
 }
+
+rust.SpendingPolicy policyOf(num limit, {int period = 7, int delay = 1}) =>
+    rust.SpendingPolicy(
+      limitZat: zat(limit),
+      periodDays: period,
+      delayDays: delay,
+    );
+
+class FakeReceived extends ReceivedNotifier {
+  @override
+  ReceivedState build() => const ReceivedState(items: [], loaded: true);
+}
+
+class FakeSpends extends UnapprovedSpendsNotifier {
+  @override
+  List<rust.UnapprovedSpendInfo> build() => const [];
+}
+
+List<Override> homeOverrides() => [
+  receivedProvider.overrideWith(FakeReceived.new),
+  unapprovedSpendsProvider.overrideWith(FakeSpends.new),
+  backupStatusProvider.overrideWith((ref) async => true),
+  otherVaultsWaitingProvider.overrideWith((ref) async => false),
+  notificationsEnabledProvider.overrideWith((ref) async => true),
+  hasScreenLockProvider.overrideWith((ref) async => true),
+];

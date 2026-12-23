@@ -1,0 +1,281 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/policy/spending_policy_screen.dart';
+import 'package:zafe/src/providers/policy_provider.dart';
+import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+class _Actions implements PolicyActions {
+  _Actions(this.calls);
+  final List<String> calls;
+
+  static String _name(SpendingPolicy? p) => p == null
+      ? 'off'
+      : '${p.limitZat ~/ BigInt.from(100000000)}/${p.periodDays}/${p.delayDays}';
+
+  @override
+  Future<rust.PolicyChangeQuote> quote(SpendingPolicy? policy) async {
+    final looser =
+        policy == null ||
+        policy.limitZat > policy50.limitZat ||
+        policy.periodDays < policy50.periodDays ||
+        policy.delayDays < policy50.delayDays;
+    return rust.PolicyChangeQuote(
+      startsAtHeight: looser ? heightAt(goesOut) : null,
+      approveByHeight: looser ? heightAt(approveBy) : null,
+    );
+  }
+
+  @override
+  Future<String> propose(SpendingPolicy? policy) async {
+    calls.add('propose ${_name(policy)}');
+    return 'new';
+  }
+
+  @override
+  Future<void> approve(String changeId) async => calls.add('approve $changeId');
+}
+
+rust.PolicyChangeInfo _change(
+  String id, {
+  SpendingPolicy? policy,
+  bool waits = true,
+  bool mine = false,
+  bool accepted = false,
+  bool lapsed = false,
+}) => rust.PolicyChangeInfo(
+  id: id,
+  author: maya,
+  createdAt: secs(proposedAt),
+  policy: policy,
+  startsAtHeight: waits ? heightAt(goesOut) : null,
+  approveByHeight: waits ? heightAt(approveBy) : null,
+  approvals: [
+    rust.PolicyApprovalInfo(author: maya, at: secs(proposedAt)),
+    if (mine) rust.PolicyApprovalInfo(author: me, at: secs(now)),
+  ],
+  approvedByMe: mine,
+  accepted: accepted,
+  lapsed: lapsed,
+);
+
+rust.PolicyInfo _info({
+  SpendingPolicy? policyNow,
+  bool off = false,
+  List<rust.PolicyChangeInfo> changes = const [],
+  SpendingPolicy? next,
+  bool scheduled = false,
+}) => rust.PolicyInfo(
+  height: tipHeight,
+  now: off ? null : policyNow ?? policy50,
+  countedZat: zat(18.5),
+  nextHeight: scheduled ? heightAt(goesOut) : null,
+  next: next,
+  changes: changes,
+);
+
+Future<List<String>> _open(
+  WidgetTester tester,
+  String location,
+  rust.PolicyInfo info,
+) async {
+  final calls = <String>[];
+  await pumpRoute(
+    tester,
+    location: location,
+    size: const Size(600, 2600),
+    routes: {
+      '/home': (_) => const Text('HOME ROUTE'),
+      '/spending-policy': (_) => const SpendingPolicyScreen(),
+      '/spending-policy/edit': (GoRouterState s) =>
+          PolicyEditorScreen(turnOff: s.uri.queryParameters['off'] == '1'),
+      '/spending-policy/change/:id': (GoRouterState s) =>
+          PolicyChangeScreen(id: s.pathParameters['id']!),
+    },
+    overrides: [
+      ...vaultOverrides(items: const [], calls: calls, policy: info),
+      policyActionsProvider.overrideWith((Ref ref) => _Actions(calls)),
+    ],
+  );
+  await settleTaps(tester);
+  return calls;
+}
+
+void main() {
+  setUpAll(mockBridge);
+  final out = dayOf(goesOut).replaceAll('\u00a0', ' ');
+
+  testWidgets('off: says what a policy does and offers to set one', (
+    tester,
+  ) async {
+    await _open(tester, '/spending-policy', _info(off: true));
+    final shown = shownText(tester);
+    expect(shown, contains('Every payment goes out when 2 of 3 approve.'));
+    expect(find.text('Set a policy'), findsOneWidget);
+    expect(find.text('Turn off'), findsNothing);
+  });
+
+  testWidgets('on: the rule, what counts, how it is enforced', (tester) async {
+    await _open(tester, '/spending-policy', _info());
+    final shown = shownText(tester);
+    expect(shown, contains('Up to 50'));
+    expect(shown, contains('Goes out when 2 of 3 approve.'));
+    expect(shown, contains('Goes out 2 days after it is proposed.'));
+    expect(shown, contains('Counts toward the limit'));
+    expect(shown, contains('18.5 of 50'));
+    await tester.tap(find.text('How it\'s enforced'));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('The network holds the wait'));
+  });
+
+  testWidgets('looser change: waits, says by when, proposes after unlock', (
+    tester,
+  ) async {
+    final calls = await _open(tester, '/spending-policy/edit', _info());
+    await tester.enterText(find.byType(TextField), '200');
+    await tester.pump(const Duration(milliseconds: 500));
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Now 50'));
+    expect(shown, contains('Up to 200'));
+    expect(shown, contains('Applies $out'));
+    expect(shown, contains('Looser, so it waits. Undoing it needs 2 of 3.'));
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 200/7/1']);
+  });
+
+  testWidgets('stricter change: applies when approved', (tester) async {
+    final calls = await _open(tester, '/spending-policy/edit', _info());
+    await tester.enterText(find.byType(TextField), '20');
+    await tester.pump(const Duration(milliseconds: 500));
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Applies when 2 of 3 approve'));
+    expect(shown, contains('Stricter, so it doesn\'t wait.'));
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 20/7/1']);
+  });
+
+  testWidgets('an unchanged policy can\'t be proposed', (tester) async {
+    final calls = await _open(tester, '/spending-policy/edit', _info());
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('turning it off shows what ends and proposes none', (
+    tester,
+  ) async {
+    final calls = await _open(tester, '/spending-policy/edit?off=1', _info());
+    await tester.pump(const Duration(milliseconds: 500));
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('No spending policy'));
+    expect(shown, contains('Applies $out'));
+    expect(shown, contains('none can be cancelled by one signer'));
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose off']);
+  });
+
+  testWidgets('a looser request leads with the change and names it', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/spending-policy/change/c1',
+      _info(changes: [_change('c1', policy: policyOf(200))]),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Maya asks to change the spending policy'));
+    expect(shown, contains('Limit 50 \u2192 200'));
+    expect(shown, contains('Still every 7 days, out after 2 days'));
+    expect(shown, contains('Looser'));
+    expect(shown, contains('Would apply $out'));
+    expect(shown, contains('Lapses if not approved by'));
+    expect(shown, contains('Approved by Maya'));
+    expect(find.text('Not now'), findsOneWidget);
+    await tester.tap(find.text('Approve looser policy'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve c1']);
+  });
+
+  testWidgets('a stricter request is plain Approve', (tester) async {
+    await _open(
+      tester,
+      '/spending-policy/change/c2',
+      _info(changes: [_change('c2', policy: policyOf(20), waits: false)]),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Stricter'));
+    expect(shown, contains('Applies when 2 of 3 approve'));
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.text('Approve looser policy'), findsNothing);
+  });
+
+  testWidgets('a request to turn it off says so on the button', (tester) async {
+    await _open(
+      tester,
+      '/spending-policy/change/c3',
+      _info(changes: [_change('c3')]),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('No spending policy'));
+    expect(shown, contains('Off'));
+    expect(find.text('Approve turning it off'), findsOneWidget);
+  });
+
+  testWidgets('a lapsed change offers no approve', (tester) async {
+    await _open(
+      tester,
+      '/spending-policy/change/c4',
+      _info(changes: [_change('c4', policy: policyOf(200), lapsed: true)]),
+    );
+    expect(shownText(tester), contains('Not approved in time'));
+    expect(find.text('Approve looser policy'), findsNothing);
+  });
+
+  testWidgets('my pending change shows what it needs and no second edit', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/spending-policy',
+      _info(changes: [_change('c5', policy: policyOf(200), mine: true)]),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Would apply $out. Lapses if nobody approves.'));
+    expect(find.text('Change'), findsNothing);
+  });
+
+  testWidgets('scheduled: cancelling it proposes the current policy', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/spending-policy',
+      _info(
+        scheduled: true,
+        next: policyOf(200),
+        changes: [
+          _change('c6', policy: policyOf(200), mine: true, accepted: true),
+        ],
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Changes $out'));
+    expect(shown, contains('Approved by Maya and you.'));
+    await tester.tap(find.text('Cancel the change (2 of 3)'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 50/7/1']);
+  });
+}

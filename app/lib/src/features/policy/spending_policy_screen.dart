@@ -33,6 +33,9 @@ import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import 'policy_words.dart';
 
+void _leave(BuildContext context) =>
+    context.canPop() ? context.pop() : context.go('/spending-policy');
+
 const kPolicyPeriods = [1, 7, 30];
 const kPolicyDelays = [1, 3, 7];
 
@@ -540,7 +543,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
         enabled: ready,
         onPressed: _propose,
         onDone: () {
-          if (mounted) context.pop();
+          if (mounted) _leave(context);
         },
       ),
       children: [
@@ -740,14 +743,14 @@ class PolicyChangeScreen extends ConsumerWidget {
                     await ref.read(policyActionsProvider).approve(c.id);
                   },
                   onDone: () {
-                    if (context.mounted) context.pop();
+                    if (context.mounted) _leave(context);
                   },
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 AppButton(
                   expand: true,
                   variant: AppButtonVariant.ghost,
-                  onPressed: () => context.pop(),
+                  onPressed: () => _leave(context),
                   child: const Text('Not now'),
                 ),
               ],
