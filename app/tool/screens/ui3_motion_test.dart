@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
-import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'ui3_kit.dart';
 import 'ui3_parts.dart';
+import 'ui3_parts2.dart';
 import 'ui3_payments.dart';
 
 class _Approve extends StatefulWidget {
@@ -102,13 +102,7 @@ class _CancelState extends State<_Cancel> {
   bool _cancelled = false;
 
   Future<void> _ask() async {
-    final yes = await showAppConfirm(
-      context,
-      title: 'Cancel this payment?',
-      body: motionConfirmBody,
-      confirmLabel: 'Cancel payment',
-      cancelLabel: 'Keep it',
-    );
+    final yes = await showCancelConfirm(context, body: motionConfirmBody);
     if (!yes || !mounted) return;
     await Future<void>.delayed(const Duration(milliseconds: 150));
     if (mounted) setState(() => _cancelled = true);

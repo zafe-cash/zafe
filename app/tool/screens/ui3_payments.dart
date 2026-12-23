@@ -4,7 +4,6 @@ import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
-import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_review_row.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
@@ -432,7 +431,7 @@ const _needsOne = NextLine(
 const _stillSendable = 'Other software could still send it until $expiresDay.';
 
 const _confirmBody =
-    '80 $kTicker to $payeeShort. Maya and Ravi see that you asked. It can still go out until the cancel confirms.';
+    'Maya and Ravi see that you asked. It can still go out until the cancel confirms.';
 
 Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
@@ -915,13 +914,7 @@ List<Shot> paymentShots() => [
         bottom: [
           Quiet(
             'Cancel payment',
-            onPressed: () => showAppConfirm(
-              context,
-              title: 'Cancel this payment?',
-              body: _confirmBody,
-              confirmLabel: 'Cancel payment',
-              cancelLabel: 'Keep it',
-            ),
+            onPressed: () => showCancelConfirm(context, body: _confirmBody),
           ),
         ],
       ),

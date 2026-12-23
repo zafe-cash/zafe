@@ -535,3 +535,104 @@ class PaymentPage2 extends StatelessWidget {
 const message = DetailRow(label: 'Message', value: 'Q1 grants');
 const fee = DetailRow(label: 'Network fee', value: '0.0001 $kTicker');
 const holds = DetailRow(label: 'Holds', value: '100 $kTicker (80 + 20 change)');
+
+Future<bool> showCancelConfirm(
+  BuildContext context, {
+  required String body,
+}) async {
+  final appTheme = context.appTheme;
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierColor: context.colors.background.neutralScrim,
+    builder: (dialog) => AppTheme(
+      data: appTheme,
+      child: CancelConfirmCard(
+        body: body,
+        onConfirm: () => Navigator.of(dialog).pop(true),
+        onKeep: () => Navigator.of(dialog).pop(false),
+      ),
+    ),
+  );
+  return ok ?? false;
+}
+
+class CancelConfirmCard extends StatelessWidget {
+  const CancelConfirmCard({
+    super.key,
+    required this.body,
+    this.onConfirm,
+    this.onKeep,
+  });
+
+  final String body;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Dialog(
+      backgroundColor: colors.background.base,
+      surfaceTintColor: const Color(0x00000000),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.md,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.xLarge),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.sm,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Cancel this payment?',
+                      style: AppTypography.bodyLarge.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.text.accent,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      body,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: colors.text.secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.destructive,
+              onPressed: onConfirm,
+              child: const Text('Cancel payment'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.ghost,
+              onPressed: onKeep,
+              child: const Text('Keep it'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -39,7 +39,7 @@ M11's button edge (the proposed 1 px border).
 | M7 the joiner's name on other phones | Fixed (rule 7). On other signers' phones she is "Nina (0b92e4...9d8c)", a name she gave herself with her key; on the proposer's phone the label the proposer typed. |
 | M8 Nina's screens | Fixed (rule 7). The invite shows the vault, k of n, the policy and who invites; no leaver. She confirms her words with the proposer herself (They match); other signers appear by key and confirm on their phones. `nina-ready` says only "Waiting for the signers to approve". |
 | M9 `home-changes` pair that can't finish | Fixed. A policy change and a signer change never show together; starting the second says why not (`replace-blocked`; the same alert on the policy editor, not drawn). |
-| M11 one refusal screen | Fixed (rule 9), three kinds, with the mapping in DESIGN §5.10. |
+| M11 one refusal screen | Fixed (rule 9), three kinds, with the mapping in DESIGN §5.3. |
 | M12 notifications with nothing to fire them | Answered by rule 12: phones check the chain in the background, so these stay and the page says they can arrive late. |
 | M14 stranded late money before approval | Fixed. "After this, money sent to the old address can't be moved." on the request (`change-ask-strands`) and, by spec, on the plan. |
 
