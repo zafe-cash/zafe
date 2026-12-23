@@ -329,7 +329,9 @@ The coordinator settled twelve rules after review 2. Where sections 5.1 to 5.9 d
   until it expires. There is no other cancel for it.
 - **Declined** by enough signers is closed in Zafe. Before that a decliner sees "Approve instead".
 - **Propose again** spends the old payment's money when it can; "Proposing again replaces this one."
-  shows only when the quote says so, otherwise "The old one can still go out until <date>." While a
+  shows only when the quote says so, otherwise "The old one can still go out until <date>." One exception: the proposer of a
+  waiting payment nobody else approved can cancel and propose again at once (a typo), so that
+  Cancelling page offers "Propose again" and only one of the two can go out. Otherwise, while a
   payment is Cancelling it isn't offered, and a new payment to the same address or needing its money
   is refused: "Finish cancelling the last payment first" (`review-cancelling-first`).
 - **Dates.** Day only. The time of day appears in the last 24 hours ("today, around 14:00"). Payment

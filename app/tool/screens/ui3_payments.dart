@@ -685,6 +685,34 @@ List<Shot> paymentShots() => [
     ),
   ),
   Shot(
+    'review-cancelling-first',
+    baseOverrides(),
+    child: () => Screen2(
+      title: 'Review payment',
+      bottom: [
+        ActionButton(
+          label: 'Propose and approve',
+          icon: AppIcons.plane,
+          enabled: false,
+          onPressed: () async {},
+        ),
+        gap,
+        ghost('Cancel'),
+      ],
+      children: const [
+        Hero2(label: 'New payment'),
+        gapS,
+        Alert(
+          'Finish cancelling the last payment first',
+          body: 'It pays the same address and can still go out $goesOutDay.',
+          chevron: true,
+        ),
+        gapM,
+        Rows([message, _approvals, fee]),
+      ],
+    ),
+  ),
+  Shot(
     'request-within',
     baseOverrides(),
     child: () => requestScreen(
@@ -914,7 +942,11 @@ List<Shot> paymentShots() => [
         const TimelineStep(_done, 'Cancel asked by You', 'Dec 22, 11:40'),
       ],
       rows: const [message, fee],
-      bottom: const [Quiet('Tell them', icon: AppIcons.share)],
+      bottom: [
+        const Quiet('Tell them', icon: AppIcons.share),
+        gap,
+        ghost('Propose again'),
+      ],
     ),
   ),
   Shot(

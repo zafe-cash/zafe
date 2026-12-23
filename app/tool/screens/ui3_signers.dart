@@ -521,7 +521,13 @@ Widget _wordsScreen() => Screen2(
 
 List<Shot> signerShots() => [
   Shot('signers', baseOverrides(), child: _signersTab),
-  Shot('signer-menu', baseOverrides(), child: _signersTab, after: _openMenu),
+  Shot(
+    'signer-menu',
+    baseOverrides(),
+    child: _signersTab,
+    after: _openMenu,
+    large: false,
+  ),
   Shot(
     'replace',
     baseOverrides(),
