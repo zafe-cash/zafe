@@ -325,11 +325,23 @@ pub fn check_move<P: Parameters + Clone>(
     )
     .map_err(|error| vec![Refusal::BadPayee(error)])?;
     let kept = kept_from_a_move(view, &ids, replaces);
+    let smallest_moved = view
+        .coins
+        .iter()
+        .filter(|coin| moved.contains(&coin.id))
+        .map(|coin| coin.value)
+        .min()
+        .unwrap_or(0);
+    let is_full = moved.len() >= payment::MOST_MOVED_COINS;
     let forgotten = worth
         .iter()
         .filter(|coin| coin.height <= seen_at && !moved.contains(&coin.id))
         .filter(|coin| !kept.contains(&coin.id))
+        .filter(|coin| !(is_full && coin.value <= smallest_moved))
         .count();
+    if moved.len() > payment::MOST_MOVED_COINS {
+        refusals.push(Refusal::TooLarge);
+    }
     if forgotten > 0 {
         refusals.push(Refusal::LeavesCoins(forgotten));
     }
@@ -358,6 +370,21 @@ pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]
         .filter(|payment| payment.outruns_a_move(view.vault.required()))
         .flat_map(|payment| payment.coins)
         .collect()
+}
+
+pub fn plan_move<P>(view: &View<'_, P>) -> (Vec<Coin>, Vec<Live>) {
+    let required = view.vault.required();
+    let (kept, replaced): (Vec<Live>, Vec<Live>) = view
+        .holding()
+        .into_iter()
+        .partition(|payment| payment.outruns_a_move(required));
+    let coins = view
+        .coins
+        .iter()
+        .filter(|coin| !kept.iter().any(|payment| payment.coins.contains(&coin.id)))
+        .copied()
+        .collect();
+    (coins, replaced)
 }
 
 fn has_repeats(coins: &[CoinId]) -> bool {

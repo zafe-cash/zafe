@@ -276,6 +276,8 @@ pub async fn run(
                         zec(payees.iter().map(|payee| payee.amount).sum::<u64>())
                     }
                     Purpose::ToOurselves => "cancel".into(),
+                    Purpose::Move { .. } => "move".into(),
+                    Purpose::FromOld { .. } => "late".into(),
                 };
                 println!(
                     "{} {what} approvals {} {}",

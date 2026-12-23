@@ -41,6 +41,7 @@ use crate::{
 
 pub const MAX_PAYMENT_BYTES: usize = 300_000;
 pub const MAX_CHANGE_COINS: usize = 4;
+pub const MOST_MOVED_COINS: usize = 64;
 pub const FINAL_SEQUENCE: u32 = u32::MAX;
 pub const WAITING_SEQUENCE: u32 = u32::MAX - 1;
 pub const LEGACY_DUST: u64 = 54;
@@ -1001,10 +1002,12 @@ pub fn propose_move<P: Parameters + Clone>(
     timing: &Timing,
     rng: &mut impl CryptoRng,
 ) -> Result<Vec<Proposal>, PaymentError> {
-    let moving = worth_moving(chain, from, coins, timing.tip.height.saturating_add(1))?;
+    let mut moving = worth_moving(chain, from, coins, timing.tip.height.saturating_add(1))?;
     if moving.is_empty() {
         return Err(PaymentError::NoCoins);
     }
+    moving.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
+    moving.truncate(MOST_MOVED_COINS);
     let shape = |inputs| Shape {
         vault: from,
         inputs,

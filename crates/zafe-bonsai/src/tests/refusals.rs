@@ -21,6 +21,7 @@ use crate::{
     members::{KeysAhead, NextSet},
     payment::{
         assemble, configure, hold_until, propose_move, propose_transfer, seal_naming, PaymentError,
+        MOST_MOVED_COINS,
         WAITING_SEQUENCE,
     },
     rules::{Delay, Period, Rules, APPROVAL_BLOCKS},
@@ -904,11 +905,10 @@ fn a_move_leaves_out_what_another_payment_can_take_first() {
     let without_the_third = moving(&world.coins[..2]);
     let whole = moving(&world.coins);
     let mut waiting = live(50, &[3], ZEC, 2, &[2, 3]);
-    waiting.has_cancel = true;
+    waiting.cancel_is_signed = true;
     let approved = live(51, &[3], ZEC, 2, &[2, 3]);
     let open = live(52, &[3], ZEC, 2, &[2]);
-    let mut only_its_proposer = live(53, &[3], ZEC, 2, &[2]);
-    only_its_proposer.has_cancel = true;
+    let only_its_proposer = live(53, &[3], ZEC, 2, &[2]);
     for takes_it_first in [waiting, approved] {
         world.live = vec![takes_it_first.clone()];
         let moved = check_move(&world.view(), &without_the_third, &next, &[], TIP).unwrap();
@@ -925,6 +925,36 @@ fn a_move_leaves_out_what_another_payment_can_take_first() {
             [Refusal::LeavesCoins(1)]
         );
     }
+}
+
+#[test]
+fn a_move_takes_the_largest_coins_when_there_are_too_many() {
+    let mut world = World::with_rules();
+    world.coins = (1..=MOST_MOVED_COINS as u8 + 3)
+        .map(|number| coin(number, u64::from(number) * ZEC))
+        .collect();
+    let next = next_set(&world);
+    let moving = |coins: &[_]| -> Vec<Vec<u8>> {
+        propose_move(
+            &world.chain,
+            &world.vault,
+            next.vault(),
+            coins,
+            &timing(Some(Delay::OneDay)),
+            &mut rng(4),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|one| one.pczt)
+        .collect()
+    };
+    let moved = check_move(&world.view(), &moving(&world.coins), &next, &[], TIP).unwrap();
+    assert_eq!(moved.left_behind, world.coins[..3]);
+    let the_smallest = moving(&world.coins[..MOST_MOVED_COINS]);
+    assert_eq!(
+        check_move(&world.view(), &the_smallest, &next, &[], TIP).unwrap_err(),
+        [Refusal::LeavesCoins(3)]
+    );
 }
 
 #[test]

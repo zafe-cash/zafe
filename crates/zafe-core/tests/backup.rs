@@ -30,6 +30,8 @@ fn material_of(ids: &[&Identity]) -> VaultMaterial {
             create_token: None,
         },
         policies,
+        next: None,
+        before: None,
     }
 }
 

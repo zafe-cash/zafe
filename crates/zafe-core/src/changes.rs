@@ -1,0 +1,1076 @@
+use std::collections::BTreeMap;
+
+use rand::{CryptoRng, RngCore};
+use zafe_bonsai::{
+    approve::{approve_move, Approval},
+    check::plan_move,
+    keys::{MemberId, SETS_AHEAD},
+    members::{sign_keys_ahead, sign_members, sign_ready},
+    payment::{self, Coin, PaymentError, Timing},
+    rules::SEND_BLOCKS,
+    spending::Holds,
+    vault::Vault,
+    TxId,
+};
+use zafe_proto::{
+    relay::MAX_ENTRY_BYTES,
+    version::{self, Format},
+    Envelope, IdentityPublic, Kind, LogKey,
+};
+
+use crate::{
+    chain_access::ChainServer,
+    join::{
+        compare_with, open_from, read_room, seal_to, send_sealed, ChangeMessage, Compared,
+        JoinInvite, MOST_PEERS, ROOM_PLACES,
+    },
+    member_keys::{KeyRecord, PolicyTerms, WireKey},
+    moves::normalize_relay_url,
+    node::{self, NodeError, VaultMaterial, VaultRelay},
+    payments::{
+        note_changes, own_key, refused, Desk, Facts, PayError, PaymentStatus, StillFine, Tried,
+    },
+    pq::PqPublic,
+    relay_client::RelayClient,
+    sas, state_dir,
+    vault::{
+        log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange, MoveSet,
+        Purpose, Room, VaultEvent, VaultState,
+    },
+    zrng::zrng,
+};
+
+const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
+const LOG_OPENED: &str = "log";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeStatus {
+    Gathering,
+    Formed,
+    Approved { sends_at: Option<u32> },
+    Done { height: Option<u32> },
+    TakenBack,
+    Lapsed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeRequest {
+    pub leaving: Vec<[u8; 32]>,
+    pub joining: u16,
+    pub threshold: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Candidate {
+    pub identity: IdentityPublic,
+    pub compared: Option<Compared>,
+    pub confirmed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LateCoins {
+    pub set: u32,
+    pub address: String,
+    pub amount: u64,
+    pub holders: usize,
+    pub required: u8,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct NextKey {
+    epoch: u32,
+    key: [u8; 32],
+    create_token: Option<String>,
+}
+
+fn change_dir(id: &[u8; 32]) -> String {
+    format!("{}/{}", state_dir::CHANGES, hex::encode(id))
+}
+
+fn node_error(error: impl core::fmt::Display) -> PayError {
+    PayError::Change(error.to_string())
+}
+
+impl Facts {
+    pub(crate) fn change_status(&self, state: &VaultState, change: &LoggedChange) -> ChangeStatus {
+        let history = &self.view.history;
+        let mined = change
+            .moves
+            .iter()
+            .flat_map(|moves| &moves.payments)
+            .filter_map(|id| history.mined_at(id))
+            .min();
+        if let Some(height) = mined {
+            return ChangeStatus::Done {
+                height: Some(height),
+            };
+        }
+        if let Some(moves) = change.approved(state.vault.required()) {
+            if moves.payments.is_empty() {
+                return ChangeStatus::Done { height: None };
+            }
+            let still_possible = moves
+                .payments
+                .iter()
+                .filter_map(|id| state.payment(id))
+                .find(|payment| {
+                    self.is_live(&payment.live) && self.tip() < payment.live.expiry
+                });
+            return match still_possible {
+                None => ChangeStatus::Lapsed,
+                Some(payment) => ChangeStatus::Approved {
+                    sends_at: payment
+                        .live
+                        .waits
+                        .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
+                },
+            };
+        }
+        if change.taken_back {
+            ChangeStatus::TakenBack
+        } else if change.formed.is_some() {
+            ChangeStatus::Formed
+        } else {
+            ChangeStatus::Gathering
+        }
+    }
+
+    pub(crate) fn busy<'a>(
+        &self,
+        state: &'a VaultState,
+    ) -> Option<(&'a LoggedChange, ChangeStatus)> {
+        state
+            .changes
+            .iter()
+            .map(|change| (change, self.change_status(state, change)))
+            .find(|(_, status)| {
+                matches!(
+                    status,
+                    ChangeStatus::Approved { .. } | ChangeStatus::Done { .. }
+                )
+            })
+    }
+
+    pub(crate) fn may_act(&self, state: &VaultState, purpose: &Purpose) -> Result<(), PayError> {
+        match self.busy(state) {
+            None => Ok(()),
+            Some((_, ChangeStatus::Done { .. })) => Err(PayError::Moved),
+            Some(_) if *purpose == Purpose::ToOurselves => Ok(()),
+            Some(_) => Err(PayError::MembersChanging),
+        }
+    }
+
+    pub(crate) fn may_change_policy(&self, state: &VaultState) -> Result<(), PayError> {
+        match self.busy(state) {
+            None => Ok(()),
+            Some((_, ChangeStatus::Done { .. })) => Err(PayError::Moved),
+            Some(_) => Err(PayError::MembersChanging),
+        }
+    }
+
+    pub(crate) fn may_change(
+        &self,
+        state: &VaultState,
+        me: &[u8; 32],
+        material: &VaultMaterial,
+        id: &[u8; 32],
+    ) -> Result<(), PayError> {
+        if self.view.is_off_the_clock {
+            return Err(PayError::OffTheClock);
+        }
+        let change = state.change(id).ok_or(PayError::UnknownChange)?;
+        if change.taken_back {
+            return Err(PayError::ChangeTakenBack);
+        }
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        match self.busy(state) {
+            Some((_, ChangeStatus::Done { .. })) => return Err(PayError::Moved),
+            Some((other, _)) if other.id != *id => return Err(PayError::MembersChanging),
+            _ => {}
+        }
+        let (book, tip) = (self.policy(state), self.tip());
+        let in_force = book.in_force(tip).map(PolicyTerms::from);
+        if in_force != change.terms.policy || book.next_start(tip).is_some() {
+            return Err(PayError::PolicyChanged);
+        }
+        let next = formed.next.vault();
+        let needed = usize::from(next.required());
+        let all_joined = formed
+            .joiners
+            .iter()
+            .all(|joiner| formed.ready.contains(&joiner.keys.key.0));
+        if !all_joined || formed.ready.len() < needed {
+            return Err(PayError::NotReady {
+                ready: formed.ready.len(),
+                needed,
+            });
+        }
+        if change.stays(me) {
+            let saved = material
+                .next
+                .as_ref()
+                .is_some_and(|next| next.descriptor == formed.descriptor);
+            let mine = formed.descriptor.member(me).map(|member| member.keys.key.0);
+            let is_ready = mine.is_some_and(|key| formed.ready.contains(&key));
+            if !saved || !is_ready {
+                return Err(PayError::SaveFirst);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<S: ChainServer> Desk<'_, S> {
+    fn my_pk(&self) -> [u8; 32] {
+        self.me.public().sig_pk
+    }
+
+    fn found(&self, id: &[u8; 32]) -> Result<&LoggedChange, PayError> {
+        self.state.change(id).ok_or(PayError::UnknownChange)
+    }
+
+    pub fn change_status(&self, change: &LoggedChange) -> ChangeStatus {
+        self.facts.change_status(&self.state, change)
+    }
+
+    pub fn has_moved(&self) -> Option<&LoggedChange> {
+        match self.facts.busy(&self.state) {
+            Some((change, ChangeStatus::Done { .. })) => Some(change),
+            _ => None,
+        }
+    }
+
+    fn relay_of(&self, change: &LoggedChange) -> RelayClient {
+        let url = &change.terms.relay_url;
+        if url.trim_end_matches('/') == self.relay.base_url() {
+            return self.relay.clone();
+        }
+        self.relay
+            .at(url)
+            .with_create_token(self.material.relay.create_token.as_deref())
+    }
+
+    fn own_record(&self, change: &LoggedChange) -> Result<KeyRecord, PayError> {
+        Ok(KeyRecord::of(
+            self.me,
+            self.facts.vault().network(),
+            change.terms.set,
+        )?)
+    }
+
+    fn confirmed_words(&self, id: &[u8; 32]) -> Result<BTreeMap<[u8; 32], String>, PayError> {
+        let name = format!("{}/{}", change_dir(id), state_dir::WORDS_CONFIRMED);
+        Ok(self.files.record(&name)?.unwrap_or_default())
+    }
+
+    pub async fn candidates(&self, id: &[u8; 32]) -> Result<Vec<Candidate>, PayError> {
+        let change = self.found(id)?;
+        let Some(room) = &change.terms.room else {
+            return Ok(Vec::new());
+        };
+        let relay = self.relay_of(change);
+        relay
+            .join(self.me, room.label, room.join_token)
+            .await
+            .map_err(NodeError::from)?;
+        let members = relay
+            .members(self.me, room.label)
+            .await
+            .map_err(NodeError::from)?
+            .members;
+        let record = self.own_record(change)?.hash();
+        let confirmed = self.confirmed_words(id)?;
+        let dir = self.files.path().join(change_dir(id));
+        let mut out = Vec::new();
+        let strangers = members
+            .into_iter()
+            .filter(|member| self.state.descriptor.member(&member.sig_pk).is_none())
+            .take(MOST_PEERS);
+        for identity in strangers {
+            let compared = compare_with(
+                &relay,
+                self.me,
+                room.label,
+                id,
+                record,
+                &identity,
+                &dir,
+                self.files.key(),
+            )
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!("comparing words: {error}");
+                None
+            });
+            let is_confirmed = compared.as_ref().is_some_and(|compared| {
+                confirmed.get(&identity.sig_pk) == Some(&compared.words)
+            });
+            out.push(Candidate {
+                identity,
+                compared,
+                confirmed: is_confirmed,
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn confirm_words(
+        &mut self,
+        id: &[u8; 32],
+        joiner: &[u8; 32],
+        words: &str,
+    ) -> Result<(), PayError> {
+        let candidates = Box::pin(self.candidates(id)).await?;
+        let compared = candidates
+            .iter()
+            .find(|candidate| candidate.identity.sig_pk == *joiner)
+            .and_then(|candidate| candidate.compared.as_ref())
+            .ok_or(PayError::WordsNotConfirmed(*joiner))?;
+        if sas::normalize(words) != compared.words {
+            return Err(PayError::WordsDiffer);
+        }
+        let mut confirmed = self.confirmed_words(id)?;
+        confirmed.insert(*joiner, compared.words.clone());
+        let name = format!("{}/{}", change_dir(id), state_dir::WORDS_CONFIRMED);
+        Ok(self.files.keep_record(&name, &confirmed)?)
+    }
+
+    fn compared_with_all(
+        &self,
+        change: &LoggedChange,
+        candidates: &[Candidate],
+    ) -> Result<(), PayError> {
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        for joiner in &formed.joiners {
+            let pk = joiner.identity.sig_pk;
+            let candidate = candidates
+                .iter()
+                .find(|candidate| candidate.identity == joiner.identity)
+                .filter(|candidate| candidate.confirmed)
+                .ok_or(PayError::WordsNotConfirmed(pk))?;
+            let is_the_same = candidate.compared.as_ref().is_some_and(|compared| {
+                compared.key_record == joiner.keys.hash()
+                    && compared.pq_key.to_bytes() == joiner.pq_key
+            });
+            if !is_the_same {
+                return Err(PayError::NotThePersonCompared(pk));
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn propose_change<R: RngCore + CryptoRng>(
+        &mut self,
+        request: ChangeRequest,
+        rng: &mut R,
+    ) -> Result<[u8; 32], PayError> {
+        self.facts.may_change_policy(&self.state)?;
+        let (book, tip) = (self.rule_book(), self.facts.tip());
+        if book.next_start(tip).is_some() {
+            return Err(PayError::PolicyChanged);
+        }
+        let relay_url = normalize_relay_url(&self.material.relay.url)
+            .ok_or_else(|| node_error("the vault's server has no usable address"))?;
+        let room = match request.joining {
+            0 => None,
+            _ => {
+                let mut room = Room {
+                    label: [0; 16],
+                    join_token: [0; 32],
+                };
+                rng.fill_bytes(&mut room.label);
+                rng.fill_bytes(&mut room.join_token);
+                self.relay
+                    .create_mailbox(self.me, room.label, &room.join_token, ROOM_PLACES)
+                    .await
+                    .map_err(NodeError::from)?;
+                Some(room)
+            }
+        };
+        let terms = ChangeTerms {
+            set: self.state.sets_used.saturating_add(1),
+            threshold: request.threshold,
+            leaving: request.leaving,
+            joining: request.joining,
+            relay_url,
+            room,
+            policy: book.in_force(tip).map(PolicyTerms::from),
+        };
+        let id = terms.id(&self.state.vault_hash).map_err(node_error)?;
+        let event = VaultEvent::ChangeProposed {
+            terms,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await?;
+        if request.joining == 0 {
+            Box::pin(self.form(&id, rng)).await?;
+        }
+        Ok(id)
+    }
+
+    pub fn invite(&self, id: &[u8; 32]) -> Result<Option<JoinInvite>, PayError> {
+        let change = self.found(id)?;
+        let descriptor = &self.state.descriptor;
+        let members = descriptor.members.len() - change.terms.leaving.len()
+            + usize::from(change.terms.joining);
+        Ok(change.terms.room.as_ref().map(|room| JoinInvite {
+            relay_url: change.terms.relay_url.clone(),
+            room: room.label,
+            join_token: room.join_token,
+            change: *id,
+            proposer: change.author,
+            network: descriptor.network.clone(),
+            name: descriptor.name.clone(),
+            threshold: change.terms.threshold,
+            members: members as u16,
+            set: change.terms.set,
+        }))
+    }
+
+    fn next_log_key<R: RngCore + CryptoRng>(
+        &self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<LogKey, PayError> {
+        let name = format!("{}/{}", change_dir(id), state_dir::NEXT_LOG_KEY);
+        let epoch = self.state.descriptor.epoch.saturating_add(1);
+        let fresh = LogKey::generate(epoch, rng);
+        self.files.keep_record_once(&name, fresh.as_bytes())?;
+        let saved: [u8; 32] = self
+            .files
+            .record(&name)?
+            .ok_or_else(|| node_error("the new log key can't be read back"))?;
+        Ok(LogKey::from_bytes(epoch, saved))
+    }
+
+    async fn form<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let change = self.found(id)?.clone();
+        if change.formed.is_some() || change.taken_back || change.author != self.my_pk() {
+            return Ok(());
+        }
+        let mut joiners = Vec::new();
+        if let Some(room) = &change.terms.room {
+            let candidates = Box::pin(self.candidates(id)).await?;
+            let confirmed: Vec<&Compared> = candidates
+                .iter()
+                .filter(|candidate| candidate.confirmed)
+                .filter_map(|candidate| candidate.compared.as_ref())
+                .collect();
+            if confirmed.len() != usize::from(change.terms.joining) {
+                return Ok(());
+            }
+            let relay = self.relay_of(&change);
+            let messages = read_room(&relay, self.me, room.label, id)
+                .await
+                .map_err(PayError::Node)?;
+            for compared in confirmed {
+                let record = messages.iter().find_map(|(sender, message)| match message {
+                    ChangeMessage::Keys(record)
+                        if *sender == compared.identity
+                            && record.hash() == compared.key_record
+                            && record.set == change.terms.set =>
+                    {
+                        Some(record.clone())
+                    }
+                    _ => None,
+                });
+                let Some(keys) = record else {
+                    return Ok(());
+                };
+                joiners.push(Joiner {
+                    identity: compared.identity,
+                    pq_key: compared.pq_key.to_bytes(),
+                    keys,
+                });
+            }
+        }
+        let key = self.next_log_key(id, rng)?;
+        let next_key = NextKey {
+            epoch: key.epoch,
+            key: *key.as_bytes(),
+            create_token: self.material.relay.create_token.clone(),
+        };
+        let plain = version::encode(Format::ChangeFile, &next_key).map_err(NodeError::from)?;
+        let mut keys = Vec::new();
+        for member in &self.state.descriptor.members {
+            let pk = member.identity.sig_pk;
+            if change.terms.leaving.contains(&pk) {
+                continue;
+            }
+            let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
+            let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
+            let inner = seal_to(self.me, &member.identity, &pq_key, &context_id(&context), &plain, rng);
+            let envelope = Envelope::sealed(
+                self.me,
+                &member.identity,
+                self.material.label(),
+                0,
+                Kind::Change,
+                &inner,
+                rng,
+            )
+            .and_then(|envelope| envelope.to_bytes())
+            .map_err(|error| node_error(format!("{error:?}")))?;
+            keys.push((pk, envelope));
+        }
+        let event = VaultEvent::ChangeJoined {
+            change: *id,
+            joiners,
+            log_key_hash: log_key_hash(&key),
+            keys,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await
+    }
+
+    fn next_key(&self, change: &LoggedChange) -> Result<NextKey, PayError> {
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let me = self.my_pk();
+        let sealed = formed
+            .keys
+            .iter()
+            .find(|(pk, _)| *pk == me)
+            .map(|(_, sealed)| sealed)
+            .ok_or(PayError::NotStaying)?;
+        let proposer = self
+            .state
+            .descriptor
+            .member(&change.author)
+            .ok_or(PayError::WrongLogKey)?
+            .identity;
+        let context = [NEXT_KEY_CONTEXT, change.id.as_slice()].concat();
+        let next_key = Envelope::from_bytes(sealed)
+            .ok()
+            .and_then(|envelope| envelope.open(self.me, &proposer).ok())
+            .and_then(|inner| open_from(self.me, &proposer, &context_id(&context), &inner))
+            .and_then(|plain| version::decode::<NextKey>(Format::ChangeFile, &plain).ok())
+            .ok_or(PayError::WrongLogKey)?;
+        let key = LogKey::from_bytes(next_key.epoch, next_key.key);
+        if log_key_hash(&key) != formed.log_key_hash {
+            return Err(PayError::WrongLogKey);
+        }
+        Ok(next_key)
+    }
+
+    pub async fn next_material(&self, id: &[u8; 32]) -> Result<VaultMaterial, PayError> {
+        let change = self.found(id)?;
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let next_key = self.next_key(change)?;
+        let key = LogKey::from_bytes(next_key.epoch, next_key.key);
+        let descriptor = &formed.descriptor;
+        own_key(formed.next.vault(), &self.seed)?;
+        let relay = self.relay_of(change);
+        Box::pin(node::read_next_log(&relay, self.me, descriptor, &key)).await?;
+        let next = VaultMaterial {
+            descriptor: descriptor.clone(),
+            log_key_epoch: key.epoch,
+            log_key: *key.as_bytes(),
+            relay: VaultRelay {
+                url: change.terms.relay_url.clone(),
+                label: next_label(&key),
+                create_token: next_key.create_token,
+            },
+            policies: descriptor.policies().map_err(node_error)?,
+            next: None,
+            before: None,
+        };
+        Ok(self.material.with_next(next))
+    }
+
+    pub async fn ready<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        backed_up_at: u64,
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let change = self.found(id)?.clone();
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let next = self
+            .material
+            .next
+            .as_deref()
+            .filter(|next| next.descriptor == formed.descriptor)
+            .filter(|next| log_key_hash(&next.log_key()) == formed.log_key_hash)
+            .ok_or(PayError::SaveFirst)?;
+        let signature = sign_ready(
+            &self.seed,
+            formed.next.vault(),
+            &formed.vault_hash,
+            &formed.log_key_hash,
+        )?;
+        let relay = self.relay_of(&change);
+        Box::pin(node::attest_backup(&relay, self.me, next, backed_up_at, rng)).await?;
+        if formed.ready.contains(&signature.member) {
+            return Ok(());
+        }
+        let event = VaultEvent::ChangeReady {
+            change: *id,
+            member: WireKey(signature.member),
+            signature: signature.signature,
+        };
+        self.append(&event, StillFine::Always, rng).await
+    }
+
+    fn sent_marker(&self, id: &[u8; 32], what: &str) -> String {
+        format!("{}/{}/{what}", change_dir(id), state_dir::SENT)
+    }
+
+    async fn serve_joiners<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let change = self.found(id)?.clone();
+        let Some(formed) = &change.formed else {
+            return Ok(());
+        };
+        let relay = self.relay_of(&change);
+        if change.author == self.my_pk() {
+            let next_key = self.next_key(&change)?;
+            let key = LogKey::from_bytes(next_key.epoch, next_key.key);
+            let opened = self.sent_marker(id, LOG_OPENED);
+            if self.files.record::<bool>(&opened)?.is_none() {
+                node::open_next_log(&relay, self.me, &formed.descriptor, &key, rng).await?;
+                Box::pin(node::read_next_log(&relay, self.me, &formed.descriptor, &key)).await?;
+                self.files.keep_record(&opened, &true)?;
+            }
+            if let Some(room) = &change.terms.room {
+                for joiner in &formed.joiners {
+                    let marker = self.sent_marker(id, &hex::encode(joiner.identity.sig_pk));
+                    if self.files.record::<bool>(&marker)?.is_some() {
+                        continue;
+                    }
+                    let pq_key = PqPublic::from_bytes(&joiner.pq_key).map_err(node_error)?;
+                    let message = ChangeMessage::Formed {
+                        terms: change.terms.clone(),
+                        descriptor: formed.descriptor.clone(),
+                        log_key_epoch: next_key.epoch,
+                        log_key: next_key.key,
+                        create_token: next_key.create_token.clone(),
+                    };
+                    let to = (&joiner.identity, &pq_key);
+                    send_sealed(&relay, self.me, room.label, id, to, &message, rng).await?;
+                    self.files.keep_record(&marker, &true)?;
+                }
+            }
+        }
+        let Some(room) = &change.terms.room else {
+            return Ok(());
+        };
+        let waiting = formed
+            .joiners
+            .iter()
+            .any(|joiner| !formed.ready.contains(&joiner.keys.key.0));
+        if !waiting {
+            return Ok(());
+        }
+        let messages = read_room(&relay, self.me, room.label, id).await?;
+        for (sender, message) in messages {
+            let ChangeMessage::Ready { signature } = message else {
+                continue;
+            };
+            let joiner = formed
+                .joiners
+                .iter()
+                .find(|joiner| joiner.identity == sender)
+                .filter(|joiner| !formed.ready.contains(&joiner.keys.key.0));
+            let Some(joiner) = joiner else {
+                continue;
+            };
+            let event = VaultEvent::ChangeReady {
+                change: *id,
+                member: joiner.keys.key,
+                signature,
+            };
+            if let Err(error) = self.append(&event, StillFine::Always, rng).await {
+                tracing::warn!("noting that a new member is ready: {error}");
+            }
+        }
+        Ok(())
+    }
+
+    async fn top_up_keys<R: RngCore + CryptoRng>(&mut self, rng: &mut R) -> Result<(), PayError> {
+        let vault = self.facts.vault().clone();
+        let fingerprint = self.seed.fingerprint();
+        let reaches = vault
+            .set()
+            .saturating_add(self.state.keys_ahead.reaches(&fingerprint, vault.set()));
+        let wanted = self.state.sets_used.saturating_add(SETS_AHEAD);
+        if reaches >= wanted || self.has_moved().is_some() {
+            return Ok(());
+        }
+        let keys = (reaches + 1..=wanted)
+            .map(|set| self.seed.member_key(vault.network(), set))
+            .collect::<Result<Vec<_>, _>>()?;
+        let signature = sign_keys_ahead(
+            &self.seed,
+            vault.network(),
+            vault.set(),
+            &self.state.vault_hash,
+            &keys,
+        )?;
+        let event = VaultEvent::KeysAhead {
+            first_set: reaches + 1,
+            keys: keys.iter().map(|key| WireKey(key.public_key)).collect(),
+            signature: signature.signature,
+        };
+        self.append(&event, StillFine::Always, rng).await
+    }
+
+    pub(crate) async fn tend_changes<R: RngCore + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let open: Vec<([u8; 32], bool)> = self
+            .state
+            .changes
+            .iter()
+            .filter(|change| {
+                matches!(
+                    self.change_status(change),
+                    ChangeStatus::Gathering | ChangeStatus::Formed
+                )
+            })
+            .map(|change| (change.id, change.formed.is_some()))
+            .collect();
+        for (id, is_formed) in open {
+            let tended = if is_formed {
+                Box::pin(self.serve_joiners(&id, rng)).await
+            } else if self.found(&id)?.author == self.my_pk() {
+                Box::pin(self.form(&id, rng)).await
+            } else {
+                Box::pin(self.candidates(&id)).await.map(drop)
+            };
+            if let Err(error) = tended {
+                tracing::warn!("a change of members: {error}");
+            }
+        }
+        self.top_up_keys(rng).await
+    }
+
+    fn seen_at(&self, moves: &[u8; 32]) -> u32 {
+        self.facts
+            .moves_seen
+            .get(moves)
+            .copied()
+            .unwrap_or(self.facts.tip())
+    }
+
+    fn sign_moves(
+        &self,
+        change: &LoggedChange,
+        pczts: &[Vec<u8>],
+        replaces: &[TxId],
+        seen_at: u32,
+    ) -> Result<ChangeSigned, PayError> {
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let approvals: Vec<Approval> =
+            self.facts
+                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                    approve_move(view, pczts, &formed.next, replaces, seen_at, &self.seed)
+                        .map_err(refused)
+                })?;
+        let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
+        let statement = sign_members(
+            &self.seed,
+            self.facts.vault(),
+            &self.state.vault_hash,
+            &formed.vault_hash,
+            &ids,
+        )?;
+        Ok(ChangeSigned {
+            statement: statement.signature,
+            payments: approvals.iter().map(Approval::encode).collect(),
+        })
+    }
+
+    fn build_moves(&self, change: &LoggedChange) -> Result<(Vec<Vec<u8>>, Vec<TxId>), PayError> {
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let (coins, replaced) =
+            self.facts
+                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                    Ok(plan_move(view))
+                })?;
+        let timing = Timing {
+            tip: self.facts.view.tip,
+            window: self.facts.window,
+            delay: self.rules().map(|rules| rules.delay),
+        };
+        let proposals = match payment::propose_move(
+            &self.facts.view.chain,
+            self.facts.vault(),
+            formed.next.vault(),
+            &coins,
+            &timing,
+            &mut zrng(),
+        ) {
+            Ok(proposals) => proposals,
+            Err(PaymentError::NoCoins) => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        let moved: Vec<_> = proposals
+            .iter()
+            .flat_map(|proposal| proposal.coins.clone())
+            .collect();
+        let replaces = replaced
+            .iter()
+            .filter(|payment| payment.shares_a_coin(&moved))
+            .map(|payment| payment.id)
+            .collect();
+        let pczts = proposals.into_iter().map(|proposal| proposal.pczt).collect();
+        Ok((pczts, replaces))
+    }
+
+    pub async fn approve_change<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<Vec<Tried>, PayError> {
+        let me = self.my_pk();
+        let my_key = self.my_id()?;
+        self.facts
+            .may_change(&self.state, &me, self.material, id)?;
+        let change = self.found(id)?.clone();
+        if change.terms.joining > 0 {
+            let candidates = Box::pin(self.candidates(id)).await?;
+            self.compared_with_all(&change, &candidates)?;
+        }
+        let event = self.approval_of(&change, &my_key)?;
+        if event.to_bytes().map_err(node_error)?.len() > MAX_ENTRY_BYTES - 1024 {
+            return Err(PayError::TooManyCoins);
+        }
+        Box::pin(self.append(&event, StillFine::Changing(id), rng)).await?;
+        note_changes(&mut self.facts, &self.state, self.files)?;
+        Box::pin(self.sync(rng)).await
+    }
+
+    fn approval_of(
+        &self,
+        change: &LoggedChange,
+        my_key: &MemberId,
+    ) -> Result<VaultEvent, PayError> {
+        let at = self.facts.now_secs;
+        for moves in change.moves.iter().rev() {
+            let pczts = self.pczts_of(moves);
+            let seen_at = self.seen_at(&moves.id);
+            let Ok(approval) = self.sign_moves(change, &pczts, &moves.replaces, seen_at) else {
+                continue;
+            };
+            if moves.approvers.contains(my_key) {
+                return Err(PayError::AlreadyApproved);
+            }
+            return Ok(VaultEvent::ChangeApproval {
+                change: change.id,
+                moves: moves.id,
+                approval,
+                at,
+            });
+        }
+        let (pczts, replaces) = self.build_moves(change)?;
+        let approval = self.sign_moves(change, &pczts, &replaces, self.facts.tip())?;
+        Ok(VaultEvent::ChangeMove {
+            change: change.id,
+            pczts,
+            replaces: replaces.iter().map(|id| *id.as_ref()).collect(),
+            approval,
+            at,
+        })
+    }
+
+    fn pczts_of(&self, moves: &MoveSet) -> Vec<Vec<u8>> {
+        moves
+            .payments
+            .iter()
+            .filter_map(|id| self.state.payment(id))
+            .map(|payment| payment.pczt.clone())
+            .collect()
+    }
+
+    pub async fn take_back_change<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        self.found(id)?;
+        let event = VaultEvent::ChangeTakeBack {
+            change: *id,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await
+    }
+
+    pub async fn call_off_change<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<TxId, PayError> {
+        let change = self.found(id)?.clone();
+        let moves = match self.change_status(&change) {
+            ChangeStatus::Approved { .. } => change.approved(self.state.vault.required()),
+            _ => None,
+        };
+        let moves = moves.ok_or_else(|| node_error("only an approved change is called off"))?;
+        let known = self.state.payments.values().find(|other| {
+            other.purpose == Purpose::ToOurselves
+                && moves.payments.iter().all(|id| other.replaces.contains(id))
+                && self.status(other) == PaymentStatus::Open
+        });
+        if let Some(known) = known.map(|known| known.live.id) {
+            Box::pin(self.approve(&known, rng)).await?;
+            return Ok(known);
+        }
+        let all = self.facts.coins();
+        let coins: Vec<Coin> = moves
+            .payments
+            .iter()
+            .filter_map(|id| self.state.payment(id))
+            .filter_map(|payment| {
+                all.iter()
+                    .filter(|coin| payment.live.coins.contains(&coin.id))
+                    .max_by_key(|coin| coin.value)
+                    .copied()
+            })
+            .collect();
+        let timing = Timing {
+            tip: self.facts.view.tip,
+            window: self.facts.window,
+            delay: None,
+        };
+        let vault = self.facts.vault();
+        let proposal = payment::propose_transfer(
+            &self.facts.view.chain,
+            vault,
+            vault,
+            &coins,
+            &timing,
+            &mut zrng(),
+        )?;
+        let replaces = moves.payments.clone();
+        let (payment, _) = Box::pin(self.propose(
+            proposal.pczt,
+            Purpose::ToOurselves,
+            replaces,
+            rng,
+        ))
+        .await?;
+        Ok(payment)
+    }
+
+    pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
+        let Some(change) = self.has_moved() else {
+            return Ok(None);
+        };
+        if !change.stays(&self.my_pk()) {
+            return Err(PayError::NotStaying);
+        }
+        let with_next = Box::pin(self.next_material(&change.id)).await?;
+        Ok(with_next.switched())
+    }
+
+    fn old_key_holders(&self, old: &Vault) -> usize {
+        self.state
+            .descriptor
+            .members
+            .iter()
+            .filter(|member| {
+                old.members()
+                    .iter()
+                    .any(|known| known.seed_fingerprint == member.keys.seed_fingerprint)
+            })
+            .count()
+    }
+
+    pub fn late_coins(&self) -> Result<Vec<LateCoins>, PayError> {
+        let height = self.facts.tip().saturating_add(1);
+        let mut out = Vec::new();
+        for (position, old) in self.facts.vaults[..self.facts.current].iter().enumerate() {
+            let coins = self.facts.view.history.coins_of(position);
+            let worth = payment::worth_moving(&self.facts.view.chain, old, &coins, height)?;
+            if !worth.is_empty() {
+                out.push(LateCoins {
+                    set: old.set(),
+                    address: old.address(),
+                    amount: worth.iter().map(|coin| coin.value).sum(),
+                    holders: self.old_key_holders(old),
+                    required: old.required(),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn move_late_coins<R: RngCore + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+    ) -> Result<Vec<TxId>, PayError> {
+        let waiting: Vec<TxId> = self
+            .state
+            .payments
+            .values()
+            .filter(|payment| matches!(payment.purpose, Purpose::FromOld { .. }))
+            .filter(|payment| self.status(payment) == PaymentStatus::Open)
+            .map(|payment| payment.live.id)
+            .collect();
+        let mut moved = Vec::new();
+        for id in waiting {
+            match Box::pin(self.approve(&id, rng)).await {
+                Ok(_) | Err(PayError::AlreadyApproved) => moved.push(id),
+                Err(error) => tracing::warn!("moving late coins: {error}"),
+            }
+        }
+        let live = self.facts.live(&self.state);
+        let me = self.my_id()?;
+        let timing = Timing {
+            tip: self.facts.view.tip,
+            window: self.facts.window,
+            delay: None,
+        };
+        let mut drafts = Vec::new();
+        for (position, old) in self.facts.vaults[..self.facts.current].iter().enumerate() {
+            let own = own_key(old, &self.seed).map(|key| key.public_key);
+            let holds = Holds {
+                live: &live,
+                me: own.as_ref().unwrap_or(&me),
+                tip: self.facts.tip(),
+            };
+            let coins = holds.free(&self.facts.view.history.coins_of(position), &[]);
+            let proposals = match payment::propose_move(
+                &self.facts.view.chain,
+                old,
+                self.facts.vault(),
+                &coins,
+                &timing,
+                &mut zrng(),
+            ) {
+                Ok(proposals) => proposals,
+                Err(PaymentError::NoCoins) => continue,
+                Err(error) => return Err(error.into()),
+            };
+            if own.is_err() || self.old_key_holders(old) < usize::from(old.required()) {
+                return Err(PayError::TooFewOldKeys);
+            }
+            drafts.extend(
+                proposals
+                    .into_iter()
+                    .map(|proposal| (old.set(), proposal.pczt)),
+            );
+        }
+        for (set, pczt) in drafts {
+            let purpose = Purpose::FromOld { set };
+            let (id, _) = Box::pin(self.propose(pczt, purpose, Vec::new(), rng)).await?;
+            moved.push(id);
+        }
+        if moved.is_empty() {
+            return Err(PayError::NoLateCoins);
+        }
+        Ok(moved)
+    }
+}
+
+fn context_id(context: &[u8]) -> [u8; 32] {
+    *blake3::hash(context).as_bytes()
+}

@@ -568,6 +568,14 @@ pub struct LoggedPayment {
 }
 
 impl LoggedPayment {
+    fn note_cancel(&mut self) {
+        let required = usize::from(self.vault.required());
+        self.live.cancel_is_signed = self
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.signatures.len() >= required);
+    }
+
     pub fn is_taken_back(&self) -> bool {
         self.taken_back && !self.live.approved_by_another()
     }
@@ -850,6 +858,7 @@ impl VaultState {
                     cancel.add(signature);
                 }
                 cancel.asked_by.get_or_insert(author);
+                self.payment_mut(index, &payment)?.note_cancel();
             }
             VaultEvent::Decline { payment, .. } => {
                 let signer = self.signer_of(index, &author, &payment)?;
@@ -1055,6 +1064,14 @@ impl VaultState {
             .formed
             .as_mut()
             .ok_or_else(|| VaultError::BadChange(index, "nobody has joined yet".into()))
+    }
+
+    pub fn is_replaced_by_a_move(&self, payment: &TxId) -> bool {
+        self.changes
+            .iter()
+            .filter(|change| !change.taken_back)
+            .flat_map(|change| &change.moves)
+            .any(|moves| moves.replaces.contains(payment))
     }
 
     pub fn change(&self, id: &[u8; 32]) -> Option<&LoggedChange> {
@@ -1436,7 +1453,7 @@ impl VaultState {
         };
         let mut ours = ours;
         ours.push(vault.as_ref());
-        let mut live = read_live(&pczt, &vault, &ours, proposer.public_key, &[], index)
+        let live = read_live(&pczt, &vault, &ours, proposer.public_key, &[], index)
             .map_err(|_| bad())?;
         if live.coins.is_empty() {
             return Err(bad());
@@ -1452,7 +1469,7 @@ impl VaultState {
             }
             _ => return Err(bad()),
         };
-        live.has_cancel = cancel.is_some();
+
         let id = *live.id.as_ref();
         if self.payments.contains_key(&id) {
             return Err(VaultError::RepeatedPayment(index));
@@ -1502,7 +1519,7 @@ impl VaultState {
         let member = approval.member;
         let mut approvals = payment.approvals.clone();
         approvals.push(approval);
-        let mut live = read_live(
+        let live = read_live(
             &payment.pczt,
             &vault,
             &[&vault, &current],
@@ -1514,12 +1531,12 @@ impl VaultState {
         if !live.approvers.contains(&member) {
             return Err(VaultError::BadApproval(index));
         }
-        live.has_cancel = payment.cancel.is_some();
         payment.live = live;
         payment.approvals = approvals;
         if let (Some(known), Some(signature)) = (&mut payment.cancel, cancel) {
             known.add(signature);
         }
+        payment.note_cancel();
         payment.declined.retain(|declined| declined != author);
         Ok(())
     }

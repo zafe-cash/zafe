@@ -58,8 +58,7 @@ check. k members on other software can send the money anywhere, as they always c
 All of these, at the moment of signing, and again if another log entry got in first:
 
 - its clock and the tip agree (as for payments)
-- no other change is approved and still able to be mined; the vault's policy has not changed since the
-  change was proposed
+- no other change is approved and still able to be mined
 - N's set number was never used: `NextSet::review` (network, set, every stayer's key is the one logged
   ahead, no joiner uses a key any member announced, something changes)
 - every joiner: this phone ran the four-word check with that joiner, its person confirmed the words, and
@@ -70,10 +69,13 @@ All of these, at the moment of signing, and again if another log entry got in fi
 - this member's own next material is saved (the caller opened the desk with it) if it stays
 - the payments: `check_move` (this vault's coins, every output to N's address, exact fee, with a policy the
   full delay, no coin worth moving left behind that was mined before this phone first saw the payments).
-  Coins of a payment that is fully approved, or that waits and so has a ready cancel, are left out: such a
-  payment can be mined first whatever the move says, and would take the rest of that move payment down
-  with it. They are late coins afterwards
-- everything fits one log entry (about 100 coins); above that the app asks to join coins first
+  Two kinds of coin may stay behind, and are late coins afterwards:
+  - coins of a payment that has k signatures in the log, or whose cancel has: one of the two can be mined
+    whatever the move says, and would take the rest of that move payment down with it. Any other payment
+    that holds coins is named by the move as replaced, and its coins move
+  - when more than 64 coins are worth moving, all but the 64 largest. A move is one log entry, and 64 coins
+    with their signatures fit one. A coin is worth moving when it is worth more than the fee to spend it
+    plus the smallest output nodes relay
 
 So **money moves only after at least k' members of N, all joiners among them, have proven they hold their
 key for N and said their material is saved**, as judged by every honest signer.
@@ -104,7 +106,7 @@ more. Whether it happened is read from the chain:
 proposed -> formed -> approved -> waiting (policy) -> sent -> done (a payment mined)
     |          |          |
     |          |          +-> called off (k members send a coin of each payment back to O) / lapsed (expired)
-    |          +-> void (the spending policy changed) / taken back
+    |          +-> taken back
     +-> taken back
 ```
 
@@ -131,6 +133,29 @@ stayer who is away can run out, and a change that doesn't keep that member still
 One member can never cancel a change. Before others sign, the proposer takes it back. After that it takes k
 members, or it lapses when its payments expire.
 
+**Can fewer than k members stop their own removal by repeating something cheap?** Row by row:
+
+- *Proposed or formed.* Nothing stops, so there is nothing to abuse. Their own proposals don't exclude
+  anyone's. They can't take another member's change back.
+- *Holding coins with half-signed payments or a half-signed rival change.* The move names them as replaced
+  and takes the coins. They can finish such a payment only with k signatures, which they don't have unless
+  honest members signed it earlier; then that one payment can be mined first, the one move payment that
+  shares its coins fails, and those coins are late coins. Nothing else fails.
+- *Waiting payments and their cancels.* A cancel needs k signatures like everything else. Signatures given
+  with approvals count, so two members who approved a waiting payment can ask for its cancel and honest
+  apps complete it. Apps don't complete a cancel for a payment a move replaces. A cancel that already has
+  k signatures keeps its coin out of the move: a late coin, moved afterwards.
+- *Approved.* Calling off takes k signatures on a payment back to O. Fewer than k can propose it and nothing
+  happens.
+- *The spending policy.* A policy change takes k. Fewer than k can't make one, so they can't make approvers
+  refuse over the policy.
+- *Many small coins.* Anyone can send coins to the public address. Beyond 64 the move takes the largest
+  and leaves the rest as late coins; it is never refused for their number.
+- *Proposals in bulk.* See set numbers above: they hold up only changes that keep a member who is away.
+
+What remains for them is delay, not a veto: they can leave late coins behind, which the current members
+move afterwards if k of the old members are still current.
+
 ## Crashes and phones that are off
 
 Every step reads the log, the room and files on the phone, and can be repeated.
@@ -154,9 +179,10 @@ Every step reads the log, the room and files on the phone, and can be repeated.
   replaced, and they share those coins: one of them is mined. A fully approved payment, and a waiting one
   (any one member can send its cancel), keep their coins: the move leaves them out. What they leave at O
   is late coins.
-- **A policy change.** Accepted while a change is proposed or formed: the change is void in replay and has
-  to be proposed again, so N never starts with an older policy. While a looser policy is scheduled, apps
-  refuse to approve a change. While a change is approved, apps refuse to sign policy changes.
+- **A policy change.** N's policy is fixed when the change is proposed. An app approves only while that is
+  exactly the policy it enforces and no other is scheduled, so after a policy change the member change has
+  to be proposed again. While a change is approved, apps refuse to sign policy changes. If k members sign
+  a move whose policy is older anyway, it still waited the full old delay, like any loosening.
 - **A server move.** O's log moves with all its entries. N's mailbox stays on the server it was created
   on, which is the one O used when the change was proposed. N is moved later like any vault.
 - **A coin arriving during the move.** It is not in the payments. Apps that saw the payments before the
@@ -213,14 +239,17 @@ labelled from the logs it holds: N's, and O's copy through `before`. The payment
 | Up to k − 1 members | Put the money behind keys nobody holds | Every joiner and at least k' of N signed `ready` with the very key in N's address |
 | Up to k − 1 members | Change members silently | Every app replays `ChangeProposed`/`ChangeJoined` and shows the change; the move is in every member's history |
 | Up to k − 1 members | Use the change to drop the spending policy or skip the delay | N's policy must equal the one in force; a move from a vault with a policy always waits the full delay |
-| Up to k − 1 members | Replay an old almost-approved change later | Its payments expire; a policy change in between voids it; its set number can't be proposed again |
+| Up to k − 1 members | Replay an old almost-approved change later | Its payments expire, and with a policy they must be signed a full delay before their lock; its set number can't be proposed again |
+| The member being removed | Propose waiting payments over every coin, again and again | With fewer than k signatures neither the payment nor its cancel can be mined; the move replaces them and takes the coins |
+| k − 1 members holding one honest earlier approval | Finish that payment to break the move | Only the move payment sharing its coins fails; those coins are late coins. The rest moves |
+| Anyone | Send hundreds of small coins so the move doesn't fit | The move takes the 64 largest coins; the rest are late coins |
 | Proposer | Give members different log keys | The log key's hash is in the log; each member checks its key against it and reads N's first entry before `ready` |
 | Proposer | Describe another vault to a joiner | The joiner's `ready` then signs another vault ID and never counts; the joiner trusts the proposer only after its own words with the proposer match |
 | Someone with the room invite | Join as a fake joiner | No member's words with the real person match; the proposer forms only with joiners whose words it confirmed |
 | A member of O (they all hold the room invite) | Fill the room so the real joiner can't enter | The room has 64 places and the proposer removes strangers. A member who keeps at it is removed first, by a change without joiners, which needs no room |
 | Leaver | Create N's mailbox first, or a vault with N's ID | N's label is a hash of the secret log key; N's vault ID is a hash of the proposal |
 | Two members (fewer than k) | Keep a half-signed change of their own alive so no other can pass | A move replaces a rival's payments; only a change with k approvals stops others |
-| One member | Cancel an old waiting payment to break the move | Coins of waiting and fully approved payments are never part of a move |
+| One member | Cancel an old waiting payment to break the move | A cancel needs k signatures; apps don't add theirs once a move replaces the payment; a fully signed cancel keeps its coin out of the move |
 | One member | Propose changes in bulk to use up the keys logged ahead | Apps log more on every sync; only changes that keep a member who is away can be held up |
 | Up to k − 1 members | Approve a change of an empty vault, then take what arrives | Without coins the approval is a signed statement and still takes k; late coins can only go to N |
 | Server | Hide or reorder entries | As for payments: a phone's log copy can't be rolled back; hiding entries can delay, and combined with a dishonest member can let two changes be approved |
@@ -240,5 +269,5 @@ labelled from the logs it holds: N's, and O's copy through `before`. The payment
   arrives at the old address later can't be moved by the app.
 - A proposer can seal a wrong log key to a stayer who is away. That stayer's key is in N and can sign, but
   the app can't open N's log until another member sends the key again; nothing does that yet.
-- A move must fit one log entry, about 100 coins. A vault with more has to join coins first.
+- A move carries at most 64 coins. The rest follow as late coins, 64 at a time.
 - An empty vault switches at once, even with a policy: there is nothing for a delay to hold back.

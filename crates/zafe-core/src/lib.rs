@@ -1,8 +1,10 @@
 pub mod backup;
 pub mod chain_access;
+pub mod changes;
 pub mod durable;
 pub mod file_key;
 pub mod history;
+pub mod join;
 pub mod lightwalletd;
 pub mod link;
 pub mod log_cache;

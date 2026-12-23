@@ -71,6 +71,42 @@ pub enum PayError {
     MemoTooLong,
     #[error("back up this member first: the vault's address is shown after that")]
     BackupFirst,
+    #[error("no such change of members")]
+    UnknownChange,
+    #[error("the change of members: {0}")]
+    Change(String),
+    #[error("the new members haven't all joined yet")]
+    NotFormed,
+    #[error("the change was taken back")]
+    ChangeTakenBack,
+    #[error("compare the four words with {} first", hex::encode(&.0[..4]))]
+    WordsNotConfirmed([u8; 32]),
+    #[error("the four words don't match: don't approve, and ask the proposer to start again")]
+    WordsDiffer,
+    #[error("the new member {} isn't the one this phone compared words with", hex::encode(&.0[..4]))]
+    NotThePersonCompared([u8; 32]),
+    #[error("{ready} of the new members are ready; it takes {needed}, and everyone who joins")]
+    NotReady { ready: usize, needed: usize },
+    #[error("save the new vault on this phone and back it up first")]
+    SaveFirst,
+    #[error("this member doesn't stay in the vault")]
+    NotStaying,
+    #[error("the spending policy changed or is about to: propose the change of members again")]
+    PolicyChanged,
+    #[error("the vault is changing members: wait until that is done or called off")]
+    MembersChanging,
+    #[error("the vault moved to its new members")]
+    Moved,
+    #[error("this payment is part of a change of members")]
+    PartOfAChange,
+    #[error("the move doesn't fit one log entry")]
+    TooManyCoins,
+    #[error("the log key for the new members isn't the one in the log: ask the proposer")]
+    WrongLogKey,
+    #[error("nothing is left at an old address")]
+    NoLateCoins,
+    #[error("too few current members hold the old keys to move what is at the old address")]
+    TooFewOldKeys,
 }
 
 fn list(refusals: &[Refusal]) -> String {
@@ -111,49 +147,55 @@ pub enum Cancelled {
 }
 
 #[derive(Clone, Copy)]
-enum StillFine<'a> {
+pub(crate) enum StillFine<'a> {
     Always,
     Approving(&'a TxId),
     New(&'a VaultEvent),
+    Changing(&'a [u8; 32]),
 }
 
-struct Facts {
-    network: ZafeNetwork,
-    vaults: Vec<Vault>,
-    current: usize,
-    view: ChainView,
-    now_secs: u64,
-    window: u32,
-    seen_at: BTreeMap<[u8; 32], u32>,
+pub(crate) struct Facts {
+    pub(crate) network: ZafeNetwork,
+    pub(crate) vaults: Vec<Vault>,
+    pub(crate) current: usize,
+    pub(crate) view: ChainView,
+    pub(crate) now_secs: u64,
+    pub(crate) window: u32,
+    pub(crate) seen_at: BTreeMap<[u8; 32], u32>,
+    pub(crate) moves_seen: BTreeMap<[u8; 32], u32>,
 }
 
 impl Facts {
-    fn vault(&self) -> &Vault {
+    pub(crate) fn vault(&self) -> &Vault {
         &self.vaults[self.current]
     }
 
-    fn coins(&self) -> Vec<Coin> {
+    pub(crate) fn coins(&self) -> Vec<Coin> {
         self.view.history.coins_of(self.current)
     }
 
     fn past(&self) -> Vec<Vault> {
+        self.others(self.current)
+    }
+
+    fn others(&self, spends: usize) -> Vec<Vault> {
         self.vaults
             .iter()
             .enumerate()
-            .filter(|(position, _)| *position != self.current)
+            .filter(|(position, _)| *position != self.current && *position != spends)
             .map(|(_, vault)| vault.clone())
             .collect()
     }
 
-    fn tip(&self) -> u32 {
+    pub(crate) fn tip(&self) -> u32 {
         self.view.tip.height
     }
 
-    fn is_deep(&self, height: u32) -> bool {
+    pub(crate) fn is_deep(&self, height: u32) -> bool {
         height.saturating_add(REORG_MARGIN_BLOCKS) <= self.tip()
     }
 
-    fn is_live(&self, live: &Live) -> bool {
+    pub(crate) fn is_live(&self, live: &Live) -> bool {
         let history = &self.view.history;
         live.can_be_mined(self.tip())
             && history.mined_at(&live.id).is_none()
@@ -162,7 +204,7 @@ impl Facts {
                 .is_some_and(|height| self.is_deep(height))
     }
 
-    fn live(&self, state: &VaultState) -> Vec<Live> {
+    pub(crate) fn live(&self, state: &VaultState) -> Vec<Live> {
         state
             .payments
             .values()
@@ -182,7 +224,7 @@ impl Facts {
         })
     }
 
-    fn status(&self, state: &VaultState, payment: &LoggedPayment) -> PaymentStatus {
+    pub(crate) fn status(&self, state: &VaultState, payment: &LoggedPayment) -> PaymentStatus {
         let live = &payment.live;
         let history = &self.view.history;
         if let Some(height) = history.mined_at(&live.id) {
@@ -273,7 +315,7 @@ impl Facts {
         })
     }
 
-    fn policy(&self, state: &VaultState) -> RuleBook {
+    pub(crate) fn policy(&self, state: &VaultState) -> RuleBook {
         state
             .policy
             .as_seen(|change| self.seen_at.get(change).copied().unwrap_or(self.tip()))
@@ -286,31 +328,48 @@ impl Facts {
         purpose: &Purpose,
         act: impl FnOnce(&View<'_, ZafeNetwork>, Intent<'_>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
+        let payees = match purpose {
+            Purpose::Pay(payees) => read_payees(payees)?,
+            Purpose::ToOurselves | Purpose::FromOld { .. } | Purpose::Move { .. } => Vec::new(),
+        };
+        let (spends, intent) = match purpose {
+            Purpose::Pay(_) => (self.current, Intent::Pay(&payees)),
+            Purpose::ToOurselves => (self.current, Intent::ToOurselves),
+            Purpose::FromOld { set } => {
+                let old = self.vaults[..self.current]
+                    .iter()
+                    .position(|vault| vault.set() == *set);
+                (old.ok_or(PayError::NoLateCoins)?, Intent::FromOldAddress)
+            }
+            Purpose::Move { .. } => return Err(PayError::PartOfAChange),
+        };
+        self.view_at(state, seed, spends, |view| act(view, intent))
+    }
+
+    pub(crate) fn view_at<T>(
+        &self,
+        state: &VaultState,
+        seed: &MemberSeed,
+        spends: usize,
+        act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
+    ) -> Result<T, PayError> {
         if self.view.is_off_the_clock {
             return Err(PayError::OffTheClock);
         }
-        let payees = match purpose {
-            Purpose::Pay(payees) => read_payees(payees)?,
-            Purpose::ToOurselves => Vec::new(),
-        };
-        let intent = match purpose {
-            Purpose::Pay(_) => Intent::Pay(&payees),
-            Purpose::ToOurselves => Intent::ToOurselves,
-        };
         let live = self.live(state);
-        let coins = self.coins();
+        let coins = self.view.history.coins_of(spends);
         let left = self.view.history.left();
         let nullifiers = self.view.history.nullifiers();
         let rules = self.policy(state);
-        let past = self.past();
+        let past = self.others(spends);
         let view = View {
             chain: &self.view.chain,
             tip: self.view.tip,
             now_secs: self.now_secs,
-            vault: self.vault(),
+            vault: &self.vaults[spends],
             current: self.vault(),
             past: &past,
-            me: own_key(self.vault(), seed)?,
+            me: own_key(&self.vaults[spends], seed)?,
             coins: &coins,
             received: &self.view.history.received,
             nullifiers: &nullifiers,
@@ -319,7 +378,7 @@ impl Facts {
             live: &live,
             window: self.window,
         };
-        act(&view, intent)
+        act(&view)
     }
 }
 
@@ -330,14 +389,17 @@ fn cancels(payment: &Live) -> Cancels<'_> {
     }
 }
 
-fn refused(error: ApprovalError) -> PayError {
+pub(crate) fn refused(error: ApprovalError) -> PayError {
     match error {
         ApprovalError::Refused(refusals) => PayError::Refused(refusals),
         other => PayError::Approval(other),
     }
 }
 
-fn own_key(vault: &Vault, seed: &MemberSeed) -> Result<zafe_bonsai::keys::MemberKey, PayError> {
+pub(crate) fn own_key(
+    vault: &Vault,
+    seed: &MemberSeed,
+) -> Result<zafe_bonsai::keys::MemberKey, PayError> {
     vault
         .own_key(seed)
         .map_err(|error| PayError::BadVault(error.to_string()))
@@ -405,17 +467,23 @@ pub async fn send_ready<S: ChainServer>(
     material: &VaultMaterial,
     files: &VaultFiles,
 ) -> Result<Vec<Tried>, PayError> {
-    let facts = read_facts(server, material, files, 0).await?;
+    let facts = read_facts(server, material, Vec::new(), files, 0).await?;
     send_kept(server, &facts, files).await
 }
 
 async fn read_facts<S: ChainServer>(
     server: &mut S,
     material: &VaultMaterial,
+    next: Vec<Vault>,
     files: &VaultFiles,
     now_secs: u64,
 ) -> Result<Facts, PayError> {
-    let (network, vaults, current) = vaults_of(material)?;
+    let (network, mut vaults, current) = vaults_of(material)?;
+    for vault in next {
+        if !vaults.contains(&vault) {
+            vaults.push(vault);
+        }
+    }
     let view = read_chain(
         server,
         network,
@@ -432,6 +500,7 @@ async fn read_facts<S: ChainServer>(
         now_secs,
         window: material.descriptor.proposal_expiry_blocks,
         seen_at: files.changes_seen()?,
+        moves_seen: files.moves_seen()?,
     })
 }
 
@@ -485,15 +554,16 @@ async fn send_kept<S: ChainServer>(
 }
 
 pub struct Desk<'a, S> {
-    relay: &'a RelayClient,
-    me: &'a Identity,
-    material: &'a VaultMaterial,
-    server: &'a mut S,
-    files: &'a VaultFiles,
-    seed: MemberSeed,
-    log: Chain,
-    state: VaultState,
-    facts: Facts,
+    pub(crate) relay: &'a RelayClient,
+    pub(crate) me: &'a Identity,
+    pub(crate) material: &'a VaultMaterial,
+    pub(crate) server: &'a mut S,
+    pub(crate) files: &'a VaultFiles,
+    pub(crate) seed: MemberSeed,
+    pub(crate) log: Chain,
+    pub(crate) state: VaultState,
+    pub(crate) facts: Facts,
+    pub(crate) earlier: Vec<VaultState>,
 }
 
 impl<'a, S: ChainServer> Desk<'a, S> {
@@ -505,10 +575,24 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         files: &'a VaultFiles,
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
-        let mut facts = read_facts(server, material, files, now_secs).await?;
         let (log, state) = Box::pin(node::load_state(relay, me, material)).await?;
+        let next = state
+            .changes
+            .iter()
+            .filter(|change| !change.moves.is_empty())
+            .filter_map(|change| change.formed.as_ref())
+            .map(|formed| formed.next.vault().clone())
+            .collect();
+        let mut facts = read_facts(server, material, next, files, now_secs).await?;
         note_changes(&mut facts, &state, files)?;
+        let earlier = material
+            .earlier()
+            .into_iter()
+            .filter_map(|before| node::state_from_copy(relay, before).ok().flatten())
+            .map(|(state, _)| state)
+            .collect();
         Ok(Self {
+            earlier,
             relay,
             me,
             material,
@@ -523,6 +607,14 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     pub fn state(&self) -> &VaultState {
         &self.state
+    }
+
+    pub fn earlier_states(&self) -> &[VaultState] {
+        &self.earlier
+    }
+
+    pub fn material(&self) -> &VaultMaterial {
+        self.material
     }
 
     pub fn chain(&self) -> &ChainView {
@@ -595,7 +687,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         payments
     }
 
-    fn my_id(&self) -> Result<zafe_bonsai::keys::MemberId, PayError> {
+    pub(crate) fn my_id(&self) -> Result<zafe_bonsai::keys::MemberId, PayError> {
         Ok(own_key(self.facts.vault(), &self.seed)?.public_key)
     }
 
@@ -638,7 +730,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         )?)
     }
 
-    fn find(&self, id: &TxId) -> Result<&LoggedPayment, PayError> {
+    pub(crate) fn find(&self, id: &TxId) -> Result<&LoggedPayment, PayError> {
         self.state
             .payment(id)
             .map(|payment| payment.as_ref())
@@ -770,6 +862,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<(Vec<u8>, Purpose, Vec<TxId>), PayError> {
         let read = read_payees(&payees)?;
         let purpose = Purpose::Pay(payees);
+        self.facts.may_act(&self.state, &purpose)?;
         match self.draft(&purpose, &read, &[]) {
             Err(PayError::Payment(PaymentError::NotEnough { .. } | PaymentError::NoCoins))
                 if !self.given_up().is_empty() =>
@@ -822,13 +915,14 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         Ok(proposal.pczt)
     }
 
-    async fn propose<R: RngCore + CryptoRng>(
+    pub(crate) async fn propose<R: RngCore + CryptoRng>(
         &mut self,
         pczt: Vec<u8>,
         purpose: Purpose,
         replaces: Vec<TxId>,
         rng: &mut R,
     ) -> Result<(TxId, Vec<Tried>), PayError> {
+        self.facts.may_act(&self.state, &purpose)?;
         let checked = self
             .facts
             .check(&self.state, &self.seed, &pczt, &purpose, &replaces)?;
@@ -852,17 +946,18 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         Ok((id, tried))
     }
 
-    async fn append<R: RngCore + CryptoRng>(
+    pub(crate) async fn append<R: RngCore + CryptoRng>(
         &mut self,
         event: &VaultEvent,
         still_fine: StillFine<'_>,
         rng: &mut R,
     ) -> Result<(), PayError> {
-        let (facts, seed) = (&self.facts, &self.seed);
+        let (facts, seed, material) = (&self.facts, &self.seed, self.material);
+        let me = self.me.public().sig_pk;
         let guard = |state: &VaultState| {
             let checked = match still_fine {
                 StillFine::Always => return Ok(()),
-                StillFine::Approving(id) => may_approve(facts, state, seed, id),
+                StillFine::Approving(id) => may_approve(facts, state, seed, id).map(drop),
                 StillFine::New(VaultEvent::Payment {
                     pczt,
                     purpose,
@@ -871,13 +966,15 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 }) => {
                     let replaces: Vec<TxId> =
                         replaces.iter().map(|id| TxId::from_bytes(*id)).collect();
-                    facts.check(state, seed, pczt, purpose, &replaces)
+                    facts
+                        .may_act(state, purpose)
+                        .and_then(|()| facts.check(state, seed, pczt, purpose, &replaces))
+                        .map(drop)
                 }
                 StillFine::New(_) => return Ok(()),
+                StillFine::Changing(id) => facts.may_change(state, &me, material, id),
             };
-            checked
-                .map(drop)
-                .map_err(|error| NodeError::NoLongerFine(error.to_string()))
+            checked.map_err(|error| NodeError::NoLongerFine(error.to_string()))
         };
         Box::pin(node::append_event_if(
             self.relay,
@@ -930,6 +1027,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         rng: &mut R,
     ) -> Result<Cancelled, PayError> {
         let payment = self.find(id)?;
+        if matches!(payment.purpose, Purpose::Move { .. }) {
+            return Err(PayError::PartOfAChange);
+        }
         let status = self.status(payment);
         let is_mine = payment.author == self.me.public().sig_pk;
         match status {
@@ -995,6 +1095,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .values()
             .filter(|payment| {
                 payment.is_cancelled()
+                    && !self.state.is_replaced_by_a_move(&payment.live.id)
                     && payment.live.approved_by_another()
                     && !self.state.can_send_cancel(payment)
                     && self.facts.is_live(&payment.live)
@@ -1099,6 +1200,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         if self.facts.view.is_off_the_clock {
             return Err(PayError::OffTheClock);
         }
+        self.facts.may_change_policy(&self.state)?;
         self.facts.policy(&self.state).may_sign(
             change,
             self.facts.view.tip,
@@ -1127,6 +1229,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         rng: &mut R,
     ) -> Result<Vec<Tried>, PayError> {
         self.back_cancels(rng).await;
+        if let Err(error) = Box::pin(self.tend_changes(rng)).await {
+            tracing::warn!("tending a change of members: {error}");
+        }
         self.keep_approved()?;
         let tried = send_kept(self.server, &self.facts, self.files).await?;
         for sent in tried
@@ -1187,6 +1292,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         cancel: &ReadyCancel,
     ) -> Result<ReadyPayment, PayError> {
         self.finish_as(
+            &payment.vault,
             &cancel.pczt,
             &cancel.signatures,
             &cancel.coins,
@@ -1200,6 +1306,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         approvals: &[Approval],
     ) -> Result<ReadyPayment, PayError> {
         self.finish_as(
+            &payment.vault,
             &payment.pczt,
             approvals,
             &payment.live.coins,
@@ -1209,6 +1316,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     fn finish_as(
         &self,
+        vault: &Vault,
         pczt: &[u8],
         approvals: &[Approval],
         coins: &[CoinId],
@@ -1216,13 +1324,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     ) -> Result<ReadyPayment, PayError> {
         let pczt =
             Pczt::parse(pczt).map_err(|error| ApprovalError::Finishing(format!("{error:?}")))?;
-        let finished = finish(
-            &pczt,
-            self.facts.vault(),
-            approvals,
-            proof_keys(&pczt),
-            &mut zrng(),
-        )?;
+        let finished = finish(&pczt, vault, approvals, proof_keys(&pczt), &mut zrng())?;
         Ok(ReadyPayment {
             id: *finished.id.as_ref(),
             bytes: finished.bytes,
@@ -1234,7 +1336,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 }
 
-fn note_changes(facts: &mut Facts, state: &VaultState, files: &VaultFiles) -> Result<(), PayError> {
+pub(crate) fn note_changes(facts: &mut Facts, state: &VaultState, files: &VaultFiles) -> Result<(), PayError> {
     let tip = facts.view.tip;
     if facts.view.is_off_the_clock || !tip.is_fresh(facts.now_secs) {
         return Ok(());
@@ -1249,17 +1351,28 @@ fn note_changes(facts: &mut Facts, state: &VaultState, files: &VaultFiles) -> Re
     if is_new {
         files.keep_changes_seen(&facts.seen_at)?;
     }
+    let mut is_new = false;
+    for moves in state.changes.iter().flat_map(|change| &change.moves) {
+        facts.moves_seen.entry(moves.id).or_insert_with(|| {
+            is_new = true;
+            facts.view.tip.height
+        });
+    }
+    if is_new {
+        files.keep_moves_seen(&facts.moves_seen)?;
+    }
     Ok(())
 }
 
-fn may_approve(
+pub(crate) fn may_approve(
     facts: &Facts,
     state: &VaultState,
     seed: &MemberSeed,
     id: &TxId,
 ) -> Result<Checked, PayError> {
     let payment = state.payment(id).ok_or(PayError::UnknownPayment)?;
-    let me = own_key(facts.vault(), seed)?.public_key;
+    facts.may_act(state, &payment.purpose)?;
+    let me = own_key(&payment.vault, seed)?.public_key;
     if payment.live.approvers.contains(&me) {
         return Err(PayError::AlreadyApproved);
     }

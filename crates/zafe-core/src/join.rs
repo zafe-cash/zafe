@@ -1,0 +1,464 @@
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+use rand_core::{CryptoRng, RngCore};
+use serde::{Deserialize, Serialize};
+use zafe_bonsai::members::sign_ready;
+use zcash_protocol::consensus::Parameters;
+use zafe_proto::{
+    version::{self, Format},
+    Envelope, Identity, IdentityPublic, Kind, LogKey, MailboxId, Recipient,
+};
+
+use crate::{
+    file_key::FileKey,
+    member_keys::{member_seed, KeyRecord},
+    network::ZafeNetwork,
+    node::{
+        attest_backup, read_inbox, read_next_log, safety_circle, send_fresh, Circle, NodeError,
+        SeqCounter, VaultMaterial, VaultRelay,
+    },
+    pq::{PqKeys, PqPublic},
+    relay_client::RelayClient,
+    sas, state_dir,
+    vault::{log_key_hash, next_label, next_vault_id, ChangeTerms, VaultDescriptor},
+};
+
+pub const ROOM_PLACES: u16 = 64;
+pub const MOST_PEERS: usize = 16;
+const PAIR_TERMS: &[u8] = b"Zafe change of members: pair v1";
+const MESSAGE_CONTEXT: &[u8] = b"Zafe change message v1";
+const KEYS_SENT: &str = "keys.sent";
+const READY_SENT: &str = "ready.sent";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinInvite {
+    pub relay_url: String,
+    pub room: MailboxId,
+    pub join_token: [u8; 32],
+    pub change: [u8; 32],
+    pub proposer: [u8; 32],
+    pub network: String,
+    pub name: String,
+    pub threshold: u16,
+    pub members: u16,
+    pub set: u32,
+}
+
+impl JoinInvite {
+    const PREFIX: &'static str = "zafe-join-v";
+
+    pub fn encode(&self) -> String {
+        format!(
+            "{}{}:{}",
+            Self::PREFIX,
+            version::JOIN_INVITE,
+            hex::encode(postcard::to_allocvec(self).expect("encodable"))
+        )
+    }
+
+    pub fn decode(text: &str) -> Result<Self, NodeError> {
+        let rest = text
+            .trim()
+            .strip_prefix(Self::PREFIX)
+            .ok_or(NodeError::BadInvite)?;
+        let (found, body) = rest.split_once(':').ok_or(NodeError::BadInvite)?;
+        let found: u16 = found.parse().map_err(|_| NodeError::BadInvite)?;
+        version::check(Format::JoinInvite, found)?;
+        let body = hex::decode(body).map_err(|_| NodeError::BadInvite)?;
+        let invite: Self = postcard::from_bytes(&body).map_err(|_| NodeError::BadInvite)?;
+        crate::node::check_size(invite.threshold, invite.members)?;
+        if ZafeNetwork::from_name(&invite.network).is_none() {
+            return Err(NodeError::BadTerms("unknown network".into()));
+        }
+        Ok(invite)
+    }
+
+    pub fn vault_id(&self) -> MailboxId {
+        next_vault_id(&self.change)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) enum ChangeMessage {
+    Keys(KeyRecord),
+    Formed {
+        terms: ChangeTerms,
+        descriptor: VaultDescriptor,
+        log_key_epoch: u32,
+        log_key: [u8; 32],
+        create_token: Option<String>,
+    },
+    Ready {
+        signature: Vec<u8>,
+    },
+}
+
+fn context(change: &[u8; 32], from: &[u8; 32], to: &[u8; 32]) -> Vec<u8> {
+    [MESSAGE_CONTEXT, change, from, to].concat()
+}
+
+pub(crate) fn seal_to<R: RngCore + CryptoRng>(
+    me: &Identity,
+    to: &IdentityPublic,
+    pq_key: &PqPublic,
+    change: &[u8; 32],
+    plain: &[u8],
+    rng: &mut R,
+) -> Vec<u8> {
+    pq_key.seal(
+        &context(change, &me.public().sig_pk, &to.sig_pk),
+        plain,
+        rng,
+    )
+}
+
+pub(crate) fn open_from(
+    me: &Identity,
+    from: &IdentityPublic,
+    change: &[u8; 32],
+    sealed: &[u8],
+) -> Option<Vec<u8>> {
+    PqKeys::derive(me.seeds())
+        .open(&context(change, &from.sig_pk, &me.public().sig_pk), sealed)
+        .ok()
+}
+
+pub(crate) async fn send_sealed<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    room: MailboxId,
+    change: &[u8; 32],
+    to: (&IdentityPublic, &PqPublic),
+    message: &ChangeMessage,
+    rng: &mut R,
+) -> Result<(), NodeError> {
+    let plain = version::encode(Format::ChangeMessage, message)?;
+    let sealed = seal_to(me, to.0, to.1, change, &plain, rng);
+    send_fresh(relay, me, &mut SeqCounter::default(), |seq| {
+        Envelope::sealed(me, to.0, room, seq, Kind::Change, &sealed, &mut *rng)
+            .map_err(|error| NodeError::Protocol(format!("{error:?}")))
+    })
+    .await
+}
+
+pub(crate) async fn read_room(
+    relay: &RelayClient,
+    me: &Identity,
+    room: MailboxId,
+    change: &[u8; 32],
+) -> Result<Vec<(IdentityPublic, ChangeMessage)>, NodeError> {
+    let members: BTreeMap<[u8; 32], IdentityPublic> = relay
+        .members(me, room)
+        .await?
+        .members
+        .into_iter()
+        .map(|member| (member.sig_pk, member))
+        .collect();
+    let mut out = Vec::new();
+    for (_, sender, envelope) in read_inbox(relay, me, room, &members, 0).await? {
+        if envelope.header.kind != Kind::Change {
+            continue;
+        }
+        let plain = match envelope.header.to {
+            Recipient::All => envelope.open(me, &sender).ok(),
+            Recipient::One(_) => envelope
+                .open(me, &sender)
+                .ok()
+                .and_then(|sealed| open_from(me, &sender, change, &sealed)),
+        };
+        let message = plain.and_then(|plain| {
+            version::decode::<ChangeMessage>(Format::ChangeMessage, &plain).ok()
+        });
+        if let Some(message) = message {
+            out.push((sender, message));
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Compared {
+    pub identity: IdentityPublic,
+    pub words: String,
+    pub pq_key: PqPublic,
+    pub key_record: [u8; 32],
+}
+
+pub(crate) async fn compare_with(
+    relay: &RelayClient,
+    me: &Identity,
+    room: MailboxId,
+    change: &[u8; 32],
+    own_record: [u8; 32],
+    peer: &IdentityPublic,
+    dir: &Path,
+    key: &FileKey,
+) -> Result<Option<Compared>, NodeError> {
+    let members = [*me.public(), *peer];
+    let circle = Circle {
+        domain: next_vault_id(change),
+        label: room,
+        terms: [PAIR_TERMS, change].concat(),
+        key_record: own_record,
+        members: &members,
+        only_with: Some(*peer),
+    };
+    let pair_dir = dir.join(state_dir::PAIRS).join(hex::encode(peer.sig_pk));
+    let safety = safety_circle(relay, me, &circle, &pair_dir, key).await?;
+    Ok(safety.agreed.and_then(|agreed| {
+        let other = agreed.members.get(&peer.sig_pk)?;
+        Some(Compared {
+            identity: *peer,
+            words: agreed.words.clone(),
+            pq_key: other.pq_key.clone(),
+            key_record: other.key_record,
+        })
+    }))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PeerWords {
+    pub peer: [u8; 32],
+    pub words: Option<String>,
+    pub is_proposer: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum JoinProgress {
+    Waiting {
+        words: Vec<PeerWords>,
+        confirmed: bool,
+    },
+    Formed {
+        words: Vec<PeerWords>,
+        material: Box<VaultMaterial>,
+    },
+}
+
+fn mark(dir: &Path, name: &str) -> Result<(), NodeError> {
+    std::fs::create_dir_all(dir).map_err(|error| NodeError::Io(error.to_string()))?;
+    crate::durable::create_new(&dir.join(name), &[])
+        .map(drop)
+        .map_err(|error| NodeError::Io(error.to_string()))
+}
+
+fn own_record(me: &Identity, invite: &JoinInvite) -> Result<KeyRecord, NodeError> {
+    let network = ZafeNetwork::from_name(&invite.network)
+        .ok_or_else(|| NodeError::BadTerms("unknown network".into()))?
+        .network_type();
+    KeyRecord::of(me, network, invite.set).map_err(|error| NodeError::Verification(error.to_string()))
+}
+
+pub fn join_dir(base: &Path, invite: &JoinInvite) -> PathBuf {
+    base.join(state_dir::CHANGES)
+        .join(hex::encode(invite.change))
+}
+
+pub async fn join_step<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    invite: &JoinInvite,
+    dir: &Path,
+    key: &FileKey,
+    confirmed_words: &str,
+    rng: &mut R,
+) -> Result<JoinProgress, NodeError> {
+    let my_pk = me.public().sig_pk;
+    relay.join(me, invite.room, invite.join_token).await?;
+    let record = own_record(me, invite)?;
+    let peers: Vec<IdentityPublic> = relay
+        .members(me, invite.room)
+        .await?
+        .members
+        .into_iter()
+        .filter(|member| member.sig_pk != my_pk)
+        .take(MOST_PEERS)
+        .collect();
+    let mut words = Vec::new();
+    let mut proposer = None;
+    for peer in &peers {
+        let compared = compare_with(
+            relay,
+            me,
+            invite.room,
+            &invite.change,
+            record.hash(),
+            peer,
+            dir,
+            key,
+        )
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!("comparing words: {error}");
+            None
+        });
+        let is_proposer = peer.sig_pk == invite.proposer;
+        words.push(PeerWords {
+            peer: peer.sig_pk,
+            words: compared.as_ref().map(|compared| compared.words.clone()),
+            is_proposer,
+        });
+        if is_proposer {
+            proposer = compared;
+        }
+    }
+    let waiting = |words, confirmed| Ok(JoinProgress::Waiting { words, confirmed });
+    let Some(proposer) = proposer else {
+        return waiting(words, false);
+    };
+    if !dir.join(KEYS_SENT).exists() {
+        send_sealed(
+            relay,
+            me,
+            invite.room,
+            &invite.change,
+            (&proposer.identity, &proposer.pq_key),
+            &ChangeMessage::Keys(record.clone()),
+            rng,
+        )
+        .await?;
+        mark(dir, KEYS_SENT)?;
+    }
+    let confirmed = sas::normalize(confirmed_words);
+    if confirmed.is_empty() {
+        return waiting(words, false);
+    }
+    if confirmed != proposer.words {
+        return Err(NodeError::WordsDiffer);
+    }
+    let formed = read_room(relay, me, invite.room, &invite.change)
+        .await?
+        .into_iter()
+        .filter(|(sender, _)| sender.sig_pk == invite.proposer)
+        .find_map(|(_, message)| match message {
+            ChangeMessage::Formed {
+                terms,
+                descriptor,
+                log_key_epoch,
+                log_key,
+                create_token,
+            } => Some((
+                terms,
+                descriptor,
+                LogKey::from_bytes(log_key_epoch, log_key),
+                create_token,
+            )),
+            _ => None,
+        });
+    let Some((terms, descriptor, log_key, create_token)) = formed else {
+        return waiting(words, true);
+    };
+    check_formed(me, invite, &record, &terms, &descriptor)?;
+    let relay = relay.at(&terms.relay_url);
+    Box::pin(read_next_log(&relay, me, &descriptor, &log_key)).await?;
+    let policies = descriptor
+        .policies()
+        .map_err(|error| NodeError::Verification(error.to_string()))?;
+    Ok(JoinProgress::Formed {
+        words,
+        material: Box::new(VaultMaterial {
+            descriptor,
+            log_key_epoch: log_key.epoch,
+            log_key: *log_key.as_bytes(),
+            relay: VaultRelay {
+                url: terms.relay_url,
+                label: next_label(&log_key),
+                create_token,
+            },
+            policies,
+            next: None,
+            before: None,
+        }),
+    })
+}
+
+fn check_formed(
+    me: &Identity,
+    invite: &JoinInvite,
+    record: &KeyRecord,
+    terms: &ChangeTerms,
+    descriptor: &VaultDescriptor,
+) -> Result<(), NodeError> {
+    let refuse = |what: &str| {
+        Err(NodeError::Verification(format!(
+            "the proposer described another vault than the invite ({what}): stop, and ask for a \
+             new invite"
+        )))
+    };
+    let Some(previous) = descriptor.previous else {
+        return refuse("no earlier vault");
+    };
+    let same_change = terms.id(&previous).is_ok_and(|id| id == invite.change);
+    if !same_change || descriptor.vault_id != invite.vault_id() {
+        return refuse("another change");
+    }
+    let same_terms = descriptor.threshold == terms.threshold
+        && descriptor.set == terms.set
+        && descriptor.policy == terms.policy
+        && descriptor.network == invite.network
+        && invite.threshold == terms.threshold
+        && invite.set == terms.set
+        && descriptor.members.len() == usize::from(invite.members);
+    if !same_terms {
+        return refuse("other settings");
+    }
+    let mine = descriptor.member(&me.public().sig_pk);
+    let is_me = mine.is_some_and(|mine| {
+        mine.identity == *me.public()
+            && mine.keys == *record
+            && mine.pq_key == PqKeys::derive(me.seeds()).public().to_bytes()
+    });
+    if !is_me {
+        return refuse("this phone's keys are missing");
+    }
+    let vault = descriptor
+        .vault()
+        .map_err(|error| NodeError::Verification(error.to_string()))?;
+    descriptor
+        .earlier_vaults()
+        .map_err(|error| NodeError::Verification(error.to_string()))?;
+    vault
+        .own_key(&member_seed(me))
+        .map_err(|error| NodeError::Verification(error.to_string()))?;
+    Ok(())
+}
+
+pub async fn join_ready<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    invite: &JoinInvite,
+    material: &VaultMaterial,
+    dir: &Path,
+    backed_up_at: u64,
+    rng: &mut R,
+) -> Result<(), NodeError> {
+    let descriptor = &material.descriptor;
+    let verification = |error: &dyn core::fmt::Display| NodeError::Verification(error.to_string());
+    let vault = descriptor.vault().map_err(|error| verification(&error))?;
+    let vault_hash = descriptor.hash().map_err(|error| verification(&error))?;
+    let signature = sign_ready(
+        &member_seed(me),
+        &vault,
+        &vault_hash,
+        &log_key_hash(&material.log_key()),
+    )
+    .map_err(|error| verification(&error))?;
+    let next_relay = relay.at(&material.relay.url);
+    Box::pin(attest_backup(&next_relay, me, material, backed_up_at, rng)).await?;
+    if dir.join(READY_SENT).exists() {
+        return Ok(());
+    }
+    let message = ChangeMessage::Ready {
+        signature: signature.signature,
+    };
+    let plain = version::encode(Format::ChangeMessage, &message)?;
+    send_fresh(relay, me, &mut SeqCounter::default(), |seq| {
+        Envelope::public(me, invite.room, seq, Kind::Change, &plain)
+            .map_err(|error| NodeError::Protocol(format!("{error:?}")))
+    })
+    .await?;
+    mark(dir, READY_SENT)
+}

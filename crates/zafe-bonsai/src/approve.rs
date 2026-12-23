@@ -326,7 +326,7 @@ pub fn read_live(
             .into_iter()
             .map(|approval| approval.member)
             .collect(),
-        has_cancel: false,
+        cancel_is_signed: false,
     })
 }
 

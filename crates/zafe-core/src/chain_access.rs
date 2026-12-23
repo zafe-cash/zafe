@@ -236,6 +236,46 @@ impl VaultFiles {
         self.write(state_dir::CHANGES_SEEN, Format::ChangesSeen, seen)
     }
 
+    pub fn moves_seen(&self) -> Result<BTreeMap<[u8; 32], u32>, ChainError> {
+        Ok(self
+            .read(state_dir::MOVES_SEEN, Format::ChangesSeen)?
+            .unwrap_or_default())
+    }
+
+    pub fn keep_moves_seen(&self, seen: &BTreeMap<[u8; 32], u32>) -> Result<(), ChainError> {
+        self.write(state_dir::MOVES_SEEN, Format::ChangesSeen, seen)
+    }
+
+    pub(crate) fn record<T: serde::de::DeserializeOwned>(
+        &self,
+        name: &str,
+    ) -> Result<Option<T>, ChainError> {
+        self.read(name, Format::ChangeFile)
+    }
+
+    pub(crate) fn keep_record<T: Serialize>(&self, name: &str, value: &T) -> Result<(), ChainError> {
+        self.write(name, Format::ChangeFile, value)
+    }
+
+    pub(crate) fn keep_record_once<T: Serialize>(
+        &self,
+        name: &str,
+        value: &T,
+    ) -> Result<(), ChainError> {
+        let path = self.dir.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(files)?;
+        }
+        let plain = version::encode(Format::ChangeFile, value).map_err(files)?;
+        crate::durable::create_new(&path, &self.key.seal(name, &plain))
+            .map(drop)
+            .map_err(files)
+    }
+
+    pub(crate) fn key(&self) -> &FileKey {
+        &self.key
+    }
+
     pub fn path(&self) -> &Path {
         &self.dir
     }

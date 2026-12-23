@@ -124,7 +124,7 @@ pub fn stage(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus)
 fn payees_of(payment: &LoggedPayment) -> Vec<PayeeTerms> {
     match &payment.purpose {
         Purpose::Pay(payees) => payees.clone(),
-        Purpose::ToOurselves => Vec::new(),
+        Purpose::ToOurselves | Purpose::Move { .. } | Purpose::FromOld { .. } => Vec::new(),
     }
 }
 
