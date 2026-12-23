@@ -324,6 +324,42 @@ async fn payments_that_share_a_coin_name_each_other_and_the_loser_names_the_winn
 }
 
 #[tokio::test]
+async fn a_cancel_nobody_asked_for_is_told_apart_and_the_count_ignores_what_waited() {
+    let mut terms = regtest_terms();
+    terms.policy = Some(PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    });
+    let mut world = world(23, terms).await;
+    let small = world.members[0].pay(3 * ZEC).await;
+    world.members[1].approve(small).await;
+    world.chain.mine(1);
+    let counted = world.members[2].overview().await.policy.counted;
+    assert!(counted > 3 * ZEC && counted < 4 * ZEC);
+
+    let id = world.members[0].pay(20 * ZEC).await;
+    let seen = world.members[1].overview().await;
+    let deadline = seen.payment(&id).unwrap().approve_by.unwrap();
+    assert_eq!(deadline, world.chain.height() + 3456);
+    world.members[1].approve(id).await;
+    let logged = world.members[2]
+        .at(async |desk| desk.state().payment(&id).unwrap().clone())
+        .await;
+    let vault = world.members[2].material.descriptor.vault().unwrap();
+    let cancel = logged.cancel.as_ref().unwrap();
+    let pczt = Pczt::parse(&cancel.pczt).unwrap();
+    let finished = finish(&pczt, &vault, &cancel.signatures, None, &mut zrng()).unwrap();
+    world.chain.clone().send(&finished.bytes).await.unwrap();
+    world.chain.mine(1);
+    let seen = world.members[0].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.stage, Stage::Cancelled);
+    assert!(payment.nobody_asked_to_cancel && payment.canceller.is_none());
+    assert_eq!(seen.policy.counted, counted);
+}
+
+#[tokio::test]
 async fn enough_declines_close_a_payment_and_time_ends_one() {
     let mut world = world(3, regtest_terms()).await;
     let id = world.members[0].pay(ZEC).await;

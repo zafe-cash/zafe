@@ -101,6 +101,8 @@ pub struct ProposalInfo {
     pub replaced_by: Option<String>,
     pub competes_with: Vec<String>,
     pub lost_to: Option<String>,
+    pub approve_by_height: Option<u32>,
+    pub nobody_asked_to_cancel: bool,
 }
 
 pub struct ReviewInfo {
@@ -133,6 +135,7 @@ pub struct PolicyChangeInfo {
 pub struct PolicyInfo {
     pub height: u32,
     pub now: Option<SpendingPolicy>,
+    pub counted_zat: u64,
     pub next_height: Option<u32>,
     pub next: Option<SpendingPolicy>,
     pub changes: Vec<PolicyChangeInfo>,
@@ -262,6 +265,8 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
             .map(ToString::to_string)
             .collect(),
         lost_to: payment.lost_to.map(|id| id.to_string()),
+        approve_by_height: payment.approve_by,
+        nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         id,
     }
 }
@@ -424,6 +429,7 @@ pub fn vault_policy(
     Ok(PolicyInfo {
         height: seen.tip.height,
         now: seen.policy.now.map(info_of_rules),
+        counted_zat: seen.policy.counted,
         next_height: next.map(|(height, _)| height),
         next: next.and_then(|(_, rules)| rules).map(info_of_rules),
         changes: seen

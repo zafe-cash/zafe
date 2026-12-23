@@ -51,6 +51,7 @@ rust.ProposalInfo _proposal(
   sentAnyway: false,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 Future<void> _loadFonts() async {

@@ -370,6 +370,7 @@ fn describe(status: PaymentStatus) -> String {
         PaymentStatus::Approved => "approved".into(),
         PaymentStatus::Mined { height } => format!("mined at {height}"),
         PaymentStatus::CoinsSpentElsewhere { height } => format!("cancelled at {height}"),
+        PaymentStatus::NotApprovedInTime => "not approved in time".into(),
         PaymentStatus::Expired => "expired".into(),
     }
 }

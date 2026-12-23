@@ -37,6 +37,7 @@ ProposalInfo proposal(
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
   canceller: canceller,
 );
 

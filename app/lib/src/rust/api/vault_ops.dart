@@ -353,6 +353,7 @@ class PolicyChangeInfo {
 class PolicyInfo {
   final int height;
   final SpendingPolicy? now;
+  final BigInt countedZat;
   final int? nextHeight;
   final SpendingPolicy? next;
   final List<PolicyChangeInfo> changes;
@@ -360,6 +361,7 @@ class PolicyInfo {
   const PolicyInfo({
     required this.height,
     this.now,
+    required this.countedZat,
     this.nextHeight,
     this.next,
     required this.changes,
@@ -369,6 +371,7 @@ class PolicyInfo {
   int get hashCode =>
       height.hashCode ^
       now.hashCode ^
+      countedZat.hashCode ^
       nextHeight.hashCode ^
       next.hashCode ^
       changes.hashCode;
@@ -380,6 +383,7 @@ class PolicyInfo {
           runtimeType == other.runtimeType &&
           height == other.height &&
           now == other.now &&
+          countedZat == other.countedZat &&
           nextHeight == other.nextHeight &&
           next == other.next &&
           changes == other.changes;
@@ -407,6 +411,8 @@ class ProposalInfo {
   final String? replacedBy;
   final List<String> competesWith;
   final String? lostTo;
+  final int? approveByHeight;
+  final bool nobodyAskedToCancel;
 
   const ProposalInfo({
     required this.id,
@@ -430,6 +436,8 @@ class ProposalInfo {
     this.replacedBy,
     required this.competesWith,
     this.lostTo,
+    this.approveByHeight,
+    required this.nobodyAskedToCancel,
   });
 
   @override
@@ -454,7 +462,9 @@ class ProposalInfo {
       canceller.hashCode ^
       replacedBy.hashCode ^
       competesWith.hashCode ^
-      lostTo.hashCode;
+      lostTo.hashCode ^
+      approveByHeight.hashCode ^
+      nobodyAskedToCancel.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -481,7 +491,9 @@ class ProposalInfo {
           canceller == other.canceller &&
           replacedBy == other.replacedBy &&
           competesWith == other.competesWith &&
-          lostTo == other.lostTo;
+          lostTo == other.lostTo &&
+          approveByHeight == other.approveByHeight &&
+          nobodyAskedToCancel == other.nobodyAskedToCancel;
 }
 
 enum ProposalStage {

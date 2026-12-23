@@ -88,6 +88,7 @@ pub struct InviteInfo {
     pub members: u16,
     pub creator_hex: String,
     pub relay_url: String,
+    pub policy: Option<SpendingPolicy>,
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -100,6 +101,11 @@ pub fn parse_invite(invite: String) -> Result<InviteInfo, ZafeError> {
         members: i.members,
         creator_hex: hex::encode(i.creator),
         relay_url: i.relay_url,
+        policy: i.terms.policy.map(|policy| SpendingPolicy {
+            limit_zat: policy.limit,
+            period_days: policy.period_days,
+            delay_days: policy.delay_days,
+        }),
     })
 }
 

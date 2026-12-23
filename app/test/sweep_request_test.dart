@@ -51,6 +51,8 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     replacedBy: p.replacedBy,
     competesWith: p.competesWith,
     lostTo: p.lostTo,
+    approveByHeight: p.approveByHeight,
+    nobodyAskedToCancel: p.nobodyAskedToCancel,
   );
   await tester.pumpWidget(
     ProviderScope(
