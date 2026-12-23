@@ -14,6 +14,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/point_row.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
+import 'package:zafe/src/features/onboarding/onboarding_art.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
@@ -36,7 +37,7 @@ Widget _tag(BuildContext context, String label, {bool joins = false}) =>
 
 Widget _signersTab({
   List<String> keys = members3,
-  Set<String> saved = const {me, maya, ravi},
+  Set<String> saved = const {me, maya},
   bool menu = false,
   Widget? top,
 }) => Builder(
@@ -150,9 +151,7 @@ Widget _whatHappens({required bool policy, required String backups}) => Column(
       title: policy
           ? 'The money moves 2 days after the first approval'
           : 'The money moves when 2 of 3 approve',
-      body: policy
-          ? 'From the second approval until it moves, nobody can pay from the vault.'
-          : 'All 142.3748 $kTicker, at once.',
+      body: policy ? 'No new payments once 2 approve.' : 'At once.',
     ),
     PointRow(
       icon: AppIcons.lock,
@@ -170,14 +169,21 @@ Widget _plan({
   String? was,
   bool policy = true,
   String cta = 'Propose and invite',
-  String backups =
-      'Nina saves one, and each signer who approves saves one first.',
+  String backups = 'Nina, and each signer before approving.',
   String? warning,
+  Widget? blocked,
 }) => Builder(
   builder: (context) => Screen2(
     title: title,
-    bottom: [ActionButton(label: cta, onPressed: () async {})],
+    bottom: [
+      ActionButton(
+        label: cta,
+        enabled: blocked == null,
+        onPressed: () async {},
+      ),
+    ],
     children: [
+      if (blocked != null) ...[blocked, gapM],
       ...top,
       gapM,
       MobileSurfaceCard(
@@ -267,20 +273,20 @@ Widget _head({
 
 const _moveStrip = Strip(
   'Vault would move 2 days after the first approval',
-  body:
-      '142.3748 $kTicker goes to the new address. After 2 approve, nobody can pay until it moves.',
+  body: '142.3748 $kTicker moves. No new payments once 2 approve.',
 );
 
 const _moveDated = Strip(
   'Vault would move $goesOutDay',
-  body:
-      'Around 10:00. 142.3748 $kTicker goes to the new address. After you approve, nobody can pay until it moves.',
+  body: '142.3748 $kTicker moves. No new payments once you approve.',
 );
+
+const _joiner = 'Nina (0b92e4...9d8c)';
 
 List<TimelineStep> _todo(int at, {String who = 'Nina'}) => [
   TimelineStep(
     at > 0 ? stDone : stNow,
-    'Compare safety words with $who',
+    at > 0 ? 'Compare safety words with $who' : 'Compare safety words',
     at > 0 ? 'They matched' : null,
   ),
   TimelineStep(
@@ -291,7 +297,7 @@ List<TimelineStep> _todo(int at, {String who = 'Nina'}) => [
   TimelineStep(
     stNow,
     'Approve',
-    at > 1 ? 'Ready: you and Nina. Maya hasn\'t saved hers.' : null,
+    at > 1 ? 'You and Nina are ready. Maya isn\'t.' : null,
   ),
 ].sublist(0, 3);
 
@@ -346,11 +352,6 @@ Widget _wordsCard(String with_, String words, String state, bool done) =>
         );
       },
     );
-
-const _history = [
-  TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
-  TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
-];
 
 Widget _invite() => Builder(
   builder: (context) {
@@ -497,6 +498,27 @@ Future<void> _tapText(WidgetTester tester, String text) async {
   await tester.tap(find.text(text).last);
 }
 
+Widget _wordsScreen() => Screen2(
+  title: 'Check with Nina',
+  bottom: [
+    ActionButton(
+      label: 'They match',
+      icon: AppIcons.check,
+      onPressed: () async {},
+    ),
+    gap,
+    ghost('They don\'t match'),
+  ],
+  children: const [
+    SetupSafetyWordsCard(
+      words: _words,
+      waiting: 0,
+      note:
+          'Ask Nina to read hers to you, on a call or in person. If they differ, someone else holds her invite.',
+    ),
+  ],
+);
+
 List<Shot> signerShots() => [
   Shot('signers', baseOverrides(), child: _signersTab),
   Shot('signer-menu', baseOverrides(), child: _signersTab, after: _openMenu),
@@ -506,6 +528,32 @@ List<Shot> signerShots() => [
     child: () => Builder(
       builder: (context) => _plan(
         title: 'Replace Ravi',
+        top: [
+          const Strip(
+            'Has Ravi got his backup?',
+            body: 'He can restore it on a new phone and nothing changes.',
+            icon: AppIcons.help,
+          ),
+          gapM,
+          _leaving(context, ravi),
+          gapM,
+          ..._newSigner('Nina'),
+        ],
+        send: '2 of 3 to send',
+      ),
+    ),
+  ),
+  Shot(
+    'replace-blocked',
+    baseOverrides(),
+    child: () => Builder(
+      builder: (context) => _plan(
+        title: 'Replace Ravi',
+        blocked: const Alert(
+          'A policy change is scheduled',
+          body:
+              'Signers can change after $goesOutDay, or once it is cancelled.',
+        ),
         top: [_leaving(context, ravi), gapM, ..._newSigner('Nina')],
         send: '2 of 3 to send',
       ),
@@ -531,7 +579,7 @@ List<Shot> signerShots() => [
         send: '2 of 2 to send',
         was: 'Now 2 of 3',
         cta: 'Propose',
-        backups: 'Each signer who approves saves one first.',
+        backups: 'Each signer before approving.',
         warning:
             'Every signer must approve every payment. One phone lost without a backup locks the vault.',
       ),
@@ -545,8 +593,7 @@ List<Shot> signerShots() => [
       children: const [
         Strip(
           'Waiting for Nina to join',
-          body:
-              'Nothing changes until she has. The invite works until Fri, Dec 25.',
+          body: 'The invite works until Fri, Dec${nb}25.',
           icon: AppIcons.user,
         ),
         gapM,
@@ -562,8 +609,8 @@ List<Shot> signerShots() => [
       needsYou: [
         RequestCard(
           tileKey: nina,
-          who: 'Nina joined',
-          detail: 'Nina replaces Ravi. Compare safety words with her.',
+          who: 'Someone joined with Nina\'s invite',
+          detail: 'Compare safety words to know it is her.',
           action: 'Review',
           onTap: () {},
           onAction: () {},
@@ -577,33 +624,10 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       children: [History(_todo(0))],
-      bottom: [primary('Compare words with Nina'), gap, ghost('Take back')],
+      bottom: [primary('Compare safety words'), gap, ghost('Take back')],
     ),
   ),
-  Shot(
-    'change-words',
-    baseOverrides(),
-    child: () => Screen2(
-      title: 'Check with Nina',
-      bottom: [
-        ActionButton(
-          label: 'They match',
-          icon: AppIcons.check,
-          onPressed: () async {},
-        ),
-        gap,
-        ghost('They don\'t match'),
-      ],
-      children: const [
-        SetupSafetyWordsCard(
-          words: _words,
-          waiting: 0,
-          note:
-              'Ask Nina to read hers to you, on a call or in person. If they differ, someone else may hold her invite.',
-        ),
-      ],
-    ),
-  ),
+  Shot('change-words', baseOverrides(), child: _wordsScreen),
   Shot(
     'change-words-confirm',
     baseOverrides(),
@@ -623,8 +647,7 @@ List<Shot> signerShots() => [
             onPressed: () => showAppConfirm(
               context,
               title: 'The words differ?',
-              body:
-                  'You won\'t be able to approve this change. Someone else may hold Nina\'s invite.',
+              body: 'This phone won\'t approve the change.',
               confirmLabel: 'They differ',
               cancelLabel: 'Check again',
             ),
@@ -636,7 +659,7 @@ List<Shot> signerShots() => [
             words: _words,
             waiting: 0,
             note:
-                'Ask Nina to read hers to you, on a call or in person. If they differ, someone else may hold her invite.',
+                'Ask Nina to read hers to you, on a call or in person. If they differ, someone else holds her invite.',
           ),
         ],
       ),
@@ -650,12 +673,12 @@ List<Shot> signerShots() => [
     child: () => _change(
       children: const [
         Alert(
-          'Your words with Nina differed',
+          'The words differed',
           body:
-              'This phone won\'t approve the change. Someone else may hold her invite. Tell Maya before she approves.',
+              'Someone else may hold Nina\'s invite. Tell Maya not to approve.',
         ),
         gapM,
-        History(_history),
+        History([TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00')]),
       ],
       bottom: const [Quiet('Take back and invite again')],
     ),
@@ -676,7 +699,7 @@ List<Shot> signerShots() => [
     'change-step-approve',
     baseOverrides(),
     child: () => _change(
-      children: [_moveStrip, gapM, History(_todo(2))],
+      children: [_moveDated, gapM, History(_todo(2))],
       bottom: [
         ActionButton(
           label: 'Approve',
@@ -696,7 +719,7 @@ List<Shot> signerShots() => [
         RequestCard(
           tileKey: maya,
           who: 'Maya asks to change signers',
-          detail: 'Nina replaces Ravi. Still 2 of 3 to send.',
+          detail: '$_joiner replaces Ravi',
           action: 'Review',
           onTap: () {},
           onAction: () {},
@@ -710,8 +733,13 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
-      children: [_moveStrip, gapM, History(_todo(0))],
-      bottom: [primary('Compare words with Nina'), gap, ghost('Not now')],
+      what: '$_joiner replaces Ravi',
+      children: [
+        _moveStrip,
+        gapM,
+        History(_todo(0, who: 'Nina')),
+      ],
+      bottom: [primary('Compare safety words'), gap, ghost('Not now')],
     ),
   ),
   Shot(
@@ -719,12 +747,12 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
+      what: '$_joiner replaces Ravi',
       children: const [
         _moveDated,
         gapM,
         History([
           TimelineStep(stDone, 'Proposed by Maya', 'Dec 22, 10:00'),
-          TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
           TimelineStep(stDone, 'Approved by Maya', 'Dec 22, 15:10'),
           TimelineStep(stDone, 'Your words with Nina matched'),
           TimelineStep(stDone, 'Your new backup is saved'),
@@ -732,13 +760,52 @@ List<Shot> signerShots() => [
       ],
       bottom: [
         ActionButton(
-          label: 'Approve and start the wait',
+          label: 'Approve',
           icon: AppIcons.check,
           onPressed: () async {},
         ),
         gap,
         ghost('Not now'),
       ],
+    ),
+  ),
+  Shot(
+    'change-ask-with-payment',
+    baseOverrides(),
+    child: () => _change(
+      line: 'Maya asks to change signers',
+      what: '$_joiner replaces Ravi',
+      children: [
+        const Strip(
+          'Vault would move $goesOutDay',
+          body:
+              '62.3748 $kTicker moves. 80 $kTicker stays for the payment going out $goesOutDay. Payments still collecting approvals are dropped.',
+        ),
+        gapM,
+        History(_todo(0, who: 'Nina')),
+      ],
+      bottom: [primary('Compare safety words'), gap, ghost('Not now')],
+    ),
+  ),
+  Shot(
+    'change-ask-strands',
+    baseOverrides(),
+    child: () => _change(
+      line: 'Maya asks to change signers',
+      leaves: ravi,
+      what: '3 signers replaced',
+      sub: 'Still 3 of 5 to send',
+      children: [
+        const Note(
+          'After this, money sent to the old address can\'t be moved.',
+          warning: true,
+        ),
+        gapM,
+        _moveStrip,
+        gapM,
+        History(_todo(0, who: 'them')),
+      ],
+      bottom: [primary('Compare safety words'), gap, ghost('Not now')],
     ),
   ),
   Shot(
@@ -774,16 +841,17 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
+      what: '$_joiner replaces Ravi',
       children: [
         const Strip(
           'Vault moves when 2 of 3 approve',
-          body: '142.3748 $kTicker goes to the new address at once.',
+          body: 'All 142.3748 $kTicker, at once. Check with Ravi first.',
           icon: AppIcons.wallet,
         ),
         gapM,
-        History(_todo(0)),
+        History(_todo(0, who: 'Nina')),
       ],
-      bottom: [primary('Compare words with Nina'), gap, ghost('Not now')],
+      bottom: [primary('Compare safety words'), gap, ghost('Not now')],
     ),
   ),
   Shot(
@@ -793,24 +861,72 @@ List<Shot> signerShots() => [
       children: const [
         Strip(
           'Vault moves $goesOutDay',
-          body: 'Around 10:00. Nobody can pay from the vault until then.',
+          body: 'No new payments until then.',
           ring: 0.35,
         ),
         gapM,
         History([
-          ..._history,
+          TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
           TimelineStep(stDone, 'Approved by You', 'Dec 22, 14:05'),
           TimelineStep(stDone, 'Approved by Maya', 'Dec 22, 15:10'),
         ]),
       ],
-      bottom: [ghost('Call it off (needs 2 of 3)')],
+      bottom: [ghost('Cancel the change (2 of 3)')],
+    ),
+  ),
+  Shot(
+    'change-cancel-ask',
+    baseOverrides(),
+    child: () => _change(
+      line: 'Maya asks to cancel the signer change',
+      what: 'Ravi stays',
+      sub: 'Nina doesn\'t join. Nothing moves.',
+      children: const [
+        Strip(
+          'Needs 2 of 3 before $goesOutDay',
+          body: 'Otherwise the vault moves as planned.',
+        ),
+        gapM,
+        History([
+          TimelineStep(stDone, 'Cancel asked by Maya', 'Dec 23, 09:15'),
+        ]),
+      ],
+      bottom: [
+        ActionButton(
+          label: 'Approve',
+          icon: AppIcons.check,
+          onPressed: () async {},
+        ),
+        gap,
+        ghost('Not now'),
+      ],
+    ),
+  ),
+  Shot(
+    'change-ended',
+    baseOverrides(),
+    child: () => _change(
+      children: const [
+        Strip(
+          'Not finished in time',
+          body: 'Nothing moved. The vault works as before.',
+          icon: AppIcons.cross,
+        ),
+        gapM,
+        History([
+          TimelineStep(stDone, 'Proposed by You', 'Dec 22, 10:00'),
+          TimelineStep(stDone, 'Approved by You', 'Dec 22, 14:05'),
+          TimelineStep(stFailed, 'Not approved by a second signer'),
+        ]),
+      ],
+      bottom: const [Quiet('Propose again')],
     ),
   ),
   Shot(
     'home-change-waiting',
     baseOverrides(),
     child: () => ProtoHome(
-      heldText: 'No payments until $goesOutDay',
+      heldText: 'No new payments until $goesOutDay',
       canPay: false,
       inProgress: const [
         StepRow(
@@ -844,7 +960,7 @@ List<Shot> signerShots() => [
       notices: const [
         Alert(
           'The vault has a new address',
-          body: 'Give it to whoever pays you. Stop using the old one.',
+          body: 'Give it to whoever pays you.',
           chevron: true,
         ),
       ],
@@ -852,7 +968,7 @@ List<Shot> signerShots() => [
         const StepRow(
           icon: AppIcons.users,
           title: 'Signers changed',
-          detail: 'Nina replaced Ravi · Dec 24, 10:02',
+          detail: 'Nina replaced Ravi · Dec 24, 14:10',
         ),
         ...recentRows(),
       ],
@@ -874,8 +990,7 @@ List<Shot> signerShots() => [
       address: _newAddress,
       strip: const Strip(
         'New since Dec 24',
-        body:
-            'Stop using the old address. Money sent there needs 2 of its signers to move.',
+        body: 'Stop using the old address.',
         icon: AppIcons.warningCircle,
       ),
       lines: const [
@@ -917,9 +1032,9 @@ List<Shot> signerShots() => [
       total: 142.3747,
       notices: const [
         Alert(
-          '0.5 $kTicker at an old address can\'t be moved from here',
+          '0.5 $kTicker at an old address can\'t be moved',
           body:
-              'It needs 2 of that address\'s 3 signers. Only you are still in this vault.',
+              'It needs 2 of its 3 signers. Only you are still in this vault.',
         ),
       ],
       recent: recentRows(),
@@ -929,13 +1044,14 @@ List<Shot> signerShots() => [
     'leaver-home',
     baseOverrides(),
     child: () => ProtoHome(
-      heldText: 'No payments until $goesOutDay',
+      heldText: 'No new payments until $goesOutDay',
       canPay: false,
-      notices: const [
-        Alert(
-          'You leave Grants on $goesOutDay',
-          body: 'Maya and Alex approved replacing you with Nina.',
-          chevron: true,
+      inProgress: const [
+        StepRow(
+          icon: AppIcons.users,
+          leading: WaitRing(0.35),
+          title: 'You leave Grants $goesOutDay',
+          detail: 'Alex and Maya approved replacing you',
         ),
       ],
       recent: recentRows(),
@@ -947,23 +1063,22 @@ List<Shot> signerShots() => [
     child: () => _change(
       line: 'Alex asked to change signers',
       leaves: me,
-      what: 'Nina replaces you',
+      what: '$_joiner replaces you',
       children: const [
         Strip(
           'Vault moves $goesOutDay',
           body:
-              'Around 10:00. After that you are no longer a signer. One signer can\'t stop it.',
+              'After that you are no longer a signer. One signer can\'t stop it.',
           ring: 0.35,
         ),
         gapM,
         History([
           TimelineStep(stDone, 'Proposed by Alex', 'Dec 22, 10:00'),
-          TimelineStep(stDone, 'Nina joined', 'Dec 22, 11:30'),
           TimelineStep(stDone, 'Approved by Alex', 'Dec 22, 14:05'),
           TimelineStep(stDone, 'Approved by Maya', 'Dec 22, 15:10'),
         ]),
       ],
-      bottom: [ghost('Call it off (needs 2 of 3)')],
+      bottom: [ghost('Cancel the change (2 of 3)')],
     ),
   ),
   Shot(
@@ -975,8 +1090,7 @@ List<Shot> signerShots() => [
       children: const [
         Strip(
           'You left Grants on Dec 24',
-          body:
-              'Nina replaced you. Your key still counts at the old address: its signers may ask you to help move money sent there.',
+          body: 'Your key still opens the old address. Keep your backup.',
           icon: AppIcons.user,
         ),
       ],
@@ -986,26 +1100,34 @@ List<Shot> signerShots() => [
     'nina-join',
     baseOverrides(),
     child: () =>
-        joinScreen(fact: 'You replace Ravi · 2 of 3 signers', name: 'Nina'),
+        joinScreen(fact: 'Alex invites you · 2 of 3 signers', name: 'Nina'),
   ),
   Shot(
     'nina-words',
     baseOverrides(),
     child: () => Screen2(
       title: 'Joining Grants',
-      bottom: [ghost('Leave')],
+      bottom: [
+        ActionButton(
+          label: 'They match',
+          icon: AppIcons.check,
+          onPressed: () async {},
+        ),
+        gap,
+        ghost('They don\'t match'),
+      ],
       children: [
-        const Note(
-          'Each signer compares four words with you, on a call or in person. If theirs differ, tap Leave.',
-          start: true,
+        const SetupSafetyWordsCard(
+          words: _words,
+          waiting: 0,
+          note:
+              'Read these to Alex, who invited you, on a call or in person. If Alex\'s differ, stop.',
         ),
         gapM,
-        _wordsCard('Alex', _words, 'Alex says they match', true),
-        gapS,
         _wordsCard(
-          'Maya',
+          '5e17b2...8c9d',
           'ocean timber lamp verify',
-          'Not compared yet',
+          'They will ask you for these',
           false,
         ),
       ],
@@ -1024,7 +1146,6 @@ List<Shot> signerShots() => [
       children: const [
         History([
           TimelineStep(stDone, 'Words with Alex matched'),
-          TimelineStep(stDone, 'Words with Maya matched'),
           TimelineStep(
             stNow,
             'Save your backup',
@@ -1041,34 +1162,57 @@ List<Shot> signerShots() => [
       title: 'Joining Grants',
       bottom: [ghost('Leave')],
       children: const [
-        Strip(
-          'Needs 2 approvals',
-          body:
-              'The vault moves 2 days after the first one. Then you are a signer.',
-          ring: 0.1,
-        ),
+        Strip('Waiting for the signers to approve', icon: AppIcons.users),
         gapM,
         History([
           TimelineStep(stDone, 'Words with Alex matched'),
-          TimelineStep(stDone, 'Words with Maya matched'),
           TimelineStep(stDone, 'Backup saved'),
-          TimelineStep(stDone, 'Approved by Alex', 'Dec 22, 14:05'),
         ]),
       ],
     ),
   ),
   Shot(
-    'nina-home',
+    'nina-ended',
     baseOverrides(),
-    child: () => ProtoHome(
-      total: 142.3747,
-      notices: const [
+    child: () => Screen2(
+      title: 'Joining Grants',
+      bottom: [ghost('Remove from this phone')],
+      children: const [
         Strip(
-          'You are a signer of Grants',
-          body: 'Since Dec 24. Its balance and payments are public.',
-          icon: AppIcons.checkCircle,
+          'The signers didn\'t finish this',
+          body: 'You are not a signer. Ask Alex for a new invite.',
+          icon: AppIcons.cross,
         ),
       ],
+    ),
+  ),
+  Shot(
+    'nina-welcome',
+    baseOverrides(),
+    child: () => Builder(
+      builder: (context) => Screen2(
+        title: 'Grants',
+        bottom: [primary('Open Grants')],
+        children: [
+          const OnboardingBanner('join_doorway'),
+          gapM,
+          Text(
+            'You\'re a signer of Grants',
+            textAlign: TextAlign.center,
+            style: AppTypography.headlineLarge.copyWith(
+              color: context.colors.text.accent,
+            ),
+          ),
+          gap,
+          Text(
+            '2 of 3, with Alex and Maya',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMedium.copyWith(
+              color: context.colors.text.secondary,
+            ),
+          ),
+        ],
+      ),
     ),
   ),
 ];

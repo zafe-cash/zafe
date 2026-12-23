@@ -33,7 +33,6 @@ class _ApproveState extends State<_Approve> {
             child: requestScreen(
               wait: waitPill,
               first: true,
-              approve: 'Approve and start the wait',
               onApprove: () =>
                   Future<void>.delayed(const Duration(milliseconds: 700)),
               onDone: () {
@@ -194,9 +193,7 @@ void main() {
       }
     }
 
-    await record('approve', const _Approve(), [
-      ('Approve and start the wait', 3000),
-    ]);
+    await record('approve', const _Approve(), [('Approve', 3000)]);
     await record('cancel', const _Cancel(), [
       ('Cancel payment', 900),
       ('Cancel payment', 900),

@@ -24,9 +24,9 @@ import 'ui3_kit.dart';
 
 const kTicker = kZcashDefaultCurrencyTicker;
 const goesOutDay = 'Thu, Dec\u00a024';
-const goesOutTime = 'Thu, Dec\u00a024, around\u00a010:00';
+const goesOutTime = 'Thu, Dec\u00a024';
 const approveByDay = 'Wed, Dec\u00a023';
-const approveByTime = 'Wed, Dec\u00a023, around\u00a010:00';
+const approveByTime = 'Wed, Dec\u00a023';
 const sendByDay = 'Sat, Dec 26';
 const payeeShort = 'u1k3v8m .... f6d8s0a';
 
@@ -445,6 +445,9 @@ class ProtoHome extends ConsumerWidget {
           MobileTopNav.account(
             accountName: 'Grants',
             syncLabel: sync,
+            syncLabelColor: sync == 'Synced'
+                ? null
+                : context.colors.text.warning,
             avatar: const VaultEmblem(vaultId: vaultId),
           ),
           Expanded(
@@ -617,7 +620,7 @@ class RuleCard extends StatelessWidget {
           const DetailDivider(),
           part(
             'Above that',
-            'Goes out $delay after it is proposed, unless a signer cancels it. Approve in the first day.',
+            'Goes out $delay after it is proposed. Needs its approvals in the first day. Any signer can cancel.',
           ),
         ],
       ),

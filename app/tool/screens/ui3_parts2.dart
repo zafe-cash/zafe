@@ -218,6 +218,9 @@ class ToChip extends StatelessWidget {
   final bool onCard;
   final bool first;
 
+  static const whole =
+      'u1k3v8m2 q9x7h5f4 d6s8a0p2 o4i6u8y0 t2r4e6w8 q0z9x7c5 v3b1n2m4 l6k8j0h2 g4f6d8s0a';
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -247,7 +250,7 @@ class ToChip extends StatelessWidget {
               const SizedBox(width: AppSpacing.xxs),
               Flexible(
                 child: Text(
-                  'To u1k3v8m$nb....${nb}f6d8s0a',
+                  first ? 'To $whole' : 'To u1k3v8m$nb....${nb}f6d8s0a',
                   style: AppTypography.codeSmall.copyWith(
                     color: onCard ? card.text : colors.text.accent,
                   ),
@@ -390,7 +393,7 @@ class Screen2 extends StatelessWidget {
               title: title,
               onBack: () {},
               titleMaxLines: scale > 1.3 ? 2 : 1,
-              height: scale > 1.3 ? 104 : 72,
+              height: scale > 1.3 ? 132 : 72,
             ),
             Expanded(
               child: LayoutBuilder(
@@ -531,4 +534,4 @@ class PaymentPage2 extends StatelessWidget {
 
 const message = DetailRow(label: 'Message', value: 'Q1 grants');
 const fee = DetailRow(label: 'Network fee', value: '0.0001 $kTicker');
-const holds = DetailRow(label: 'Holds', value: '100 $kTicker until then');
+const holds = DetailRow(label: 'Holds', value: '100 $kTicker (80 + 20 change)');

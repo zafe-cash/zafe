@@ -129,13 +129,13 @@ Widget _editor({required String limit, required Widget applies, String? was}) =>
         if (was != null) ...[gap, Note(was, start: true)],
         gapM,
         const Choices(
-          label: 'In any',
+          label: 'Every',
           options: ['1 day', '7 days', '30 days'],
           selected: '7 days',
         ),
         gapM,
         const Choices(
-          label: 'Above it, goes out after',
+          label: 'Over the limit, goes out after',
           options: ['2 days', '4 days', '8 days'],
           selected: '2 days',
         ),
@@ -221,29 +221,63 @@ Widget _enforced(BuildContext context) => MobileModalScaffold(
 
 Widget _policyAsk({
   required String what,
-  required String now,
+  required String rest,
+  required String tag,
+  required bool warn,
   required Widget strip,
-  Widget? rule,
-}) => Screen2(
-  title: 'Policy change',
-  bottom: [
-    ActionButton(
-      label: 'Approve',
-      icon: AppIcons.check,
-      doneLabel: 'Approved',
-      onPressed: () async {},
-    ),
-    gap,
-    ghost('Not now'),
-  ],
-  children: [
-    ChangeAsk(
-      asker: maya,
-      line: 'Maya asks to change the spending policy',
-      what: what,
-      was: now,
+  required String approve,
+}) => Builder(
+  builder: (context) {
+    final colors = context.colors;
+    return Screen2(
+      title: 'Policy change',
+      bottom: [
+        ActionButton(
+          label: approve,
+          icon: AppIcons.check,
+          doneLabel: 'Approved',
+          onPressed: () async {},
+        ),
+        gap,
+        ghost('Not now'),
+      ],
       children: [
-        if (rule != null) ...[rule, gapS],
+        gapM,
+        const Center(child: SignerTile(keyHex: maya, size: 56)),
+        gapS,
+        Text(
+          'Maya asks to change the spending policy',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
+        gap,
+        Text(
+          what,
+          textAlign: TextAlign.center,
+          style: AppTypography.headlineLarge.copyWith(
+            color: colors.text.accent,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          rest,
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
+        gap,
+        Text(
+          tag,
+          textAlign: TextAlign.center,
+          style: AppTypography.labelLarge.copyWith(
+            color: warn ? colors.text.warning : colors.text.brand,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        gapM,
         strip,
         gapM,
         const History([
@@ -251,8 +285,8 @@ Widget _policyAsk({
           TimelineStep(stDone, 'Approved by Maya', 'Dec 22, 10:00'),
         ]),
       ],
-    ),
-  ],
+    );
+  },
 );
 
 Widget _create({required bool policy}) => Builder(
@@ -330,13 +364,13 @@ Widget _create({required bool policy}) => Builder(
           const Field('50', suffix: kTicker),
           gapM,
           const Choices(
-            label: 'In any',
+            label: 'Every',
             options: ['1 day', '7 days', '30 days'],
             selected: '7 days',
           ),
           gapM,
           const Choices(
-            label: 'Above it, goes out after',
+            label: 'Over the limit, goes out after',
             options: ['2 days', '4 days', '8 days'],
             selected: '2 days',
           ),
@@ -393,7 +427,7 @@ Widget joinScreen({required String fact, String name = ''}) => Builder(
         Field(name, hint: 'Shown to the other signers'),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Join only if you expected this invite. You\'ll compare safety words with the signers first.',
+          'Join only if you expected this invite. Its balance and payments are public.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
       ],
@@ -455,19 +489,6 @@ List<Shot> policyShots() => [
     child: () => _on(bottom: [const Quiet('Change'), gap, ghost('Turn off')]),
   ),
   Shot(
-    'policy-on-3of4',
-    baseOverrides(),
-    child: () => _on(
-      k: 3,
-      n: 4,
-      under: const Note(
-        'With 3 of 4, signers on other software can block a cancel.',
-        start: true,
-      ),
-      bottom: [const Quiet('Change'), gap, ghost('Turn off')],
-    ),
-  ),
-  Shot(
     'policy-enforced',
     baseOverrides(),
     child: () => Builder(
@@ -497,7 +518,7 @@ List<Shot> policyShots() => [
       applies: const Strip(
         'Applies $goesOutDay',
         body:
-            'Around 10:00, if 2 of 3 approve by $approveByDay. A looser policy always waits. It can\'t be taken back.',
+            'If 2 of 3 approve by $approveByDay. Looser, so it waits. Undoing it needs 2 of 3.',
       ),
     ),
   ),
@@ -509,7 +530,7 @@ List<Shot> policyShots() => [
       was: 'Now 50 $kTicker',
       applies: const Strip(
         'Applies when 2 of 3 approve',
-        body: 'A stricter policy doesn\'t wait. It can\'t be taken back.',
+        body: 'Stricter, so it doesn\'t wait. Undoing it needs 2 of 3.',
         icon: AppIcons.checkCircle,
       ),
     ),
@@ -521,7 +542,7 @@ List<Shot> policyShots() => [
       top: const Strip(
         'Needs 1 more approval by $approveByDay',
         body:
-            'You proposed up to 200 $kTicker in 7 days. It would apply $goesOutDay. If nobody approves, it lapses.',
+            'Limit 200 $kTicker, now 50. Would apply $goesOutDay. Lapses if nobody approves.',
         ring: 0.2,
       ),
     ),
@@ -532,11 +553,10 @@ List<Shot> policyShots() => [
     child: () => _on(
       top: const Strip(
         'Changes $goesOutDay',
-        body:
-            'Around 10:00, to up to 200 $kTicker in 7 days. Approved by Maya and you.',
+        body: 'Limit 200 $kTicker, now 50. Approved by Maya and you.',
         ring: 0.35,
       ),
-      bottom: [ghost('Keep 50 $kTicker (needs 2 of 3)')],
+      bottom: [ghost('Cancel the change (2 of 3)')],
     ),
   ),
   Shot(
@@ -547,7 +567,7 @@ List<Shot> policyShots() => [
         RequestCard(
           tileKey: maya,
           who: 'Maya asks to change the policy',
-          detail: 'Up to 200 $kTicker in 7 days, now 50',
+          detail: 'Limit 200 $kTicker, now 50',
           action: 'Review',
           onTap: () {},
           onAction: () {},
@@ -560,12 +580,14 @@ List<Shot> policyShots() => [
     'policy-ask-looser',
     baseOverrides(),
     child: () => _policyAsk(
-      what: 'New spending policy',
-      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
-      rule: const RuleCard(limit: '200'),
+      what: 'Limit 50 → 200 $kTicker',
+      rest: 'Still every 7 days, out after 2 days',
+      tag: 'Looser',
+      warn: true,
+      approve: 'Approve looser policy',
       strip: const Strip(
         'Would apply $goesOutDay',
-        body: 'Around 10:00. Until then the current policy holds.',
+        body: 'Lapses if not approved by $approveByDay.',
       ),
     ),
   ),
@@ -573,9 +595,11 @@ List<Shot> policyShots() => [
     'policy-ask-stricter',
     baseOverrides(),
     child: () => _policyAsk(
-      what: 'New spending policy',
-      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
-      rule: const RuleCard(limit: '20'),
+      what: 'Limit 50 → 20 $kTicker',
+      rest: 'Still every 7 days, out after 2 days',
+      tag: 'Stricter',
+      warn: false,
+      approve: 'Approve',
       strip: const Strip(
         'Applies when 2 of 3 approve',
         icon: AppIcons.checkCircle,
@@ -587,11 +611,14 @@ List<Shot> policyShots() => [
     baseOverrides(),
     child: () => _policyAsk(
       what: 'No spending policy',
-      now: 'Now up to 50 $kTicker in 7 days, out after 2 days',
+      rest: 'Now 50 $kTicker every 7 days, out after 2 days',
+      tag: 'Off',
+      warn: true,
+      approve: 'Approve turning it off',
       strip: const Strip(
         'Would apply $goesOutDay',
         body:
-            'Around 10:00. After that every payment goes out when 2 of 3 approve, and none can be cancelled by one signer.',
+            'After that no payment waits, and none can be cancelled by one signer.',
       ),
     ),
   ),
@@ -603,6 +630,6 @@ List<Shot> setupShots() => [
   Shot(
     'join',
     baseOverrides(),
-    child: () => joinScreen(fact: '2 of 3 signers · relay.zafe.cash'),
+    child: () => joinScreen(fact: 'Maya invites you · 2 of 3 signers'),
   ),
 ];
