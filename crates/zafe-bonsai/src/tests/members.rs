@@ -1,7 +1,12 @@
 use super::support::*;
 use crate::{
-    members::{sign_keys_ahead, KeysAhead, NextSet, SetRefusal},
+    keys::Statement,
+    members::{
+        approves_members, is_ready, members_message, ready_message, sign_keys_ahead, sign_members,
+        sign_ready, KeysAhead, NextSet, SetRefusal,
+    },
     vault::Vault,
+    TxId,
 };
 
 fn announced(set: u32) -> KeysAhead {
@@ -129,4 +134,65 @@ fn a_top_up_needs_the_members_signature() {
         ahead.key(&member(1, 0).seed_fingerprint, 3),
         Some(&member(1, 3).public_key)
     );
+}
+
+#[test]
+fn keys_ahead_are_read_in_order_up_to_the_first_gap() {
+    let mut ahead = KeysAhead::default();
+    let own = member(1, 0);
+    ahead
+        .announce(&own, &[member(1, 1), member(1, 2), member(1, 4)])
+        .unwrap();
+    let fingerprint = own.seed_fingerprint;
+    assert_eq!(
+        ahead.following(&fingerprint, 0),
+        [member(1, 1).public_key, member(1, 2).public_key]
+    );
+    assert_eq!(ahead.reaches(&fingerprint, 2), 0);
+    assert_eq!(ahead.reaches(&fingerprint, 3), 1);
+    assert_eq!(ahead.reaches(&member(2, 0).seed_fingerprint, 0), 0);
+}
+
+#[test]
+fn ready_is_signed_by_the_next_key_for_one_vault_and_log_key() {
+    let next = vault(1, 2, &[1, 2, 4]);
+    let (id, key) = ([7; 32], [8; 32]);
+    let ready = sign_ready(&seed(4), &next, &id, &key).unwrap();
+    assert_eq!(ready.member, member(4, 1).public_key);
+    assert!(is_ready(&next, &id, &key, &ready));
+    assert!(!is_ready(&next, &[6; 32], &key, &ready));
+    assert!(!is_ready(&next, &id, &[6; 32], &ready));
+    assert!(!is_ready(&vault(1, 2, &[1, 2, 3]), &id, &key, &ready));
+    let with_the_old_key = seed(1)
+        .sign_statement(REGTEST, 0, Statement::Ready, &ready_message(&id, &key))
+        .unwrap();
+    assert!(!is_ready(&next, &id, &key, &with_the_old_key));
+    let as_a_policy_change = seed(4)
+        .sign_statement(REGTEST, 1, Statement::PolicyChange, &ready_message(&id, &key))
+        .unwrap();
+    assert!(!is_ready(&next, &id, &key, &as_a_policy_change));
+}
+
+#[test]
+fn an_approval_of_new_members_names_the_vault_and_every_payment() {
+    let current = vault(0, 2, &[1, 2, 3]);
+    let (id, next) = ([7; 32], [8; 32]);
+    let payments = [TxId::from_bytes([1; 32]), TxId::from_bytes([2; 32])];
+    let signed = sign_members(&seed(2), &current, &id, &next, &payments).unwrap();
+    assert!(approves_members(&current, &id, &next, &payments, &signed));
+    assert!(!approves_members(&current, &id, &next, &payments[..1], &signed));
+    assert!(!approves_members(&current, &id, &next, &[], &signed));
+    assert!(!approves_members(&current, &id, &[6; 32], &payments, &signed));
+    assert!(!approves_members(&current, &[6; 32], &next, &payments, &signed));
+    let by_a_stranger = sign_members(&seed(4), &current, &id, &next, &payments).unwrap();
+    assert!(!approves_members(&current, &id, &next, &payments, &by_a_stranger));
+    let as_ready = seed(2)
+        .sign_statement(
+            REGTEST,
+            0,
+            Statement::Ready,
+            &members_message(&id, &next, &payments),
+        )
+        .unwrap();
+    assert!(!approves_members(&current, &id, &next, &payments, &as_ready));
 }

@@ -883,6 +883,65 @@ fn a_move_over_a_held_coin_names_what_it_replaces() {
 }
 
 #[test]
+fn a_move_leaves_out_what_another_payment_can_take_first() {
+    let mut world = World::with_rules();
+    world.coins.push(coin(3, COIN));
+    let next = next_set(&world);
+    let moving = |coins: &[_]| -> Vec<Vec<u8>> {
+        propose_move(
+            &world.chain,
+            &world.vault,
+            next.vault(),
+            coins,
+            &timing(Some(Delay::OneDay)),
+            &mut rng(4),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|one| one.pczt)
+        .collect()
+    };
+    let without_the_third = moving(&world.coins[..2]);
+    let whole = moving(&world.coins);
+    let mut waiting = live(50, &[3], ZEC, 2, &[2, 3]);
+    waiting.has_cancel = true;
+    let approved = live(51, &[3], ZEC, 2, &[2, 3]);
+    let open = live(52, &[3], ZEC, 2, &[2]);
+    let mut only_its_proposer = live(53, &[3], ZEC, 2, &[2]);
+    only_its_proposer.has_cancel = true;
+    for takes_it_first in [waiting, approved] {
+        world.live = vec![takes_it_first.clone()];
+        let moved = check_move(&world.view(), &without_the_third, &next, &[], TIP).unwrap();
+        assert_eq!(moved.left_behind, [world.coins[2]]);
+        assert_eq!(
+            check_move(&world.view(), &whole, &next, &[], TIP).unwrap_err(),
+            [Refusal::CoinHeld(takes_it_first.id)]
+        );
+    }
+    for can_wait in [open, only_its_proposer] {
+        world.live = vec![can_wait];
+        assert_eq!(
+            check_move(&world.view(), &without_the_third, &next, &[], TIP).unwrap_err(),
+            [Refusal::LeavesCoins(1)]
+        );
+    }
+}
+
+#[test]
+fn an_empty_vault_moves_nothing() {
+    let mut world = World::with_rules();
+    let next = next_set(&world);
+    assert_eq!(
+        check_move(&world.view(), &[], &next, &[], TIP).unwrap_err(),
+        [Refusal::LeavesCoins(2)]
+    );
+    world.coins = vec![coin(1, 100)];
+    let moved = check_move(&world.view(), &[], &next, &[], TIP).unwrap();
+    assert!(moved.payments.is_empty());
+    assert_eq!(moved.left_behind, world.coins);
+}
+
+#[test]
 fn a_coin_listed_twice_cannot_even_be_built() {
     let world = World::new();
     let coins = [world.coins[0], world.coins[0]];

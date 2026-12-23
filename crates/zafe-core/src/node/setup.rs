@@ -368,6 +368,8 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
             create_token,
         },
         policies: vec![policy],
+        next: None,
+        before: None,
     })))
 }
 

@@ -2,12 +2,12 @@ use serde::{de::DeserializeOwned, Serialize};
 
 pub const ENVELOPE: u16 = 2;
 pub const LOG_ENTRY: u16 = 1;
-pub const VAULT_EVENT: u16 = 14;
-pub const DESCRIPTOR: u16 = 2;
+pub const VAULT_EVENT: u16 = 15;
+pub const DESCRIPTOR: u16 = 3;
 pub const RELAY_API: u16 = 3;
 pub const INVITE: u16 = 4;
 pub const IDENTITY_SEEDS: u16 = 1;
-pub const VAULT_MATERIAL: u16 = 3;
+pub const VAULT_MATERIAL: u16 = 4;
 pub const SAFETY_PIN: u16 = 1;
 pub const SAFETY_SECRET: u16 = 1;
 pub const LOG_CACHE: u16 = 1;
@@ -29,6 +29,9 @@ pub const SETUP_LOG_KEY: u16 = 1;
 pub const CHAIN_COPY: u16 = 1;
 pub const READY_PAYMENT: u16 = 1;
 pub const CHANGES_SEEN: u16 = 1;
+pub const CHANGE_MESSAGE: u16 = 1;
+pub const CHANGE_FILE: u16 = 1;
+pub const JOIN_INVITE: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -61,6 +64,9 @@ pub enum Format {
     ChainCopy,
     ReadyPayment,
     ChangesSeen,
+    ChangeMessage,
+    ChangeFile,
+    JoinInvite,
 }
 
 impl Format {
@@ -95,6 +101,9 @@ impl Format {
             Format::ChainCopy => CHAIN_COPY,
             Format::ReadyPayment => READY_PAYMENT,
             Format::ChangesSeen => CHANGES_SEEN,
+            Format::ChangeMessage => CHANGE_MESSAGE,
+            Format::ChangeFile => CHANGE_FILE,
+            Format::JoinInvite => JOIN_INVITE,
         }
     }
 
@@ -129,6 +138,9 @@ impl Format {
             Format::ChainCopy => "chain copy",
             Format::ReadyPayment => "finished payment",
             Format::ChangesSeen => "list of policy changes",
+            Format::ChangeMessage => "member change message",
+            Format::ChangeFile => "member change record",
+            Format::JoinInvite => "invite to join a vault",
         }
     }
 }

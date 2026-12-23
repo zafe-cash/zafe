@@ -20,6 +20,8 @@ pub const SETS_AHEAD: u32 = 20;
 const KEY_CONTEXT: &[u8] = b"Zcash PQ transparent keys";
 const POLICY_CONTEXT: &[u8] = b"ZafePolicy1";
 const KEYS_AHEAD_CONTEXT: &[u8] = b"ZafeKeysAhead1";
+const READY_CONTEXT: &[u8] = b"ZafeReady1";
+const MEMBERS_CONTEXT: &[u8] = b"ZafeMembers1";
 
 pub type MemberId = [u8; PUBLIC_KEY_BYTES];
 
@@ -39,6 +41,8 @@ pub enum KeyError {
 pub enum Statement {
     PolicyChange,
     KeysAhead,
+    Ready,
+    Members,
 }
 
 impl Statement {
@@ -46,6 +50,8 @@ impl Statement {
         match self {
             Statement::PolicyChange => POLICY_CONTEXT,
             Statement::KeysAhead => KEYS_AHEAD_CONTEXT,
+            Statement::Ready => READY_CONTEXT,
+            Statement::Members => MEMBERS_CONTEXT,
         }
     }
 }

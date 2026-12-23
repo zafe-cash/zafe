@@ -36,6 +36,7 @@ pub struct Live {
     pub expiry: u32,
     pub proposer: MemberId,
     pub approvers: Vec<MemberId>,
+    pub has_cancel: bool,
 }
 
 impl Live {
@@ -64,6 +65,11 @@ impl Live {
 
     pub fn shares_a_coin(&self, coins: &[CoinId]) -> bool {
         self.coins.iter().any(|coin| coins.contains(coin))
+    }
+
+    pub fn outruns_a_move(&self, required: u8) -> bool {
+        self.approvers.len() >= usize::from(required)
+            || (self.has_cancel && self.approved_by_another())
     }
 
     pub fn counts_for(&self, me: &MemberId, order: u64, tip: u32) -> bool {

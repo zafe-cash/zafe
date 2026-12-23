@@ -324,9 +324,11 @@ pub fn check_move<P: Parameters + Clone>(
         view.tip.height.saturating_add(1),
     )
     .map_err(|error| vec![Refusal::BadPayee(error)])?;
+    let kept = kept_from_a_move(view, &ids, replaces);
     let forgotten = worth
         .iter()
         .filter(|coin| coin.height <= seen_at && !moved.contains(&coin.id))
+        .filter(|coin| !kept.contains(&coin.id))
         .count();
     if forgotten > 0 {
         refusals.push(Refusal::LeavesCoins(forgotten));
@@ -347,6 +349,15 @@ pub fn check_move<P: Parameters + Clone>(
         payments,
         left_behind,
     })
+}
+
+pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]) -> Vec<CoinId> {
+    view.holding()
+        .into_iter()
+        .filter(|payment| !these.contains(&payment.id) && !replaces.contains(&payment.id))
+        .filter(|payment| payment.outruns_a_move(view.vault.required()))
+        .flat_map(|payment| payment.coins)
+        .collect()
 }
 
 fn has_repeats(coins: &[CoinId]) -> bool {

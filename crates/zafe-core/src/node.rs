@@ -300,6 +300,8 @@ pub struct VaultMaterial {
     pub log_key: [u8; 32],
     pub relay: VaultRelay,
     pub policies: Vec<Vec<u8>>,
+    pub next: Option<Box<VaultMaterial>>,
+    pub before: Option<Box<VaultMaterial>>,
 }
 
 impl core::fmt::Debug for VaultMaterial {
@@ -335,6 +337,35 @@ impl VaultMaterial {
 
     pub fn log_key(&self) -> LogKey {
         LogKey::from_bytes(self.log_key_epoch, self.log_key)
+    }
+
+    pub fn with_next(&self, next: VaultMaterial) -> Self {
+        Self {
+            next: Some(Box::new(next)),
+            ..self.clone()
+        }
+    }
+
+    pub fn switched(&self) -> Option<Self> {
+        let next = self.next.as_deref()?;
+        Some(Self {
+            before: Some(Box::new(Self {
+                next: None,
+                ..self.clone()
+            })),
+            next: None,
+            ..next.clone()
+        })
+    }
+
+    pub fn earlier(&self) -> Vec<&VaultMaterial> {
+        let mut out = Vec::new();
+        let mut at = self.before.as_deref();
+        while let Some(material) = at {
+            out.push(material);
+            at = material.before.as_deref();
+        }
+        out
     }
 }
 
@@ -556,6 +587,15 @@ pub(crate) struct Safety {
     pub waiting_for: Vec<[u8; 32]>,
 }
 
+pub(crate) struct Circle<'a> {
+    pub domain: MailboxId,
+    pub label: MailboxId,
+    pub terms: Vec<u8>,
+    pub key_record: [u8; 32],
+    pub members: &'a [IdentityPublic],
+    pub only_with: Option<IdentityPublic>,
+}
+
 pub(crate) async fn safety_check(
     relay: &RelayClient,
     me: &Identity,
@@ -564,11 +604,29 @@ pub(crate) async fn safety_check(
     state_dir: &Path,
     key: &FileKey,
 ) -> Result<Safety, NodeError> {
-    let (vault, label) = (invite.vault_id, invite.label);
-    let terms = invite.agreed_bytes()?;
     let network = ZafeNetwork::from_name(&invite.terms.network)
         .ok_or_else(|| NodeError::BadTerms("unknown network".into()))?
         .network_type();
+    let circle = Circle {
+        domain: invite.vault_id,
+        label: invite.label,
+        terms: invite.agreed_bytes()?,
+        key_record: KeyRecord::of(me, network, FIRST_SET).map_err(proto)?.hash(),
+        members,
+        only_with: None,
+    };
+    safety_circle(relay, me, &circle, state_dir, key).await
+}
+
+pub(crate) async fn safety_circle(
+    relay: &RelayClient,
+    me: &Identity,
+    circle: &Circle<'_>,
+    state_dir: &Path,
+    key: &FileKey,
+) -> Result<Safety, NodeError> {
+    let (vault, label) = (circle.domain, circle.label);
+    let (terms, members) = (&circle.terms, circle.members);
     let waiting = |waiting_for| {
         Ok(Safety {
             agreed: None,
@@ -605,6 +663,10 @@ pub(crate) async fn safety_check(
         if !matches!(kind, Kind::SafetyCommit | Kind::SafetyReveal) {
             continue;
         }
+        let is_for_us_two = env.header.to == zafe_proto::Recipient::One(my_pk);
+        if circle.only_with.is_some() != is_for_us_two {
+            continue;
+        }
         let Ok(payload) = env.open(me, &sender) else {
             continue;
         };
@@ -629,12 +691,19 @@ pub(crate) async fn safety_check(
     let my_reveal = Reveal {
         secret,
         pq_key: my_pq_key.to_bytes(),
-        key_record: KeyRecord::of(me, network, FIRST_SET).map_err(proto)?.hash(),
+        key_record: circle.key_record,
     };
-    let my_bound = my_reveal.bound(&terms, &my_pq_key);
+    let my_bound = my_reveal.bound(terms, &my_pq_key);
+    let only_with = circle.only_with;
     let send = |kind: Kind, payload: Vec<u8>| async move {
-        send_once(relay, me, label, kind, &payload, |seq| {
-            Envelope::public(me, label, seq, kind, &payload).map_err(proto)
+        let to = only_with.map_or([0; 32], |peer| peer.sig_pk);
+        let content = [to.as_slice(), &payload].concat();
+        send_once(relay, me, label, kind, &content, |seq| match &only_with {
+            None => Envelope::public(me, label, seq, kind, &payload).map_err(proto),
+            Some(peer) => {
+                Envelope::sealed(me, peer, label, seq, kind, &payload, &mut rand::rngs::OsRng)
+                    .map_err(proto)
+            }
         })
         .await
     };
@@ -681,7 +750,7 @@ pub(crate) async fn safety_check(
     let mut shown = Vec::new();
     let mut agreed = BTreeMap::new();
     for (pk, (reveal, pq_key)) in reveals {
-        let bound = reveal.bound(&terms, &pq_key);
+        let bound = reveal.bound(terms, &pq_key);
         let commitment = crate::sas::commitment(&vault, &pk, &reveal.secret, &bound);
         if pk != my_pk && commitment != pin.commitments[&pk] {
             return Err(NodeError::Verification(
@@ -789,6 +858,64 @@ pub async fn seal(
         )
         .await?;
     Ok(())
+}
+
+pub(crate) async fn open_next_log<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    descriptor: &VaultDescriptor,
+    key: &LogKey,
+    rng: &mut R,
+) -> Result<(), NodeError> {
+    let created = VaultEvent::Created {
+        descriptor: descriptor.clone(),
+        signatures: vec![(
+            me.public().sig_pk,
+            me.sign(&descriptor.signing_message().map_err(vault_err)?)
+                .to_vec(),
+        )],
+    };
+    let entry = LogEntry::create(
+        me,
+        key,
+        descriptor.vault_id,
+        0,
+        zafe_proto::log::GENESIS_PREV_HASH,
+        &created.to_bytes().map_err(vault_err)?,
+        rng,
+    )
+    .map_err(proto)?;
+    let request = zafe_proto::relay::Reseed {
+        mailbox: crate::vault::next_label(key),
+        members: descriptor.member_identities(),
+        threshold: descriptor.threshold,
+        from: 0,
+        entries: vec![entry.to_bytes().map_err(proto)?],
+        finish: true,
+        timestamp: 0,
+    };
+    relay.reseed(me, request).await?;
+    Ok(())
+}
+
+pub(crate) async fn read_next_log(
+    relay: &RelayClient,
+    me: &Identity,
+    descriptor: &VaultDescriptor,
+    key: &LogKey,
+) -> Result<VaultState, NodeError> {
+    let ids = VaultIds {
+        vault: descriptor.vault_id,
+        label: crate::vault::next_label(key),
+    };
+    let (_, state) = Box::pin(load_log(relay, me, ids, key)).await?;
+    if state.descriptor != *descriptor {
+        return Err(NodeError::Verification(
+            "the new members' log starts with another vault".into(),
+        ));
+    }
+    Box::pin(check_relay_membership(relay, me, ids.label, &state)).await?;
+    Ok(state)
 }
 
 pub fn forget_setup(state_dir: &Path) -> std::io::Result<()> {

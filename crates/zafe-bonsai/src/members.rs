@@ -8,6 +8,8 @@ use crate::{
 };
 
 pub const KEYS_AHEAD_VERSION: u16 = 1;
+pub const READY_VERSION: u16 = 1;
+pub const MEMBERS_VERSION: u16 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SetRefusal {
@@ -62,6 +64,84 @@ pub fn sign_keys_ahead(
     )
 }
 
+pub fn ready_message(next_vault_id: &[u8; 32], log_key_hash: &[u8; 32]) -> Vec<u8> {
+    let mut out = READY_VERSION.to_le_bytes().to_vec();
+    out.extend(next_vault_id);
+    out.extend(log_key_hash);
+    out
+}
+
+pub fn sign_ready(
+    seed: &MemberSeed,
+    next: &Vault,
+    next_vault_id: &[u8; 32],
+    log_key_hash: &[u8; 32],
+) -> Result<StatementSignature, KeyError> {
+    seed.sign_statement(
+        next.network(),
+        next.set(),
+        Statement::Ready,
+        &ready_message(next_vault_id, log_key_hash),
+    )
+}
+
+pub fn is_ready(
+    next: &Vault,
+    next_vault_id: &[u8; 32],
+    log_key_hash: &[u8; 32],
+    signature: &StatementSignature,
+) -> bool {
+    next.has_member(&signature.member)
+        && signature.verifies(
+            Statement::Ready,
+            &ready_message(next_vault_id, log_key_hash),
+        )
+}
+
+pub fn members_message(
+    vault_id: &[u8; 32],
+    next_vault_id: &[u8; 32],
+    payments: &[zcash_protocol::TxId],
+) -> Vec<u8> {
+    let mut out = MEMBERS_VERSION.to_le_bytes().to_vec();
+    out.extend(vault_id);
+    out.extend(next_vault_id);
+    out.extend((payments.len() as u32).to_le_bytes());
+    for payment in payments {
+        out.extend(payment.as_ref());
+    }
+    out
+}
+
+pub fn sign_members(
+    seed: &MemberSeed,
+    current: &Vault,
+    vault_id: &[u8; 32],
+    next_vault_id: &[u8; 32],
+    payments: &[zcash_protocol::TxId],
+) -> Result<StatementSignature, KeyError> {
+    seed.sign_statement(
+        current.network(),
+        current.set(),
+        Statement::Members,
+        &members_message(vault_id, next_vault_id, payments),
+    )
+}
+
+pub fn approves_members(
+    current: &Vault,
+    vault_id: &[u8; 32],
+    next_vault_id: &[u8; 32],
+    payments: &[zcash_protocol::TxId],
+    signature: &StatementSignature,
+) -> bool {
+    current.has_member(&signature.member)
+        && signature.verifies(
+            Statement::Members,
+            &members_message(vault_id, next_vault_id, payments),
+        )
+}
+
 impl KeysAhead {
     pub fn announce(&mut self, member: &MemberKey, keys: &[MemberKey]) -> Result<(), SetRefusal> {
         for key in keys {
@@ -97,6 +177,17 @@ impl KeysAhead {
 
     pub fn key(&self, seed_fingerprint: &[u8; 32], set: u32) -> Option<&MemberId> {
         self.0.get(&(*seed_fingerprint, set))
+    }
+
+    pub fn following(&self, seed_fingerprint: &[u8; 32], set: u32) -> Vec<MemberId> {
+        (1u32..)
+            .map_while(|step| set.checked_add(step))
+            .map_while(|later| self.key(seed_fingerprint, later).copied())
+            .collect()
+    }
+
+    pub fn reaches(&self, seed_fingerprint: &[u8; 32], after_set: u32) -> u32 {
+        self.following(seed_fingerprint, after_set).len() as u32
     }
 }
 
