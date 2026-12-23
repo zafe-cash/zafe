@@ -231,6 +231,7 @@ Widget _head({
   String line = 'You asked to change signers',
   String what = 'Nina replaces Ravi',
   String sub = 'Still 2 of 3 to send',
+  String? selfNamed,
 }) => Builder(
   builder: (context) {
     final colors = context.colors;
@@ -257,6 +258,14 @@ Widget _head({
             color: colors.text.accent,
           ),
         ),
+        if (selfNamed != null) ...[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            selfNamed,
+            textAlign: TextAlign.center,
+            style: AppTypography.mono.copyWith(color: colors.text.secondary),
+          ),
+        ],
         const SizedBox(height: AppSpacing.xxs),
         Text(
           sub,
@@ -282,6 +291,7 @@ const _moveDated = Strip(
 );
 
 const _joiner = 'Nina (0b92e4...9d8c)';
+const _joinerKey = '0b92e4...9d8c';
 
 List<TimelineStep> _todo(int at, {String who = 'Nina'}) => [
   TimelineStep(
@@ -309,11 +319,19 @@ Widget _change({
   String? joins = nina,
   String what = 'Nina replaces Ravi',
   String sub = 'Still 2 of 3 to send',
+  String? selfNamed,
 }) => Screen2(
   title: 'Signer change',
   bottom: bottom,
   children: [
-    _head(line: line, leaves: leaves, joins: joins, what: what, sub: sub),
+    _head(
+      line: line,
+      leaves: leaves,
+      joins: joins,
+      what: what,
+      sub: sub,
+      selfNamed: selfNamed,
+    ),
     ...children,
   ],
 );
@@ -739,7 +757,7 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
-      what: '$_joiner replaces Ravi',
+      selfNamed: _joinerKey,
       children: [
         _moveStrip,
         gapM,
@@ -753,7 +771,7 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
-      what: '$_joiner replaces Ravi',
+      selfNamed: _joinerKey,
       children: const [
         _moveDated,
         gapM,
@@ -780,12 +798,12 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
-      what: '$_joiner replaces Ravi',
+      selfNamed: _joinerKey,
       children: [
         const Strip(
           'Vault would move $goesOutDay',
           body:
-              '62.3748 $kTicker moves. 80 $kTicker stays for the payment going out $goesOutDay. Payments still collecting approvals are dropped.',
+              '42.3748 $kTicker moves. 100 $kTicker stays for the payment going out $goesOutDay. Its 20 $kTicker change moves later. Payments still collecting approvals are dropped.',
         ),
         gapM,
         History(_todo(0, who: 'Nina')),
@@ -847,7 +865,7 @@ List<Shot> signerShots() => [
     baseOverrides(),
     child: () => _change(
       line: 'Maya asks to change signers',
-      what: '$_joiner replaces Ravi',
+      selfNamed: _joinerKey,
       children: [
         const Strip(
           'Vault moves when 2 of 3 approve',
@@ -1069,7 +1087,8 @@ List<Shot> signerShots() => [
     child: () => _change(
       line: 'Alex asked to change signers',
       leaves: me,
-      what: '$_joiner replaces you',
+      what: 'Nina replaces you',
+      selfNamed: _joinerKey,
       children: const [
         Strip(
           'Vault moves $goesOutDay',

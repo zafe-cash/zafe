@@ -391,12 +391,14 @@ Future<List<String>> renderShots(
         if (scale > 1 && theme == 'dark') {
           final lists = find.byType(ListView);
           if (lists.evaluate().isNotEmpty) {
-            await tester.drag(
-              lists.first,
-              const Offset(0, -4000),
-              warnIfMissed: false,
-            );
-            await settle(tester, 2);
+            for (var pass = 0; pass < 3; pass++) {
+              await tester.drag(
+                lists.first,
+                const Offset(0, -4000),
+                warnIfMissed: false,
+              );
+              await settle(tester, 2);
+            }
             final end = await tester.runAsync(() async {
               final image = await render.toImage(pixelRatio: ratio);
               final data = await image.toByteData(

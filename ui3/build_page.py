@@ -124,9 +124,9 @@ STATES = [
     (
         "A cancel or a send that goes wrong",
         [
-            ("2-payment/pay-cancelling-needs-phone", "You proposed it, nobody else approved, you tapped Cancel payment. Tap Tell them."),
+            ("2-payment/pay-cancelling-needs-phone", "You proposed it, nobody else approved, you tapped Cancel payment. Tell them, or propose it again at once to fix a mistake."),
             ("2-payment/pay-cancel-failed", "You tapped Cancel payment with no connection. Tap Try again."),
-            ("2-payment/review-cancelling-first", "Proposer, paying the same address while the last payment is still cancelling."),
+            ("2-payment/review-cancelling-first", "Any signer, paying the same address while a payment someone else approved is still cancelling."),
             ("1-home/home-offline", "Any signer who opens the app offline."),
             ("2-payment/pay-sent-anyway", "Any signer, from a notification. The cancel lost."),
             ("2-payment/pay-cancelled-no-name", "Any signer, from Activity. Cancelled, and not from Zafe."),
@@ -373,7 +373,7 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 
 <section id="small">
 <h2>Small phones, large text</h2>
-<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0 in both themes, top and scrolled to the end, except the signer menu and the words confirm dialog, which were rendered at 1.0 only. Nothing overflows its box. At 2.0 on this size the buttons of a request come after the content. Still cut or broken at 2.0, all in widgets the app ships today and listed in DESIGN.md: a signer's short key (in the row, and in a change headline where it breaks mid-key), the Leaves chip, the value on a Settings row, the vault name beside the sync label, and Received in a row. Larger phones at 2.0 and sizes between were not rendered. The motion clips are dark only.</p>
+<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0 in both themes, top and scrolled to the end, except the signer menu and the words confirm dialog, which were rendered at 1.0 only. Nothing overflows its box. At 2.0 on this size the buttons of a request come after the content. Still cut or broken at 2.0, all in widgets the app ships today and listed in DESIGN.md: a signer's short key (in the row, and in a change headline), the Leaves chip, the value on a Settings row, the vault name beside the sync label, and Received in a row. Larger phones at 2.0 and sizes between were not rendered. The motion clips are dark only.</p>
 <div class="strip">{{checks}}</div>
 </section>
 

@@ -199,6 +199,8 @@ A chevron appears only when it can be tapped.
 
 ### 5.2 States and their words
 
+Superseded where it differs by 5.10: there is no Stopped state for a waiting payment, no "Send again", no time of day before the last 24 hours, and `pay-stopped` is gone (`pay-taken-back` replaces it).
+
 | State (core fact needed) | Title | Next line | Button | Screen |
 |---|---|---|---|---|
 | Open, mine, I approved | Proposed | Needs 1 more approval / By Wed, Dec 23, around 10:00. Then it would go out Thu, Dec 24. | Cancel payment (ghost) | `pay-collecting` |
@@ -349,7 +351,7 @@ The coordinator settled twelve rules after review 2. Where sections 5.1 to 5.9 d
   phone with no sent history of its own (a new signer).
 - **Signer change.** "No new payments" (and no new approvals) from approval; approved and waiting
   payments go out as planned and their money stays behind; half-approved ones are dropped
-  (`pay-dropped`). The strip gives what moves and what stays as two numbers. A policy change and a
+  (`pay-dropped`). The strip gives what moves and what stays as two numbers. A coin held by a waiting payment stays whole (42.3748 moves, the 100 ZEC coin stays); the payment's change lands at the old address and moves later as late money. A policy change and a
   signer change can't run together; whichever is started second shows the alert on `replace-blocked`
   and a disabled button (the policy editor shows "Signers are changing. The policy can change after
   <date>."). The joiner appears as "Someone joined with Nina's invite" until this phone's words
@@ -441,6 +443,9 @@ Each changes shipped screens outside this feature and needs the owner's yes.
 | `PaymentRequestView` | payee above the note slot; `ProposalRow`: amount under the text at large sizes | request screen, Home and Activity rows |
 | `RequestCard` on Home | single Review button for payments, no Decline | Home, every vault |
 | `SignerTag`, `SignerRow` | tag height follows text; key stays on one line or drops under | Signers, payment pages |
+| `ReceivedRow` | "Received" wraps by word, never mid-word | Home and Activity rows at large text |
+| Settings row | the value wraps under the label instead of an ellipsis | every Settings row with a value at large text |
+| Home top bar | vault name keeps one line beside the sync label | Home, every vault, at large text |
 
 Not proposed: safety words on two rows of two, the invite card's button spacing.
 

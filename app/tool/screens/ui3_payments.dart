@@ -29,6 +29,7 @@ Widget _compose({
   Widget? note,
   bool tooMuch = false,
   String? cta,
+  String memo = memo,
 }) => Builder(
   builder: (context) {
     final colors = context.colors;
@@ -568,6 +569,7 @@ List<Shot> homeShots() => [
     baseOverrides(),
     child: () => ProtoHome(
       sync: 'Offline',
+      canPay: false,
       heldText: heldLine,
       notices: const [
         Alert(
@@ -627,7 +629,7 @@ List<Shot> paymentShots() => [
   Shot(
     'compose-within',
     baseOverrides(),
-    child: () => _compose(amount: '12.5', available: '142.3748'),
+    child: () => _compose(amount: '12.5', available: '142.3748', memo: 'Audit'),
   ),
   Shot(
     'compose-waits',
@@ -943,6 +945,8 @@ List<Shot> paymentShots() => [
       ],
       rows: const [message, fee],
       bottom: [
+        const Note('Only one of the two can go out.'),
+        gapS,
         const Quiet('Tell them', icon: AppIcons.share),
         gap,
         ghost('Propose again'),

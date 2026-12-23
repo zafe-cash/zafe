@@ -7,7 +7,7 @@ settled rules (round 3 brief) decide where the two reviews and the earlier desig
 
 | Finding | Result |
 |---|---|
-| P1 light toggle only changes phones | Fixed. The page switches too; light renders at 2.0 exist for every screen and four are on the page. The motion clips stay dark and the page says so. |
+| P1 light toggle only changes phones | Fixed. The page switches too; light renders at 2.0 exist for every screen but the signer menu and the words confirm dialog and four are on the page. The motion clips stay dark and the page says so. |
 | P2 captions drop the owner and the tap | Fixed. Every caption under Other states starts with whose phone and how it is reached. |
 | B1 policy request leads with the old limit | Fixed. Headline "Limit 50 → 200 ZEC", the unchanged parts under it, a tag "Looser" / "Stricter" / "Off" (warning colour for looser and off), button "Approve looser policy" / "Approve turning it off" (`policy-ask-*`). |
 | B2 two meanings of "Cancel payment" | Fixed by rule 1 and 2. On a payment that waits, Cancel payment always asks the network cancel and leads to Cancelling then Cancelled, for the proposer too (`pay-collecting`, `pay-cancelling-needs-phone`). A payment that doesn't wait has "Take back" instead and its page isn't struck through (`pay-collecting-within`, `pay-taken-back`). |
@@ -29,7 +29,7 @@ M11's button edge (the proposed 1 px border).
 | Finding | Result |
 |---|---|
 | B1 `pay-declined` "signed outside Zafe" | Fixed with rule 3. Enough declines close it in Zafe; the page says "Other software could still send it until Tue, Dec 29". Before that, `pay-declined-by-me` offers "Approve instead". |
-| B2 "nobody can pay", "142.3748 goes" | Fixed (rule 5). "No new payments until then" everywhere; the amount is what moves, and `change-ask-with-payment` says "62.3748 ZEC moves. 80 ZEC stays for the payment going out Thu, Dec 24. Payments still collecting approvals are dropped." `pay-dropped` is what that proposer sees. |
+| B2 "nobody can pay", "142.3748 goes" | Fixed (rule 5). "No new payments until then" everywhere; the amount is what moves, and `change-ask-with-payment` says "42.3748 ZEC moves. 100 ZEC stays for the payment going out Thu, Dec 24. Its 20 ZEC change moves later. Payments still collecting approvals are dropped." `pay-dropped` is what that proposer sees. |
 | M1 needs-phone fixture can't occur | Fixed by rule 1. Now your own proposal, only you approved, you cancel: it needs another phone's signature, and the page names whose. |
 | M2 Stopped with no way to end it | Fixed. A waiting payment is never Stopped. A taken-back payment offers Propose again, which spends the old one's money when it can. |
 | M3 "only one can go out" unconditional | Fixed (rule 4). The note "Proposing again replaces this one." is shown only when the quote says so; the spec gives the other line. While a payment is Cancelling, Propose again isn't offered and a payment to the same address is refused (`review-cancelling-first`), except for the proposer of a waiting payment nobody else approved, who can fix a typo at once (`pay-cancelling-needs-phone`). |
@@ -39,7 +39,7 @@ M11's button edge (the proposed 1 px border).
 | M7 the joiner's name on other phones | Fixed (rule 7). On other signers' phones she is "Nina (0b92e4...9d8c)", a name she gave herself with her key; on the proposer's phone the label the proposer typed. |
 | M8 Nina's screens | Fixed (rule 7). The invite shows the vault, k of n, the policy and who invites; no leaver. She confirms her words with the proposer herself (They match); other signers appear by key and confirm on their phones. `nina-ready` says only "Waiting for the signers to approve". |
 | M9 `home-changes` pair that can't finish | Fixed. A policy change and a signer change never show together; starting the second says why not (`replace-blocked`; the same alert on the policy editor, not drawn). |
-| M11 one refusal screen | Fixed (rule 9), three kinds, with the mapping in DESIGN §5.3. |
+| M11 one refusal screen | Fixed (rule 9), three kinds, with the mapping in DESIGN §5.10. |
 | M12 notifications with nothing to fire them | Answered by rule 12: phones check the chain in the background, so these stay and the page says they can arrive late. |
 | M14 stranded late money before approval | Fixed. "After this, money sent to the old address can't be moved." on the request (`change-ask-strands`) and, by spec, on the plan. |
 
