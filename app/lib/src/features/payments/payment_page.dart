@@ -513,10 +513,12 @@ class _Checking extends ConsumerWidget {
         children: [
           AppLoadingIcon(size: 16, color: colors.icon.muted),
           const SizedBox(width: AppSpacing.xs),
-          Text(
-            'Checking on this phone...',
-            style: AppTypography.labelLarge.copyWith(
-              color: colors.text.secondary,
+          Flexible(
+            child: Text(
+              'Checking on this phone...',
+              style: AppTypography.labelLarge.copyWith(
+                color: colors.text.secondary,
+              ),
             ),
           ),
         ],

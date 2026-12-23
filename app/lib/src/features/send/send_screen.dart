@@ -529,8 +529,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
-              SizedBox(
-                height: 44,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
                     const ZecCoin(),
@@ -560,8 +560,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 64,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -651,8 +651,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 const SizedBox(height: AppSpacing.s),
                 AppTappable(
                   onTap: _editMemo,
-                  child: SizedBox(
-                    height: 44,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       children: [
                         AppIcon(
@@ -1075,8 +1075,8 @@ class _AddressRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox(
-      height: 68,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 68),
       child: Row(
         children: [
           MobileReviewIconBadge(

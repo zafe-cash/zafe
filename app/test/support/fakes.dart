@@ -14,6 +14,7 @@ import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/chain_clock_provider.dart';
 import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/seen_cancels_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
@@ -363,7 +364,18 @@ class FakeSpends extends UnapprovedSpendsNotifier {
   List<rust.UnapprovedSpendInfo> build() => const [];
 }
 
+class FakeSeen extends SeenCancels {
+  @override
+  Set<String> build() => const {};
+
+  @override
+  Future<void> markSeen(String proposalId) async {
+    state = {...state, proposalId};
+  }
+}
+
 List<Override> homeOverrides() => [
+  seenCancelsProvider.overrideWith(FakeSeen.new),
   receivedProvider.overrideWith(FakeReceived.new),
   unapprovedSpendsProvider.overrideWith(FakeSpends.new),
   backupStatusProvider.overrideWith((ref) async => true),
