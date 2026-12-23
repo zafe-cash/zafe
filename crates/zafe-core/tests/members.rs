@@ -1548,3 +1548,173 @@ async fn a_move_names_only_payments_whose_coins_it_spends() {
         Err(NodeError::Invalid(_))
     ));
 }
+
+const SMALL: u64 = 237_480_000;
+const VAULT_TOTAL: u64 = 142 * ZEC + 37_480_000;
+
+async fn amounts(member: &mut Member, change: [u8; 32]) -> (u64, u64, bool) {
+    let views = member
+        .at(async |desk| zafe_core::overview::changes_of(desk).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let view = views.into_iter().find(|view| view.id == change).unwrap();
+    (view.moving, view.left_behind, view.late_coins_can_follow)
+}
+
+async fn late(member: &mut Member) -> Vec<(u64, usize, u8)> {
+    member
+        .at(async |desk| desk.late_coins())
+        .await
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|late| (late.amount, late.holders, late.required))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_fully_approved_waiting_payment_keeps_its_coin_and_its_change_follows_later() {
+    let mut world = world((2, 3), 40, Some(policy()), &[100 * ZEC, 40 * ZEC, SMALL]).await;
+    assert_eq!(world.members[0].total().await, VAULT_TOTAL);
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    let PaymentStatus::Waiting { sends_at: pays_at } = world.members[2].payment(payment).await
+    else {
+        panic!("the payment waits");
+    };
+    world.chain.mine(1);
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    assert_eq!(
+        amounts(&mut world.members[1], change).await,
+        (VAULT_TOTAL - 100 * ZEC, 100 * ZEC, true)
+    );
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    assert_eq!(
+        amounts(&mut world.members[2], change).await,
+        (VAULT_TOTAL - 100 * ZEC, 100 * ZEC, true)
+    );
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[2].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    assert!(pays_at < moves_at);
+    world.chain.mine_to(pays_at);
+    assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(payment).await,
+        PaymentStatus::Mined { .. }
+    ));
+    world.chain.mine_to(moves_at);
+    assert_eq!(world.members[1].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert!(world.members[1].follow().await.unwrap());
+    let arrived = world.members[0].total().await;
+    let moved = VAULT_TOTAL - 100 * ZEC;
+    assert!(arrived < moved && arrived > moved - ZEC / 100, "{arrived}");
+    let waiting = late(&mut world.members[0]).await;
+    let [(change_left, 2, 2)] = waiting[..] else {
+        panic!("{waiting:?}");
+    };
+    assert!(change_left < 20 * ZEC && change_left > 20 * ZEC - ZEC / 100);
+    for member in [0, 1] {
+        world.members[member]
+            .at(async |desk| desk.move_late_coins(&mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    world.chain.mine(1);
+    let total = world.members[1].total().await;
+    assert!(total < moved + 20 * ZEC && total > moved + 20 * ZEC - ZEC / 50);
+}
+
+#[tokio::test]
+async fn a_waiting_payment_short_of_approvals_loses_its_coin_to_the_move() {
+    let mut world = world((2, 3), 41, Some(policy()), &[100 * ZEC, 40 * ZEC, SMALL]).await;
+    let payment = world.members[2].pay(80 * ZEC).await.unwrap();
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    assert_eq!(
+        amounts(&mut world.members[1], change).await,
+        (VAULT_TOTAL, 0, true)
+    );
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+
+    world.members[1].approve(payment).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let state = world.members[0].state().await;
+    let moves = &state.change(&change).unwrap().moves;
+    assert_eq!(moves.len(), 2);
+    assert_eq!(moves[1].author, world.members[1].pk());
+    let kept = state.payment(&payment).unwrap().live.coins.clone();
+    let second: Vec<_> = moves[1]
+        .payments
+        .iter()
+        .flat_map(|id| state.payment(id).unwrap().live.coins.clone())
+        .collect();
+    assert!(kept.iter().all(|coin| !second.contains(coin)));
+    assert_eq!(
+        amounts(&mut world.members[0], change).await,
+        (VAULT_TOTAL - 100 * ZEC, 100 * ZEC, true)
+    );
+}
+
+#[tokio::test]
+async fn with_too_few_old_members_left_nothing_at_the_old_address_can_follow() {
+    let mut world = world((3, 4), 42, Some(policy()), &[100 * ZEC, 40 * ZEC, SMALL]).await;
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    world.members[2].approve(payment).await.unwrap();
+    let PaymentStatus::Waiting { sends_at: pays_at } = world.members[3].payment(payment).await
+    else {
+        panic!("the payment waits");
+    };
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    assert_eq!(
+        amounts(&mut world.members[1], change).await,
+        (VAULT_TOTAL - 100 * ZEC, 100 * ZEC, false)
+    );
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    for member in [0, 1, 2] {
+        world.members[member].approve_change(change).await.unwrap();
+    }
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[3].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(pays_at);
+    world.members[3].sync().await;
+    world.chain.mine_to(moves_at);
+    world.members[3].sync().await;
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    world.chain.fund(&world.address, &[3 * ZEC]);
+    let waiting = late(&mut world.members[0]).await;
+    let [(stuck, 2, 3)] = waiting[..] else {
+        panic!("{waiting:?}");
+    };
+    assert!(stuck > 22 * ZEC && stuck < 23 * ZEC, "{stuck}");
+    let refused = world.members[0]
+        .at(async |desk| desk.move_late_coins(&mut rng()).await)
+        .await
+        .unwrap();
+    assert!(matches!(refused, Err(PayError::TooFewOldKeys)));
+}

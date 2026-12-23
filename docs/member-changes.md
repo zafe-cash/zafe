@@ -213,6 +213,30 @@ Every step reads the log, the room and files on the phone, and can be repeated.
 - **A member who lost phone and backup.** Leaves in the change; if the person stays, they join again by
   invite as a new member with new keys.
 
+## Amounts a screen may state
+
+`overview::changes_of` gives, per change, `moving` (the coins the move takes, before its fee) and
+`left_behind` (everything else at the old address), and `late_coins_can_follow`. Tested with a vault of
+142.3748 ZEC and a waiting payment of 80 ZEC from a 100 ZEC coin (`tests/members.rs`):
+
+- **The payment has k approvals.** 42.3748 ZEC moves, 100 ZEC stays. The payment goes out on its own date,
+  which is never after the move's (the move was built later and waits as long), so the phones are still on
+  the old vault and whichever opens first
+  sends it, a leaver's too. Its change, just under 20 ZEC, lands at the old address as late coins. It is
+  not moved by itself: a current member taps, and k of the old members among the current ones sign.
+  If one member cancels the payment instead, the whole 100 ZEC comes back to the old address the same way.
+- **The payment has fewer than k approvals.** All 142.3748 ZEC moves and the payment is replaced. If it
+  reaches k approvals before the change does, the next approver's app refuses the old move and builds one
+  without that coin: then the case above applies.
+- **Fewer than k of the old members stay.** `late_coins_can_follow` is false. Whatever is or arrives at the
+  old address, the payment's change included, can't be moved by the app.
+
+So "42.3748 ZEC moves. 100 ZEC stays for the payment going out on its date" is true exactly while the
+payment (or its cancel) has k signatures in the log. "Its 20 ZEC change moves later" is true only when
+`late_coins_can_follow` is true, and then only after a tap and k signatures; it is a little under 20 ZEC.
+"After this, money sent to the old address can't be moved" is true only when `late_coins_can_follow` is
+false; otherwise the current members can move it.
+
 ## The old address
 
 From the first change the old address is retired. Coins that arrive there later, or stayed behind, are

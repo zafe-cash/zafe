@@ -908,7 +908,7 @@ fn a_move_leaves_out_what_another_payment_can_take_first() {
     let approved = live(51, &[3], ZEC, 2, &[2, 3]);
     let open = live(52, &[3], ZEC, 2, &[2]);
     let only_its_proposer = live(53, &[3], ZEC, 2, &[2]);
-    for takes_it_first in [waiting, approved] {
+    for takes_it_first in [waiting, approved.clone()] {
         world.live = vec![takes_it_first.clone()];
         let moved = check_move(&world.view(), &without_the_third, &next, &[], TIP).unwrap();
         assert_eq!(moved.left_behind, [world.coins[2]]);
@@ -917,6 +917,11 @@ fn a_move_leaves_out_what_another_payment_can_take_first() {
             [Refusal::CoinHeld(takes_it_first.id)]
         );
     }
+    world.live = vec![approved.clone()];
+    assert_eq!(
+        check_move(&world.view(), &whole, &next, &[approved.id], TIP).unwrap_err(),
+        [Refusal::CoinHeld(approved.id)]
+    );
     for can_wait in [open, only_its_proposer] {
         world.live = vec![can_wait];
         assert_eq!(

@@ -522,7 +522,13 @@ fn change_view<S: ChainServer>(
         .collect();
     let new_members = staying.len() as u16 + change.terms.joining;
     let required = state.vault.required();
-    let moves = change.approved(required).or(change.moves.last());
+    let approved = change.approved(required);
+    let most_signed = change
+        .moves
+        .iter()
+        .rev()
+        .max_by_key(|moves| moves.approvers.len());
+    let moves = approved.or(most_signed);
     let payments: Vec<&LoggedPayment> = moves
         .iter()
         .flat_map(|moves| &moves.payments)
@@ -530,12 +536,12 @@ fn change_view<S: ChainServer>(
         .map(|payment| payment.as_ref())
         .collect();
     let total: u64 = desk.balance()?.total;
-    let moving: u64 = match moves {
+    let moving: u64 = match approved {
         Some(_) => payments
             .iter()
             .flat_map(|payment| &payment.live.values)
             .sum(),
-        None => desk.balance()?.available,
+        None => desk.would_move()?,
     };
     let ready: Vec<[u8; 32]> = change
         .formed

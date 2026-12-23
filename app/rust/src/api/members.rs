@@ -123,7 +123,8 @@ fn id32(text: &str) -> Result<[u8; 32], ZafeError> {
         .ok_or_else(|| ZafeError::invalid("not an id"))
 }
 
-fn info(view: ChangeView) -> MemberChangeInfo {
+#[flutter_rust_bridge::frb(ignore)]
+pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
     let names = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
     let (stage, done_at_height) = match view.status {
         ChangeStatus::Gathering => (MemberChangeStage::WaitingForJoiners, None),
@@ -199,7 +200,7 @@ pub fn member_changes(
             eprintln!("tending member changes: {error}");
         }
         let views = overview::changes_of(desk).await?;
-        Ok(views.into_iter().map(info).collect())
+        Ok(views.into_iter().map(member_change_info).collect())
     })
 }
 

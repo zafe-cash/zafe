@@ -317,6 +317,12 @@ pub fn check_move<P: Parameters + Clone>(
     }
     let ids: Vec<TxId> = payments.iter().map(Checked::id).collect();
     held_coins(view, &ids, &moved, replaces, &mut refusals);
+    for payment in view.holding() {
+        let wins_anyway = payment.outruns_a_move(view.vault.required());
+        if wins_anyway && replaces.contains(&payment.id) && payment.shares_a_coin(&moved) {
+            refusals.push(Refusal::CoinHeld(payment.id));
+        }
+    }
     let worth = payment::worth_moving(
         view.chain,
         view.vault,

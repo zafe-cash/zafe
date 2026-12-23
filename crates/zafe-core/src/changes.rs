@@ -996,6 +996,20 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok((pczts, replaces))
     }
 
+    pub fn would_move(&self) -> Result<u64, PayError> {
+        let (coins, _) =
+            self.facts
+                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                    Ok(plan_move(view))
+                })?;
+        let height = self.facts.tip().saturating_add(1);
+        let chain = &self.facts.view.chain;
+        let mut worth = payment::worth_moving(chain, self.facts.vault(), &coins, height)?;
+        worth.sort_by_key(|coin| std::cmp::Reverse(coin.value));
+        worth.truncate(payment::MOST_MOVED_COINS);
+        Ok(worth.iter().map(|coin| coin.value).sum())
+    }
+
     pub async fn approve_change<R: RngCore + CryptoRng>(
         &mut self,
         id: &[u8; 32],
