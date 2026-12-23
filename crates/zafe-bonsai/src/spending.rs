@@ -36,7 +36,7 @@ pub struct Live {
     pub expiry: u32,
     pub proposer: MemberId,
     pub approvers: Vec<MemberId>,
-    pub cancel_is_signed: bool,
+    pub cancel_under_way: bool,
 }
 
 impl Live {
@@ -68,7 +68,7 @@ impl Live {
     }
 
     pub fn outruns_a_move(&self, required: u8) -> bool {
-        self.approvers.len() >= usize::from(required) || self.cancel_is_signed
+        self.approvers.len() >= usize::from(required) || self.cancel_under_way
     }
 
     pub fn counts_for(&self, me: &MemberId, order: u64, tip: u32) -> bool {

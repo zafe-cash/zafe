@@ -143,6 +143,69 @@ pub enum Refusal {
     Unsignable(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RefusalKind {
+    Over,
+    CantJudge,
+    DontApprove,
+}
+
+impl Refusal {
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::MustWait
+            | Self::MustNotWait
+            | Self::TooLateToSign
+            | Self::WaitTooLong
+            | Self::Expired
+            | Self::CoinHeld(_)
+            | Self::ReplacesNothing(_)
+            | Self::LeavesCoins(_) => RefusalKind::Over,
+            Self::Unreadable(_)
+            | Self::WrongVersion
+            | Self::WrongBranch
+            | Self::UnknownData
+            | Self::NotAMember
+            | Self::StaleTip
+            | Self::UnknownCoin(_)
+            | Self::CrossesUpgrade(_)
+            | Self::Policy(_) => RefusalKind::CantJudge,
+            Self::TooLarge
+            | Self::WrongNetwork
+            | Self::StillOpen
+            | Self::AlreadyAuthorized
+            | Self::ForeignInput
+            | Self::ForeignPool
+            | Self::NoInputs
+            | Self::ForeignCoin(_)
+            | Self::WrongCoinValue(_)
+            | Self::WrongScript(_)
+            | Self::WrongKeyOrigins(_)
+            | Self::CoinTwice
+            | Self::BadPayee(_)
+            | Self::UnexpectedOutput(_)
+            | Self::UnexpectedPqOutput(_)
+            | Self::UnexpectedShieldedOutput(_)
+            | Self::MissingPayees(_)
+            | Self::WrongChange
+            | Self::ShieldedSpend(_)
+            | Self::ShieldedOutputUnreadable(_)
+            | Self::WrongShieldedShape
+            | Self::ReusedPadding(_)
+            | Self::WrongShieldedBalance
+            | Self::WrongFee { .. }
+            | Self::Burns(_)
+            | Self::WaitSwitchedOff
+            | Self::UnknownSequence
+            | Self::WaitWithoutHeight
+            | Self::WrongExpiry
+            | Self::CancelsNothing
+            | Self::NotTheCurrentAddress
+            | Self::Unsignable(_) => RefusalKind::DontApprove,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct View<'a, P> {
     pub chain: &'a Chain<P>,
@@ -317,10 +380,13 @@ pub fn check_move<P: Parameters + Clone>(
     }
     let ids: Vec<TxId> = payments.iter().map(Checked::id).collect();
     held_coins(view, &ids, &moved, replaces, &mut refusals);
-    for payment in view.holding() {
-        let wins_anyway = payment.outruns_a_move(view.vault.required());
-        if wins_anyway && replaces.contains(&payment.id) && payment.shares_a_coin(&moved) {
-            refusals.push(Refusal::CoinHeld(payment.id));
+    for payment in view.possible() {
+        let wins_anyway =
+            payment.can_be_mined(view.tip.height) && payment.outruns_a_move(view.vault.required());
+        let held = Refusal::CoinHeld(payment.id);
+        let is_new = !ids.contains(&payment.id) && !refusals.contains(&held);
+        if wins_anyway && is_new && payment.shares_a_coin(&moved) {
+            refusals.push(held);
         }
     }
     let worth = payment::worth_moving(
@@ -370,8 +436,9 @@ pub fn check_move<P: Parameters + Clone>(
 }
 
 pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]) -> Vec<CoinId> {
-    view.holding()
+    view.possible()
         .into_iter()
+        .filter(|payment| payment.can_be_mined(view.tip.height))
         .filter(|payment| !these.contains(&payment.id) && !replaces.contains(&payment.id))
         .filter(|payment| payment.outruns_a_move(view.vault.required()))
         .flat_map(|payment| payment.coins)
@@ -380,10 +447,17 @@ pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]
 
 pub fn plan_move<P>(view: &View<'_, P>) -> (Vec<Coin>, Vec<Live>) {
     let required = view.vault.required();
-    let (kept, replaced): (Vec<Live>, Vec<Live>) = view
+    let kept: Vec<Live> = view
+        .possible()
+        .into_iter()
+        .filter(|payment| payment.can_be_mined(view.tip.height))
+        .filter(|payment| payment.outruns_a_move(required))
+        .collect();
+    let replaced: Vec<Live> = view
         .holding()
         .into_iter()
-        .partition(|payment| payment.outruns_a_move(required));
+        .filter(|payment| !payment.outruns_a_move(required))
+        .collect();
     let coins = view
         .coins
         .iter()

@@ -113,6 +113,7 @@ List<VaultUpdate> vaultUpdates({
             ),
           );
         }
+      case rust.ProposalStage.notApproved:
       case rust.ProposalStage.expired:
         break;
       case rust.ProposalStage.waiting:
@@ -125,6 +126,7 @@ List<VaultUpdate> vaultUpdates({
         out.add(
           update('payment ready to send', '$what. Any signer can send it.'),
         );
+      case rust.ProposalStage.sending:
       case rust.ProposalStage.sent:
         out.add(update('payment sent', what));
       case rust.ProposalStage.rejected:
@@ -139,6 +141,8 @@ List<VaultUpdate> vaultUpdates({
           ),
         );
       case rust.ProposalStage.cancelling:
+      case rust.ProposalStage.stopped:
+      case rust.ProposalStage.lost:
       case rust.ProposalStage.cancelled:
         if (beforeStage == rust.ProposalStage.cancelling.name) break;
         final canceller = p.canceller;

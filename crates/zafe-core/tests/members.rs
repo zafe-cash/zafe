@@ -1196,12 +1196,15 @@ async fn the_member_being_removed_cant_keep_coins_out_with_payments_of_their_own
         .await
         .unwrap()
         .unwrap();
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(taken_back).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
     let state = world.members[0].state().await;
-    let theirs: Vec<_> = [waiting, taken_back]
-        .iter()
-        .flat_map(|id| state.payment(id).unwrap().live.coins.clone())
-        .collect();
-    assert!(theirs.len() >= 2);
+    let theirs = state.payment(&waiting).unwrap().live.coins.clone();
+    assert!(!theirs.is_empty());
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
     world.members[0].sync().await;
@@ -1215,7 +1218,7 @@ async fn the_member_being_removed_cant_keep_coins_out_with_payments_of_their_own
         .iter()
         .flat_map(|id| state.payment(id).unwrap().live.coins.clone())
         .collect();
-    assert_eq!(moved.len(), 3);
+    assert_eq!(amounts(&mut world.members[0], change).await.1, 0);
     assert!(theirs.iter().all(|coin| moved.contains(coin)));
     let again = world.members[2].pay(28 * ZEC).await;
     assert!(matches!(again, Err(PayError::MembersChanging)));
@@ -1717,4 +1720,196 @@ async fn with_too_few_old_members_left_nothing_at_the_old_address_can_follow() {
         .await
         .unwrap();
     assert!(matches!(refused, Err(PayError::TooFewOldKeys)));
+}
+
+async fn cancel_signatures(member: &mut Member, id: TxId) -> usize {
+    let state = member.state().await;
+    let payment = state.payment(&id).unwrap();
+    payment.cancel.as_ref().unwrap().signatures.len()
+}
+
+async fn first_move(member: &mut Member, change: [u8; 32]) -> (Vec<TxId>, usize, usize) {
+    let state = member.state().await;
+    let moves = state.change(&change).unwrap().moves[0].clone();
+    let coins = moves
+        .payments
+        .iter()
+        .map(|id| state.payment(id).unwrap().live.coins.len())
+        .sum();
+    (moves.replaces, coins, moves.approvers.len())
+}
+
+#[tokio::test]
+async fn a_cancel_others_signed_for_keeps_its_coin_out_of_the_move_and_still_finishes() {
+    let mut world = world((3, 4), 50, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
+    let payment = world.members[3].pay(25 * ZEC).await.unwrap();
+    world.members[2].approve(payment).await.unwrap();
+    world.members[1]
+        .at(async |desk| desk.cancel(&payment, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cancel_signatures(&mut world.members[0], payment).await, 3);
+    let leaving = [world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 3).await.unwrap();
+    world.members[0].sync().await;
+    for member in [0, 1, 2] {
+        world.members[member].ready(change).await.unwrap();
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    let (replaces, coins, _) = first_move(&mut world.members[0], change).await;
+    assert_eq!((replaces.len(), coins), (0, 1));
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(payment).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn cancels_are_backed_against_a_half_signed_move_and_not_against_an_approved_one() {
+    let mut world = world((3, 4), 51, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
+    let payment = world.members[3].pay(25 * ZEC).await.unwrap();
+    world.members[2].approve(payment).await.unwrap();
+    let other = world.members[3].pay(15 * ZEC).await.unwrap();
+    world.members[2].approve(other).await.unwrap();
+    let leaving = [world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 3).await.unwrap();
+    world.members[0].sync().await;
+    for member in [0, 1, 2] {
+        world.members[member].ready(change).await.unwrap();
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    let (replaces, coins, _) = first_move(&mut world.members[0], change).await;
+    assert_eq!((replaces.len(), coins), (2, 2));
+
+    let ask = |id: TxId| VaultEvent::Cancel {
+        payment: *id.as_ref(),
+        signature: None,
+        at: NOW,
+    };
+    world.members[3].log(&ask(payment)).await.unwrap();
+    assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 2);
+    world.members[1].sync().await;
+    assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 3);
+
+    world.members[1].approve_change(change).await.unwrap();
+    world.members[2].approve_change(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    let state = world.members[0].state().await;
+    let approved = state
+        .change(&change)
+        .unwrap()
+        .moves
+        .iter()
+        .find(|moves| moves.approvers.len() == 3)
+        .cloned()
+        .unwrap();
+    assert!(approved.replaces.contains(&other));
+    assert!(!approved.replaces.contains(&payment));
+    world.members[3].log(&ask(other)).await.unwrap();
+    world.members[1].sync().await;
+    world.members[0].sync().await;
+    assert_eq!(cancel_signatures(&mut world.members[1], other).await, 2);
+    let tapped = world.members[1]
+        .at(async |desk| desk.cancel(&other, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(matches!(tapped, Err(PayError::MembersChanging)));
+}
+
+#[tokio::test]
+async fn a_move_takes_the_coins_of_a_declined_payment_and_of_one_proposed_again() {
+    let mut world = world((2, 3), 52, None, &[30 * ZEC, 20 * ZEC, 10 * ZEC]).await;
+    let declined = world.members[2].pay(25 * ZEC).await.unwrap();
+    for member in [0, 1] {
+        world.members[member]
+            .at(async |desk| desk.decline(&declined, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    assert_eq!(
+        world.members[0].payment(declined).await,
+        PaymentStatus::Declined
+    );
+    let first = world.members[2].pay(15 * ZEC).await.unwrap();
+    world.members[2]
+        .at(async |desk| desk.cancel(&first, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let again = world.members[2].pay(15 * ZEC).await.unwrap();
+    let state = world.members[0].state().await;
+    assert!(state.payment(&again).unwrap().replaces.contains(&first));
+
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    let (replaces, coins, _) = first_move(&mut world.members[0], change).await;
+    assert_eq!(coins, 3);
+    assert!(replaces.contains(&declined) && replaces.contains(&first));
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    for id in [declined, first, again] {
+        assert!(matches!(
+            world.members[1].payment(id).await,
+            PaymentStatus::CoinsSpentElsewhere { .. }
+        ));
+    }
+    let overview = world.members[1]
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    let view = overview.payment(&again).unwrap();
+    assert_eq!(
+        view.spender,
+        Some(zafe_core::overview::Spender::MemberChange(change))
+    );
+}
+
+#[tokio::test]
+async fn strangers_filling_the_room_dont_keep_the_real_member_out() {
+    let mut world = world((2, 3), 53, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let strangers: Vec<Newcomer> = (0..20)
+        .map(|number| Newcomer::new(&world.relay, &invite, 600 + number))
+        .collect();
+    for stranger in &strangers {
+        stranger.step("").await.unwrap();
+    }
+    let joiner = Newcomer::new(&world.relay, &invite, 700);
+    world.compare(change, &[0, 1], &joiner).await;
+    let room = async |world: &World| {
+        let members = world.relay.members(&world.members[0].id, invite.room).await;
+        members.unwrap().members.len()
+    };
+    assert_eq!(room(&world).await, 23);
+    let gone = strangers[0].pk();
+    world.members[0]
+        .at(async |desk| desk.dismiss(&change, &gone).await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(room(&world).await, 22);
+    let not_theirs = world.members[1]
+        .at(async |desk| desk.dismiss(&change, &strangers[1].pk()).await)
+        .await
+        .unwrap();
+    assert!(not_theirs.is_err());
+    let material = world.admit(0, &joiner).await;
+    assert!(material.descriptor.member(&joiner.pk()).is_some());
+    world.members[0].sync().await;
+    assert_eq!(room(&world).await, 3);
+    assert!(world
+        .relay
+        .renew_invite(&world.members[0].id, invite.room)
+        .await
+        .unwrap());
 }

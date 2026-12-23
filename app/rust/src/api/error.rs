@@ -66,6 +66,13 @@ pub enum ZafeErrorKind {
     NotEnoughFunds,
     PaymentOver,
     BadChainData,
+    MembersChanging,
+    MovedToNewMembers,
+    MemberChangeNotReady,
+    SaveNextVaultFirst,
+    WordsNotConfirmed,
+    WordsDiffer,
+    TooFewOldKeys,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -274,8 +281,16 @@ impl From<PayError> for ZafeError {
             PayError::Payment(ref e) => payment_kind(e),
             PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
+            PayError::CancelFirst(_) => (
+                ZafeErrorKind::PaymentRefused,
+                Some("a payment is still being cancelled. Try again when it's done"),
+            ),
             PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
             PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
+            PayError::Over(PaymentStatus::Declined) => (
+                ZafeErrorKind::PaymentOver,
+                Some("the signers declined this payment"),
+            ),
             PayError::Over(PaymentStatus::NotApprovedInTime) => (
                 ZafeErrorKind::PaymentOver,
                 Some("this payment wasn't approved in time"),
@@ -292,6 +307,17 @@ impl From<PayError> for ZafeError {
                 Some("this payment was cancelled"),
             ),
             PayError::MemoTooLong => (ZafeErrorKind::InvalidInput, None),
+            PayError::MembersChanging => (ZafeErrorKind::MembersChanging, None),
+            PayError::Moved => (ZafeErrorKind::MovedToNewMembers, None),
+            PayError::NotReady { .. } | PayError::NotFormed => {
+                (ZafeErrorKind::MemberChangeNotReady, None)
+            }
+            PayError::SaveFirst => (ZafeErrorKind::SaveNextVaultFirst, None),
+            PayError::WordsNotConfirmed(_) | PayError::NotThePersonCompared(_) => {
+                (ZafeErrorKind::WordsNotConfirmed, None)
+            }
+            PayError::WordsDiffer => (ZafeErrorKind::WordsDiffer, None),
+            PayError::TooFewOldKeys => (ZafeErrorKind::TooFewOldKeys, None),
             _ => (ZafeErrorKind::Other, None),
         };
         Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))

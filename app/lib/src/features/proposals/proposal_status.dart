@@ -13,12 +13,22 @@ const _blockSeconds = 25;
 int blocksToSeconds(int from, int to) =>
     to <= from ? 0 : (to - from) * _blockSeconds;
 
-bool proposalClosed(rust.ProposalInfo p) =>
-    p.stage == rust.ProposalStage.rejected ||
-    p.stage == rust.ProposalStage.cancelled ||
-    p.stage == rust.ProposalStage.expired;
+bool proposalSent(rust.ProposalInfo? p) =>
+    p?.stage == rust.ProposalStage.sending ||
+    p?.stage == rust.ProposalStage.sent;
+
+bool proposalClosed(rust.ProposalInfo p) => switch (p.stage) {
+  rust.ProposalStage.rejected ||
+  rust.ProposalStage.notApproved ||
+  rust.ProposalStage.stopped ||
+  rust.ProposalStage.cancelled ||
+  rust.ProposalStage.lost ||
+  rust.ProposalStage.expired => true,
+  _ => false,
+};
 
 bool proposalExpired(rust.ProposalInfo p, int? height) =>
+    p.stage == rust.ProposalStage.notApproved ||
     p.stage == rust.ProposalStage.expired ||
     (p.stage == rust.ProposalStage.open ||
             p.stage == rust.ProposalStage.approved) &&
@@ -53,10 +63,12 @@ String _soon(rust.ProposalInfo p, int? height) {
       : '';
 }
 
-String sendsIn(rust.ProposalInfo p, int? height) =>
-    height == null || p.sendsAtHeight <= height
-    ? 'Sends soon'
-    : 'Sends in ${blocksIn(height, p.sendsAtHeight)}';
+String sendsIn(rust.ProposalInfo p, int? height) {
+  final at = p.sendsAtHeight;
+  return height == null || at == null || at <= height
+      ? 'Sends soon'
+      : 'Sends in ${blocksIn(height, at)}';
+}
 
 String proposalTitle(rust.ProposalInfo p, {int? height}) =>
     proposalExpired(p, height) ? 'Expired' : _title(p);
@@ -70,8 +82,11 @@ String _title(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.approved => 'Ready to send',
   rust.ProposalStage.rejected => 'Rejected',
   rust.ProposalStage.cancelling => 'Cancelling',
+  rust.ProposalStage.stopped ||
+  rust.ProposalStage.lost ||
   rust.ProposalStage.cancelled => 'Cancelled',
-  rust.ProposalStage.expired => 'Expired',
+  rust.ProposalStage.notApproved || rust.ProposalStage.expired => 'Expired',
+  rust.ProposalStage.sending ||
   rust.ProposalStage.sent => p.sentAnyway ? 'Sent anyway' : 'Sent',
 };
 
@@ -81,12 +96,16 @@ String _icon(rust.ProposalInfo p, int? height) =>
 String _stageIcon(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.open =>
     p.myVote == rust.MyVote.none ? AppIcons.editFilled : AppIcons.time,
-  rust.ProposalStage.waiting || rust.ProposalStage.expired => AppIcons.time,
+  rust.ProposalStage.waiting ||
+  rust.ProposalStage.notApproved ||
+  rust.ProposalStage.expired => AppIcons.time,
   rust.ProposalStage.approved => AppIcons.plane,
   rust.ProposalStage.rejected ||
   rust.ProposalStage.cancelling ||
+  rust.ProposalStage.stopped ||
+  rust.ProposalStage.lost ||
   rust.ProposalStage.cancelled => AppIcons.cross,
-  rust.ProposalStage.sent => AppIcons.checkCircle,
+  rust.ProposalStage.sending || rust.ProposalStage.sent => AppIcons.checkCircle,
 };
 
 const _months = [
@@ -129,10 +148,7 @@ class ProposalRow extends StatelessWidget {
     final colors = context.colors;
     final p = proposal;
     final expired = proposalExpired(p, height);
-    final faded =
-        expired ||
-        p.stage == rust.ProposalStage.rejected ||
-        p.stage == rust.ProposalStage.cancelled;
+    final faded = expired || proposalClosed(p);
     final needsMe = needsMyAction(p, height: height);
     final subtitle = expired
         ? (p.createdAt > BigInt.zero ? formatTimestamp(p.createdAt) : '')

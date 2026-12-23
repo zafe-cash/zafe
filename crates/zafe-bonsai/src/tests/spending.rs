@@ -50,7 +50,7 @@ fn a_different_approver_for_each_payment_does_not_stretch_the_limit() {
                     expiry: checked.expiry,
                     proposer: person(1),
                     approvers: vec![person(approver)],
-                    cancel_is_signed: false,
+                    cancel_under_way: false,
                 });
             }
             Err(refusals) => assert_eq!(refusals, [Refusal::MustWait]),

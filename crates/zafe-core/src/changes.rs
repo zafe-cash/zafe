@@ -928,9 +928,11 @@ impl<S: ChainServer> Desk<'_, S> {
             true => self.facts.tip(),
             false => seen_at,
         };
+        let other_sets = self.other_sets_of(change);
+        let current = self.facts.current;
         let approvals: Vec<Approval> =
             self.facts
-                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                .view_without(&self.state, &self.seed, current, &other_sets, |view| {
                     approve_move(view, pczts, &formed.next, replaces, seen_at, &self.seed)
                         .map_err(refused)
                 })?;
@@ -948,11 +950,21 @@ impl<S: ChainServer> Desk<'_, S> {
         })
     }
 
+    fn other_sets_of(&self, change: &LoggedChange) -> Vec<TxId> {
+        change
+            .moves
+            .iter()
+            .flat_map(|moves| moves.payments.clone())
+            .collect()
+    }
+
     fn build_moves(&self, change: &LoggedChange) -> Result<(Vec<Vec<u8>>, Vec<TxId>), PayError> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let other_sets = self.other_sets_of(change);
+        let current = self.facts.current;
         let (coins, replaced) =
             self.facts
-                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                .view_without(&self.state, &self.seed, current, &other_sets, |view| {
                     Ok(plan_move(view))
                 })?;
         let timing = Timing {

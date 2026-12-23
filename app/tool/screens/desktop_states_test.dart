@@ -36,7 +36,7 @@ rust.ProposalInfo _p({
   bool isMine = false,
   int expiryHeight = _height + 6 * 1152,
   bool needsReapproval = false,
-  int sendsAtHeight = 0,
+  int? sendsAtHeight,
   bool sentAnyway = false,
   String? txid,
 }) => rust.ProposalInfo(
@@ -61,6 +61,9 @@ rust.ProposalInfo _p({
   txid: txid,
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
   competesWith: const [],
@@ -101,6 +104,7 @@ class _State extends VaultState {
   @override
   rust.Balance? get balance => rust.Balance(
     height: _height,
+    tipTimeSecs: BigInt.zero,
     spendableZat: BigInt.from(4237485000),
     heldZat: BigInt.zero,
     totalZat: BigInt.from(4237485000),

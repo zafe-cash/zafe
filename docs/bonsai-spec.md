@@ -85,9 +85,9 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
 **Coins.** A payment holds its coins while someone other than its proposer has approved it and it can
 still be mined. A payment that replaces others must spend a coin of each, so only one can happen.
 
-**Payments that ended early.** A payment that was taken back, declined by enough members, cancelled with fewer
-than k cancel signatures, or not approved within 24 hours can still be finished by other software until it
-expires. Its coins can be spent again. A new payment to the same payee always spends one coin of each such
+**Payments that ended early.** A payment that was taken back, declined by enough members, or not approved
+within 24 hours can still be finished by other software until it expires. In Zafe it is closed: nobody can
+approve it, not even a member who declined it. Its coins can be spent again. A new payment to the same payee always spends one coin of each such
 payment (at most 8), so the payee can't be paid twice. A payment to someone else does so only when it needs the
 coins or would otherwise wait. An approval still counts after the payment it replaced has expired.
 
@@ -164,7 +164,15 @@ a 1-day delay goes out 2 days after the proposal.
 - Whoever cancels adds their own signature if they hadn't approved, logs it and sends the cancel at once.
   No other phone has to be online. No app sends a cancel before a member asks.
 - A member who cancels before k approvals stops the payment in every app. If fewer than k cancel
-  signatures exist, the next phones that open add theirs by themselves.
+  signatures exist, the next phones that open add theirs by themselves. This is the same for the proposer: a
+  waiting payment is never only taken back.
+- Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
+  address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
+  more members than approving the new payment.
+- One exception, for correcting a mistake: while nobody else has approved the payment, its proposer can propose
+  again at once. The new payment spends one of its coins, so it does the cancel's work, and phones don't sign
+  the cancel while the new payment is open. If anyone else approved, the cancel always goes first, or a
+  dishonest proposer could hold it back.
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified
@@ -174,7 +182,7 @@ didn't approve can still cancel alone. With more, or in 2 of 2 and 3 of 3, it ca
 **What it costs.** One member can block every payment over the limit until the others replace them.
 So a change of members or of the policy can't be cancelled by one member: that takes k.
 
-Payments that don't wait work as before: their proposer takes them back while nobody else has approved,
+Payments that don't wait have no cancel ready: their proposer takes them back while nobody else has approved,
 and after that a cancel takes k approvals.
 
 ### Sending when the delay ends

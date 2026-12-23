@@ -9,8 +9,8 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `facts_in`, `info_of_rules`, `info_of`, `payees`, `read_id`, `read_rules`, `seat`, `secs`, `starts_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> vaultAddress({required VaultSource source}) =>
     RustLib.instance.api.crateApiVaultOpsVaultAddress(source: source);
@@ -75,7 +75,7 @@ Future<PolicyInfo> vaultPolicy({
   lightwalletdUrl: lightwalletdUrl,
 );
 
-Future<int?> quotePolicyChange({
+Future<PolicyChangeQuote> quotePolicyChange({
   required VaultSource source,
   required String lightwalletdUrl,
   SpendingPolicy? policy,
@@ -145,7 +145,7 @@ Future<void> rejectProposal({
   proposalId: proposalId,
 );
 
-Future<String?> cancelProposal({
+Future<CancelResult> cancelProposal({
   required VaultSource source,
   required String lightwalletdUrl,
   required String proposalId,
@@ -193,12 +193,14 @@ class ApproveResult {
 
 class Balance {
   final int height;
+  final BigInt tipTimeSecs;
   final BigInt spendableZat;
   final BigInt heldZat;
   final BigInt totalZat;
 
   const Balance({
     required this.height,
+    required this.tipTimeSecs,
     required this.spendableZat,
     required this.heldZat,
     required this.totalZat,
@@ -207,6 +209,7 @@ class Balance {
   @override
   int get hashCode =>
       height.hashCode ^
+      tipTimeSecs.hashCode ^
       spendableZat.hashCode ^
       heldZat.hashCode ^
       totalZat.hashCode;
@@ -217,9 +220,35 @@ class Balance {
       other is Balance &&
           runtimeType == other.runtimeType &&
           height == other.height &&
+          tipTimeSecs == other.tipTimeSecs &&
           spendableZat == other.spendableZat &&
           heldZat == other.heldZat &&
           totalZat == other.totalZat;
+}
+
+class CancelResult {
+  final String? replacedBy;
+  final int missingSignatures;
+  final String? refused;
+
+  const CancelResult({
+    this.replacedBy,
+    required this.missingSignatures,
+    this.refused,
+  });
+
+  @override
+  int get hashCode =>
+      replacedBy.hashCode ^ missingSignatures.hashCode ^ refused.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CancelResult &&
+          runtimeType == other.runtimeType &&
+          replacedBy == other.replacedBy &&
+          missingSignatures == other.missingSignatures &&
+          refused == other.refused;
 }
 
 enum MyVote { none, approved, rejected }
@@ -275,22 +304,31 @@ class PaymentInput {
 class PaymentQuote {
   final BigInt feeZat;
   final int? sendsAtHeight;
+  final int? approveByHeight;
   final BigInt countedZat;
   final List<String> competesWith;
+  final List<String> replaces;
+  final String? cancelFirst;
 
   const PaymentQuote({
     required this.feeZat,
     this.sendsAtHeight,
+    this.approveByHeight,
     required this.countedZat,
     required this.competesWith,
+    required this.replaces,
+    this.cancelFirst,
   });
 
   @override
   int get hashCode =>
       feeZat.hashCode ^
       sendsAtHeight.hashCode ^
+      approveByHeight.hashCode ^
       countedZat.hashCode ^
-      competesWith.hashCode;
+      competesWith.hashCode ^
+      replaces.hashCode ^
+      cancelFirst.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -299,8 +337,29 @@ class PaymentQuote {
           runtimeType == other.runtimeType &&
           feeZat == other.feeZat &&
           sendsAtHeight == other.sendsAtHeight &&
+          approveByHeight == other.approveByHeight &&
           countedZat == other.countedZat &&
-          competesWith == other.competesWith;
+          competesWith == other.competesWith &&
+          replaces == other.replaces &&
+          cancelFirst == other.cancelFirst;
+}
+
+class PolicyApprovalInfo {
+  final String author;
+  final BigInt at;
+
+  const PolicyApprovalInfo({required this.author, required this.at});
+
+  @override
+  int get hashCode => author.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyApprovalInfo &&
+          runtimeType == other.runtimeType &&
+          author == other.author &&
+          at == other.at;
 }
 
 class PolicyChangeInfo {
@@ -309,9 +368,11 @@ class PolicyChangeInfo {
   final BigInt createdAt;
   final SpendingPolicy? policy;
   final int? startsAtHeight;
-  final List<String> approvals;
+  final int? approveByHeight;
+  final List<PolicyApprovalInfo> approvals;
   final bool approvedByMe;
   final bool accepted;
+  final bool lapsed;
 
   const PolicyChangeInfo({
     required this.id,
@@ -319,9 +380,11 @@ class PolicyChangeInfo {
     required this.createdAt,
     this.policy,
     this.startsAtHeight,
+    this.approveByHeight,
     required this.approvals,
     required this.approvedByMe,
     required this.accepted,
+    required this.lapsed,
   });
 
   @override
@@ -331,9 +394,11 @@ class PolicyChangeInfo {
       createdAt.hashCode ^
       policy.hashCode ^
       startsAtHeight.hashCode ^
+      approveByHeight.hashCode ^
       approvals.hashCode ^
       approvedByMe.hashCode ^
-      accepted.hashCode;
+      accepted.hashCode ^
+      lapsed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -345,9 +410,29 @@ class PolicyChangeInfo {
           createdAt == other.createdAt &&
           policy == other.policy &&
           startsAtHeight == other.startsAtHeight &&
+          approveByHeight == other.approveByHeight &&
           approvals == other.approvals &&
           approvedByMe == other.approvedByMe &&
-          accepted == other.accepted;
+          accepted == other.accepted &&
+          lapsed == other.lapsed;
+}
+
+class PolicyChangeQuote {
+  final int? startsAtHeight;
+  final int? approveByHeight;
+
+  const PolicyChangeQuote({this.startsAtHeight, this.approveByHeight});
+
+  @override
+  int get hashCode => startsAtHeight.hashCode ^ approveByHeight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyChangeQuote &&
+          runtimeType == other.runtimeType &&
+          startsAtHeight == other.startsAtHeight &&
+          approveByHeight == other.approveByHeight;
 }
 
 class PolicyInfo {
@@ -404,13 +489,18 @@ class ProposalInfo {
   final BigInt createdAt;
   final String? txid;
   final int expiryHeight;
-  final int sendsAtHeight;
+  final int? sendsAtHeight;
+  final BigInt holdsZat;
+  final List<ProposalStepInfo> steps;
+  final List<String> cancelSigners;
+  final SpenderInfo? spender;
+  final int? settledHeight;
+  final BigInt? settledTimeSecs;
   final bool sentAnyway;
   final bool oneMemberCancels;
   final String? canceller;
   final String? replacedBy;
   final List<String> competesWith;
-  final String? lostTo;
   final int? approveByHeight;
   final bool nobodyAskedToCancel;
 
@@ -429,13 +519,18 @@ class ProposalInfo {
     required this.createdAt,
     this.txid,
     required this.expiryHeight,
-    required this.sendsAtHeight,
+    this.sendsAtHeight,
+    required this.holdsZat,
+    required this.steps,
+    required this.cancelSigners,
+    this.spender,
+    this.settledHeight,
+    this.settledTimeSecs,
     required this.sentAnyway,
     required this.oneMemberCancels,
     this.canceller,
     this.replacedBy,
     required this.competesWith,
-    this.lostTo,
     this.approveByHeight,
     required this.nobodyAskedToCancel,
   });
@@ -457,12 +552,17 @@ class ProposalInfo {
       txid.hashCode ^
       expiryHeight.hashCode ^
       sendsAtHeight.hashCode ^
+      holdsZat.hashCode ^
+      steps.hashCode ^
+      cancelSigners.hashCode ^
+      spender.hashCode ^
+      settledHeight.hashCode ^
+      settledTimeSecs.hashCode ^
       sentAnyway.hashCode ^
       oneMemberCancels.hashCode ^
       canceller.hashCode ^
       replacedBy.hashCode ^
       competesWith.hashCode ^
-      lostTo.hashCode ^
       approveByHeight.hashCode ^
       nobodyAskedToCancel.hashCode;
 
@@ -486,12 +586,17 @@ class ProposalInfo {
           txid == other.txid &&
           expiryHeight == other.expiryHeight &&
           sendsAtHeight == other.sendsAtHeight &&
+          holdsZat == other.holdsZat &&
+          steps == other.steps &&
+          cancelSigners == other.cancelSigners &&
+          spender == other.spender &&
+          settledHeight == other.settledHeight &&
+          settledTimeSecs == other.settledTimeSecs &&
           sentAnyway == other.sentAnyway &&
           oneMemberCancels == other.oneMemberCancels &&
           canceller == other.canceller &&
           replacedBy == other.replacedBy &&
           competesWith == other.competesWith &&
-          lostTo == other.lostTo &&
           approveByHeight == other.approveByHeight &&
           nobodyAskedToCancel == other.nobodyAskedToCancel;
 }
@@ -501,10 +606,47 @@ enum ProposalStage {
   waiting,
   approved,
   rejected,
+  notApproved,
+  stopped,
   cancelling,
   cancelled,
+  lost,
   expired,
+  sending,
   sent,
+}
+
+enum ProposalStep {
+  approved,
+  declined,
+  cancelAsked,
+  cancelSigned,
+  takenBack,
+  sent,
+}
+
+class ProposalStepInfo {
+  final ProposalStep step;
+  final String author;
+  final BigInt at;
+
+  const ProposalStepInfo({
+    required this.step,
+    required this.author,
+    required this.at,
+  });
+
+  @override
+  int get hashCode => step.hashCode ^ author.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProposalStepInfo &&
+          runtimeType == other.runtimeType &&
+          step == other.step &&
+          author == other.author &&
+          at == other.at;
 }
 
 class ReceivedInfo {
@@ -550,9 +692,25 @@ class ReceivedInfo {
           isCoinbase == other.isCoinbase;
 }
 
+enum RefusalDetail {
+  clock,
+  unknownMoney,
+  newerFormat,
+  overTheLimit,
+  policyChanged,
+  tooLate,
+  rival,
+  other,
+}
+
+enum RefusalReason { over, cantJudge, dontApprove }
+
 class ReviewInfo {
   final bool verified;
   final String problem;
+  final RefusalReason? refusal;
+  final RefusalDetail? detail;
+  final String? rival;
   final BigInt feeZat;
   final BigInt changeZat;
   final bool isPublic;
@@ -561,6 +719,9 @@ class ReviewInfo {
   const ReviewInfo({
     required this.verified,
     required this.problem,
+    this.refusal,
+    this.detail,
+    this.rival,
     required this.feeZat,
     required this.changeZat,
     required this.isPublic,
@@ -571,6 +732,9 @@ class ReviewInfo {
   int get hashCode =>
       verified.hashCode ^
       problem.hashCode ^
+      refusal.hashCode ^
+      detail.hashCode ^
+      rival.hashCode ^
       feeZat.hashCode ^
       changeZat.hashCode ^
       isPublic.hashCode ^
@@ -583,11 +747,34 @@ class ReviewInfo {
           runtimeType == other.runtimeType &&
           verified == other.verified &&
           problem == other.problem &&
+          refusal == other.refusal &&
+          detail == other.detail &&
+          rival == other.rival &&
           feeZat == other.feeZat &&
           changeZat == other.changeZat &&
           isPublic == other.isPublic &&
           waits == other.waits;
 }
+
+class SpenderInfo {
+  final SpenderKind kind;
+  final String id;
+
+  const SpenderInfo({required this.kind, required this.id});
+
+  @override
+  int get hashCode => kind.hashCode ^ id.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpenderInfo &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          id == other.id;
+}
+
+enum SpenderKind { itsCancel, payment, cancelOfPayment, unknown }
 
 class TxChainFacts {
   final int minedHeight;

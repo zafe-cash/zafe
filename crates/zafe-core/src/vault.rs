@@ -565,17 +565,39 @@ pub struct LoggedPayment {
     pub taken_back: bool,
     pub sent: Option<u64>,
     pub cancel: Option<ReadyCancel>,
+    pub steps: Vec<Step>,
     pub live: Live,
     pub vault: Arc<Vault>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepKind {
+    Approved,
+    Declined,
+    CancelAsked,
+    CancelSigned,
+    TakenBack,
+    Sent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub kind: StepKind,
+    pub author: [u8; 32],
+    pub at: u64,
 }
 
 impl LoggedPayment {
     fn note_cancel(&mut self) {
         let required = usize::from(self.vault.required());
-        self.live.cancel_is_signed = self
-            .cancel
-            .as_ref()
-            .is_some_and(|cancel| cancel.signatures.len() >= required);
+        let signed_by_another = self.live.approved_by_another();
+        self.live.cancel_under_way = self.cancel.as_ref().is_some_and(|cancel| {
+            cancel.signatures.len() >= required || (cancel.asked_by.is_some() && signed_by_another)
+        });
+    }
+
+    fn note(&mut self, kind: StepKind, author: [u8; 32], at: u64) {
+        self.steps.push(Step { kind, author, at });
     }
 
     pub fn is_taken_back(&self) -> bool {
@@ -596,6 +618,7 @@ pub struct LoggedPolicyChange {
     pub at: u64,
     pub change: PolicyChange,
     pub signatures: Vec<StatementSignature>,
+    pub approved_at: Vec<([u8; 32], u64)>,
     pub accepted: bool,
 }
 
@@ -828,7 +851,9 @@ impl VaultState {
                 self.add_payment(index, &own_key, proposed)?;
             }
             VaultEvent::Approval {
-                approval, cancel, ..
+                approval,
+                cancel,
+                at,
             } => {
                 let approval =
                     Approval::decode(&approval).map_err(|_| VaultError::BadApproval(index))?;
@@ -839,17 +864,22 @@ impl VaultState {
                 let cancel = cancel
                     .map(|bytes| own_signature(index, &signer, &bytes))
                     .transpose()?;
+                let payment = approval.payment;
                 self.add_approval(index, &author, approval, cancel)?;
+                self.payment_mut(index, payment.as_ref())?
+                    .note(StepKind::Approved, author, at);
             }
             VaultEvent::Cancel {
-                payment, signature, ..
+                payment,
+                signature,
+                at,
             } => {
                 let signature = signature
                     .map(|bytes| own_signature(index, &own_key, &bytes))
                     .transpose()?;
                 let vault = self.vault.clone();
-                let cancel = self
-                    .payment_mut(index, &payment)?
+                let payment = self.payment_mut(index, &payment)?;
+                let cancel = payment
                     .cancel
                     .as_mut()
                     .ok_or(VaultError::CannotCancel(index))?;
@@ -859,10 +889,15 @@ impl VaultState {
                     }
                     cancel.add(signature);
                 }
+                let kind = match cancel.asked_by {
+                    None => StepKind::CancelAsked,
+                    Some(_) => StepKind::CancelSigned,
+                };
                 cancel.asked_by.get_or_insert(author);
-                self.payment_mut(index, &payment)?.note_cancel();
+                payment.note(kind, author, at);
+                payment.note_cancel();
             }
-            VaultEvent::Decline { payment, .. } => {
+            VaultEvent::Decline { payment, at } => {
                 let signer = self.signer_of(index, &author, &payment)?;
                 let payment = self.payment_mut(index, &payment)?;
                 if payment.live.approvers.contains(&signer.public_key) {
@@ -870,15 +905,17 @@ impl VaultState {
                 }
                 if !payment.declined.contains(&author) {
                     payment.declined.push(author);
+                    payment.note(StepKind::Declined, author, at);
                 }
             }
-            VaultEvent::TakeBack { payment, .. } => {
+            VaultEvent::TakeBack { payment, at } => {
                 self.signer_of(index, &author, &payment)?;
                 let payment = self.payment_mut(index, &payment)?;
                 if payment.author != author || payment.live.approved_by_another() {
                     return Err(VaultError::CannotTakeBack(index));
                 }
                 payment.taken_back = true;
+                payment.note(StepKind::TakenBack, author, at);
             }
             VaultEvent::PolicyChange {
                 change,
@@ -901,16 +938,21 @@ impl VaultState {
                     at,
                     change,
                     signatures: Vec::new(),
+                    approved_at: Vec::new(),
                     accepted: false,
                 });
-                if let Err(error) = self.sign_policy_change(index, &own_key, &hash, signature) {
+                if let Err(error) =
+                    self.sign_policy_change(index, (&author, at), &own_key, &hash, signature)
+                {
                     self.policy_changes.pop();
                     return Err(error);
                 }
             }
             VaultEvent::PolicyApproval {
-                change, signature, ..
-            } => self.sign_policy_change(index, &own_key, &change, signature)?,
+                change,
+                signature,
+                at,
+            } => self.sign_policy_change(index, (&author, at), &own_key, &change, signature)?,
             VaultEvent::KeysAhead {
                 first_set,
                 keys,
@@ -938,7 +980,10 @@ impl VaultState {
                 if payment.live.approvers.len() < usize::from(payment.vault.required()) {
                     return Err(VaultError::NotApproved(index));
                 }
-                payment.sent.get_or_insert(at);
+                if payment.sent.is_none() {
+                    payment.sent = Some(at);
+                    payment.note(StepKind::Sent, author, at);
+                }
             }
             VaultEvent::ChangeProposed { terms, at } => {
                 self.propose_change(index, author, terms, at)?;
@@ -1355,6 +1400,7 @@ impl VaultState {
                 taken_back: false,
                 sent: None,
                 cancel: None,
+                steps: Vec::new(),
                 live,
                 vault: self.vault.clone(),
             });
@@ -1527,6 +1573,7 @@ impl VaultState {
                 taken_back: false,
                 sent: None,
                 cancel,
+                steps: Vec::new(),
                 live,
                 vault,
             }),
@@ -1577,12 +1624,16 @@ impl VaultState {
         }
         payment.note_cancel();
         payment.declined.retain(|declined| declined != author);
+        payment
+            .steps
+            .retain(|step| step.kind != StepKind::Declined || step.author != *author);
         Ok(())
     }
 
     fn sign_policy_change(
         &mut self,
         index: u64,
+        (author, at): (&[u8; 32], u64),
         own_key: &MemberKey,
         hash: &[u8; 32],
         signature: Vec<u8>,
@@ -1612,6 +1663,7 @@ impl VaultState {
             return Err(bad());
         }
         logged.signatures.push(signature);
+        logged.approved_at.push((*author, at));
         if let Ok(next) = self
             .policy
             .accept(&logged.change, &self.vault, &logged.signatures)

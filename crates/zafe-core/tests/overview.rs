@@ -17,7 +17,7 @@ use zafe_bonsai::{
     chain::{Chain, Tip},
     check::{Intent, View},
     payment::{propose_payment, Payee, Timing},
-    rules::{Delay, Period, RuleBook, Rules},
+    rules::{Delay, Period, RuleBook, Rules, Starts},
     Pczt, TxId,
 };
 use zafe_core::{
@@ -28,10 +28,10 @@ use zafe_core::{
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
     node::{Terms, VaultMaterial},
-    overview::{Overview, Spender, Stage},
+    overview::{Overview, PolicyChangeView, Spender, Stage},
     payments::{Cancelled, Desk},
     relay_client::RelayClient,
-    vault::PayeeTerms,
+    vault::{PayeeTerms, StepKind},
     zrng::zrng,
 };
 use zafe_proto::Identity;
@@ -166,7 +166,7 @@ impl Member {
 async fn receiving_and_paying_read_as_they_happened() {
     let mut world = world(1, regtest_terms()).await;
     let quote = world.members[0]
-        .at(async |desk| desk.quote(vec![payee(3 * ZEC)]).unwrap())
+        .at(async |desk| desk.quote(vec![payee(3 * ZEC)]).unwrap().0)
         .await;
     let id = world.members[0].pay(3 * ZEC).await;
     let seen = world.members[1].overview().await;
@@ -216,7 +216,7 @@ async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
     });
     let mut world = world(2, terms).await;
     let quote = world.members[0]
-        .at(async |desk| desk.quote(vec![payee(20 * ZEC)]).unwrap())
+        .at(async |desk| desk.quote(vec![payee(20 * ZEC)]).unwrap().0)
         .await;
     assert!(quote.wait.is_some());
     let id = world.members[0].pay(20 * ZEC).await;
@@ -229,7 +229,13 @@ async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
         .at(async |desk| desk.cancel(&id, &mut rng()).await)
         .await
         .unwrap();
-    assert_eq!(cancelled, Cancelled::Stopped);
+    assert_eq!(
+        cancelled,
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
+    );
     let seen = world.members[0].overview().await;
     assert_eq!(seen.payment(&id).unwrap().stage, Stage::Cancelling);
     world.chain.mine(1);
@@ -237,6 +243,8 @@ async fn a_large_payment_shows_as_waiting_and_any_member_cancels_it() {
     let payment = seen.payment(&id).unwrap();
     assert_eq!(payment.stage, Stage::Cancelled);
     assert_eq!(payment.canceller, Some(world.members[2].key()));
+    let settled = payment.settled.unwrap();
+    assert_eq!(settled.time_secs, Some(NOW + u64::from(settled.height)));
     assert_eq!(seen.payments.len(), 1);
     assert!(seen.unapproved.is_empty());
     let row = seen
@@ -266,7 +274,11 @@ async fn the_policy_shows_what_holds_now_and_what_comes() {
     let seen = world.members[1].overview().await.policy;
     assert_eq!((seen.now, seen.next), (None, None));
     assert_eq!(seen.changes.len(), 1);
-    assert_eq!(seen.changes[0].approvers, [world.members[0].key()]);
+    let approvers = |change: &PolicyChangeView| -> Vec<[u8; 32]> {
+        change.approvals.iter().map(|(author, _)| *author).collect()
+    };
+    assert_eq!(approvers(&seen.changes[0]), [world.members[0].key()]);
+    assert_eq!(seen.changes[0].approve_by, None);
     assert!(!seen.changes[0].accepted);
     world.members[1]
         .at(async |desk| desk.approve_policy_change(&change, &mut rng()).await)
@@ -284,7 +296,16 @@ async fn the_policy_shows_what_holds_now_and_what_comes() {
         .at(async |desk| desk.change_policy(strict(90 * ZEC), &mut rng()).await)
         .await;
     stale.unwrap();
-    assert_eq!(world.members[0].overview().await.policy.changes.len(), 3);
+    let seen = world.members[0].overview().await.policy;
+    assert_eq!(seen.changes.len(), 3);
+    assert!(seen.changes.iter().all(|change| !change.lapsed));
+    let Starts::AtHeight(starts) = seen.changes[1].starts else {
+        panic!("a looser policy starts later");
+    };
+    assert_eq!(
+        seen.changes[1].approve_by,
+        Some(starts - Delay::OneDay.blocks())
+    );
     world.members[0]
         .at(async |desk| desk.approve_policy_change(&off, &mut rng()).await)
         .await
@@ -292,7 +313,12 @@ async fn the_policy_shows_what_holds_now_and_what_comes() {
     let seen = world.members[1].overview().await.policy;
     assert_eq!(seen.now, strict(10 * ZEC));
     assert!(matches!(seen.next, Some((height, None)) if height > START));
-    assert_eq!(seen.changes.len(), 2);
+    let lapsed: Vec<bool> = seen.changes.iter().map(|change| change.lapsed).collect();
+    assert_eq!(lapsed, [false, false, true]);
+    assert_eq!(
+        approvers(&seen.changes[1]),
+        [world.members[2].key(), world.members[0].key()]
+    );
 
     let keep = world.members[0]
         .at(async |desk| desk.change_policy(strict(10 * ZEC), &mut rng()).await)
@@ -413,10 +439,14 @@ async fn enough_declines_close_a_payment_and_time_ends_one() {
             .unwrap();
         assert_eq!(world.members[0].stage(id).await, expected);
     }
-    world.members[1].approve(id).await;
-    world.chain.mine(1);
     let seen = world.members[0].overview().await;
-    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    let steps = &seen.payment(&id).unwrap().steps;
+    let kinds: Vec<StepKind> = steps.iter().map(|step| step.kind).collect();
+    assert_eq!(
+        kinds,
+        [StepKind::Approved, StepKind::Declined, StepKind::Declined]
+    );
+    assert!(steps.iter().all(|step| step.at > 0));
     let second = world.members[0].pay(ZEC).await;
     world.chain.mine(30_000);
     assert_eq!(world.members[1].stage(second).await, Stage::Expired);

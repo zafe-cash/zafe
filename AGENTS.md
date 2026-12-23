@@ -156,7 +156,10 @@ either. The ones that lose money when broken:
   itself) and goes out only after a `Cancel` event. Its expiry equals the payment's. An approver on other
   software can keep back the signature, so never call the cancel guaranteed. **The one signature made without
   a tap**: `back_cancels` signs a cancel another member asked for while signatures are missing; it can only
-  return a coin to the vault. Changes of members or policy
+  return a coin to the vault. Until the cancel is mined the payment keeps its coins: a new payment that needs them
+  or pays the same address is refused (`CancelFirst`), or the cancel would beat it;
+  only its proposer may pay again at once, while nobody else approved (`is_corrected`). `TakeBack` is only for payments
+  that don't wait. Changes of members or policy
   must stay at k, or a member could block their own removal.
 - **Changing members** ([docs/member-changes.md](docs/member-changes.md); `zafe_core::{changes, join}`, replay in
   `vault.rs`): the old log gets `ChangeProposed` (its own set number each), `ChangeJoined` (proposer only: joiners'
@@ -173,8 +176,8 @@ either. The ones that lose money when broken:
   with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
   (`Desk::move_late_coins`). The new mailbox is made with the relay's reseed call and its label is a hash of
   the new log key.
-- **A payment that looks over can still be mined until its expiry** (taken back, declined, late, or cancelled with
-  too few cancel signatures: `Desk::is_given_up`), because other software can add the missing signatures. A new
+- **A payment that looks over can still be mined until its expiry** (taken back, declined or
+  late: `Desk::is_given_up`), because other software can add the missing signatures. A new
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
   payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
 - **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.

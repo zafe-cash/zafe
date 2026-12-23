@@ -50,10 +50,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       cancel without a `Cancel` entry (a linked computer too, once those work). The core tells it apart
       (`nobody_asked_to_cancel`); the app still has to show it as an alert.
 - [x] A waiting payment not approved within its 24 hours is refused by every Zafe app (`NotApprovedInTime`), but other
-      software can still finish it until it expires. The same goes for one taken back, declined, or cancelled with too
-      few cancel signatures. A new payment to the same payee spends a coin of each (at most 8, `Desk::plan`).
-- [ ] The core tells `NotApproved`, `Stopped`, `Lost` and `Sending` apart and names what spent the coins and who signed
-      the cancel; the bridge still folds them into the old stages until the new screens are built.
+      software can still finish it until it expires. The same goes for one taken back or
+      declined. A new payment to the same payee spends a coin of each (at most 8, `Desk::plan`).
+- [x] The bridge passes on every stage, what spent the coins, who signed the cancel, the time of each step, what a
+      payment holds, what a new one replaces, and why a phone refuses (`RefusalReason`). The old screens show the new
+      stages with the old words until the new screens are built.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.

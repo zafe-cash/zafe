@@ -904,11 +904,13 @@ fn a_move_leaves_out_what_another_payment_can_take_first() {
     let without_the_third = moving(&world.coins[..2]);
     let whole = moving(&world.coins);
     let mut waiting = live(50, &[3], ZEC, 2, &[2, 3]);
-    waiting.cancel_is_signed = true;
+    waiting.cancel_under_way = true;
     let approved = live(51, &[3], ZEC, 2, &[2, 3]);
     let open = live(52, &[3], ZEC, 2, &[2]);
     let only_its_proposer = live(53, &[3], ZEC, 2, &[2]);
-    for takes_it_first in [waiting, approved.clone()] {
+    let mut being_cancelled = live(54, &[3], ZEC, 2, &[2]);
+    being_cancelled.cancel_under_way = true;
+    for takes_it_first in [waiting, approved.clone(), being_cancelled] {
         world.live = vec![takes_it_first.clone()];
         let moved = check_move(&world.view(), &without_the_third, &next, &[], TIP).unwrap();
         assert_eq!(moved.left_behind, [world.coins[2]]);

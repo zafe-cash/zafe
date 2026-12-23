@@ -143,13 +143,17 @@ class DeskActivityRow extends StatelessWidget {
         icon = expired
             ? DeskIcons.clock
             : switch (p.stage) {
+                rust.ProposalStage.sending ||
                 rust.ProposalStage.sent => DeskIcons.sent,
                 rust.ProposalStage.rejected ||
                 rust.ProposalStage.cancelling ||
+                rust.ProposalStage.stopped ||
+                rust.ProposalStage.lost ||
                 rust.ProposalStage.cancelled => DeskIcons.cross,
                 rust.ProposalStage.approved => DeskIcons.check,
                 rust.ProposalStage.open ||
                 rust.ProposalStage.waiting ||
+                rust.ProposalStage.notApproved ||
                 rust.ProposalStage.expired => DeskIcons.clock,
               };
         title = proposalTitle(p, height: height);

@@ -211,7 +211,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final closed = proposalClosed(p);
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
-    final sent = p.stage == rust.ProposalStage.sent || send?.txid != null;
+    final sent = proposalSent(p) || send?.txid != null;
 
     final request =
         _holdRequest ||
@@ -467,9 +467,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ...footer.skipWhile((w) => w is! ActionButton),
         ];
       case rust.ProposalStage.cancelling:
+      case rust.ProposalStage.notApproved:
       case rust.ProposalStage.expired:
       case rust.ProposalStage.rejected:
+      case rust.ProposalStage.stopped:
+      case rust.ProposalStage.lost:
       case rust.ProposalStage.cancelled:
+      case rust.ProposalStage.sending:
       case rust.ProposalStage.sent:
         return const [];
     }
@@ -512,7 +516,7 @@ extension on _ProposalScreenState {
     }
     final closed = proposalClosed(p);
     final send = closed ? null : proposals.sends[p.id];
-    final sent = p.stage == rust.ProposalStage.sent || send?.txid != null;
+    final sent = proposalSent(p) || send?.txid != null;
     final request =
         _holdRequest ||
         !sent &&
@@ -711,14 +715,18 @@ extension on _ProposalScreenState {
           [?cancel],
           false,
         );
+      case rust.ProposalStage.notApproved:
       case rust.ProposalStage.expired:
         return (null, const [], false);
       case rust.ProposalStage.rejected:
         return ('Rejected. It won\'t be sent.', const [], false);
       case rust.ProposalStage.cancelling:
         return ('The funds are going back to the vault.', const [], false);
+      case rust.ProposalStage.stopped:
+      case rust.ProposalStage.lost:
       case rust.ProposalStage.cancelled:
         return ('Cancelled. It won\'t be sent.', const [], false);
+      case rust.ProposalStage.sending:
       case rust.ProposalStage.sent:
         return (null, const [], false);
     }
