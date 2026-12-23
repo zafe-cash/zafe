@@ -173,6 +173,11 @@ either. The ones that lose money when broken:
   with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
   (`Desk::move_late_coins`). The new mailbox is made with the relay's reseed call and its label is a hash of
   the new log key.
+- **A payment that looks over can still be mined until its expiry** (taken back, declined, late, or cancelled with
+  too few cancel signatures: `Desk::is_given_up`), because other software can add the missing signatures. A new
+  payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
+  payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
+- **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and

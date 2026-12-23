@@ -98,12 +98,16 @@ it and it can still be mined. A member's app also holds the coins of whatever th
 payment that replaces others must spend a coin of each, so only one can happen. A new payment never picks a
 held coin unless it replaces or cancels the payment holding it, because that would silently cancel it.
 
-**Payments that ended early.** A payment that was taken back, cancelled with fewer than k cancel signatures, or
-not approved within 24 hours is refused by every app, but other software can still finish it until it expires. Its
-coins can be spent again, and a new payment always spends one coin of each such payment (at most 8), so only one of
-them can be mined. An approval still counts after the payment it replaced has expired.
+**Payments that ended early.** A payment that was taken back, declined by enough members, cancelled with fewer
+than k cancel signatures, or not approved within 24 hours can still be finished by other software until it
+expires. Its coins can be spent again. A new payment to the same payee always spends one coin of each such
+payment (at most 8), so the payee can't be paid twice. A payment to someone else does so only when it needs the
+coins or would otherwise wait. An approval still counts after the payment it replaced has expired.
 
-A payment without a delay takes the largest coins first. One with a delay takes the coins that add up to
+**Coins of open payments.** A new payment avoids coins that any open payment spends, if the others are enough.
+Otherwise two members proposing at the same moment would pick the same coin, and one payment would fail.
+
+Of the coins left, a payment without a delay takes the largest first. One with a delay takes the coins that add up to
 the least that covers it, because they stay held for days. The app shows three amounts: the total, what is
 held, and what a new payment can use.
 
@@ -140,9 +144,8 @@ approvals, and the wording must not suggest otherwise.
 ### Counting
 
 The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus
-this payment, plus every payment without a delay that can
-still be mined and that either was logged before this one or has the approval of someone other than its
-proposer, declined or not. If the total is over the limit, this payment waits.
+this payment, plus every payment without a delay that can still be mined and that either was logged before
+this one or has the approval of someone other than its proposer, declined or not. If the total is over the limit, this payment waits.
 
 - Counting only fully approved payments would let one member collect a different approver for each of
   several payments and finish them all at once.

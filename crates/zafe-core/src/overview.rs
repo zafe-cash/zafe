@@ -36,6 +36,7 @@ pub enum Spender {
     ItsCancel(TxId),
     Payment(TxId),
     MemberChange([u8; 32]),
+    CancelOf(TxId),
     Unknown(TxId),
 }
 
@@ -108,14 +109,6 @@ pub struct Overview {
     pub rows: Vec<HistoryRow>,
 }
 
-pub fn declines_needed(state: &VaultState) -> usize {
-    state.descriptor.members.len() + 1 - usize::from(state.vault.required())
-}
-
-fn is_declined(state: &VaultState, payment: &LoggedPayment) -> bool {
-    payment.declined.len() >= declines_needed(state)
-}
-
 pub fn stage(
     state: &VaultState,
     payment: &LoggedPayment,
@@ -123,7 +116,7 @@ pub fn stage(
     spender: Option<Spender>,
 ) -> Stage {
     match status {
-        PaymentStatus::Open if is_declined(state, payment) => Stage::Declined,
+        PaymentStatus::Open if state.is_declined(payment) => Stage::Declined,
         PaymentStatus::Open => Stage::Open,
         PaymentStatus::Cancelled
             if payment.live.approved_by_another() || state.can_send_cancel(payment) =>
@@ -133,6 +126,11 @@ pub fn stage(
         PaymentStatus::TakenBack | PaymentStatus::Cancelled => Stage::Stopped,
         PaymentStatus::CoinsSpentElsewhere { .. } => match spender {
             Some(Spender::ItsCancel(_)) => Stage::Cancelled,
+            Some(Spender::Payment(_) | Spender::CancelOf(_))
+                if payment.is_cancelled() || payment.is_taken_back() =>
+            {
+                Stage::Cancelled
+            }
             _ => Stage::Lost,
         },
         PaymentStatus::Expired if payment.is_cancelled() || payment.is_taken_back() => {
@@ -224,8 +222,10 @@ fn spender_of<S: ChainServer>(
             Purpose::Move { change } => Spender::MemberChange(change),
             _ => Spender::Payment(spender),
         },
-        None if state.payment_cancelled_by(&spender).is_some() => Spender::Payment(spender),
-        None => Spender::Unknown(spender),
+        None => match state.payment_cancelled_by(&spender) {
+            Some(other) => Spender::CancelOf(other.live.id),
+            None => Spender::Unknown(spender),
+        },
     })
 }
 
@@ -269,7 +269,7 @@ fn view_of<S: ChainServer>(
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,
         sent_anyway: is_mined
-            && (payment.taken_back || payment.is_cancelled() || is_declined(state, payment)),
+            && (payment.taken_back || payment.is_cancelled() || state.is_declined(payment)),
         cancels: payment.replaces.clone(),
         one_member_cancels: payment.cancel.is_some(),
         cancelled_by: replacement.map(|other| other.live.id),

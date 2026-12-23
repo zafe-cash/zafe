@@ -862,11 +862,19 @@ impl<S: ChainServer> Desk<'_, S> {
             .iter()
             .flat_map(|proposal| proposal.coins.clone())
             .collect();
-        let replaces = replaced
+        let given_up = self.given_up();
+        let mut replaces: Vec<TxId> = replaced
             .iter()
             .filter(|payment| payment.shares_a_coin(&moved))
             .map(|payment| payment.id)
             .collect();
+        for payment in self.state.payments.values() {
+            let id = payment.live.id;
+            let is_new = given_up.contains(&id) && !replaces.contains(&id);
+            if is_new && payment.live.shares_a_coin(&moved) {
+                replaces.push(id);
+            }
+        }
         let pczts = proposals
             .into_iter()
             .map(|proposal| proposal.pczt)
