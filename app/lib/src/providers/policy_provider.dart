@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../rust/api/vault.dart' show SpendingPolicy;
 import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
 import 'proposals_provider.dart';
@@ -33,3 +34,44 @@ final proposalReplacesProvider = FutureProvider.autoDispose
       ]);
       return quote.replaces.contains(id);
     });
+
+class PolicyActions {
+  PolicyActions(this._ref);
+  final Ref _ref;
+
+  rust.VaultSource get _source => _ref.read(vaultProvider).source!;
+  String get _url => _ref.read(endpointsProvider).lightwalletdUrl;
+
+  void _changed() {
+    _ref.invalidate(policyProvider);
+    _ref.read(proposalsProvider.notifier).refreshSoon();
+  }
+
+  Future<rust.PolicyChangeQuote> quote(SpendingPolicy? policy) =>
+      rust.quotePolicyChange(
+        source: _source,
+        lightwalletdUrl: _url,
+        policy: policy,
+      );
+
+  Future<String> propose(SpendingPolicy? policy) async {
+    final id = await rust.proposePolicyChange(
+      source: _source,
+      lightwalletdUrl: _url,
+      policy: policy,
+    );
+    _changed();
+    return id;
+  }
+
+  Future<void> approve(String changeId) async {
+    await rust.approvePolicyChange(
+      source: _source,
+      lightwalletdUrl: _url,
+      changeId: changeId,
+    );
+    _changed();
+  }
+}
+
+final policyActionsProvider = Provider<PolicyActions>(PolicyActions.new);

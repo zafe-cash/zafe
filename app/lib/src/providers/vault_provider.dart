@@ -301,6 +301,7 @@ class VaultNotifier extends Notifier<VaultState> {
     String myName = '',
     String? relayUrl,
     String? createToken,
+    rust.SpendingPolicy? policy,
   }) async {
     final id = rust.generateIdentity();
     final token = createToken?.trim();
@@ -314,6 +315,7 @@ class VaultNotifier extends Notifier<VaultState> {
         threshold: threshold,
         members: members,
         expiryDays: expiryDays,
+        policy: policy,
       ),
       createToken: token == null || token.isEmpty ? null : token,
     );

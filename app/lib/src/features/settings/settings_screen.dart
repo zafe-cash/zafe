@@ -34,6 +34,8 @@ import '../../core/security/desktop_secrets.dart';
 import '../../core/platform/desktop_window.dart' show hasDesktopTray;
 import '../../providers/keep_running_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/policy_provider.dart';
+import '../policy/policy_words.dart';
 import '../../providers/tor_provider.dart';
 import '../../desktop/desk_activity.dart' show DeskSegmented;
 import '../../desktop/desk_unlinked.dart' show deskUnlink;
@@ -187,6 +189,16 @@ class SettingsScreen extends ConsumerWidget {
                         chevron: true,
                         onTap: () => context.push('/export'),
                       ),
+                      if (ref.watch(vaultProvider).canSign)
+                        row(
+                          icon: AppIcons.time,
+                          label: 'Spending policy',
+                          value: policyShort(
+                            ref.watch(policyProvider).value?.now,
+                          ),
+                          chevron: true,
+                          onTap: () => context.push('/spending-policy'),
+                        ),
                       row(
                         icon: AppIcons.shieldKeyhole,
                         label: 'How it\'s protected',

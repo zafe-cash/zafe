@@ -18,6 +18,14 @@ import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart';
+import '../../core/config/network_config.dart';
+import '../../core/widgets/app_switch.dart';
+import '../../core/widgets/decimal_amount_input_formatter.dart';
+import '../../rust/api/payments.dart' as rust_payments;
+import '../../rust/api/vault.dart' as rust_vault;
+import '../payments/payment_page_model.dart' show daysText;
+import '../policy/spending_policy_screen.dart'
+    show PolicyRuleCard, kPolicyDelays, kPolicyPeriods;
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart' show DeskSegmented;
@@ -46,6 +54,60 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   static const _expiryChoices = [1, 3, 7, 14];
 
   bool _more = false;
+
+  bool _policyOn = false;
+  final _limit = TextEditingController(text: '50');
+  final _limitFocus = FocusNode();
+  int _period = 7;
+  int _delay = 1;
+
+  rust_vault.SpendingPolicy? get _policy {
+    if (!_policyOn) return null;
+    final zat = rust_payments.parseZec(text: _limit.text.trim());
+    if (zat == null || zat <= BigInt.zero) return null;
+    return rust_vault.SpendingPolicy(
+      limitZat: zat,
+      periodDays: _period,
+      delayDays: _delay,
+    );
+  }
+
+  Widget _policyChoices(
+    String label,
+    List<int> options,
+    int selected,
+    int Function(int) shown,
+    ValueChanged<int> onPick,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: AppTypography.labelMedium.copyWith(
+          color: context.colors.text.secondary,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Row(
+        children: [
+          for (final o in options) ...[
+            if (o != options.first) const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: AppButton(
+                expand: true,
+                size: AppButtonSize.medium,
+                variant: o == selected
+                    ? AppButtonVariant.primary
+                    : AppButtonVariant.secondary,
+                onPressed: _busy ? null : () => setState(() => onPick(o)),
+                child: Text(daysText(shown(o))),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ],
+  );
   String? _relayUrl;
   String? _createToken;
 
@@ -82,6 +144,8 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
     _nameFocus.dispose();
     _myName.dispose();
     _myNameFocus.dispose();
+    _limit.dispose();
+    _limitFocus.dispose();
     super.dispose();
   }
 
@@ -98,6 +162,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             myName: _myName.text,
             relayUrl: _relayUrl,
             createToken: _createToken,
+            policy: isDesktopPlatform ? null : _policy,
           );
       if (mounted) context.go('/setup');
     } finally {
@@ -215,6 +280,96 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             'One device lost without a backup locks the vault.',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        MobileSurfaceCard(
+          cornerRadius: AppRadii.large,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Spending policy',
+                      style: AppTypography.labelLarge.copyWith(
+                        color: colors.text.accent,
+                      ),
+                    ),
+                  ),
+                  AppSwitch(
+                    value: _policyOn,
+                    semanticsLabel: 'Spending policy',
+                    onChanged: _busy
+                        ? null
+                        : (on) => setState(() => _policyOn = on),
+                  ),
+                ],
+              ),
+              if (_policyOn) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Payments past a limit wait, and any signer can cancel one.',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.text.secondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (_policyOn) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Limit',
+            style: AppTypography.labelMedium.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          MobileTextField(
+            controller: _limit,
+            focusNode: _limitFocus,
+            hintText: '50',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              DecimalAmountInputFormatter(maxFractionDigits: 8, maxLength: 17),
+            ],
+            onChanged: (_) => setState(() {}),
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: Text(
+                kZcashDefaultCurrencyTicker,
+                style: AppTypography.labelLarge.copyWith(
+                  color: colors.text.secondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _policyChoices(
+            'Every',
+            kPolicyPeriods,
+            _period,
+            (d) => d,
+            (d) => _period = d,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _policyChoices(
+            'Over the limit, goes out after',
+            kPolicyDelays,
+            _delay,
+            (d) => d + 1,
+            (d) => _delay = d,
+          ),
+          if (_policy case final policy?) ...[
+            const SizedBox(height: AppSpacing.md),
+            PolicyRuleCard(
+              policy: policy,
+              threshold: _threshold,
+              members: _members,
+            ),
+          ],
         ],
         const SizedBox(height: AppSpacing.md),
         Text(

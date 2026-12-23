@@ -6,7 +6,7 @@ import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../rust/api/vault_log.dart' as rust;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../received/received_row.dart';
-import 'proposal_status.dart';
+import '../home/home_parts.dart';
 
 sealed class ActivityItem {
   const ActivityItem();
@@ -81,24 +81,15 @@ List<ActivityItem> mergeActivity(
 }
 
 class ActivityRow extends StatelessWidget {
-  const ActivityRow({
-    super.key,
-    required this.item,
-    this.hideAmount = false,
-    this.height,
-  });
+  const ActivityRow({super.key, required this.item, this.hideAmount = false});
   final ActivityItem item;
   final bool hideAmount;
 
-  final int? height;
-
   @override
   Widget build(BuildContext context) => switch (item) {
-    ProposalActivity(:final proposal) => ProposalRow(
+    ProposalActivity(:final proposal) => PaymentRow(
       proposal: proposal,
       hideAmount: hideAmount,
-      height: height,
-      onTap: () => openProposal(context, proposal.id),
     ),
     ReceivedActivity(:final received) => ReceivedRow(
       received: received,

@@ -1,3 +1,4 @@
+import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -206,6 +207,14 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
               color: colors.text.destructive,
             ),
           ),
+        if (info?.policy case final policy?) ...[
+          const SizedBox(height: AppSpacing.md),
+          PolicyRuleCard(
+            policy: policy,
+            threshold: info!.threshold,
+            members: info.members,
+          ),
+        ],
         if (info != null) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
