@@ -1,0 +1,129 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+Map<String, Widget Function(GoRouterState)> _routes(num amount) => {
+  '/send': (_) => SendScreen(
+    prefill: SendPrefill(
+      payments: [
+        rust.PaymentInput(address: payee, amountZat: zat(amount), memo: 'Q1'),
+      ],
+    ),
+  ),
+  '/proposal/:id': (s) => Text('PAYMENT ${s.pathParameters['id']}'),
+  '/home': (_) => const Text('HOME ROUTE'),
+};
+
+Future<List<String>> _review(
+  WidgetTester tester, {
+  required rust.PaymentQuote quote,
+  List<rust.ProposalInfo> items = const [],
+  num amount = 80,
+}) async {
+  final calls = <String>[];
+  await pumpRoute(
+    tester,
+    location: '/send',
+    routes: _routes(amount),
+    size: const Size(600, 2400),
+    overrides: [
+      ...vaultOverrides(
+        items: items,
+        calls: calls,
+        quote: quote,
+        policy: rust.PolicyInfo(
+          height: tipHeight,
+          now: policy50,
+          countedZat: zat(18.5),
+          changes: const [],
+        ),
+      ),
+      vaultAddressProvider.overrideWith((ref) async => 't3own'),
+    ],
+  );
+  await settleTaps(tester);
+  return calls;
+}
+
+void main() {
+  setUpAll(mockBridge);
+
+  testWidgets('within the limit: no wait, propose after unlock', (
+    tester,
+  ) async {
+    final calls = await _review(tester, quote: quoteOf(), amount: 12.5);
+    final shown = shownText(tester);
+    expect(shown, isNot(contains('Waits until')));
+    expect(shown, isNot(contains('Approve by')));
+    expect(shown, contains('Approvals'));
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 1']);
+    expect(find.text('PAYMENT new'), findsOneWidget);
+  });
+
+  testWidgets('over the limit: the day it waits until and approve by', (
+    tester,
+  ) async {
+    await _review(
+      tester,
+      quote: quoteOf(
+        sendsAt: heightAt(goesOut),
+        approveBy: heightAt(approveBy),
+      ),
+    );
+    final shown = shownText(tester);
+    expect(
+      shown,
+      contains('Waits until ${dayOf(goesOut)}'.replaceAll('\u00a0', ' ')),
+    );
+    expect(shown, contains('Any signer can cancel.'));
+    expect(shown, contains('Approve by'));
+  });
+
+  testWidgets('a pair says only one can go out, naming the other', (
+    tester,
+  ) async {
+    await _review(
+      tester,
+      amount: 30,
+      quote: quoteOf(competesWith: ['rv']),
+      items: [pay('rv', amount: 15, author: ravi, waits: false)],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Only one can go out'));
+    expect(shown, contains('If Ravi\'s 15'));
+    expect(shown, contains('goes out first, this one is dropped.'));
+  });
+
+  testWidgets('refused while the last payment is cancelling', (tester) async {
+    final calls = await _review(
+      tester,
+      quote: quoteOf(cancelFirst: 'c1'),
+      items: [
+        pay(
+          'c1',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [me, maya],
+        ),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Finish cancelling the last payment first'));
+    expect(shown, contains('It pays the same address and can still go out'));
+    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Finish cancelling the last payment first'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT c1'), findsOneWidget);
+  });
+}

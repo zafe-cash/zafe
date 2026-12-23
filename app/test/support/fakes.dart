@@ -16,7 +16,9 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
+import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'payments.dart';
@@ -121,15 +123,34 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   Future<void> startSend(String id) async => _apply('send $id');
 
+  rust.PaymentQuote? nextQuote;
+
   @override
   Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) async =>
-      rust.PaymentQuote(
-        feeZat: BigInt.from(10000),
-        countedZat: BigInt.zero,
-        competesWith: const [],
-        replaces: const [],
-      );
+      nextQuote ?? quoteOf();
+
+  @override
+  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
+    calls.add('propose ${payments.length}');
+    return 'new';
+  }
 }
+
+rust.PaymentQuote quoteOf({
+  int? sendsAt,
+  int? approveBy,
+  List<String> competesWith = const [],
+  List<String> replaces = const [],
+  String? cancelFirst,
+}) => rust.PaymentQuote(
+  feeZat: BigInt.from(10000),
+  sendsAtHeight: sendsAt,
+  approveByHeight: approveBy,
+  countedZat: BigInt.zero,
+  competesWith: competesWith,
+  replaces: replaces,
+  cancelFirst: cancelFirst,
+);
 
 class FakeAuthenticator implements DeviceAuthenticator {
   FakeAuthenticator(this.calls, {this.allow = true});
@@ -199,11 +220,13 @@ List<Override> vaultOverrides({
   Object? failCancel,
   bool allowUnlock = true,
   List<rust.ProposalInfo> Function(String call)? after,
+  rust.PaymentQuote? quote,
 }) => [
   vaultProvider.overrideWith(() => FakeVault(vault ?? FakeVaultState())),
   proposalsProvider.overrideWith(
     () =>
-        RecordingProposals(items, calls, failCancel: failCancel, after: after),
+        RecordingProposals(items, calls, failCancel: failCancel, after: after)
+          ..nextQuote = quote,
   ),
   privacyModeProvider.overrideWith(FakePrivacy.new),
   signerNamesProvider.overrideWithValue(names),
@@ -263,4 +286,44 @@ Future<void> settleTaps(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+class FakeApi implements RustLibApi {
+  @override
+  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
+
+  @override
+  BigInt? crateApiPaymentsParseZec({required String text}) {
+    final value = double.tryParse(text);
+    return value == null ? null : zat(value);
+  }
+
+  @override
+  int crateApiPaymentsMemoLength({required String memo}) => memo.length;
+
+  @override
+  payments_api.AddressCheck crateApiPaymentsCheckAddress({
+    required String networkName,
+    required String address,
+  }) => payments_api.AddressCheck(
+    valid: address.startsWith('u1'),
+    isPublic: false,
+    reason: '',
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('WatchVault')) return const Stream<Never>.empty();
+    if (name.contains('StopVaultWatch')) return null;
+    return super.noSuchMethod(invocation);
+  }
+}
+
+bool _mocked = false;
+
+void mockBridge() {
+  if (_mocked) return;
+  _mocked = true;
+  RustLib.initMock(api: FakeApi());
 }
