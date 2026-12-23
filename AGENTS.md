@@ -157,6 +157,11 @@ either. The ones that lose money when broken:
   a tap**: `back_cancels` signs a cancel another member asked for while signatures are missing; it can only
   return a coin to the vault. Changes of members or policy
   must stay at k, or a member could block their own removal.
+- **A payment that looks over can still be mined until its expiry** (taken back, declined, late, or cancelled with
+  too few cancel signatures: `Desk::is_given_up`), because other software can add the missing signatures. A new
+  payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
+  payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
+- **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and

@@ -804,15 +804,40 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let targets = read_payees(chain.params(), &[vault], payees, timing.tip, expiry)?;
     let mut free = holds.free(coins, replaces);
     free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
-    let mut chosen = one_coin_of_each(&free, holds.live, &[replaces, instead_of].concat())?;
+    let replaced = [replaces, instead_of].concat();
+    let chosen = one_coin_of_each(&free, holds.live, &replaced)?;
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
+    let unclaimed: Vec<Coin> = free
+        .iter()
+        .filter(|coin| {
+            !holds.live.iter().any(|payment| {
+                !replaced.contains(&payment.id)
+                    && payment.can_be_mined(holds.tip)
+                    && payment.coins.contains(&coin.id)
+            })
+        })
+        .copied()
+        .collect();
+    enough_coins(chain, vault, &chosen, unclaimed, &targets, timing)
+        .or_else(|_| enough_coins(chain, vault, &chosen, free, &targets, timing))
+}
+
+fn enough_coins<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    fixed: &[Coin],
+    free: Vec<Coin>,
+    targets: &[Target],
+    timing: &Timing,
+) -> Result<Vec<Coin>, PaymentError> {
+    let mut chosen = fixed.to_vec();
     if timing.delay.is_some() {
-        if let Some(least) = holding_least(chain, vault, &chosen, &free, &targets, timing)? {
+        if let Some(least) = holding_least(chain, vault, &chosen, &free, targets, timing)? {
             return Ok(least);
         }
     }
     let attempt =
-        |coins: &[Coin]| plan(chain, vault, vault, coins, targets.clone(), timing).map(drop);
+        |coins: &[Coin]| plan(chain, vault, vault, coins, targets.to_vec(), timing).map(drop);
     let mut last = attempt(&chosen);
     for coin in free {
         if !needs_more(&last) {

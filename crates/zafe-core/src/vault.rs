@@ -872,6 +872,14 @@ impl VaultState {
         payment.live.approvers.len() >= usize::from(self.vault.required())
     }
 
+    pub fn declines_needed(&self) -> usize {
+        self.descriptor.members.len() + 1 - usize::from(self.vault.required())
+    }
+
+    pub fn is_declined(&self, payment: &LoggedPayment) -> bool {
+        payment.declined.len() >= self.declines_needed()
+    }
+
     pub fn can_send_cancel(&self, payment: &LoggedPayment) -> bool {
         payment.cancel.as_ref().is_some_and(|cancel| {
             cancel.asked_by.is_some()
