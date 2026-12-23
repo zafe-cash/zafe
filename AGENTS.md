@@ -543,6 +543,17 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   with its short key (`memberLabel`), a label this phone gave shows alone; never
   ellipsize text that holds a member label (the key must stay in view). Rust
   `plain_name` limits shown claims to letters, digits, single spaces and `- ' ’ &`.
+- **Vault payment, Home and policy screens** (phone; design and the field behind every
+  line: `ui3/DESIGN.md`): a payment's title, next line and buttons come only from
+  `features/payments/payment_page_model.dart` (pure, one test per stage), Home's sections
+  from `features/home/home_model.dart`, policy words from `features/policy/policy_words.dart`.
+  A height becomes a day only through `ChainClock` (`kBlockSeconds`, the one constant);
+  screens read `chainClockProvider`, tests set `nowProvider`. Core's refusal text
+  (`ReviewInfo.problem`) is never shown on the phone. Cancel confirms use
+  `showCancelConfirm` (both buttons stay in view at 2.0 text), not `AppConfirm`.
+  `flutter test tool/screens/vault_screens_test.dart` renders the real screens
+  (`VAULT_SHOTS_OUT`, `VAULT_SHOTS_ONLY`) and fails on overflow; widget tests of these
+  screens need a tall surface (the test font is wide, so lists build fewer rows).
 - UX rules (user): minimal text, exact values, no toasts (`ActionButton` + `appNoticesProvider`),
   no dead ends; check 360x640 at 1.0 and 2.0 text scale and both proposer and approver flows.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.

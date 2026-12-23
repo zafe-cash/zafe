@@ -45,7 +45,7 @@ confirms 14:31. A payment within the limit: Maya's 12.5 ZEC "Audit". Competing p
 "Hosting" and Ravi's 15 ZEC. Counted toward the limit: 18.5 ZEC (Sent 15.5 on Dec 19, 3 on Dec 17).
 
 **Sources.** The "From" columns name fields of `app/rust/src/api/vault_ops.rs` in `~/zafe-bonsai`
-at commit f9af10d. `P.` = `ProposalInfo` (from `list_proposals`), `B.` = `Balance`
+at commit 8e3104f. `P.` = `ProposalInfo` (from `list_proposals`), `B.` = `Balance`
 (`vault_balance`), `R.` = `ReviewInfo` (`review_proposal`), `Q.` = `PaymentQuote`
 (`quote_payment`), `Pol.` = `PolicyInfo` (`vault_policy`), `C.` = `PolicyChangeInfo`
 (`Pol.changes`). Other labels: **app** = worked out in the app by the rule given; **elsewhere** =
@@ -55,7 +55,7 @@ sync state); **fixed** = fixed text; **NO SOURCE** = nothing supplies it today (
 **Exact words.** Where a table says "fixed" or names only part of a screen, the full text is the string in `app/tool/screens/ui3_payments.dart`, `ui3_policy.dart` and `ui3_parts.dart`, as rendered in `screens/`.
 
 **Dates from heights.** `day(h)` = `B.tip_time_secs` + (h − `B.height`) × seconds per block, shown
-as "Thu, Dec 24" in the phone's zone. The seconds per block are NO SOURCE in the bridge (an app
+as "Thu, Dec 24" in the phone's zone. The seconds per block are one app constant, `kBlockSeconds` = 25 in `core/formatting/chain_day.dart` (an app
 constant today). The time of day is shown only in the last 24 hours ("today, around 14:00"); never
 minutes for a future height. Times of things that happened (`P.steps[].at`, `P.created_at`) are
 log times in seconds and show as "Dec 22, 14:05". When the server is behind, future dates get
@@ -91,7 +91,7 @@ Rows every payment page can show:
 | "Cancel asked by You / Dec 23, 14:20" | `P.steps` kind `CancelAsked` |
 | "Taken back by You / Dec 22, 11:40" | `P.steps` kind `TakenBack` |
 | "Sent / Dec 24, 10:02" | `P.steps` kind `Sent` |
-| "Cancel confirmed / Dec 23, 14:31" | the line: `P.stage == Cancelled` with `P.spender.kind == ItsCancel`. Its time: **NO SOURCE** in `P.` (`tx_chain_facts(P.spender.id).block_time_secs` may answer it: core's overview keeps chain facts for every transaction that moved the vault's money, which a mined cancel is; not verified) |
+| "Cancel confirmed / Dec 23, 14:31" | the line: `P.stage == Cancelled` with `P.spender.kind == ItsCancel`. Its time: `P.settled_time_secs` |
 | Message "Q1 grants" | `P.payments[0].memo` |
 | Holds "100 ZEC (80 + 20 change)" | `P.holds_zat`, `P.total_zat`, `R.change_zat` (the change is only in `review_proposal`; `holds − total` includes the fee) |
 | Network fee "0.0001 ZEC" | `R.fee_zat` (0 when the review refuses: hide the row then) |
@@ -121,10 +121,10 @@ word on screen.
 | `pay-cancel-failed` | `cancel_proposal` returned an error; stage still `Waiting` | Waiting | as `pay-waiting`, plus alert: The cancel wasn't sent / No connection. It still goes out Thu, Dec 24. | the call's `ZafeError`; `day(sends_at_height)` | **Try again** |
 | `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Needs Maya's or Ravi's phone to open Zafe / Until then it can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Tell them (quiet, shares a line). If `is_mine` and `approvals == [me]`: note "Only one of the two can go out." and Propose again (ghost) |
 | `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none |
-| `pay-cancelled-by-me`, `pay-cancelled-by-other` | `Cancelled`, `canceller` set | Cancelled | It can't go out / Cancelled Dec 23, 14:31. | stage; the time is **NO SOURCE** (see 5.1) | Propose again (quiet): an ordinary new payment |
+| `pay-cancelled-by-me`, `pay-cancelled-by-other` | `Cancelled`, `canceller` set | Cancelled | It can't go out / Cancelled Dec 23, 14:31. | stage; `P.settled_time_secs` | Propose again (quiet): an ordinary new payment |
 | `pay-cancelled-no-name` | `Cancelled`, `nobody_asked_to_cancel` | Cancelled | same, plus alert: Not cancelled from Zafe / Ask Maya and Ravi. | `nobody_asked_to_cancel`; names elsewhere | none |
 | `pay-expired` | `Expired` | Expired | It can't go out / Expired Sat, Dec 26. | `day(expiry_height)` | Propose again (quiet) |
-| `pay-pair-lost` | `Lost`, `spender.kind` is `Payment` or `CancelOfPayment` | Not sent | It can't go out / Ravi's 15 ZEC went out instead, Dec 22, 16:05. | `spender.id` looked up in `list_proposals` for author and amount. The time: **NO SOURCE** (the same `tx_chain_facts(spender.id)` note as 5.1) | **Propose again** |
+| `pay-pair-lost` | `Lost`, `spender.kind` is `Payment` or `CancelOfPayment` | Not sent | It can't go out / Ravi's 15 ZEC went out instead, Dec 22, 16:05. | `spender.id` looked up in `list_proposals` for author and amount. The time: `P.settled_time_secs` | **Propose again** |
 | `pay-money-gone` | `Lost`, `spender.kind == Unknown` | Not sent | amount struck, alert: 100 ZEC left the vault outside Zafe / Dec 23, 14:31. Ask Maya and Ravi now. | `holds_zat`; the day from `unapproved_spends().mined_height` where `txid == spender.id`; names elsewhere. Opens the unapproved-spend alert | none |
 | `pay-dropped` | dropped by a signer change | Not sent | It can't go out / Dropped when the signers changed, Dec 24. | **NO SOURCE** (waits for core's signer changes) | Propose again |
 | `pay-ready` | `Approved` and `sends_at_height <= B.height` | Ready to send | Send before Sat, Dec 26 / Expires after that. | `day(expiry_height)` | **Send now** (`send_proposal`); Cancel payment (ghost) |
@@ -140,7 +140,7 @@ button is absent, except in the proposer's case in the table.
 
 **A new payment refused while one is cancelling** (`review-cancelling-first`): alert "Finish
 cancelling the last payment first / It pays the same address and can still go out Thu, Dec 24.",
-tappable, opens that payment; "Propose and approve" disabled. From: **NO SOURCE** as a typed fact
+tappable, opens that payment; "Propose and approve" disabled. From: `Q.cancel_first`, the id of the blocking payment (the quote's other fields are then empty). Was: no typed fact
 (`quote_payment` and `propose_payment` return only an error text). The app can find the cancelling
 payment itself: a `list_proposals` entry in `Cancelling` with the same address.
 
@@ -163,7 +163,7 @@ held a few minutes after a cancel is mined.
 | Line | From |
 |---|---|
 | Strip "Waits until Thu, Dec 24 / Over 50 ZEC in 7 days. Any signer can cancel." | `Q.sends_at_height`; `Pol.now`; fixed |
-| Row "Approve by / Wed, Dec 23" | **NO SOURCE** before proposing (`Q.` has no approve-by; after proposing it is `P.approve_by_height`) |
+| Row "Approve by / Wed, Dec 23" | `Q.approve_by_height` (after proposing, `P.approve_by_height`) |
 | Row "Approvals / 2 of 3 signers" | elsewhere (k, n) |
 | Row "Network fee" | `Q.fee_zat` |
 | Strip "Only one can go out / If Ravi's 15 ZEC goes out first, this one is dropped." | `Q.competes_with[0]` looked up in `list_proposals`; shown only when not empty |
@@ -190,8 +190,8 @@ Details.
 | Screen | `R.refusal` | Shown | From |
 |---|---|---|---|
 | `request-dont` | `DontApprove` | Alert "Don't approve this / It isn't the payment shown. Tell Maya and Ravi." No "Checked" line. Cancel payment (quiet) when it waits | kind; names elsewhere; `P.one_member_cancels` |
-| `request-cant-check` | `CantJudge` | Pill "This phone can't check it now" and one reason line: "Its clock and the server disagree." / "It hasn't seen this money yet." / "Update Zafe." / "It follows the older policy until <date>." | pill: kind. Reason line: **NO SOURCE** as a typed reason (only `R.problem`, an English sentence from core, exists; show it until a typed reason does) |
-| `request-over` | `Over` | Pill "Can't be approved" and "Ravi's 15 ZEC was approved first. Maya must propose this again." | pill: kind. The line: app, when `P.competes_with` names a payment in `Waiting`, `Approved`, `Sending` or `Sent`; `P.author`. Other causes (closed, the policy changed): **NO SOURCE**, `R.problem` |
+| `request-cant-check` | `CantJudge` | Pill "This phone can't check it now" and one reason line: "Its clock and the server disagree." / "It hasn't seen this money yet." / "Update Zafe." / "It follows the older policy until <date>." | pill: kind. Reason line: `R.detail` (`Clock`, `UnknownMoney`, `NewerFormat`, `PolicyChanged`; `Other` reads "Try again in a few minutes."). `R.problem` is never shown |
+| `request-over` | `Over` | Pill "Can't be approved" and "Ravi's 15 ZEC was approved first. Maya must propose this again." | pill: kind. The line: app, when `P.competes_with` names a payment in `Waiting`, `Approved`, `Sending` or `Sent`; `P.author`. The rival is `R.rival`. Other causes by `R.detail`: `OverTheLimit` "It is over the limit now.", `PolicyChanged` "The policy changed.", `TooLate` "Its time to approve has passed.", `Other` only who must propose again |
 
 Policy requests use the same frame (5.5). Their second button is "Not now": no decline entry
 exists for them.
@@ -215,10 +215,10 @@ exists for them.
 | In progress row, cancelling: "Cancelling / Q1 grants · can still go out Thu, Dec 24" | `Cancelling`; `day(sends_at_height)` |
 | In progress row, policy: "Policy changes Thu, Dec 24 / Limit 200 ZEC, now 50" | `day(Pol.next_height)`, `Pol.next`, `Pol.now` |
 | Notice "Ravi cancelled your payment / 80 ZEC to u1k3v8m .... f6d8s0a" (`home-cancelled-mine`) | `Cancelled`, `is_mine`, `canceller != me`; shown until opened (kept by the app) |
-| Alert "No connection / Shown as of Dec 23, 14:05. Nothing can be approved or cancelled." (`home-offline`); New payment disabled | **NO SOURCE**: no stored overview and no time of the last good one (the bridge keeps the last overview in memory only) |
+| Alert "No connection / Shown as of Dec 23, 14:05. Nothing can be approved or cancelled." (`home-offline`); New payment disabled | the app's sync failure (offline, a server not reachable, a timeout) and the time of the last sync in this session. After a cold start with no connection there is **NO SOURCE**: no stored overview |
 | Recent row "Received / Dec 22, 06:10 / +25 ZEC" | `received_payments()`: `amount_zat`, `block_time_secs` |
 | Recent row "Sent / Dec 19, 17:03 / 15.5 ZEC" | `Sent` entries: `total_zat`, `tx_chain_facts(txid).block_time_secs` |
-| Recent row "Cancelled by Ravi / Q1 grants · Dec 23, 14:31 / 80 ZEC" | `canceller`, memo, `total_zat`; the time **NO SOURCE** (see 5.1) |
+| Recent row "Cancelled by Ravi / Q1 grants · Dec 23, 14:31 / 80 ZEC" | `canceller`, memo, `total_zat`; `settled_time_secs` |
 | Server behind: dates read "about Thu, Dec 24" (`home-server-behind`) | app, as above |
 
 Activity (`activity`): the In progress card, then "Last 7 days" and older, the same rows.
@@ -238,9 +238,9 @@ Activity (`activity`): the In progress card, then "Last 7 days" and older, the s
 | | Change (quiet), Turn off (ghost) | editor; `propose_policy_change(None)` after the same review |
 | `policy-set`, `policy-change-looser`, `policy-change-stricter` | Limit field; "Now 50 ZEC"; "Every" 1, 7, 30 days; "Over the limit, goes out after" 2, 4, 8 days; the rule card live | the typed values; `Pol.now` |
 | | Strip, stricter: "Applies when 2 of 3 approve / Stricter, so it doesn't wait. Undoing it needs 2 of 3." | `quote_policy_change()` returned None |
-| | Strip, looser: "Applies Thu, Dec 24 / If 2 of 3 approve by Wed, Dec 23. Looser, so it waits. Undoing it needs 2 of 3." | `day(quote_policy_change())`. "by Wed, Dec 23": **NO SOURCE** (no lapse height) |
+| | Strip, looser: "Applies Thu, Dec 24 / If 2 of 3 approve by Wed, Dec 23. Looser, so it waits. Undoing it needs 2 of 3." | `day(quote_policy_change())`. "by Wed, Dec 23": `PolicyChangeQuote.approve_by_height` |
 | | **Propose and approve** | `propose_policy_change` |
-| `policy-pending` | Strip "Needs 1 more approval by Wed, Dec 23 / Limit 200 ZEC, now 50. Would apply Thu, Dec 24. Lapses if nobody approves." | `C.approvals`, k; `C.policy`, `Pol.now`; `day(C.starts_at_height)`. The by-date: **NO SOURCE** |
+| `policy-pending` | Strip "Needs 1 more approval by Wed, Dec 23 / Limit 200 ZEC, now 50. Would apply Thu, Dec 24. Lapses if nobody approves." | `C.approvals`, k; `C.policy`, `Pol.now`; `day(C.starts_at_height)`. The by-date: `C.approve_by_height` |
 | `policy-scheduled` | Strip with ring "Changes Thu, Dec 24 / Limit 200 ZEC, now 50. Approved by Maya and you." | `day(Pol.next_height)`, `Pol.next`; the accepted `C.approvals` |
 | | "Cancel the change (2 of 3)" (ghost) | `propose_policy_change(Pol.now)`; it arrives on other phones as a stricter request |
 | `home-policy-ask` | Needs you card "Maya asks to change the policy / Limit 200 ZEC, now 50", **Review** | a `C` with `!approved_by_me && !accepted`: `author`, `policy`, `Pol.now` |
@@ -248,13 +248,13 @@ Activity (`activity`): the In progress card, then "Last 7 days" and older, the s
 | | Headline "Limit 50 → 200 ZEC" (the part that changes; two changed parts stack), or "No spending policy" | `Pol.now` against `C.policy` (None = off) |
 | | "Still every 7 days, out after 2 days" / "Now 50 ZEC every 7 days, out after 2 days" | the unchanged parts of `Pol.now` |
 | | Tag "Looser" (warning colour), "Stricter" (brand), "Off" (warning) | `C.starts_at_height` set = looser; `C.policy == None` = off; else stricter |
-| | Strip "Would apply Thu, Dec 24 / Lapses if not approved by Wed, Dec 23." | `day(C.starts_at_height)`; the by-date **NO SOURCE** |
+| | Strip "Would apply Thu, Dec 24 / Lapses if not approved by Wed, Dec 23." | `day(C.starts_at_height)`; `day(C.approve_by_height)` |
 | | Strip, off: "Would apply Thu, Dec 24 / After that no payment waits, and none can be cancelled by one signer." | `day(C.starts_at_height)`; fixed |
 | | Strip, stricter: "Applies when 2 of 3 approve" | `C.starts_at_height == None` |
 | | History "Proposed by Maya / Dec 22, 10:00" | `C.author`, `C.created_at` |
-| | History "Approved by Maya / Dec 22, 10:00" | who: `C.approvals`. The time: **NO SOURCE** (approvals carry no times) |
+| | History "Approved by Maya / Dec 22, 10:00" | `C.approvals[]`: `author`, `at` |
 | | **Approve looser policy** / **Approve** / **Approve turning it off**; Not now | `approve_policy_change` |
-| Recent activity | "Policy change not approved" for one that lapsed | **NO SOURCE**: a lapsed change leaves `Pol.changes` |
+| Recent activity | "Policy change not approved" for one that lapsed | `C.lapsed` (kept out of Needs you and In progress). The row itself is not built yet |
 
 A policy change can't be started while a signer change is under way, and the reverse
 (`replace-blocked`): the editor shows the alert "Signers are changing / The policy can change after
@@ -375,23 +375,13 @@ stroke; the build should reuse it with a fixed sweep.
 
 ## 9. What has no source today
 
-Against `vault_ops.rs` at f9af10d. Each is marked NO SOURCE where it appears in section 5.
+Against `vault_ops.rs` at 8e3104f. Everything else in section 5 has a field.
 
 | Line on screen | Screens | What is missing |
 |---|---|---|
-| "Cancelled Dec 23, 14:31", "Cancel confirmed / Dec 23, 14:31", the Recent row "Cancelled by Ravi · Dec 23, 14:31" | `pay-cancelled-*`, Home, Activity | the time a cancel confirmed. `tx_chain_facts(spender.id)` may already give it; unverified |
-| "Ravi's 15 ZEC went out instead, Dec 22, 16:05" | `pay-pair-lost` | the time the other payment went out. The same call may give it; unverified |
-| Seconds per block behind every future date | all | no field; an app constant |
-| Row "Approve by / Wed, Dec 23" before proposing | `review-waits` | `PaymentQuote` has no approve-by height |
-| "Finish cancelling the last payment first" | `review-cancelling-first` | no typed refusal from `quote_payment` or `propose_payment`; the app can infer it from `list_proposals` |
-| The reason under "This phone can't check it now" (clock, unseen money, update, older policy) | `request-cant-check` | only the kind is typed; `ReviewInfo.problem` is an English sentence |
-| The reason under "Can't be approved" when it isn't a rival payment | `request-over` | the same |
-| "Shown as of Dec 23, 14:05" and everything Home shows offline | `home-offline` | no stored overview, no time of the last good one |
-| "by Wed, Dec 23" on a looser policy change, "Lapses if …" | `policy-change-looser`, `policy-pending`, `policy-ask-looser`, `policy-ask-off` | no lapse height on `PolicyChangeInfo` or from `quote_policy_change` |
-| "Approved by Maya / Dec 22, 10:00" on a policy change | `policy-ask-*` | approvals carry no times |
-| "Policy change not approved" row | Recent activity | a lapsed change leaves `PolicyInfo.changes` |
 | "Dropped when the signers changed, Dec 24" | `pay-dropped` | signer changes aren't in the bridge |
 | "Signers are changing / The policy can change after <date>." | policy editor | the same |
+| Home after a cold start with no connection ("Shown as of …") | `home-offline` | no stored overview. Built for a connection lost while the app is open. A stored copy was left out: the bridge's types have no stored form, so the app would keep a second copy of every field in step by hand. A cached overview from the bridge would fit better |
 
 Signer screens (5.6) need, when core has them: my step in a change (words with each joiner, backup,
 approved), who is ready, the move date before approval, the amounts that move and stay, late money
