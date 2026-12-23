@@ -355,7 +355,19 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     return own != null && own == address.trim();
   }
 
+  bool _proposing = false;
+
   Future<void> _propose() async {
+    if (_proposing) return;
+    _proposing = true;
+    try {
+      await _proposeOnce();
+    } finally {
+      _proposing = false;
+    }
+  }
+
+  Future<void> _proposeOnce() async {
     if (_payments.any((p) => _isOwn(p.address))) {
       throw const UserFacingError(
         'This payment goes to the vault\'s own address. Pick another recipient.',
@@ -729,6 +741,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Timer? _quoteSoon;
   rust.PaymentQuote? _typedQuote;
   String? _typedFor;
+  String? _typedWanted;
 
   void _quoteTyped() {
     _quoteSoon?.cancel();
@@ -738,17 +751,19 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         _addedTotal + amount > _spendable) {
       if (_typedQuote != null) setState(() => _typedQuote = null);
       _typedFor = null;
+      _typedWanted = null;
       return;
     }
     final payments = _payments;
     final key = payments.map((p) => '${p.address}|${p.amountZat}').join(';');
     if (key == _typedFor) return;
+    _typedWanted = key;
     _quoteSoon = Timer(const Duration(milliseconds: 350), () async {
       try {
         final quote = await ref
             .read(proposalsProvider.notifier)
             .quote(payments);
-        if (!mounted) return;
+        if (!mounted || _typedWanted != key) return;
         _typedFor = key;
         setState(() => _typedQuote = quote);
       } catch (_) {
@@ -806,7 +821,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       final owner = other.author == me
           ? 'your'
           : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
-      return '$owner ${zecText(other.totalZat)}';
+      return ref.read(privacyModeProvider)
+          ? '$owner payment'
+          : '$owner ${zecText(other.totalZat)}';
     }
 
     final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);

@@ -201,7 +201,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
       title: 'New vault',
       bottom: ActionButton(
         label: 'Create vault',
-        enabled: valid,
+        enabled: valid && (!_policyOn || _policy != null),
         errorFallback: 'Couldn\'t create the vault. Try again.',
         onPressed: _create,
       ),

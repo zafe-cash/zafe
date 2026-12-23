@@ -28,6 +28,7 @@ import '../onboarding/onboarding_art.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import 'activity_feed.dart';
 import '../../providers/chain_clock_provider.dart';
+import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../home/home_model.dart';
 import '../home/home_parts.dart';
@@ -106,11 +107,25 @@ class ActivityScreen extends ConsumerWidget {
     final received = ref.watch(receivedProvider);
     final hide = ref.watch(privacyModeProvider);
     final clock = ref.watch(chainClockProvider);
-    final progress = inProgress(
-      proposals.items,
-      clock: clock,
-      policy: ref.watch(policyProvider).value,
-    );
+    final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
+    final names = ref.watch(signerNamesProvider);
+    final progress = [
+      for (final p in proposals.items)
+        if (needsMe(p, clock))
+          ProgressItem(
+            key: 'ask:${p.id}',
+            title: askWho(p, me: me, names: names),
+            detail: rowLabel(p),
+            icon: AppIcons.editFilled,
+            amountZat: p.payments.isEmpty ? null : p.totalZat,
+            proposalId: p.id,
+          ),
+      ...inProgress(
+        proposals.items,
+        clock: clock,
+        policy: ref.watch(policyProvider).value,
+      ),
+    ];
     final vaultName =
         ref.watch(activeVaultNameProvider) ??
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
@@ -119,7 +134,7 @@ class ActivityScreen extends ConsumerWidget {
       mergeActivity(
         [
           for (final p in proposals.items)
-            if (inRecent(p, clock) || needsMe(p, clock)) p,
+            if (inRecent(p, clock)) p,
         ],
         received.items,
         moves: [

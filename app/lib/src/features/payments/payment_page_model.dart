@@ -48,10 +48,10 @@ class PageButton {
 }
 
 class PageAlert {
-  const PageAlert(this.title, this.body, {this.opensSpendAlert = false});
+  const PageAlert(this.title, this.body, {this.opens});
   final String title;
   final String body;
-  final bool opensSpendAlert;
+  final String? opens;
 }
 
 class PaymentPageModel {
@@ -112,6 +112,7 @@ class PaymentPageInput {
     this.all = const [],
     this.cancelFailed,
     this.replacesOld,
+    this.hideAmounts = false,
   });
 
   final rust.ProposalInfo proposal;
@@ -122,6 +123,10 @@ class PaymentPageInput {
   final List<rust.ProposalInfo> all;
   final String? cancelFailed;
   final bool? replacesOld;
+  final bool hideAmounts;
+
+  String amount(BigInt zat) =>
+      hideAmounts ? '*** $kZcashDefaultCurrencyTicker' : zecText(zat);
 
   String who(String key) => memberLabel(key, me: me, names: names);
 
@@ -146,7 +151,7 @@ class PaymentPageInput {
     final other = find(id);
     if (other == null) return 'Another payment';
     final owner = other.author == me ? 'Your' : "${who(other.author)}'s";
-    return '$owner ${zecText(other.totalZat)}';
+    return '$owner ${amount(other.totalZat)}';
   }
 }
 
@@ -215,6 +220,36 @@ bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     clock.height >= p.expiryHeight;
 
 PaymentPageModel paymentPage(PaymentPageInput input) {
+  final model = _pageOf(input);
+  final cancel = input.proposal.replacedBy;
+  final live = switch (input.proposal.stage) {
+    rust.ProposalStage.open ||
+    rust.ProposalStage.approved ||
+    rust.ProposalStage.waiting => true,
+    _ => false,
+  };
+  if (cancel == null || !live || model.alert != null) return model;
+  return PaymentPageModel(
+    title: model.title,
+    nextTitle: model.nextTitle,
+    nextBody: model.nextBody,
+    icon: model.icon,
+    ring: model.ring,
+    struck: model.struck,
+    note: model.note,
+    alert: PageAlert(
+      'A cancel is waiting for approvals',
+      'Until it has them, this payment can still be sent.',
+      opens: cancel,
+    ),
+    buttons: [
+      for (final b in model.buttons)
+        if (b.act != PageAct.cancel && b.act != PageAct.takeBack) b,
+    ],
+  );
+}
+
+PaymentPageModel _pageOf(PaymentPageInput input) {
   final p = input.proposal;
   final me = input.me;
   final waits = paymentWaits(p);
@@ -395,9 +430,8 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
           icon: AppIcons.cross,
           struck: true,
           alert: PageAlert(
-            '${zecText(p.holdsZat > BigInt.zero ? p.holdsZat : p.totalZat)} left the vault outside Zafe',
+            '${input.amount(p.holdsZat > BigInt.zero ? p.holdsZat : p.totalZat)} left the vault outside Zafe',
             [if (when.isNotEmpty) '$when.', _ask(input, now: true)].join(' '),
-            opensSpendAlert: true,
           ),
         );
       }
@@ -444,7 +478,7 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
         icon: AppIcons.checkCircle,
         alert: p.sentAnyway
             ? PageAlert(
-                '${zecText(p.totalZat)} went out',
+                '${input.amount(p.totalZat)} went out',
                 'The cancel was too late, or another app sent it. ${_ask(input, now: false)}',
               )
             : null,

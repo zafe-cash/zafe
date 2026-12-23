@@ -387,3 +387,30 @@ Signer screens (5.6) need, when core has them: my step in a change (words with e
 approved), who is ready, the move date before approval, the amounts that move and stay, late money
 that can't be moved, the joiner's own view, a member's words that differed, and for each old
 address how many of its signers are current.
+
+## 10. As built in `app/lib` (payments, Home, policy)
+
+Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `_390` and
+`_360_2x`). Where the build differs from the drawings:
+
+- **Shared widgets are untouched** (8a waits for a yes), so: titles cut at 2.0 text
+  ("Payment re…"); quiet buttons have no 1 px edge; no fade above pinned buttons; Review keeps
+  the shipped payment card (its payee can lose its end at 2.0) with "Add another recipient" and
+  "Import CSV" under it; Activity keeps its Export button and the section title "This week".
+- **Large text.** On the payment page and request the buttons follow the content above 1.3×
+  text; below that they are pinned. The drawings pin Cancel on the waiting page at every size.
+- **Approve by** reads "tomorrow, around 10:00" or "today, around 10:00": it is always inside its
+  last 24 hours, where the rule shows the hour. The drawings show the day.
+- **Holds** shows the real change ("80 + 19.9999 change").
+- **Pages with no drawing:** the take-back confirm ("Take back this payment? / Its money is free
+  for other payments."), turning the policy off (the request layout with "Propose and approve"),
+  a cancel the network refused ("The cancel wasn't sent / The network refused it." and Try
+  again), a cancel that itself needs approvals ("A cancel is waiting for approvals", opens it),
+  sweeps (no payee), several recipients.
+- **Money that left outside Zafe** keeps the line "It can't go out" in the card, and its alert
+  doesn't open anything: Home carries the unapproved-spend notice.
+- **Cancelled** offers "Propose again" to every signer, as 5.2 says.
+- **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
+  the Recent row for a lapsed policy change; Home after a cold start offline (section 9); the
+  words of section 8 step 1 outside these screens (Create and Join still say "Members");
+  notifications (step 7); signers (step 8).

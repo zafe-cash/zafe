@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart' hide StepState;
 import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
+import '../../core/formatting/zec_amount.dart';
+import '../send/send_screen.dart' show zecDecimal;
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
@@ -28,7 +30,7 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
-import '../payments/payment_page_model.dart' show daysText, joinAnd, zecText;
+import '../payments/payment_page_model.dart' show daysText, joinAnd;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import 'policy_words.dart';
@@ -311,7 +313,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
           child: DetailRow(
             label: 'Counts toward the limit',
             value:
-                '${zecText(policy.countedZat).split(' ').first} of ${limitText(now)}',
+                '${ZecAmount.fromZatoshi(policy.countedZat).activity.amountText} of ${limitText(now)}',
           ),
         ),
         const SizedBox(height: AppSpacing.s),
@@ -370,6 +372,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
   rust.PolicyChangeQuote? _quote;
   String? _quoteFor;
   String? _quoteError;
+  String? _wanted;
 
   @override
   void dispose() {
@@ -404,17 +407,18 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
       return;
     }
     final key = _keyOf(typed);
+    _wanted = key;
     _soon = Timer(const Duration(milliseconds: 350), () async {
       try {
         final quote = await ref.read(policyActionsProvider).quote(typed);
-        if (!mounted) return;
+        if (!mounted || _wanted != key) return;
         setState(() {
           _quote = quote;
           _quoteFor = key;
           _quoteError = null;
         });
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || _wanted != key) return;
         setState(() {
           _quote = null;
           _quoteFor = null;
@@ -490,7 +494,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     if (!_seeded) {
       _seeded = true;
       if (now != null) {
-        _limit.text = limitNumber(now);
+        _limit.text = zecDecimal(now.limitZat);
         _period = now.periodDays;
         _delay = now.delayDays;
       }

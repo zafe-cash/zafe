@@ -278,4 +278,28 @@ void main() {
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 50/7/1']);
   });
+
+  testWidgets('the editor keeps an exact limit and sees it as unchanged', (
+    tester,
+  ) async {
+    final exact = rust.PolicyInfo(
+      height: tipHeight,
+      now: SpendingPolicy(
+        limitZat: BigInt.from(123456780012),
+        periodDays: 7,
+        delayDays: 1,
+      ),
+      countedZat: BigInt.zero,
+      changes: const [],
+    );
+    final calls = await _open(tester, '/spending-policy/edit', exact);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '1234.56780012',
+    );
+    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
 }

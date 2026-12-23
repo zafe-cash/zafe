@@ -27,6 +27,7 @@ import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
+import '../../providers/privacy_mode_provider.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
@@ -72,8 +73,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   bool _holdRequest = false;
   rust.ApproveResult? _approved;
 
-  Future<void> _approveRequest() async {
-    setState(() => _holdRequest = true);
+  Future<void> _approveRequest({bool hold = true}) async {
+    if (hold) setState(() => _holdRequest = true);
     try {
       if (!await confirmUnlock(
         context,
@@ -125,7 +126,19 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
+  bool _starting = false;
+
   Future<void> _startSend() async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await _unlockAndSend();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _unlockAndSend() async {
     if (!await confirmUnlock(
       context,
       ref,
@@ -229,6 +242,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       names: names,
       clock: clock,
       all: proposals.items,
+      hideAmounts: ref.watch(privacyModeProvider),
       cancelFailed: _cancelFailed,
       replacesOld: replacesOld,
     );
@@ -311,7 +325,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                 children: actions,
               ),
         children: [
-          PaymentPageBody(input: input(), model: model, send: send),
+          PaymentPageBody(
+            input: input(),
+            model: model,
+            send: send,
+            onAlert: model.alert?.opens == null
+                ? null
+                : () => openProposal(context, model.alert!.opens!),
+          ),
           const SizedBox(height: AppSpacing.md),
           if (large) ...actions,
         ],
@@ -362,6 +383,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       if (result.refused == null) {
         unawaited(HapticFeedback.lightImpact());
       }
+      if (result.replacedBy case final cancelId?) {
+        openProposal(context, cancelId);
+      }
     } catch (e) {
       if (mounted) {
         setState(
@@ -411,10 +435,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           icon: b.style == PageButtonStyle.filled ? AppIcons.check : null,
           variant: variant,
           doneLabel: 'Approved',
-          onPressed: _approveRequest,
+          onPressed: () => _approveRequest(hold: false),
           onDone: () {
             if (!mounted) return;
-            setState(() => _holdRequest = false);
             if (_approved?.completed ?? false) {
               context.push('/proposal/${widget.id}/send');
             }

@@ -367,4 +367,76 @@ void main() {
     await settleTaps(tester);
     expect(find.text('COMPOSE ROUTE'), findsOneWidget);
   });
+
+  testWidgets('Approve instead approves from the page and stays on it', (
+    tester,
+  ) async {
+    final declined = pay('d1', rejections: [me]);
+    final calls = await _open(
+      tester,
+      declined,
+      after: (call) => call.startsWith('approve')
+          ? [
+              pay(
+                'd1',
+                approvals: [maya, me],
+                stage: rust.ProposalStage.waiting,
+              ),
+            ]
+          : [declined],
+    );
+    await tester.tap(find.text('Approve instead'));
+    await settleTaps(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve d1']);
+    expect(find.text('Payment request'), findsNothing);
+    expect(find.text('Decline'), findsNothing);
+    expect(shownText(tester), contains('Any signer can cancel.'));
+  });
+
+  testWidgets('my own missing approval: Approve on the page, once', (
+    tester,
+  ) async {
+    final mine = pay('m1', author: me, approvals: []);
+    final calls = await _open(tester, mine);
+    expect(find.text('Payment request'), findsNothing);
+    await tester.tap(find.text('Approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve m1']);
+    expect(find.text('Decline'), findsNothing);
+  });
+
+  testWidgets('a cancel that waits for approvals shows and opens it', (
+    tester,
+  ) async {
+    final p = rust.ProposalInfo(
+      id: 'k1',
+      author: maya,
+      isMine: false,
+      payments: pay('x').payments,
+      totalZat: zat(80),
+      stage: rust.ProposalStage.approved,
+      approvals: const [maya, me],
+      rejections: const [],
+      myVote: rust.MyVote.approved,
+      threshold: 2,
+      rejectionThreshold: 2,
+      createdAt: secs(proposedAt),
+      expiryHeight: heightAt(expires),
+      holdsZat: zat(100),
+      steps: const [],
+      cancelSigners: const [],
+      sentAnyway: false,
+      oneMemberCancels: false,
+      replacedBy: 'cancel9',
+      competesWith: const [],
+      nobodyAskedToCancel: false,
+    );
+    await _open(tester, p);
+    final shown = shownText(tester);
+    expect(shown, contains('A cancel is waiting for approvals'));
+    expect(find.text('Cancel payment'), findsNothing);
+    expect(find.text('Send now'), findsOneWidget);
+  });
 }

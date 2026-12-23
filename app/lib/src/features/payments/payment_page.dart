@@ -160,7 +160,7 @@ class PaymentPageBody extends ConsumerWidget {
           AlertCard(
             alert.title,
             body: alert.body.isEmpty ? null : alert.body,
-            onTap: alert.opensSpendAlert ? onAlert : null,
+            onTap: alert.opens == null ? null : onAlert,
           ),
         ],
         if (p.payments.length > 1) ...[

@@ -438,4 +438,44 @@ void main() {
     expect(lines.last.failed, isTrue);
     expect(lines.every((l) => l.at != null), isTrue);
   });
+
+  test('Hide amounts masks every amount a line carries', () {
+    final other = pay('b', amount: 15, author: ravi, waits: false);
+    final lost = pay(
+      'a',
+      amount: 30,
+      author: me,
+      approvals: [me],
+      waits: false,
+      stage: rust.ProposalStage.lost,
+      spender: const rust.SpenderInfo(kind: rust.SpenderKind.payment, id: 'b'),
+    );
+    final hidden = PaymentPageInput(
+      proposal: lost,
+      me: me,
+      members: members3,
+      names: names,
+      clock: clockAt(),
+      all: [other],
+      hideAmounts: true,
+    );
+    expect(paymentPage(hidden).nextBody, isNot(contains('15')));
+    final gone = PaymentPageInput(
+      proposal: pay(
+        'g',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.lost,
+        spender: const rust.SpenderInfo(
+          kind: rust.SpenderKind.unknown,
+          id: 'x',
+        ),
+      ),
+      me: me,
+      members: members3,
+      names: names,
+      clock: clockAt(),
+      hideAmounts: true,
+    );
+    expect(paymentPage(gone).alert!.title, isNot(contains('100')));
+  });
 }
