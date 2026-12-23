@@ -103,6 +103,11 @@ rust.ProposalInfo payment(
   txid: txid,
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
+  competesWith: const [],
+  nobodyAskedToCancel: false,
   sentAnyway: sentAnyway,
   oneMemberCancels: oneMemberCancels,
   canceller: canceller,
@@ -148,6 +153,7 @@ class FakeVaultState extends VaultState {
   @override
   rust.Balance? get balance => rust.Balance(
     height: tipHeight,
+    tipTimeSecs: BigInt.from(1798106400),
     spendableZat: BigInt.from(zec(total) - zec(held)),
     heldZat: BigInt.from(zec(held)),
     totalZat: BigInt.from(zec(total)),
