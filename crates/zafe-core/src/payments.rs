@@ -33,6 +33,7 @@ use crate::{
 
 const REPEATS: u32 = 20;
 const MOST_RIVALS: usize = 8;
+const MOST_REPLACED: usize = 8;
 const PLANS: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
@@ -173,6 +174,15 @@ impl Facts {
             .collect()
     }
 
+    fn still_replaced(&self, state: &VaultState, replaces: &[TxId]) -> Vec<TxId> {
+        let live = self.live(state);
+        replaces
+            .iter()
+            .filter(|id| state.payment(id).is_none() || live.iter().any(|one| one.id == **id))
+            .copied()
+            .collect()
+    }
+
     fn approve_by(&self, state: &VaultState, live: &Live) -> Option<u32> {
         let rules = self.policy(state).in_force(self.tip())?;
         live.waits.then(|| {
@@ -220,8 +230,9 @@ impl Facts {
         purpose: &Purpose,
         replaces: &[TxId],
     ) -> Result<Checked, PayError> {
+        let replaces = self.still_replaced(state, replaces);
         self.with_view(state, seed, purpose, |view, intent| {
-            check(view, pczt, intent, replaces).map_err(PayError::Refused)
+            check(view, pczt, intent, &replaces).map_err(PayError::Refused)
         })
     }
 
@@ -231,7 +242,8 @@ impl Facts {
         seed: &MemberSeed,
         payment: &LoggedPayment,
     ) -> Result<Checked, PayError> {
-        let (pczt, replaces) = (&payment.pczt, &payment.replaces);
+        let pczt = &payment.pczt;
+        let replaces = &self.still_replaced(state, &payment.replaces);
         self.with_view(state, seed, &payment.purpose, |view, intent| {
             let checked = check(view, pczt, intent, replaces).map_err(PayError::Refused)?;
             if let Some(cancel) = &payment.cancel {
@@ -248,7 +260,8 @@ impl Facts {
         seed: &MemberSeed,
         payment: &LoggedPayment,
     ) -> Result<(Approval, Option<Approval>), PayError> {
-        let (pczt, replaces) = (&payment.pczt, &payment.replaces);
+        let pczt = &payment.pczt;
+        let replaces = &self.still_replaced(state, &payment.replaces);
         self.with_view(state, seed, &payment.purpose, |view, intent| {
             let approved = match &payment.cancel {
                 None => approve(view, pczt, intent, replaces, seed).map(|payment| (payment, None)),
@@ -600,21 +613,45 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     fn given_up(&self) -> Vec<TxId> {
-        let me = self.me.public().sig_pk;
         self.state
             .payments
             .values()
             .filter(|payment| {
-                let is_mine = payment.author == me && payment.is_taken_back();
+                let is_taken_back = payment.is_taken_back() && !self.state.is_approved(payment);
                 let is_stopped = payment.is_cancelled()
                     && !self.state.is_approved(payment)
                     && !self.state.can_send_cancel(payment);
                 let is_late = self.status(payment) == PaymentStatus::NotApprovedInTime;
-                is_mine || is_stopped || is_late
+                is_taken_back || is_stopped || is_late
             })
             .filter(|payment| self.facts.is_live(&payment.live))
             .map(|payment| payment.live.id)
             .collect()
+    }
+
+    fn can_replace(&self) -> Result<Vec<TxId>, PayError> {
+        let given_up = self.given_up();
+        let live = self.facts.live(&self.state);
+        let holds = Holds {
+            live: &live,
+            me: &self.my_id()?,
+            tip: self.facts.tip(),
+        };
+        let free = holds.free(&self.facts.coins(), &given_up);
+        let mut payments: Vec<&Live> = live
+            .iter()
+            .filter(|payment| given_up.contains(&payment.id))
+            .filter(|payment| free.iter().any(|coin| payment.coins.contains(&coin.id)))
+            .collect();
+        payments.sort_by_key(|payment| {
+            let size = (payment.approvers.len(), payment.outflow);
+            (std::cmp::Reverse(size), payment.order)
+        });
+        Ok(payments
+            .into_iter()
+            .take(MOST_REPLACED)
+            .map(|payment| payment.id)
+            .collect())
     }
 
     pub fn balance(&self) -> Result<Balance, PayError> {
@@ -770,15 +807,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<(Vec<u8>, Purpose, Vec<TxId>), PayError> {
         let read = read_payees(&payees)?;
         let purpose = Purpose::Pay(payees);
-        match self.draft(&purpose, &read, &[]) {
-            Err(PayError::Payment(PaymentError::NotEnough { .. } | PaymentError::NoCoins))
-                if !self.given_up().is_empty() =>
-            {
-                let replaces = self.given_up();
-                Ok((self.draft(&purpose, &read, &replaces)?, purpose, replaces))
-            }
-            drafted => Ok((drafted?, purpose, Vec::new())),
-        }
+        let replaces = self.can_replace()?;
+        let pczt = self.draft(&purpose, &read, &replaces)?;
+        Ok((pczt, purpose, replaces))
     }
 
     pub fn quote(&self, payees: Vec<PayeeTerms>) -> Result<Checked, PayError> {

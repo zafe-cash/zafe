@@ -257,11 +257,15 @@ impl History {
     }
 
     pub fn spent_elsewhere(&self, id: &TxId, coins: &[CoinId]) -> Option<u32> {
+        self.spender_of(id, coins).map(|(_, height)| height)
+    }
+
+    pub fn spender_of(&self, id: &TxId, coins: &[CoinId]) -> Option<(TxId, u32)> {
         self.movements
             .iter()
             .filter(|movement| movement.id != *id)
             .filter(|movement| movement.spends.iter().any(|coin| coins.contains(coin)))
-            .map(|movement| movement.height)
-            .min()
+            .map(|movement| (movement.id, movement.height))
+            .min_by_key(|(_, height)| *height)
     }
 }

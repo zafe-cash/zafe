@@ -85,6 +85,11 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
 **Coins.** A payment holds its coins while someone other than its proposer has approved it and it can
 still be mined. A payment that replaces others must spend a coin of each, so only one can happen.
 
+**Payments that ended early.** A payment that was taken back, cancelled with fewer than k cancel signatures, or
+not approved within 24 hours is refused by every app, but other software can still finish it until it expires. Its
+coins can be spent again, and a new payment always spends one coin of each such payment (at most 8), so only one of
+them can be mined. An approval still counts after the payment it replaced has expired.
+
 A payment is at most 300,000 bytes. Beyond that the app first joins coins with a payment to itself.
 Change is split into up to 4 coins, so one waiting payment doesn't tie up the whole balance.
 
@@ -110,7 +115,8 @@ otherwise.
 
 ### Counting
 
-The week is what left the vault in the last 24,192 blocks, plus this payment, plus every payment that can
+The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus
+this payment, plus every payment without a delay that can
 still be mined and that either was logged before this one or has the approval of someone other than its
 proposer, declined or not. If the total is over the limit, this payment waits.
 
