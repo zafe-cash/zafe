@@ -388,6 +388,27 @@ Future<List<String>> renderShots(
             ? '${shot.name}_$theme.png'
             : '${folder}_${shot.name}_${tag}_$theme.png';
         File('${out.path}/$file').writeAsBytesSync(bytes!);
+        if (scale > 1 && theme == 'dark') {
+          final lists = find.byType(ListView);
+          if (lists.evaluate().isNotEmpty) {
+            await tester.drag(
+              lists.first,
+              const Offset(0, -4000),
+              warnIfMissed: false,
+            );
+            await settle(tester, 2);
+            final end = await tester.runAsync(() async {
+              final image = await render.toImage(pixelRatio: ratio);
+              final data = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              return data!.buffer.asUint8List();
+            });
+            File(
+              '${out.path}/${folder}_${shot.name}_${tag}_end.png',
+            ).writeAsBytesSync(end!);
+          }
+        }
         for (final e in errors) {
           problems.add(
             '${shot.name} $tag $theme: '

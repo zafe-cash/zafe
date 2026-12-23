@@ -35,8 +35,8 @@ JOURNEYS = [
         [
             ("2-payment/pay-waiting", "You", "Home, In progress, the row. Cancel is never the filled button."),
             ("2-payment/pay-cancel-confirm", "You", "Tap Cancel payment. The confirm names the payment and who will see it. It promises nothing."),
-            ("2-payment/pay-cancelling-needs-phone", "You", "Unlock. If the cancel still needs another signer's phone, the page says whose."),
-            ("2-payment/pay-cancelling", "You", "Then it has to confirm. Until it does, the payment can still go out."),
+            ("2-payment/pay-cancelling", "You", "Unlock. It has to confirm. Until it does, the payment can still go out."),
+            ("1-home/home-cancelling", "You", "Home meanwhile."),
             ("2-payment/pay-cancelled-by-me", "You", "Confirmed. Only now does it say it can't go out."),
             ("1-home/home-cancelled-mine", "Other side", "When Ravi cancels a payment you proposed, Home says so by name. Tap it."),
             ("2-payment/pay-cancelled-by-other", "Other side", "Its page."),
@@ -115,6 +115,7 @@ STATES = [
             ("1-home/home-ready", "The wait ended and no phone was on to send it."),
             ("2-payment/pay-ready", "Tap the card. Any signer sends it, before a stated time."),
             ("2-payment/pay-sending", "Sent to the network. It says Sent only when confirmed."),
+            ("2-payment/pay-cancelling-needs-phone", "In a 3 of 5 vault a cancel can need more signers' phones first."),
             ("2-payment/pay-sent-anyway", "A cancel that lost."),
             ("2-payment/pay-cancelled-no-name", "Its cancel confirmed, and no signer's Zafe asked."),
             ("2-payment/pay-money-gone", "Its money was spent by something Zafe doesn't know. Never called cancelled."),
@@ -170,7 +171,7 @@ STATES = [
             ("5-signers/remove", "Remove one."),
             ("5-signers/change-ask-remove", "Its request. No words to compare."),
             ("5-signers/change-ask-no-policy", "A vault with no policy moves at once."),
-            ("5-signers/signers-after", "Afterwards, everyone has a backup, because the move needed it."),
+            ("5-signers/signers-after", "Afterwards. A signer who didn't approve is asked to back up before Receive shows the address, as the app does today."),
             ("5-signers/home-late-money", "Money arrived at the old address and can be moved."),
             ("5-signers/home-late-stuck", "It arrived and this vault's signers can't move it."),
         ],
@@ -291,7 +292,7 @@ code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text); 
 <body>
 <header>
 <h1>Zafe vaults: payments that wait, a spending policy, changing signers</h1>
-<p class="lede">Zafe is a phone wallet a group holds together. A vault needs k of its n signers to approve a payment. This page is the proposed design for three things the new vault type adds. Every phone below is rendered from the app's own Flutter widgets. Nothing is drawn by hand.</p>
+<p class="lede">Zafe is a phone wallet a group holds together. A vault needs k of its n signers to approve a payment. This page is the proposed design for three things the new vault type adds. Every phone below is rendered by Flutter from the app's own widgets, plus a few proposed parts built from the app's type, colours and icons. No screen is a drawing.</p>
 <div class="grid">
 <div class="box"><h4>What is new in the product</h4><p>A vault can set a spending policy. Past a limit, a payment goes out 2, 4 or 8 days after it is proposed. While it waits, any one signer can ask to cancel it. Changing signers moves the money to a new address.</p></div>
 <div class="box"><h4>What the design has to do</h4><p>A wait nobody notices protects nothing. So every signer always sees what is about to happen to the money, on which date, and what they can do about it. Vaults that leave the policy off see almost none of this.</p></div>
@@ -336,7 +337,7 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 
 <section id="motion">
 <h2>How it moves</h2>
-<p>Recorded frame by frame from the real widgets. After approving, the card on Home becomes the In progress row in place while the balance card grows by one line. The number doesn't move. After the cancel confirm closes, the page changes to Cancelling. The switch between screens is the platform's own and is shortened here, and the unlock isn't shown.</p>
+<p>Recorded frame by frame from the real widgets. After approving, the card on Home fades out and the In progress row fades in at the same place, while the balance card grows by one line. The number doesn't move. After the cancel confirm closes, the page changes to Cancelling. The switch between screens is the platform's own and is shortened here, and the unlock isn't shown.</p>
 <div class="motion">
 <figure><img src="motion/approve.gif" alt="Approving a payment that waits, then Home"><figcaption>Approve, then Home.</figcaption></figure>
 <figure><img src="motion/cancel.gif" alt="Cancelling a waiting payment"><figcaption>Cancel.</figcaption></figure>
@@ -344,7 +345,7 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 <table>
 <tr><th>Moment</th><th>What moves</th><th>Feedback</th></tr>
 <tr><td>Approve</td><td>Spinner, then "Approved", held 650 ms, then back. The app's own button.</td><td>The app's existing approve tap and sound, when the label turns</td></tr>
-<tr><td>Home after an approval that starts a wait</td><td>The card's buttons fade (120 ms), the card becomes the row (250 ms), the balance card grows by one line</td><td>None. No finger caused it</td></tr>
+<tr><td>Home after an approval that starts a wait</td><td>The card fades out (150 ms), the row fades in at the same place (150 ms), the space and the balance card resize (250 ms)</td><td>None. No finger caused it</td></tr>
 <tr><td>The ring</td><td>Redrawn when the screen opens and once a minute. It never animates</td><td>None</td></tr>
 <tr><td>The amount passes the limit</td><td>The wait pill and the space under it open together, 180 ms</td><td>None beyond the key's own tick</td></tr>
 <tr><td>Cancel payment</td><td>Confirm closes first (120 ms), then title and next line cross-fade (180 ms). When the cancel confirms with the page open, the strike draws across the amount once</td><td>Nothing on the confirm tap. One light tap when the cancel is sent. The app's error signal if it loses</td></tr>
@@ -354,7 +355,7 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 
 <section id="small">
 <h2>Small phones, large text</h2>
-<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0 with no overflow. At 2.0 the buttons of a request come after the content, so the payee and the terms are on screen before Approve is. Titles, the balance line and notices wrap. The date and the payee are never cut. These need four small changes to widgets the whole app uses, listed in DESIGN.md.</p>
+<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0, top and scrolled to the end, with no overflow. At 2.0 on this size the buttons of a request come after the content, so the payee and the terms are on screen before Approve is. Larger phones at 2.0 and sizes between 1.0 and 2.0 were not rendered. Titles, the balance line and notices wrap. The date and the payee are never cut. These need four small changes to widgets the whole app uses, listed in DESIGN.md.</p>
 <div class="strip">{{checks}}</div>
 </section>
 
@@ -367,7 +368,8 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 <tr><td>It is approved and waits</td><td>Zafe: a payment goes out Thu, Dec 24. Any signer can cancel it.</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a goes out Thu, Dec 24.</td></tr>
 <tr><td>The day before, for longer waits</td><td>Zafe: a payment goes out tomorrow</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a goes out tomorrow.</td></tr>
 <tr><td>Ready to send</td><td>Zafe: a payment is ready to send</td><td>Grants: send 80 ZEC before Sat, Dec 26, 10:00.</td></tr>
-<tr><td>A cancel was asked, or confirmed</td><td>Zafe: a payment was cancelled</td><td>Grants: Ravi cancelled 80 ZEC to u1k3v8m .... f6d8s0a.</td></tr>
+<tr><td>A signer asks to cancel</td><td>Zafe: a signer asked to cancel a payment</td><td>Grants: Ravi asked to cancel 80 ZEC to u1k3v8m .... f6d8s0a. Not confirmed yet.</td></tr>
+<tr><td>The cancel confirms</td><td>Zafe: a payment was cancelled</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a was cancelled by Ravi.</td></tr>
 <tr><td>A cancelled payment went out</td><td>Zafe: open the app</td><td>Grants: 80 ZEC went out after it was cancelled.</td></tr>
 <tr><td>A policy or signer change is proposed</td><td>Zafe: a change needs you</td><td>Grants: Maya asks to change the spending policy.</td></tr>
 <tr><td>It is approved and waits</td><td>Zafe: a change takes effect Thu, Dec 24</td><td>Grants: the policy changes Thu, Dec 24. / Grants moves to a new address Thu, Dec 24.</td></tr>

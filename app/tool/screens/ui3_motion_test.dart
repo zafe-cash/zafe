@@ -54,7 +54,9 @@ class _ApproveState extends State<_Approve> {
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
+                  duration: const Duration(milliseconds: 300),
+                  switchInCurve: const Interval(0.5, 1),
+                  switchOutCurve: const Interval(0.5, 1),
                   child: _stage == 1
                       ? Padding(
                           key: const ValueKey('ask'),
@@ -115,7 +117,9 @@ class _CancelState extends State<_Cancel> {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 180),
+    duration: const Duration(milliseconds: 300),
+    switchInCurve: const Interval(0.5, 1),
+    switchOutCurve: const Interval(0.5, 1),
     child: _cancelled
         ? KeyedSubtree(
             key: const ValueKey('cancelling'),

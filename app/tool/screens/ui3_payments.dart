@@ -519,6 +519,22 @@ List<Shot> homeShots() => [
     ),
   ),
   Shot(
+    'home-cancelling',
+    baseOverrides(),
+    child: () => ProtoHome(
+      heldText: heldLine,
+      inProgress: const [
+        StepRow(
+          icon: AppIcons.renew,
+          title: 'Cancelling',
+          detail: 'Q1 grants · can still go out $goesOutDay',
+          amount: '80',
+        ),
+      ],
+      recent: recentRows(),
+    ),
+  ),
+  Shot(
     'home-ready',
     baseOverrides(),
     child: () => ProtoHome(
@@ -797,7 +813,7 @@ List<Shot> paymentShots() => [
         TimelineStep(_failed, 'Declined by You', 'Dec 22, 14:05'),
       ],
       rows: const [message, fee],
-      bottom: const [Quiet('Cancel payment')],
+      bottom: [const Quiet('Cancel payment'), gap, ghost('Approve instead')],
       keepPinned: true,
     ),
   ),
@@ -845,9 +861,8 @@ List<Shot> paymentShots() => [
         rows: const [message, holds, fee],
         keepPinned: true,
         bottom: [
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.secondary,
+          Quiet(
+            'Cancel payment',
             onPressed: () => showAppConfirm(
               context,
               title: 'Cancel this payment?',
@@ -855,7 +870,6 @@ List<Shot> paymentShots() => [
               confirmLabel: 'Cancel payment',
               cancelLabel: 'Keep it',
             ),
-            child: const Text('Cancel payment'),
           ),
         ],
       ),
@@ -868,14 +882,16 @@ List<Shot> paymentShots() => [
     child: () => PaymentPage2(
       title: 'Cancelling',
       next: const NextLine(
-        'Needs Maya\'s or Ravi\'s phone to open Zafe',
-        body: 'Until then it can still go out $goesOutDay.',
+        'Needs 1 more signer\'s phone to open Zafe',
+        body:
+            'In this 3 of 5 vault a cancel needs 3 signers\' apps. Until then it can still go out $goesOutDay.',
         icon: AppIcons.renew,
         onCard: true,
       ),
-      steps: [
-        ..._approved(),
-        const TimelineStep(_done, 'Cancel asked by You', 'Dec 23, 14:20'),
+      steps: const [
+        TimelineStep(_done, 'Proposed by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_done, 'Approved by Maya', 'Dec 22, 10:00'),
+        TimelineStep(_done, 'Cancel asked by You', 'Dec 22, 14:20'),
       ],
       rows: const [message],
     ),
@@ -1136,14 +1152,7 @@ Widget motionWaiting(VoidCallback onCancel) => PaymentPage2(
   steps: _approved(),
   rows: const [message, holds, fee],
   keepPinned: true,
-  bottom: [
-    AppButton(
-      expand: true,
-      variant: AppButtonVariant.secondary,
-      onPressed: onCancel,
-      child: const Text('Cancel payment'),
-    ),
-  ],
+  bottom: [Quiet('Cancel payment', onPressed: onCancel)],
 );
 
 Widget motionCancelling() => PaymentPage2(

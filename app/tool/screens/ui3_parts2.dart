@@ -470,33 +470,26 @@ class History extends StatelessWidget {
 }
 
 class Quiet extends StatelessWidget {
-  const Quiet(this.label, {super.key, this.icon});
+  const Quiet(this.label, {super.key, this.icon, this.onPressed});
   final String label;
   final String? icon;
+  final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final light =
-        Theme.of(context).brightness == Brightness.light ||
-        colors.background.window.computeLuminance() > 0.5;
-    final button = AppButton(
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.colors.border.medium),
+    ),
+    child: AppButton(
       expand: true,
       variant: AppButtonVariant.secondary,
-      onPressed: () {},
+      onPressed: onPressed ?? () {},
       leading: icon == null ? null : AppIcon(icon!, size: 20),
       child: Text(label),
-    );
-    if (!light) return button;
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border.medium),
-      ),
-      child: button,
-    );
-  }
+    ),
+  );
 }
 
 class PaymentPage2 extends StatelessWidget {

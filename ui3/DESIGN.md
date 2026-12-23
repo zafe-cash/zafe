@@ -62,6 +62,8 @@ Each is a test a screen passes or fails.
 
 ## 3. Approaches
 
+Written for the first version. Where it differs from section 5 (In progress is now a card, the wait is stated as days after proposing), section 5 holds.
+
 Low fidelity on purpose: structure in words, judged before anything was rendered.
 
 ### A. Three features (what `renders2` did)
@@ -206,7 +208,7 @@ A chevron appears only when it can be tapped.
 | Open, approvals closed (new: "not approved in time" + height) | Not approved | Your approval works until Sat, Dec 26 | Propose again (replaces it) | `pay-not-approved` |
 | Taken back, or a cancel that can't reach k | Stopped | Your approval works until Sat, Dec 26 | none | `pay-stopped` |
 | Waiting | Waiting | Goes out Thu, Dec 24 / Around 10:00, unless a signer cancels it. | Cancel payment (quiet, pinned) | `pay-waiting` |
-| Cancel asked, not sendable (new) | Cancelling | Needs Maya's or Ravi's phone to open Zafe / Until then it can still go out Thu, Dec 24. | none | `pay-cancelling-needs-phone` |
+| Cancel asked, not sendable (new; needs k ≥ 3 or approvers on other software) | Cancelling | Needs 1 more signer's phone to open Zafe / Until then it can still go out Thu, Dec 24. | none | `pay-cancelling-needs-phone` |
 | Cancel broadcast | Cancelling | Confirming on the network / Until it confirms, it can still go out. | none | `pay-cancelling` |
 | Cancel mined (spender = own cancel) | Cancelled | It can't go out / The cancel confirmed Dec 23, 14:31. | Propose again | `pay-cancelled-by-me`, `-by-other` |
 | Own cancel mined, nobody asked | Cancelled | same, plus alert "Cancelled outside Zafe" | none | `pay-cancelled-no-name` |
@@ -221,6 +223,8 @@ A chevron appears only when it can be tapped.
 Not stated on screen, to save words, and true: a cancel pays a fee and spends one coin; coins stay
 held about 12 minutes after a cancel is mined; "held until" ends at expiry + 30 blocks when nothing
 is mined (the Home line switches to the expiry date once the lock has passed, `home-ready`).
+
+Core's stage names map onto these titles: Open = Proposed, NotApproved = Not approved, Lost = Not sent, the rest by name. `expiry`, `approve_by`, `sends_at`, the cancel's signers and what spent the coins are the fields the next lines read.
 
 ### 5.3 Requests
 
@@ -310,9 +314,9 @@ approved and waiting, to everyone including the leaver; all of them open the ite
 (`index.html#motion`) is the spec. Feedback uses what the app has: `PaymentFeedback.play(
 PaymentMoment.approve)` when the label becomes Approved, `ready` when a payment becomes Ready to
 send, `sent` as today; one `HapticFeedback.lightImpact()` when a cancel is broadcast;
-`AppHaptics.error()` if it loses. Nothing on the confirm tap, nothing on Home. When other cards
-remain in Needs you, the approved card leaves through the keyed column and the row enters 120 ms
-later instead of morphing.
+`AppHaptics.error()` if it loses. Nothing on the confirm tap, nothing on Home. For the build: give the card and the row one key in the keyed column so one child changes
+(buttons fade 120 ms, then size 250 ms). The recording shows a simpler stand-in, a cross-fade in
+place. When other cards remain in Needs you, the card leaves and the row enters 120 ms later.
 
 ## 6. Rounds
 
@@ -335,7 +339,7 @@ to two lines); `SignerTag` clips at 2.0 (fixed 24 px height); a signer's key wra
 
 ## 7. Open questions
 
-1. Can a declined vote be changed? Core has no entry for it; `pay-declined-by-me` offers only Cancel.
+1. Resolved by core: a signer who declined can still approve. `pay-declined-by-me` offers "Approve instead" under Cancel.
 2. Money sent to the new address during the wait: `receive-during` tells payers to wait. If core can
    show the new address safely before the switch, that is better.
 3. A waiting payment when a signer change is approved over it: it keeps its coins and goes out;
@@ -368,12 +372,12 @@ Each changes shipped screens outside this feature and needs the owner's yes.
 
 | Widget | Change | Shipped screens it touches |
 |---|---|---|
-| `ZafeScreen` | pin the bottom only when `maxHeight >= pinBottomHeight × text scale`; opt-out flag for screens whose button is the point | every pushed screen at large text: Payment request, Review, New vault, Join, Back up, Receive, Vault server, Settings sub-pages |
+| `ZafeScreen` | pin the bottom only when `maxHeight >= pinBottomHeight × text scale`; opt-out flag for screens whose button is the point. Checked at 360x640 only: at 390x844 and 2.0 this rule still pins, so the threshold needs tuning on real sizes | every pushed screen at large text: Payment request, Review, New vault, Join, Back up, Receive, Vault server, Settings sub-pages |
 | `ZafeScreen` | 24 px fade above the pinned block while the list can scroll | the same screens |
 | `ZafeScreen` / `MobileTopNav.back` | title wraps to two lines above 1.3× text | every pushed screen ("Payment re…" today) |
 | `AppButton` secondary | 1 px `border.medium` edge | every secondary button, both themes; in light it stops white-on-white (Receive on Home, Link a computer, Scan QR code, steppers) |
 | `AppConfirm` | scroll the body only, keep both actions in view | every confirm dialog at large text |
-| `BalanceCard` | exact balance; second line wraps to two lines; card grows down, number stays | Home |
+| `BalanceCard` | exact balance; second line wraps to two lines; card grows down, number stays | Home, for every vault: the idle card shows four decimals and is a little shorter than today |
 | `NoticeCard` | title up to two lines | Home notices (Back up this vault, Update Zafe, …) |
 | `PaymentCard` | payee as the one-line chip; next line inside the card | payment page, Review, Sent |
 | `PaymentRequestView` | payee above the note slot; `ProposalRow`: amount under the text at large sizes | request screen, Home and Activity rows |
@@ -381,6 +385,9 @@ Each changes shipped screens outside this feature and needs the owner's yes.
 | `SignerTag`, `SignerRow` | tag height follows text; key stays on one line or drops under | Signers, payment pages |
 
 Not proposed: safety words on two rows of two, the invite card's button spacing.
+
+The ring is a 20-line painter in the prototype. `AppLoadingIcon` already paints an arc in the app's
+stroke; the build should reuse it with a fixed sweep.
 
 ## 9. Facts needed from core and the bridge
 

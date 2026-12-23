@@ -21,7 +21,7 @@ causes were fixed once, by changing structure, and several findings point at the
 | Finding | Result |
 |---|---|
 | B1 unknown spender shown as Cancelled | Fixed (B). `pay-money-gone`: title "Not sent", warning "A payment Zafe doesn't know spent its money", no "nothing left". `pay-cancelled-no-name` is only for this payment's own cancel. |
-| B2 Cancelled before anything stops it | Fixed (B). Confirm states no outcome (`pay-cancel-confirm`). `pay-cancelling-needs-phone` ("Needs Maya's or Ravi's phone to open Zafe. Until then it can still go out"), `pay-cancelling` ("Until it confirms, it can still go out"), `pay-stopped` for a take-back ("Your approval works until Sat, Dec 26"), `pay-cancelled-*` only once mined ("It can't go out"). "Nothing left the vault" is gone everywhere. |
+| B2 Cancelled before anything stops it | Fixed (B). Confirm states no outcome (`pay-cancel-confirm`). `pay-cancelling-needs-phone` (a 3 of 5 fixture, since in a 2 of 3 every honest approval already carries the cancel signature: "Needs 1 more signer's phone to open Zafe. Until then it can still go out"), `pay-cancelling` ("Until it confirms, it can still go out"), `pay-stopped` for a take-back ("Your approval works until Sat, Dec 26"), `pay-cancelled-*` only once mined ("It can't go out"). "Nothing left the vault" is gone everywhere. |
 | B3 "Expired" after one day | Fixed (B). `pay-not-approved`: title "Not approved", "Your approval works until Sat, Dec 26 … Signed outside Zafe it could still go out", and "Propose again" replaces it ("Only one can go out"). `pay-expired` is the real expiry. |
 | M1 wait called "1 day" | Fixed (E). Rule card, editors, Create, Join, plan screens. The editor's choices are 2, 4, 8 days after proposing. |
 | M2 "Sent in the last 7 days" | Fixed. "Counts toward the limit" on `policy-on`, `-3of4`, `-pending`, `-scheduled`. Bridge need listed. |
@@ -50,10 +50,10 @@ causes were fixed once, by changing structure, and several findings point at the
 | M2 dates don't add up, approvals carry no time | Fixed (E). Every history line has its time. |
 | M3 rows don't say what the payment is | Fixed (D). Second line is the memo and the payee: `home-waiting`, `home-collecting`, `activity`. |
 | M4 "100 held" for an 80 payment | Fixed. The page has a row "Holds: 100 ZEC until then"; compose says "An 80 ZEC payment holds 100 until Thu, Dec 24." **Rejected:** "20 comes back as change" on Home (a third number on the balance card). |
-| M5 joiner's backup and "you're in" | Fixed (F). `nina-backup` ("Nobody can approve before you have"), `nina-ready`, `nina-home`. `signers-after` shows 3 of 3 because the move can't happen before her backup. |
-| M6 text at 200% | Fixed for everything this design adds: balance line wraps (`BalanceX`), notices wrap (`Alert`), titles wrap to two lines, rows drop the amount under the text, the address never cuts. Remaining and shipped: signer key wrap, `SignerTag`. Each is a listed widget change (§8a). |
+| M5 joiner's backup and "you're in" | Fixed (F). `nina-backup` ("Nobody can approve before you have"), `nina-ready`, `nina-home`. A stayer who didn't approve gets the shipped "Back up now" state on Receive before the new address shows (not redrawn). |
+| M6 text at 200% | Fixed for what this design adds, at 360x640: balance line wraps (`BalanceX`), notices wrap (`Alert`), titles wrap to two lines, rows drop the amount under the text, the address never cuts. Remaining and shipped: signer key wrap, `SignerTag`. Each is a listed widget change (§8a). |
 | M7 three kinds of stop | Fixed. One verb per power: "Cancel payment" (one signer), "Take back" (proposer, before others sign), "Call it off (needs 2 of 3)" and "Keep 50 ZEC (needs 2 of 3)" (k). "Waits like a payment" is gone. |
-| M8 no take-back, no recovery from a mis-tap | Fixed where core allows. Signer change: "Take back" until others sign (exists in core). "They don't match" asks first (`change-words-confirm`); `change-words-differ` has "Take back and invite again". Policy: core has no take-back, so the editor and `policy-pending` say "It can't be taken back" and that it lapses. **Rejected:** changing a Decline vote; core has no such entry. Listed as a question. |
+| M8 no take-back, no recovery from a mis-tap | Fixed where core allows. Signer change: "Take back" until others sign (exists in core). "They don't match" asks first (`change-words-confirm`); `change-words-differ` has "Take back and invite again". Policy: core has no take-back, so the editor and `policy-pending` say "It can't be taken back" and that it lapses. Core now lets a signer who declined approve, so `pay-declined-by-me` offers "Approve instead". |
 | M9 competing payments | Fixed. The sum is on the screen ("18.5 counted + 15 + 30 is over 50"), "coin" is gone ("the same 100 ZEC"), the blocked request is the refused layout with "Maya has to propose it again". **Rejected:** "propose with a wait instead": the pair rule is the owner's decision and a second path doubles the review screen. |
 | M10 no Home row for changes | Fixed (D). `home-changes`, `home-change-waiting`. |
 | M12 Replace and Remove hidden | Fixed. Each signer row has the app's "more" mark (`signers`). |
@@ -74,10 +74,10 @@ causes were fixed once, by changing structure, and several findings point at the
 | M9 the approval that moves money | Fixed (C). "Approve", "Approve and send", "Approve and start the wait"; all three fit at 360 px and 2.0. **Rejected:** replacing "Checked on this phone" and Details with the timeline on payment requests. That changes the shipped request for every vault; the label now carries the consequence. |
 | M10 payee after the policy | Fixed (C). Who, amount, payee, memo, then the wait. |
 | M11 pinned buttons cut content | Fixed. A 24 px fade above the pinned block; Review's buttons are pinned like every other decision. Proposed change to `ZafeScreen`. |
-| M12 neutral button in light | Fixed. The quiet button gets a 1 px edge (`Quiet`); proposed for `AppButton` secondary. |
+| M12 neutral button in light | Fixed. The quiet button gets a 1 px edge in both themes (`Quiet`); proposed for `AppButton` secondary. |
 | M13 ellipsized new text | Fixed, as usability M6. |
 | M14 cancel confirm at 2.0 | Fixed by cutting the body; fixed actions proposed for `AppConfirm`. |
-| M15 Home after approving | Fixed. The card changes into the row in place while the balance card grows (`motion/approve.gif`). With other cards present it falls back to leave-then-enter (specified, not recorded). |
+| M15 Home after approving | Partly. The card fades out and the row fades in at the same place while the balance card grows and the number stays (`motion/approve.gif`). It is a sequenced cross-fade in place, not the one-keyed-child morph the review describes; that is specified in DESIGN.md §5.9 for the build and not recorded. |
 | M16 haptics | Fixed in the spec: `PaymentMoment.approve` on Approved, nothing on the confirm tap, one light tap when the cancel is broadcast, `AppHaptics.error()` if it loses. |
 | M17 nothing shows the wait passing | Fixed. The ring, from the timeline's own node, on the page and on the Home row. Never animated. |
 | M18 where "in motion" lives | Fixed (D). A waiting signer change and a scheduled policy change are In progress rows. |
@@ -101,3 +101,11 @@ behind "Change"; fixture numbers and memos made consistent.
 
 Not taken: safety words on two rows of two and the invite buttons' centring (shipped widgets,
 listed in §8a); the join banner (the invite-pasted state has none today).
+
+## Checked after writing this, and corrected
+
+- The first version of round 2 showed "needs another phone" in a 2 of 3 where it can't happen, said
+  "cancelled" in a notification at the moment of asking, told every signer to back up before anyone
+  could approve, and printed a move date before the first approval. All four are corrected in the
+  screens and the page.
+- Buttons that sit below the fold at 2.0 are now rendered scrolled to the end as well (`checks/*_end`).

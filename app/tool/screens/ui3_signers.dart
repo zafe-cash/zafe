@@ -171,7 +171,7 @@ Widget _plan({
   bool policy = true,
   String cta = 'Propose and invite',
   String backups =
-      'You, Maya and Nina each save one before anyone can approve.',
+      'Nina saves one, and each signer who approves saves one first.',
   String? warning,
 }) => Builder(
   builder: (context) => Screen2(
@@ -182,35 +182,20 @@ Widget _plan({
       gapM,
       MobileSurfaceCard(
         cornerRadius: AppRadii.large,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    send,
-                    style: AppTypography.headlineSmall.copyWith(
-                      color: context.colors.text.accent,
-                    ),
-                  ),
-                  if (was != null) ...[
-                    const SizedBox(height: AppSpacing.xxs),
-                    Note(was, start: true),
-                  ],
-                ],
-              ),
-            ),
-            if (warning == null)
-              AppButton(
-                variant: AppButtonVariant.ghost,
-                size: AppButtonSize.small,
-                onPressed: () {},
-                child: const Text('Change'),
-              ),
-          ],
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
         ),
+        child: warning == null
+            ? settingsRow(
+                context,
+                icon: AppIcons.users,
+                label: send,
+                chevron: true,
+              )
+            : settingsRow(context, icon: AppIcons.users, label: send),
       ),
+      if (was != null) ...[gap, Note(was, start: true)],
       if (warning != null) ...[gap, Note(warning, warning: true, start: true)],
       gapM,
       _whatHappens(policy: policy, backups: backups),
@@ -281,9 +266,15 @@ Widget _head({
 );
 
 const _moveStrip = Strip(
+  'Vault would move 2 days after the first approval',
+  body:
+      '142.3748 $kTicker goes to the new address. After 2 approve, nobody can pay until it moves.',
+);
+
+const _moveDated = Strip(
   'Vault would move $goesOutDay',
   body:
-      'Around 10:00. 142.3748 $kTicker goes to the new address. After 2 approve, nobody can pay until it moves.',
+      'Around 10:00. 142.3748 $kTicker goes to the new address. After you approve, nobody can pay until it moves.',
 );
 
 List<TimelineStep> _todo(int at, {String who = 'Nina'}) => [
@@ -528,8 +519,6 @@ List<Shot> signerShots() => [
       top: _newSigner('Nina'),
       send: '2 of 4 to send',
       was: 'Now 2 of 3',
-      backups:
-          'You, Maya, Ravi and Nina: 2 of you and Nina, before anyone can approve.',
     ),
   ),
   Shot(
@@ -542,7 +531,7 @@ List<Shot> signerShots() => [
         send: '2 of 2 to send',
         was: 'Now 2 of 3',
         cta: 'Propose',
-        backups: 'You and Maya each save one before anyone can approve.',
+        backups: 'Each signer who approves saves one first.',
         warning:
             'Every signer must approve every payment. One phone lost without a backup locks the vault.',
       ),
@@ -731,7 +720,7 @@ List<Shot> signerShots() => [
     child: () => _change(
       line: 'Maya asks to change signers',
       children: const [
-        _moveStrip,
+        _moveDated,
         gapM,
         History([
           TimelineStep(stDone, 'Proposed by Maya', 'Dec 22, 10:00'),
