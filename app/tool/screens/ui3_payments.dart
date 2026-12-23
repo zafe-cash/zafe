@@ -29,7 +29,7 @@ Widget _compose({
   Widget? note,
   bool tooMuch = false,
   String? cta,
-  String memo = memo,
+  String memo = 'Q1 grants',
 }) => Builder(
   builder: (context) {
     final colors = context.colors;
@@ -162,7 +162,7 @@ Widget _compose({
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Text(
-                          'Q1 grants',
+                          memo,
                           style: AppTypography.labelLarge.copyWith(
                             color: colors.text.primary,
                           ),
