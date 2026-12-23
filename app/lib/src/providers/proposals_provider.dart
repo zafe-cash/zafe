@@ -317,7 +317,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String?> cancel(String id) async {
+  Future<String?> cancel(String id) async =>
+      (await cancelPayment(id)).replacedBy;
+
+  Future<rust.CancelResult> cancelPayment(String id) async {
     final result = await rust.cancelProposal(
       source: _vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
@@ -325,7 +328,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
     ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
-    return result.replacedBy;
+    return result;
   }
 
   Future<void> startSend(String id) async {

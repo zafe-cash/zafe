@@ -1,0 +1,369 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/proposals/proposal_screen.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+Map<String, Widget Function(GoRouterState)> _routes() => {
+  '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
+  '/proposal/:id/send': (_) => const Text('SEND ROUTE'),
+  '/home': (_) => const Text('HOME ROUTE'),
+  '/send': (_) => const Text('COMPOSE ROUTE'),
+};
+
+Future<List<String>> _open(
+  WidgetTester tester,
+  rust.ProposalInfo p, {
+  rust.ReviewInfo? review,
+  Object? failCancel,
+  bool allowUnlock = true,
+  List<rust.ProposalInfo> others = const [],
+  List<rust.ProposalInfo> Function(String call)? after,
+  double textScale = 1,
+  Size size = const Size(600, 2400),
+}) async {
+  final calls = <String>[];
+  await pumpRoute(
+    tester,
+    location: '/proposal/${p.id}',
+    routes: _routes(),
+    size: size,
+    textScale: textScale,
+    overrides: vaultOverrides(
+      items: [p, ...others],
+      calls: calls,
+      review: review,
+      failCancel: failCancel,
+      allowUnlock: allowUnlock,
+      after: after,
+      policy: rust.PolicyInfo(
+        height: tipHeight,
+        now: policy50,
+        countedZat: zat(18.5),
+        changes: const [],
+      ),
+    ),
+  );
+  return calls;
+}
+
+final _waiting = pay(
+  'a1',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.waiting,
+  steps: [
+    step(rust.ProposalStep.approved, maya, proposedAt),
+    step(rust.ProposalStep.approved, me, now),
+  ],
+);
+
+void main() {
+  testWidgets('waiting page shows the date and one quiet cancel', (
+    tester,
+  ) async {
+    await _open(tester, _waiting);
+    final shown = shownText(tester);
+    expect(shown, contains('Waiting'));
+    expect(
+      shown,
+      contains('Goes out ${dayOf(goesOut)}'.replaceAll('\u00a0', ' ')),
+    );
+    expect(shown, contains('Any signer can cancel.'));
+    expect(shown, contains('Approved by You'));
+    expect(shown, contains('Holds'));
+    expect(find.text('Cancel payment'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+  });
+
+  testWidgets('cancel asks, unlocks, then calls cancel once', (tester) async {
+    final calls = await _open(tester, _waiting);
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    expect(find.text('Cancel this payment?'), findsOneWidget);
+    expect(find.text('Keep it'), findsOneWidget);
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Cancel payment').last);
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'cancel a1']);
+  });
+
+  testWidgets('both confirm buttons stay in view at 360x640 with 2.0 text', (
+    tester,
+  ) async {
+    await _open(tester, _waiting, textScale: 2, size: const Size(360, 640));
+    await tester.scrollUntilVisible(
+      find.text('Cancel payment'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    for (final label in ['Cancel payment', 'Keep it']) {
+      final box = tester.getRect(find.text(label).last);
+      expect(box.bottom, lessThanOrEqualTo(640), reason: label);
+      expect(box.top, greaterThanOrEqualTo(0), reason: label);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Keep it cancels nothing', (tester) async {
+    final calls = await _open(tester, _waiting);
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Keep it'));
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('a refused unlock cancels nothing', (tester) async {
+    final calls = await _open(tester, _waiting, allowUnlock: false);
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Cancel payment').last);
+    await settleTaps(tester);
+    expect(calls, ['unlock']);
+  });
+
+  testWidgets('a cancel that fails says so and Try again skips the dialog', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      _waiting,
+      failCancel: StateError('offline'),
+    );
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Cancel payment').last);
+    await settleTaps(tester);
+    await tester.pump(const Duration(seconds: 4));
+    expect(shownText(tester), contains('The cancel wasn\'t sent'));
+    expect(find.text('Try again'), findsOneWidget);
+    calls.clear();
+    await tester.tap(find.text('Try again'));
+    await settleTaps(tester);
+    expect(find.text('Cancel this payment?'), findsNothing);
+    expect(calls, ['unlock', 'cancel a1']);
+  });
+
+  testWidgets('a request within the limit: Approve and send, once', (
+    tester,
+  ) async {
+    final p = pay('r1', amount: 12.5, memo: 'Audit', waits: false);
+    final calls = await _open(tester, p);
+    final shown = shownText(tester);
+    expect(shown, contains('Maya asks to send'));
+    expect(shown, contains('"Audit"'));
+    expect(shown, contains('Checked on this phone'));
+    expect(shown, isNot(contains('core says no')));
+    expect(find.text('Decline'), findsOneWidget);
+    await tester.tap(find.text('Approve and send'));
+    await tester.tap(find.text('Approve and send'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve r1']);
+  });
+
+  testWidgets('a request that waits says until when and why', (tester) async {
+    final p = pay('r2');
+    await _open(tester, p, review: reviewOk(waits: true));
+    final shown = shownText(tester);
+    expect(
+      shown,
+      contains('Waits until ${dayOf(goesOut)}'.replaceAll('\u00a0', ' ')),
+    );
+    expect(shown, contains('Over 50'));
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.text('Approve and send'), findsNothing);
+  });
+
+  testWidgets('first payment shows the whole address', (tester) async {
+    final earlier = pay(
+      'old',
+      stage: rust.ProposalStage.sent,
+      payments: [
+        rust.PaymentInfo(address: 'u1other', amountZat: zat(1), memo: ''),
+      ],
+    );
+    await _open(tester, pay('r3'), others: [earlier]);
+    final shown = shownText(tester);
+    expect(shown, contains('First payment to this address'));
+    expect(shown, contains('u1k3v8m2 q9x7h5f4'));
+  });
+
+  testWidgets('don\'t approve: warning, no approve, cancel offered', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      pay('r4'),
+      review: reviewRefused(rust.RefusalReason.dontApprove),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Don\'t approve this'));
+    expect(shown, contains('It isn\'t the payment shown. Tell Maya and Ravi.'));
+    expect(shown, isNot(contains('Checked on this phone')));
+    expect(shown, isNot(contains('core says no')));
+    expect(find.text('Cancel payment'), findsOneWidget);
+    await tester.tap(find.text('Approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('can\'t check now: reason line, approve disabled', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      pay('r5'),
+      review: reviewRefused(
+        rust.RefusalReason.cantJudge,
+        detail: rust.RefusalDetail.clock,
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('This phone can\'t check it now'));
+    expect(shown, contains('Its clock and the server disagree.'));
+    expect(shown, isNot(contains('core says no')));
+    expect(find.text('Cancel payment'), findsNothing);
+    await tester.tap(find.text('Approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('over: names the rival and who proposes again', (tester) async {
+    final rival = pay(
+      'rv',
+      amount: 15,
+      author: ravi,
+      approvals: [ravi, maya],
+      waits: false,
+      stage: rust.ProposalStage.sending,
+    );
+    await _open(
+      tester,
+      pay('r6', amount: 30, memo: 'Hosting', waits: false),
+      others: [rival],
+      review: reviewRefused(
+        rust.RefusalReason.over,
+        detail: rust.RefusalDetail.rival,
+        rival: 'rv',
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Can\'t be approved'));
+    expect(shown, contains('Ravi\'s 15'));
+    expect(
+      shown,
+      contains('was approved first. Maya must propose this again.'),
+    );
+  });
+
+  testWidgets('an unknown refusal gets a plain line, never core\'s text', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      pay('r7'),
+      review: reviewRefused(
+        rust.RefusalReason.cantJudge,
+        detail: rust.RefusalDetail.other,
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Try again in a few minutes.'));
+    expect(shown, isNot(contains('core says no')));
+  });
+
+  testWidgets('decline lands on the page, where I can change my mind', (
+    tester,
+  ) async {
+    final p = pay('r8');
+    final calls = await _open(
+      tester,
+      p,
+      after: (call) => call.startsWith('reject')
+          ? [
+              pay('r8', rejections: [me]),
+            ]
+          : [p],
+    );
+    await tester.tap(find.text('Decline'));
+    await settleTaps(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settleTaps(tester);
+    expect(calls, ['reject r8']);
+    expect(find.text('HOME ROUTE'), findsNothing);
+    expect(find.text('Approve instead'), findsOneWidget);
+    expect(shownText(tester), contains('Ravi can still approve it'));
+  });
+
+  testWidgets('take back asks, unlocks and calls cancel', (tester) async {
+    final p = pay(
+      't1',
+      amount: 12.5,
+      memo: 'Audit',
+      author: me,
+      approvals: [me],
+      waits: false,
+    );
+    final calls = await _open(tester, p);
+    expect(find.text('Cancel payment'), findsNothing);
+    await tester.tap(find.text('Take back'));
+    await settleTaps(tester);
+    expect(find.text('Take back this payment?'), findsOneWidget);
+    await tester.tap(find.text('Take back').last);
+    await settleTaps(tester);
+    expect(calls, ['unlock', 't1'].map((c) => c == 't1' ? 'cancel t1' : c));
+  });
+
+  testWidgets('ready to send: Send now unlocks and opens the send route', (
+    tester,
+  ) async {
+    final p = pay(
+      's1',
+      approvals: [maya, me],
+      stage: rust.ProposalStage.approved,
+    );
+    final calls = await _open(tester, p);
+    expect(shownText(tester), contains('Send before'));
+    await tester.tap(find.text('Send now'));
+    await settleTaps(tester);
+    expect(calls, ['unlock']);
+    expect(find.text('SEND ROUTE'), findsOneWidget);
+  });
+
+  testWidgets('cancelling pages never offer Propose again to others', (
+    tester,
+  ) async {
+    final p = pay(
+      'c1',
+      approvals: [maya, me],
+      stage: rust.ProposalStage.cancelling,
+      cancelSigners: [me, maya],
+    );
+    await _open(tester, p);
+    expect(find.text('Propose again'), findsNothing);
+    expect(shownText(tester), contains('Not confirmed yet'));
+  });
+
+  testWidgets('not approved in time: Propose again opens compose', (
+    tester,
+  ) async {
+    final p = pay(
+      'n1',
+      author: me,
+      approvals: [me],
+      stage: rust.ProposalStage.notApproved,
+    );
+    await _open(tester, p);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Proposing again replaces this one.'));
+    await tester.tap(find.text('Propose again'));
+    await settleTaps(tester);
+    expect(find.text('COMPOSE ROUTE'), findsOneWidget);
+  });
+}

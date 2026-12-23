@@ -23,7 +23,15 @@ import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
-import 'proposal_parts.dart';
+import '../../core/errors/zafe_error_copy.dart';
+import '../../core/formatting/member_label.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../../providers/policy_provider.dart';
+import '../payments/payment_page.dart';
+import '../payments/payment_page_model.dart';
+import '../payments/payment_widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_home.dart' show linkedAside;
@@ -211,18 +219,33 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final closed = proposalClosed(p);
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
-    final sent = proposalSent(p) || send?.txid != null;
+    final clock = ref.watch(chainClockProvider);
+    final names = ref.watch(signerNamesProvider);
+    PaymentPageInput input({bool? replacesOld}) => PaymentPageInput(
+      proposal: p,
+      me: me,
+      members: vault.summary!.members,
+      names: names,
+      clock: clock,
+      all: proposals.items,
+      cancelFailed: _cancelFailed,
+      replacesOld: replacesOld,
+    );
 
     final request =
         _holdRequest ||
-        !sent &&
-            send == null &&
+        send == null &&
             p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
-            !proposalExpired(p, height);
+            !p.isMine &&
+            !pastExpiry(p, clock);
     if (request) {
       final review = ref.watch(proposalReviewProvider(p.id));
-      final verified = review.value?.verified == true;
+      final model = requestModel(
+        input(),
+        review: review.value,
+        policy: ref.watch(policyProvider).value?.now,
+      );
       return ZafeScreen(
         title: 'Payment request',
         bottom: Column(
@@ -230,13 +253,22 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ActionButton(
-              label: 'Approve',
+              label: model.approveLabel,
               icon: AppIcons.check,
               doneLabel: 'Approved',
-              enabled: verified || _holdRequest,
+              enabled: model.canApprove || _holdRequest,
               onPressed: _approveRequest,
               onDone: _afterApprove,
             ),
+            if (model.canCancel) ...[
+              const SizedBox(height: AppSpacing.xs),
+              ActionButton(
+                label: 'Cancel payment',
+                variant: AppButtonVariant.secondary,
+                doneLabel: 'Cancel asked',
+                onPressed: () => _cancelPayment(p),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             ActionButton(
               label: 'Decline',
@@ -244,52 +276,194 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               doneLabel: 'Declined',
               onPressed: _declineRequest,
               onDone: () {
-                if (mounted) _leave();
+                if (mounted) setState(() => _holdRequest = false);
               },
             ),
           ],
         ),
-        children: [
-          PaymentRequestView(
-            proposal: p,
-            members: vault.summary!.members,
-            me: me,
-            names: ref.watch(signerNamesProvider),
-            height: height,
-          ),
-        ],
+        children: [PaymentRequestBody(input: input(), model: model)],
       );
     }
 
+    final first = paymentPage(input());
+    final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
+    final model = again && p.stage != rust.ProposalStage.cancelling
+        ? paymentPage(
+            input(replacesOld: ref.watch(proposalReplacesProvider(p.id)).value),
+          )
+        : first;
     return PopScope(
       canPop: !sending,
       child: ZafeScreen(
-        title: sending ? 'Sending...' : _screenTitle(p, height),
+        title: sending ? 'Sending...' : model.title,
         showBack: !sending,
         children: [
-          ProposalBody(
-            proposal: p,
-            members: vault.summary!.members,
-            me: me,
-            send: send,
-            height: height,
-            names: ref.watch(signerNamesProvider),
-          ),
+          PaymentPageBody(input: input(), model: model, send: send),
           const SizedBox(height: AppSpacing.lg),
-          ..._actions(p, sent: sent, send: send, height: height),
+          ..._actions(p, model, send: send),
         ],
       ),
     );
   }
 
+  String? _cancelFailed;
+
+  Future<void> _cancelPayment(rust.ProposalInfo p, {bool ask = true}) async {
+    if (ask) {
+      final rest = [
+        for (final m in ref.read(vaultProvider).summary!.members)
+          if (m != ref.read(vaultProvider).myKeyHex)
+            memberLabel(
+              m,
+              me: ref.read(vaultProvider).myKeyHex,
+              names: ref.read(signerNamesProvider),
+            ),
+      ];
+      final yes = await showCancelConfirm(
+        context,
+        body: [
+          if (rest.isNotEmpty) '${joinAnd(rest)} see that you asked.',
+          'It can still go out until the cancel confirms.',
+        ].join(' '),
+      );
+      if (!yes || !mounted) throw const ActionCancelled();
+    }
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Cancel this payment',
+      action: 'Cancel payment',
+    )) {
+      throw const ActionCancelled();
+    }
+    try {
+      final result = await ref
+          .read(proposalsProvider.notifier)
+          .cancelPayment(widget.id);
+      if (!mounted) return;
+      setState(
+        () => _cancelFailed = result.refused == null
+            ? null
+            : 'The network refused it.',
+      );
+      if (result.refused == null) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _cancelFailed = zafeErrorMessage(
+            e,
+            fallback: 'Couldn\'t reach the server.',
+          ),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _takeBack(rust.ProposalInfo p) async {
+    final yes = await showCancelConfirm(
+      context,
+      title: 'Take back this payment?',
+      body: 'Its money is free for other payments.',
+      confirmLabel: 'Take back',
+    );
+    if (!yes || !mounted) throw const ActionCancelled();
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Take back this payment',
+      action: 'Take back',
+    )) {
+      throw const ActionCancelled();
+    }
+    await ref.read(proposalsProvider.notifier).cancelPayment(widget.id);
+  }
+
+  Future<void> _tellThem() => SharePlus.instance.share(
+    ShareParams(text: 'Open Zafe: a payment is being cancelled and needs you.'),
+  );
+
+  Widget _button(rust.ProposalInfo p, PageButton b) {
+    final variant = switch (b.style) {
+      PageButtonStyle.filled => AppButtonVariant.primary,
+      PageButtonStyle.quiet => AppButtonVariant.secondary,
+      PageButtonStyle.ghost => AppButtonVariant.ghost,
+    };
+    switch (b.act) {
+      case PageAct.approve || PageAct.approveInstead:
+        return ActionButton(
+          label: b.label,
+          icon: b.style == PageButtonStyle.filled ? AppIcons.check : null,
+          variant: variant,
+          doneLabel: 'Approved',
+          onPressed: _approveRequest,
+          onDone: () {
+            if (!mounted) return;
+            setState(() => _holdRequest = false);
+            if (_approved?.completed ?? false) {
+              context.push('/proposal/${widget.id}/send');
+            }
+          },
+        );
+      case PageAct.cancel:
+        return ActionButton(
+          label: b.label,
+          variant: variant,
+          doneLabel: 'Cancel asked',
+          resetAfterDone: true,
+          onPressed: () => _cancelPayment(p),
+        );
+      case PageAct.retryCancel:
+        return ActionButton(
+          label: b.label,
+          variant: variant,
+          doneLabel: 'Cancel asked',
+          resetAfterDone: true,
+          onPressed: () => _cancelPayment(p, ask: false),
+        );
+      case PageAct.takeBack:
+        return ActionButton(
+          label: b.label,
+          variant: variant,
+          doneLabel: 'Taken back',
+          resetAfterDone: true,
+          onPressed: () => _takeBack(p),
+        );
+      case PageAct.proposeAgain:
+        return AppButton(
+          expand: true,
+          variant: variant,
+          onPressed: () => _proposeAgain(p),
+          child: Text(b.label),
+        );
+      case PageAct.tellThem:
+        return AppButton(
+          expand: true,
+          variant: variant,
+          leading: const AppIcon(AppIcons.share, size: 20),
+          onPressed: () => unawaited(_tellThem()),
+          child: Text(b.label),
+        );
+      case PageAct.sendNow:
+        return ActionButton(
+          label: b.label,
+          icon: AppIcons.plane,
+          variant: variant,
+          resetAfterDone: true,
+          onPressed: _startSend,
+        );
+    }
+  }
+
   List<Widget> _actions(
-    rust.ProposalInfo p, {
-    required bool sent,
+    rust.ProposalInfo p,
+    PaymentPageModel model, {
     required SendState? send,
-    required int? height,
   }) {
     final colors = context.colors;
-    if (sent) {
+    if (proposalSent(p) || send?.txid != null) {
       final txid = p.txid ?? send?.txid;
       if (txid == null || p.payments.isEmpty) return const [];
       return [
@@ -314,8 +488,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         ),
       ];
     }
-    final note = AppTypography.bodySmall.copyWith(color: colors.text.secondary);
-
     final sending = send?.running ?? false;
     if (send != null) {
       return [
@@ -349,9 +521,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                sending
-                    ? 'Every approval is in. Building the transaction; keep Zafe open.'
-                    : send.error!,
+                sending ? 'Keep Zafe open.' : send.error!,
                 style: AppTypography.bodySmall.copyWith(
                   color: sending
                       ? colors.text.secondary
@@ -363,120 +533,27 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         ),
         if (!sending) ...[
           const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            expand: true,
-            leading: const AppIcon(AppIcons.renew, size: 20),
+          ActionButton(
+            label: 'Try again',
+            icon: AppIcons.renew,
+            resetAfterDone: true,
             onPressed: _startSend,
-            child: const Text('Try again'),
           ),
-          if (p.isMine) ...[
-            const SizedBox(height: AppSpacing.s),
-            ActionButton(
-              label: 'Cancel payment',
-              variant: AppButtonVariant.ghost,
-              onPressed: () => _cancel(p),
-            ),
-          ],
+          const SizedBox(height: AppSpacing.s),
+          _button(p, const PageButton(PageAct.cancel, PageButtonStyle.ghost)),
         ],
       ];
     }
-
-    if (proposalExpired(p, height)) {
-      return [
-        Text(
-          'This payment expired before it was sent. Nothing left the vault.',
-          textAlign: TextAlign.center,
-          style: note,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        AppButton(
-          expand: true,
-          leading: const AppIcon(AppIcons.renew, size: 20),
-          onPressed: () => _proposeAgain(p),
-          child: const Text('Propose again'),
-        ),
-      ];
-    }
-
-    final footer = [
-      if (height != null && p.expiryHeight > 0) ...[
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Expires in ${expiresIn(p, height)} if it isn\'t sent.',
-          textAlign: TextAlign.center,
-          style: note,
-        ),
-      ],
-      if (_cancellable(p)) ...[
+    return [
+      if (model.note case final note?) ...[
+        PageNote(note),
         const SizedBox(height: AppSpacing.s),
-        ActionButton(
-          label: 'Cancel payment',
-          variant: AppButtonVariant.ghost,
-          onPressed: () => _cancel(p),
-        ),
+      ],
+      for (final (i, b) in model.buttons.indexed) ...[
+        if (i > 0) const SizedBox(height: AppSpacing.xs),
+        _button(p, b),
       ],
     ];
-
-    if (_beingCancelled(p)) {
-      return [
-        Text(_cancelNote, textAlign: TextAlign.center, style: note),
-        const SizedBox(height: AppSpacing.s),
-        AppButton(
-          expand: true,
-          variant: AppButtonVariant.secondary,
-          onPressed: () => openProposal(context, p.replacedBy!),
-          child: const Text('Open the cancellation'),
-        ),
-      ];
-    }
-
-    switch (p.stage) {
-      case rust.ProposalStage.open:
-        if (p.myVote != rust.MyVote.none) {
-          final missing = p.threshold - p.approvals.length;
-          return [
-            Text(
-              'You ${p.myVote == rust.MyVote.approved ? 'approved' : 'rejected'} this payment. '
-              'Waiting for $missing more approval${missing == 1 ? '' : 's'}.',
-              textAlign: TextAlign.center,
-              style: AppTypography.bodySmall.copyWith(
-                color: colors.text.secondary,
-              ),
-            ),
-            ...footer,
-          ];
-        }
-        return footer;
-      case rust.ProposalStage.approved:
-        return [
-          AppButton(
-            expand: true,
-            leading: const AppIcon(AppIcons.plane, size: 20),
-            onPressed: _startSend,
-            child: const Text('Send now'),
-          ),
-          ...footer,
-        ];
-      case rust.ProposalStage.waiting:
-        return [
-          Text(
-            'Zafe sends it by itself.',
-            textAlign: TextAlign.center,
-            style: note,
-          ),
-          ...footer.skipWhile((w) => w is! ActionButton),
-        ];
-      case rust.ProposalStage.cancelling:
-      case rust.ProposalStage.notApproved:
-      case rust.ProposalStage.expired:
-      case rust.ProposalStage.rejected:
-      case rust.ProposalStage.stopped:
-      case rust.ProposalStage.lost:
-      case rust.ProposalStage.cancelled:
-      case rust.ProposalStage.sending:
-      case rust.ProposalStage.sent:
-        return const [];
-    }
   }
 }
 
@@ -744,12 +821,3 @@ bool _cancellable(rust.ProposalInfo p) =>
     (p.isMine ||
         p.stage == rust.ProposalStage.waiting ||
         p.oneMemberCancels && p.myVote == rust.MyVote.approved);
-
-String _screenTitle(rust.ProposalInfo p, int? height) =>
-    proposalExpired(p, height)
-    ? 'Expired'
-    : switch (p.stage) {
-        rust.ProposalStage.open =>
-          p.myVote == rust.MyVote.none ? 'Review payment' : 'Awaiting votes',
-        _ => proposalTitle(p),
-      };

@@ -1,0 +1,441 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/payments/payment_page_model.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/payments.dart';
+
+const _filled = PageButtonStyle.filled;
+const _quiet = PageButtonStyle.quiet;
+const _ghost = PageButtonStyle.ghost;
+
+void main() {
+  final out = dayOf(goesOut);
+  final by = 'today, around\u00a010:00';
+  final until = dayOf(expires);
+
+  test('dates are days, with the hour only in the last 24 hours', () {
+    final clock = clockAt();
+    expect(clock.day(heightAt(goesOut)), out);
+    expect(clock.day(heightAt(approveBy)), 'tomorrow, around\u00a010:00');
+    expect(
+      clockAt(DateTime(2026, 12, 23, 7)).day(
+        heightAt(approveBy) -
+            heightAt(DateTime(2026, 12, 23, 7)) +
+            heightAt(DateTime(2026, 12, 23, 7)),
+      ),
+      by,
+    );
+    final behind = ChainClock(
+      height: tipHeight,
+      tipTimeSecs: secs(now).toInt(),
+      now: now.add(const Duration(hours: 1)),
+    );
+    expect(behind.day(heightAt(goesOut)), 'about $out');
+  });
+
+  test('my proposal that waits, collecting approvals', () {
+    final m = paymentPage(inputOf(pay('a', author: me, approvals: [me])));
+    expect(m.title, 'Proposed');
+    expect(m.nextTitle, 'Needs 1 more approval');
+    expect(m.nextBody, 'By tomorrow, around\u00a010:00. Would go out $out.');
+    expect(m.buttons, const [PageButton(PageAct.cancel, _ghost)]);
+    expect(m.struck, isFalse);
+  });
+
+  test('my proposal within the limit can be taken back', () {
+    final m = paymentPage(
+      inputOf(pay('a', author: me, approvals: [me], waits: false)),
+    );
+    expect(m.nextBody, 'Goes out when Maya or Ravi approves.');
+    expect(m.buttons, const [PageButton(PageAct.takeBack, _ghost)]);
+  });
+
+  test('no take back once someone else approved', () {
+    final p = pay('a', author: me, approvals: [me, maya], waits: false);
+    final three = rust.ProposalInfo(
+      id: p.id,
+      author: p.author,
+      isMine: true,
+      payments: p.payments,
+      totalZat: p.totalZat,
+      stage: p.stage,
+      approvals: p.approvals,
+      rejections: p.rejections,
+      myVote: p.myVote,
+      threshold: 3,
+      rejectionThreshold: 1,
+      createdAt: p.createdAt,
+      expiryHeight: p.expiryHeight,
+      holdsZat: p.holdsZat,
+      steps: p.steps,
+      cancelSigners: p.cancelSigners,
+      sentAnyway: false,
+      oneMemberCancels: false,
+      competesWith: const [],
+      nobodyAskedToCancel: false,
+    );
+    expect(paymentPage(inputOf(three)).buttons, isEmpty);
+  });
+
+  test('my own approval is missing', () {
+    final m = paymentPage(inputOf(pay('a', author: me, approvals: [])));
+    expect(m.nextTitle, 'Not approved by you yet');
+    expect(m.buttons, const [PageButton(PageAct.approve, _filled)]);
+  });
+
+  test('I declined and can change my mind', () {
+    final m = paymentPage(inputOf(pay('a', rejections: [me])));
+    expect(m.title, 'Proposed');
+    expect(m.nextTitle, 'Ravi can still approve it');
+    expect(m.buttons, const [
+      PageButton(PageAct.cancel, _quiet),
+      PageButton(PageAct.approveInstead, _ghost),
+    ]);
+  });
+
+  test('declined by enough is closed with no button', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          stage: rust.ProposalStage.rejected,
+          rejections: [ravi, me],
+          waits: false,
+        ),
+      ),
+    );
+    expect(m.title, 'Declined');
+    expect(m.nextTitle, 'Declined by Ravi and you');
+    expect(m.nextBody, 'Other software could still send it until $until.');
+    expect(m.buttons, isEmpty);
+    expect(m.struck, isFalse);
+  });
+
+  test('not approved in time: propose again says whether it replaces', () {
+    final p = pay(
+      'a',
+      author: me,
+      approvals: [me],
+      stage: rust.ProposalStage.notApproved,
+    );
+    final m = paymentPage(inputOf(p, replacesOld: true));
+    expect(m.title, 'Not approved');
+    expect(m.nextTitle, 'Not approved in time');
+    expect(m.note, kReplacesNote);
+    expect(m.buttons, const [
+      PageButton(PageAct.proposeAgain, _filled),
+      PageButton(PageAct.cancel, _ghost),
+    ]);
+    expect(
+      paymentPage(inputOf(p, replacesOld: false)).note,
+      'The old one can still go out until $until.',
+    );
+    expect(paymentPage(inputOf(p)).note, isNull);
+  });
+
+  test('taken back is never called stopped and is not struck', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [me],
+          waits: false,
+          stage: rust.ProposalStage.stopped,
+          steps: [step(rust.ProposalStep.takenBack, me, now)],
+        ),
+      ),
+    );
+    expect(m.title, 'Taken back');
+    expect(m.nextTitle, 'Taken back by You');
+    expect(m.struck, isFalse);
+    expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
+  });
+
+  test('waiting: any signer can cancel, never the filled button', () {
+    final m = paymentPage(
+      inputOf(
+        pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+      ),
+    );
+    expect(m.title, 'Waiting');
+    expect(m.nextTitle, 'Goes out $out');
+    expect(m.nextBody, 'Any signer can cancel.');
+    expect(m.ring, isNotNull);
+    expect(m.buttons, const [PageButton(PageAct.cancel, _quiet)]);
+  });
+
+  test('a cancel that was not sent offers Try again', () {
+    final m = paymentPage(
+      inputOf(
+        pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+        cancelFailed: 'No connection.',
+      ),
+    );
+    expect(m.alert!.title, 'The cancel wasn\'t sent');
+    expect(m.alert!.body, 'No connection. It still goes out $out.');
+    expect(m.buttons, const [PageButton(PageAct.retryCancel, _filled)]);
+  });
+
+  test('cancelling that needs another phone names whose', () {
+    final mine = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [me],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [me],
+        ),
+      ),
+    );
+    expect(mine.title, 'Cancelling');
+    expect(mine.nextTitle, 'Needs Maya\'s or Ravi\'s phone to open Zafe');
+    expect(mine.nextBody, 'Until then it can still go out $out.');
+    expect(mine.note, kOneOfTwoNote);
+    expect(mine.buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+      PageButton(PageAct.proposeAgain, _ghost),
+    ]);
+    final approvedByOthers = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [me, maya],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [me],
+        ),
+      ),
+    );
+    expect(approvedByOthers.buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+    ]);
+  });
+
+  test('cancelling with enough signatures offers nothing', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [me, maya],
+        ),
+      ),
+    );
+    expect(m.nextTitle, 'Not confirmed yet');
+    expect(m.nextBody, 'It can still go out $out.');
+    expect(m.buttons, isEmpty);
+    expect(m.struck, isFalse);
+  });
+
+  test('cancelled says so only with the confirmed time', () {
+    final at = DateTime(2026, 12, 23, 14, 31);
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelled,
+          canceller: me,
+          settled: at,
+          spender: const rust.SpenderInfo(
+            kind: rust.SpenderKind.itsCancel,
+            id: 'c',
+          ),
+        ),
+      ),
+    );
+    expect(m.title, 'Cancelled');
+    expect(m.nextTitle, 'It can\'t go out');
+    expect(m.nextBody, 'Cancelled ${momentOf(at)}.');
+    expect(m.struck, isTrue);
+    expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
+  });
+
+  test('cancelled with nobody asking warns and offers nothing', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelled,
+          nobodyAsked: true,
+        ),
+      ),
+    );
+    expect(m.alert!.title, 'Not cancelled from Zafe');
+    expect(m.alert!.body, 'Ask Maya and Ravi.');
+    expect(m.buttons, isEmpty);
+  });
+
+  test('expired, by stage or by height', () {
+    final byStage = paymentPage(
+      inputOf(pay('a', stage: rust.ProposalStage.expired)),
+    );
+    expect(byStage.title, 'Expired');
+    expect(byStage.nextBody, 'Expired $until.');
+    expect(byStage.struck, isTrue);
+    final late = clockAt(expires.add(const Duration(hours: 1)));
+    final byHeight = paymentPage(inputOf(pay('a'), clock: late));
+    expect(byHeight.title, 'Expired');
+  });
+
+  test('lost to another payment names it and when', () {
+    final at = DateTime(2026, 12, 22, 16, 5);
+    final other = pay('b', amount: 15, author: ravi, waits: false);
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          amount: 30,
+          author: me,
+          approvals: [me],
+          waits: false,
+          stage: rust.ProposalStage.lost,
+          settled: at,
+          spender: const rust.SpenderInfo(
+            kind: rust.SpenderKind.payment,
+            id: 'b',
+          ),
+        ),
+        all: [other],
+      ),
+    );
+    expect(m.title, 'Not sent');
+    expect(m.nextBody, startsWith('Ravi\'s 15'));
+    expect(m.nextBody, endsWith('went out instead, ${momentOf(at)}.'));
+    expect(m.buttons, const [PageButton(PageAct.proposeAgain, _filled)]);
+  });
+
+  test('money that left another way is an alert with no button', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.lost,
+          settled: DateTime(2026, 12, 23, 14, 31),
+          spender: const rust.SpenderInfo(
+            kind: rust.SpenderKind.unknown,
+            id: 'x',
+          ),
+        ),
+      ),
+    );
+    expect(m.alert!.title, startsWith('100'));
+    expect(m.alert!.title, endsWith('left the vault outside Zafe'));
+    expect(m.alert!.body, endsWith('Ask Maya and Ravi now.'));
+    expect(m.buttons, isEmpty);
+  });
+
+  test('ready to send', () {
+    final m = paymentPage(
+      inputOf(
+        pay('a', approvals: [maya, me], stage: rust.ProposalStage.approved),
+      ),
+    );
+    expect(m.title, 'Ready to send');
+    expect(m.nextTitle, 'Send before $until');
+    expect(m.buttons, const [
+      PageButton(PageAct.sendNow, _filled),
+      PageButton(PageAct.cancel, _ghost),
+    ]);
+  });
+
+  test('sending says not confirmed and has no button', () {
+    final at = DateTime(2026, 12, 24, 10, 2);
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.sending,
+          steps: [step(rust.ProposalStep.sent, me, at)],
+        ),
+      ),
+    );
+    expect(m.title, 'Sending');
+    expect(m.nextBody, 'Sent ${momentOf(at)}. Not confirmed yet.');
+    expect(m.buttons, isEmpty);
+  });
+
+  test('sent anyway warns', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.sent,
+          sentAnyway: true,
+        ),
+      ),
+    );
+    expect(m.title, 'Sent anyway');
+    expect(m.alert!.title, endsWith('went out'));
+  });
+
+  test('a competing pair says only one can go out', () {
+    final other = pay('b', amount: 15, author: ravi, waits: false);
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          amount: 30,
+          author: me,
+          approvals: [me],
+          waits: false,
+          competesWith: ['b'],
+        ),
+        all: [other],
+      ),
+    );
+    expect(m.nextBody, startsWith('Only this or Ravi\'s 15'));
+    expect(m.buttons, const [PageButton(PageAct.takeBack, _ghost)]);
+  });
+
+  test('history lists what happened with times, and the confirmed cancel', () {
+    final lines = paymentHistory(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelled,
+          settled: DateTime(2026, 12, 23, 14, 31),
+          spender: const rust.SpenderInfo(
+            kind: rust.SpenderKind.itsCancel,
+            id: 'c',
+          ),
+          steps: [
+            step(rust.ProposalStep.approved, maya, proposedAt),
+            step(rust.ProposalStep.approved, me, now),
+            step(
+              rust.ProposalStep.cancelAsked,
+              me,
+              DateTime(2026, 12, 23, 14, 20),
+            ),
+            step(
+              rust.ProposalStep.cancelSigned,
+              maya,
+              DateTime(2026, 12, 23, 14, 21),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(
+      [for (final l in lines) l.title],
+      [
+        'Proposed by Maya',
+        'Approved by Maya',
+        'Approved by You',
+        'Cancel asked by You',
+        'Cancel confirmed',
+      ],
+    );
+    expect(lines.last.failed, isTrue);
+    expect(lines.every((l) => l.at != null), isTrue);
+  });
+}

@@ -19,7 +19,7 @@ import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/received/received_row.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
@@ -290,7 +290,7 @@ Widget _request() => ZafeScreen(
 Widget _proposer() => ZafeScreen(
   title: 'Awaiting votes',
   children: [
-    ProposalBody(
+    PaymentPageView(
       proposal: _proposal(
         'p1',
         1250000000,

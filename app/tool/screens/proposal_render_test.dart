@@ -14,7 +14,7 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -138,7 +138,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_review': (
     'Review payment',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(approvals: [_bob]),
         members: _members,
         me: _me,
@@ -154,7 +154,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_waiting': (
     'Approved',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.waiting,
           approvals: [_bob, _me],
@@ -172,7 +172,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_cancelling': (
     'Cancelling',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.cancelling,
           approvals: [_bob, _me],
@@ -187,7 +187,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_cancelled': (
     'Cancelled',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.cancelled,
           approvals: [_bob, _me],
@@ -202,7 +202,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_ready': (
     'Ready to send',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.approved,
           approvals: [_bob, _me],
@@ -217,7 +217,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_rejected': (
     'Rejected',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.rejected,
           rejections: [_cara, _me],
@@ -231,7 +231,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'proposal_sent': (
     'Sent',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.sent,
           approvals: [_bob, _cara],
@@ -302,7 +302,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'story_bob_approved': (
     'Awaiting votes',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           mine: true,
           approvals: [_bob],
@@ -317,7 +317,7 @@ final _scenarios = <String, (String, List<Widget>)>{
   'story_me_sent': (
     'Sent',
     [
-      ProposalBody(
+      PaymentPageView(
         proposal: _proposal(
           stage: rust.ProposalStage.sent,
           approvals: [_bob, _me],

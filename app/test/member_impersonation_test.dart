@@ -6,7 +6,7 @@ import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
 import 'package:zafe/src/features/proposals/proposal_timeline.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 

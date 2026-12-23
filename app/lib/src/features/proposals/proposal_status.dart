@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/widgets/row_amount.dart';
+import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/theme/app_theme.dart';
@@ -8,10 +9,8 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 
-const _blockSeconds = 25;
-
 int blocksToSeconds(int from, int to) =>
-    to <= from ? 0 : (to - from) * _blockSeconds;
+    to <= from ? 0 : (to - from) * kBlockSeconds;
 
 bool proposalSent(rust.ProposalInfo? p) =>
     p?.stage == rust.ProposalStage.sending ||

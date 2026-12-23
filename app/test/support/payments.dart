@@ -1,0 +1,114 @@
+import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/core/storage/member_names.dart';
+import 'package:zafe/src/features/payments/payment_page_model.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+const me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
+const maya = '5e17b2c9a4d86f3310ab77e2c4d9f1086b3a2c5d7e9f0a1b2c3d4e5f6a7b8c9d';
+const ravi = 'c84d1e0f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2be8d7';
+const members3 = [me, maya, ravi];
+final names = SignerNames(
+  local: const {maya: 'Maya', ravi: 'Ravi'},
+  shared: const {},
+);
+const payee =
+    'u1k3v8m2q9x7h5f4d6s8a0p2o4i6u8y0t2r4e6w8q0z9x7c5v3b1n2m4l6k8j0h2g4f6d8s0a';
+const tipHeight = 3700000;
+
+final now = DateTime(2026, 12, 22, 14, 5);
+final proposedAt = DateTime(2026, 12, 22, 10);
+final approveBy = DateTime(2026, 12, 23, 10);
+final goesOut = DateTime(2026, 12, 24, 10);
+final expires = DateTime(2026, 12, 26, 10);
+
+BigInt secs(DateTime t) => BigInt.from(t.millisecondsSinceEpoch ~/ 1000);
+
+int heightAt(DateTime t) =>
+    tipHeight + t.difference(now).inSeconds ~/ kBlockSeconds;
+
+ChainClock clockAt([DateTime? at]) => ChainClock(
+  height: at == null ? tipHeight : heightAt(at),
+  tipTimeSecs: secs(at ?? now).toInt(),
+  now: at ?? now,
+);
+
+BigInt zat(num amount) => BigInt.from((amount * 100000000).round());
+
+rust.ProposalStepInfo step(
+  rust.ProposalStep kind,
+  String author,
+  DateTime at,
+) => rust.ProposalStepInfo(step: kind, author: author, at: secs(at));
+
+rust.ProposalInfo pay(
+  String id, {
+  num amount = 80,
+  String memo = 'Q1 grants',
+  String author = maya,
+  rust.ProposalStage stage = rust.ProposalStage.open,
+  List<String> approvals = const [maya],
+  List<String> rejections = const [],
+  bool waits = true,
+  List<rust.ProposalStepInfo> steps = const [],
+  List<String> cancelSigners = const [],
+  rust.SpenderInfo? spender,
+  DateTime? settled,
+  bool sentAnyway = false,
+  String? canceller,
+  List<String> competesWith = const [],
+  bool nobodyAsked = false,
+  String? txid,
+  num holds = 100,
+  List<rust.PaymentInfo>? payments,
+}) => rust.ProposalInfo(
+  id: id,
+  author: author,
+  isMine: author == me,
+  payments:
+      payments ??
+      [rust.PaymentInfo(address: payee, amountZat: zat(amount), memo: memo)],
+  totalZat: zat(amount),
+  stage: stage,
+  approvals: approvals,
+  rejections: rejections,
+  myVote: approvals.contains(me)
+      ? rust.MyVote.approved
+      : rejections.contains(me)
+      ? rust.MyVote.rejected
+      : rust.MyVote.none,
+  threshold: 2,
+  rejectionThreshold: 2,
+  createdAt: secs(proposedAt),
+  txid: txid,
+  expiryHeight: heightAt(expires),
+  sendsAtHeight: waits ? heightAt(goesOut) : null,
+  holdsZat: zat(holds),
+  steps: steps,
+  cancelSigners: cancelSigners,
+  spender: spender,
+  settledHeight: settled == null ? null : heightAt(settled),
+  settledTimeSecs: settled == null ? null : secs(settled),
+  sentAnyway: sentAnyway,
+  oneMemberCancels: waits,
+  canceller: canceller,
+  competesWith: competesWith,
+  approveByHeight: waits ? heightAt(approveBy) : null,
+  nobodyAskedToCancel: nobodyAsked,
+);
+
+PaymentPageInput inputOf(
+  rust.ProposalInfo p, {
+  List<rust.ProposalInfo> all = const [],
+  String? cancelFailed,
+  bool? replacesOld,
+  ChainClock? clock,
+}) => PaymentPageInput(
+  proposal: p,
+  me: me,
+  members: members3,
+  names: names,
+  clock: clock ?? clockAt(),
+  all: all,
+  cancelFailed: cancelFailed,
+  replacesOld: replacesOld,
+);
