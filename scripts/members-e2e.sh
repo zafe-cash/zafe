@@ -143,6 +143,8 @@ mine 1
 member C sync
 mine 1
 expect "C sees" "$(change C "$CHANGE")" "done"
+expect "A waits until the move is 30 blocks deep" "$(member A members follow)" "nothing to follow"
+mine 30
 member A members follow
 member B members follow
 refused member C members follow

@@ -28,7 +28,7 @@ use zafe_core::{
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
     node::{Terms, VaultMaterial},
-    overview::{Overview, Stage},
+    overview::{Overview, Spender, Stage},
     payments::{Cancelled, Desk},
     relay_client::RelayClient,
     vault::PayeeTerms,
@@ -187,7 +187,7 @@ async fn receiving_and_paying_read_as_they_happened() {
     assert_eq!(payment.payees, [payee(3 * ZEC)]);
 
     world.members[1].approve(id).await;
-    assert_eq!(world.members[2].stage(id).await, Stage::Sent);
+    assert_eq!(world.members[2].stage(id).await, Stage::Sending);
     world.chain.mine(1);
     let seen = world.members[2].overview().await;
     assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
@@ -318,9 +318,12 @@ async fn payments_that_share_a_coin_name_each_other_and_the_loser_names_the_winn
     world.chain.mine(1);
     let seen = world.members[0].overview().await;
     let lost = seen.payment(&first).unwrap();
-    assert_eq!((lost.stage, lost.lost_to), (Stage::Cancelled, Some(second)));
+    assert_eq!(
+        (lost.stage, lost.spender),
+        (Stage::Lost, Some(Spender::Payment(second)))
+    );
     assert_eq!(lost.canceller, None);
-    assert_eq!(seen.payment(&second).unwrap().lost_to, None);
+    assert_eq!(seen.payment(&second).unwrap().spender, None);
 }
 
 #[tokio::test]
@@ -360,6 +363,46 @@ async fn a_cancel_nobody_asked_for_is_told_apart_and_the_count_ignores_what_wait
 }
 
 #[tokio::test]
+async fn a_cancel_says_who_signed_it_and_what_took_the_coins() {
+    let mut terms = regtest_terms();
+    terms.policy = Some(PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    });
+    let mut world = world(24, terms).await;
+    let id = world.members[0].pay(20 * ZEC).await;
+    let sends_at = world.members[1]
+        .overview()
+        .await
+        .payment(&id)
+        .unwrap()
+        .sends_at;
+    assert_eq!(sends_at, Some(world.chain.height() + 2 * 3456));
+    world.members[1].approve(id).await;
+    world.members[2]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await.unwrap())
+        .await;
+    let seen = world.members[0].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(
+        (payment.stage, payment.cancel_signers.len()),
+        (Stage::Cancelling, 3)
+    );
+    assert_eq!(payment.spender, None);
+    world.chain.mine(1);
+    let seen = world.members[0].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.stage, Stage::Cancelled);
+    assert!(matches!(payment.spender, Some(Spender::ItsCancel(_))));
+    let late = world.members[0].pay(20 * ZEC).await;
+    world.chain.mine(3457);
+    assert_eq!(world.members[1].stage(late).await, Stage::NotApproved);
+    world.chain.mine(3 * 3456);
+    assert_eq!(world.members[1].stage(late).await, Stage::Expired);
+}
+
+#[tokio::test]
 async fn enough_declines_close_a_payment_and_time_ends_one() {
     let mut world = world(3, regtest_terms()).await;
     let id = world.members[0].pay(ZEC).await;
@@ -380,7 +423,7 @@ async fn enough_declines_close_a_payment_and_time_ends_one() {
 }
 
 #[tokio::test]
-async fn a_payment_taken_back_reads_as_cancelled() {
+async fn a_payment_taken_back_reads_as_stopped() {
     let mut world = world(4, regtest_terms()).await;
     let id = world.members[0].pay(ZEC).await;
     let cancelled = world.members[0]
@@ -388,7 +431,7 @@ async fn a_payment_taken_back_reads_as_cancelled() {
         .await
         .unwrap();
     assert_eq!(cancelled, Cancelled::TakenBack);
-    assert_eq!(world.members[1].stage(id).await, Stage::Cancelled);
+    assert_eq!(world.members[1].stage(id).await, Stage::Stopped);
 }
 
 #[tokio::test]
@@ -403,7 +446,7 @@ async fn a_proposed_payment_is_never_reported_as_failed() {
     assert_eq!((payment.stage, payment.approvers.len()), (Stage::Open, 0));
     world.members[0].approve(id).await;
     world.members[1].approve(id).await;
-    assert_eq!(world.members[2].stage(id).await, Stage::Sent);
+    assert_eq!(world.members[2].stage(id).await, Stage::Sending);
 }
 
 #[tokio::test]

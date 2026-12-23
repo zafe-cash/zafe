@@ -212,6 +212,7 @@ impl Member {
     }
 
     async fn follow(&mut self) -> Result<bool, PayError> {
+        self.chain.mine(30);
         let next = self.at(async |desk| desk.follow().await).await??;
         Ok(match next {
             Some(material) => {

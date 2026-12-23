@@ -1338,7 +1338,7 @@ impl VaultState {
                 &pczt,
                 &formed,
                 own_key.public_key,
-                &[approval.clone()],
+                std::slice::from_ref(&approval),
                 index,
             );
             let live = live.ok_or_else(|| bad("a payment that isn't a move to the new members"))?;

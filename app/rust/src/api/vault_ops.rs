@@ -7,7 +7,7 @@ use zafe_bonsai::{
 use zafe_core::{
     history,
     node::{self, NodeError},
-    overview::{Overview, PaymentView, Stage},
+    overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult},
     vault::PayeeTerms,
     view::ViewMaterial,
@@ -223,11 +223,11 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         Stage::Open => (ProposalStage::Open, 0),
         Stage::Declined => (ProposalStage::Rejected, 0),
         Stage::Cancelling => (ProposalStage::Cancelling, 0),
-        Stage::Cancelled => (ProposalStage::Cancelled, 0),
+        Stage::Stopped | Stage::Cancelled | Stage::Lost => (ProposalStage::Cancelled, 0),
         Stage::Waiting { sends_at } => (ProposalStage::Waiting, sends_at),
         Stage::Approved => (ProposalStage::Approved, 0),
-        Stage::Sent => (ProposalStage::Sent, 0),
-        Stage::Expired => (ProposalStage::Expired, 0),
+        Stage::Sending | Stage::Sent => (ProposalStage::Sent, 0),
+        Stage::NotApproved | Stage::Expired => (ProposalStage::Expired, 0),
     };
     let id = payment.id.to_string();
     ProposalInfo {
@@ -268,7 +268,10 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
             .iter()
             .map(ToString::to_string)
             .collect(),
-        lost_to: payment.lost_to.map(|id| id.to_string()),
+        lost_to: match payment.spender {
+            Some(Spender::Payment(id)) => Some(id.to_string()),
+            _ => None,
+        },
         approve_by_height: payment.approve_by,
         nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         id,
@@ -552,7 +555,7 @@ pub fn approve_proposal(
         let seen = Overview::of(desk)?;
         let stage = seen.payment(&id).map(|payment| payment.stage);
         Ok(ApproveResult {
-            completed: matches!(stage, Some(Stage::Approved | Stage::Sent)),
+            completed: matches!(stage, Some(Stage::Approved | Stage::Sending | Stage::Sent)),
         })
     })
 }
@@ -594,7 +597,7 @@ pub fn send_proposal(
         let seen = Overview::of(desk)?;
         let payment = seen.payment(&id).ok_or(PayError::UnknownPayment)?;
         match (payment.stage, mine.map(|tried| tried.result)) {
-            (Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
+            (Stage::Sending | Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
             (_, Some(SendResult::Refused(why))) => Err(ZafeError::new(ZafeErrorKind::Other, why)),
             (Stage::Waiting { .. }, None) => Err(ZafeError::new(
                 ZafeErrorKind::NotReady,

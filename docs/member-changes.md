@@ -49,8 +49,9 @@ check. k members on other software can send the money anywhere, as they always c
    approval.
 6. **Send.** With k approvals every app finishes the payments and sends them: at once without a policy, at
    the lock height with one. Nothing else has to be logged.
-7. **Switch.** Each phone switches to N when the change is approved and it sees one of the payments mined,
-   or at once if there are none. A stayer who was away finds N's log key in O's log, sealed to it, and
+7. **Switch.** Each phone switches to N when it sees one of the payments 30 blocks deep, or at once if the
+   change is approved and has no payments. Until then it keeps the old vault open, so that it sends the
+   payments again after a reorganisation. A stayer who was away finds N's log key in O's log, sealed to it, and
    switches the same way. A leaver's app shows the vault as left.
 
 ## What an app checks before it signs the move
@@ -183,8 +184,9 @@ Every step reads the log, the room and files on the phone, and can be repeated.
   exactly the policy it enforces and no other is scheduled, so after a policy change the member change has
   to be proposed again. While a change is approved, apps refuse to sign policy changes. If k members sign
   a move whose policy is older anyway, it still waited the full old delay, like any loosening.
-- **A server move.** O's log moves with all its entries. N's mailbox stays on the server it was created
-  on, which is the one O used when the change was proposed. N is moved later like any vault.
+- **A server move.** N's mailbox is created on the server O used when the change was proposed. An app
+  takes part in a change only while that is still the vault's server, so a change open across a server
+  move has to be proposed again, and no app connects to a server its member didn't choose.
 - **A coin arriving during the move.** It is not in the payments. Apps that saw the payments before the
   coin was mined still sign. It stays at O: a late coin.
 
@@ -223,7 +225,8 @@ The app can't stop k holders of old keys on other software from spending what ar
 
 The app shows one vault. A stayer's history is read from the chain for every address the vault had, and
 labelled from the logs it holds: N's, and O's copy through `before`. The payments of a change show as
-"members changed". A joiner's history starts with the first coin at N's address.
+"members changed". A joiner sees the old addresses' transactions without labels, and its app raises no
+alert for spends from before the first coin reached N.
 
 ## Threats
 
@@ -269,5 +272,8 @@ labelled from the logs it holds: N's, and O's copy through `before`. The payment
   arrives at the old address later can't be moved by the app.
 - A proposer can seal a wrong log key to a stayer who is away. That stayer's key is in N and can sign, but
   the app can't open N's log until another member sends the key again; nothing does that yet.
+- A phone holds one pending new vault at a time. Getting ready for a second change replaces the first.
+- A stayer who was away while the vault also moved server can't follow by itself: the app asks for the
+  change to be proposed again, which is wrong once it is done. It needs the new material from a member.
 - A move carries at most 64 coins. The rest follow as late coins, 64 at a time.
 - An empty vault switches at once, even with a policy: there is nothing for a delay to hold back.

@@ -86,7 +86,7 @@ pub(crate) enum ChangeMessage {
     Keys(KeyRecord),
     Formed {
         terms: ChangeTerms,
-        descriptor: VaultDescriptor,
+        descriptor: Box<VaultDescriptor>,
         log_key_epoch: u32,
         log_key: [u8; 32],
         create_token: Option<String>,
@@ -342,7 +342,7 @@ pub async fn join_step<R: RngCore + CryptoRng>(
                 create_token,
             } => Some((
                 terms,
-                descriptor,
+                *descriptor,
                 LogKey::from_bytes(log_key_epoch, log_key),
                 create_token,
             )),

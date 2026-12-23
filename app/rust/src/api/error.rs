@@ -276,7 +276,11 @@ impl From<PayError> for ZafeError {
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
             PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
             PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
-            PayError::Over(PaymentStatus::Expired | PaymentStatus::NotApprovedInTime) => {
+            PayError::Over(PaymentStatus::NotApprovedInTime) => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment wasn't approved in time"),
+            ),
+            PayError::Over(PaymentStatus::Expired) => {
                 (ZafeErrorKind::PaymentOver, Some("this payment expired"))
             }
             PayError::Over(PaymentStatus::Mined { .. }) => (

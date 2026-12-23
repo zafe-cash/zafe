@@ -98,6 +98,11 @@ it and it can still be mined. A member's app also holds the coins of whatever th
 payment that replaces others must spend a coin of each, so only one can happen. A new payment never picks a
 held coin unless it replaces or cancels the payment holding it, because that would silently cancel it.
 
+**Payments that ended early.** A payment that was taken back, cancelled with fewer than k cancel signatures, or
+not approved within 24 hours is refused by every app, but other software can still finish it until it expires. Its
+coins can be spent again, and a new payment always spends one coin of each such payment (at most 8), so only one of
+them can be mined. An approval still counts after the payment it replaced has expired.
+
 A payment without a delay takes the largest coins first. One with a delay takes the coins that add up to
 the least that covers it, because they stay held for days. The app shows three amounts: the total, what is
 held, and what a new payment can use.
@@ -135,30 +140,29 @@ approvals, and the wording must not suggest otherwise.
 ### Counting
 
 The count is what left the vault without a delay in the last period (3,456, 24,192 or 103,680 blocks), plus
-every payment without a delay that can still be mined and that this member approved, or someone other than
-its proposer did, declined or not, plus this one. If the total is over the limit, this payment waits.
+this payment, plus every payment without a delay that can
+still be mined and that either was logged before this one or has the approval of someone other than its
+proposer, declined or not. If the total is over the limit, this payment waits.
 
 - Counting only fully approved payments would let one member collect a different approver for each of
   several payments and finish them all at once.
-- A payment only its proposer approved doesn't count, so one member can't make everyone else wait.
-- A member counts what they approved themselves, their own proposals included. Otherwise they could
-  approve a second payment and one other person could finish both.
+- Counting earlier payments even when only their proposer approved them closes the last gap: with k = 2 a
+  dishonest member could otherwise finish one open payment of each honest member at once. Of any payments
+  sent together, the last one logged has an honest signer who counted all the others.
+- **Only one can go out.** (Decided 2026-12-23.) So that an open payment can't make everyone else wait, a
+  new payment that passes the limit only because of open ones spends a coin of each of them, the largest
+  first, up to 8. The network then accepts only one of the two, and the other has to be proposed again. It
+  waits only if that isn't enough. A member's own open payments count in full instead.
+- Of payments that share a coin, only the largest counts. Payments back to the vault don't count.
+- A server that hides log entries from some members can still make them count too little. The chain shows
+  it afterwards, and the unapproved-spend alert covers it.
 - Payments that waited don't count: they had their delay, and counting them would make every payment wait
   for the next period. A phone reads this from the mined transaction, not from the log: a lock time, an
   expiry exactly 2 days after it, and `0xFFFFFFFE` on every input.
 - The period is the one of the policy in force at the tip, also for payments made under an earlier policy.
-- Where payments share coins, the count is the most that could really leave. Payments back to the vault
-  don't count.
-- **One dishonest member can still go over the limit by finishing what others proposed.** Up to n − 1
-  honest members may each have an open proposal within the limit that only they approved. None of them
-  counts the others', so with 2 of n one dishonest member can approve all of them at once, and in the
-  worst case n − 1 times the limit leaves without a delay. Counting payments that only their proposer
-  approved would close this, but then one member could use up everyone's limit.
 - A payment in the log counts, and holds coins, only if this phone knows its coins with those values, and
   if it expires no later than an app would accept. Otherwise a few members could log a payment from
   invented coins and make every other payment wait.
-- A server that hides log entries from some members can still make them count too little. The chain shows
-  it afterwards, and the unapproved-spend alert covers it.
 
 ### Times
 
@@ -186,13 +190,26 @@ a 1-day delay goes out 2 days after the proposal.
 
 ### Cancelling
 
-Members cancel a waiting payment by sending one of its coins back to the vault. That needs k approvals
-and has to be mined before the payment goes out. It never waits. It is offered as soon as anyone but the
-proposer has approved, not only after k.
+**Any one member can cancel a waiting payment, alone.** (Decided 2026-12-23.)
 
-The delay gives time to notice. Stopping still takes k members, so with 2 of 2 or 3 of 3 whoever approved
-a bad payment has to help cancel it. The policy screen says this in one line when k is more than half
-of n + 1.
+- The proposer logs the payment together with its cancel: a payment to ourselves that spends one of its
+  coins, has no lock and expires in the same block. Approving signs both, or neither. An approval without
+  the cancel signature doesn't count.
+- Whoever cancels adds their own signature if they hadn't approved, logs it and sends the cancel at once.
+  No other phone has to be online. No app sends a cancel before a member asks.
+- A member who cancels before k approvals stops the payment in every app. If fewer than k cancel
+  signatures exist, the next phones that open add theirs by themselves.
+- It has to be mined before the payment goes out.
+
+**What it doesn't stop.** The network needs only the k payment signatures, so someone on modified
+software can sign the payment and keep back the cancel signature. With one such approver, a member who
+didn't approve can still cancel alone. With more, or in 2 of 2 and 3 of 3, it can fail.
+
+**What it costs.** One member can block every payment over the limit until the others replace them.
+So a change of members or of the policy can't be cancelled by one member: that takes k.
+
+Payments that don't wait work as before: their proposer takes them back while nobody else has approved,
+and after that a cancel takes k approvals.
 
 ### Sending when the delay ends
 

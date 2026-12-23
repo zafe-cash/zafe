@@ -137,15 +137,16 @@ impl Facts {
         &self,
         state: &'a VaultState,
     ) -> Option<(&'a LoggedChange, ChangeStatus)> {
-        state
-            .changes
-            .iter()
-            .map(|change| (change, self.change_status(state, change)))
-            .find(|(_, status)| {
-                matches!(
-                    status,
-                    ChangeStatus::Approved { .. } | ChangeStatus::Done { .. }
-                )
+        let statuses = || {
+            state
+                .changes
+                .iter()
+                .map(|change| (change, self.change_status(state, change)))
+        };
+        statuses()
+            .find(|(_, status)| matches!(status, ChangeStatus::Done { .. }))
+            .or_else(|| {
+                statuses().find(|(_, status)| matches!(status, ChangeStatus::Approved { .. }))
             })
     }
 
@@ -691,7 +692,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     let pq_key = PqPublic::from_bytes(&joiner.pq_key).map_err(node_error)?;
                     let message = ChangeMessage::Formed {
                         terms: change.terms.clone(),
-                        descriptor: formed.descriptor.clone(),
+                        descriptor: Box::new(formed.descriptor.clone()),
                         log_key_epoch: next_key.epoch,
                         log_key: next_key.key,
                         create_token: next_key.create_token.clone(),
@@ -812,6 +813,7 @@ impl<S: ChainServer> Desk<'_, S> {
         seen_at: u32,
     ) -> Result<ChangeSigned, PayError> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let replaces = &self.facts.still_replaced(&self.state, replaces);
         let approvals: Vec<Approval> =
             self.facts
                 .view_at(&self.state, &self.seed, self.facts.current, |view| {
@@ -1002,9 +1004,12 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
-        let Some(change) = self.has_moved() else {
+        let Some((change, ChangeStatus::Done { height })) = self.facts.busy(&self.state) else {
             return Ok(None);
         };
+        if height.is_some_and(|height| !self.facts.is_deep(height)) {
+            return Ok(None);
+        }
         if !change.stays(&self.my_pk()) {
             return Err(PayError::NotStaying);
         }

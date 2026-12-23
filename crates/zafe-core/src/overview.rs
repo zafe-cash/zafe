@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use zafe_bonsai::{
     chain::Tip,
     payment::Balance,
-    rules::{leaves_full_delay, Rules, Starts},
+    rules::{leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
 };
 
@@ -19,12 +19,24 @@ use crate::{
 pub enum Stage {
     Open,
     Declined,
+    NotApproved,
+    Stopped,
     Cancelling,
     Cancelled,
+    Lost,
     Waiting { sends_at: u32 },
     Approved,
+    Sending,
     Sent,
     Expired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spender {
+    ItsCancel(TxId),
+    Payment(TxId),
+    MemberChange([u8; 32]),
+    Unknown(TxId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,7 +55,9 @@ pub struct PaymentView {
     pub one_member_cancels: bool,
     pub canceller: Option<[u8; 32]>,
     pub competes_with: Vec<TxId>,
-    pub lost_to: Option<TxId>,
+    pub spender: Option<Spender>,
+    pub sends_at: Option<u32>,
+    pub cancel_signers: Vec<[u8; 32]>,
     pub approve_by: Option<u32>,
     pub nobody_asked_to_cancel: bool,
 }
@@ -102,23 +116,34 @@ fn is_declined(state: &VaultState, payment: &LoggedPayment) -> bool {
     payment.declined.len() >= declines_needed(state)
 }
 
-pub fn stage(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus) -> Stage {
+pub fn stage(
+    state: &VaultState,
+    payment: &LoggedPayment,
+    status: PaymentStatus,
+    spender: Option<Spender>,
+) -> Stage {
     match status {
         PaymentStatus::Open if is_declined(state, payment) => Stage::Declined,
         PaymentStatus::Open => Stage::Open,
         PaymentStatus::Cancelled
-            if state.is_approved(payment) || state.can_send_cancel(payment) =>
+            if payment.live.approved_by_another() || state.can_send_cancel(payment) =>
         {
             Stage::Cancelling
         }
-        PaymentStatus::TakenBack
-        | PaymentStatus::Cancelled
-        | PaymentStatus::CoinsSpentElsewhere { .. } => Stage::Cancelled,
+        PaymentStatus::TakenBack | PaymentStatus::Cancelled => Stage::Stopped,
+        PaymentStatus::CoinsSpentElsewhere { .. } => match spender {
+            Some(Spender::ItsCancel(_)) => Stage::Cancelled,
+            _ => Stage::Lost,
+        },
+        PaymentStatus::Expired if payment.is_cancelled() || payment.is_taken_back() => {
+            Stage::Cancelled
+        }
         PaymentStatus::Waiting { sends_at } => Stage::Waiting { sends_at },
-        PaymentStatus::Approved if payment.sent.is_some() => Stage::Sent,
+        PaymentStatus::Approved if payment.sent.is_some() => Stage::Sending,
         PaymentStatus::Approved => Stage::Approved,
         PaymentStatus::Mined { .. } => Stage::Sent,
-        PaymentStatus::NotApprovedInTime | PaymentStatus::Expired => Stage::Expired,
+        PaymentStatus::NotApprovedInTime => Stage::NotApproved,
+        PaymentStatus::Expired => Stage::Expired,
     }
 }
 
@@ -176,23 +201,41 @@ fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError>
     })
 }
 
-fn lost_to(
-    state: &VaultState,
+fn spender_of<S: ChainServer>(
+    desk: &Desk<'_, S>,
     payment: &LoggedPayment,
-    desk_status: impl Fn(&LoggedPayment) -> PaymentStatus,
-) -> Option<TxId> {
-    if !matches!(
-        desk_status(payment),
-        PaymentStatus::CoinsSpentElsewhere { .. }
-    ) {
+    status: PaymentStatus,
+) -> Option<Spender> {
+    if !matches!(status, PaymentStatus::CoinsSpentElsewhere { .. }) {
         return None;
     }
-    state
-        .payments
-        .values()
-        .filter(|other| other.live.shares_a_coin(&payment.live.coins))
-        .find(|other| matches!(desk_status(other), PaymentStatus::Mined { .. }))
-        .map(|other| other.live.id)
+    let (id, state) = (payment.live.id, desk.state());
+    let (spender, _) = desk.chain().history.spender_of(&id, &payment.live.coins)?;
+    let is_its_cancel = payment
+        .cancel
+        .as_ref()
+        .is_some_and(|cancel| cancel.id == spender);
+    Some(match state.payment(&spender) {
+        _ if is_its_cancel => Spender::ItsCancel(spender),
+        Some(other) if other.purpose == Purpose::ToOurselves && other.replaces.contains(&id) => {
+            Spender::ItsCancel(spender)
+        }
+        Some(other) => match other.purpose {
+            Purpose::Move { change } => Spender::MemberChange(change),
+            _ => Spender::Payment(spender),
+        },
+        None if state.payment_cancelled_by(&spender).is_some() => Spender::Payment(spender),
+        None => Spender::Unknown(spender),
+    })
+}
+
+fn cancel_signers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
+    payment
+        .cancel
+        .iter()
+        .flat_map(|cancel| &cancel.signatures)
+        .filter_map(|signature| state.author_of(&signature.member))
+        .collect()
 }
 
 fn view_of<S: ChainServer>(
@@ -202,6 +245,7 @@ fn view_of<S: ChainServer>(
 ) -> PaymentView {
     let state = desk.state();
     let id = payment.live.id;
+    let spender = spender_of(desk, payment, status);
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
     let replacement = state
         .payments
@@ -214,7 +258,13 @@ fn view_of<S: ChainServer>(
         author: payment.author,
         at: payment.at,
         payees: payees_of(payment),
-        stage: stage(state, payment, status),
+        stage: stage(state, payment, status, spender),
+        spender,
+        sends_at: payment
+            .live
+            .waits
+            .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
+        cancel_signers: cancel_signers_of(state, payment),
         approvers: approvers_of(state, payment),
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,
@@ -234,7 +284,6 @@ fn view_of<S: ChainServer>(
                 .collect(),
             _ => Vec::new(),
         },
-        lost_to: lost_to(state, payment, |other| desk.status(other)),
         approve_by: (status == PaymentStatus::Open)
             .then(|| desk.approve_by(payment))
             .flatten(),
