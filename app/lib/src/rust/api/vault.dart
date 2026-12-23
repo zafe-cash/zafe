@@ -139,6 +139,7 @@ class InviteInfo {
   final int members;
   final String creatorHex;
   final String relayUrl;
+  final SpendingPolicy? policy;
 
   const InviteInfo({
     required this.vaultId,
@@ -147,6 +148,7 @@ class InviteInfo {
     required this.members,
     required this.creatorHex,
     required this.relayUrl,
+    this.policy,
   });
 
   @override
@@ -156,7 +158,8 @@ class InviteInfo {
       threshold.hashCode ^
       members.hashCode ^
       creatorHex.hashCode ^
-      relayUrl.hashCode;
+      relayUrl.hashCode ^
+      policy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -168,7 +171,8 @@ class InviteInfo {
           threshold == other.threshold &&
           members == other.members &&
           creatorHex == other.creatorHex &&
-          relayUrl == other.relayUrl;
+          relayUrl == other.relayUrl &&
+          policy == other.policy;
 }
 
 class KeysProgress {

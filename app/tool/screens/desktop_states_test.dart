@@ -64,6 +64,7 @@ rust.ProposalInfo _p({
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 rust.ReviewInfo _review({bool verified = true, bool isPublic = false}) =>

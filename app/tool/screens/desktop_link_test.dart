@@ -82,6 +82,7 @@ rust.ProposalInfo _p(
   sentAnyway: false,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 final _proposals = [

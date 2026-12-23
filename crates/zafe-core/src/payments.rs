@@ -10,7 +10,7 @@ use zafe_bonsai::{
     keys::{KeyError, MemberSeed},
     payment::{self, Balance, Coin, Payee, PaymentError, Proposal, Timing},
     rules::{Delay, PolicyChange, PolicyRefusal, RuleBook, Rules, TimeError, SEND_BLOCKS},
-    spending::{CoinId, Holds, Live, REORG_MARGIN_BLOCKS},
+    spending::{period_total, CoinId, Holds, Live, ThisPayment, REORG_MARGIN_BLOCKS},
     vault::Vault,
     Pczt, TxId,
 };
@@ -87,6 +87,7 @@ pub enum PaymentStatus {
     Approved,
     Mined { height: u32 },
     CoinsSpentElsewhere { height: u32 },
+    NotApprovedInTime,
     Expired,
 }
 
@@ -172,6 +173,15 @@ impl Facts {
             .collect()
     }
 
+    fn approve_by(&self, state: &VaultState, live: &Live) -> Option<u32> {
+        let rules = self.policy(state).in_force(self.tip())?;
+        live.waits.then(|| {
+            live.expiry
+                .saturating_sub(SEND_BLOCKS)
+                .saturating_sub(rules.delay.blocks())
+        })
+    }
+
     fn status(&self, state: &VaultState, payment: &LoggedPayment) -> PaymentStatus {
         let live = &payment.live;
         let history = &self.view.history;
@@ -192,6 +202,11 @@ impl Facts {
             }
         } else if payment.is_taken_back() {
             PaymentStatus::TakenBack
+        } else if self
+            .approve_by(state, live)
+            .is_some_and(|last| self.tip() > last)
+        {
+            PaymentStatus::NotApprovedInTime
         } else {
             PaymentStatus::Open
         }
@@ -522,6 +537,30 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         self.facts.policy(&self.state).in_force(self.facts.tip())
     }
 
+    pub fn approve_by(&self, payment: &LoggedPayment) -> Option<u32> {
+        self.facts.approve_by(&self.state, &payment.live)
+    }
+
+    pub fn counted(&self) -> Result<u64, PayError> {
+        let Some(rules) = self.rules() else {
+            return Ok(0);
+        };
+        let nothing = ThisPayment {
+            id: TxId::from_bytes([0; 32]),
+            order: 0,
+            coins: &[],
+            outflow: 0,
+        };
+        Ok(period_total(
+            &self.facts.view.history.left(),
+            &self.facts.live(&self.state),
+            &nothing,
+            &self.my_id()?,
+            self.facts.tip(),
+            rules.period,
+        ))
+    }
+
     pub fn rule_book(&self) -> RuleBook {
         self.facts.policy(&self.state)
     }
@@ -570,7 +609,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 let is_stopped = payment.is_cancelled()
                     && !self.state.is_approved(payment)
                     && !self.state.can_send_cancel(payment);
-                is_mine || is_stopped
+                let is_late = self.status(payment) == PaymentStatus::NotApprovedInTime;
+                is_mine || is_stopped || is_late
             })
             .filter(|payment| self.facts.is_live(&payment.live))
             .map(|payment| payment.live.id)
@@ -893,7 +933,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         let status = self.status(payment);
         let is_mine = payment.author == self.me.public().sig_pk;
         match status {
-            PaymentStatus::Open if is_mine && !payment.live.approved_by_another() => {
+            PaymentStatus::Open | PaymentStatus::NotApprovedInTime
+                if is_mine && !payment.live.approved_by_another() =>
+            {
                 let event = VaultEvent::TakeBack {
                     payment: *id.as_ref(),
                     at: self.facts.now_secs,
@@ -902,6 +944,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 return Ok(Cancelled::TakenBack);
             }
             PaymentStatus::Open
+            | PaymentStatus::NotApprovedInTime
             | PaymentStatus::Cancelled
             | PaymentStatus::Waiting { .. }
             | PaymentStatus::Approved => {}
@@ -1225,6 +1268,7 @@ fn may_approve(
         over @ (PaymentStatus::Cancelled
         | PaymentStatus::Mined { .. }
         | PaymentStatus::CoinsSpentElsewhere { .. }
+        | PaymentStatus::NotApprovedInTime
         | PaymentStatus::Expired) => return Err(PayError::Over(over)),
         PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved => {}
     }

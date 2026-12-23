@@ -43,6 +43,8 @@ pub struct PaymentView {
     pub canceller: Option<[u8; 32]>,
     pub competes_with: Vec<TxId>,
     pub lost_to: Option<TxId>,
+    pub approve_by: Option<u32>,
+    pub nobody_asked_to_cancel: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +61,7 @@ pub struct PolicyChangeView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicyView {
     pub now: Option<Rules>,
+    pub counted: u64,
     pub next: Option<(u32, Option<Rules>)>,
     pub changes: Vec<PolicyChangeView>,
 }
@@ -114,7 +117,7 @@ pub fn stage(state: &VaultState, payment: &LoggedPayment, status: PaymentStatus)
         PaymentStatus::Approved if payment.sent.is_some() => Stage::Sent,
         PaymentStatus::Approved => Stage::Approved,
         PaymentStatus::Mined { .. } => Stage::Sent,
-        PaymentStatus::Expired => Stage::Expired,
+        PaymentStatus::NotApprovedInTime | PaymentStatus::Expired => Stage::Expired,
     }
 }
 
@@ -134,7 +137,7 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
         .collect()
 }
 
-fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> PolicyView {
+fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError> {
     let (state, tip) = (desk.state(), desk.chain().tip.height);
     let book = desk.rule_book();
     let rules_now = book.in_force(tip);
@@ -143,8 +146,9 @@ fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> PolicyView {
         (Starts::AtHeight(_), None) => false,
         (Starts::AtOnce, _) => true,
     };
-    PolicyView {
+    Ok(PolicyView {
         now: rules_now,
+        counted: desk.counted()?,
         next: book.next_start(tip),
         changes: state
             .policy_changes
@@ -168,7 +172,7 @@ fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> PolicyView {
                 accepted: logged.accepted,
             })
             .collect(),
-    }
+    })
 }
 
 fn lost_to(
@@ -230,6 +234,12 @@ fn view_of<S: ChainServer>(
             _ => Vec::new(),
         },
         lost_to: lost_to(state, payment, |other| desk.status(other)),
+        approve_by: (status == PaymentStatus::Open)
+            .then(|| desk.approve_by(payment))
+            .flatten(),
+        nobody_asked_to_cancel: payment.cancel.as_ref().is_some_and(|cancel| {
+            cancel.asked_by.is_none() && desk.chain().history.mined_at(&cancel.id).is_some()
+        }),
     }
 }
 
@@ -315,7 +325,7 @@ impl Overview {
         Ok(Self {
             tip,
             balance: desk.balance()?,
-            policy: policy_of(desk),
+            policy: policy_of(desk)?,
             payments: desk
                 .payments()
                 .into_iter()

@@ -868,6 +868,32 @@ async fn one_dishonest_member_cant_finish_two_open_payments_past_the_limit() {
 }
 
 #[tokio::test]
+async fn a_waiting_payment_nobody_approved_in_time_is_over_and_frees_its_coins() {
+    let mut world = world_of((3, 3), 64, waiting_terms(), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    assert_eq!(world.members[2].balance().await.1, 50 * ZEC);
+    world.chain.mine(3456);
+    assert_eq!(world.members[2].status(id).await, PaymentStatus::Open);
+    world.chain.mine(1);
+    for member in &mut world.members {
+        assert_eq!(member.status(id).await, PaymentStatus::NotApprovedInTime);
+        assert_eq!(member.balance().await.1, 0);
+    }
+    assert!(matches!(
+        world.members[2].approve(id).await,
+        Err(PayError::Over(PaymentStatus::NotApprovedInTime))
+    ));
+    let again = world.members[2].pay(20 * ZEC).await.unwrap();
+    world.members[0].approve(again).await.unwrap();
+    world.members[1].approve(again).await.unwrap();
+    assert!(matches!(
+        world.members[0].status(again).await,
+        PaymentStatus::Waiting { .. }
+    ));
+}
+
+#[tokio::test]
 async fn someone_elses_open_payment_never_makes_mine_wait() {
     let mut world = world(61, Some(policy()), &[20 * ZEC; 6]).await;
     for amount in [9 * ZEC, 8 * ZEC, 7 * ZEC] {

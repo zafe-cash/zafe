@@ -21,6 +21,7 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   sentAnyway: false,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(

@@ -58,6 +58,7 @@ void main() {
         sentAnyway: false,
         oneMemberCancels: false,
         competesWith: const [],
+        nobodyAskedToCancel: false,
       ),
       members: [a, b],
       me: b,

@@ -42,8 +42,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Spending limit: one dishonest member could finish two honest members' open payments at once (2026-12-23,
       proven by a test). Now only one of them can go out. The app must say "propose it again" for the other.
 - [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the
-      cancel without a `Cancel` entry (a linked computer too, once those work): the app then shows "Cancelled"
-      with no name. Show it as an alert.
+      cancel without a `Cancel` entry (a linked computer too, once those work). The core tells it apart
+      (`nobody_asked_to_cancel`); the app still has to show it as an alert.
+- [x] A waiting payment not approved within its 24 hours is over (`NotApprovedInTime`), its coins are free again.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.

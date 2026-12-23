@@ -4187,6 +4187,7 @@ impl SseDecode for crate::api::vault::InviteInfo {
         let mut var_members = <u16>::sse_decode(deserializer);
         let mut var_creatorHex = <String>::sse_decode(deserializer);
         let mut var_relayUrl = <String>::sse_decode(deserializer);
+        let mut var_policy = <Option<crate::api::vault::SpendingPolicy>>::sse_decode(deserializer);
         return crate::api::vault::InviteInfo {
             vault_id: var_vaultId,
             name: var_name,
@@ -4194,6 +4195,7 @@ impl SseDecode for crate::api::vault::InviteInfo {
             members: var_members,
             creator_hex: var_creatorHex,
             relay_url: var_relayUrl,
+            policy: var_policy,
         };
     }
 }
@@ -4734,6 +4736,7 @@ impl SseDecode for crate::api::vault_ops::PolicyInfo {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_height = <u32>::sse_decode(deserializer);
         let mut var_now = <Option<crate::api::vault::SpendingPolicy>>::sse_decode(deserializer);
+        let mut var_countedZat = <u64>::sse_decode(deserializer);
         let mut var_nextHeight = <Option<u32>>::sse_decode(deserializer);
         let mut var_next = <Option<crate::api::vault::SpendingPolicy>>::sse_decode(deserializer);
         let mut var_changes =
@@ -4741,6 +4744,7 @@ impl SseDecode for crate::api::vault_ops::PolicyInfo {
         return crate::api::vault_ops::PolicyInfo {
             height: var_height,
             now: var_now,
+            counted_zat: var_countedZat,
             next_height: var_nextHeight,
             next: var_next,
             changes: var_changes,
@@ -4772,6 +4776,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
         let mut var_replacedBy = <Option<String>>::sse_decode(deserializer);
         let mut var_competesWith = <Vec<String>>::sse_decode(deserializer);
         let mut var_lostTo = <Option<String>>::sse_decode(deserializer);
+        let mut var_approveByHeight = <Option<u32>>::sse_decode(deserializer);
+        let mut var_nobodyAskedToCancel = <bool>::sse_decode(deserializer);
         return crate::api::vault_ops::ProposalInfo {
             id: var_id,
             author: var_author,
@@ -4794,6 +4800,8 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
             replaced_by: var_replacedBy,
             competes_with: var_competesWith,
             lost_to: var_lostTo,
+            approve_by_height: var_approveByHeight,
+            nobody_asked_to_cancel: var_nobodyAskedToCancel,
         };
     }
 }
@@ -5805,6 +5813,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::InviteInfo {
             self.members.into_into_dart().into_dart(),
             self.creator_hex.into_into_dart().into_dart(),
             self.relay_url.into_into_dart().into_dart(),
+            self.policy.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6152,6 +6161,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PolicyInfo {
         [
             self.height.into_into_dart().into_dart(),
             self.now.into_into_dart().into_dart(),
+            self.counted_zat.into_into_dart().into_dart(),
             self.next_height.into_into_dart().into_dart(),
             self.next.into_into_dart().into_dart(),
             self.changes.into_into_dart().into_dart(),
@@ -6195,6 +6205,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalInfo {
             self.replaced_by.into_into_dart().into_dart(),
             self.competes_with.into_into_dart().into_dart(),
             self.lost_to.into_into_dart().into_dart(),
+            self.approve_by_height.into_into_dart().into_dart(),
+            self.nobody_asked_to_cancel.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7106,6 +7118,7 @@ impl SseEncode for crate::api::vault::InviteInfo {
         <u16>::sse_encode(self.members, serializer);
         <String>::sse_encode(self.creator_hex, serializer);
         <String>::sse_encode(self.relay_url, serializer);
+        <Option<crate::api::vault::SpendingPolicy>>::sse_encode(self.policy, serializer);
     }
 }
 
@@ -7516,6 +7529,7 @@ impl SseEncode for crate::api::vault_ops::PolicyInfo {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.height, serializer);
         <Option<crate::api::vault::SpendingPolicy>>::sse_encode(self.now, serializer);
+        <u64>::sse_encode(self.counted_zat, serializer);
         <Option<u32>>::sse_encode(self.next_height, serializer);
         <Option<crate::api::vault::SpendingPolicy>>::sse_encode(self.next, serializer);
         <Vec<crate::api::vault_ops::PolicyChangeInfo>>::sse_encode(self.changes, serializer);
@@ -7546,6 +7560,8 @@ impl SseEncode for crate::api::vault_ops::ProposalInfo {
         <Option<String>>::sse_encode(self.replaced_by, serializer);
         <Vec<String>>::sse_encode(self.competes_with, serializer);
         <Option<String>>::sse_encode(self.lost_to, serializer);
+        <Option<u32>>::sse_encode(self.approve_by_height, serializer);
+        <bool>::sse_encode(self.nobody_asked_to_cancel, serializer);
     }
 }
 

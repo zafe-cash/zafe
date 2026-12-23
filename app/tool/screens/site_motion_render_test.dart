@@ -56,6 +56,7 @@ final _asked = rust.ProposalInfo(
   sentAnyway: false,
   oneMemberCancels: false,
   competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 final _review = rust.ReviewInfo(
