@@ -192,7 +192,15 @@ fn a_payment_from_coins_that_dont_exist_counts_for_nothing() {
         draft.expiry = expiry;
         let bytes = forge(world, &draft);
         let approval = [blindly(&Pczt::parse(&bytes).unwrap(), &world.vault, 4)];
-        let live = read_live(&bytes, &world.vault, &[&world.vault], person(5), &approval).unwrap();
+        let live = read_live(
+            &bytes,
+            &world.vault,
+            &[&world.vault],
+            person(5),
+            &approval,
+            1,
+        )
+        .unwrap();
         assert!(live.approved_by_another());
         world.live = vec![live];
         let small = [legacy_payee(ZEC)];
@@ -272,7 +280,15 @@ fn padding_already_used_elsewhere_is_refused() {
             &world.vault,
             approver,
         )];
-        read_live(bytes, &world.vault, &[&world.vault], person(1), &approval).unwrap()
+        read_live(
+            bytes,
+            &world.vault,
+            &[&world.vault],
+            person(1),
+            &approval,
+            1,
+        )
+        .unwrap()
     };
     let (proposed, approved) = (live(&one, 1), live(&one, 2));
     let reused = [Refusal::ReusedPadding(0), Refusal::ReusedPadding(1)];

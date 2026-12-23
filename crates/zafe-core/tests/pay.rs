@@ -11,7 +11,7 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
     approve::{approve, Approval},
     chain::{Chain, Tip},
-    check::{Intent, Refusal, View},
+    check::{Intent, Refusal, RefusalKind, View},
     keys::MemberSeed,
     payment::{propose_payment, Payee, PaymentError, Timing},
     rules::{Delay, Period, RuleBook, Rules},
@@ -113,6 +113,10 @@ impl Member {
         self.at(async |desk| desk.status(desk.state().payment(&id).unwrap()))
             .await
             .unwrap()
+    }
+
+    async fn is_waiting(&mut self, id: TxId) -> bool {
+        self.state().await.payment(&id).unwrap().live.waits
     }
 
     async fn state(&mut self) -> VaultState {
@@ -314,7 +318,10 @@ async fn any_member_cancels_a_waiting_payment_alone() {
         let (id, sends_at) = waiting(&mut world, &[1]).await;
         assert_eq!(
             world.members[who].cancel(id).await.unwrap(),
-            Cancelled::Stopped
+            Cancelled::Asked {
+                missing: 0,
+                refused: None
+            }
         );
         world.chain.mine(1);
         assert_eq!(
@@ -361,7 +368,10 @@ async fn a_cancel_outlives_a_short_window_as_long_as_the_payment() {
     world.chain.mine_to(sends_at - 2);
     assert_eq!(
         world.members[2].cancel(id).await.unwrap(),
-        Cancelled::Stopped
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
     );
     world.chain.mine(1);
     assert!(matches!(
@@ -378,7 +388,10 @@ async fn the_armed_cancel_never_blocks_later_approvers() {
     assert_eq!(world.members[4].balance().await.1, 50 * ZEC);
     assert_eq!(
         world.members[4].cancel(id).await.unwrap(),
-        Cancelled::Stopped
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
     );
     world.chain.mine(1);
     assert!(matches!(
@@ -393,13 +406,18 @@ async fn a_payment_cancelled_before_enough_approvals_is_refused_by_everyone() {
     let id = world.members[0].pay(20 * ZEC).await.unwrap();
     assert_eq!(
         world.members[4].cancel(id).await.unwrap(),
-        Cancelled::Stopped
+        Cancelled::Asked {
+            missing: 1,
+            refused: None
+        }
     );
     assert_eq!(world.members[1].status(id).await, PaymentStatus::Cancelled);
     assert!(matches!(
         world.members[1].approve(id).await,
         Err(PayError::Over(PaymentStatus::Cancelled))
     ));
+    world.members[1].sync().await;
+    world.chain.mine(1);
     let next = world.members[2].pay(5 * ZEC).await.unwrap();
     world.members[1].approve(next).await.unwrap();
     world.members[3].approve(next).await.unwrap();
@@ -696,6 +714,35 @@ async fn a_member_who_says_one_thing_and_pays_another_is_refused() {
     ));
 }
 
+fn kinds(result: Result<impl std::fmt::Debug, PayError>) -> Vec<RefusalKind> {
+    match result {
+        Err(PayError::Refused(why)) => why.iter().map(Refusal::kind).collect(),
+        other => panic!("it should be refused: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_says_whether_to_wait_to_worry_or_that_its_over() {
+    let (mut lied, id) = common_world_with_lie(&[]).await;
+    let worry = kinds(lied.members[1].approve(id).await);
+    assert_eq!(worry.iter().max(), Some(&RefusalKind::DontApprove));
+
+    let mut unseen = world(83, None, &[50 * ZEC]).await;
+    let id = unseen.members[0].pay(ZEC).await.unwrap();
+    unseen.chain.set(|node| node.hides = vec![0]);
+    let wait = kinds(unseen.members[1].approve(id).await);
+    assert_eq!(wait.iter().max(), Some(&RefusalKind::CantJudge));
+
+    let coins = [20 * ZEC, 20 * ZEC, 20 * ZEC];
+    let mut rivals = world(84, Some(policy()), &coins).await;
+    rivals.members[2].pay(ZEC).await.unwrap();
+    let second = rivals.members[2].pay(8 * ZEC).await.unwrap();
+    let first = rivals.members[0].pay(6 * ZEC).await.unwrap();
+    rivals.members[1].approve(first).await.unwrap();
+    let over = kinds(rivals.members[1].approve(second).await);
+    assert_eq!(over, [RefusalKind::Over]);
+}
+
 async fn common_world_with_lie(_: &[u8]) -> (World, TxId) {
     let mut world = world(12, None, &[50 * ZEC]).await;
     let scratch = VaultFiles::new(
@@ -778,9 +825,494 @@ async fn two_payments_approved_at_the_same_moment_dont_both_pass_the_limit() {
     world.members[1].approve(one).await.unwrap();
     let refused = world.members[1].approve(two).await.unwrap_err();
     assert!(
-        matches!(&refused, PayError::Refused(why) if why == &[Refusal::MustWait]),
+        matches!(&refused, PayError::Refused(why) if why == &[Refusal::CoinHeld(one)]),
         "{refused:?}"
     );
+}
+
+async fn sign_without_the_limit(world: &mut World, who: usize, id: TxId, amount: u64) -> Approval {
+    let logged = world.members[who]
+        .state()
+        .await
+        .payment(&id)
+        .unwrap()
+        .clone();
+    let rules = match logged.live.waits {
+        true => world.members[who]
+            .at(async |desk| desk.rule_book())
+            .await
+            .unwrap(),
+        false => RuleBook::new([1; 32], None),
+    };
+    let coins = world.members[who]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let member = &world.members[who];
+    let vault = member.material.descriptor.vault().unwrap();
+    let seed = member_seed(&member.id);
+    let view = View {
+        chain: &chain,
+        tip: Tip {
+            height: world.chain.height(),
+            time_secs: NOW,
+        },
+        now_secs: NOW,
+        vault: &vault,
+        current: &vault,
+        past: &[],
+        me: vault.own_key(&seed).unwrap(),
+        coins: &coins,
+        received: &coins,
+        nullifiers: &[],
+        rules: &rules,
+        left: &[],
+        live: &[],
+        window: 7 * 3456,
+    };
+    let payees = [Payee {
+        address: payee(ZEC).address,
+        amount,
+        memo: None,
+    }];
+    let approval = approve(
+        &view,
+        &logged.pczt,
+        Intent::Pay(&payees),
+        &logged.replaces,
+        &seed,
+    );
+    approval.unwrap()
+}
+
+async fn finish_dishonestly(world: &mut World, who: usize, id: TxId, amount: u64) -> bool {
+    let theirs = sign_without_the_limit(world, who, id, amount).await;
+    finish_with(world, id, &[theirs]).await
+}
+
+async fn finish_with(world: &mut World, id: TxId, theirs: &[Approval]) -> bool {
+    use zafe_core::chain_access::ChainServer;
+    let logged = world.members[0].state().await.payment(&id).unwrap().clone();
+    let vault = world.members[0].material.descriptor.vault().unwrap();
+    let mut approvals = logged.approvals.clone();
+    approvals.extend_from_slice(theirs);
+    let pczt = zafe_bonsai::Pczt::parse(&logged.pczt).unwrap();
+    let finished = zafe_bonsai::approve::finish(&pczt, &vault, &approvals, None, &mut zrng());
+    let sent = world.chain.clone().send(&finished.unwrap().bytes).await;
+    sent.is_ok()
+}
+
+#[tokio::test]
+async fn one_dishonest_member_cant_finish_two_open_payments_past_the_limit() {
+    let mut world = world(60, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC).await.unwrap();
+    let first = world.members[2].pay(8 * ZEC).await.unwrap();
+    let second = world.members[0].pay(6 * ZEC).await.unwrap();
+    let sent = [
+        finish_dishonestly(&mut world, 1, first, 8 * ZEC).await,
+        finish_dishonestly(&mut world, 1, second, 6 * ZEC).await,
+    ];
+    assert_eq!(sent, [true, false]);
+}
+
+#[tokio::test]
+async fn a_waiting_payment_nobody_approved_in_time_can_be_replaced() {
+    let mut world = world_of((3, 3), 64, waiting_terms(), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    assert_eq!(world.members[2].balance().await.1, 50 * ZEC);
+    world.chain.mine(3456);
+    assert_eq!(world.members[2].status(id).await, PaymentStatus::Open);
+    world.chain.mine(1);
+    for member in &mut world.members {
+        assert_eq!(member.status(id).await, PaymentStatus::NotApprovedInTime);
+        assert_eq!(member.balance().await.1, 0);
+    }
+    assert!(matches!(
+        world.members[2].approve(id).await,
+        Err(PayError::Over(PaymentStatus::NotApprovedInTime))
+    ));
+    let again = world.members[2].pay(20 * ZEC).await.unwrap();
+    world.members[0].approve(again).await.unwrap();
+    world.members[1].approve(again).await.unwrap();
+    assert!(matches!(
+        world.members[0].status(again).await,
+        PaymentStatus::Waiting { .. }
+    ));
+}
+
+#[tokio::test]
+async fn paying_again_after_the_deadline_never_pays_twice() {
+    let mut world = world(65, Some(policy()), &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    let old = world.members[0].pay(20 * ZEC).await.unwrap();
+    let kept = sign_without_the_limit(&mut world, 1, old, 20 * ZEC).await;
+    world.chain.mine(3457);
+    let again = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[2].approve(again).await.unwrap();
+    world.chain.mine(3456);
+    assert!(finish_with(&mut world, old, &[kept]).await);
+    world.chain.mine(3457);
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(old).await,
+        PaymentStatus::Mined { .. }
+    ));
+    assert!(matches!(
+        world.members[0].status(again).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn paying_again_after_taking_back_never_pays_twice() {
+    let mut world = world(66, None, &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    for who in [0, 2] {
+        let old = world.members[0].pay(5 * ZEC).await.unwrap();
+        let kept = sign_without_the_limit(&mut world, 1, old, 5 * ZEC).await;
+        world.members[0].cancel(old).await.unwrap();
+        let again = world.members[who].pay(5 * ZEC).await.unwrap();
+        world.members[2 - who].approve(again).await.unwrap();
+        world.chain.mine(1);
+        assert!(!finish_with(&mut world, old, &[kept]).await);
+        assert!(matches!(
+            world.members[0].status(again).await,
+            PaymentStatus::Mined { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn paying_again_after_a_cancel_without_enough_signatures_never_pays_twice() {
+    let coins = [30 * ZEC, 30 * ZEC, 30 * ZEC];
+    let mut world = world_of((3, 5), 67, waiting_terms(), &coins).await;
+    let old = world.members[0].pay(20 * ZEC).await.unwrap();
+    let kept = [
+        sign_without_the_limit(&mut world, 1, old, 20 * ZEC).await,
+        sign_without_the_limit(&mut world, 3, old, 20 * ZEC).await,
+    ];
+    world.members[4].cancel(old).await.unwrap();
+    assert_eq!(world.members[0].status(old).await, PaymentStatus::Cancelled);
+    assert!(matches!(
+        world.members[4].pay(5 * ZEC).await,
+        Err(PayError::CancelFirst(_))
+    ));
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    let again = world.members[2].pay(5 * ZEC).await.unwrap();
+    world.members[0].approve(again).await.unwrap();
+    world.members[4].approve(again).await.unwrap();
+    world.chain.mine(6912);
+    assert!(!finish_with(&mut world, old, &kept).await);
+}
+
+#[tokio::test]
+async fn a_new_payment_never_takes_the_money_of_a_cancel_on_its_way() {
+    let mut world = world_of((3, 5), 77, waiting_terms(), &[50 * ZEC]).await;
+    let old = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[4].cancel(old).await.unwrap();
+    let other = || vec![someone_else(5 * ZEC)];
+    let refused = world.members[4]
+        .at(async |desk| desk.pay(other(), &mut rng()).await)
+        .await;
+    assert!(matches!(refused.unwrap(), Err(PayError::CancelFirst(_))));
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    world.members[4]
+        .at(async |desk| desk.pay(other(), &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_corrected_payment_is_not_beaten_by_the_cancel_of_the_mistake() {
+    let mut world = world(78, Some(policy()), &[50 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[0].cancel(mistake).await.unwrap();
+    let right = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[2].sync().await;
+    world.members[1].approve(right).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].status(right).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_phone_that_read_the_log_before_the_correction_never_signs_the_old_cancel() {
+    let mut world = world(80, Some(policy()), &[50 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[0].cancel(mistake).await.unwrap();
+    let [first, second, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let (right, tried) = third
+        .at(async |desk| {
+            let right = first.pay(5 * ZEC).await.unwrap();
+            (right, desk.sync(&mut rng()).await.unwrap())
+        })
+        .await
+        .unwrap();
+    assert!(tried.is_empty());
+    second.approve(right).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].status(right).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_correction_drafted_before_the_cancel_was_ready_waits_for_it() {
+    let mut world = world(81, Some(policy()), &[50 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[0].cancel(mistake).await.unwrap();
+    let [first, _, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let refused = first
+        .at(async |desk| {
+            assert_eq!(third.sync().await, [SendResult::Accepted]);
+            desk.pay(vec![payee(5 * ZEC)], &mut rng()).await
+        })
+        .await
+        .unwrap();
+    assert!(matches!(refused, Err(PayError::CancelFirst(id)) if id == mistake));
+}
+
+#[tokio::test]
+async fn a_payment_sent_in_the_background_is_logged_by_the_next_visit() {
+    let mut world = world(82, Some(policy()), &[50 * ZEC]).await;
+    let (id, sends_at) = waiting(&mut world, &[1]).await;
+    let member = &mut world.members[1];
+    member.sync().await;
+    world.chain.mine_to(sends_at);
+    let member = &mut world.members[1];
+    let sent = send_ready(&mut member.chain, &member.material, &member.files)
+        .await
+        .unwrap();
+    assert_eq!(sent[0].result, SendResult::Accepted);
+    world.chain.mine(1);
+    assert_eq!(world.members[1].sync().await, []);
+    let state = world.members[0].state().await;
+    assert!(state.payment(&id).unwrap().sent.is_some());
+}
+
+#[tokio::test]
+async fn a_new_payment_never_holds_back_the_cancel_of_one_that_others_approved() {
+    let mut world = world_of((3, 5), 79, waiting_terms(), &[50 * ZEC, 50 * ZEC]).await;
+    let old = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(old).await.unwrap();
+    world.members[0].cancel(old).await.unwrap();
+    assert!(matches!(
+        world.members[0].pay(5 * ZEC).await,
+        Err(PayError::CancelFirst(_))
+    ));
+    assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
+}
+
+fn someone_else(amount: u64) -> PayeeTerms {
+    PayeeTerms {
+        address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [9; 20]).encode(),
+        ..payee(amount)
+    }
+}
+
+#[tokio::test]
+async fn a_waiting_payment_only_its_proposer_approved_is_really_cancelled() {
+    let mut world = world(75, Some(policy()), &[50 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    assert_eq!(
+        world.members[0].cancel(id).await.unwrap(),
+        Cancelled::Asked {
+            missing: 1,
+            refused: None
+        }
+    );
+    assert_eq!(world.members[1].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_payment_enough_members_declined_is_closed_for_every_app() {
+    let mut world = world(76, None, &[50 * ZEC]).await;
+    let id = world.members[0].pay(5 * ZEC).await.unwrap();
+    for who in [1, 2] {
+        world.members[who]
+            .at(async |desk| desk.decline(&id, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    assert!(matches!(
+        world.members[1].approve(id).await,
+        Err(PayError::Over(PaymentStatus::Declined))
+    ));
+}
+
+#[tokio::test]
+async fn paying_again_after_enough_declines_never_pays_twice() {
+    let mut world = world(69, None, &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    let old = world.members[0].pay(5 * ZEC).await.unwrap();
+    let kept = sign_without_the_limit(&mut world, 1, old, 5 * ZEC).await;
+    for who in [1, 2] {
+        world.members[who]
+            .at(async |desk| desk.decline(&old, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    let again = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[2].approve(again).await.unwrap();
+    world.chain.mine(1);
+    assert!(!finish_with(&mut world, old, &[kept]).await);
+}
+
+#[tokio::test]
+async fn two_members_proposing_at_once_use_different_coins() {
+    let mut world = world(74, None, &[30 * ZEC, 30 * ZEC]).await;
+    let first = world.members[0].pay(3 * ZEC).await.unwrap();
+    let second = world.members[1].pay(4 * ZEC).await.unwrap();
+    world.members[2].approve(first).await.unwrap();
+    world.members[2].approve(second).await.unwrap();
+}
+
+#[tokio::test]
+async fn payments_to_others_dont_collide_after_one_was_taken_back() {
+    let mut world = world(70, None, &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    let old = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[0].cancel(old).await.unwrap();
+    let mut ids = Vec::new();
+    for (who, amount) in [(1, 3 * ZEC), (2, 4 * ZEC)] {
+        let paid = world.members[who]
+            .at(async |desk| desk.pay(vec![someone_else(amount)], &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+        ids.push(paid.0);
+    }
+    world.members[2].approve(ids[0]).await.unwrap();
+    world.members[1].approve(ids[1]).await.unwrap();
+}
+
+#[tokio::test]
+async fn my_own_payment_taken_back_never_makes_my_next_one_wait() {
+    let mut world = world(71, Some(policy()), &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    let old = world.members[0].pay(8 * ZEC).await.unwrap();
+    world.members[0].cancel(old).await.unwrap();
+    let next = world.members[0]
+        .at(async |desk| desk.pay(vec![someone_else(7 * ZEC)], &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    assert!(!world.members[0].is_waiting(next).await);
+}
+
+#[tokio::test]
+async fn many_payments_taken_back_never_stop_the_next_in_the_largest_vault() {
+    let mut world = world_of((10, 10), 72, regtest_terms(), &[3 * ZEC; 12]).await;
+    for _ in 0..10 {
+        let id = world.members[1].pay(2 * ZEC).await.unwrap();
+        world.members[1].cancel(id).await.unwrap();
+    }
+    world.members[0].pay(2 * ZEC).await.unwrap();
+    world.members[0].pay(5 * ZEC).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_waiting_payment_is_over_once_the_policy_is_switched_off() {
+    let mut world = world(73, Some(policy()), &[30 * ZEC, 30 * ZEC]).await;
+    let change = world.members[0]
+        .at(async |desk| desk.change_policy(None, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.members[1]
+        .at(async |desk| desk.approve_policy_change(&change, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.chain.mine(3456 + 1728);
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    assert!(world.members[1].is_waiting(id).await);
+    world.chain.mine(1728 + 10);
+    assert_eq!(
+        world.members[1].status(id).await,
+        PaymentStatus::NotApprovedInTime
+    );
+}
+
+#[tokio::test]
+async fn a_payment_can_still_be_approved_after_the_one_it_replaced_expired() {
+    let mut world = world(68, None, &[30 * ZEC, 30 * ZEC]).await;
+    let old = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[0].cancel(old).await.unwrap();
+    world.chain.mine(5 * 3456);
+    let again = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.chain.mine(3 * 3456);
+    assert_eq!(world.members[1].status(old).await, PaymentStatus::Expired);
+    world.members[1].approve(again).await.unwrap();
+    assert_eq!(
+        world.members[0].status(again).await,
+        PaymentStatus::Approved
+    );
+}
+
+#[tokio::test]
+async fn someone_elses_open_payment_never_makes_mine_wait() {
+    let mut world = world(61, Some(policy()), &[20 * ZEC; 6]).await;
+    for amount in [9 * ZEC, 8 * ZEC, 7 * ZEC] {
+        world.members[1].pay(amount).await.unwrap();
+    }
+    let mine = world.members[0].pay(6 * ZEC).await.unwrap();
+    assert!(!world.members[0].is_waiting(mine).await);
+    world.members[2].approve(mine).await.unwrap();
+    assert_eq!(world.members[0].status(mine).await, PaymentStatus::Approved);
+}
+
+#[tokio::test]
+async fn open_payments_that_fit_the_limit_together_both_go_out() {
+    let mut world = world(62, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC / 2).await.unwrap();
+    let first = world.members[2].pay(4 * ZEC).await.unwrap();
+    let second = world.members[0].pay(3 * ZEC).await.unwrap();
+    world.members[1].approve(first).await.unwrap();
+    world.members[1].approve(second).await.unwrap();
+    world.chain.mine(1);
+    for id in [first, second] {
+        assert!(matches!(
+            world.members[0].status(id).await,
+            PaymentStatus::Mined { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_payment_drafted_before_another_was_logged_is_planned_again() {
+    let mut world = world(63, Some(policy()), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    world.members[2].pay(ZEC).await.unwrap();
+    let [first, _, third] = &mut world.members[..] else {
+        panic!("three members");
+    };
+    let mine = first
+        .at(async |desk| {
+            third.pay(8 * ZEC).await.unwrap();
+            desk.pay(vec![payee(6 * ZEC)], &mut rng()).await
+        })
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    assert!(!world.members[0].is_waiting(mine).await);
+    world.members[1].approve(mine).await.unwrap();
 }
 
 #[tokio::test]

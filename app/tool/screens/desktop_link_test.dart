@@ -78,9 +78,14 @@ rust.ProposalInfo _p(
   createdAt: BigInt.from(1796000000),
   txid: txid,
   expiryHeight: expiryHeight,
-  sendsAtHeight: 0,
+  sendsAtHeight: null,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: false,
   oneMemberCancels: false,
+  competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 final _proposals = [
@@ -118,6 +123,7 @@ final _proposals = [
 
 rust.Balance get _balance => rust.Balance(
   height: _height,
+  tipTimeSecs: BigInt.zero,
   spendableZat: BigInt.from(4237485000),
   heldZat: BigInt.zero,
   totalZat: BigInt.from(4237485000),

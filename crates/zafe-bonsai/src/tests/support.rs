@@ -336,6 +336,7 @@ pub fn edit_inputs(
 
 pub fn live(number: u8, coins: &[u8], outflow: u64, proposer: u8, approvers: &[u8]) -> Live {
     Live {
+        order: u64::from(number),
         id: TxId::from_bytes([number; 32]),
         coins: coins.iter().map(|number| coin(*number, COIN).id).collect(),
         values: vec![COIN; coins.len()],

@@ -143,6 +143,69 @@ pub enum Refusal {
     Unsignable(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RefusalKind {
+    Over,
+    CantJudge,
+    DontApprove,
+}
+
+impl Refusal {
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::MustWait
+            | Self::MustNotWait
+            | Self::TooLateToSign
+            | Self::WaitTooLong
+            | Self::Expired
+            | Self::CoinHeld(_)
+            | Self::ReplacesNothing(_)
+            | Self::LeavesCoins(_) => RefusalKind::Over,
+            Self::Unreadable(_)
+            | Self::WrongVersion
+            | Self::WrongBranch
+            | Self::UnknownData
+            | Self::NotAMember
+            | Self::StaleTip
+            | Self::UnknownCoin(_)
+            | Self::CrossesUpgrade(_)
+            | Self::Policy(_) => RefusalKind::CantJudge,
+            Self::TooLarge
+            | Self::WrongNetwork
+            | Self::StillOpen
+            | Self::AlreadyAuthorized
+            | Self::ForeignInput
+            | Self::ForeignPool
+            | Self::NoInputs
+            | Self::ForeignCoin(_)
+            | Self::WrongCoinValue(_)
+            | Self::WrongScript(_)
+            | Self::WrongKeyOrigins(_)
+            | Self::CoinTwice
+            | Self::BadPayee(_)
+            | Self::UnexpectedOutput(_)
+            | Self::UnexpectedPqOutput(_)
+            | Self::UnexpectedShieldedOutput(_)
+            | Self::MissingPayees(_)
+            | Self::WrongChange
+            | Self::ShieldedSpend(_)
+            | Self::ShieldedOutputUnreadable(_)
+            | Self::WrongShieldedShape
+            | Self::ReusedPadding(_)
+            | Self::WrongShieldedBalance
+            | Self::WrongFee { .. }
+            | Self::Burns(_)
+            | Self::WaitSwitchedOff
+            | Self::UnknownSequence
+            | Self::WaitWithoutHeight
+            | Self::WrongExpiry
+            | Self::CancelsNothing
+            | Self::NotTheCurrentAddress
+            | Self::Unsignable(_) => RefusalKind::DontApprove,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct View<'a, P> {
     pub chain: &'a Chain<P>,
@@ -170,8 +233,19 @@ impl<P> View<'_, P> {
         self.rules.in_force(self.tip.height)
     }
 
-    fn holding(&self) -> Vec<Live> {
+    fn order_of(&self, id: &TxId) -> u64 {
+        self.live
+            .iter()
+            .find(|payment| payment.id == *id)
+            .map_or(u64::MAX, |payment| payment.order)
+    }
+
+    fn possible(&self) -> Vec<Live> {
         possible(self.live, self.received, self.tip.height, self.window)
+    }
+
+    fn holding(&self) -> Vec<Live> {
+        self.possible()
             .into_iter()
             .filter(|payment| payment.holds_for(&self.me.public_key, self.tip.height))
             .collect()
@@ -513,9 +587,10 @@ fn check_goal<P: Parameters + Clone>(
     };
     let counted = period_total(
         view.left,
-        &view.holding(),
+        &view.possible(),
         &ThisPayment {
             id,
+            order: view.order_of(&id),
             coins: &coins,
             outflow,
         },

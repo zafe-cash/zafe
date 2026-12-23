@@ -47,9 +47,14 @@ rust.ProposalInfo _proposal(
   createdAt: BigInt.from(1790000000),
   txid: null,
   expiryHeight: 0,
-  sendsAtHeight: 0,
+  sendsAtHeight: null,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: false,
   oneMemberCancels: false,
+  competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 Future<void> _loadFonts() async {

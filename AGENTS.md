@@ -121,8 +121,9 @@ either. The ones that lose money when broken:
   field the proposer filled in.
 - **A payment over the limit is signed only with the delay**: `lock_time ≥ own tip + delay` and input
   sequence `0xFFFFFFFE`. With `0xFFFFFFFF` on every input nodes ignore the lock.
-- **The weekly count includes any live payment someone other than its proposer approved**, not only
-  fully approved ones.
+- **The weekly count includes any live payment logged earlier (`Live.order`) or approved by someone other
+  than its proposer**, not only fully approved ones. A new payment that passes the limit only because of
+  someone's open one spends one of its coins (`Desk::rivals`), so only one of them can be mined.
 - **The network enforces the delay, the apps enforce the limit.** No text may claim more.
 - **Bonsai signatures are stateless**: a key may be copied or restored. Payments sign under context
   `ZcashT`, everything else under its own context.
@@ -154,15 +155,23 @@ either. The ones that lose money when broken:
   itself) and goes out only after a `Cancel` event. Its expiry equals the payment's. An approver on other
   software can keep back the signature, so never call the cancel guaranteed. **The one signature made without
   a tap**: `back_cancels` signs a cancel another member asked for while signatures are missing; it can only
-  return a coin to the vault. Changes of members or policy
+  return a coin to the vault. Until the cancel is mined the payment keeps its coins: a new payment that needs them
+  or pays the same address is refused (`CancelFirst`), or the cancel would beat it;
+  only its proposer may pay again at once, while nobody else approved (`is_corrected`). `TakeBack` is only for payments
+  that don't wait. Changes of members or policy
   must stay at k, or a member could block their own removal.
+- **A payment that looks over can still be mined until its expiry** (taken back, declined or
+  late: `Desk::is_given_up`), because other software can add the missing signatures. A new
+  payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
+  payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
+- **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
 goes through `app/rust/src/desk.rs`: `at_desk` runs one job at a time per vault and member, `overview`
 syncs (which also sends what is approved and due) and `recent_overview` reuses it for 30 s. What a screen
 shows is decided in `zafe_core::overview`, not in the bridge or Dart. State files live in
-`<vaults dir>/<vault id>/state`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
+`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`

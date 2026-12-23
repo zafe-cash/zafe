@@ -18,6 +18,7 @@ class _Privacy extends PrivacyModeNotifier {
 rust.ReviewInfo _review({required bool verified}) => rust.ReviewInfo(
   verified: verified,
   problem: verified ? '' : 'Change goes to an address that is not the vault',
+  refusal: null,
   feeZat: BigInt.from(10000),
   changeZat: verified ? BigInt.from(149990000) : BigInt.zero,
   isPublic: false,
@@ -44,11 +45,17 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
     createdAt: p.createdAt,
     txid: p.txid,
     expiryHeight: p.expiryHeight,
-    sendsAtHeight: 0,
+    sendsAtHeight: null,
+    holdsZat: BigInt.zero,
+    steps: const [],
+    cancelSigners: const [],
     sentAnyway: p.sentAnyway,
     oneMemberCancels: p.oneMemberCancels,
     canceller: p.canceller,
     replacedBy: p.replacedBy,
+    competesWith: p.competesWith,
+    approveByHeight: p.approveByHeight,
+    nobodyAskedToCancel: p.nobodyAskedToCancel,
   );
   await tester.pumpWidget(
     ProviderScope(

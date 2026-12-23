@@ -17,9 +17,14 @@ ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
   rejectionThreshold: 2,
   createdAt: BigInt.from(createdAt),
   expiryHeight: 0,
-  sendsAtHeight: 0,
+  sendsAtHeight: null,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: false,
   oneMemberCancels: false,
+  competesWith: const [],
+  nobodyAskedToCancel: false,
 );
 
 ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(

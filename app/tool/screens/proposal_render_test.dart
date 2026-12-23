@@ -55,15 +55,21 @@ rust.ProposalInfo _proposal({
   createdAt: BigInt.from(1790000000),
   txid: txid,
   expiryHeight: 0,
-  sendsAtHeight: 0,
+  sendsAtHeight: null,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: false,
   oneMemberCancels: false,
+  competesWith: const [],
+  nobodyAskedToCancel: false,
   canceller: canceller,
 );
 
 final _review = rust.ReviewInfo(
   verified: true,
   problem: '',
+  refusal: null,
   feeZat: BigInt.from(15000),
   changeZat: BigInt.from(237485000),
   isPublic: false,

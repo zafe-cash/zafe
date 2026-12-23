@@ -12,7 +12,7 @@ ProposalInfo proposal(
   List<String> rejections = const [],
   bool sentAnyway = false,
   String? canceller,
-  int sendsAtHeight = 0,
+  int? sendsAtHeight,
 }) => ProposalInfo(
   id: id,
   author: author,
@@ -34,8 +34,13 @@ ProposalInfo proposal(
   createdAt: BigInt.zero,
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
+  holdsZat: BigInt.zero,
+  steps: const [],
+  cancelSigners: const [],
   sentAnyway: sentAnyway,
   oneMemberCancels: false,
+  competesWith: const [],
+  nobodyAskedToCancel: false,
   canceller: canceller,
 );
 

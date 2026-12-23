@@ -17,6 +17,7 @@ fn total_over(period: Period, left: &[Left], live: &[Live], coins: &[u8], outflo
     let coins: Vec<CoinId> = coins.iter().map(|number| coin(*number, COIN).id).collect();
     let this = ThisPayment {
         id: TxId::from_bytes([200; 32]),
+        order: 200,
         coins: &coins,
         outflow,
     };
@@ -39,6 +40,7 @@ fn a_different_approver_for_each_payment_does_not_stretch_the_limit() {
             Ok(checked) => {
                 allowed += 1;
                 world.live.push(Live {
+                    order: position as u64,
                     id: checked.id(),
                     coins: checked.coins.clone(),
                     values: vec![COIN; checked.coins.len()],
@@ -59,15 +61,25 @@ fn a_different_approver_for_each_payment_does_not_stretch_the_limit() {
 #[test]
 fn my_own_approved_proposal_counts_for_me() {
     let mine = live(1, &[1], 30, 11, &[11]);
-    let theirs = live(2, &[2], 40, 12, &[12]);
-    assert_eq!(total(&[], &[mine, theirs], &[3], 5), 35);
+    let mut mine_later = mine.clone();
+    mine_later.order = 201;
+    assert_eq!(total(&[], &[mine], &[3], 5), 35);
+    assert_eq!(total(&[], &[mine_later], &[3], 5), 35);
 }
 
 #[test]
-fn a_payment_only_its_proposer_approved_does_not_count() {
-    assert_eq!(total(&[], &[live(1, &[1], 30, 12, &[12])], &[3], 5), 5);
-    assert_eq!(total(&[], &[live(1, &[1], 30, 12, &[])], &[3], 5), 5);
-    assert_eq!(total(&[], &[live(1, &[1], 30, 12, &[13])], &[3], 5), 35);
+fn an_open_payment_counts_against_later_ones_only() {
+    for approvers in [&[][..], &[12], &[13]] {
+        assert_eq!(total(&[], &[live(1, &[1], 30, 12, approvers)], &[3], 5), 35);
+    }
+    assert_eq!(total(&[], &[live(201, &[1], 30, 12, &[12])], &[3], 5), 5);
+    assert_eq!(total(&[], &[live(201, &[1], 30, 12, &[13])], &[3], 5), 35);
+}
+
+#[test]
+fn a_later_payment_that_shares_a_coin_adds_nothing_but_the_larger() {
+    let earlier = live(1, &[1], 30, 12, &[12]);
+    assert_eq!(total(&[], &[earlier], &[1, 3], 5), 30);
 }
 
 fn left(height: u32, amount: u64) -> Left {
@@ -130,6 +142,7 @@ fn a_new_payment_never_picks_a_held_coin_by_itself() {
             &coins,
             &holds(&live, &me),
             replaces,
+            &[],
             &[legacy_payee(ZEC)],
             &timing(delay),
         )
@@ -148,6 +161,7 @@ fn a_new_payment_never_picks_a_held_coin_by_itself() {
         &world.vault,
         &coins,
         &holds(&live, &me),
+        &[],
         &[],
         &[legacy_payee(20 * ZEC)],
         &timing(None),
@@ -193,6 +207,7 @@ fn a_waiting_payment_leaves_as_much_as_it_can() {
             &world.vault,
             coins,
             &holds(&[], &me),
+            &[],
             &[],
             &[legacy_payee(amount)],
             &timing(delay),
@@ -317,7 +332,7 @@ proptest! {
         let world = World::new();
         let coins: Vec<_> = values.iter().enumerate().map(|(position, value)| coin(position as u8 + 1, value * ZEC)).collect();
         let me = person(11);
-        let chosen = coins_for_payment(&world.chain, &world.vault, &coins, &holds(&[], &me), &[], &[legacy_payee(amount * ZEC)], &timing(Some(Delay::OneDay)));
+        let chosen = coins_for_payment(&world.chain, &world.vault, &coins, &holds(&[], &me), &[], &[], &[legacy_payee(amount * ZEC)], &timing(Some(Delay::OneDay)));
         let least = (1u32..1 << coins.len())
             .map(|subset| (0..coins.len()).filter(|position| subset & (1 << position) != 0).map(|position| coins[position].value).sum::<u64>())
             .filter(|total| *total > amount * ZEC)

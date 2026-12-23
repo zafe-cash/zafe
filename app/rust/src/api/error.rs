@@ -274,8 +274,20 @@ impl From<PayError> for ZafeError {
             PayError::Payment(ref e) => payment_kind(e),
             PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
+            PayError::CancelFirst(_) => (
+                ZafeErrorKind::PaymentRefused,
+                Some("a payment is still being cancelled. Try again when it's done"),
+            ),
             PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
             PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
+            PayError::Over(PaymentStatus::Declined) => (
+                ZafeErrorKind::PaymentOver,
+                Some("the signers declined this payment"),
+            ),
+            PayError::Over(PaymentStatus::NotApprovedInTime) => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment wasn't approved in time"),
+            ),
             PayError::Over(PaymentStatus::Expired) => {
                 (ZafeErrorKind::PaymentOver, Some("this payment expired"))
             }

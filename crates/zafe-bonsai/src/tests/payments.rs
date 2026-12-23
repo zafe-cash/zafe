@@ -190,6 +190,7 @@ fn coins_are_chosen_largest_first_unless_the_payment_waits() {
                 tip: TIP,
             },
             &[],
+            &[],
             &[legacy_payee(amount)],
             &timing(delay),
         )

@@ -1,11 +1,16 @@
 use rand::rngs::OsRng;
-use zafe_bonsai::{payment::PaidAs, TxId};
+use zafe_bonsai::{
+    check::{Refusal, RefusalKind},
+    payment::PaidAs,
+    rules::{last_approval_height, Rules, Starts},
+    TxId,
+};
 use zafe_core::{
     history,
     node::{self, NodeError},
-    overview::{Overview, PaymentView, Stage},
+    overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult},
-    vault::PayeeTerms,
+    vault::{PayeeTerms, Step, StepKind},
     view::ViewMaterial,
 };
 
@@ -13,7 +18,7 @@ use super::{
     error::{ZafeError, ZafeErrorKind},
     names::{to_map, SignerName},
     payments::{check_address, memo_bytes},
-    vault::{runtime, vault_relay},
+    vault::{runtime, vault_relay, SpendingPolicy},
 };
 use crate::desk::Seat;
 
@@ -50,10 +55,68 @@ pub enum ProposalStage {
     Waiting,
     Approved,
     Rejected,
+    NotApproved,
+    Stopped,
     Cancelling,
     Cancelled,
+    Lost,
     Expired,
+    Sending,
     Sent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProposalStep {
+    Approved,
+    Declined,
+    CancelAsked,
+    CancelSigned,
+    TakenBack,
+    Sent,
+}
+
+pub struct ProposalStepInfo {
+    pub step: ProposalStep,
+    pub author: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpenderKind {
+    ItsCancel,
+    Payment,
+    CancelOfPayment,
+    Unknown,
+}
+
+pub struct SpenderInfo {
+    pub kind: SpenderKind,
+    pub id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusalReason {
+    Over,
+    CantJudge,
+    DontApprove,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusalDetail {
+    Clock,
+    UnknownMoney,
+    NewerFormat,
+    OverTheLimit,
+    PolicyChanged,
+    TooLate,
+    Rival,
+    Other,
+}
+
+pub struct CancelResult {
+    pub replaced_by: Option<String>,
+    pub missing_signatures: u32,
+    pub refused: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,20 +153,74 @@ pub struct ProposalInfo {
     pub created_at: u64,
     pub txid: Option<String>,
     pub expiry_height: u32,
-    pub sends_at_height: u32,
+    pub sends_at_height: Option<u32>,
+    pub holds_zat: u64,
+    pub steps: Vec<ProposalStepInfo>,
+    pub cancel_signers: Vec<String>,
+    pub spender: Option<SpenderInfo>,
+    pub settled_height: Option<u32>,
+    pub settled_time_secs: Option<u64>,
     pub sent_anyway: bool,
     pub one_member_cancels: bool,
     pub canceller: Option<String>,
     pub replaced_by: Option<String>,
+    pub competes_with: Vec<String>,
+    pub approve_by_height: Option<u32>,
+    pub nobody_asked_to_cancel: bool,
 }
 
 pub struct ReviewInfo {
     pub verified: bool,
     pub problem: String,
+    pub refusal: Option<RefusalReason>,
+    pub detail: Option<RefusalDetail>,
+    pub rival: Option<String>,
     pub fee_zat: u64,
     pub change_zat: u64,
     pub is_public: bool,
     pub waits: bool,
+}
+
+pub struct PaymentQuote {
+    pub fee_zat: u64,
+    pub sends_at_height: Option<u32>,
+    pub approve_by_height: Option<u32>,
+    pub counted_zat: u64,
+    pub competes_with: Vec<String>,
+    pub replaces: Vec<String>,
+    pub cancel_first: Option<String>,
+}
+
+pub struct PolicyApprovalInfo {
+    pub author: String,
+    pub at: u64,
+}
+
+pub struct PolicyChangeQuote {
+    pub starts_at_height: Option<u32>,
+    pub approve_by_height: Option<u32>,
+}
+
+pub struct PolicyChangeInfo {
+    pub id: String,
+    pub author: String,
+    pub created_at: u64,
+    pub policy: Option<SpendingPolicy>,
+    pub starts_at_height: Option<u32>,
+    pub approve_by_height: Option<u32>,
+    pub approvals: Vec<PolicyApprovalInfo>,
+    pub approved_by_me: bool,
+    pub accepted: bool,
+    pub lapsed: bool,
+}
+
+pub struct PolicyInfo {
+    pub height: u32,
+    pub now: Option<SpendingPolicy>,
+    pub counted_zat: u64,
+    pub next_height: Option<u32>,
+    pub next: Option<SpendingPolicy>,
+    pub changes: Vec<PolicyChangeInfo>,
 }
 
 pub struct ApproveResult {
@@ -112,6 +229,7 @@ pub struct ApproveResult {
 
 pub struct Balance {
     pub height: u32,
+    pub tip_time_secs: u64,
     pub spendable_zat: u64,
     pub held_zat: u64,
     pub total_zat: u64,
@@ -176,19 +294,51 @@ fn read_id(text: &str) -> Result<TxId, ZafeError> {
     Ok(TxId::from_bytes(bytes))
 }
 
+fn info_of_step(step: &Step) -> ProposalStepInfo {
+    ProposalStepInfo {
+        step: match step.kind {
+            StepKind::Approved => ProposalStep::Approved,
+            StepKind::Declined => ProposalStep::Declined,
+            StepKind::CancelAsked => ProposalStep::CancelAsked,
+            StepKind::CancelSigned => ProposalStep::CancelSigned,
+            StepKind::TakenBack => ProposalStep::TakenBack,
+            StepKind::Sent => ProposalStep::Sent,
+        },
+        author: hex::encode(step.author),
+        at: step.at,
+    }
+}
+
+fn info_of_spender(spender: Spender) -> SpenderInfo {
+    let (kind, id) = match spender {
+        Spender::ItsCancel(id) => (SpenderKind::ItsCancel, id),
+        Spender::Payment(id) => (SpenderKind::Payment, id),
+        Spender::CancelOf(id) => (SpenderKind::CancelOfPayment, id),
+        Spender::Unknown(id) => (SpenderKind::Unknown, id),
+    };
+    SpenderInfo {
+        kind,
+        id: id.to_string(),
+    }
+}
+
 fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
     let me = seat.me.public().sig_pk;
     let descriptor = &seat.material.descriptor;
     let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
-    let (stage, sends_at_height) = match payment.stage {
-        Stage::Open => (ProposalStage::Open, 0),
-        Stage::Declined => (ProposalStage::Rejected, 0),
-        Stage::Cancelling => (ProposalStage::Cancelling, 0),
-        Stage::Cancelled => (ProposalStage::Cancelled, 0),
-        Stage::Waiting { sends_at } => (ProposalStage::Waiting, sends_at),
-        Stage::Approved => (ProposalStage::Approved, 0),
-        Stage::Sent => (ProposalStage::Sent, 0),
-        Stage::Expired => (ProposalStage::Expired, 0),
+    let stage = match payment.stage {
+        Stage::Open => ProposalStage::Open,
+        Stage::Declined => ProposalStage::Rejected,
+        Stage::NotApproved => ProposalStage::NotApproved,
+        Stage::Stopped => ProposalStage::Stopped,
+        Stage::Cancelling => ProposalStage::Cancelling,
+        Stage::Cancelled => ProposalStage::Cancelled,
+        Stage::Lost => ProposalStage::Lost,
+        Stage::Waiting { .. } => ProposalStage::Waiting,
+        Stage::Approved => ProposalStage::Approved,
+        Stage::Sending => ProposalStage::Sending,
+        Stage::Sent => ProposalStage::Sent,
+        Stage::Expired => ProposalStage::Expired,
     };
     let id = payment.id.to_string();
     ProposalInfo {
@@ -217,13 +367,26 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         threshold: descriptor.threshold,
         rejection_threshold: descriptor.members.len() as u16 + 1 - descriptor.threshold,
         created_at: payment.at,
-        txid: (stage == ProposalStage::Sent).then(|| id.clone()),
+        txid: matches!(stage, ProposalStage::Sending | ProposalStage::Sent).then(|| id.clone()),
         expiry_height: payment.expiry,
-        sends_at_height,
+        sends_at_height: payment.sends_at,
+        holds_zat: payment.holds,
+        steps: payment.steps.iter().map(info_of_step).collect(),
+        cancel_signers: all(&payment.cancel_signers),
+        spender: payment.spender.map(info_of_spender),
+        settled_height: payment.settled.map(|facts| facts.height),
+        settled_time_secs: payment.settled.and_then(|facts| facts.time_secs),
         sent_anyway: payment.sent_anyway,
         one_member_cancels: payment.one_member_cancels,
         canceller: payment.canceller.map(hex::encode),
         replaced_by: payment.cancelled_by.map(|id| id.to_string()),
+        competes_with: payment
+            .competes_with
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        approve_by_height: payment.approve_by,
+        nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         id,
     }
 }
@@ -242,6 +405,7 @@ pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Ba
     let seen = source.seat()?.overview(&lightwalletd_url)?;
     Ok(Balance {
         height: seen.tip.height,
+        tip_time_secs: seen.tip.time_secs,
         spendable_zat: seen.balance.available,
         held_zat: seen.balance.held,
         total_zat: seen.balance.total,
@@ -327,14 +491,157 @@ pub fn tx_chain_facts(
     Ok(facts_in(&seen, &id))
 }
 
-pub fn estimate_fee(
+pub fn quote_payment(
     source: VaultSource,
     lightwalletd_url: String,
     payments: Vec<PaymentInput>,
-) -> Result<u64, ZafeError> {
+) -> Result<PaymentQuote, ZafeError> {
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
-    seat.at_desk(&lightwalletd_url, async |desk| Ok(desk.quote(payees)?.fee))
+    seat.at_desk(&lightwalletd_url, async |desk| {
+        let (quote, replaces) = match desk.quote(payees) {
+            Err(PayError::CancelFirst(blocking)) => {
+                return Ok(PaymentQuote {
+                    fee_zat: 0,
+                    sends_at_height: None,
+                    approve_by_height: None,
+                    counted_zat: 0,
+                    competes_with: Vec::new(),
+                    replaces: Vec::new(),
+                    cancel_first: Some(blocking.to_string()),
+                })
+            }
+            quoted => quoted?,
+        };
+        Ok(PaymentQuote {
+            fee_zat: quote.fee,
+            sends_at_height: quote.wait.map(|wait| wait.lock_height),
+            approve_by_height: quote
+                .wait
+                .map(|wait| desk.last_approval_before(wait.lock_height)),
+            counted_zat: quote.period_total,
+            competes_with: desk
+                .competing(&quote.coins)
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            replaces: replaces.iter().map(ToString::to_string).collect(),
+            cancel_first: None,
+        })
+    })
+}
+
+fn info_of_rules(rules: Rules) -> SpendingPolicy {
+    SpendingPolicy {
+        limit_zat: rules.limit,
+        period_days: rules.period.days(),
+        delay_days: rules.delay.days(),
+    }
+}
+
+fn read_rules(policy: Option<SpendingPolicy>) -> Result<Option<Rules>, ZafeError> {
+    policy
+        .map(|policy| {
+            policy
+                .terms()
+                .rules()
+                .ok_or_else(|| ZafeError::invalid("not a policy this app knows"))
+        })
+        .transpose()
+}
+
+fn starts_at(starts: Starts) -> Option<u32> {
+    match starts {
+        Starts::AtOnce => None,
+        Starts::AtHeight(height) => Some(height),
+    }
+}
+
+pub fn vault_policy(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<PolicyInfo, ZafeError> {
+    let seat = source.seat()?;
+    let me = seat.me.public().sig_pk;
+    let seen = seat.recent_overview(&lightwalletd_url)?;
+    let next = seen.policy.next;
+    Ok(PolicyInfo {
+        height: seen.tip.height,
+        now: seen.policy.now.map(info_of_rules),
+        counted_zat: seen.policy.counted,
+        next_height: next.map(|(height, _)| height),
+        next: next.and_then(|(_, rules)| rules).map(info_of_rules),
+        changes: seen
+            .policy
+            .changes
+            .iter()
+            .map(|change| PolicyChangeInfo {
+                id: hex::encode(change.id),
+                author: hex::encode(change.author),
+                created_at: change.at,
+                policy: change.rules.map(info_of_rules),
+                starts_at_height: starts_at(change.starts),
+                approve_by_height: change.approve_by,
+                approvals: change
+                    .approvals
+                    .iter()
+                    .map(|(author, at)| PolicyApprovalInfo {
+                        author: hex::encode(author),
+                        at: *at,
+                    })
+                    .collect(),
+                approved_by_me: change.approvals.iter().any(|(author, _)| *author == me),
+                accepted: change.accepted,
+                lapsed: change.lapsed,
+            })
+            .collect(),
+    })
+}
+
+pub fn quote_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    policy: Option<SpendingPolicy>,
+) -> Result<PolicyChangeQuote, ZafeError> {
+    let rules = read_rules(policy)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        let tip = desk.chain().tip.height;
+        let change = desk
+            .rule_book()
+            .propose(rules, tip)
+            .map_err(PayError::from)?;
+        Ok(PolicyChangeQuote {
+            starts_at_height: starts_at(change.starts),
+            approve_by_height: desk
+                .rules()
+                .and_then(|now| last_approval_height(change.starts, now.delay)),
+        })
+    })
+}
+
+pub fn propose_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    policy: Option<SpendingPolicy>,
+) -> Result<String, ZafeError> {
+    let rules = read_rules(policy)?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(hex::encode(desk.change_policy(rules, &mut OsRng).await?))
+    })
+}
+
+pub fn approve_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<(), ZafeError> {
+    let id: [u8; 32] = hex::decode(&change_id)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("bad policy change id"))?;
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.approve_policy_change(&id, &mut OsRng).await?)
+    })
 }
 
 pub fn propose_payment(
@@ -362,6 +669,9 @@ pub fn review_proposal(
             Ok(checked) => Ok(ReviewInfo {
                 verified: true,
                 problem: String::new(),
+                refusal: None,
+                detail: None,
+                rival: None,
                 fee_zat: checked.fee,
                 change_zat: checked.change,
                 is_public: checked.paid_as.iter().any(|paid| *paid != PaidAs::Shielded),
@@ -374,6 +684,23 @@ pub fn review_proposal(
                     .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join("; "),
+                refusal: strongest(&refusals).map(|refusal| reason_of(refusal.kind())),
+                detail: strongest(&refusals).map(detail_of),
+                rival: refusals.iter().find_map(|refusal| match refusal {
+                    Refusal::CoinHeld(rival) => Some(rival.to_string()),
+                    _ => None,
+                }),
+                fee_zat: 0,
+                change_zat: 0,
+                is_public: false,
+                waits: false,
+            }),
+            Err(PayError::OffTheClock) => Ok(ReviewInfo {
+                verified: false,
+                problem: PayError::OffTheClock.to_string(),
+                refusal: Some(RefusalReason::CantJudge),
+                detail: Some(RefusalDetail::Clock),
+                rival: None,
                 fee_zat: 0,
                 change_zat: 0,
                 is_public: false,
@@ -381,6 +708,34 @@ pub fn review_proposal(
             }),
             Err(error) => Err(error.into()),
         })
+}
+
+fn strongest(refusals: &[Refusal]) -> Option<&Refusal> {
+    refusals.iter().max_by_key(|refusal| refusal.kind())
+}
+
+fn detail_of(refusal: &Refusal) -> RefusalDetail {
+    match refusal {
+        Refusal::StaleTip => RefusalDetail::Clock,
+        Refusal::UnknownCoin(_) => RefusalDetail::UnknownMoney,
+        Refusal::Unreadable(_)
+        | Refusal::WrongVersion
+        | Refusal::WrongBranch
+        | Refusal::UnknownData => RefusalDetail::NewerFormat,
+        Refusal::MustWait => RefusalDetail::OverTheLimit,
+        Refusal::MustNotWait | Refusal::WaitTooLong => RefusalDetail::PolicyChanged,
+        Refusal::TooLateToSign | Refusal::Expired => RefusalDetail::TooLate,
+        Refusal::CoinHeld(_) => RefusalDetail::Rival,
+        _ => RefusalDetail::Other,
+    }
+}
+
+fn reason_of(kind: RefusalKind) -> RefusalReason {
+    match kind {
+        RefusalKind::Over => RefusalReason::Over,
+        RefusalKind::CantJudge => RefusalReason::CantJudge,
+        RefusalKind::DontApprove => RefusalReason::DontApprove,
+    }
 }
 
 pub fn approve_proposal(
@@ -394,7 +749,7 @@ pub fn approve_proposal(
         let seen = Overview::of(desk)?;
         let stage = seen.payment(&id).map(|payment| payment.stage);
         Ok(ApproveResult {
-            completed: matches!(stage, Some(Stage::Approved | Stage::Sent)),
+            completed: matches!(stage, Some(Stage::Approved | Stage::Sending | Stage::Sent)),
         })
     })
 }
@@ -414,12 +769,25 @@ pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
-) -> Result<Option<String>, ZafeError> {
+) -> Result<CancelResult, ZafeError> {
     let id = read_id(&proposal_id)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        let nothing = CancelResult {
+            replaced_by: None,
+            missing_signatures: 0,
+            refused: None,
+        };
         Ok(match desk.cancel(&id, &mut OsRng).await? {
-            Cancelled::TakenBack | Cancelled::Stopped => None,
-            Cancelled::Replaced(cancel) => Some(cancel.to_string()),
+            Cancelled::TakenBack => nothing,
+            Cancelled::Asked { missing, refused } => CancelResult {
+                missing_signatures: missing as u32,
+                refused,
+                ..nothing
+            },
+            Cancelled::Replaced(cancel) => CancelResult {
+                replaced_by: Some(cancel.to_string()),
+                ..nothing
+            },
         })
     })
 }
@@ -436,7 +804,7 @@ pub fn send_proposal(
         let seen = Overview::of(desk)?;
         let payment = seen.payment(&id).ok_or(PayError::UnknownPayment)?;
         match (payment.stage, mine.map(|tried| tried.result)) {
-            (Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
+            (Stage::Sending | Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
             (_, Some(SendResult::Refused(why))) => Err(ZafeError::new(ZafeErrorKind::Other, why)),
             (Stage::Waiting { .. }, None) => Err(ZafeError::new(
                 ZafeErrorKind::NotReady,

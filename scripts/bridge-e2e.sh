@@ -28,5 +28,6 @@ trap cleanup EXIT
 "$ROOT/infra/regtest/up.sh" >/dev/null
 ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
 RELAY_PID=$!
+curl -sf --retry 50 --retry-delay 1 --retry-connrefused "$ZAFE_RELAY/health" >/dev/null
 cd "$ROOT"
 cargo test -p rust_lib_zafe --test bridge_e2e -- --ignored --nocapture

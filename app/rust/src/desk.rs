@@ -82,7 +82,8 @@ impl Seat {
             .as_ref()
             .ok_or_else(|| ZafeError::new(ZafeErrorKind::Other, "no place for the vault's files"))?
             .join(hex::encode(vault_id))
-            .join("state");
+            .join("state")
+            .join(hex::encode(me.public().sig_pk));
         Ok(Self {
             key: (vault_id, me.public().sig_pk),
             files: VaultFiles::new(dir, FileKey::derive(seeds, &vault_id)),

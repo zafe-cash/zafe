@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../proposals/proposal_status.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -676,7 +677,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         .join(';');
     if (key != _feeFor || _fee == null) {
       _feeFor = key;
-      _fee = ref.read(proposalsProvider.notifier).estimateFee(payments);
+      _fee = ref
+          .read(proposalsProvider.notifier)
+          .quote(payments)
+          .then((quote) => quote.feeZat);
     }
     return _fee!;
   }
