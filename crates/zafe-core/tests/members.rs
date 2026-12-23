@@ -828,8 +828,6 @@ async fn sign_dishonestly(member: &mut Member, change: [u8; 32], to: &Vault) -> 
     let proposal = propose_transfer(&chain, &vault, to, &coins, &timing, &mut zrng()).unwrap();
     let seed = member_seed(&member.id);
     let book = zafe_bonsai::rules::RuleBook::new([1; 32], None);
-    let other = zafe_bonsai::members::KeysAhead::default();
-    let _ = other;
     let view = zafe_bonsai::check::View {
         chain: &chain,
         tip,
@@ -1172,7 +1170,7 @@ async fn coins_that_can_be_spent_first_stay_out_and_too_many_coins_still_move() 
         replaces: Vec::new(),
         approval: ChangeSigned {
             statement: vec![0; 7812],
-            payments: vec![vec![0; 7812]; 0],
+            payments: Vec::new(),
         },
         at: NOW,
     };

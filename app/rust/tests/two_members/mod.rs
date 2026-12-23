@@ -79,6 +79,8 @@ pub async fn two_member_vault(relay: &RelayClient) -> (Vec<Identity>, VaultMater
             create_token: None,
         },
         policies,
+        next: None,
+        before: None,
     };
     (ids, material)
 }
