@@ -1068,11 +1068,12 @@ impl VaultState {
             .ok_or_else(|| VaultError::BadChange(index, "nobody has joined yet".into()))
     }
 
-    pub fn is_replaced_by_a_move(&self, payment: &TxId) -> bool {
+    pub fn is_replaced_by_an_approved_move(&self, payment: &TxId) -> bool {
+        let required = usize::from(self.vault.required());
         self.changes
             .iter()
-            .filter(|change| !change.taken_back)
             .flat_map(|change| &change.moves)
+            .filter(|moves| moves.approvers.len() >= required)
             .any(|moves| moves.replaces.contains(payment))
     }
 
@@ -1358,6 +1359,18 @@ impl VaultState {
                 vault: self.vault.clone(),
             });
         }
+        let moved: Vec<CoinId> = payments
+            .iter()
+            .flat_map(|payment| payment.live.coins.clone())
+            .collect();
+        let shares_a_coin = |id: &TxId| {
+            self.payments
+                .get(id.as_ref())
+                .is_some_and(|known| known.live.shares_a_coin(&moved))
+        };
+        if !replaces.iter().all(shares_a_coin) {
+            return Err(bad("a payment it names as replaced shares no coin with it"));
+        }
         for payment in payments {
             self.payments
                 .insert(*payment.live.id.as_ref(), Arc::new(payment));
@@ -1382,7 +1395,7 @@ impl VaultState {
         approvals: &[Approval],
         order: u64,
     ) -> Option<Live> {
-        let ours = [self.vault.as_ref(), formed.next.vault()];
+        let ours = [formed.next.vault()];
         let live = read_live(pczt, &self.vault, &ours, proposer, approvals, order).ok()?;
         let signed_by_all = approvals
             .iter()

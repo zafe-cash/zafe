@@ -244,6 +244,18 @@ pub fn confirm_joiner_words(
     })
 }
 
+pub fn dismiss_from_room(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+    stranger: String,
+) -> Result<(), ZafeError> {
+    let (id, stranger) = (id32(&change_id)?, id32(&stranger)?);
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.dismiss(&id, &stranger).await?)
+    })
+}
+
 pub fn next_vault_material(
     source: VaultSource,
     lightwalletd_url: String,

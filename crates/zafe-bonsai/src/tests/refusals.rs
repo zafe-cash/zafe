@@ -982,3 +982,32 @@ fn a_coin_listed_twice_cannot_even_be_built() {
     );
     assert!(matches!(refused, Err(PaymentError::Library { .. })));
 }
+
+#[test]
+fn a_large_move_is_split_into_payments_that_each_fit() {
+    let mut world = World::new();
+    world.rules = book(None);
+    world.coins = (1..=40).map(|number| coin(number, COIN)).collect();
+    let next = next_set(&world);
+    let proposals = propose_move(
+        &world.chain,
+        &world.vault,
+        next.vault(),
+        &world.coins,
+        &timing(None),
+        &mut rng(4),
+    )
+    .unwrap();
+    assert!(proposals.len() >= 2);
+    let mut moved: Vec<_> = proposals
+        .iter()
+        .flat_map(|proposal| proposal.coins.clone())
+        .collect();
+    moved.sort();
+    moved.dedup();
+    assert_eq!(moved.len(), 40);
+    let pczts: Vec<_> = proposals.into_iter().map(|one| one.pczt).collect();
+    let checked = check_move(&world.view(), &pczts, &next, &[], TIP).unwrap();
+    assert!(checked.left_behind.is_empty());
+    assert_eq!(checked.payments.len(), pczts.len());
+}

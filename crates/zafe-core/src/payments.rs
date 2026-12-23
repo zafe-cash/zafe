@@ -21,6 +21,7 @@ use crate::{
     chain_access::{
         read_chain, ChainError, ChainServer, ChainView, ReadyPayment, SendError, VaultFiles,
     },
+    changes::ChangeStatus,
     member_keys::member_seed,
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
@@ -153,6 +154,7 @@ pub(crate) enum StillFine<'a> {
     Approving(&'a TxId),
     New(&'a VaultEvent),
     Changing(&'a [u8; 32]),
+    Forming(&'a VaultEvent, &'a [u8; 32]),
 }
 
 pub(crate) struct Facts {
@@ -1078,6 +1080,23 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 }
                 StillFine::New(_) => return Ok(()),
                 StillFine::Changing(id) => facts.may_change(state, &me, material, id),
+                StillFine::Forming(event, formed) => {
+                    let mut ahead = state.clone();
+                    let applied = ahead.apply(ahead.applied, me, event.clone());
+                    let same = applied.is_ok()
+                        && ahead.changes.iter().any(|change| {
+                            change
+                                .formed
+                                .as_ref()
+                                .is_some_and(|known| known.vault_hash == *formed)
+                        });
+                    match same {
+                        true => Ok(()),
+                        false => Err(PayError::Change(
+                            "the vault changed while the new members were being named".into(),
+                        )),
+                    }
+                }
             };
             checked.map_err(|error| NodeError::NoLongerFine(error.to_string()))
         };
@@ -1134,6 +1153,13 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         let payment = self.find(id)?;
         if matches!(payment.purpose, Purpose::Move { .. }) {
             return Err(PayError::PartOfAChange);
+        }
+        match self.facts.busy(&self.state) {
+            Some((_, ChangeStatus::Done { .. })) => return Err(PayError::Moved),
+            Some(_) if self.state.is_replaced_by_an_approved_move(id) => {
+                return Err(PayError::MembersChanging)
+            }
+            _ => {}
         }
         let status = self.status(payment);
         let is_mine = payment.author == self.me.public().sig_pk;
@@ -1200,7 +1226,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .values()
             .filter(|payment| {
                 payment.is_cancelled()
-                    && !self.state.is_replaced_by_a_move(&payment.live.id)
+                    && !self.state.is_replaced_by_an_approved_move(&payment.live.id)
                     && payment.live.approved_by_another()
                     && !self.state.can_send_cancel(payment)
                     && self.facts.is_live(&payment.live)

@@ -31,6 +31,10 @@ pub enum MembersCmd {
         #[arg(long)]
         words: String,
     },
+    Dismiss {
+        change: String,
+        stranger: String,
+    },
     Save {
         change: String,
     },
@@ -196,6 +200,10 @@ pub async fn run(
                 .await?;
             desk.sync(rng).await?;
             println!("words confirmed");
+        }
+        MembersCmd::Dismiss { change, stranger } => {
+            desk.dismiss(&id32(&change)?, &id32(&stranger)?).await?;
+            println!("removed from the room");
         }
         MembersCmd::Save { change } => {
             let next = desk.next_material(&id32(&change)?).await?;

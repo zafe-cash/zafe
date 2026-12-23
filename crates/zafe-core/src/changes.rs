@@ -7,7 +7,7 @@ use zafe_bonsai::{
     keys::{MemberId, SETS_AHEAD},
     members::{sign_keys_ahead, sign_members, sign_ready},
     payment::{self, Coin, PaymentError, Timing},
-    rules::SEND_BLOCKS,
+    rules::{APPROVAL_BLOCKS, SEND_BLOCKS},
     spending::Holds,
     vault::Vault,
     TxId,
@@ -94,9 +94,14 @@ fn node_error(error: impl core::fmt::Display) -> PayError {
 impl Facts {
     pub(crate) fn change_status(&self, state: &VaultState, change: &LoggedChange) -> ChangeStatus {
         let history = &self.view.history;
-        let mined = change
-            .moves
-            .iter()
+        let required = usize::from(state.vault.required());
+        let approved = || {
+            change
+                .moves
+                .iter()
+                .filter(move |moves| moves.approvers.len() >= required)
+        };
+        let mined = approved()
             .flat_map(|moves| &moves.payments)
             .filter_map(|id| history.mined_at(id))
             .min();
@@ -105,7 +110,7 @@ impl Facts {
                 height: Some(height),
             };
         }
-        if let Some(moves) = change.approved(state.vault.required()) {
+        if let Some(moves) = approved().next() {
             if moves.payments.is_empty() {
                 return ChangeStatus::Done { height: None };
             }
@@ -339,6 +344,66 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(out)
     }
 
+    pub async fn dismiss(&self, id: &[u8; 32], stranger: &[u8; 32]) -> Result<(), PayError> {
+        let change = self.found(id)?;
+        let room = change.terms.room.as_ref().ok_or(PayError::NotFormed)?;
+        let is_a_member = self.state.descriptor.member(stranger).is_some();
+        let is_named = change.formed.as_ref().is_some_and(|formed| {
+            formed
+                .joiners
+                .iter()
+                .any(|joiner| joiner.identity.sig_pk == *stranger)
+        });
+        if change.author != self.my_pk() || is_a_member || is_named {
+            return Err(node_error(
+                "only the proposer removes someone from the room, and never a member",
+            ));
+        }
+        self.relay_of(change)?
+            .remove(self.me, room.label, *stranger)
+            .await
+            .map_err(NodeError::from)?;
+        Ok(())
+    }
+
+    async fn keep_the_room(&self, id: &[u8; 32]) -> Result<(), PayError> {
+        let change = self.found(id)?;
+        let Some(room) = &change.terms.room else {
+            return Ok(());
+        };
+        if change.author != self.my_pk() {
+            return Ok(());
+        }
+        let relay = self.relay_of(change)?;
+        let Some(formed) = &change.formed else {
+            relay
+                .renew_invite(self.me, room.label)
+                .await
+                .map_err(NodeError::from)?;
+            return Ok(());
+        };
+        let members = relay
+            .members(self.me, room.label)
+            .await
+            .map_err(NodeError::from)?
+            .members;
+        for member in members {
+            let pk = member.sig_pk;
+            let belongs = self.state.descriptor.member(&pk).is_some()
+                || formed
+                    .joiners
+                    .iter()
+                    .any(|joiner| joiner.identity == member);
+            if !belongs {
+                relay
+                    .remove(self.me, room.label, pk)
+                    .await
+                    .map_err(NodeError::from)?;
+            }
+        }
+        Ok(())
+    }
+
     pub async fn confirm_words(
         &mut self,
         id: &[u8; 32],
@@ -455,17 +520,73 @@ impl<S: ChainServer> Desk<'_, S> {
     fn next_log_key<R: RngCore + CryptoRng>(
         &self,
         id: &[u8; 32],
+        afresh: bool,
         rng: &mut R,
     ) -> Result<LogKey, PayError> {
         let name = format!("{}/{}", change_dir(id), state_dir::NEXT_LOG_KEY);
         let epoch = self.state.descriptor.epoch.saturating_add(1);
         let fresh = LogKey::generate(epoch, rng);
-        self.files.keep_record_once(&name, fresh.as_bytes())?;
+        match afresh {
+            true => self.files.keep_record(&name, fresh.as_bytes())?,
+            false => self.files.keep_record_once(&name, fresh.as_bytes())?,
+        }
         let saved: [u8; 32] = self
             .files
             .record(&name)?
             .ok_or_else(|| node_error("the new log key can't be read back"))?;
         Ok(LogKey::from_bytes(epoch, saved))
+    }
+
+    fn joined<R: RngCore + CryptoRng>(
+        &self,
+        change: &LoggedChange,
+        joiners: Vec<Joiner>,
+        key: &LogKey,
+        rng: &mut R,
+    ) -> Result<VaultEvent, PayError> {
+        let id = &change.id;
+        let next_key = NextKey {
+            epoch: key.epoch,
+            key: *key.as_bytes(),
+            create_token: self.material.relay.create_token.clone(),
+        };
+        let plain = version::encode(Format::ChangeFile, &next_key).map_err(NodeError::from)?;
+        let mut keys = Vec::new();
+        for member in &self.state.descriptor.members {
+            let pk = member.identity.sig_pk;
+            if change.terms.leaving.contains(&pk) {
+                continue;
+            }
+            let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
+            let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
+            let inner = seal_to(
+                self.me,
+                &member.identity,
+                &pq_key,
+                &context_id(&context),
+                &plain,
+                rng,
+            );
+            let envelope = Envelope::sealed(
+                self.me,
+                &member.identity,
+                self.material.label(),
+                0,
+                Kind::Change,
+                &inner,
+                rng,
+            )
+            .and_then(|envelope| envelope.to_bytes())
+            .map_err(|error| node_error(format!("{error:?}")))?;
+            keys.push((pk, envelope));
+        }
+        Ok(VaultEvent::ChangeJoined {
+            change: *id,
+            joiners,
+            log_key_hash: log_key_hash(key),
+            keys,
+            at: self.facts.now_secs,
+        })
     }
 
     async fn form<R: RngCore + CryptoRng>(
@@ -513,50 +634,36 @@ impl<S: ChainServer> Desk<'_, S> {
                 });
             }
         }
-        let key = self.next_log_key(id, rng)?;
-        let next_key = NextKey {
-            epoch: key.epoch,
-            key: *key.as_bytes(),
-            create_token: self.material.relay.create_token.clone(),
-        };
-        let plain = version::encode(Format::ChangeFile, &next_key).map_err(NodeError::from)?;
-        let mut keys = Vec::new();
-        for member in &self.state.descriptor.members {
-            let pk = member.identity.sig_pk;
-            if change.terms.leaving.contains(&pk) {
-                continue;
+        let relay = self.relay_of(&change)?.with_log_cache(None);
+        for afresh in [false, true] {
+            let key = self.next_log_key(id, afresh, rng)?;
+            let event = self.joined(&change, joiners.clone(), &key, rng)?;
+            let mut ahead = self.state.clone();
+            ahead
+                .apply(ahead.applied, self.my_pk(), event.clone())
+                .map_err(|error| PayError::Node(NodeError::Invalid(error)))?;
+            let formed = ahead
+                .change(id)
+                .and_then(|change| change.formed.clone())
+                .ok_or(PayError::NotFormed)?;
+            node::open_next_log(&relay, self.me, &formed.descriptor, &key, rng).await?;
+            let opened = Box::pin(node::read_next_log(
+                &relay,
+                self.me,
+                &formed.descriptor,
+                &key,
+            ))
+            .await;
+            match opened {
+                Ok(_) => {
+                    let still_fine = StillFine::Forming(&event, &formed.vault_hash);
+                    return self.append(&event, still_fine, rng).await;
+                }
+                Err(error) if afresh => return Err(error.into()),
+                Err(error) => tracing::warn!("opening the new members' log again: {error}"),
             }
-            let pq_key = PqPublic::from_bytes(&member.pq_key).map_err(node_error)?;
-            let context = [NEXT_KEY_CONTEXT, id.as_slice()].concat();
-            let inner = seal_to(
-                self.me,
-                &member.identity,
-                &pq_key,
-                &context_id(&context),
-                &plain,
-                rng,
-            );
-            let envelope = Envelope::sealed(
-                self.me,
-                &member.identity,
-                self.material.label(),
-                0,
-                Kind::Change,
-                &inner,
-                rng,
-            )
-            .and_then(|envelope| envelope.to_bytes())
-            .map_err(|error| node_error(format!("{error:?}")))?;
-            keys.push((pk, envelope));
         }
-        let event = VaultEvent::ChangeJoined {
-            change: *id,
-            joiners,
-            log_key_hash: log_key_hash(&key),
-            keys,
-            at: self.facts.now_secs,
-        };
-        self.append(&event, StillFine::Always, rng).await
+        Ok(())
     }
 
     fn next_key(&self, change: &LoggedChange) -> Result<NextKey, PayError> {
@@ -783,6 +890,9 @@ impl<S: ChainServer> Desk<'_, S> {
             .map(|change| (change.id, change.formed.is_some()))
             .collect();
         for (id, is_formed) in open {
+            if let Err(error) = Box::pin(self.keep_the_room(&id)).await {
+                tracing::warn!("keeping the room of a change: {error}");
+            }
             let tended = if is_formed {
                 Box::pin(self.serve_joiners(&id, rng)).await
             } else if self.found(&id)?.author == self.my_pk() {
@@ -814,6 +924,10 @@ impl<S: ChainServer> Desk<'_, S> {
     ) -> Result<ChangeSigned, PayError> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
         let replaces = &self.facts.still_replaced(&self.state, replaces);
+        let seen_at = match pczts.is_empty() {
+            true => self.facts.tip(),
+            false => seen_at,
+        };
         let approvals: Vec<Approval> =
             self.facts
                 .view_at(&self.state, &self.seed, self.facts.current, |view| {
@@ -843,7 +957,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 })?;
         let timing = Timing {
             tip: self.facts.view.tip,
-            window: self.facts.window,
+            window: self.facts.window.min(APPROVAL_BLOCKS),
             delay: self.rules().map(|rules| rules.delay),
         };
         let proposals = match payment::propose_move(

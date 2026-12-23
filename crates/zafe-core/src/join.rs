@@ -27,7 +27,7 @@ use crate::{
 };
 
 pub const ROOM_PLACES: u16 = 64;
-pub const MOST_PEERS: usize = 16;
+pub const MOST_PEERS: usize = ROOM_PLACES as usize;
 const PAIR_TERMS: &[u8] = b"Zafe change of members: pair v1";
 const MESSAGE_CONTEXT: &[u8] = b"Zafe change message v1";
 const KEYS_SENT: &str = "keys.sent";
@@ -269,14 +269,15 @@ pub async fn join_step<R: RngCore + CryptoRng>(
     let my_pk = me.public().sig_pk;
     relay.join(me, invite.room, invite.join_token).await?;
     let record = own_record(me, invite)?;
-    let peers: Vec<IdentityPublic> = relay
+    let mut peers: Vec<IdentityPublic> = relay
         .members(me, invite.room)
         .await?
         .members
         .into_iter()
         .filter(|member| member.sig_pk != my_pk)
-        .take(MOST_PEERS)
         .collect();
+    peers.sort_by_key(|peer| peer.sig_pk != invite.proposer);
+    peers.truncate(MOST_PEERS);
     let mut words = Vec::new();
     let mut proposer = None;
     for peer in &peers {

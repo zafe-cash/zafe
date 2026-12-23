@@ -1,0 +1,88 @@
+mod two_members;
+
+use rust_lib_zafe::api::{
+    error::{ZafeError, ZafeErrorKind},
+    members,
+    vault_ops::{VaultSource, VaultSourceKind},
+};
+use two_members::{serve, two_member_vault};
+use zafe_core::{link::phone::view_of, relay_client::RelayClient};
+
+const NOBODY: &str = "http://127.0.0.1:9";
+
+fn kind<T>(result: Result<T, ZafeError>) -> ZafeErrorKind {
+    match result {
+        Ok(_) => panic!("expected an error"),
+        Err(error) => error.kind,
+    }
+}
+
+#[test]
+fn member_change_calls_check_their_input_before_any_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    rust_lib_zafe::api::app::init_storage(path("log"), path("vaults"));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let url = serve(&rt, zafe_relay::Relay::new().router());
+    let relay = RelayClient::new(url.clone());
+    let (ids, material) = rt.block_on(two_member_vault(&relay));
+    let seeds = ids[0].seeds().to_bytes();
+    let bytes = material.to_bytes().unwrap();
+    let view = view_of(&material, &url, ids[0].public())
+        .to_bytes()
+        .unwrap();
+    let member = || VaultSource {
+        kind: VaultSourceKind::Member,
+        seeds: seeds.clone(),
+        bytes: bytes.clone(),
+    };
+    let linked = || VaultSource {
+        kind: VaultSourceKind::Linked,
+        seeds: seeds.clone(),
+        bytes: view.clone(),
+    };
+    let nobody = || NOBODY.to_owned();
+    let bad = || "not hex".to_owned();
+    let change = || hex::encode([7u8; 32]);
+
+    assert_eq!(
+        kind(members::member_changes(linked(), nobody())),
+        ZafeErrorKind::NotAvailableYet
+    );
+    assert_eq!(
+        kind(members::propose_member_change(
+            member(),
+            nobody(),
+            vec![bad()],
+            0,
+            2
+        )),
+        ZafeErrorKind::InvalidInput
+    );
+    assert_eq!(
+        kind(members::approve_member_change(member(), nobody(), bad())),
+        ZafeErrorKind::InvalidInput
+    );
+    assert_eq!(
+        kind(members::confirm_joiner_words(
+            member(),
+            nobody(),
+            change(),
+            bad(),
+            "one two three four".into()
+        )),
+        ZafeErrorKind::InvalidInput
+    );
+    assert_eq!(
+        kind(members::dismiss_from_room(
+            member(),
+            nobody(),
+            change(),
+            bad()
+        )),
+        ZafeErrorKind::InvalidInput
+    );
+    assert!(members::read_join_invite("zafe-join-v1:00".into()).is_err());
+    assert!(members::read_join_invite("zafe-invite-v4:00".into()).is_err());
+    assert!(members::approve_member_change(member(), nobody(), change()).is_err());
+}
