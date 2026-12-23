@@ -5,94 +5,106 @@ ROOT = pathlib.Path(__file__).parent
 
 JOURNEYS = [
     (
-        "propose",
-        "1. You propose a payment that has to wait",
-        "Grants is a 2 of 3 vault. You, Maya and Ravi sign. Its policy: up to 50 ZEC in 7 days goes out when 2 approve, anything above goes out 2 days after it is proposed. Every screen is your phone unless a step says otherwise.",
+        "small",
+        "1. A payment within the limit",
+        "Grants is a 2 of 3 vault. You, Maya and Ravi sign. Its policy: up to 50 ZEC in 7 days goes out when 2 approve. Anything over goes out 2 days after it is proposed. Every screen is your phone unless a step says otherwise. One story runs through the page: on Tue, Dec 22 Maya proposes 80 ZEC.",
         [
-            ("1-home/home-idle", "You", "Home. Tap New payment, then pick the payee."),
-            ("2-payment/compose-waits", "You", "Type 80. The wait shows as the amount passes the limit."),
+            ("1-home/home-idle", "You", "Home. Tap New payment, pick the payee."),
+            ("2-payment/compose-within", "You", "Type 12.5."),
+            ("2-payment/review-within", "You", "Tap Finish & review."),
+            ("2-payment/pay-collecting-within", "You", "Tap Propose and approve, unlock. You can take it back until someone else approves."),
+            ("2-payment/request-within", "Other side", "When Maya proposes one, tap Review on your Home card. Yours is the last approval, so it sends."),
+        ],
+    ),
+    (
+        "propose",
+        "2. You propose a payment that has to wait",
+        "Over the limit, so it goes out 2 days after proposing and any signer can cancel it meanwhile.",
+        [
+            ("2-payment/compose-waits", "You", "New payment, type 80. The wait shows as the amount passes the limit."),
             ("2-payment/review-waits", "You", "Tap Finish & review. The date, before you commit."),
-            ("2-payment/pay-collecting", "You", "Tap Propose and approve, unlock. The payment's page."),
-            ("1-home/home-collecting", "You", "Back. It sits under In progress, and the balance says what is set aside."),
+            ("2-payment/pay-collecting", "You", "Tap Propose and approve, unlock."),
+            ("1-home/home-collecting", "You", "Back on Home it is In progress."),
         ],
     ),
     (
         "approve",
-        "2. Maya proposes one and you approve it",
-        "The same payment from the other side.",
+        "3. Maya proposes it and you approve",
+        "The story's payment, from your side.",
         [
-            ("1-home/home-asked", "You", "A notification opens Home. The card names who asks, the payee and the wait. It only reviews."),
-            ("2-payment/request-waits", "You", "Tap Review. Payee first, then the wait. The button says what your approval causes."),
-            ("1-home/home-waiting", "You", "Approve, unlock. Back on Home it is In progress, with a ring that fills as the wait passes."),
-            ("2-payment/pay-waiting", "You", "Tap the row. Amount, when it goes out, to whom, what happened."),
+            ("1-home/home-asked", "You", "A notification opens Home. The card names who asks, the payee and the wait."),
+            ("2-payment/request-waits", "You", "Tap Review. A first payment shows the whole address."),
+            ("1-home/home-waiting", "You", "Tap Approve, unlock. Home shows when it goes out and a ring that fills as the wait passes."),
+            ("2-payment/pay-waiting", "You", "Tap the row."),
             ("1-home/activity", "You", "The Activity tab has the same split."),
         ],
     ),
     (
         "cancel",
-        "3. One signer stops it",
-        "Any one signer can ask to cancel a waiting payment. The cancel is real once the network confirms it, and the screens say so.",
+        "4. A signer stops it",
+        "Cancel payment always means the same thing on a payment that waits. It asks the network to cancel. Until that confirms, the screens say the payment can still go out.",
         [
             ("2-payment/pay-waiting", "You", "Home, In progress, the row. Cancel is never the filled button."),
-            ("2-payment/pay-cancel-confirm", "You", "Tap Cancel payment. The confirm names the payment and who will see it. It promises nothing."),
-            ("2-payment/pay-cancelling", "You", "Unlock. It has to confirm. Until it does, the payment can still go out."),
+            ("2-payment/pay-cancel-confirm", "You", "Tap Cancel payment."),
+            ("2-payment/pay-cancelling", "You", "Tap Cancel payment, unlock."),
             ("1-home/home-cancelling", "You", "Home meanwhile."),
             ("2-payment/pay-cancelled-by-me", "You", "Confirmed. Only now does it say it can't go out."),
-            ("1-home/home-cancelled-mine", "Other side", "When Ravi cancels a payment you proposed, Home says so by name. Tap it."),
+            ("1-home/home-cancelled-mine", "Other side", "When Ravi cancels a payment you proposed, Home says so. Tap the notice."),
             ("2-payment/pay-cancelled-by-other", "Other side", "Its page."),
         ],
     ),
     (
         "policy",
-        "4. Seeing and changing the policy",
+        "5. Seeing and changing the policy",
         "Off by default. A vault that never turns it on gets one row in Settings and one switch in Create.",
         [
             ("3-policy/settings-on", "You", "Settings tab, the vault's group."),
-            ("3-policy/policy-on", "You", "Tap Spending policy. The rule as two cases, and what counts so far."),
+            ("3-policy/policy-on", "You", "Tap Spending policy."),
             ("3-policy/policy-enforced", "You", "Tap How it's enforced."),
-            ("3-policy/policy-change-looser", "You", "Tap Change, type 200. A looser policy waits, and the screen says until when."),
-            ("3-policy/policy-pending", "You", "Tap Propose and approve. The current rule stays in force."),
-            ("3-policy/home-policy-ask", "Other side", "When Maya proposes one, it arrives like a payment."),
-            ("3-policy/policy-ask-looser", "Other side", "Tap Review. The whole new rule, and the old one."),
-            ("3-policy/policy-scheduled", "You", "Two approved. To undo it now takes 2 of 3."),
-            ("1-home/home-changes", "You", "Every signer's Home shows what is coming."),
+            ("3-policy/policy-change-looser", "You", "Close, tap Change, type 200."),
+            ("3-policy/policy-pending", "You", "Tap Propose and approve, unlock."),
+            ("3-policy/home-policy-ask", "Other side", "When Maya proposes one, it arrives on Home."),
+            ("3-policy/policy-ask-looser", "Other side", "Tap Review. Old to new, and whether it is looser."),
+            ("3-policy/policy-scheduled", "You", "Two approved. Undoing it now takes 2 of 3."),
+            ("1-home/home-policy-scheduled", "You", "Every signer's Home shows it coming."),
         ],
     ),
     (
         "create",
-        "5. A new vault",
+        "6. A new vault",
         "Creating and joining keep today's flow.",
         [
-            ("4-setup/create-off", "You", "Welcome, Create a vault. One switch more than today."),
-            ("4-setup/create-on", "You", "Turn it on. The same controls and the rule in words."),
-            ("4-setup/join", "Invited signer", "They open the invite. It shows what they are joining, before the safety words."),
-            ("5-signers/receive", "You", "Home, Receive. The balance is public and the screen says so."),
+            ("4-setup/create-off", "You", "Welcome, Create a vault."),
+            ("4-setup/create-on", "You", "Turn Spending policy on."),
+            ("4-setup/join", "Invited signer", "Their phone. They open the invite."),
+            ("5-signers/receive", "You", "Home, Receive."),
         ],
     ),
     (
         "signers",
-        "6. Replacing a signer",
-        "Ravi lost his phone and has no backup. The vault gets a new address and all the money moves. Nobody can approve until the new signer has joined, compared words and saved a backup.",
+        "7. Replacing a signer",
+        "Ravi lost his phone and has no backup. The vault gets a new address and the money moves 2 days after the first approval. On other people's phones you are Alex.",
         [
-            ("5-signers/signers", "You", "Signers tab. Each row has a menu."),
+            ("5-signers/signers", "You", "Signers tab."),
             ("5-signers/signer-menu", "You", "Tap Ravi."),
-            ("5-signers/replace", "You", "Tap Replace Ravi. What will happen, before anything is proposed."),
-            ("5-signers/invite", "You", "Tap Propose and invite. Send it to Nina."),
-            ("5-signers/change-proposed", "You", "Done. Nothing changes until she joins."),
-            ("5-signers/nina-join", "Nina", "Her phone. She opens the invite. On it you are Alex."),
-            ("5-signers/nina-words", "Nina", "Join vault. Four words with each signer."),
-            ("5-signers/home-change-joined", "You", "Your Home once she has joined."),
+            ("5-signers/replace", "You", "Tap Replace Ravi."),
+            ("5-signers/invite", "You", "Tap Propose and invite, unlock. Send it to Nina."),
+            ("5-signers/change-proposed", "You", "Tap Done."),
+            ("5-signers/nina-join", "Nina", "Her phone. She opens the invite."),
+            ("5-signers/nina-words", "Nina", "Tap Join vault. She confirms her words with you."),
+            ("5-signers/home-change-joined", "You", "Your Home. Someone holds her invite. The words will say if it is her."),
             ("5-signers/change-step-words", "You", "Tap Review. Three steps, one button at a time."),
-            ("5-signers/change-words", "You", "Compare on a call."),
-            ("5-signers/change-step-backup", "You", "They match. Next, your new backup, through the app's Back up flow."),
-            ("5-signers/nina-backup", "Nina", "She has to save hers too. Nobody can approve before."),
+            ("5-signers/change-words", "You", "Tap Compare safety words."),
+            ("5-signers/change-step-backup", "You", "Tap They match. Next, your new backup, through the app's Back up flow."),
+            ("5-signers/nina-backup", "Nina", "She saves hers."),
             ("5-signers/change-step-approve", "You", "Now Approve is live, with the date."),
-            ("5-signers/change-scheduled", "You", "Maya approved too. The move waits."),
-            ("5-signers/home-change-waiting", "You", "Home until it moves. No payments, and the row says why."),
-            ("5-signers/receive-during", "You", "Receive, meanwhile."),
+            ("5-signers/nina-ready", "Nina", "All she can know."),
+            ("5-signers/change-scheduled", "You", "Maya approved too."),
+            ("5-signers/home-change-waiting", "You", "Home until it moves."),
+            ("5-signers/receive-during", "You", "Tap Receive."),
             ("5-signers/home-after-change", "You", "Moved."),
-            ("5-signers/receive-new", "You", "Tap the notice. The new address and the warning about the old one."),
-            ("5-signers/nina-home", "Nina", "Her Home. She is in."),
+            ("5-signers/receive-new", "You", "Tap the notice."),
+            ("5-signers/nina-welcome", "Nina", "Her phone, the moment the vault moved."),
         ],
     ),
 ]
@@ -101,92 +113,97 @@ STATES = [
     (
         "A payment that doesn't get its approvals",
         [
-            ("2-payment/pay-unapproved", "Your own approval didn't go through."),
-            ("2-payment/pay-declined-by-me", "After you tap Decline you land here. A decline is a vote, so Cancel is offered."),
-            ("2-payment/pay-declined", "Enough signers declined. The approval already given still works, and it says until when."),
-            ("2-payment/pay-not-approved", "Approve-by passed. Proposing again replaces it, so only one can go out."),
-            ("2-payment/pay-stopped", "You took your own proposal back."),
-            ("2-payment/pay-expired", "Truly over."),
+            ("2-payment/pay-unapproved", "Proposer. Your own approval didn't go through. Tap Approve."),
+            ("2-payment/pay-declined-by-me", "You tapped Decline on the request and land here. You can change your mind, or cancel."),
+            ("2-payment/pay-declined", "Any signer, from Activity. Enough declined, so Zafe has closed it."),
+            ("2-payment/pay-not-approved", "Proposer, from Activity. The first day passed. Propose again or cancel."),
+            ("2-payment/pay-taken-back", "Proposer. You tapped Take back on a payment that doesn't wait."),
+            ("2-payment/pay-expired", "Any signer, from Activity. Over."),
         ],
     ),
     (
-        "When a wait ends badly",
+        "A cancel or a send that goes wrong",
         [
-            ("1-home/home-ready", "The wait ended and no phone was on to send it."),
-            ("2-payment/pay-ready", "Tap the card. Any signer sends it, before a stated time."),
-            ("2-payment/pay-sending", "Sent to the network. It says Sent only when confirmed."),
-            ("2-payment/pay-cancelling-needs-phone", "In a 3 of 5 vault a cancel can need more signers' phones first."),
-            ("2-payment/pay-sent-anyway", "A cancel that lost."),
-            ("2-payment/pay-cancelled-no-name", "Its cancel confirmed, and no signer's Zafe asked."),
-            ("2-payment/pay-money-gone", "Its money was spent by something Zafe doesn't know. Never called cancelled."),
+            ("2-payment/pay-cancelling-needs-phone", "You proposed it, nobody else approved, you tapped Cancel payment. Tap Tell them."),
+            ("2-payment/pay-cancel-failed", "You tapped Cancel payment with no connection. Tap Try again."),
+            ("2-payment/review-cancelling-first", "Proposer, paying the same address while the last payment is still cancelling."),
+            ("1-home/home-offline", "Any signer who opens the app offline."),
+            ("2-payment/pay-sent-anyway", "Any signer, from a notification. The cancel lost."),
+            ("2-payment/pay-cancelled-no-name", "Any signer, from Activity. Cancelled, and not from Zafe."),
+            ("2-payment/pay-money-gone", "Any signer, from the Home alert. Its money left another way."),
+            ("1-home/home-ready", "Any signer. The wait ended and no phone sent it. Tap Send now."),
+            ("2-payment/pay-ready", "Or tap the card."),
+            ("2-payment/pay-sending", "After Send now. It says Sent only when confirmed."),
         ],
     ),
     (
-        "This phone won't approve it",
+        "A request this phone won't approve",
         [
-            ("2-payment/request-refused-again", "Another payment took its place."),
-            ("2-payment/request-refused-time", "The server's time can't be trusted now."),
-            ("2-payment/request-refused-mismatch", "What would be signed isn't what is shown."),
-            ("2-payment/request-more-needed", "A 3 of 5 vault. Yours isn't the last approval, so the button is plain Approve."),
-            ("2-payment/request-within", "Within the limit and yours is the last. Approve and send."),
+            ("2-payment/request-dont", "Approver, from the Home card. What would be signed isn't what is shown."),
+            ("2-payment/request-cant-check", "Approver. This phone can't judge right now."),
+            ("2-payment/request-over", "Approver. Another payment took its place."),
         ],
     ),
     (
         "Two payments, one can go out",
         [
-            ("2-payment/review-pair", "Together they would pass the limit. The sum is shown."),
-            ("2-payment/review-same-money", "Or both would spend the same money."),
-            ("2-payment/pay-pair", "The page of one of them."),
-            ("2-payment/pay-pair-lost", "Afterwards, on the one that lost."),
-            ("2-payment/compose-held", "Not enough free, and which payment holds it."),
-            ("1-home/home-both", "Something to do and something in motion."),
-            ("1-home/home-server-behind", "The server is behind, so dates say about."),
+            ("2-payment/review-pair", "Proposer, on Review, when the quote says they share money."),
+            ("2-payment/pay-pair", "Proposer, after proposing."),
+            ("2-payment/pay-pair-lost", "Proposer, from Activity, after the other went out."),
+            ("2-payment/compose-held", "Proposer, typing more than is free."),
+            ("1-home/home-both", "Any signer. Something to do and something in motion."),
+            ("1-home/home-server-behind", "Any signer. The server is behind, so dates say about."),
         ],
     ),
     (
         "Policy, the other cases",
         [
-            ("3-policy/settings-off", "Off."),
-            ("3-policy/policy-off", "Tap the row. What it would do."),
-            ("3-policy/policy-set", "Set a policy."),
-            ("3-policy/policy-change-stricter", "A stricter change applies when approved."),
-            ("3-policy/policy-ask-stricter", "The approver's view of it."),
-            ("3-policy/policy-ask-off", "Turning it off waits too."),
-            ("3-policy/policy-on-3of4", "With 3 of 4 a cancel is weaker, and the screen says so."),
+            ("3-policy/settings-off", "Settings, policy off."),
+            ("3-policy/policy-off", "Tap Spending policy."),
+            ("3-policy/policy-set", "Tap Set a policy."),
+            ("3-policy/policy-change-stricter", "Tap Change on a set policy, type 20."),
+            ("3-policy/policy-ask-stricter", "Approver, from the Home card."),
+            ("3-policy/policy-ask-off", "Approver. Maya tapped Turn off."),
         ],
     ),
     (
         "Signers, the other sides and cases",
         [
-            ("5-signers/home-change-ask", "Another signer proposed the change."),
-            ("5-signers/change-ask", "Tap Review. The same three steps."),
-            ("5-signers/change-ask-last", "Yours is the last approval."),
-            ("5-signers/change-words-confirm", "They don't match asks first."),
-            ("5-signers/change-words-differ", "Then says what to do."),
-            ("5-signers/nina-ready", "Nina, ready and waiting."),
-            ("5-signers/leaver-home", "The signer being replaced. On his phone you are Alex."),
-            ("5-signers/leaver-page", "He can't stop it alone, and the page says what it takes."),
-            ("5-signers/leaver-after", "After the move."),
-            ("5-signers/add", "Add a signer."),
-            ("5-signers/remove", "Remove one."),
-            ("5-signers/change-ask-remove", "Its request. No words to compare."),
-            ("5-signers/change-ask-no-policy", "A vault with no policy moves at once."),
-            ("5-signers/signers-after", "Afterwards. A signer who didn't approve is asked to back up before Receive shows the address, as the app does today."),
-            ("5-signers/home-late-money", "Money arrived at the old address and can be moved."),
+            ("5-signers/home-change-ask", "Your Home when Maya proposes the change."),
+            ("5-signers/change-ask", "Tap Review. The newcomer shows with the name she gave and her key."),
+            ("5-signers/change-ask-last", "After your words and backup, when Maya already approved."),
+            ("5-signers/change-ask-with-payment", "The same request while the 80 ZEC payment waits."),
+            ("5-signers/change-ask-strands", "A change after which late money at the old address is stuck."),
+            ("5-signers/change-words-confirm", "Tap They don't match."),
+            ("5-signers/change-words-differ", "Tap They differ."),
+            ("5-signers/change-cancel-ask", "Maya tapped Cancel the change. Your card, Review."),
+            ("5-signers/change-ended", "Proposer, from Activity. Nobody gave the second approval."),
+            ("5-signers/nina-ended", "Nina's phone when that happens."),
+            ("5-signers/replace-blocked", "Tap Replace while a policy change is scheduled."),
+            ("5-signers/leaver-home", "Ravi's phone, if he still had one. He sees it from the proposal on."),
+            ("5-signers/leaver-page", "He taps the row."),
+            ("5-signers/leaver-after", "His phone after the move."),
+            ("5-signers/add", "Signers, Add a signer."),
+            ("5-signers/remove", "A signer's menu, Remove."),
+            ("5-signers/change-ask-remove", "Its request on another signer's phone."),
+            ("5-signers/change-ask-no-policy", "The request in a vault with no policy."),
+            ("5-signers/signers-after", "Signers tab after the move."),
+            ("5-signers/home-late-money", "Money arrived at the old address. Tap Move it here."),
             ("5-signers/home-late-stuck", "It arrived and this vault's signers can't move it."),
+            ("2-payment/pay-dropped", "A payment still collecting approvals when the signers changed."),
         ],
     ),
 ]
 
 CHECKS = [
-    "1-home_home-waiting",
-    "1-home_home-asked",
-    "2-payment_request-waits",
-    "2-payment_pay-waiting",
-    "2-payment_pay-cancel-confirm",
-    "3-policy_policy-ask-looser",
-    "5-signers_change-ask",
-    "5-signers_change-step-approve",
+    "1-home_home-waiting_360_2x_dark",
+    "2-payment_request-waits_360_2x_dark",
+    "2-payment_request-waits_360_2x_end",
+    "2-payment_pay-waiting_360_2x_dark",
+    "2-payment_pay-waiting_360_2x_light",
+    "2-payment_pay-cancel-confirm_360_2x_light",
+    "3-policy_policy-ask-looser_360_2x_light",
+    "5-signers_change-step-approve_360_2x_light",
 ]
 
 
@@ -212,7 +229,7 @@ def main():
         for path, _ in items:
             assert (ROOT / f"screens/{path}_dark.jpg").exists(), path
     for name in CHECKS:
-        assert (ROOT / f"checks/{name}_360_2x_dark.jpg").exists(), name
+        assert (ROOT / f"checks/{name}.jpg").exists(), name
 
     nav = "".join(
         f'<a href="#{key}">{esc(title.split(". ", 1)[1])}</a>' for key, title, _, _ in JOURNEYS
@@ -230,7 +247,7 @@ def main():
         for title, items in STATES
     )
     checks = "".join(
-        f'<figure class="small"><img loading="lazy" src="checks/{name}_360_2x_dark.jpg" alt="{name} at 360 by 640, text 2.0"></figure>'
+        f'<figure class="small"><img loading="lazy" src="checks/{name}.jpg" alt="{name}"></figure>'
         for name in CHECKS
     )
     page = TEMPLATE.replace("{{nav}}", nav).replace("{{journeys}}", journeys)
@@ -245,7 +262,8 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zafe vaults: payments that wait, a spending policy, changing signers</title>
 <style>
-:root { color-scheme: dark; --bg:#0b0e0e; --card:#141919; --line:#263030; --text:#e9efee; --dim:#9aa8a6; --teal:#4fdcd0; }
+:root { color-scheme: dark; --bg:#0b0e0e; --card:#141919; --line:#263030; --text:#e9efee; --dim:#9aa8a6; --teal:#4fdcd0; --nav:rgba(11,14,14,.92); }
+body.light { color-scheme: light; --bg:#f2f5f5; --card:#ffffff; --line:#d5dddc; --text:#0f1414; --dim:#52605e; --teal:#00766c; --nav:rgba(242,245,245,.92); }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header, section, footer { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
@@ -256,7 +274,7 @@ h3 { font-size: 17px; margin: 36px 0 12px; color: var(--text); }
 p { max-width: 720px; color: var(--dim); margin: 0 0 12px; }
 p.lede { font-size: 17px; }
 b, strong { color: var(--text); font-weight: 600; }
-nav { position: sticky; top: 0; z-index: 2; background: rgba(11,14,14,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); margin-top: 32px; }
+nav { position: sticky; top: 0; z-index: 2; background: var(--nav); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); margin-top: 32px; }
 nav > div { max-width: 1180px; margin: 0 auto; padding: 10px 24px; display: flex; gap: 18px; align-items: center; }
 nav .links { display: flex; gap: 18px; overflow-x: auto; white-space: nowrap; flex: 1; }
 nav a { color: var(--dim); text-decoration: none; font-size: 14px; }
@@ -296,7 +314,7 @@ code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text); 
 <div class="grid">
 <div class="box"><h4>What is new in the product</h4><p>A vault can set a spending policy. Past a limit, a payment goes out 2, 4 or 8 days after it is proposed. While it waits, any one signer can ask to cancel it. Changing signers moves the money to a new address.</p></div>
 <div class="box"><h4>What the design has to do</h4><p>A wait nobody notices protects nothing. So every signer always sees what is about to happen to the money, on which date, and what they can do about it. Vaults that leave the policy off see almost none of this.</p></div>
-<div class="box"><h4>How to read this page</h4><p>Six journeys, in order. Each step says whose phone it is and what was tapped. Then the other states, motion, small phones, notifications and what is open. The switch on the right changes the theme. Click a phone for full size.</p></div>
+<div class="box"><h4>How to read this page</h4><p>Seven journeys, in order. Each step says whose phone it is and what was tapped. Then the other states, motion, small phones, notifications and what is open. The switch on the right changes the theme. Click a phone for full size.</p></div>
 </div>
 </header>
 <nav><div><div class="links">{{nav}}<a href="#states">Other states</a><a href="#motion">Motion</a><a href="#small">Small phones</a><a href="#notify">Notifications</a><a href="#why">Decisions</a><a href="#open">Open</a></div><button id="theme" type="button">Light theme</button></div></nav>
@@ -307,7 +325,7 @@ code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text); 
 <table>
 <tr><th>Part</th><th>What it holds</th></tr>
 <tr><td>What</td><td>The amount, or the change in words.</td></tr>
-<tr><td>Next</td><td>One line with a ring that fills as the wait passes. What happens next and the date. It says "would" until approvals decide it, and it never says a payment is stopped before the network has confirmed that.</td></tr>
+<tr><td>Next</td><td>One line with a ring that fills as the wait passes. What happens next and the day. The time of day shows only in the last 24 hours. It says "would" until approvals decide it, and it never says a payment is stopped before the network has confirmed that.</td></tr>
 <tr><td>To whom</td><td>The payee, as one tappable line that never loses its end.</td></tr>
 <tr><td>What happened</td><td>The app's existing timeline, with a time on every line.</td></tr>
 <tr><td>Actions</td><td>At most one filled button, and its label says what it causes. Cancel is never the filled one.</td></tr>
@@ -355,13 +373,13 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 
 <section id="small">
 <h2>Small phones, large text</h2>
-<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0, top and scrolled to the end, with no overflow. At 2.0 on this size the buttons of a request come after the content, so the payee and the terms are on screen before Approve is. Larger phones at 2.0 and sizes between 1.0 and 2.0 were not rendered. Titles, the balance line and notices wrap. The date and the payee are never cut. These need four small changes to widgets the whole app uses, listed in DESIGN.md.</p>
+<p>Every screen was rendered at 360 by 640 with text at 1.0 and 2.0 in both themes, top and scrolled to the end. Nothing overflows its box. At 2.0 on this size the buttons of a request come after the content. Still cut or broken at 2.0, all in widgets the app ships today and listed in DESIGN.md: a signer's short key, the Leaves chip, the value on a Settings row, the vault name beside the sync label, and Received in a row. Larger phones at 2.0 and sizes between were not rendered. The motion clips are dark only.</p>
 <div class="strip">{{checks}}</div>
 </section>
 
 <section id="notify">
 <h2>Notifications</h2>
-<p>System UI, so not drawn. On a locked phone they show no amount, payee, name or vault. The full line shows after unlock. A phone that is off hears nothing until it is on, which is why Home repeats all of it.</p>
+<p>System UI, so not drawn. On a locked phone they show no amount, payee, name or vault. The full line shows after unlock. Some follow the chain, so a phone checks in the background and they can arrive late. Home repeats all of it.</p>
 <table>
 <tr><th>When</th><th>Locked</th><th>Unlocked</th></tr>
 <tr><td>A payment is proposed</td><td>Zafe: a payment needs you</td><td>Grants: Maya asks to send 80 ZEC to u1k3v8m .... f6d8s0a. It would wait until Thu, Dec 24.</td></tr>
@@ -382,10 +400,10 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 <div class="grid">
 <div class="box"><h4>Home is the queue</h4><p>What needs me, then what is in motion, then what happened. A separate queue tab was tried as a real render and showed no date on a small phone (<code>lowfi/</code>).</p></div>
 <div class="box"><h4>The card only reviews</h4><p>Nothing is approved or declined from Home. The request shows the payee first.</p></div>
-<div class="box"><h4>Decline is a vote, Cancel is a stop</h4><p>After Decline you land on the payment's page, which says who can still approve and offers Cancel. A cancel on the request itself was rejected. Before the approvals are in, it would promise more than it does.</p></div>
+<div class="box"><h4>Two verbs for stopping</h4><p>Cancel stops it for everyone. It exists on payments that wait, and on changes where it takes 2 of 3. Take back withdraws your own proposal before anyone else approved. After Decline you land on the payment's page, where your vote and Cancel both are.</p></div>
 <div class="box"><h4>No word is ahead of the network</h4><p>Stopped, Cancelling, Cancelled, Not approved, Expired, Sending and Sent are different states. "It can't go out" appears only when that is true.</p></div>
 </div>
-<p>Three reviewers read the first version cold. Their findings and what was done with each are in <code>review/</code>. Sources for the earlier research are in <code>RESEARCH.md</code>. Several help centres refused automated reading, and that file says which claims rest on a search summary.</p>
+<p>Three reviewers read the first version cold. Two more reviewed the second. Their findings and what was done with each are in <code>review/</code>. Sources for the earlier research are in <code>RESEARCH.md</code>. Several help centres refused automated reading, and that file says which claims rest on a search summary.</p>
 </section>
 
 <section id="open">
@@ -395,7 +413,7 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 <li><b>Shown as text only.</b> Notifications, the backup step itself (the app's existing flow), and the reworded "How it's protected".</li>
 <li><b>The cancel is not a guarantee.</b> It needs enough signers' apps to add their part and the network to confirm it in time. The screens say what it is waiting for, and "Sent anyway" when it loses.</li>
 <li><b>One signer can cancel every waiting payment.</b> The remedy is removing them, which takes k approvals and moves the money. Said once, in "How it's enforced".</li>
-<li><b>Open.</b> Whether a declined vote can be changed. Whether money can be received at the new address during the wait. What a waiting payment does when a signer change is approved over it. Whether "around 10:00" is honest over an 8-day wait.</li>
+<li><b>Open.</b> Whether someone who left can help move late money (today they can't in Zafe). Whether money can be received at the new address during the wait.</li>
 <li><b>Not checked.</b> A real device, haptics and sound, screen readers, right-to-left languages, the desktop app.</li>
 </ul>
 <p>The full specification is in <code>DESIGN.md</code>. The audit of the shipped app and the earlier drafts is in <code>AUDIT.md</code>.</p>
@@ -407,6 +425,7 @@ let theme = 'dark';
 button.addEventListener('click', () => {
   theme = theme === 'dark' ? 'light' : 'dark';
   button.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+  document.body.classList.toggle('light', theme === 'light');
   for (const el of document.querySelectorAll('[data-s]')) {
     const path = el.dataset.s + '_' + theme + '.jpg';
     if (el.tagName === 'IMG') el.src = path; else el.href = path;

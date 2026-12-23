@@ -318,6 +318,61 @@ send, `sent` as today; one `HapticFeedback.lightImpact()` when a cancel is broad
 (buttons fade 120 ms, then size 250 ms). The recording shows a simpler stand-in, a cross-fade in
 place. When other cards remain in Needs you, the card leaves and the row enters 120 ms later.
 
+### 5.10 Round 3: the settled rules, and what changed
+
+The coordinator settled twelve rules after review 2. Where sections 5.1 to 5.9 differ, these hold.
+
+- **Cancel and take back.** On a payment that waits, "Cancel payment" always asks the network cancel,
+  at any number of approvals and for the proposer too: Cancelling (names whose phones are needed,
+  "Tell them" shares a line), then Cancelled. Never Stopped. On a payment that doesn't wait the
+  proposer has "Take back" while nobody else approved; its page ("Taken back") isn't struck through
+  until it expires. There is no other cancel for it.
+- **Declined** by enough signers is closed in Zafe. Before that a decliner sees "Approve instead".
+- **Propose again** spends the old payment's money when it can; "Proposing again replaces this one."
+  shows only when the quote says so, otherwise "The old one can still go out until <date>." While a
+  payment is Cancelling it isn't offered, and a new payment to the same address or needing its money
+  is refused: "Finish cancelling the last payment first" (`review-cancelling-first`).
+- **Dates.** Day only. The time of day appears in the last 24 hours ("today, around 14:00"). Payment
+  dates run from the proposal, a move date from the first approval.
+- **Cancelled's second line** follows what ended it: its cancel ("Cancelled Dec 23, 14:31"), expiry,
+  another payment, a signer change.
+- **Refusals**, by core's reason: *don't approve anywhere* (output, fee or burn mismatch) = warning
+  card "Don't approve this / It isn't the payment shown. Tell Maya and Ravi." with Cancel payment when
+  it waits; *this phone can't check it now* (clock, stale server, unknown money, update needed,
+  restored phone on an older policy) = pill, with the reason as one line ("Its clock and the server
+  disagree." / "It hasn't seen this money yet." / "Update Zafe." / "It follows the older policy until
+  <date>."); *over* (closed, a rival got ahead, the policy changed) = pill "Can't be approved" and who
+  must propose again.
+- **First payment** to an address shows the whole address in groups, on the request. Hidden on a
+  phone with no sent history of its own (a new signer).
+- **Signer change.** "No new payments" (and no new approvals) from approval; approved and waiting
+  payments go out as planned and their money stays behind; half-approved ones are dropped
+  (`pay-dropped`). The strip gives what moves and what stays as two numbers. A policy change and a
+  signer change can't run together; whichever is started second shows the alert on `replace-blocked`
+  and a disabled button (the policy editor shows "Signers are changing. The policy can change after
+  <date>."). The joiner appears as "Someone joined with Nina's invite" until this phone's words
+  matched, and on other signers' phones as her self-given name with her key. Stopping an approved
+  change is "Cancel the change (2 of 3)" and arrives as a request (`change-cancel-ask`). A change
+  nobody finished ends as `change-ended` ("Not finished in time / Nothing moved") and, on the joiner's
+  phone, `nina-ended`. Other ends use the same page with one line: "Taken back by Alex", "The policy
+  changed. Propose it again.", "Another change was approved."
+- **Joiner.** Invite: vault, k of n, policy, "Alex invites you". Her words with the proposer need her
+  own "They match"; other signers show by key. Then backup, then "Waiting for the signers to
+  approve". When the vault has moved: `nina-welcome`, the doorway art, "You're a signer of Grants",
+  one button.
+- **Leaver.** Sees the change from the proposal as an In progress row. After: "Your key still opens
+  the old address. Keep your backup." Removing the vault asks first with that same sentence.
+- **Restore before replace.** The Replace plan opens with "Has Ravi got his backup?".
+- **Not drawn, same layouts:** two joiners on one invite (two word cards, "Only one of them is Nina");
+  Receive between the move and the switch ("The new address shows in a few minutes."); the first
+  approver's Home line "No new payments from this phone until the change is decided".
+- **Offline.** "Offline" in place of Synced and one alert: "No connection / Shown as of <time>.
+  Nothing can be approved or cancelled." A cancel that couldn't be sent stays on the Waiting page
+  with "The cancel wasn't sent" and Try again.
+
+Shots removed: `review-same-money`, `request-more-needed`, `policy-on-3of4`, `pay-stopped`,
+`home-changes`, `nina-home`. Added: the ten listed in `review/response-2.md`.
+
 ## 6. Rounds
 
 | Round | What I looked at | Found | Changed |
@@ -335,6 +390,7 @@ Remaining, minor, not fixed (shipped widgets, listed for `lib`): screen titles c
 to two lines); `SignerTag` clips at 2.0 (fixed 24 px height); a signer's key wraps under the name at
 2.0; `BalanceCard`'s second line and `NoticeCard`'s title cut at 2.0.
 | 7 | three cold reviews (`review/safety-1.md`, `usability-1.md`, `craft-1.md`) | 7 blockers and 44 majors between them; the three themes were words ahead of the network, a request that hid the payee at large text, and pages that all looked alike | the second version above; every finding answered in `review/response-1.md` |
+| 9 | two more cold reviews (`review/fresh-2.md`, `truth-2.md`) and twelve settled rules | 4 blockers, 24 majors; themes: one word for two kinds of cancel, the policy request led with the old number, the signer screens showed what phones can't know, dates against their own rule | section 5.10; `review/response-2.md` |
 | 8 | every screen of the second version, dark, at about half size on sheets of six; 2.0 text for all on sheets of ten | "Dec 23" and "10:00" orphaned; address broke mid-way in rows; pair review used the wrong memo | no-break joins; fixture fixed |
 
 ## 7. Open questions
@@ -390,6 +446,8 @@ The ring is a 20-line painter in the prototype. `AppLoadingIcon` already paints 
 stroke; the build should reuse it with a fixed sweep.
 
 ## 9. Facts needed from core and the bridge
+
+Also needed, from truth-2's build list and not repeated here: items 5 to 8, 10, 12 to 16, 18 and 21 to 24 of `review/truth-2.md` part 2 (times on every line, per-payment held amount, the quote's `replaces` and why it competes, the cancel call's outcome, the invite again, the joiner's name, the move date before approval, reasons a change can't go on, a cached overview for offline).
 
 The coordinator is adding: a cancel asked but not sendable, with its signatures; what spent a
 payment's coins; "not approved in time" apart from "expired", each with a height; "propose again"
