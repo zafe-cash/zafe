@@ -67,6 +67,7 @@ pub enum ZafeErrorKind {
     PaymentOver,
     BadChainData,
     MembersChanging,
+    PaymentsInTheWay,
     MovedToNewMembers,
     MemberChangeNotReady,
     SaveNextVaultFirst,
@@ -309,6 +310,7 @@ impl From<PayError> for ZafeError {
             ),
             PayError::MemoTooLong => (ZafeErrorKind::InvalidInput, None),
             PayError::MembersChanging => (ZafeErrorKind::MembersChanging, None),
+            PayError::PaymentsInTheWay(_) => (ZafeErrorKind::PaymentsInTheWay, None),
             PayError::Moved => (ZafeErrorKind::MovedToNewMembers, None),
             PayError::NotReady { .. } | PayError::NotFormed => {
                 (ZafeErrorKind::MemberChangeNotReady, None)
@@ -322,6 +324,10 @@ impl From<PayError> for ZafeError {
             PayError::AskAMember => (ZafeErrorKind::AskAMemberForVault, None),
             _ => (ZafeErrorKind::Other, None),
         };
+        if let PayError::PaymentsInTheWay(payments) = &e {
+            let ids: Vec<String> = payments.iter().map(ToString::to_string).collect();
+            return Self::new(kind, ids.join(" "));
+        }
         Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))
     }
 }

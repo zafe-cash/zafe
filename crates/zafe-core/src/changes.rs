@@ -28,8 +28,7 @@ use crate::{
     moves::normalize_relay_url,
     node::{self, NodeError, VaultMaterial, VaultRelay},
     payments::{
-        note_changes, own_key, refused, AsOf, Desk, Facts, PayError, PaymentStatus, StillFine,
-        Tried,
+        note_changes, own_key, refused, Desk, Facts, PayError, PaymentStatus, StillFine, Tried,
     },
     pq::PqPublic,
     relay_client::RelayClient,
@@ -240,33 +239,57 @@ impl Facts {
             .iter()
             .flat_map(|moves| moves.payments.clone())
             .collect();
-        let as_of = self.as_of(state, change, moving);
+        let as_of = moving.logged_at;
         self.view_as_of(state, seed, self.current, &other_sets, as_of, |view| {
             check_move(view, &moving.pczts, &formed.next, &replaces, seen_at)
                 .map_err(PayError::Refused)
         })
     }
 
-    pub(crate) fn late_coins_can_follow(state: &VaultState, change: &LoggedChange) -> bool {
-        let staying = state
+    pub(crate) fn in_the_way(&self, state: &VaultState, staying: usize) -> Vec<TxId> {
+        if staying >= usize::from(state.descriptor.threshold) {
+            return Vec::new();
+        }
+        let history = &self.view.history;
+        state
+            .payments
+            .values()
+            .filter(|payment| !matches!(payment.purpose, Purpose::Move { .. }))
+            .filter(|payment| payment.is_fully_approved())
+            .filter(|payment| {
+                let live = &payment.live;
+                let is_settled = |height: Option<u32>| height.is_some_and(|at| self.is_deep(at));
+                match history.mined_at(&live.id) {
+                    Some(height) => !self.is_deep(height),
+                    None => {
+                        live.can_be_mined(self.tip())
+                            && !is_settled(history.spent_elsewhere(&live.id, &live.coins))
+                    }
+                }
+            })
+            .map(|payment| payment.live.id)
+            .collect()
+    }
+
+    fn staying(state: &VaultState, leaving: &[[u8; 32]]) -> usize {
+        state
             .descriptor
             .members
             .iter()
-            .filter(|member| change.stays(&member.identity.sig_pk))
-            .count();
-        staying >= usize::from(state.descriptor.threshold)
+            .filter(|member| !leaving.contains(&member.identity.sig_pk))
+            .count()
     }
 
-    pub(crate) fn as_of(
+    pub(crate) fn nothing_in_the_way(
         &self,
         state: &VaultState,
-        change: &LoggedChange,
-        moving: &Moving,
-    ) -> Option<AsOf> {
-        moving.logged_at.map(|index| AsOf {
-            index,
-            forgets_later_holds: Self::late_coins_can_follow(state, change),
-        })
+        leaving: &[[u8; 32]],
+    ) -> Result<(), PayError> {
+        let blocking = self.in_the_way(state, Self::staying(state, leaving));
+        match blocking.is_empty() {
+            true => Ok(()),
+            false => Err(PayError::PaymentsInTheWay(blocking)),
+        }
     }
 
     fn is_late(&self, state: &VaultState, moves: &MoveSet) -> bool {
@@ -281,7 +304,22 @@ impl Facts {
             })
     }
 
-    pub(crate) fn is_taken_by_a_move(&self, state: &VaultState, payment: &LoggedPayment) -> bool {
+    pub(crate) fn is_taken_by_a_move(
+        &self,
+        state: &VaultState,
+        payment: &LoggedPayment,
+        tapped_by: Option<&[u8; 32]>,
+    ) -> bool {
+        let proposer = payment.live.proposer;
+        let wanted_by_another = tapped_by.is_some_and(|me| *me != payment.author)
+            || payment.cancel.as_ref().is_some_and(|cancel| {
+                cancel.asked_by.is_some_and(|asked| asked != payment.author)
+                    || cancel
+                        .signatures
+                        .iter()
+                        .any(|signature| signature.member != proposer)
+            });
+        let is_alone = !payment.live.approved_by_another() && !wanted_by_another;
         let takes = |moves: &MoveSet| {
             let shares_a_coin = moves
                 .payments
@@ -293,7 +331,7 @@ impl Facts {
             shares_a_coin
                 && !moves.payments.contains(&payment.live.id)
                 && !payment.held_before(moves.index)
-                && ((came_later && is_approved) || !payment.live.approved_by_another())
+                && ((came_later && is_approved) || is_alone)
                 && self.can_still_move(state, moves).is_some()
         };
         state
@@ -362,6 +400,7 @@ impl Facts {
             Some((other, _)) if other.id != *id => return Err(PayError::MembersChanging),
             _ => {}
         }
+        self.nothing_in_the_way(state, &change.terms.leaving)?;
         let (book, tip) = (self.policy(state), self.tip());
         let in_force = book.in_force(tip).map(PolicyTerms::from);
         if in_force != change.terms.policy || book.next_start(tip).is_some() {
@@ -643,6 +682,8 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<[u8; 32], PayError> {
         self.facts.may_change_policy(&self.state)?;
+        self.facts
+            .nothing_in_the_way(&self.state, &request.leaving)?;
         Box::pin(self.catch_up_sets(rng)).await?;
         let (book, tip) = (self.rule_book(), self.facts.tip());
         if book.next_start(tip).is_some() {
@@ -1222,7 +1263,7 @@ impl<S: ChainServer> Desk<'_, S> {
         };
         let other_sets = self.other_sets_of(change);
         let current = self.facts.current;
-        let as_of = self.facts.as_of(&self.state, change, moving);
+        let as_of = moving.logged_at;
         let approvals: Vec<Approval> = self.facts.view_as_of(
             &self.state,
             &self.seed,
@@ -1263,15 +1304,6 @@ impl<S: ChainServer> Desk<'_, S> {
             .collect()
     }
 
-    fn is_being_cancelled(&self, moves: &MoveSet, coin: &CoinId) -> bool {
-        self.state.payments.values().any(|payment| {
-            payment.live.stays_out_of_moves
-                && payment.live.coins.contains(coin)
-                && !moves.payments.contains(&payment.live.id)
-                && self.facts.is_live(&payment.live)
-        })
-    }
-
     fn pick(&self, change: &LoggedChange) -> Result<Picked, PayError> {
         let me = self.my_id()?;
         let coins_of = |checked: &CheckedMove| -> Vec<CoinId> {
@@ -1296,8 +1328,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 continue;
             };
             let is_signed_already = moves.approvers.contains(&me);
-            let mut coins = coins_of(&checked);
-            coins.retain(|coin| !self.is_being_cancelled(moves, coin));
+            let coins = coins_of(&checked);
             let picked = Picked {
                 moving,
                 set: Some(moves.id),
