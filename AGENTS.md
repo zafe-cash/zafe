@@ -613,17 +613,21 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `flutter test tool/screens/vault_screens_test.dart` renders the real screens
   (`VAULT_SHOTS_OUT`, `VAULT_SHOTS_ONLY`) and fails on overflow; widget tests of these
   screens need a tall surface (the test font is wide, so lists build fewer rows).
-- **Signer change screens** (phone; `ui3/DESIGN.md` §5.6, gaps in `ui3/CORE-NEEDS.md`):
-  the bridge's `MemberChangeInfo.action` names the one next step and
-  `features/signers/change_model.dart` only words it. **Build fixtures from the `action`
-  match in `overview.rs`**: the signer who leaves is asked to compare and approve like the
-  others (`Left` only after the move); `Lapsed` is still actionable; `stuck_if_approved`
-  equals `left_behind`. Safety words are per pair, so the newcomer's screen lists every
-  signer's pair. `join_step('')` always answers unconfirmed: the joining screen keeps the
-  confirmed words and sends them on every poll. Only the proposer can dismiss a stranger,
-  and only before the change is formed. Refusals arrive as `InTheWayItem`s
-  (`zafe_error_copy.dart`): never write copy that assumes a payment. Stayers keep their
-  store id and swap material (`replaceMaterial`); the newcomer is a new stored vault.
+- **Signer change screens** (phone; `ui3/DESIGN.md` §5.6, what is still missing:
+  `ui3/CORE-NEEDS.md`): every fact is the bridge's. `MemberChangeInfo.action` names the one
+  next step and `features/signers/change_model.dart` only words it; what is in the way is
+  `blockers` (and `preview_member_change` on the plan screen), never an error's text; the
+  wait is `wait_secs`; the switch shows only with `can_follow`. A new signer's vault is not
+  shown as working until `seat_in_effect` or `join_room_says.is_done` (`seatProvider`, asked
+  only for a vault joined by a change invite: `is_in_effect` is true for ordinary vaults and
+  false for a change that moved no coin). **Build fixtures from the `action` match in
+  `overview.rs`**: the signer who leaves is asked to compare and approve like the others
+  (`Left` only after the move); lapsed and called off are still actionable. Safety words are
+  per pair, so the newcomer's screen lists every signer's pair, and `join_step` is called
+  again after the vault formed so late signers can compare. Only the proposer can dismiss a
+  stranger, and only before the change is formed. Stayers keep their store id and swap
+  material (`replaceMaterial`); the newcomer is a new stored vault. The backed-up read goes
+  through `MemberChangeActions.backedUp` so the backup step can be tested.
 - UX rules (user): minimal text, exact values, no toasts (`ActionButton` + `appNoticesProvider`),
   no dead ends; check 360x640 at 1.0 and 2.0 text scale and both proposer and approver flows.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
