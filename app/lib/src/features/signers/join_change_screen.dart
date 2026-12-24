@@ -256,7 +256,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (words != null && !confirmed && _over.isEmpty) ...[
+          if (words != null && !confirmed) ...[
             ActionButton(
               label: 'They match',
               icon: AppIcons.check,
@@ -269,13 +269,15 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         ],
       ),
       children: [
-        if (_over.isNotEmpty)
-          AlertCard(
-            'This change of signers is over',
-            body:
-                '${_over.map(shortKey).join(', ')} said so. Leave; ask for a new invite if you still should join.',
-          )
-        else if (words == null || confirmed)
+        if (_over.isNotEmpty) ...[
+          InfoStrip(
+            '${_over.map(shortKey).join(', ')} ${_over.length == 1 ? 'says' : 'say'} this change is over',
+            body: 'Ask the signer who invited you before you go on.',
+            icon: AppIcons.warningCircle,
+          ),
+          const SizedBox(height: AppSpacing.s),
+        ],
+        if (words == null || confirmed)
           InfoStrip(
             confirmed
                 ? 'Waiting for the vault'
@@ -436,21 +438,13 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
     if (!notASignerYet(ref)) return const SizedBox.shrink();
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
     if (over.isNotEmpty) {
-      final vault = ref.watch(vaultProvider);
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
-        child: AlertCard(
-          'This change of signers is over',
+        child: InfoStrip(
+          '${over.map(shortKey).join(', ')} ${over.length == 1 ? 'says' : 'say'} this change is over',
           body:
-              '${over.map(shortKey).join(', ')} said so. You didn\'t become a signer. Remove this vault.',
-          onTap: () => unawaited(
-            confirmRemoveVault(
-              context,
-              ref,
-              vaultId: vault.activeId!,
-              name: vault.summary?.name ?? 'this vault',
-            ),
-          ),
+              'You are not a signer. Ask the signer who invited you before removing this vault.',
+          icon: AppIcons.warningCircle,
         ),
       );
     }
@@ -461,7 +455,7 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
         child: const InfoStrip(
           'Not a signer yet',
           body:
-              'The signers haven\'t approved. They may ask for your safety words.',
+              'You become one when the change of signers is done. Signers may ask for your safety words.',
           icon: AppIcons.users,
         ),
       ),
@@ -533,7 +527,7 @@ class JoinedScreen extends ConsumerWidget {
         const OnboardingBanner('join_doorway'),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'You join $name when its signers approve',
+          'You become a signer of $name when the change is done',
           textAlign: TextAlign.center,
           style: AppTypography.headlineLarge.copyWith(
             color: colors.text.accent,

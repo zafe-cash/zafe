@@ -15,6 +15,7 @@ import '../../providers/policy_provider.dart';
 import '../payments/payment_page.dart' show WaitPill;
 import '../payments/payment_page_model.dart' show policyLine, zecText;
 import '../payments/payment_widgets.dart';
+import '../signers/join_change_screen.dart' show notASignerYet;
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -408,6 +409,18 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return _desk();
+    if (notASignerYet(ref)) {
+      return const ZafeScreen(
+        title: 'New payment',
+        children: [
+          InfoStrip(
+            'Not a signer yet',
+            body: 'You can pay once the change of signers is done.',
+            icon: AppIcons.users,
+          ),
+        ],
+      );
+    }
     final colors = context.colors;
     ref.watch(
       vaultProvider.select(

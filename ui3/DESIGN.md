@@ -307,9 +307,9 @@ its Share button. The newcomer starts from Join a vault with the invite.
 | Newcomer | invite opened | Join a vault | vault, k of n, server, "Invited by <key>", the spending policy | **Join vault** |
 | Newcomer | waiting | joining screen | "Your safety words show once <key>, who invited you, has Zafe open." | Leave |
 | Newcomer | words | joining screen | the words with the inviter, large; a row per other signer with that pair's words | **They match** (kept and sent on every poll) / Leave |
-| Newcomer | the room says over | joining screen, Home | "This change of signers is over. <keys> said so." | Leave / remove the vault |
+| Newcomer | a key in the room says over | joining screen, Home | "<key> says this change is over. Ask the signer who invited you." (a claim: one note can be false) | They match stays; Leave |
 | Newcomer | material received | the joining screen goes to Home; Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
-| Newcomer | seat not in effect (`seat_in_effect` false and the room hasn't said done) | Home strip "Not a signer yet" ▸ Safety words | no New payment, no Receive, no address; every signer's pair of words; the phone keeps answering word checks while Home is open | none |
+| Newcomer | seat not in effect (`seat_in_effect` false and the room hasn't said done) | Home strip "Not a signer yet" ▸ Safety words | "You become one when the change of signers is done"; no New payment, no Receive, no address, no signer actions; every signer's pair of words; the phone keeps answering word checks while Home is open | none |
 | Anyone current | late money, `L.can_sign` | Home card | "<amount> is at an old address. k of the signers who stayed can move it here." | **Move it here** (unlock, working state, opens the payment made) |
 | Anyone current | late money, `L.move_payment` set | Home card | "Its move is waiting for approvals." | Review (opens it) |
 | Anyone current | late money, not `L.can_sign` | Home strip | "Signers who were in the vault before the change can move it here." | none |

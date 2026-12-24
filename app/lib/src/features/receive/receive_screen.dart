@@ -39,7 +39,7 @@ class ReceiveScreen extends ConsumerWidget {
         children: [
           InfoStrip(
             'Not a signer yet',
-            body: 'The address shows once the signers have approved.',
+            body: 'The address shows once the change of signers is done.',
             icon: AppIcons.users,
           ),
         ],

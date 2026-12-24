@@ -101,6 +101,9 @@ void main() {
     final calls = await _open(
       tester,
       '/signers/change?leave=$ravi',
+      items: [
+        pay('p9', approvals: [maya, me], stage: ops.ProposalStage.waiting),
+      ],
       previewOf: (leaving, joining, k) {
         asked.add('${leaving.length} $joining $k');
         return previewWith(
@@ -118,7 +121,7 @@ void main() {
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Now 2 of 3'));
     expect(shown, contains('Every signer must approve every payment.'));
-    expect(shown, contains('can\'t be moved by the signers who stay.'));
+    expect(shown, isNot(contains('can\'t be moved by the signers who stay.')));
     expect(shown, contains('remove that signer alone first'));
     expect(
       shown,

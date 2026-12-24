@@ -24,6 +24,7 @@ import '../../core/widgets/point_row.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
+import '../../providers/proposals_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart';
@@ -74,6 +75,7 @@ class Blockers extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clock = ref.watch(chainClockProvider);
+    final proposals = ref.watch(proposalsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -91,7 +93,9 @@ class Blockers extends ConsumerWidget {
                   AlertCard(
                     line.title,
                     body: line.body,
-                    onTap: line.act == BlockerAct.openPayment
+                    onTap:
+                        line.act == BlockerAct.openPayment &&
+                            proposals.byId(item.id) != null
                         ? () => openProposal(context, item.id)
                         : null,
                   ),
@@ -298,14 +302,20 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           PageNote(
             zafeErrorMessage(
               found.error!,
-              fallback: 'Couldn\'t check this change. Try again.',
+              fallback: 'Couldn\'t check this change.',
             ),
             warning: true,
+          ),
+          AppButton(
+            expand: true,
+            variant: AppButtonVariant.ghost,
+            onPressed: () => ref.invalidate(changePreviewProvider(_plan(k))),
+            child: const Text('Try again'),
           ),
         ],
         if (preview != null) ...[
           for (final warning in stayWarnings(
-            stuckZat: preview.stuckIfApprovedZat,
+            stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
             lateCoinsCanFollow: preview.lateCoinsCanFollow,
             everyoneMustApprove: preview.everyoneMustApprove,
           )) ...[const SizedBox(height: AppSpacing.s), AlertCard(warning)],

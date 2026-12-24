@@ -25,6 +25,15 @@ Still open:
    `docs/member-changes.md`, not built): the newcomer's phone would show that vault's address
    once its seat reads as in effect there. The app shows no address before then.
 
+7. **Who may say a change is over or done (for the core review to check).** A fresh reviewer read
+   `join::what_the_room_says` as counting notes from any room member, and anyone holding the invite
+   can enter the room. The app therefore shows "over" only as that key's claim and never routes it
+   to removing the vault; `is_done` still switches the newcomer's phone to a working vault.
+8. **A newcomer who restored a backup.** The app asks `seat_in_effect` only for a vault it joined by
+   a change invite (the stored invite says so). A restored backup has no invite, so that phone shows
+   the vault as working at once. A flag in the material ("joined by a change, not yet in effect"),
+   or `seat_in_effect` being right for every vault, would close it.
+
 Notes for whoever changes the bridge:
 
 - The plan screen proposes one leaver at a time (Replace, Remove) or one joiner (Add). Core takes

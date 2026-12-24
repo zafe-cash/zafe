@@ -2,6 +2,7 @@ import '../../core/widgets/app_menu.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/member_changes_provider.dart';
 import '../payments/payment_widgets.dart';
+import 'join_change_screen.dart' show notASignerYet;
 import 'change_model.dart';
 import 'change_screens.dart';
 import 'package:go_router/go_router.dart';
@@ -51,6 +52,7 @@ class SignersScreen extends ConsumerWidget {
         .watch(memberChangesProvider)
         .changes
         .any(changeHoldsPayments);
+    final notYet = notASignerYet(ref);
     final live = [
       for (final c in ref.watch(memberChangesProvider).changes)
         if (changeLive(c)) c,
@@ -119,7 +121,7 @@ class SignersScreen extends ConsumerWidget {
                             onTap: m == me
                                 ? () => showMyNameSheet(context, ref)
                                 : null,
-                            menu: m == me || !vault.canSign
+                            menu: m == me || !vault.canSign || notYet
                                 ? null
                                 : [
                                     AppMenuItem(
@@ -154,7 +156,7 @@ class SignersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (vault.canSign && !held) ...[
+                  if (vault.canSign && !held && !notYet) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
                       expand: true,
@@ -164,7 +166,7 @@ class SignersScreen extends ConsumerWidget {
                       child: const Text('Add a signer'),
                     ),
                   ],
-                  if (vault.canSign) ...[
+                  if (vault.canSign && !notYet) ...[
                     const SizedBox(height: AppSpacing.xs),
                     AppButton(
                       expand: true,

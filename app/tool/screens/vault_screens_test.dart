@@ -178,6 +178,7 @@ final _approveAsk = change(
   action: members.MemberChangeAction.approve,
   joiners: [_newcomer],
   ready: [me, maya, nina],
+  approvals: [maya],
   waitSecs: _twoDays,
   approveBy: heightAt(expires),
 );

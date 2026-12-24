@@ -200,7 +200,7 @@ List<String> changeWarnings(ChangeInput input) {
     return const [];
   }
   return stayWarnings(
-    stuckZat: c.stuckIfApprovedZat,
+    stuckZat: c.blockers.isEmpty ? c.stuckIfApprovedZat : BigInt.zero,
     lateCoinsCanFollow: c.lateCoinsCanFollow,
     everyoneMustApprove: c.everyoneMustApprove,
   );
@@ -368,7 +368,7 @@ ChangePageModel changePage(ChangeInput input) {
           ? 'Waiting for $waiting to join'
           : 'Waiting for safety words';
       body = waiting == 0
-          ? 'Every signer compares words with whoever joined.'
+          ? 'Every signer compares words with whoever joined. The new signer keeps Zafe open.'
           : c.proposer == me
           ? 'Send the invite only to them.'
           : '${input.who(c.proposer)} has the invite.';
@@ -413,7 +413,7 @@ ChangePageModel changePage(ChangeInput input) {
         rust.MemberChangeAction.follow ||
         rust.MemberChangeAction.left:
       title = 'Nothing to do here';
-      body = 'Another change of signers went ahead.';
+      body = 'Another change of signers was approved.';
   }
   final stalled = !c.lateCoinsCanFollow && (blocked || again);
   if (again) {
@@ -421,7 +421,7 @@ ChangePageModel changePage(ChangeInput input) {
     final next = switch (c.action) {
       rust.MemberChangeAction.approve when !blocked =>
         'Approve again to go ahead.',
-      rust.MemberChangeAction.nothing => 'Another change went ahead.',
+      rust.MemberChangeAction.nothing => 'Another change was approved.',
       _ => 'It can be approved again.',
     };
     return ChangePageModel(
@@ -431,7 +431,7 @@ ChangePageModel changePage(ChangeInput input) {
           ? 'Called off: nothing moved'
           : 'Not finished: nothing moved',
       stripBody:
-          '${called ? 'The signers cancelled it.' : 'Its approval ran out of time.'} $next',
+          '${called ? 'The signers cancelled it.' : 'Its approval didn\'t go through.'} $next',
       stripIcon: AppIcons.time,
       warnings: warnings,
       note: stalled ? kStallNote : null,

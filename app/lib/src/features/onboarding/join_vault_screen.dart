@@ -263,7 +263,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           MobileTextField(
             controller: _myName,
             focusNode: _myNameFocus,
-            hintText: 'Shown to the other signers',
+            hintText: isJoinInvite(extractInvite(_invite.text) ?? '')
+                ? 'Kept on this phone'
+                : 'Shown to the other signers',
             inputFormatters: [
               MemberNames.ownName,
               LengthLimitingTextInputFormatter(MemberNames.maxLength),
