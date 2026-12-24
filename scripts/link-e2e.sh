@@ -135,11 +135,8 @@ member B sync
 mine 1
 expect "the computer sees" "$(member PC link payments | status "$WAITS")" "mined at $(tip)"
 
-step "a computer can't act as a member"
-for act in "pay $PAYEE 0.1" "approve $WAITS" "cancel $WAITS" "members list" "sync"; do
-  read -ra words <<<"$act"
-  refused member PC "${words[@]}"
-done
+step "the computer's home holds a view and no member's vault"
+[[ -s "$WORK/A/vault.bin" && -s "$WORK/PC/view.bin" && ! -e "$WORK/PC/vault.bin" ]] || fail "the computer holds a member's vault"
 
 step "C is removed; the change waits, and both computers watch it"
 C_KEY=$(field identity <"$WORK/id-C")

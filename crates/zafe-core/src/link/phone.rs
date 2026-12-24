@@ -167,6 +167,7 @@ pub async fn settle_pending(
             .iter()
             .any(|r| r.reader.sig_pk == reader.sig_pk && !r.revoked)
         {
+            forget_reader_key(dir, &reader.sig_pk)?;
             relay
                 .revoke_reader(me, material.label(), reader.sig_pk)
                 .await?;
@@ -313,7 +314,7 @@ pub async fn refuse(
     code: &LinkCode,
     dir: &Path,
 ) -> Result<(), NodeError> {
-    unlink(relay, me, material, &code.reader.sig_pk).await?;
+    unlink(relay, me, material, &code.reader.sig_pk, dir).await?;
     forget_pending(dir, material, &code.reader.sig_pk)
 }
 
@@ -322,7 +323,9 @@ pub async fn unlink(
     me: &Identity,
     material: &VaultMaterial,
     reader: &[u8; 32],
+    dir: &Path,
 ) -> Result<(), NodeError> {
+    forget_reader_key(dir, reader)?;
     let revoked = relay.revoke_reader(me, material.label(), *reader).await;
     let mut was_known_before = false;
     for before in material.earlier() {
@@ -359,6 +362,28 @@ fn keep_reader_key(
     crate::durable::write(&path, &reader_file_key(me).seal(&name, &plain)).map_err(io)
 }
 
+fn forget_reader_key(dir: &Path, reader: &[u8; 32]) -> Result<(), NodeError> {
+    match crate::durable::remove(&reader_file(dir, reader).0) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other.map_err(io),
+    }
+}
+
+async fn known_reader(
+    relay: &RelayClient,
+    me: &Identity,
+    label: MailboxId,
+    reader: &IdentityPublic,
+    dir: &Path,
+) -> Result<Option<PqPublic>, NodeError> {
+    let key = reader_key(dir, me, reader);
+    if key.is_none() {
+        tracing::warn!("unlinking a computer this phone has no key of");
+        relay.revoke_reader(me, label, reader.sig_pk).await?;
+    }
+    Ok(key)
+}
+
 fn reader_key(dir: &Path, me: &Identity, reader: &IdentityPublic) -> Option<PqPublic> {
     let (path, name) = reader_file(dir, &reader.sig_pk);
     let plain = reader_file_key(me).open(&name, &fs::read(path).ok()?)?;
@@ -392,18 +417,23 @@ async fn tell_of_a_server_move(
     me: &Identity,
     from: MailboxId,
     to: &VaultMaterial,
+    dir: &Path,
 ) -> Result<usize, NodeError> {
-    let readers = not_told(old, new, me, from, to.label()).await?;
+    let mut told = 0;
     let notice = LinkMessage::Moved {
         to: new.base_url().to_owned(),
         label: to.label(),
     };
-    for reader in &readers {
-        send(old, me, reader, from, &notice).await?;
-        new.grant_reader(me, to.label(), to.descriptor.vault_id, *reader)
+    for reader in not_told(old, new, me, from, to.label()).await? {
+        if known_reader(old, me, from, &reader, dir).await?.is_none() {
+            continue;
+        }
+        send(old, me, &reader, from, &notice).await?;
+        new.grant_reader(me, to.label(), to.descriptor.vault_id, reader)
             .await?;
+        told += 1;
     }
-    Ok(readers.len())
+    Ok(told)
 }
 
 async fn tell_of_new_members(
@@ -419,9 +449,7 @@ async fn tell_of_new_members(
     let plain = zeroize::Zeroizing::new(view.to_bytes()?);
     let mut told = 0;
     for reader in not_told(relay, relay, me, old.label, view.label()).await? {
-        let Some(key) = reader_key(dir, me, &reader) else {
-            tracing::warn!("unlinking a computer whose key this phone doesn't have");
-            relay.revoke_reader(me, old.label, reader.sig_pk).await?;
+        let Some(key) = known_reader(relay, me, old.label, &reader, dir).await? else {
             continue;
         };
         let context = next_context(&reader, me.public(), old);
@@ -482,7 +510,7 @@ pub async fn notify_readers_moved(
             false => here.at(&material.relay.url),
         };
         if old.label != material.label() || !super::same_relay(&url, &material.relay.url) {
-            told += tell_of_a_server_move(&here, &there, me, old.label, material).await?;
+            told += tell_of_a_server_move(&here, &there, me, old.label, material, dir).await?;
         }
         here = there;
         url = material.relay.url.clone();

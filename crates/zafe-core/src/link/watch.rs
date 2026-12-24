@@ -84,7 +84,7 @@ impl Computer<'_> {
         .await
     }
 
-    fn from_copy(&self, state: VaultState) -> Result<Option<Reading>, PayError> {
+    fn seen_in_copy(&self, state: VaultState) -> Result<Option<Reading>, PayError> {
         let policies = self.policies()?;
         let keys = VaultKeys {
             descriptor: &self.view.descriptor,
@@ -134,7 +134,7 @@ impl Computer<'_> {
     pub fn last_seen(&self) -> Result<Option<Reading>, PayError> {
         let ids = self.view.ids();
         match state_in_copy(self.relay, ids.vault, &self.view.log_key())? {
-            Some(state) => self.from_copy(state),
+            Some(state) => self.seen_in_copy(state),
             None => Ok(None),
         }
     }
@@ -162,7 +162,7 @@ impl Computer<'_> {
         let address = address_for(&state, &self.view.owner.sig_pk)?;
         let asks_the_chain = !state.changes.is_empty() || self.joined_with_this_vault()?;
         if asks_the_chain {
-            let reading = self.from_copy(state)?.ok_or_else(not_read)?;
+            let reading = self.seen_in_copy(state)?.ok_or_else(not_read)?;
             if reading.has_moved().is_some() {
                 return Err(NodeError::Link(LinkError::NewMembers).into());
             }

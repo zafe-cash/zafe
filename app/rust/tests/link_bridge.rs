@@ -313,6 +313,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     );
 
     link::unlink_computer(
+        phone.dir.clone(),
         phone.seeds.clone(),
         phone.material.clone(),
         reader_of(&code),
@@ -443,10 +444,6 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
             )),
         ),
         (
-            "old payments",
-            kind(members::payments_at_the_old_address(from(), url())),
-        ),
-        (
             "take back",
             kind(members::take_back_member_change(from(), url(), id())),
         ),
@@ -478,6 +475,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "export_history_csv",
         "member_changes",
         "late_coins",
+        "payments_at_the_old_address",
     ];
     let checked: String = include_str!("link_bridge.rs").split_whitespace().collect();
     let mut takes = 0;

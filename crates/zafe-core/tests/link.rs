@@ -169,7 +169,8 @@ async fn a_computer_links_end_to_end_and_reads_the_vault() {
         "no copy, no rollback check: refused"
     );
 
-    phone::unlink(&relay, &ids[0], &materials[0], &me.public().sig_pk)
+    let state = pd(dir.path(), &ids[0]);
+    phone::unlink(&relay, &ids[0], &materials[0], &me.public().sig_pk, &state)
         .await
         .unwrap();
     let err = computer::load_view(&linked.computer, me, view)

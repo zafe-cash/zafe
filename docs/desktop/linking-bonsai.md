@@ -98,8 +98,9 @@ The new vault has a new address, id, log key and mailbox. The computer has none 
 
 ## When the vault changes servers
 
-Unchanged: the phone sends `Moved` through the old mailbox and grants on the new server; the computer
-follows on a tap, after the new log shows the switch.
+The phone sends `Moved` through the old mailbox and grants on the new server, to the computers whose key
+it kept; it unlinks any other reader the server lists. The computer follows on a tap, after the new log
+shows the switch.
 
 ## Restore, unlink, idle
 
@@ -116,8 +117,9 @@ follows on a tap, after the new log shows the switch.
 - `VIEW_MATERIAL` 3: adds `before`. Version 2 isn't read; no release wrote it.
 - `LINK_MESSAGE` stays 1: `NextVault` is appended and no release reads the format yet.
 - `LINK_READER` 1: `link-readers/<reader>` in the phone's state directory, the computer's ML-KEM key,
-  sealed with the phone's `FileKey`, written when the view is sent. It is a public key, so one left
-  after unlinking harms nothing.
+  sealed with the phone's `FileKey`, written when the view is sent and deleted before an unlink. It is also
+  the phone's own record of whom to take along: a member change or a server move tells and grants only
+  computers with a kept key, and unlinks any other reader the server lists.
 - The server is unchanged: the reader routes already grant per mailbox, and the next vault's mailbox is
   an ordinary one.
 
@@ -132,4 +134,5 @@ follows on a tap, after the new log shows the switch.
 | Owner's phone sends a view of some other vault | The old log must name that description and key hash with k signatures behind the move |
 | Server hides entries | Same exposure as a phone: the copy catches rollback, the chain still shows money leaving; no act depends on it |
 | Zcash server lies about the change being mined | It can stop the address and drafts, or allow a follow to a vault k members already signed for; no money moves |
+| Server forgets an unlink, so the reader looks linked at the next change | The phone deleted that computer's key, so it gets no view and no grant. It can still serve that computer the old log, whose key the computer already has |
 | Drafts sent after unlinking, or by an unknown computer | Revoke drops them; the phone reads only computers in its own record |

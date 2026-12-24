@@ -153,9 +153,15 @@ impl Phone {
     }
 
     async fn unlink(&self, desk: &Watcher) {
-        phone::unlink(&self.relay, &self.id, &self.material, &desk.pk())
-            .await
-            .unwrap();
+        phone::unlink(
+            &self.relay,
+            &self.id,
+            &self.material,
+            &desk.pk(),
+            self.dir.path(),
+        )
+        .await
+        .unwrap();
     }
 }
 
@@ -682,6 +688,32 @@ async fn an_unlinked_computer_isnt_taken_along() {
 }
 
 #[tokio::test]
+async fn a_server_that_forgets_an_unlink_never_brings_the_computer_back() {
+    let mut world = world(212, (2, 3), None).await;
+    let gone = world.link(0).await;
+    world.phones[0].unlink(&gone).await;
+    let relay = rusqlite::Connection::open(&world.db).unwrap();
+    let restored = relay
+        .execute(
+            "UPDATE readers SET revoked = 0 WHERE reader_sig = ?1",
+            [&gone.pk()[..]],
+        )
+        .unwrap();
+    assert_eq!(restored, 1);
+    gone.overview().await.unwrap();
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let (_, told) = world.phones[0].follow().await;
+    assert_eq!(told, 0);
+    assert!(gone.next().await.is_err());
+    let phone = &world.phones[0];
+    let linked = phone::linked(&phone.relay, &phone.id, &phone.material)
+        .await
+        .unwrap();
+    assert!(linked.is_empty(), "the server let it into the new vault");
+}
+
+#[tokio::test]
 async fn unlinking_before_the_computer_followed_ends_it_in_both_vaults() {
     let mut world = world(208, (2, 3), None).await;
     let computer = world.link(0).await;
@@ -801,4 +833,42 @@ async fn a_payment_that_can_still_leave_the_old_address_shows_after_following() 
     assert!(payment.is_at_an_earlier_address);
     assert_eq!(payment.stage, Stage::Approved);
     assert_eq!(world.chain.offered(), offered);
+}
+
+#[tokio::test]
+async fn a_second_computer_with_the_code_gets_nothing() {
+    let world = world(213, (2, 3), None).await;
+    let phone = &world.phones[0];
+    let dir = tempfile::tempdir().unwrap();
+    let relay = own_log(&phone.relay, &dir);
+    let pending = PendingLink::new(relay.base_url(), clock(), &mut rng()).unwrap();
+    let thief = PendingLink::new(relay.base_url(), clock(), &mut rng()).unwrap();
+    let mut altered = pending.code().clone();
+    altered.pq_key_hash = thief.code().pq_key_hash;
+    let state = phone.dir.path();
+    phone::grant(
+        &phone.relay,
+        &phone.id,
+        &phone.material,
+        &altered,
+        state,
+        clock(),
+    )
+    .await
+    .unwrap();
+    let label = phone.material.label();
+    let read = relay.inbox(thief.identity(), label, 0).await;
+    assert!(
+        matches!(read, Err(RelayClientError::Status { status: 403, .. })),
+        "the grant names the first computer's key"
+    );
+    computer::await_hello(&relay, &pending, clock())
+        .await
+        .unwrap()
+        .expect("the hello waits");
+    let answer = phone::await_words(&phone.relay, &phone.id, &phone.material, &altered).await;
+    assert!(matches!(answer, Err(NodeError::Link(LinkError::WrongKey))));
+    let sent =
+        phone::send_material(&phone.relay, &phone.id, &phone.material, &altered, state).await;
+    assert!(matches!(sent, Err(NodeError::Link(LinkError::WrongKey))));
 }

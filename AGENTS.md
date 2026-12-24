@@ -309,7 +309,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   It follows only a view from its pinned phone that matches the change in **its own** old log
   (description, log key hash, mailbox, server) and its own chain. The phone sends that view
   (`NextVault`) sealed to the ML-KEM key kept at linking (`LINK_READER`), never one the server
-  names; without the key it unlinks the computer. Unlink covers the earlier mailboxes too.
+  names. That kept key is the phone's own record: a member change or a server move takes along
+  only computers that have one and unlinks the rest; unlink deletes it before asking the server, so a
+  server that forgets an unlink can't bring a computer back. Unlink covers the earlier mailboxes too.
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
   `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` and `linked_seat.rs` never name `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never

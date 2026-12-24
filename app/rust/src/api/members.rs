@@ -7,6 +7,7 @@ use zafe_core::{
     file_key::FileKey,
     join::{self, JoinInvite, JoinProgress},
     overview::{self, ChangeAction, ChangeView, JoinerStage},
+    reading::Reading,
     relay_client::RelayClient,
 };
 
@@ -486,13 +487,16 @@ pub fn payments_at_the_old_address(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<String>, ZafeError> {
-    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
-        Ok(desk
-            .waiting_before()
+    let ids = |seen: &Reading| -> Vec<String> {
+        seen.waiting_before()
             .iter()
             .map(|(payment, _)| payment.live.id.to_string())
-            .collect())
-    })
+            .collect()
+    };
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| Ok(ids(seen)));
+    }
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
 }
 
 pub fn take_back_member_change(

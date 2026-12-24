@@ -277,7 +277,14 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, server: &str) -
             let reader: [u8; 32] = hex::decode(reader.trim())?
                 .try_into()
                 .map_err(|_| anyhow!("the reader is a 32-byte hex key"))?;
-            phone::unlink(relay, &home.identity()?, &home.material()?, &reader).await?;
+            phone::unlink(
+                relay,
+                &home.identity()?,
+                &home.material()?,
+                &reader,
+                &home.0,
+            )
+            .await?;
             println!("unlinked {}", hex::encode(reader));
         }
         LinkCmd::View => {

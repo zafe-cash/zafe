@@ -207,6 +207,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
   Future<void> unlink(String reader) async {
     final vault = ref.read(vaultProvider);
     await rust_link.unlinkComputer(
+      stateDir: await (await ZafePaths.get()).stateDir(vault.activeId!),
       seeds: vault.identity!,
       material: vault.material!,
       readerHex: reader,

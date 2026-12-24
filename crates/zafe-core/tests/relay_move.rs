@@ -208,6 +208,7 @@ async fn a_move_with_the_old_relay_alive() {
         &w.ids[1],
         &w.material[1],
         &w.material(1),
+        &w.dir.path().join("pc-before").join("phone"),
     )
     .await
     .unwrap();
@@ -218,6 +219,7 @@ async fn a_move_with_the_old_relay_alive() {
         &w.ids[1],
         &w.material[1],
         &w.material(1),
+        &w.dir.path().join("pc-before").join("phone"),
     )
     .await
     .unwrap();
