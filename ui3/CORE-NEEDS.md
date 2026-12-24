@@ -16,3 +16,13 @@ line it replaces is given.
    approved, called the change off or let it lapse, until the new vault's log has entries. Its
    screen says "Waiting for the signers to approve" with no end state.
 6. **Who called a change off.** `CalledOff` has no author in `ChangeView`.
+7. **What is in the way, as typed items.** A refused change carries payment ids in the error's
+   message (`PaymentsInTheWay`). The screen binds to a list of typed items
+   (`InTheWayItem(kind, id)`, `zafe_error_copy.dart`), today only `payment`. When core names coins
+   or money at an earlier address too, the bridge should return, per item: its kind, its id, its
+   amount and the block from which the change may go ahead. Until then the amount is read from the
+   payment list and "about 13 minutes" is fixed copy.
+8. **The invite again, on any signer's phone.** `propose_member_change` returns the invite once; the
+   proposer's phone keeps it in its secure store. A restored or second phone can't show it.
+9. **The newcomer's own name.** `join_step` takes no name, so the others see a short key until they
+   label it.
