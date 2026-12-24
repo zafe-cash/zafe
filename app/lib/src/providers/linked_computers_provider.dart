@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_paths.dart';
 import '../features/link/link_records.dart';
+import '../notifications/notices.dart' show computerFacts, draftFacts;
+import '../notifications/seen.dart';
 import '../rust/api/link.dart' as rust_link;
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
@@ -126,6 +128,19 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
     if (!done) _swept = false;
   }
 
+  void recordInView() {
+    final id = ref.read(vaultProvider).activeId;
+    if (id == null || !state.loaded) return;
+    markSeen(
+      ref,
+      id,
+      computerFacts(
+        vaultName: '',
+        unknown: [for (final r in state.unknown) r.reader],
+      ),
+    );
+  }
+
   DateTime? _listedAt;
 
   static const _listEvery = Duration(minutes: 1);
@@ -176,6 +191,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
         return a.linkedDay.compareTo(b.linkedDay);
       });
       state = LinkedComputersState(rows: rows, records: records, loaded: true);
+      recordInView();
     } catch (e) {
       state = LinkedComputersState(
         rows: state.rows,
@@ -258,12 +274,25 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
         readers: mine,
         clean: true,
       );
-      if (ref.read(vaultProvider).activeId == id) state = drafts;
+      if (ref.read(vaultProvider).activeId == id) {
+        state = drafts;
+        recordInView();
+      }
     } catch (e) {
       debugPrint('drafts: ${describeError(e)}');
     } finally {
       _loading = false;
     }
+  }
+
+  void recordInView() {
+    final id = ref.read(vaultProvider).activeId;
+    if (id == null) return;
+    markSeen(
+      ref,
+      id,
+      draftFacts(vaultName: '', hideAmounts: true, drafts: state),
+    );
   }
 
   Future<void> clear(BigInt cursor) async {

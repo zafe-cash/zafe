@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/zafe_error_copy.dart';
 import '../core/feedback/payment_feedback.dart';
-import '../notifications/vault_watch.dart' show recordSeen;
+import '../notifications/notices.dart' show VaultFacts;
+import '../notifications/seen.dart';
 import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
@@ -54,6 +55,12 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
       ? const ReceivedState()
       : ReceivedState(items: last.seen.received, loaded: true, fromCopy: true);
 
+  void recordInView() {
+    final id = ref.read(vaultProvider).activeId;
+    if (id == null || !state.loaded || state.fromCopy) return;
+    markSeen(ref, id, VaultFacts(received: state.items));
+  }
+
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
@@ -87,8 +94,8 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
               ),
             );
           }
-          await recordSeen(vaultId, null, received: items);
         }
+        recordInView();
       }
     } catch (e) {
       debugPrint('received payments failed: ${describeError(e)}');

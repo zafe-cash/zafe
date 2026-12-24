@@ -13,7 +13,6 @@ use crate::{
     moves::MoveTarget,
 };
 
-pub const LAST_VERSION: &str = "0.1.31";
 pub const LAST_MATERIAL: u16 = 2;
 pub const LAST_INVITE: u16 = 3;
 pub const LAST_BACKUP: u8 = 3;

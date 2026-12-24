@@ -61,7 +61,7 @@ class OldVaultScreen extends ConsumerWidget {
     );
     final addNew = AppButton(
       expand: true,
-      variant: old.canBackUp && !backedUp
+      variant: old.canBackUp
           ? AppButtonVariant.ghost
           : AppButtonVariant.primary,
       onPressed: addVault,
@@ -122,12 +122,13 @@ class OldVaultScreen extends ConsumerWidget {
     final facts = old.facts;
     final balance = seen?.balanceZat;
     return [
-      _title(context, 'Made with an earlier Zafe'),
+      _title(context, 'Move this money out soon'),
       const SizedBox(height: AppSpacing.xs),
       _body(
         context,
-        'This version can\'t open it or pay from it. Nothing was deleted: your '
-        'key is still on this phone.',
+        'This vault was made with an earlier Zafe. This version can\'t open it '
+        'or pay from it, and a Zcash upgrade could lose money left in it for '
+        'good.',
       ),
       if (balance != null || facts != null) ...[
         const SizedBox(height: AppSpacing.md),
@@ -147,7 +148,7 @@ class OldVaultScreen extends ConsumerWidget {
       ],
       const SizedBox(height: AppSpacing.md),
       Text(
-        'To move the money',
+        'What to do',
         style: AppTypography.labelLarge.copyWith(color: colors.text.secondary),
       ),
       const SizedBox(height: AppSpacing.xs),
@@ -179,9 +180,21 @@ class OldVaultScreen extends ConsumerWidget {
           ],
         ),
       ),
+      if (facts != null && facts.threshold < facts.members) ...[
+        const SizedBox(height: AppSpacing.sm),
+        _body(
+          context,
+          facts.threshold == 1
+              ? 'Or another signer who still has Zafe $kLastOldVersion or older '
+                    'can pay it out without you.'
+              : 'Or, if ${facts.threshold} other signers still have Zafe '
+                    '$kLastOldVersion or older, they can pay it out without you.',
+        ),
+      ],
       const SizedBox(height: AppSpacing.sm),
       Text(
-        'Don\'t uninstall Zafe or clear its data. That deletes your key.',
+        'Nothing on this phone was deleted. Don\'t uninstall Zafe or clear its '
+        'data: that deletes your key.',
         style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
       ),
       ..._links(context, ref, vault, name),

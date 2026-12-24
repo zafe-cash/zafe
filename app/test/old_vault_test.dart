@@ -61,7 +61,7 @@ void main() {
   }
 
   for (final (vault, name, title) in const [
-    ('grants', 'Grants', 'Made with an earlier Zafe'),
+    ('grants', 'Grants', 'Move this money out soon'),
     ('setup', 'Treasury', 'This setup can\'t be finished here'),
   ]) {
     testWidgets('$name opens on its own page and stays untouched', (t) async {
@@ -173,6 +173,21 @@ void main() {
         if (f.path.contains(id)) f.path,
     ], isEmpty);
     expect(container.read(vaultProvider).vaults, hasLength(3));
+  });
+
+  testWidgets('the page says to move the money, and how', (t) async {
+    await t.runAsync(
+      () => phone.updatedFrom0131(vaults: ['grants'], active: 'grants'),
+    );
+    await open(t);
+    for (final line in [
+      'could lose money left in it',
+      'Restore the backup in Zafe $kLastOldVersion',
+      'if 2 other signers still have',
+      'Nothing on this phone was deleted',
+    ]) {
+      expect(find.textContaining(line), findsOneWidget, reason: line);
+    }
   });
 
   testWidgets('remove asks first, and says what is lost', (t) async {

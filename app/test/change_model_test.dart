@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
-import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/actionable.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 
 import 'support/fakes.dart';

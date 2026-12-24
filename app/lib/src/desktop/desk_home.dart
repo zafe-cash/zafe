@@ -21,7 +21,7 @@ import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
-import '../notifications/vault_updates.dart' show kUnapprovedSpendText;
+import '../notifications/notices.dart' show kUnapprovedSpendText;
 import '../providers/app_notices_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/privacy_mode_provider.dart';

@@ -11,7 +11,7 @@ import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 
 import 'support/fakes.dart' show mockBridge;
-import 'vault_updates_test.dart' show proposal;
+import 'support/proposals.dart' show proposal;
 
 class _Privacy extends PrivacyModeNotifier {
   @override

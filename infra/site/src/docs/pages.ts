@@ -179,7 +179,7 @@ export const sections: DocSection[] = [
         slug: 'old-vaults',
         title: 'Move money out of an old vault',
         label: 'Old vaults',
-        summary: 'For vaults made with Zafe 0.1.31 or earlier. Do this before you update.',
+        summary: 'For vaults made with Zafe 0.1.32 or earlier. Do this soon.',
         related: ['updates', 'create-a-vault', 'receive'],
       },
       {

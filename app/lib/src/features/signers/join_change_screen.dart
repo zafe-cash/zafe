@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
+import '../../core/storage/join_invite.dart';
 import '../../core/storage/vault_summaries.dart';
 import '../../core/storage/zafe_paths.dart';
 import '../../core/storage/zafe_secure_store.dart';
@@ -18,18 +19,18 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../../notifications/notices.dart' show joinFacts;
+import '../../notifications/notification_primer.dart';
+import '../../notifications/seen.dart';
+import '../../notifications/vault_watch.dart' show reregisterPush;
 import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
 import '../payments/payment_widgets.dart';
 import '../vaults/vault_actions.dart';
-
-const kJoinInvitePrefix = 'zafe-join-v';
-
-bool isJoinInvite(String? invite) =>
-    invite != null && invite.trim().startsWith(kJoinInvitePrefix);
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
@@ -84,13 +85,38 @@ class JoinActions {
       stateDir: await (await ZafePaths.get()).stateDir(id),
       confirmedWords: confirmedWords,
     );
+    markSeen(
+      _ref,
+      id,
+      joinFacts(
+        vaultName: '',
+        step: step,
+        isConfirmed: confirmedWords.isNotEmpty,
+      ),
+    );
+    if (confirmedWords.isNotEmpty) await JoinWords.write(id, confirmedWords);
     if (step.material case final material?) {
       await ZafeSecureStore.instance.writeNote(joinPendingKey(id), '1');
       await VaultSummaries.write(id, backedUp: false);
       await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
+      await JoinWords.write(id, null);
+      unawaited(reregisterPush());
     }
     return step;
   }
+
+  Future<String> confirmedWords() async {
+    final id = _ref.read(vaultProvider).activeId;
+    return id == null ? '' : JoinWords.read(id);
+  }
+
+  Future<void> forgetConfirmed() async {
+    final id = _ref.read(vaultProvider).activeId;
+    if (id != null) await JoinWords.write(id, null);
+  }
+
+  Future<void> startWatch(BuildContext context) =>
+      startWatchWithPrimer(context);
 
   Future<List<String>> over() async {
     final vault = _ref.read(vaultProvider);
@@ -134,7 +160,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_tick);
+    Future.microtask(_start);
     _poll = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
   }
 
@@ -144,6 +170,22 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     super.dispose();
   }
 
+  Future<void> _start() async {
+    if (!widget.after) {
+      final words = await ref.read(joinActionsProvider).confirmedWords();
+      if (!mounted) return;
+      if (words.isNotEmpty) {
+        setState(() {
+          _confirmed = words;
+          _isRestored = true;
+        });
+      }
+    }
+    await _tick();
+  }
+
+  bool _isRestored = false;
+  bool _isWatching = false;
   String _confirmed = '';
   List<String> _over = const [];
   Future<void>? _running;
@@ -178,8 +220,20 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         _over = over;
         _error = null;
       });
+      if (!widget.after && !_isWatching) {
+        _isWatching = true;
+        unawaited(ref.read(joinActionsProvider).startWatch(context));
+      }
     } catch (e) {
       if (!mounted) return;
+      if (_isRestored &&
+          e is ZafeError &&
+          e.kind == ZafeErrorKind.verification) {
+        await ref.read(joinActionsProvider).forgetConfirmed();
+        if (!mounted) return;
+        _isRestored = false;
+        _confirmed = '';
+      }
       setState(
         () => _error = zafeErrorMessage(
           e,

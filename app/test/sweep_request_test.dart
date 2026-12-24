@@ -9,7 +9,7 @@ import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'support/fakes.dart' show mockBridge;
-import 'vault_updates_test.dart' show proposal;
+import 'support/proposals.dart' show proposal;
 
 class _Privacy extends PrivacyModeNotifier {
   @override

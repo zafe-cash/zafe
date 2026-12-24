@@ -43,11 +43,15 @@ import 'features/signers/join_change_screen.dart';
 import 'features/settings/vault_protection_screen.dart';
 import 'providers/device_lock_provider.dart';
 import 'providers/tor_provider.dart';
+import 'providers/linked_computers_provider.dart';
+import 'providers/member_changes_provider.dart';
 import 'providers/proposals_provider.dart';
+import 'providers/received_provider.dart';
+import 'providers/unapproved_spends_provider.dart';
 import 'providers/server_failover_provider.dart';
 import 'providers/theme_mode_provider.dart';
-import 'notifications/vault_updates.dart'
-    show kReceivedPrefix, kUnapprovedPrefix;
+import 'notifications/notice_board.dart' show parsePayload;
+import 'notifications/notice_route.dart';
 import 'notifications/vault_watch.dart';
 import 'core/storage/old_vault.dart' show kLastOldVersion;
 import 'features/vaults/manage_vaults_screen.dart';
@@ -63,8 +67,6 @@ import 'services/app_update.dart';
 import 'services/desktop_update.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
-import 'features/link/link_records.dart'
-    show kDraftPrefix, kLinkedComputersPayload;
 import 'features/link/link_screens.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
@@ -80,14 +82,14 @@ final _routerProvider = Provider<GoRouter>((ref) {
     final ids = payload == null ? null : parsePayload(payload);
     if (ids == null) return;
     notificationTaps.value = null;
-    final (vaultId, proposalId) = ids;
+    final (vaultId, item) = ids;
     final vaults = ref.read(vaultProvider);
     if (vaults.vaults.any((v) => v.id == vaultId && v.old != null)) {
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       router.go('/old-vault');
       return;
     }
-    if (proposalId == kSetupPayload) {
+    if (item == kSetupItem) {
       if (!vaults.vaults.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       router.go(ref.read(vaultProvider).landing);
@@ -98,24 +100,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
       await ref.read(vaultProvider.notifier).switchTo(vaultId);
       router.go('/home');
     }
-    if (proposalId.startsWith(kUnapprovedPrefix)) {
-      router.go('/activity');
-      return;
-    }
-    if (proposalId.startsWith(kDraftPrefix)) {
-      router.go('/home');
-      return;
-    }
-    if (proposalId.startsWith(kLinkedComputersPayload)) {
-      router.go('/signers');
-      router.push('/linked-computers');
-      return;
-    }
-    router.push(
-      proposalId.startsWith(kReceivedPrefix)
-          ? '/received/${proposalId.substring(kReceivedPrefix.length)}'
-          : '/proposal/$proposalId',
-    );
+    final route = routeOfNotice(item);
+    if (route.tab case final tab?) router.go(tab);
+    if (route.page case final page?) router.push(page);
   }
 
   void onTap() => unawaited(openTapped());
@@ -232,7 +219,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
 
   paymentLinks.addListener(openPaymentLink);
   ref.onDispose(() => paymentLinks.removeListener(openPaymentLink));
-  ref.listen(appLockedProvider, (_, _) {
+  ref.listen(appLockedProvider, (_, locked) {
+    if (!locked) {
+      ref.read(proposalsProvider.notifier).recordInView();
+      ref.read(memberChangesProvider.notifier).recordInView();
+      ref.read(receivedProvider.notifier).recordInView();
+      ref.read(unapprovedSpendsProvider.notifier).recordInView();
+      ref.read(linkedComputersProvider.notifier).recordInView();
+      ref.read(linkDraftsProvider.notifier).recordInView();
+    }
     scheduleMicrotask(openPaymentLink);
     scheduleMicrotask(openInviteLink);
     scheduleMicrotask(openMoveLink);

@@ -835,7 +835,9 @@ class FakeJoinActions implements JoinActions {
     this.peers = joinPeers,
     this.failWith,
     this.saidOver = const [],
+    this.restored = '',
   });
+  final String restored;
   final List<String> saidOver;
 
   @override
@@ -861,6 +863,15 @@ class FakeJoinActions implements JoinActions {
   }
 
   @override
+  Future<String> confirmedWords() async => restored;
+
+  @override
+  Future<void> forgetConfirmed() async => calls.add('forget words');
+
+  @override
+  Future<void> startWatch(BuildContext context) async {}
+
+  @override
   Future<void> ready() async {
     calls.add('ready');
     if (failWith case final error?) throw error;
@@ -873,6 +884,7 @@ List<Override> joinOverrides({
   Object? failWith,
   String confirmed = '',
   List<String> over = const [],
+  String restored = '',
 }) => [
   joinActionsProvider.overrideWith(
     (Ref ref) => FakeJoinActions(
@@ -880,6 +892,7 @@ List<Override> joinOverrides({
       peers: peers,
       failWith: failWith,
       saidOver: over,
+      restored: restored,
     )..confirmed = confirmed,
   ),
 ];

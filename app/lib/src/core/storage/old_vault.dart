@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import '../../rust/api/old_vault.dart' as rust;
 
-const kLastOldVersion = '0.1.31';
+const kLastOldVersion = '0.1.32';
 
 const _lastOldMaterial = 2;
 
