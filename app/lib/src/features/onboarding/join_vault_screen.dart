@@ -148,7 +148,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
       ),
       AppButton(
         variant: AppButtonVariant.secondary,
-        size: AppButtonSize.mediumLarge,
+        size: MediaQuery.textScalerOf(context).scale(10) > 13
+            ? AppButtonSize.large
+            : AppButtonSize.mediumLarge,
         onPressed: _paste,
         child: const Text('Paste'),
       ),

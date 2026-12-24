@@ -208,10 +208,17 @@ class AlertCard extends StatelessWidget {
   }
 }
 
-String groupedAddress(String address) => [
-  for (var i = 0; i < address.length; i += 8)
-    address.substring(i, math.min(i + 8, address.length)),
-].join(' ');
+String groupedAddress(String address) {
+  final groups = [
+    for (var i = 0; i < address.length; i += 8)
+      address.substring(i, math.min(i + 8, address.length)),
+  ];
+  if (groups.length > 1 && groups.last.length < 4) {
+    final tail = groups.removeLast();
+    groups[groups.length - 1] += tail;
+  }
+  return groups.join(' ');
+}
 
 class PayeeChip extends StatelessWidget {
   const PayeeChip({

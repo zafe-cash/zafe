@@ -347,31 +347,38 @@ Moved to `HISTORY.md`. Review answers: `review/response-1.md`, `review/response-
 7. Notifications with public and private text: 5.8.
 8. Signers: after core (5.6).
 
-### 8a. Changes proposed to shared widgets
+### 8a. Shared phone widgets (approved, built)
 
-Each changes shipped screens outside this feature and needs the owner's yes.
+Phone only. The computer app is unchanged: each change sits behind `isDesktopPlatform` or in a
+phone-only branch, and the desktop render images are byte-identical.
 
-| Widget | Change | Shipped screens it touches |
-|---|---|---|
-| `ZafeScreen` | pin the bottom only when `maxHeight >= pinBottomHeight × text scale`; opt-out flag for screens whose button is the point. Checked at 360x640 only: at 390x844 and 2.0 this rule still pins, so the threshold needs tuning on real sizes | every pushed screen at large text: Payment request, Review, New vault, Join, Back up, Receive, Vault server, Settings sub-pages |
-| `ZafeScreen` | 24 px fade above the pinned block while the list can scroll | the same screens |
-| `ZafeScreen` / `MobileTopNav.back` | title wraps to two lines above 1.3× text | every pushed screen ("Payment re…" today) |
-| `AppButton` secondary | 1 px `border.medium` edge | every secondary button, both themes; in light it stops white-on-white (Receive on Home, Link a computer, Scan QR code, steppers) |
-| `AppConfirm` | scroll the body only, keep both actions in view. The cancel confirm no longer depends on this: it has its own card (5.9) | every other confirm dialog at large text |
-| `BalanceCard` | exact balance; second line wraps to two lines; card grows down, number stays | Home, for every vault: the idle card shows four decimals and is a little shorter than today |
-| `NoticeCard` | title up to two lines | Home notices (Back up this vault, Update Zafe, …) |
-| `PaymentCard` | payee as the one-line chip; next line inside the card | payment page, Review, Sent |
-| `PaymentRequestView` | payee above the note slot; `ProposalRow`: amount under the text at large sizes | request screen, Home and Activity rows |
-| `RequestCard` on Home | single Review button for payments, no Decline | Home, every vault |
-| `SignerTag`, `SignerRow` | tag height follows text; key stays on one line or drops under | Signers, payment pages |
-| `ReceivedRow` | "Received" wraps by word, never mid-word | Home and Activity rows at large text |
-| Settings row | the value wraps under the label instead of an ellipsis | every Settings row with a value at large text |
-| Home top bar | vault name keeps one line beside the sync label | Home, every vault, at large text |
+| Widget | Built |
+|---|---|
+| `ZafeScreen` | the bottom block is pinned only at text up to 1.3× and when the screen has room; above that the buttons follow the content |
+| `ZafeScreen` | a 24 px fade above the pinned block while the list has more below |
+| `ZafeScreen` | the title wraps to two lines above 1.3× text |
+| `AppButton` secondary | 1 px `border.medium` edge |
+| `AppConfirm` | the body scrolls; both actions stay in view |
+| `BalanceCard` | replaced by `HomeBalanceCard` (exact balance, held line wraps, card grows down); the old class is gone |
+| `NoticeCard` | title up to two lines |
+| `SignerTag`, `SignerRow` | the tag grows with its text; the short key stays on one line; at large text the tag sits under the name |
+| `ReceivedRow` | at large text the amount sits under the text, so "Received" never breaks mid-word |
+| `MobileListRow` (Settings rows) | the value drops under the label whenever it doesn't fit whole, and wraps there |
+| Home's two buttons | stacked at large text, so both labels keep their size |
+| In progress rows | the amount sits on the second line, so the first line has the full width |
+| Activity | at large text Export moves from the title bar to a button above the list; section titles grow with text |
+| Join | at large text Scan and Paste sit under the invite field |
+
+Skipped, with the reason:
+
+- `PaymentCard` (payee as a one-line chip, next line inside): the payment page and Review use
+  `PaymentHero` with `PayeeChip`. Sent and Received keep `PaymentCard`, whose chip now stacks
+  when narrow.
+- `PaymentRequestView` and `ProposalRow`, `RequestCard` with one button: already built with the
+  payment screens (section 10).
+- Home top bar: the vault name already keeps one line beside the sync label.
 
 Not proposed: safety words on two rows of two, the invite card's button spacing.
-
-The ring is a 20-line painter in the prototype. `AppLoadingIcon` already paints an arc in the app's
-stroke; the build should reuse it with a fixed sweep.
 
 ## 9. What has no source today
 
@@ -393,12 +400,9 @@ address how many of its signers are current.
 Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `_390` and
 `_360_2x`). Where the build differs from the drawings:
 
-- **Shared widgets are untouched** (8a waits for a yes), so: titles cut at 2.0 text
-  ("Payment re…"); quiet buttons have no 1 px edge; no fade above pinned buttons; Review keeps
-  the shipped payment card (its payee can lose its end at 2.0) with "Add another recipient" and
-  "Import CSV" under it; Activity keeps its Export button and the section title "This week".
-- **Large text.** On the payment page and request the buttons follow the content above 1.3×
-  text; below that they are pinned. The drawings pin Cancel on the waiting page at every size.
+- **Shared widgets** are built as 8a lists. Review keeps "Add another recipient" and
+  "Import CSV" under its card; Activity keeps "This week".
+- **Large text.** Above 1.3× text every pushed screen lets its buttons follow the content.
 - **Approve by** reads "tomorrow, around 10:00" or "today, around 10:00": it is always inside its
   last 24 hours, where the rule shows the hour. The drawings show the day.
 - **Holds** shows the real change ("80 + 19.9999 change").
@@ -418,5 +422,9 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
   signer is needed; undoing a scheduled policy change reads "Keep 50 ZEC in 7 days / Stops the
   change set for <day>"; the Needs you card leads with the date; Create and Join say the vault is
   public; Create, Join and the rest of the phone say Signers.
+- **Second review, built:** a declined payment that waits offers Cancel payment and its proposer
+  Propose again; a batch says "Includes a first payment to an address" and its chip no longer
+  opens only the first address; the held line reads "100 held for a payment until <day>"; Create
+  labels the expiry "Unsent payments expire after".
 - **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
   Home after a cold start offline (section 9); notifications (step 7); signers (step 8).
