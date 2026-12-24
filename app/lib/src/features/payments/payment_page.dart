@@ -61,7 +61,8 @@ class PaymentPageBody extends ConsumerWidget {
     final p = input.proposal;
     final hide = ref.watch(privacyModeProvider);
     final payment = p.payments.isEmpty ? null : p.payments.first;
-    final review = _reviewed(p) && !pastExpiry(p, input.clock)
+    final review =
+        _reviewed(p) && !input.atOldAddress && !pastExpiry(p, input.clock)
         ? ref.watch(proposalReviewProvider(p.id)).value
         : null;
     final checked = review?.verified == true ? review : null;

@@ -137,7 +137,7 @@ word on screen.
 | `pay-old-open` | `Open`, id in `payments_at_the_old_address` | Proposed | Can't be approved any more / The vault moved to a new address before it had its approvals. | the call | Cancel payment (quiet, when it waits) |
 | `pay-old-waiting`, `pay-old-cancelling` | waiting, approved or cancelling, same | as at this address | as at this address, plus "It pays from the old address." and, waiting, "Any signer from before the change can cancel." | the call | Cancel payment (quiet) |
 | `pay-again-waits` | a closed payment, `Q.cancel_first` set | its own | its own, plus which cancel it waits for and "You can propose again once that confirms." | `Q.cancel_first` looked up in `list_proposals` | Propose again, off until the quote changes (asked again on every new block and stage) |
-| `request-moving` | `Open`, a signer change holds the money | Pill "Can't be approved now" | The vault is moving to a new address. | `M.stage` | none |
+| `request-moving` | `Open`, a signer change holds the money | Pill "Can't be approved now" | The vault is moving to a new address. | `M.stage` | Approve off; Decline and Cancel payment as always |
 | `pay-pair` | `Open`, `competes_with` not empty | Proposed | Needs 1 more approval / Only this or Ravi's 15 ZEC can go out. | `competes_with[0]` looked up in `list_proposals` | Take back (ghost) |
 
 **Propose again.** The button calls `quote_payment` with the old payees when the page opens. If

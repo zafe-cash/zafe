@@ -111,7 +111,14 @@ class NotASignerYet extends ConsumerWidget {
             child: AppLoadingIcon(size: 24, color: context.colors.icon.muted),
           ),
         ] else if (step == SeatStep.unknown)
-          InfoStrip(kSeatUnknown, body: body, icon: AppIcons.warningCircle)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: InfoStrip(
+              kSeatUnknown,
+              body: body,
+              icon: AppIcons.warningCircle,
+            ),
+          )
         else if (over.isNotEmpty)
           InfoStrip(
             saysOver(over),
