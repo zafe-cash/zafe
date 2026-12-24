@@ -334,7 +334,7 @@ Join a vault with the invite.
 
 **Also.** Approve refused because this phone lacks the saved new vault runs the backup step, then
 approves. Once one change is approved or done, the bridge sets every other open change's action to
-nothing. After this phone switched, the finished change drops out of its lists (a stored note). A
+nothing. After this phone switched, the new vault's log has no changes, so its lists are empty. A
 stayer who wasn't among those ready is asked for a backup after switching. Late money this phone
 can't sign for says "Only signers who were in the vault before the change can move this."
 

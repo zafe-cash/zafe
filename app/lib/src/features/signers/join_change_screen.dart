@@ -384,11 +384,18 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
 
   bool get _waiting => ref.read(joinWaitingProvider).value ?? false;
 
+  bool _answering = false;
+
   Future<void> _answer() async {
-    if (!_waiting) return;
+    if (!_waiting || _answering) return;
+    if (GoRouter.of(context).state.matchedLocation != '/home') return;
+    _answering = true;
     try {
       await ref.read(joinActionsProvider).step('');
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _answering = false;
+    }
   }
 
   @override
