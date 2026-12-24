@@ -268,7 +268,9 @@ List<Override> baseOverrides({
   otherVaultsWaitingProvider.overrideWith((ref) async => false),
   notificationsEnabledProvider.overrideWith((ref) async => true),
   hasScreenLockProvider.overrideWith((ref) async => true),
-  vaultAddressProvider.overrideWith((ref) async => vaultAddress),
+  vaultAddressProvider.overrideWithBuild(
+    (_, _) => const AsyncData(vaultAddress),
+  ),
   proposalReviewProvider.overrideWith(
     (ref, id) async => rust.ReviewInfo(
       verified: true,

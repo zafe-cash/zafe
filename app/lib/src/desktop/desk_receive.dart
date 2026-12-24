@@ -77,6 +77,13 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    ref.listen(
+      vaultAddressProvider.select((a) => a.value),
+      (_, _) => setState(() {
+        _copied = false;
+        _saved = null;
+      }),
+    );
     final summary = ref.watch(vaultProvider).summary;
     if (summary == null) return const SizedBox.shrink();
     final found = ref.watch(vaultAddressProvider);
@@ -188,7 +195,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                       kind: DeskButtonKind.secondary,
                       onPressed: () => showDeskDialog<void>(
                         context,
-                        builder: (_) => DeskRequest(address: address),
+                        builder: (_) => const DeskRequest(),
                       ),
                     ),
                   ],
@@ -208,16 +215,14 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   }
 }
 
-class DeskRequest extends StatefulWidget {
-  const DeskRequest({super.key, required this.address});
-
-  final String address;
+class DeskRequest extends ConsumerStatefulWidget {
+  const DeskRequest({super.key});
 
   @override
-  State<DeskRequest> createState() => _DeskRequestState();
+  ConsumerState<DeskRequest> createState() => _DeskRequestState();
 }
 
-class _DeskRequestState extends State<DeskRequest> {
+class _DeskRequestState extends ConsumerState<DeskRequest> {
   final _amount = TextEditingController();
   bool _copied = false;
 
@@ -227,16 +232,16 @@ class _DeskRequestState extends State<DeskRequest> {
     super.dispose();
   }
 
-  (String?, String?) _link() {
+  (String?, String?) _link(AsyncValue<String?> found) {
     final zat = rust.parseZec(text: _amount.text);
     if (zat == null || zat == BigInt.zero) return (null, null);
+    final address = found.value;
+    if (address == null) {
+      return (null, found.hasError ? zafeErrorMessage(found.error!) : null);
+    }
     try {
       return (
-        rust.paymentRequestUri(
-          address: widget.address,
-          amountZat: zat,
-          memo: '',
-        ),
+        rust.paymentRequestUri(address: address, amountZat: zat, memo: ''),
         null,
       );
     } catch (e) {
@@ -247,7 +252,11 @@ class _DeskRequestState extends State<DeskRequest> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final (link, problem) = _link();
+    ref.listen(
+      vaultAddressProvider.select((a) => a.value),
+      (_, _) => setState(() => _copied = false),
+    );
+    final (link, problem) = _link(ref.watch(vaultAddressProvider));
     Widget box(Widget child) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(

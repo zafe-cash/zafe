@@ -49,7 +49,9 @@ Future<List<String>> _review(
           changes: const [],
         ),
       ),
-      vaultAddressProvider.overrideWith((ref) async => 't3own'),
+      vaultAddressProvider.overrideWithBuild(
+        (_, _) => const AsyncData('t3own'),
+      ),
     ],
   );
   await settleTaps(tester);
@@ -174,7 +176,9 @@ void main() {
           quote: quoteOf(),
           holdPropose: hold,
         ),
-        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+        vaultAddressProvider.overrideWithBuild(
+          (_, _) => const AsyncData('t3own'),
+        ),
       ],
     );
     await settleTaps(tester);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -301,7 +302,9 @@ void main() {
           ],
           calls: [],
         ),
-        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+        vaultAddressProvider.overrideWithBuild(
+          (_, _) => const AsyncData('t3own'),
+        ),
       ],
     );
     await settleTaps(tester);
@@ -349,7 +352,9 @@ void main() {
           vault: FakeVaultState(held: 100),
           quote: quoteOf(),
         ),
-        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+        vaultAddressProvider.overrideWithBuild(
+          (_, _) => const AsyncData('t3own'),
+        ),
       ],
     );
     await settleTaps(tester);

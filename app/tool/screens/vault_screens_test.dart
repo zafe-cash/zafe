@@ -1824,8 +1824,8 @@ void main() {
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
           ...joinOverrides(peers: c.peers),
-          vaultAddressProvider.overrideWith(
-            (ref) async => 't3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu',
+          vaultAddressProvider.overrideWithBuild(
+            (_, _) => const AsyncData('t3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu'),
           ),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
         ];
