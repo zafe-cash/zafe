@@ -75,6 +75,7 @@ pub enum ZafeErrorKind {
     WordsDiffer,
     TooFewOldKeys,
     AskAMemberForVault,
+    ProposeChangeAgain,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,6 +323,10 @@ impl From<PayError> for ZafeError {
             PayError::WordsDiffer => (ZafeErrorKind::WordsDiffer, None),
             PayError::TooFewOldKeys => (ZafeErrorKind::TooFewOldKeys, None),
             PayError::AskAMember => (ZafeErrorKind::AskAMemberForVault, None),
+            PayError::PolicyChanged
+            | PayError::ChangeTakenBack
+            | PayError::UnknownChange
+            | PayError::Change(_) => (ZafeErrorKind::ProposeChangeAgain, None),
             _ => (ZafeErrorKind::Other, None),
         };
         if let PayError::PaymentsInTheWay(payments) = &e {

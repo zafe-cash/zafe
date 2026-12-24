@@ -125,10 +125,10 @@ String changeHeadline(ChangeInput input) {
       if (j.member != null && input.names.nameOf(j.member!) != null)
         input.who(j.member!),
   ];
-  final joining = c.joiners.length;
+  final joining = c.newMembers - c.staying.length;
   final joinerText = joining == 0
       ? ''
-      : named.length == joining
+      : named.length == joining && c.joiners.length == joining
       ? joinAnd(named)
       : joining == 1
       ? 'A new signer'
@@ -145,7 +145,7 @@ String changeHeadline(ChangeInput input) {
       ? 'You leave'
       : '${cap(joinAnd(leavers))} ${leavers.length == 1 ? 'leaves' : 'leave'}';
   if (joining == 0) return leave;
-  final lower = named.length == joining
+  final lower = named.length == joining && c.joiners.length == joining
       ? joinerText
       : joinerText[0].toLowerCase() + joinerText.substring(1);
   return '$leave, $lower ${joining == 1 ? 'joins' : 'join'}';
@@ -164,7 +164,7 @@ String _moves(ChangeInput input) {
         ? 'No money moves.'
         : '${zecText(c.movingZat)} moves${_wait(input)}.',
     if (c.leftBehindZat > BigInt.zero && c.stuckIfApprovedZat == BigInt.zero)
-      '${zecText(c.leftBehindZat)} stays at the old address for now.',
+      '${zecText(c.leftBehindZat)} stays at the old address. What is left there later takes a tap and ${c.oldThreshold} approvals to move.',
   ];
   return parts.join(' ');
 }
@@ -345,7 +345,7 @@ ChangePageModel changePage(ChangeInput input) {
     sub: sub,
     stripTitle: lapsed ? 'Not finished: nothing moved' : title,
     stripBody: lapsed
-        ? 'Its approval was cancelled or ran out of time. ${primary?.act == ChangeAct.approve ? 'Approve again to go ahead.' : 'It can be approved again.'}'
+        ? 'Its approval was cancelled or ran out of time. ${primary?.act == ChangeAct.approve ? 'Approve again to go ahead.' : 'To go ahead, propose it again.'}'
         : body,
     stripIcon: icon,
     warnings: warnings,

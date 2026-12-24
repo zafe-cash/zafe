@@ -47,6 +47,10 @@ class SignersScreen extends ConsumerWidget {
     final proposals = ref.watch(proposalsProvider);
     final backedUp = proposals.loaded ? proposals.backedUp : null;
     final iNeedBackup = ref.watch(backupStatusProvider).value == false;
+    final held = ref
+        .watch(memberChangesProvider)
+        .changes
+        .any(changeHoldsPayments);
     final live = [
       for (final c in ref.watch(memberChangesProvider).changes)
         if (changeLive(c)) c,
@@ -127,7 +131,7 @@ class SignersScreen extends ConsumerWidget {
                                         m,
                                       ),
                                     ),
-                                    ...[
+                                    if (!held) ...[
                                       AppMenuItem(
                                         label: 'Replace',
                                         icon: AppIcons.renew,
@@ -150,7 +154,7 @@ class SignersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (vault.canSign) ...[
+                  if (vault.canSign && !held) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
                       expand: true,

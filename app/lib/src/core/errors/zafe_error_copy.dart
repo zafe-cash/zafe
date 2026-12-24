@@ -126,6 +126,8 @@ String zafeErrorMessage(
     ZafeErrorKind.paymentOver => _sentence(error.message),
     ZafeErrorKind.paymentsInTheWay =>
       'Something is in the way of this change. Clear it first.',
+    ZafeErrorKind.proposeChangeAgain =>
+      'The vault changed since this was proposed. Propose the change again.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||

@@ -35,7 +35,23 @@ void main() {
       'A new signer joins',
     );
     expect(changeHeadline(_in(change('a'), who: ravi)), 'You leave');
-    expect(sizeLine(change('a')), 'Still 2 of 3 to send');
+    expect(sizeLine(change('a', joining: 1)), 'Still 2 of 3 to send');
+    expect(
+      changeHeadline(
+        _in(
+          change(
+            'a',
+            joining: 1,
+            newMembers: 3,
+            joiners: [
+              joiner(),
+              joiner(key: maya),
+            ],
+          ),
+        ),
+      ),
+      'A new signer replaces Ravi',
+    );
     expect(
       sizeLine(change('a', newThreshold: 2, newMembers: 2)),
       '2 of 2 to send, now 2 of 3',
@@ -134,7 +150,7 @@ void main() {
     expect(m.stripBody, startsWith('42.3748'));
     expect(m.stripBody, contains('moves at once.'));
     expect(m.stripBody, contains('100'));
-    expect(m.stripBody, endsWith('stays at the old address for now.'));
+    expect(m.stripBody, endsWith('approvals to move.'));
     final unknown = changePage(
       ChangeInput(
         change: change('a', action: rust.MemberChangeAction.approve),

@@ -548,7 +548,8 @@ members_api.MemberChangeInfo change(
   num stuck = 0,
   bool canTakeBack = false,
   int newThreshold = 2,
-  int newMembers = 3,
+  int? newMembers,
+  int joining = 0,
 }) => members_api.MemberChangeInfo(
   id: id,
   proposer: proposer,
@@ -563,10 +564,14 @@ members_api.MemberChangeInfo change(
   oldThreshold: 2,
   oldMembers: 3,
   newThreshold: newThreshold,
-  newMembers: newMembers,
-  everyoneMustApprove: newThreshold == newMembers,
+  newMembers:
+      newMembers ??
+      members3.length -
+          leaving.length +
+          (joiners.isEmpty ? joining : joiners.length),
+  everyoneMustApprove: newThreshold == (newMembers ?? 3) && newMembers != null,
   ready: ready,
-  readyNeeded: newMembers,
+  readyNeeded: newThreshold,
   approvals: approvals,
   movesAtHeight: movesAt,
   movingZat: zat(moving),

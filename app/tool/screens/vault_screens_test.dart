@@ -244,6 +244,8 @@ Future<void> _tap(WidgetTester tester, String label) async {
       scrollable: find.byType(Scrollable).first,
     );
   }
+  await tester.ensureVisible(finder.last);
+  await tester.pump();
   await tester.tap(finder.last, warnIfMissed: false);
 }
 
@@ -768,6 +770,7 @@ List<_Case> _cases() => [
         newThreshold: 2,
         newMembers: 2,
         joiners: [joiner(words: null, confirmed: true)],
+        ready: [me, nina],
         moving: 122.3748,
         leftBehind: 20,
         stuck: 20,
@@ -778,7 +781,21 @@ List<_Case> _cases() => [
   _Case(
     'change-in-the-way',
     '/signers/change/c1',
-    changes: [_approveAsk],
+    changes: [
+      change(
+        'c1',
+        action: members.MemberChangeAction.approve,
+        leaving: [ravi, maya],
+        newThreshold: 2,
+        newMembers: 2,
+        joiners: [joiner(words: null, confirmed: true)],
+        ready: [me, nina],
+        moving: 42.3748,
+        leftBehind: 100,
+        stuck: 100,
+        lateCanFollow: false,
+      ),
+    ],
     items: [_waiting],
     changeFail: const ZafeError(
       kind: ZafeErrorKind.paymentsInTheWay,
@@ -810,8 +827,11 @@ List<_Case> _cases() => [
         proposer: maya,
         stage: members.MemberChangeStage.lapsed,
         action: members.MemberChangeAction.approve,
-        joiners: [joiner(words: null, confirmed: true)],
-        ready: [me, maya, nina],
+        leaving: [ravi],
+        newThreshold: 2,
+        newMembers: 2,
+        ready: [me, maya],
+        approvals: [maya, ravi],
       ),
     ],
   ),

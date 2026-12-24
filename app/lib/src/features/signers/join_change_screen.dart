@@ -118,6 +118,11 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     try {
       final step = await ref.read(joinActionsProvider).step(_confirmed);
       if (!mounted) return;
+      if (step.material != null) {
+        _poll?.cancel();
+        context.go('/home');
+        return;
+      }
       setState(() {
         _step = step;
         _error = null;
@@ -374,7 +379,7 @@ class JoinedScreen extends ConsumerWidget {
         Text(
           summary == null
               ? ''
-              : '${summary.threshold} of ${summary.members.length} to send. Your backup is saved; nothing more to do here.',
+              : '${summary.threshold} of ${summary.members.length} to send. Your backup is saved.',
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,

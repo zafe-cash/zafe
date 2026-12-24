@@ -228,7 +228,7 @@ void main() {
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
     expect(shown, contains('42.3748'));
-    expect(shown, contains('stays at the old address for now.'));
+    expect(shown, contains('approvals to move.'));
     await tester.tap(find.text('Approve').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change']);

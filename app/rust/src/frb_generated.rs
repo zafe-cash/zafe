@@ -6574,6 +6574,7 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             59 => crate::api::error::ZafeErrorKind::WordsDiffer,
             60 => crate::api::error::ZafeErrorKind::TooFewOldKeys,
             61 => crate::api::error::ZafeErrorKind::AskAMemberForVault,
+            62 => crate::api::error::ZafeErrorKind::ProposeChangeAgain,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -8704,6 +8705,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::WordsDiffer => 59.into_dart(),
             Self::TooFewOldKeys => 60.into_dart(),
             Self::AskAMemberForVault => 61.into_dart(),
+            Self::ProposeChangeAgain => 62.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10165,6 +10167,7 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::WordsDiffer => 59,
                 crate::api::error::ZafeErrorKind::TooFewOldKeys => 60,
                 crate::api::error::ZafeErrorKind::AskAMemberForVault => 61,
+                crate::api::error::ZafeErrorKind::ProposeChangeAgain => 62,
                 _ => {
                     unimplemented!("");
                 }
