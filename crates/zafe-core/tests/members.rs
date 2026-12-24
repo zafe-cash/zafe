@@ -4996,3 +4996,8 @@ async fn seeded_runs_keep_cancels_working_and_strand_nothing() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_move_by_the_payments_own_proposer_doesnt_stop_its_cancel() {
+    a_cancel_at_the_worst_moment(18, &mut StdRng::seed_from_u64(18)).await;
+}

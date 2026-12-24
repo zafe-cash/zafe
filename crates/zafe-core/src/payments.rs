@@ -638,6 +638,7 @@ fn is_proposed_again(facts: &Facts, state: &VaultState, payment: &LoggedPayment)
     state.payments.values().any(|later| {
         later.author == payment.author
             && later.index > payment.index
+            && !matches!(later.purpose, Purpose::Move { .. })
             && later.live.shares_a_coin(&payment.live.coins)
             && matches!(
                 facts.status(state, later),
