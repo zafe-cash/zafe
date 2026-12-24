@@ -82,8 +82,13 @@ The new vault has a new address, id, log key and mailbox. The computer has none 
    log and checks that it starts with that description.
 4. The old view stays in `before`, so earlier payments keep their names and memos.
 
+- **A payment that can still leave the old address:** a phone keeps the old vault open for it. So does
+  the computer: `before` holds that log's key, and while such a payment exists each read loads the old log
+  again, so the payment shows with its date and any cancel. The computer neither sends nor cancels it.
+  Between 30 blocks and Follow it shows only the notice; the phone shows the payment.
 - **The owner leaves:** once the change is done and 30 blocks deep, the computer is unlinked
-  (`OwnerLeft`). The new log key was never sealed to that phone, so there is nothing to send.
+  (`OwnerLeft`). The new log key was never sealed to that phone, so there is nothing to send. The leaver's phone keeps its old desk for a payment there that
+  can still go out; the computer doesn't show it.
 - **The computer was off:** each step waits in the mailbox it was sent to, so it follows one change
   after another. If the server dropped the message, link again.
 - **The phone lost the computer's key** (reinstalled, or restored from a backup): it can't seal the new

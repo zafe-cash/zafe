@@ -750,3 +750,55 @@ async fn a_server_that_drops_the_newest_entry_is_caught() {
         Err(PayError::Node(NodeError::RelayRolledBack { .. }))
     ));
 }
+
+#[tokio::test]
+async fn a_payment_that_can_still_leave_the_old_address_shows_after_following() {
+    let policy = PolicyTerms::from(Rules {
+        limit: ZEC,
+        period: Period::SevenDays,
+        delay: Delay::OneDay,
+    });
+    let mut world = world(211, (2, 3), Some(policy)).await;
+    let mut computer = world.link(0).await;
+    let id = world.phones[0]
+        .at(async |desk| desk.pay(vec![payee(5 * ZEC)], &mut rng()).await)
+        .await
+        .unwrap()
+        .0;
+    world.phones[1]
+        .at(async |desk| desk.approve(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    let seen = computer.overview().await.unwrap();
+    let sends_at = seen.payment(&id).unwrap().sends_at.unwrap();
+    world.chain.mine(10);
+    let change = world.remove(2, &[0, 1], 2).await;
+    let status = world.phones[0]
+        .at(async |desk| Ok(desk.change_status(desk.state().change(&change).unwrap())))
+        .await
+        .unwrap();
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = status
+    else {
+        panic!("the move waits: {status:?}");
+    };
+    assert!(sends_at < moves_at);
+    world.chain.mine_to(sends_at);
+    world.phones[0].sync().await;
+    let payment_at = world.chain.0.lock().unwrap().mined.len();
+    world.chain.mine(1);
+    world.chain.set(|node| node.hides = vec![payment_at]);
+    world.chain.mine_to(moves_at);
+    world.phones[0].sync().await;
+    world.chain.mine(1 + DEEP);
+    world.phones[0].follow().await;
+
+    computer.follow().await;
+    let offered = world.chain.offered();
+    let seen = computer.overview().await.unwrap();
+    let payment = seen.payment(&id).expect("the old vault's payment shows");
+    assert!(payment.is_at_an_earlier_address);
+    assert_eq!(payment.stage, Stage::Approved);
+    assert_eq!(world.chain.offered(), offered);
+}
