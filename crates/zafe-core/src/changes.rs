@@ -16,14 +16,14 @@ use zafe_bonsai::{
 use zafe_proto::{
     relay::MAX_ENTRY_BYTES,
     version::{self, Format},
-    Envelope, IdentityPublic, Kind, LogKey,
+    Envelope, IdentityPublic, Kind, LogKey, MailboxId,
 };
 
 use crate::{
-    chain_access::{ChainServer, Clock},
+    chain_access::{ChainServer, Clock, VaultFiles},
     join::{
         compare_with, open_from, read_room, seal_to, send_sealed, tell_the_room, ChangeMessage,
-        Compared, JoinInvite, MOST_PEERS, ROOM_PLACES,
+        Compared, JoinInvite, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
@@ -43,6 +43,7 @@ use crate::{
 };
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
+const NAMES: &str = "names";
 const PUT_AWAY: &str = "put-away";
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
 const TOLD_OVER: &str = "told-over";
@@ -110,6 +111,17 @@ pub struct ChangeRequest {
     pub leaving: Vec<[u8; 32]>,
     pub joining: u16,
     pub threshold: u16,
+}
+
+fn names_file(id: &[u8; 32]) -> String {
+    format!("{}/{}", change_dir(id), NAMES)
+}
+
+pub fn claimed_names(
+    files: &VaultFiles,
+    id: &[u8; 32],
+) -> Result<BTreeMap<[u8; 32], String>, PayError> {
+    Ok(files.record(&names_file(id))?.unwrap_or_default())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -906,7 +918,48 @@ impl<S: ChainServer> Desk<'_, S> {
                 confirmed: is_confirmed,
             });
         }
+        if let Err(error) = self.hear_names(id, &relay, room.label, &out).await {
+            tracing::warn!("reading the new members' names: {error}");
+        }
         Ok(out)
+    }
+
+    pub fn claimed_names(&self, id: &[u8; 32]) -> Result<BTreeMap<[u8; 32], String>, PayError> {
+        claimed_names(self.files, id)
+    }
+
+    async fn hear_names(
+        &self,
+        id: &[u8; 32],
+        relay: &RelayClient,
+        room: MailboxId,
+        candidates: &[Candidate],
+    ) -> Result<(), PayError> {
+        let mut known = self.claimed_names(id)?;
+        let is_nameless = |candidate: &&Candidate| {
+            candidate.compared.is_some() && !known.contains_key(&candidate.identity.sig_pk)
+        };
+        let nameless: Vec<IdentityPublic> = candidates
+            .iter()
+            .filter(is_nameless)
+            .map(|candidate| candidate.identity)
+            .collect();
+        if nameless.is_empty() {
+            return Ok(());
+        }
+        let before = known.len();
+        for (sender, message) in read_room(relay, self.me, room, id).await? {
+            let ChangeMessage::Name(name) = message else {
+                continue;
+            };
+            if nameless.contains(&sender) && name.len() <= MOST_NAME_BYTES {
+                known.entry(sender.sig_pk).or_insert(name);
+            }
+        }
+        if known.len() > before {
+            self.files.keep_record(&names_file(id), &known)?;
+        }
+        Ok(())
     }
 
     pub async fn dismiss(&self, id: &[u8; 32], stranger: &[u8; 32]) -> Result<(), PayError> {
@@ -1770,6 +1823,13 @@ impl<S: ChainServer> Desk<'_, S> {
 
     pub fn lacks_earlier_logs(&self) -> bool {
         self.earlier.len() < self.state.earlier.len()
+    }
+
+    pub fn seat_since(&self) -> Option<u32> {
+        let facts = &self.facts;
+        self.lacks_earlier_logs()
+            .then(|| facts.view.history.first_received_by(facts.current))
+            .flatten()
     }
 
     fn sets_used_before(&self) -> u32 {

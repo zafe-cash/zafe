@@ -17,7 +17,7 @@ use zafe_core::{
     chain_access::VaultFiles,
     changes::{BlockerKind, BlockerState, ChangePreview, ChangeRequest, ChangeStatus},
     file_key::FileKey,
-    join::{join_dir, join_ready, join_step, JoinInvite, JoinProgress},
+    join::{join_dir, join_ready, join_step, say_my_name, JoinInvite, JoinProgress},
     log_cache::LogCache,
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
@@ -2932,6 +2932,93 @@ async fn a_new_members_phone_raises_no_alert_for_the_move_itself() {
         .unwrap()
         .unapproved;
     assert_eq!(alerts, []);
+}
+
+#[tokio::test]
+async fn a_new_members_phone_doesnt_read_the_move_as_money_received() {
+    let mut dana = a_new_member_after_the_move(94).await;
+    let seen = dana
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    let since = seen.seat_since.unwrap();
+    assert_eq!(seen.received.len(), 24);
+    assert!(seen.received.iter().all(|coin| coin.facts.height < since));
+    assert!(!seen.knows_earlier_payments);
+    assert_eq!(seen.paid_before, []);
+}
+
+#[tokio::test]
+async fn payments_from_before_a_change_stay_known_to_those_who_stayed() {
+    let mut world = world((2, 3), 95, None, &[30 * ZEC, 20 * ZEC]).await;
+    let sent = world.members[0].pay(ZEC).await.unwrap();
+    world.members[1].approve(sent).await.unwrap();
+    world.chain.mine(1);
+    let open = world.members[0].pay(2 * ZEC).await.unwrap();
+    let (change, joiner, material) = world.replace_the_third(741).await;
+    let mut dana = joiner.settle(material, &world.chain);
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[1].follow().await.unwrap());
+    let look = async |member: &mut Member| {
+        member
+            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let stayer = look(&mut world.members[1]).await;
+    assert!(stayer.knows_earlier_payments, "{open}");
+    let paid: Vec<_> = stayer
+        .paid_before
+        .iter()
+        .map(|paid| (paid.address.clone(), paid.amount))
+        .collect();
+    assert_eq!(paid, [(payee(ZEC).address, ZEC)]);
+    let newcomer = look(&mut dana).await;
+    assert!(!newcomer.knows_earlier_payments);
+    assert_eq!(newcomer.paid_before, []);
+}
+
+#[tokio::test]
+async fn a_new_member_says_their_name_to_those_they_compare_words_with() {
+    let mut world = world((2, 3), 96, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 742);
+    let say = async |name: &str| {
+        say_my_name(
+            &joiner.relay,
+            &joiner.id,
+            &joiner.invite,
+            &join_dir(joiner.dir.path(), &joiner.invite),
+            &joiner.key(),
+            name,
+            &mut rng(),
+        )
+        .await
+    };
+    assert!(say("").await.is_err());
+    assert!(say(&"x".repeat(65)).await.is_err());
+    world.compare(change, &[0, 1], &joiner).await;
+    assert_eq!(say("Dana").await.unwrap(), 2);
+    assert_eq!(say("Someone else").await.unwrap(), 2);
+    for member in [0, 1] {
+        let names = world.members[member]
+            .at(async |desk| {
+                desk.candidates(&change).await.unwrap();
+                desk.claimed_names(&change).unwrap()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            names.into_iter().collect::<Vec<_>>(),
+            [(joiner.id.public().sig_pk, "Dana".to_owned())]
+        );
+    }
 }
 
 #[tokio::test]

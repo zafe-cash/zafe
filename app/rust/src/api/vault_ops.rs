@@ -257,9 +257,23 @@ pub struct TxChainFacts {
     pub confirmations: u32,
 }
 
+pub struct SpendPayee {
+    pub address: Option<String>,
+    pub amount_zat: u64,
+}
+
 pub struct UnapprovedSpendInfo {
     pub txid: String,
     pub mined_height: u32,
+}
+
+pub struct UnapprovedSpendDetail {
+    pub txid: String,
+    pub mined_height: u32,
+    pub left_zat: u64,
+    pub block_time_secs: u32,
+    pub payees: Vec<SpendPayee>,
+    pub has_hidden_payees: bool,
 }
 
 fn check_payments(network: &str, payments: &[PaymentInput]) -> Result<(), ZafeError> {
@@ -489,11 +503,78 @@ pub fn unapproved_spends(
     Ok(seen
         .unapproved
         .iter()
-        .map(|(id, height)| UnapprovedSpendInfo {
-            txid: id.to_string(),
-            mined_height: *height,
+        .map(|spend| UnapprovedSpendInfo {
+            txid: spend.id.to_string(),
+            mined_height: spend.facts.height,
         })
         .collect())
+}
+
+pub fn unapproved_spend_details(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<UnapprovedSpendDetail>, ZafeError> {
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .unapproved
+        .iter()
+        .map(|spend| UnapprovedSpendDetail {
+            txid: spend.id.to_string(),
+            mined_height: spend.facts.height,
+            left_zat: spend.left,
+            block_time_secs: secs(spend.facts.time_secs),
+            payees: spend
+                .paid_out
+                .public
+                .iter()
+                .map(|(address, amount)| SpendPayee {
+                    address: address.clone(),
+                    amount_zat: *amount,
+                })
+                .collect(),
+            has_hidden_payees: spend.paid_out.is_partly_shielded,
+        })
+        .collect())
+}
+
+pub fn seat_since_height(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Option<u32>, ZafeError> {
+    let seat = source.seat()?;
+    Ok(seat.recent_overview(&lightwalletd_url)?.seat_since)
+}
+
+pub struct EarlierPayment {
+    pub address: String,
+    pub amount_zat: u64,
+    pub mined_height: u32,
+    pub block_time_secs: u32,
+}
+
+pub struct EarlierPayments {
+    pub is_known: bool,
+    pub payments: Vec<EarlierPayment>,
+}
+
+pub fn payments_before_member_changes(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<EarlierPayments, ZafeError> {
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(EarlierPayments {
+        is_known: seen.knows_earlier_payments,
+        payments: seen
+            .paid_before
+            .iter()
+            .map(|paid| EarlierPayment {
+                address: paid.address.clone(),
+                amount_zat: paid.amount,
+                mined_height: paid.facts.height,
+                block_time_secs: secs(paid.facts.time_secs),
+            })
+            .collect(),
+    })
 }
 
 fn facts_in(seen: &Overview, id: &TxId) -> TxChainFacts {

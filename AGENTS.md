@@ -265,7 +265,7 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   The same holds for `SetsUsed` and the replay rules changed on 2026-12-24 (approvals after a take-back ignored,
   a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them. Changed in
   place the same day, still unreleased: `JoinInvite.policy` (`JOIN_INVITE` 1), the room notes
-  `ChangeMessage::{Over, Done}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
+  `ChangeMessage::{Over, Done, Name}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1

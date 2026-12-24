@@ -1,8 +1,13 @@
 use std::collections::BTreeSet;
 
-use transparent::bundle::pq::Scheme;
+use transparent::{address::TransparentAddress, bundle::pq::Scheme};
+use zcash_address::{
+    unified::{PqP2shReceiver, PqScheme},
+    ToAddress, ZcashAddress,
+};
+use zcash_keys::address::UnifiedAddress;
 use zcash_primitives::transaction::Transaction;
-use zcash_protocol::TxId;
+use zcash_protocol::{consensus::NetworkType, TxId};
 
 use crate::{
     payment::Coin,
@@ -16,6 +21,12 @@ pub struct Mined {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PaidOut {
+    pub public: Vec<(Option<String>, u64)>,
+    pub is_partly_shielded: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Movement {
     pub id: TxId,
@@ -23,6 +34,7 @@ pub struct Movement {
     pub received: u64,
     pub spent: u64,
     pub outflow: u64,
+    pub paid_out: PaidOut,
     pub waited: bool,
     pub spends: Vec<CoinId>,
     pub nullifiers: Vec<[u8; 32]>,
@@ -58,6 +70,7 @@ struct Read {
     spends_ours: Vec<CoinId>,
     outputs: Vec<(usize, Coin)>,
     pays_others: bool,
+    paid_out: PaidOut,
     waited: bool,
     is_mining_reward: bool,
     nullifiers: Vec<[u8; 32]>,
@@ -114,6 +127,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             received: returned,
             spent: spends,
             outflow: outflow(spends, returned, read.pays_others),
+            paid_out: read.paid_out,
             waited: read.waited,
             spends: ours.iter().map(|coin| coin.id).collect(),
             nullifiers: read.nullifiers,
@@ -145,6 +159,23 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
     })
 }
 
+fn old_style(network: NetworkType, address: TransparentAddress) -> String {
+    match address {
+        TransparentAddress::PublicKeyHash(hash) => {
+            ZcashAddress::from_transparent_p2pkh(network, hash)
+        }
+        TransparentAddress::ScriptHash(hash) => ZcashAddress::from_transparent_p2sh(network, hash),
+    }
+    .encode()
+}
+
+fn new_style(network: NetworkType, commitment: [u8; 32]) -> String {
+    let receiver = PqP2shReceiver::from_parts(PqScheme::BONSAI, commitment);
+    UnifiedAddress::from_pq_p2sh_receiver(None, receiver, None, None)
+        .to_zcash_address(network)
+        .encode()
+}
+
 fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryError> {
     let mut unread = &entry.bytes[..];
     let transaction = Transaction::read_and_validate_v7(&mut unread)
@@ -157,10 +188,21 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
         .transparent_bundle()
         .ok_or(HistoryError::Unrelated(id))?;
     let mut outputs = Vec::new();
-    let mut pays_others = !bundle.vout().is_empty()
-        || transaction.sapling_bundle().is_some()
+    let is_partly_shielded = transaction.sapling_bundle().is_some()
         || transaction.orchard_bundle().is_some()
         || transaction.ironwood_bundle().is_some();
+    let mut pays_others = !bundle.vout().is_empty() || is_partly_shielded;
+    let network = vaults.first().map(|vault| vault.network());
+    let mut public: Vec<(Option<String>, u64)> = bundle
+        .vout()
+        .iter()
+        .map(|output| {
+            let address = network
+                .zip(output.recipient_address())
+                .map(|(network, address)| old_style(network, address));
+            (address, u64::from(output.value()))
+        })
+        .collect();
     for (index, output) in bundle.pq_outputs().iter().enumerate() {
         let owner = (output.scheme() == Scheme::BONSAI)
             .then(|| {
@@ -171,6 +213,10 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
             .flatten();
         let Some(owner) = owner else {
             pays_others = true;
+            let address = network
+                .filter(|_| output.scheme() == Scheme::BONSAI)
+                .map(|network| new_style(network, *output.commitment().as_bytes()));
+            public.push((address, u64::from(output.value())));
             continue;
         };
         let index = u32::try_from(bundle.vout().len() + index)
@@ -211,6 +257,10 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
         spends_ours,
         outputs,
         pays_others,
+        paid_out: PaidOut {
+            public,
+            is_partly_shielded,
+        },
         is_mining_reward: transaction.coinbase_bundle().is_some(),
         nullifiers: transaction
             .ironwood_bundle()

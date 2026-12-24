@@ -179,6 +179,16 @@ they do, anything left at O's address can be moved later ("late money"). If they
 In both cases a vault with no coin worth moving changes members by the signed statement alone, and with a
 policy every payment of a move waits the full delay.
 
+## What a new member's phone knows
+
+- **Their name** goes sealed to each member they exchanged words with (`join::say_my_name`), once. It is a
+  claim: the first one is kept, and the app shows it with the short key.
+- **Payments from before the change.** A member who stays has the old log and the chain, so an address paid
+  then stays known (`Overview.paid_before`, mined payments only). A new member's phone has neither the old
+  log nor a way to check one: the chain hides shielded payees, and one member's word isn't enough, because
+  a dishonest proposer could call their own address "paid before". It says it doesn't know
+  (`knows_earlier_payments`). k signatures over a list would do; not built.
+
 ## Cancels
 
 **Any one member can cancel a payment that can still go out, always.** Apps sign a cancel when a member

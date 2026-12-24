@@ -8,6 +8,7 @@ use std::{
 use rand::rngs::OsRng;
 use zafe_core::{
     chain_access::{confirm_height, ChainServer, Lightwalletd, VaultFiles},
+    changes::claimed_names,
     contact::Contact,
     file_key::FileKey,
     node::VaultMaterial,
@@ -109,6 +110,10 @@ impl Seat {
             me,
             material,
         })
+    }
+
+    pub fn joiner_names(&self, change: &[u8; 32]) -> Result<Vec<([u8; 32], String)>, ZafeError> {
+        Ok(claimed_names(&self.files, change)?.into_iter().collect())
     }
 
     pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {

@@ -26,9 +26,12 @@ import 'api/vault.dart';
 import 'api/vault_log.dart';
 import 'api/vault_ops.dart';
 import 'api/watch.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -63,10 +66,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  ContactInfo dco_decode_box_autoadd_contact_info(dynamic raw);
+
+  @protected
   LastSeen dco_decode_box_autoadd_last_seen(dynamic raw);
 
   @protected
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  PaymentQuote dco_decode_box_autoadd_payment_quote(dynamic raw);
 
   @protected
   RefusalDetail dco_decode_box_autoadd_refusal_detail(dynamic raw);
@@ -108,16 +117,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CancelResult dco_decode_cancel_result(dynamic raw);
 
   @protected
+  ChainClockInfo dco_decode_chain_clock_info(dynamic raw);
+
+  @protected
+  ContactInfo dco_decode_contact_info(dynamic raw);
+
+  @protected
   DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
 
   @protected
   DownloadedInstaller dco_decode_downloaded_installer(dynamic raw);
 
   @protected
+  EarlierPayment dco_decode_earlier_payment(dynamic raw);
+
+  @protected
+  EarlierPayments dco_decode_earlier_payments(dynamic raw);
+
+  @protected
   ExportedBackup dco_decode_exported_backup(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  HeardFrom dco_decode_heard_from(dynamic raw);
+
+  @protected
+  HeightCheck dco_decode_height_check(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -186,6 +213,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
+  List<EarlierPayment> dco_decode_list_earlier_payment(dynamic raw);
+
+  @protected
+  List<HeardFrom> dco_decode_list_heard_from(dynamic raw);
+
+  @protected
   List<JoinPeer> dco_decode_list_join_peer(dynamic raw);
 
   @protected
@@ -243,6 +276,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SignerName> dco_decode_list_signer_name(dynamic raw);
 
   @protected
+  List<SpendPayee> dco_decode_list_spend_payee(dynamic raw);
+
+  @protected
+  List<UnapprovedSpendDetail> dco_decode_list_unapproved_spend_detail(
+    dynamic raw,
+  );
+
+  @protected
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
 
   @protected
@@ -277,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  ContactInfo? dco_decode_opt_box_autoadd_contact_info(dynamic raw);
 
   @protected
   LastSeen? dco_decode_opt_box_autoadd_last_seen(dynamic raw);
@@ -399,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignerName dco_decode_signer_name(dynamic raw);
 
   @protected
+  SpendPayee dco_decode_spend_payee(dynamic raw);
+
+  @protected
   SpenderInfo dco_decode_spender_info(dynamic raw);
 
   @protected
@@ -424,6 +471,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_8(dynamic raw);
+
+  @protected
+  UnapprovedSpendDetail dco_decode_unapproved_spend_detail(dynamic raw);
 
   @protected
   UnapprovedSpendInfo dco_decode_unapproved_spend_info(dynamic raw);
@@ -497,10 +547,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  ContactInfo sse_decode_box_autoadd_contact_info(SseDeserializer deserializer);
+
+  @protected
   LastSeen sse_decode_box_autoadd_last_seen(SseDeserializer deserializer);
 
   @protected
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
+
+  @protected
+  PaymentQuote sse_decode_box_autoadd_payment_quote(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RefusalDetail sse_decode_box_autoadd_refusal_detail(
@@ -552,6 +610,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CancelResult sse_decode_cancel_result(SseDeserializer deserializer);
 
   @protected
+  ChainClockInfo sse_decode_chain_clock_info(SseDeserializer deserializer);
+
+  @protected
+  ContactInfo sse_decode_contact_info(SseDeserializer deserializer);
+
+  @protected
   DesktopStoreEntry sse_decode_desktop_store_entry(
     SseDeserializer deserializer,
   );
@@ -562,10 +626,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EarlierPayment sse_decode_earlier_payment(SseDeserializer deserializer);
+
+  @protected
+  EarlierPayments sse_decode_earlier_payments(SseDeserializer deserializer);
+
+  @protected
   ExportedBackup sse_decode_exported_backup(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  HeardFrom sse_decode_heard_from(SseDeserializer deserializer);
+
+  @protected
+  HeightCheck sse_decode_height_check(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -634,6 +710,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<EarlierPayment> sse_decode_list_earlier_payment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HeardFrom> sse_decode_list_heard_from(SseDeserializer deserializer);
 
   @protected
   List<JoinPeer> sse_decode_list_join_peer(SseDeserializer deserializer);
@@ -717,6 +801,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SignerName> sse_decode_list_signer_name(SseDeserializer deserializer);
 
   @protected
+  List<SpendPayee> sse_decode_list_spend_payee(SseDeserializer deserializer);
+
+  @protected
+  List<UnapprovedSpendDetail> sse_decode_list_unapproved_spend_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<UnapprovedSpendInfo> sse_decode_list_unapproved_spend_info(
     SseDeserializer deserializer,
   );
@@ -767,6 +859,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  ContactInfo? sse_decode_opt_box_autoadd_contact_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LastSeen? sse_decode_opt_box_autoadd_last_seen(SseDeserializer deserializer);
@@ -911,6 +1008,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignerName sse_decode_signer_name(SseDeserializer deserializer);
 
   @protected
+  SpendPayee sse_decode_spend_payee(SseDeserializer deserializer);
+
+  @protected
   SpenderInfo sse_decode_spender_info(SseDeserializer deserializer);
 
   @protected
@@ -936,6 +1036,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
+
+  @protected
+  UnapprovedSpendDetail sse_decode_unapproved_spend_detail(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UnapprovedSpendInfo sse_decode_unapproved_spend_info(
@@ -1019,6 +1124,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_contact_info(
+    ContactInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_last_seen(
     LastSeen self,
     SseSerializer serializer,
@@ -1027,6 +1138,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_link_hello(
     LinkHello self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_payment_quote(
+    PaymentQuote self,
     SseSerializer serializer,
   );
 
@@ -1100,6 +1217,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cancel_result(CancelResult self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chain_clock_info(
+    ChainClockInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_contact_info(ContactInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_desktop_store_entry(
     DesktopStoreEntry self,
     SseSerializer serializer,
@@ -1112,6 +1238,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_earlier_payment(
+    EarlierPayment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_earlier_payments(
+    EarlierPayments self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_exported_backup(
     ExportedBackup self,
     SseSerializer serializer,
@@ -1119,6 +1257,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_heard_from(HeardFrom self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_height_check(HeightCheck self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1195,6 +1339,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_desktop_store_entry(
     List<DesktopStoreEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_earlier_payment(
+    List<EarlierPayment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_heard_from(
+    List<HeardFrom> self,
     SseSerializer serializer,
   );
 
@@ -1307,6 +1463,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_spend_payee(
+    List<SpendPayee> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_unapproved_spend_detail(
+    List<UnapprovedSpendDetail> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_unapproved_spend_info(
     List<UnapprovedSpendInfo> self,
     SseSerializer serializer,
@@ -1368,6 +1536,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_contact_info(
+    ContactInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_last_seen(
@@ -1562,6 +1736,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_signer_name(SignerName self, SseSerializer serializer);
 
   @protected
+  void sse_encode_spend_payee(SpendPayee self, SseSerializer serializer);
+
+  @protected
   void sse_encode_spender_info(SpenderInfo self, SseSerializer serializer);
 
   @protected
@@ -1590,6 +1767,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unapproved_spend_detail(
+    UnapprovedSpendDetail self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_unapproved_spend_info(

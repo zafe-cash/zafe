@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use zafe_bonsai::{
     chain::Tip,
+    history::PaidOut,
     payment::Balance,
     rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
@@ -106,6 +107,21 @@ pub struct Received {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unapproved {
+    pub id: TxId,
+    pub left: u64,
+    pub paid_out: PaidOut,
+    pub facts: ChainFacts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaidBefore {
+    pub address: String,
+    pub amount: u64,
+    pub facts: ChainFacts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overview {
     pub tip: Tip,
     pub clock: Clock,
@@ -115,7 +131,10 @@ pub struct Overview {
     pub policy: PolicyView,
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
-    pub unapproved: Vec<(TxId, u32)>,
+    pub unapproved: Vec<Unapproved>,
+    pub paid_before: Vec<PaidBefore>,
+    pub knows_earlier_payments: bool,
+    pub seat_since: Option<u32>,
     pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
@@ -331,6 +350,22 @@ fn view_in<S: ChainServer>(
     }
 }
 
+fn paid_before<S: ChainServer>(desk: &Desk<'_, S>) -> Vec<PaidBefore> {
+    let chain = desk.chain();
+    desk.earlier_states()
+        .iter()
+        .flat_map(|state| state.payments.values())
+        .filter_map(|payment| Some((payment, chain.history.mined_at(&payment.live.id)?)))
+        .flat_map(|(payment, height)| {
+            payees_of(payment).into_iter().map(move |payee| PaidBefore {
+                address: payee.address.clone(),
+                amount: payee.amount,
+                facts: facts_at(chain, height),
+            })
+        })
+        .collect()
+}
+
 impl Overview {
     pub fn of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Self, PayError> {
         let (state, chain) = (desk.state(), desk.chain());
@@ -390,7 +425,12 @@ impl Overview {
             let Some((state, payment)) = logged else {
                 let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
                 if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
-                    unapproved.push((movement.id, movement.height));
+                    unapproved.push(Unapproved {
+                        id: movement.id,
+                        left,
+                        paid_out: movement.paid_out.clone(),
+                        facts,
+                    });
                 }
                 rows.push(row(Direction::Sent, left));
                 continue;
@@ -435,6 +475,9 @@ impl Overview {
                 .collect(),
             received,
             unapproved,
+            paid_before: paid_before(desk),
+            knows_earlier_payments: !desk.lacks_earlier_logs(),
+            seat_since: desk.seat_since(),
             stuck: desk
                 .late_coins()?
                 .into_iter()

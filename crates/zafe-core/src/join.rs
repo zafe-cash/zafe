@@ -32,6 +32,7 @@ pub const ROOM_PLACES: u16 = 64;
 pub const MOST_PEERS: usize = ROOM_PLACES as usize;
 const PAIR_TERMS: &[u8] = b"Zafe change of members: pair v1";
 const MESSAGE_CONTEXT: &[u8] = b"Zafe change message v1";
+const NAME_SENT: &str = "name-sent";
 const KEYS_SENT: &str = "keys.sent";
 const READY_SENT: &str = "ready.sent";
 
@@ -100,7 +101,10 @@ pub(crate) enum ChangeMessage {
     },
     Over,
     Done,
+    Name(String),
 }
+
+pub const MOST_NAME_BYTES: usize = 64;
 
 fn context(change: &[u8; 32], from: &[u8; 32], to: &[u8; 32]) -> Vec<u8> {
     [MESSAGE_CONTEXT, change, from, to].concat()
@@ -261,6 +265,45 @@ fn own_record(me: &Identity, invite: &JoinInvite) -> Result<KeyRecord, NodeError
 pub fn join_dir(base: &Path, invite: &JoinInvite) -> PathBuf {
     base.join(state_dir::CHANGES)
         .join(hex::encode(invite.change))
+}
+
+pub async fn say_my_name<R: RngCore + CryptoRng>(
+    relay: &RelayClient,
+    me: &Identity,
+    invite: &JoinInvite,
+    dir: &Path,
+    key: &FileKey,
+    name: &str,
+    rng: &mut R,
+) -> Result<usize, NodeError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > MOST_NAME_BYTES {
+        return Err(NodeError::BadTerms("a name of 1 to 64 bytes".into()));
+    }
+    let record = own_record(me, invite)?.hash();
+    let mut peers = relay.members(me, invite.room).await?.members;
+    peers.retain(|peer| peer.sig_pk != me.public().sig_pk);
+    peers.sort_by_key(|peer| peer.sig_pk != invite.proposer);
+    peers.truncate(MOST_PEERS);
+    let (room, change) = (invite.room, &invite.change);
+    let mut told = 0;
+    for peer in &peers {
+        let marker = format!("{NAME_SENT}-{}", hex::encode(peer.sig_pk));
+        if dir.join(&marker).exists() {
+            told += 1;
+            continue;
+        }
+        let compared = compare_with(relay, me, room, change, record, peer, dir, key).await;
+        let Ok(Some(compared)) = compared else {
+            continue;
+        };
+        let to = (&compared.identity, &compared.pq_key);
+        let message = ChangeMessage::Name(name.to_owned());
+        send_sealed(relay, me, room, change, to, &message, rng).await?;
+        mark(dir, &marker)?;
+        told += 1;
+    }
+    Ok(told)
 }
 
 pub async fn join_step<R: RngCore + CryptoRng>(

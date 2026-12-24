@@ -5,7 +5,10 @@
 
 import '../frb_generated.dart';
 import 'error.dart';
+import 'names.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'vault.dart';
 import 'vault_ops.dart';
 
@@ -228,6 +231,26 @@ Future<JoinStep> joinStep({
   invite: invite,
   stateDir: stateDir,
   confirmedWords: confirmedWords,
+);
+
+Future<int> sayMyName({
+  required List<int> seeds,
+  required String invite,
+  required String stateDir,
+  required String name,
+}) => RustLib.instance.api.crateApiMembersSayMyName(
+  seeds: seeds,
+  invite: invite,
+  stateDir: stateDir,
+  name: name,
+);
+
+Future<List<SignerName>> joinerNames({
+  required VaultSource source,
+  required String changeId,
+}) => RustLib.instance.api.crateApiMembersJoinerNames(
+  source: source,
+  changeId: changeId,
 );
 
 Future<void> joinReady({
