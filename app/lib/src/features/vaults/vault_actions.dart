@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/security/unlock_gate.dart';
+import '../../core/storage/old_vault.dart';
+import '../../core/storage/vault_summaries.dart';
+import '../../core/storage/zafe_secure_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_menu.dart';
@@ -29,11 +32,13 @@ class VaultActionsMenu extends ConsumerWidget {
         .where((v) => v.id == vaultId)
         .firstOrNull;
     if (vault == null) return const SizedBox.shrink();
+    final old = vault.old;
     final ready = vault.usable;
     final summary = storedSummary(vault);
     final name =
         ref.watch(vaultNamesProvider)[vaultId] ??
         summary?.name ??
+        old?.name ??
         (vault.invite == null
             ? 'Vault'
             : rust.parseInvite(invite: vault.invite!).name);
@@ -61,18 +66,26 @@ class VaultActionsMenu extends ConsumerWidget {
             ),
           ],
         ],
+        if (old != null && old.canBackUp)
+          AppMenuItem(
+            icon: AppIcons.lock,
+            label: 'Back up',
+            onTap: () => onVault(() async => context.push('/export')),
+          ),
         AppMenuItem(
           icon: AppIcons.trash,
           label: 'Remove from $thisDevice',
           destructive: true,
-          onTap: () => confirmRemoveVault(
-            context,
-            ref,
-            vaultId: vaultId,
-            name: name,
-            threshold: summary?.threshold,
-            linked: vault.linked,
-          ),
+          onTap: () => old != null
+              ? confirmRemoveOldVault(context, ref, vault, name)
+              : confirmRemoveVault(
+                  context,
+                  ref,
+                  vaultId: vaultId,
+                  name: name,
+                  threshold: summary?.threshold,
+                  linked: vault.linked,
+                ),
         ),
       ],
       builder: (context, open) => AppTappable(
@@ -97,6 +110,7 @@ Future<void> confirmRemoveVault(
   required String name,
   int? threshold,
   bool linked = false,
+  bool old = false,
   String? body,
 }) async {
   final remove = await showAppConfirm(
@@ -122,14 +136,49 @@ Future<void> confirmRemoveVault(
   )) {
     return;
   }
-  await ref.read(vaultProvider.notifier).removeVault(vaultId);
+  final vaults = ref.read(vaultProvider.notifier);
+  old
+      ? await vaults.removeOldVault(vaultId)
+      : await vaults.removeVault(vaultId);
   if (!context.mounted) return;
-  final next = ref.read(vaultProvider);
-  context.go(
-    next.hasVault
-        ? '/home'
-        : next.isSettingUp
-        ? '/setup'
-        : '/welcome',
+  context.go(ref.read(vaultProvider).landing);
+}
+
+Future<void> confirmRemoveOldVault(
+  BuildContext context,
+  WidgetRef ref,
+  StoredVault vault,
+  String name,
+) async {
+  final old = vault.old!;
+  final backedUp = (await VaultSummaries.read(vault.id)).backedUp;
+  if (!context.mounted) return;
+  await confirmRemoveVault(
+    context,
+    ref,
+    vaultId: vault.id,
+    name: name,
+    old: true,
+    body: oldVaultRemovalBody(old, backedUp: backedUp),
   );
 }
+
+String oldVaultRemovalBody(
+  OldVault old, {
+  required bool backedUp,
+}) => switch (old.kind) {
+  OldVaultKind.vault when backedUp =>
+    'This deletes your key from this phone. Only your backup can bring it '
+        'back, in Zafe $kLastOldVersion.',
+  OldVaultKind.vault =>
+    'No backup was made on this phone. This deletes your key for good. If '
+        'fewer than '
+        '${old.facts?.threshold ?? 'enough'} signers keep theirs, the money '
+        'is lost.',
+  OldVaultKind.setup =>
+    'If the other signers finished this vault, this deletes your part of '
+        'its key.',
+  OldVaultKind.recovery =>
+    'If the other signers already let this phone in, this deletes its key '
+        'to the vault.',
+};

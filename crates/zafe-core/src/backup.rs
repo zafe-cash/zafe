@@ -131,13 +131,24 @@ pub fn encrypt<R: RngCore + CryptoRng>(
 ) -> Result<Vec<u8>, BackupError> {
     check_passphrase(passphrase)?;
     contents.validate()?;
+    seal_contents(VERSION, contents, passphrase, params, rng)
+}
+
+pub(crate) fn seal_contents<R: RngCore + CryptoRng>(
+    version: u8,
+    contents: &Contents,
+    passphrase: &str,
+    params: KdfParams,
+    rng: &mut R,
+) -> Result<Vec<u8>, BackupError> {
     let plain = Zeroizing::new(
         postcard::to_allocvec(contents).map_err(|e| BackupError::Encoding(e.to_string()))?,
     );
-    seal(&plain, passphrase, params, rng)
+    seal(version, &plain, passphrase, params, rng)
 }
 
 fn seal<R: RngCore + CryptoRng>(
+    version: u8,
     plain: &[u8],
     passphrase: &str,
     params: KdfParams,
@@ -149,7 +160,7 @@ fn seal<R: RngCore + CryptoRng>(
     rng.fill_bytes(&mut nonce);
     let mut header = Vec::with_capacity(HEADER_LEN);
     header.extend_from_slice(MAGIC);
-    header.push(VERSION);
+    header.push(version);
     for v in [params.m_cost_kib, params.t_cost, params.p_cost] {
         header.extend_from_slice(&v.to_le_bytes());
     }
@@ -174,11 +185,33 @@ pub fn is_backup(bytes: &[u8]) -> bool {
     bytes.len() > HEADER_LEN && bytes.starts_with(MAGIC)
 }
 
+pub fn version_of(bytes: &[u8]) -> Option<u8> {
+    is_backup(bytes).then(|| bytes[MAGIC.len()])
+}
+
 pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> {
+    let found = version_of(bytes).ok_or(BackupError::NotABackup)?;
+    version::check(Format::Backup, u16::from(found))?;
+    let plain = open(bytes, passphrase)?;
+    let mut contents: Contents = postcard::from_bytes(&plain)
+        .map_err(|_| BackupError::Encoding("backup contents".into()))?;
+    contents.validate()?;
+    contents.names.retain(|k, v| {
+        !k.is_empty() && !v.trim().is_empty() && v.chars().count() <= MAX_NAME_CHARS
+    });
+    if contents.names.len() > MAX_NAMES {
+        contents.names = std::mem::take(&mut contents.names)
+            .into_iter()
+            .take(MAX_NAMES)
+            .collect();
+    }
+    Ok(contents)
+}
+
+pub(crate) fn open(bytes: &[u8], passphrase: &str) -> Result<Zeroizing<Vec<u8>>, BackupError> {
     if !is_backup(bytes) {
         return Err(BackupError::NotABackup);
     }
-    version::check(Format::Backup, u16::from(bytes[7]))?;
     let u32_at = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().expect("4"));
     let params = KdfParams {
         m_cost_kib: u32_at(8),
@@ -209,19 +242,7 @@ pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> 
             )
             .map_err(|_| BackupError::WrongPassphraseOrDamaged)?,
     );
-    let mut contents: Contents = postcard::from_bytes(&plain)
-        .map_err(|_| BackupError::Encoding("backup contents".into()))?;
-    contents.validate()?;
-    contents.names.retain(|k, v| {
-        !k.is_empty() && !v.trim().is_empty() && v.chars().count() <= MAX_NAME_CHARS
-    });
-    if contents.names.len() > MAX_NAMES {
-        contents.names = std::mem::take(&mut contents.names)
-            .into_iter()
-            .take(MAX_NAMES)
-            .collect();
-    }
-    Ok(contents)
+    Ok(plain)
 }
 
 pub fn to_text(bytes: &[u8]) -> String {

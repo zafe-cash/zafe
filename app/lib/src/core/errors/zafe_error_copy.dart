@@ -1,5 +1,6 @@
 import '../../rust/api/error.dart';
 import '../security/desktop_secrets.dart';
+import '../storage/old_vault.dart';
 
 class UserFacingError implements Exception {
   const UserFacingError(this.message);
@@ -139,6 +140,11 @@ String zafeErrorMessage(
       'A change of the spending rules is on its way. Try again once it is in force.',
     ZafeErrorKind.proposeChangeAgain =>
       'The vault changed since this was proposed. Propose the change again.',
+    ZafeErrorKind.oldBackup => kOldBackupMessage,
+    ZafeErrorKind.oldInvite => kOldInviteMessage,
+    ZafeErrorKind.oldVaultUnreadable =>
+      'Zafe couldn\'t read this vault\'s key, and changed nothing. Keep the app '
+          'and write to support@zafe.cash.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||

@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+
+import 'support/fakes.dart';
 
 class _Vault extends VaultNotifier {
   @override
@@ -37,6 +40,29 @@ Future<ProviderContainer> _pump(
 }
 
 void main() {
+  setUpAll(mockBridge);
+
+  testWidgets('signers stop at what a vault can hold', (tester) async {
+    await _pump(tester);
+    final signers = find.ancestor(
+      of: find.text('Signers'),
+      matching: find.byType(Row),
+    );
+    final more = find.descendant(
+      of: signers.first,
+      matching: find.byType(AppButton),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.tap(more.last);
+      await tester.pump();
+    }
+    expect(
+      find.descendant(of: signers.first, matching: find.text('10')),
+      findsOneWidget,
+    );
+    expect(tester.widget<AppButton>(more.last).onPressed, isNull);
+  });
+
   testWidgets('"New vault" comes back filled in after a cancelled setup', (
     tester,
   ) async {

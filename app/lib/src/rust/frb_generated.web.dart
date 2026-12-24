@@ -15,6 +15,7 @@ import 'api/link.dart';
 import 'api/linked.dart';
 import 'api/members.dart';
 import 'api/names.dart';
+import 'api/old_vault.dart';
 import 'api/payments.dart';
 import 'api/price.dart';
 import 'api/qr.dart';
@@ -70,6 +71,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  OldVaultFacts dco_decode_box_autoadd_old_vault_facts(dynamic raw);
 
   @protected
   PaymentQuote dco_decode_box_autoadd_payment_quote(dynamic raw);
@@ -314,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MyVote dco_decode_my_vote(dynamic raw);
 
   @protected
+  OldVaultFacts dco_decode_old_vault_facts(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -324,6 +331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  OldVaultFacts? dco_decode_opt_box_autoadd_old_vault_facts(dynamic raw);
 
   @protected
   RefusalDetail? dco_decode_opt_box_autoadd_refusal_detail(dynamic raw);
@@ -500,6 +510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultRelaySettings dco_decode_vault_relay_settings(dynamic raw);
 
   @protected
+  VaultSizes dco_decode_vault_sizes(dynamic raw);
+
+  @protected
   VaultSource dco_decode_vault_source(dynamic raw);
 
   @protected
@@ -551,6 +564,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
+
+  @protected
+  OldVaultFacts sse_decode_box_autoadd_old_vault_facts(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PaymentQuote sse_decode_box_autoadd_payment_quote(
@@ -855,6 +873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MyVote sse_decode_my_vote(SseDeserializer deserializer);
 
   @protected
+  OldVaultFacts sse_decode_old_vault_facts(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -867,6 +888,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OldVaultFacts? sse_decode_opt_box_autoadd_old_vault_facts(
     SseDeserializer deserializer,
   );
 
@@ -1073,6 +1099,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  VaultSizes sse_decode_vault_sizes(SseDeserializer deserializer);
+
+  @protected
   VaultSource sse_decode_vault_source(SseDeserializer deserializer);
 
   @protected
@@ -1135,6 +1164,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_link_hello(
     LinkHello self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_old_vault_facts(
+    OldVaultFacts self,
     SseSerializer serializer,
   );
 
@@ -1532,6 +1567,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_my_vote(MyVote self, SseSerializer serializer);
 
   @protected
+  void sse_encode_old_vault_facts(OldVaultFacts self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -1549,6 +1587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_link_hello(
     LinkHello? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_old_vault_facts(
+    OldVaultFacts? self,
     SseSerializer serializer,
   );
 
@@ -1806,6 +1850,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     VaultRelaySettings self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_vault_sizes(VaultSizes self, SseSerializer serializer);
 
   @protected
   void sse_encode_vault_source(VaultSource self, SseSerializer serializer);

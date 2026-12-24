@@ -20,6 +20,10 @@ const _me = '1d426b3769983ed225fd919e80f48a4de61c76cdf31e4c805e78b81873000bef';
 
 class _Api implements RustLibApi {
   @override
+  rust.VaultSizes crateApiVaultVaultSizes() =>
+      const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
+
+  @override
   String crateApiVaultIdentityPublicKey({required List<int> seeds}) => _me;
 
   @override

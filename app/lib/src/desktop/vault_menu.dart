@@ -42,7 +42,7 @@ class VaultMenu extends ConsumerWidget {
                         close();
                         if (v.id == state.activeId) return;
                         await ref.read(vaultProvider.notifier).switchTo(v.id);
-                        router.go(v.ready ? '/home' : '/setup');
+                        router.go(ref.read(vaultProvider).landing);
                       },
                     ),
                 ],

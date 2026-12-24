@@ -15,6 +15,7 @@ import 'package:permission_handler/permission_handler.dart'
 
 import '../../core/config/relay_presets.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
+import '../../core/storage/old_vault.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
@@ -120,7 +121,7 @@ class QrScanScreen extends StatelessWidget {
   Object? _accept(String raw) => _elsewhere(raw) ? null : accept(raw);
 
   String _rejectedFor(String raw) =>
-      _elsewhere(raw) ? kLinkCodeElsewhere : rejected;
+      _elsewhere(raw) ? kLinkCodeElsewhere : oldCodeMessage(raw) ?? rejected;
 
   @override
   Widget build(BuildContext context) => isDesktopPlatform

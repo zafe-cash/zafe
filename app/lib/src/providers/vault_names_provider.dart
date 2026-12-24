@@ -37,7 +37,7 @@ final vaultNamesProvider =
 
 final activeVaultNameProvider = Provider<String?>((ref) {
   final vault = ref.watch(vaultProvider);
-  final creator = vault.summary?.name;
+  final creator = vault.summary?.name ?? vault.old?.name;
   if (creator == null) return null;
   return VaultName.display(
     creator,

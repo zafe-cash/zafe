@@ -9,7 +9,7 @@ use zafe_core::{
     price::PriceError,
     relay_client::RelayClientError,
 };
-use zafe_proto::UnsupportedVersion;
+use zafe_proto::{Format, UnsupportedVersion};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZafeErrorKind {
@@ -81,6 +81,9 @@ pub enum ZafeErrorKind {
     ProposeChangeAgain,
     QuoteChanged,
     ServersDisagree,
+    OldBackup,
+    OldInvite,
+    OldVaultUnreadable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +143,8 @@ fn net_kind(failure: NetFailure) -> ZafeErrorKind {
 fn version_kind(v: &UnsupportedVersion) -> ZafeErrorKind {
     if v.is_newer() {
         ZafeErrorKind::UpdateRequired
+    } else if v.format == Format::Invite {
+        ZafeErrorKind::OldInvite
     } else {
         ZafeErrorKind::Other
     }

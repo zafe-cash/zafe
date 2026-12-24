@@ -40,8 +40,8 @@ extension _DeskCreate on _CreateVaultScreenState {
           DeskStepperRow(
             label: 'Members',
             value: _members,
-            min: 2,
-            max: 15,
+            min: _sizes.fewestMembers,
+            max: _sizes.mostMembers,
             onChanged: (v) => _deskSet(() {
               _members = v;
               if (_threshold > v) _threshold = v;

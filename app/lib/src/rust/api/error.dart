@@ -111,4 +111,7 @@ enum ZafeErrorKind {
   proposeChangeAgain,
   quoteChanged,
   serversDisagree,
+  oldBackup,
+  oldInvite,
+  oldVaultUnreadable,
 }
