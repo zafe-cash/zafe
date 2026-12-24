@@ -267,8 +267,8 @@ of 4 that removes two members, so two of the old three-needed stay. The member b
 payment and asks for its cancel. While that cancel is pending the others' approvals are refused; their
 apps complete the cancel, and 30 blocks later (about 40 minutes) they can approve. If the leaver does the
 same again after the third approval, the one transaction of the move loses a coin and the change lapses:
-three more taps. In the test three rounds cost the leaver six log entries and the vault three cancel fees;
-the others tapped nine times and the money never left the old address. With a policy each round can also
+three more taps. In the test each round cost the leaver five log entries and the vault two cancel fees;
+over three rounds the others tapped nine times and the money never left the old address. With a policy each round can also
 wait out the delay before it fails. The leaver can go on as long as they are a member.
 
 Ways out today: make the change in two steps (first one that keeps k old members, which the leaver can't
