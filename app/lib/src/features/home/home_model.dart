@@ -69,7 +69,8 @@ String? heldLine(
   String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
   final lead = '${zec(balance.spendableZat)} free · ${zec(balance.heldZat)}';
   final holders = proposals.where(_holds).toList();
-  if (holders.isEmpty || clock == null) return '$lead held';
+  if (clock == null) return '$lead held';
+  if (holders.isEmpty) return '$lead ${_freeing(proposals, clock)}';
   final mineOnly = holders.every(
     (p) =>
         p.stage == rust.ProposalStage.open &&
@@ -87,11 +88,26 @@ String? heldLine(
   return until == 0 ? '$lead held' : '$lead held until ${clock.day(until)}';
 }
 
+const _settledDepth = 30;
+
+String _freeing(List<rust.ProposalInfo> proposals, ChainClock clock) {
+  var left = 0;
+  for (final p in proposals) {
+    final settled = p.settledHeight;
+    if (settled == null || p.stage == rust.ProposalStage.sent) continue;
+    final blocks = settled + _settledDepth - clock.height;
+    if (blocks > left) left = blocks;
+  }
+  if (left == 0) return 'held';
+  final minutes = (left * kBlockSeconds / 60).ceil();
+  return 'free in about $minutes min';
+}
+
 String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return 'To ${p.payments.length} recipients';
   final payment = p.payments.first;
-  final to = 'To ${compactAddress(payment.address).replaceAll(' ', '\u00a0')}';
+  final to = 'To ${rowAddress(payment.address)}';
   return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
 }
 
@@ -101,7 +117,7 @@ String rowLabel(rust.ProposalInfo p) {
   final payment = p.payments.first;
   return payment.memo.isNotEmpty
       ? payment.memo
-      : 'To ${compactAddress(payment.address).replaceAll(' ', '\u00a0')}';
+      : 'To ${rowAddress(payment.address)}';
 }
 
 bool needsMe(rust.ProposalInfo p, ChainClock? clock) =>
