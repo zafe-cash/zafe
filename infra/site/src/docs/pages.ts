@@ -82,7 +82,7 @@ export const sections: DocSection[] = [
       {
         slug: 'waiting-and-expired',
         title: 'Follow or cancel a payment',
-        label: 'Waiting and expired',
+        label: 'Follow or cancel',
         summary: 'What each status means, how long a payment has, and how to stop one.',
         related: ['approve', 'send', 'spending-policy'],
       },

@@ -36,13 +36,16 @@ import Shot from '../../components/Shot.astro';
     approve:
   </p>
   <ul>
-    <li><b>Payments.</b> Recipients, amounts and messages are exactly as shown.</li>
-    <li><b>Money.</b> Only the vault’s money is spent, and everything left over goes back to the vault.</li>
-    <li><b>Fee.</b> Exactly Zcash’s standard fee (ZIP 317).</li>
-    <li><b>Spending policy.</b> A payment over the limit has the wait the policy asks for.</li>
-    <li><b>Expiry.</b> The payment stops being valid when it should.</li>
+    <li><strong>Payments.</strong> Recipients, amounts and messages are as shown.</li>
+    <li><strong>Funds.</strong> Only the vault’s money is spent.</li>
+    <li><strong>Change.</strong> Everything left over goes back to the vault.</li>
+    <li><strong>Fee.</strong> Exactly Zcash’s standard fee (ZIP 317).</li>
+    <li><strong>Network.</strong> The transaction is for this network, with the expected expiry.</li>
   </ul>
-  <p>Tap <strong>Checked on this phone</strong> to see the list in the app.</p>
+  <p>
+    Tap <strong>Checked on this phone</strong> to see this list in the app. Your phone also refuses a payment
+    over the spending limit that doesn’t have the wait.
+  </p>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
