@@ -19,12 +19,14 @@ use zcash_protocol::memo::MemoBytes;
 
 use crate::{
     chain_access::{
-        read_chain, ChainError, ChainServer, ChainView, ReadyPayment, SendError, VaultFiles,
+        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, NoServer, ReadyPayment,
+        SendError, VaultFiles,
     },
     changes::ChangeStatus,
     member_keys::member_seed,
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
+    overview::Overview,
     relay_client::RelayClient,
     state_dir,
     vault::{
@@ -521,12 +523,7 @@ async fn read_facts<S: ChainServer>(
     files: &VaultFiles,
     now_secs: u64,
 ) -> Result<Facts, PayError> {
-    let (network, mut vaults, current) = vaults_of(material)?;
-    for vault in next {
-        if !vaults.contains(&vault) {
-            vaults.push(vault);
-        }
-    }
+    let (network, vaults, current) = addresses_in_use(material, next)?;
     let view = read_chain(
         server,
         network,
@@ -664,6 +661,77 @@ pub struct Desk<'a, S> {
     pub(crate) earlier: Vec<VaultState>,
 }
 
+fn addresses_in_use(
+    material: &VaultMaterial,
+    next: Vec<Vault>,
+) -> Result<(ZafeNetwork, Vec<Vault>, usize), PayError> {
+    let (network, mut vaults, current) = vaults_of(material)?;
+    for vault in next {
+        if !vaults.contains(&vault) {
+            vaults.push(vault);
+        }
+    }
+    Ok((network, vaults, current))
+}
+
+fn next_vaults(state: &VaultState, ids: &[[u8; 32]]) -> Vec<Vault> {
+    state
+        .changes
+        .iter()
+        .filter(|change| ids.contains(&change.id))
+        .filter_map(|change| change.formed.as_ref())
+        .map(|formed| formed.next.vault().clone())
+        .collect()
+}
+
+fn earlier_states(relay: &RelayClient, material: &VaultMaterial) -> Vec<VaultState> {
+    material
+        .earlier()
+        .into_iter()
+        .filter_map(|before| node::state_from_copy(relay, before).ok().flatten())
+        .map(|(state, _)| state)
+        .collect()
+}
+
+pub fn last_seen(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    files: &VaultFiles,
+) -> Result<Option<Overview>, PayError> {
+    let Some((log, state)) = node::log_from_copy(relay, material)? else {
+        return Ok(None);
+    };
+    let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
+    let (network, vaults, current) = addresses_in_use(material, next_vaults(&state, &known))?;
+    let Some(view) = chain_from_copy(network, &vaults.iter().collect::<Vec<_>>(), files)? else {
+        return Ok(None);
+    };
+    let facts = Facts {
+        network,
+        vaults,
+        current,
+        now_secs: view.tip.time_secs,
+        view,
+        window: material.descriptor.proposal_expiry_blocks,
+        seen_at: files.changes_seen()?,
+        moves_seen: files.moves_seen()?,
+    };
+    let desk = Desk {
+        earlier: earlier_states(relay, material),
+        relay,
+        me,
+        material,
+        server: &mut NoServer,
+        files,
+        seed: member_seed(me),
+        log,
+        state,
+        facts,
+    };
+    Overview::of(&desk).map(Some)
+}
+
 impl<'a, S: ChainServer> Desk<'a, S> {
     pub async fn open(
         relay: &'a RelayClient,
@@ -674,15 +742,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
         let (log, state) = Box::pin(node::load_state(relay, me, material)).await?;
-        let moved_to = |ids: &[[u8; 32]]| -> Vec<Vault> {
-            state
-                .changes
-                .iter()
-                .filter(|change| ids.contains(&change.id))
-                .filter_map(|change| change.formed.as_ref())
-                .map(|formed| formed.next.vault().clone())
-                .collect()
-        };
+        let moved_to = |ids: &[[u8; 32]]| next_vaults(&state, ids);
         let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
         let mut facts = read_facts(server, material, moved_to(&known), files, now_secs).await?;
         let done: Vec<[u8; 32]> = state
@@ -701,14 +761,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             facts = read_facts(server, material, moved_to(&done), files, now_secs).await?;
         }
         note_changes(&mut facts, &state, files)?;
-        let earlier = material
-            .earlier()
-            .into_iter()
-            .filter_map(|before| node::state_from_copy(relay, before).ok().flatten())
-            .map(|(state, _)| state)
-            .collect();
         Ok(Self {
-            earlier,
+            earlier: earlier_states(relay, material),
             relay,
             me,
             material,

@@ -24,6 +24,7 @@ import '../rust/api/vault_ops.dart' as ops;
 import '../core/security/app_lock.dart';
 import 'device_lock_provider.dart' show kAppLockKey;
 import 'endpoints_provider.dart';
+import 'last_seen_provider.dart';
 import 'payment_sounds_provider.dart' show kPaymentSoundsKey;
 import 'privacy_mode_provider.dart' show kPrivacyModeKey;
 import 'server_failover_provider.dart';
@@ -524,6 +525,7 @@ class VaultNotifier extends Notifier<VaultState> {
       }
     }
     await _store.remove(id);
+    ref.read(lastSeenProvider.notifier).forget(id);
     await forgetVaultPrefs(id);
     await (await ZafePaths.get()).deleteVault(id);
     final rest = state.vaults.where((v) => v.id != id).toList();
@@ -566,6 +568,9 @@ class VaultNotifier extends Notifier<VaultState> {
         state.syncedAt.containsKey(vaultId) ||
         (await VaultSummaries.read(vaultId)).syncedAt != null;
     state = state.copyWith(syncing: true, firstSync: !seen);
+    if (seen && ref.read(lastSeenProvider)?.vaultId != vaultId) {
+      await _showLastSeen(vaultId, source);
+    }
     final watch = Stopwatch()..start();
     try {
       final balance = await ops
@@ -621,6 +626,23 @@ class VaultNotifier extends Notifier<VaultState> {
         await Future<void>.delayed(const Duration(seconds: 4));
         _syncRun.again();
       }
+    }
+  }
+
+  Future<void> _showLastSeen(String vaultId, ops.VaultSource source) async {
+    if (source.kind != ops.VaultSourceKind.member) return;
+    try {
+      final at = (await VaultSummaries.read(vaultId)).syncedAt;
+      final stored = await ops.lastSeen(source: source);
+      if (stored == null || state.activeId != vaultId) return;
+      ref.read(lastSeenProvider.notifier).show(vaultId, stored);
+      if (state.balances.containsKey(vaultId)) return;
+      state = state.copyWith(
+        balances: {...state.balances, vaultId: stored.balance},
+        syncedAt: at == null ? null : {...state.syncedAt, vaultId: at},
+      );
+    } catch (e) {
+      debugPrint('last seen state unavailable: ${describeError(e)}');
     }
   }
 

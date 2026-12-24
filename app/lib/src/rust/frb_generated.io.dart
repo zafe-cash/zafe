@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  LastSeen dco_decode_box_autoadd_last_seen(dynamic raw);
+
+  @protected
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
 
   @protected
@@ -146,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KeysProgress dco_decode_keys_progress(dynamic raw);
+
+  @protected
+  LastSeen dco_decode_last_seen(dynamic raw);
 
   @protected
   LateCoinsInfo dco_decode_late_coins_info(dynamic raw);
@@ -251,6 +257,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  LastSeen? dco_decode_opt_box_autoadd_last_seen(dynamic raw);
 
   @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
@@ -468,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  LastSeen sse_decode_box_autoadd_last_seen(SseDeserializer deserializer);
+
+  @protected
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
 
   @protected
@@ -567,6 +579,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KeysProgress sse_decode_keys_progress(SseDeserializer deserializer);
+
+  @protected
+  LastSeen sse_decode_last_seen(SseDeserializer deserializer);
 
   @protected
   LateCoinsInfo sse_decode_late_coins_info(SseDeserializer deserializer);
@@ -704,6 +719,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  LastSeen? sse_decode_opt_box_autoadd_last_seen(SseDeserializer deserializer);
 
   @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
@@ -953,6 +971,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_last_seen(
+    LastSeen self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_link_hello(
     LinkHello self,
     SseSerializer serializer,
@@ -1083,6 +1107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_keys_progress(KeysProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_last_seen(LastSeen self, SseSerializer serializer);
 
   @protected
   void sse_encode_late_coins_info(LateCoinsInfo self, SseSerializer serializer);
@@ -1260,6 +1287,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_last_seen(
+    LastSeen? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_link_hello(

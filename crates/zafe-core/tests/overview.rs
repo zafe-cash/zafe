@@ -29,7 +29,7 @@ use zafe_core::{
     network::ZafeNetwork,
     node::{Terms, VaultMaterial},
     overview::{Overview, PolicyChangeView, Spender, Stage},
-    payments::{Cancelled, Desk},
+    payments::{last_seen, Cancelled, Desk},
     relay_client::RelayClient,
     vault::{PayeeTerms, StepKind},
     zrng::zrng,
@@ -160,6 +160,41 @@ impl Member {
     fn key(&self) -> [u8; 32] {
         self.id.public().sig_pk
     }
+}
+
+#[tokio::test]
+async fn without_a_connection_the_phone_shows_what_it_last_saw() {
+    let mut terms = regtest_terms();
+    terms.policy = Some(PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    });
+    let mut world = world(30, terms).await;
+    let stored = |member: &Member| {
+        last_seen(&member.relay, &member.id, &member.material, &member.files).unwrap()
+    };
+    let id = world.members[0].pay(20 * ZEC).await;
+    world.members[1].approve(id).await;
+    let live = world.members[2].overview().await;
+    let offline = stored(&world.members[2]).unwrap();
+    assert_eq!(offline.balance, live.balance);
+    assert_eq!(offline.payments, live.payments);
+    assert_eq!(offline.received, live.received);
+    assert_eq!(offline.policy, live.policy);
+    assert_eq!(offline.tip, live.tip);
+
+    world.members[0]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    assert_eq!(stored(&world.members[2]).unwrap(), offline);
+    let live = world.members[2].overview().await;
+    assert_ne!(live, offline);
+    assert_eq!(stored(&world.members[2]).unwrap(), live);
+
+    std::fs::remove_dir_all(world.members[2].files.path()).unwrap();
+    assert!(stored(&world.members[2]).is_none());
 }
 
 #[tokio::test]

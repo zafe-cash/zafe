@@ -273,6 +273,10 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     vault_ops::list_proposals(a.source(), server()).unwrap();
     let seen = vault_ops::vault_policy(a.source(), server()).unwrap();
     assert_eq!(seen.now.unwrap().limit_zat, ZEC);
+    let copy = vault_ops::last_seen(b.source()).unwrap().unwrap();
+    assert_eq!(copy.balance.total_zat, b.balance().total_zat);
+    assert_eq!(copy.policy.now.unwrap().limit_zat, ZEC);
+    assert!(!copy.proposals.is_empty() && !copy.received.is_empty());
     assert_eq!(seen.changes[0].approvals.len(), 2);
     assert!(!seen.changes[0].lapsed && seen.changes[0].approvals[1].at > 0);
     let quote = vault_ops::quote_payment(a.source(), server(), pay(2 * ZEC)).unwrap();

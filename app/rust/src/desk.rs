@@ -11,7 +11,7 @@ use zafe_core::{
     file_key::FileKey,
     node::VaultMaterial,
     overview::Overview,
-    payments::Desk,
+    payments::{self, Desk},
 };
 use zafe_proto::Identity;
 
@@ -152,6 +152,16 @@ impl Seat {
             remember(self.key, overview.clone());
             Ok(overview)
         })
+    }
+
+    pub fn last_seen(&self) -> Result<Option<Overview>, ZafeError> {
+        let relay = vault_relay(&self.material);
+        Ok(payments::last_seen(
+            &relay,
+            &self.me,
+            &self.material,
+            &self.files,
+        )?)
     }
 
     pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {

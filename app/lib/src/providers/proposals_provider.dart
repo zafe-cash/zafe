@@ -14,6 +14,7 @@ import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
+import 'last_seen_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
 
@@ -95,9 +96,17 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   @override
   ProposalsState build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
-    return const ProposalsState();
+    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.listen(lastSeenProvider, (_, last) {
+      if (last?.vaultId == id && !state.loaded) state = _copyOf(last);
+    });
+    final last = ref.read(lastSeenProvider);
+    return last?.vaultId == id ? _copyOf(last) : const ProposalsState();
   }
+
+  static ProposalsState _copyOf(LastSeenVault? last) => last == null
+      ? const ProposalsState()
+      : ProposalsState(items: last.seen.proposals, loaded: true);
 
   VaultState get _vault => ref.read(vaultProvider);
 

@@ -8,14 +8,20 @@ import '../core/feedback/payment_feedback.dart';
 import '../notifications/vault_watch.dart' show recordSeen;
 import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
+import 'last_seen_provider.dart';
 import 'payment_sounds_provider.dart';
 import 'vault_provider.dart';
 
 class ReceivedState {
-  const ReceivedState({this.items = const [], this.loaded = false});
+  const ReceivedState({
+    this.items = const [],
+    this.loaded = false,
+    this.fromCopy = false,
+  });
 
   final List<rust.ReceivedInfo> items;
   final bool loaded;
+  final bool fromCopy;
 
   rust.ReceivedInfo? byTxid(String txid) {
     for (final r in items) {
@@ -31,14 +37,22 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
 
   @override
   ReceivedState build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.listen(lastSeenProvider, (_, last) {
+      if (last?.vaultId == id && !state.loaded) state = _copyOf(last);
+    });
     ref.listen(
       vaultProvider.select((v) => v.balance),
       (_, _) => refresh(),
       fireImmediately: true,
     );
-    return const ReceivedState();
+    final last = ref.read(lastSeenProvider);
+    return last?.vaultId == id ? _copyOf(last) : const ReceivedState();
   }
+
+  static ReceivedState _copyOf(LastSeenVault? last) => last == null
+      ? const ReceivedState()
+      : ReceivedState(items: last.seen.received, loaded: true, fromCopy: true);
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
@@ -56,7 +70,9 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
         lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
       );
       if (ref.read(vaultProvider).activeId == vaultId) {
-        final previous = state.loaded ? state.items.map((r) => r.txid) : null;
+        final previous = state.loaded && !state.fromCopy
+            ? state.items.map((r) => r.txid)
+            : null;
         state = ReceivedState(items: items, loaded: true);
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {

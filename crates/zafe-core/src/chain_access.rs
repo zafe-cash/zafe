@@ -318,6 +318,67 @@ pub struct ChainView {
     pub is_off_the_clock: bool,
 }
 
+pub struct NoServer;
+
+fn no_server() -> ServerError {
+    ServerError::Remote {
+        failure: crate::net::NetFailure::Unreachable,
+        message: "this is the phone's own copy".into(),
+    }
+}
+
+impl ChainServer for NoServer {
+    async fn tip(&mut self) -> Result<ServerTip, ServerError> {
+        Err(no_server())
+    }
+
+    async fn transactions(
+        &mut self,
+        _: &str,
+        _: u32,
+        _: u32,
+    ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+        Err(no_server())
+    }
+
+    async fn block_time(&mut self, _: u32) -> Result<u64, ServerError> {
+        Err(no_server())
+    }
+
+    async fn send(&mut self, _: &[u8]) -> Result<(), SendError> {
+        Err(no_server().into())
+    }
+}
+
+pub fn chain_from_copy(
+    network: ZafeNetwork,
+    vaults: &[&Vault],
+    files: &VaultFiles,
+) -> Result<Option<ChainView>, ChainError> {
+    let addresses: Vec<String> = vaults.iter().map(|vault| vault.address()).collect();
+    let copy = files
+        .read::<ChainCopy>(state_dir::CHAIN_COPY, Format::ChainCopy)?
+        .filter(|copy| copy.height > 0 && copy.addresses == addresses);
+    let Some(copy) = copy else {
+        return Ok(None);
+    };
+    let mined: Vec<Mined> = copy
+        .mined
+        .into_iter()
+        .map(|(height, bytes)| Mined { height, bytes })
+        .collect();
+    Ok(Some(ChainView {
+        chain: Chain::new(network, None),
+        tip: Tip {
+            height: copy.height,
+            time_secs: copy.pace.1,
+        },
+        history: read_history(vaults, &mined)?,
+        times: copy.times,
+        is_off_the_clock: false,
+    }))
+}
+
 pub async fn read_chain<S: ChainServer>(
     server: &mut S,
     network: ZafeNetwork,

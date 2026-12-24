@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../rust/api/vault.dart' show SpendingPolicy;
 import '../rust/api/vault_ops.dart' as rust;
 import 'endpoints_provider.dart';
+import 'last_seen_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -14,10 +15,16 @@ final policyProvider = FutureProvider.autoDispose<rust.PolicyInfo?>((
   final vault = ref.read(vaultProvider);
   final source = vault.source;
   if (source == null || vault.isLinked) return null;
-  return rust.vaultPolicy(
-    source: source,
-    lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
-  );
+  final copy = ref.watch(lastSeenProvider);
+  try {
+    return await rust.vaultPolicy(
+      source: source,
+      lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
+    );
+  } catch (_) {
+    if (copy == null || copy.vaultId != vault.activeId) rethrow;
+    return copy.seen.policy;
+  }
 });
 
 final proposalReplacesProvider = FutureProvider.autoDispose

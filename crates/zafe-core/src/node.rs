@@ -1102,6 +1102,16 @@ fn copy_in(
         .map_err(|e| NodeError::LogCopyInvalid(e.to_string()))
 }
 
+pub(crate) fn log_from_copy(
+    relay: &RelayClient,
+    material: &VaultMaterial,
+) -> Result<Option<(Chain, VaultState)>, NodeError> {
+    let Some(cache) = relay.log_cache() else {
+        return Ok(None);
+    };
+    copy_in(cache, material.descriptor.vault_id, &material.log_key())
+}
+
 pub fn state_from_copy(
     relay: &RelayClient,
     material: &VaultMaterial,

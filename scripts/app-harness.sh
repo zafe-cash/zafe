@@ -30,7 +30,7 @@ case "${1:-}" in
     echo C D E F G H I J K | tr ' ' '\n' | head -n $((N - 2)) > "$WORK/others"
     member B init >/dev/null
     for who in $(others); do member "$who" init >/dev/null; done
-    member B vault create --name "${ZAFE_VAULT_NAME:-Grants}" --threshold "$T" --members "$N" | tee "$WORK/invite"
+    member B vault create --name "${ZAFE_VAULT_NAME:-Grants}" --threshold "$T" --members "$N" ${ZAFE_LIMIT:+--limit "$ZAFE_LIMIT"} | tee "$WORK/invite"
     ;;
   join-c|join-all) for who in $(others); do member "$who" vault join "$(cat "$WORK/invite")"; done ;;
   seal) member B vault seal; member B vault members ;;

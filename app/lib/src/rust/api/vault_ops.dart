@@ -9,7 +9,7 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `read_id`, `read_rules`, `reason_of`, `seat`, `secs`, `starts_at`, `strongest`
+// These functions are ignored because they are not marked as `pub`: `balance_in`, `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `seat`, `secs`, `starts_at`, `strongest`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<String> vaultAddress({required VaultSource source}) =>
@@ -22,6 +22,9 @@ Future<Balance> vaultBalance({
   source: source,
   lightwalletdUrl: lightwalletdUrl,
 );
+
+Future<LastSeen?> lastSeen({required VaultSource source}) =>
+    RustLib.instance.api.crateApiVaultOpsLastSeen(source: source);
 
 Future<List<ProposalInfo>> listProposals({
   required VaultSource source,
@@ -249,6 +252,37 @@ class CancelResult {
           replacedBy == other.replacedBy &&
           missingSignatures == other.missingSignatures &&
           refused == other.refused;
+}
+
+class LastSeen {
+  final Balance balance;
+  final List<ProposalInfo> proposals;
+  final List<ReceivedInfo> received;
+  final PolicyInfo policy;
+
+  const LastSeen({
+    required this.balance,
+    required this.proposals,
+    required this.received,
+    required this.policy,
+  });
+
+  @override
+  int get hashCode =>
+      balance.hashCode ^
+      proposals.hashCode ^
+      received.hashCode ^
+      policy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LastSeen &&
+          runtimeType == other.runtimeType &&
+          balance == other.balance &&
+          proposals == other.proposals &&
+          received == other.received &&
+          policy == other.policy;
 }
 
 enum MyVote { none, approved, rejected }

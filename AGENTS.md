@@ -192,7 +192,9 @@ either. The ones that lose money when broken:
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
 goes through `app/rust/src/desk.rs`: `at_desk` runs one job at a time per vault and member, `overview`
 syncs (which also sends what is approved and due) and `recent_overview` reuses it for 30 s. What a screen
-shows is decided in `zafe_core::overview`, not in the bridge or Dart. State files live in
+shows is decided in `zafe_core::overview`, not in the bridge or Dart. `last_seen` rebuilds
+the same overview from the phone's log copy and chain copy, with no network: the app shows it at launch and
+offline, dated by the last sync, and never signs from it (`payments::last_seen` ends in an `Overview`). State files live in
 `<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
 
 ### Vault log and versions

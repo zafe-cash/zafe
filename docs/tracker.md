@@ -25,16 +25,15 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
-- [ ] Changing members, left open: the bridge calls in `api/members.rs` have no Dart glue yet (regenerate with
-      the screens) and new errors arrive as `Other` with their text; nothing sends the new log key again to a
+- [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
       never deleted; no "decline" for a change.
 - [ ] Decide: late coins need k of the old members among the current ones. Should members who left be able
       to help move them (their apps refuse everything on the old vault today)?
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
-- [ ] Bridge calls for the policy (`rules`, `change_policy`, its approvals); Create sends no policy yet.
-- [ ] Before proposing, the app should say that a payment will wait (`Desk::quote` knows).
+- [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time
+      (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a

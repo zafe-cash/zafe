@@ -404,14 +404,34 @@ pub fn vault_address(source: VaultSource) -> Result<String, ZafeError> {
 }
 
 pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Balance, ZafeError> {
-    let seen = source.seat()?.overview(&lightwalletd_url)?;
-    Ok(Balance {
+    Ok(balance_in(&*source.seat()?.overview(&lightwalletd_url)?))
+}
+
+fn balance_in(seen: &Overview) -> Balance {
+    Balance {
         height: seen.tip.height,
         tip_time_secs: seen.tip.time_secs,
         spendable_zat: seen.balance.available,
         held_zat: seen.balance.held,
         total_zat: seen.balance.total,
-    })
+    }
+}
+
+pub struct LastSeen {
+    pub balance: Balance,
+    pub proposals: Vec<ProposalInfo>,
+    pub received: Vec<ReceivedInfo>,
+    pub policy: PolicyInfo,
+}
+
+pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
+    let seat = source.seat()?;
+    Ok(seat.last_seen()?.map(|seen| LastSeen {
+        balance: balance_in(&seen),
+        proposals: proposals_in(&seen, &seat),
+        received: received_in(&seen),
+        policy: policy_in(&seen, &seat),
+    }))
 }
 
 pub fn list_proposals(
@@ -419,22 +439,28 @@ pub fn list_proposals(
     lightwalletd_url: String,
 ) -> Result<Vec<ProposalInfo>, ZafeError> {
     let seat = source.seat()?;
-    let seen = seat.overview(&lightwalletd_url)?;
-    Ok(seen
-        .payments
+    Ok(proposals_in(&*seat.overview(&lightwalletd_url)?, &seat))
+}
+
+fn proposals_in(seen: &Overview, seat: &Seat) -> Vec<ProposalInfo> {
+    seen.payments
         .iter()
         .rev()
-        .map(|payment| info_of(payment, &seat))
-        .collect())
+        .map(|payment| info_of(payment, seat))
+        .collect()
 }
 
 pub fn received_payments(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<ReceivedInfo>, ZafeError> {
-    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
-    Ok(seen
-        .received
+    Ok(received_in(
+        &*source.seat()?.recent_overview(&lightwalletd_url)?,
+    ))
+}
+
+fn received_in(seen: &Overview) -> Vec<ReceivedInfo> {
+    seen.received
         .iter()
         .map(|received| ReceivedInfo {
             txid: received.id.to_string(),
@@ -445,7 +471,7 @@ pub fn received_payments(
             memo: String::new(),
             is_coinbase: received.is_mining_reward,
         })
-        .collect())
+        .collect()
 }
 
 fn secs(time: Option<u64>) -> u32 {
@@ -564,10 +590,13 @@ pub fn vault_policy(
     lightwalletd_url: String,
 ) -> Result<PolicyInfo, ZafeError> {
     let seat = source.seat()?;
+    Ok(policy_in(&*seat.recent_overview(&lightwalletd_url)?, &seat))
+}
+
+fn policy_in(seen: &Overview, seat: &Seat) -> PolicyInfo {
     let me = seat.me.public().sig_pk;
-    let seen = seat.recent_overview(&lightwalletd_url)?;
     let next = seen.policy.next;
-    Ok(PolicyInfo {
+    PolicyInfo {
         height: seen.tip.height,
         now: seen.policy.now.map(info_of_rules),
         counted_zat: seen.policy.counted,
@@ -597,7 +626,7 @@ pub fn vault_policy(
                 lapsed: change.lapsed,
             })
             .collect(),
-    })
+    }
 }
 
 pub fn quote_policy_change(
