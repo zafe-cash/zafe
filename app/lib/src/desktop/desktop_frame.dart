@@ -585,15 +585,16 @@ class DeskSyncState {
 (String, String)? deskLinkWait(WidgetRef ref) {
   final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
   if (!linked) return null;
-  return linkWait(ref.watch(proposalsProvider.select((p) => p.error)));
+  return linkWait(linkProblem(ref));
 }
 
 SyncFailure? deskFailure(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
   if (vault.isLinked) {
-    final relayError = ref.watch(proposalsProvider.select((p) => p.error));
-    if (linkWait(relayError) != null || isUnlinkedError(relayError)) {
-      return homeSyncFailure(syncError: vault.syncError);
+    final problem = linkProblem(ref);
+    if (problem != null) {
+      final sync = vault.syncError;
+      return homeSyncFailure(syncError: isLinkProblem(sync) ? null : sync);
     }
   }
   return currentSyncFailure(ref);

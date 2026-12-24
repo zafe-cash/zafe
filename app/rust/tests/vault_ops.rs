@@ -62,15 +62,12 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
     assert!(log.updated_material.is_none());
     let address = vault_ops::vault_address(member()).unwrap();
     assert_eq!(address, material.descriptor.vault().unwrap().address());
-    assert!(payments::check_address("regtest".into(), address).is_public);
+    assert!(payments::check_address("regtest".into(), address.clone()).is_public);
 
-    assert_eq!(
-        kind(vault_ops::vault_address(linked())),
-        ZafeErrorKind::NotAvailableYet
-    );
+    assert_eq!(vault_ops::vault_address(linked()).unwrap(), address);
     assert_eq!(
         kind(vault_ops::list_proposals(linked(), nobody())),
-        ZafeErrorKind::NotAvailableYet
+        ZafeErrorKind::Network
     );
     assert_eq!(
         kind(vault_ops::vault_balance(member(), nobody())),

@@ -751,6 +751,8 @@ class RecordingChangeActions implements MemberChangeActions {
         waitBlocks: 0,
         waitSecs: BigInt.zero,
         blockers: const [],
+        stuckAtOldAddresses: const [],
+        stuckAtOldZat: BigInt.zero,
       );
 
   @override
@@ -892,6 +894,8 @@ members_api.MemberChangePreview previewWith({
   waitBlocks: waitSecs ~/ 25,
   waitSecs: BigInt.from(waitSecs),
   blockers: blockers,
+  stuckAtOldAddresses: const [],
+  stuckAtOldZat: BigInt.zero,
 );
 
 List<Override> seatOverrides({

@@ -2,7 +2,7 @@ use rand::rngs::OsRng;
 use zafe_core::{
     link::{
         computer::{self, PendingLink, Pinned},
-        draft, Device, LinkCode,
+        Device, LinkCode, LinkError,
     },
     node::NodeError,
     relay_client::{RelayClient, RelayClientError},
@@ -17,7 +17,7 @@ use super::{
     vault_log::{log_of, VaultLog},
     watch::VaultActivity,
 };
-use crate::frb_generated::StreamSink;
+use crate::{frb_generated::StreamSink, linked_seat::LinkedSeat};
 
 fn this_device() -> Device {
     if cfg!(target_os = "windows") {
@@ -31,7 +31,7 @@ fn this_device() -> Device {
     }
 }
 
-fn view(bytes: &[u8]) -> Result<ViewMaterial, ZafeError> {
+pub(crate) fn view(bytes: &[u8]) -> Result<ViewMaterial, ZafeError> {
     match ViewMaterial::from_bytes(bytes) {
         Ok(v) => Ok(v),
         Err(e @ NodeError::UnsupportedVersion(_)) => Err(e.into()),
@@ -39,11 +39,11 @@ fn view(bytes: &[u8]) -> Result<ViewMaterial, ZafeError> {
     }
 }
 
-fn view_relay(v: &ViewMaterial) -> RelayClient {
+pub(crate) fn view_relay(v: &ViewMaterial) -> RelayClient {
     RelayClient::pooled(v.relay.url.clone())
 }
 
-fn reading(e: NodeError) -> ZafeError {
+pub(crate) fn reading(e: NodeError) -> ZafeError {
     let not_here = |e: &NodeError| {
         ZafeError::new(ZafeErrorKind::NotLinkedHere, e.to_string()).at(ZafeEndpoint::Relay)
     };
@@ -169,30 +169,25 @@ pub fn load_linked_vault_log(seeds: Vec<u8>, view: Vec<u8>) -> Result<VaultLog, 
     Ok(log_of(&state))
 }
 
-pub fn follow_linked_move(seeds: Vec<u8>, view: Vec<u8>) -> Result<Vec<u8>, ZafeError> {
+pub fn follow_linked_move(
+    seeds: Vec<u8>,
+    view: Vec<u8>,
+    lightwalletd_url: String,
+) -> Result<Vec<u8>, ZafeError> {
     let me = identity(&seeds)?;
     let v = self::view(&view)?;
     let relay = view_relay(&v);
-    let next = runtime()
-        .block_on(computer::follow_moved(&relay, &me, &v))
-        .map_err(reading)?;
+    let next = match runtime().block_on(computer::follow_moved(&relay, &me, &v)) {
+        Err(NodeError::Link(LinkError::NothingToFollow)) => {
+            LinkedSeat::open(&seeds, &view)?.follow(&lightwalletd_url)?
+        }
+        moved => moved.map_err(reading)?,
+    };
     Ok(next.to_bytes()?)
 }
 
 pub fn send_draft(seeds: Vec<u8>, view: Vec<u8>, uri: String) -> Result<(), ZafeError> {
-    let me = identity(&seeds)?;
-    let v = self::view(&view)?;
-    let relay = view_relay(&v);
-    runtime()
-        .block_on(draft::send_draft(
-            &relay,
-            &me,
-            &v.owner,
-            v.label(),
-            &uri,
-            now(),
-        ))
-        .map_err(reading)
+    LinkedSeat::open(&seeds, &view)?.send_draft(&uri)
 }
 
 pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<(), ZafeError> {
@@ -211,7 +206,9 @@ pub fn unlink_this_computer(seeds: Vec<u8>, view: Vec<u8>) -> Result<(), ZafeErr
 pub fn forget_linked_vault(view: Vec<u8>) -> Result<(), ZafeError> {
     let v = self::view(&view)?;
     if let Some(cache) = zafe_core::log_cache::configured() {
-        cache.remove(&v.descriptor.vault_id);
+        for seen in v.earlier().into_iter().chain([&v]) {
+            cache.remove(&seen.descriptor.vault_id);
+        }
     }
     Ok(())
 }

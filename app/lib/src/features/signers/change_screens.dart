@@ -896,8 +896,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final input = changeInputOf(ref, c);
     final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
-    final me = ref.watch(vaultProvider).myKeyHex;
-    final hasBottom = model.primary != null || model.secondary != null;
+    final vault = ref.watch(vaultProvider);
+    final me = vault.myKeyHex;
+    final hasBottom =
+        vault.canSign && (model.primary != null || model.secondary != null);
     return ZafeScreen(
       title: 'Signer change',
       bottom: !hasBottom

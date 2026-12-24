@@ -13,7 +13,7 @@ use zafe_core::{
 use super::{
     error::ZafeError,
     vault::{identity, material, runtime, SpendingPolicy},
-    vault_ops::VaultSource,
+    vault_ops::{VaultSource, Viewing},
 };
 use crate::desk::Seat;
 
@@ -250,7 +250,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
 }
 
 fn seat(source: &VaultSource) -> Result<Seat, ZafeError> {
-    source.member_seat()
+    source.acting_seat()
 }
 
 fn late_info(late: LateCoins) -> LateCoinsInfo {
@@ -354,6 +354,12 @@ pub fn member_changes(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<MemberChangeInfo>, ZafeError> {
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| {
+            let views = overview::changes_watched(seen)?;
+            Ok(views.into_iter().map(member_change_info).collect())
+        });
+    }
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
         if let Err(error) = desk.sync(&mut OsRng).await {
             eprintln!("tending member changes: {error}");
@@ -527,6 +533,11 @@ pub fn late_coins(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<LateCoinsInfo>, ZafeError> {
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| {
+            Ok(seen.late_coins()?.into_iter().map(late_info).collect())
+        });
+    }
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
         Ok(desk.late_coins()?.into_iter().map(late_info).collect())
     })

@@ -246,6 +246,7 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     try {
       await link_api.notifyReadersMoved(
+        stateDir: await (await ZafePaths.get()).stateDir(id),
         seeds: seeds,
         oldMaterial: from,
         newMaterial: material,
@@ -649,7 +650,6 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<void> _showLastSeen(String vaultId, ops.VaultSource source) async {
-    if (source.kind != ops.VaultSourceKind.member) return;
     try {
       final stored = await ops.lastSeen(source: source);
       if (stored == null || state.activeId != vaultId) return;

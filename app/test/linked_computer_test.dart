@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_unlinked.dart';
 import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
@@ -12,6 +13,7 @@ import 'package:zafe/src/notifications/vault_updates.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
 import 'package:zafe/src/rust/api/payments.dart' as rust;
 
@@ -62,6 +64,22 @@ void main() {
       isFalse,
       reason: 'membership wins over a stale view',
     );
+  });
+
+  test('a computer says what its phone must do before it can go on', () {
+    ZafeError error(ZafeErrorKind kind) =>
+        ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
+    final changed = error(ZafeErrorKind.linkedVaultChanged);
+    expect(linkWait(changed), (
+      'This vault has new members',
+      'Open Zafe on your phone.',
+    ));
+    expect(canFollow(changed), isTrue);
+    expect(canFollow(error(ZafeErrorKind.linkedVaultMoved)), isTrue);
+    expect(canFollow(error(ZafeErrorKind.notLinkedHere)), isFalse);
+    expect(canFollow(error(ZafeErrorKind.unlinked)), isFalse);
+    expect(isLinkProblem(error(ZafeErrorKind.unlinked)), isTrue);
+    expect(isLinkProblem(error(ZafeErrorKind.network)), isFalse);
   });
 
   test('a link record survives the store and unknown fields fall back', () {

@@ -12,9 +12,9 @@ import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
-import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
-import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
+import 'desk_unlinked.dart'
+    show canFollow, followErrorProvider, followLinkedMove, linkProblem;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -26,12 +26,7 @@ class DeskStrip extends ConsumerWidget {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
     if (failure == null && wait != null) {
-      final moved = switch (ref.watch(
-        proposalsProvider.select((p) => p.error),
-      )) {
-        ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => true,
-        _ => false,
-      };
+      final moved = canFollow(linkProblem(ref));
       final followError = moved ? ref.watch(followErrorProvider) : null;
       return DeskNotice(
         title: wait.$1,

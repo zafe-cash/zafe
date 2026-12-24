@@ -118,10 +118,12 @@ BigInt linkDraftLifetimeSecs() =>
     RustLib.instance.api.crateApiLinkLinkDraftLifetimeSecs();
 
 Future<int> notifyReadersMoved({
+  required String stateDir,
   required List<int> seeds,
   required List<int> oldMaterial,
   required List<int> newMaterial,
 }) => RustLib.instance.api.crateApiLinkNotifyReadersMoved(
+  stateDir: stateDir,
   seeds: seeds,
   oldMaterial: oldMaterial,
   newMaterial: newMaterial,

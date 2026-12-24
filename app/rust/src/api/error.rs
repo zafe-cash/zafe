@@ -58,6 +58,8 @@ pub enum ZafeErrorKind {
     Unlinked,
     NotLinkedHere,
     LinkedVaultMoved,
+    LinkedVaultChanged,
+    OnYourPhone,
     NotAvailableYet,
     BackupFirst,
     OffTheClock,
@@ -226,6 +228,9 @@ impl From<NodeError> for ZafeError {
                 LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
                 LinkError::BadDraft => ZafeErrorKind::InvalidInput,
                 LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
+                LinkError::NewMembers | LinkError::NothingToFollow => {
+                    ZafeErrorKind::LinkedVaultChanged
+                }
             },
             NodeError::Relay(RelayClientError::TooManyReaders) => ZafeErrorKind::TooManyReaders,
             NodeError::Relay(RelayClientError::ReaderRevoked) => ZafeErrorKind::Unlinked,

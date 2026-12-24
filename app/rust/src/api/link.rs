@@ -282,6 +282,7 @@ pub fn link_draft_lifetime_secs() -> u64 {
 }
 
 pub fn notify_readers_moved(
+    state_dir: String,
     seeds: Vec<u8>,
     old_material: Vec<u8>,
     new_material: Vec<u8>,
@@ -291,5 +292,13 @@ pub fn notify_readers_moved(
     let to = self::material(&new_material)?;
     let old = vault_relay(&from);
     let new = vault_relay(&to);
-    Ok(runtime().block_on(phone::notify_readers_moved(&old, &new, &me, &from, &to))? as u32)
+    let told = runtime().block_on(phone::notify_readers_moved(
+        &old,
+        &new,
+        &me,
+        &from,
+        &to,
+        Path::new(&state_dir),
+    ))?;
+    Ok(told as u32)
 }

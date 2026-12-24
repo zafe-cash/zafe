@@ -109,6 +109,9 @@ String zafeErrorMessage(
       'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultChanged =>
+      'This vault has new members. Open Zafe on your phone.',
+    ZafeErrorKind.onYourPhone => 'Do this in Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
     ZafeErrorKind.backupFirst =>
       'Back up your key first. The vault\'s address shows after that.',

@@ -14,7 +14,7 @@ final policyProvider = FutureProvider.autoDispose<rust.PolicyInfo?>((
   ref.watch(proposalsProvider.select((p) => p.refreshedAt));
   final vault = ref.read(vaultProvider);
   final source = vault.source;
-  if (source == null || vault.isLinked) return null;
+  if (source == null) return null;
   final copy = ref.watch(lastSeenProvider);
   try {
     return await rust.vaultPolicy(
