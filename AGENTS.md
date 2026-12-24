@@ -227,7 +227,8 @@ syncs (which also sends what is approved and due) and `recent_overview` reuses i
 shows is decided in `zafe_core::overview`, not in the bridge or Dart. `last_seen` rebuilds
 the same overview from the phone's log copy and chain copy, with no network: the app shows it at launch and
 offline, dated by the last sync, and never signs from it (`payments::last_seen` ends in an `Overview`). State files live in
-`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
+`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer
+reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultSource::acting_seat`).
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`
@@ -256,6 +257,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `ChangeMessage::{Over, Done}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
+  Linked computers (2026-12-25): `VIEW_MATERIAL` 3 (`before`), new `LINK_READER` 1, and `NextVault` appended to
+  `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
@@ -283,7 +286,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   counters (as does prune), so churning readers can't fill a vault; a reader's
   sends count against its member's half (`charged_sender`). A grant never moves a key to another member or revives a
   tombstone. The computer holds `ViewMaterial` only (no key, no create token),
-  and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). It
+  and `view.rs`, `link/computer.rs` and `link/watch.rs` never name `VaultMaterial`, a seed or
+  `Desk` (`tests/link.rs`). It
   accepts material only after its own Words match (`Pinned::words_match`), refuses a
   second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
   **The words take the computer's nonce** (in its signed `Key`, keyed from its seeds and the
@@ -297,8 +301,17 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   re-grants on the new relay and tells each reader through the old one
   (`phone::notify_readers_moved`, `LinkMessage::Moved`), and the computer switches only on
   its person's tap, after the new log's `VaultMoved` checks (`computer::follow_moved`).
+- **Linked computers on ZIP 48 vaults** (`docs/desktop/linking-bonsai.md`; `reading.rs`,
+  `link/watch.rs`): `Reading` is everything a vault shows without a key; `Desk` derefs to it and
+  adds what acts. A computer opens only a `Reading`, never syncs or sends. Put a new read on
+  `Reading`, a new act on `Desk`. Once its own chain shows a member change mined it stops showing
+  the address and drafting; 30 deep it is `NewMembers` (`LinkedVaultChanged`) or `OwnerLeft`.
+  It follows only a view from its pinned phone that matches the change in **its own** old log
+  (description, log key hash, mailbox, server) and its own chain. The phone sends that view
+  (`NextVault`) sealed to the ML-KEM key kept at linking (`LINK_READER`), never one the server
+  names; without the key it unlinks the computer. Unlink covers the earlier mailboxes too.
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
-  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
+  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` and `linked_seat.rs` never name `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never
   `material`. **One gate, `canSign`** (the active vault holds `material`, never "is desktop").
   The phone keeps its own record of computers it linked (`LinkRecords`, written pending

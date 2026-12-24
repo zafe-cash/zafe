@@ -47,7 +47,8 @@ a stranger there.
 
 A thief **cannot** approve, propose, cancel through the log, or change members: the server takes no
 log entries from a reader, and replay ignores an author who isn't a member. No key on it signs for the
-vault. Unlinking stops new reading, not what was already read.
+vault. Unlinking stops new reading, not what was already read. Until then the computer goes along with
+every member change its owner follows: removing another member doesn't remove it.
 
 ## What it does and doesn't do
 
@@ -101,14 +102,17 @@ follows on a tap, after the new log shows the switch.
   you didn't link" until unlinked or linked again. A server restored from a member's copy has no
   grants: `NotLinkedHere`, and the computer keeps what it has.
 - Unlink revokes the computer in the current mailbox and in every earlier one, so it also works on a
-  computer that hasn't followed yet. The computer can unlink itself. 90 days unseen ends a grant.
+  computer that hasn't followed yet. An earlier server that no longer answers doesn't block the unlink;
+  that mailbox then still answers the computer if it comes back. The computer can unlink itself. 90 days
+  unseen ends a grant.
 
 ## Formats
 
-- `VIEW_MATERIAL` 2: adds `before`. Version 1 isn't read; no release wrote it.
+- `VIEW_MATERIAL` 3: adds `before`. Version 2 isn't read; no release wrote it.
 - `LINK_MESSAGE` stays 1: `NextVault` is appended and no release reads the format yet.
 - `LINK_READER` 1: `link-readers/<reader>` in the phone's state directory, the computer's ML-KEM key,
-  sealed with the phone's `FileKey`, written when the view is sent and removed on unlink.
+  sealed with the phone's `FileKey`, written when the view is sent. It is a public key, so one left
+  after unlinking harms nothing.
 - The server is unchanged: the reader routes already grant per mailbox, and the next vault's mailbox is
   an ordinary one.
 
