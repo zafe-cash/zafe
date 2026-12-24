@@ -92,6 +92,17 @@ class FakeVaultState extends VaultState {
   );
 }
 
+class JoiningVaultState extends FakeVaultState {
+  @override
+  Uint8List? get material => null;
+
+  @override
+  String? get invite => 'zafe-join-v1:abc';
+
+  @override
+  rust.VaultSummary? get summary => null;
+}
+
 class FakeVault extends VaultNotifier {
   FakeVault(this.fake, {this.created});
   final VaultState fake;
@@ -387,6 +398,41 @@ class FakeApi implements RustLibApi {
 
   @override
   bool crateApiLinkIsLinkCode({required String text}) => false;
+
+  @override
+  members_api.JoinInviteInfo crateApiMembersReadJoinInvite({
+    required String invite,
+  }) => const members_api.JoinInviteInfo(
+    vaultId: vaultId,
+    name: 'Grants',
+    threshold: 2,
+    members: 3,
+    proposer: me,
+    relayUrl: 'https://relay.zafe.cash',
+    network: 'main',
+  );
+
+  @override
+  Future<members_api.JoinStep> crateApiMembersJoinStep({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String confirmedWords,
+  }) async => members_api.JoinStep(
+    peers: const [
+      members_api.JoinPeer(
+        member: me,
+        isProposer: true,
+        words: 'regular fancy about business',
+      ),
+      members_api.JoinPeer(
+        member: maya,
+        isProposer: false,
+        words: 'ocean timber lamp verify',
+      ),
+    ],
+    wordsConfirmed: confirmedWords.isNotEmpty,
+  );
 
   @override
   rust.InviteInfo crateApiVaultParseInvite({required String invite}) {

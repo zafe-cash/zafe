@@ -15,6 +15,10 @@ import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
+import 'package:zafe/src/features/signers/change_screens.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/features/signers/signers_screen.dart';
+import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
@@ -74,8 +78,14 @@ class _Case {
     this.clockNow,
     this.after,
     this.offline = false,
+    this.changes = const [],
+    this.late = const [],
+    this.joining = false,
   });
   final bool offline;
+  final List<members.MemberChangeInfo> changes;
+  final List<members.LateCoinsInfo> late;
+  final bool joining;
   final String name;
   final String location;
   final List<rust.ProposalInfo> items;
@@ -134,6 +144,27 @@ rust.PolicyChangeInfo _change(
   approvedByMe: mine,
   accepted: accepted,
   lapsed: false,
+);
+
+final _wordsAsk = change(
+  'c1',
+  proposer: maya,
+  action: members.MemberChangeAction.compareWords,
+  joiners: [joiner()],
+);
+final _approveAsk = change(
+  'c1',
+  proposer: maya,
+  action: members.MemberChangeAction.approve,
+  joiners: [joiner(words: null, confirmed: true)],
+  ready: [me, maya, nina],
+);
+final _moving = change(
+  'c1',
+  stage: members.MemberChangeStage.waiting,
+  joiners: [joiner(words: null, confirmed: true)],
+  approvals: [me, maya],
+  movesAt: heightAt(goesOut),
 );
 
 final _waiting = pay(
@@ -666,6 +697,146 @@ List<_Case> _cases() => [
   const _Case('join', '/join'),
   _Case('settings-off', '/settings', policy: _pol(off: true)),
   const _Case('settings-on', '/settings'),
+  const _Case('signers', '/signers'),
+  _Case('signers-changing', '/signers', changes: [_approveAsk]),
+  const _Case('plan-replace', '/signers/change?leave=$ravi&join=1'),
+  const _Case('plan-add', '/signers/change?join=1'),
+  const _Case('plan-remove', '/signers/change?leave=$ravi'),
+  const _Case('change-invite', '/signers/change/c1/invite'),
+  _Case(
+    'change-waiting-join',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.waitingForJoiners,
+        action: members.MemberChangeAction.waitForJoiners,
+        joiners: [
+          joiner(key: null, state: members.JoinerState.invited, words: null),
+        ],
+        canTakeBack: true,
+      ),
+    ],
+  ),
+  _Case('change-words-step', '/signers/change/c1', changes: [_wordsAsk]),
+  _Case('change-words', '/signers/change/c1/words/$nina', changes: [_wordsAsk]),
+  _Case(
+    'change-backup',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(words: null, confirmed: true)],
+      ),
+    ],
+  ),
+  _Case('change-approve', '/signers/change/c1', changes: [_approveAsk]),
+  _Case(
+    'change-approve-with-payment',
+    '/signers/change/c1',
+    held: 100,
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [joiner(words: null, confirmed: true)],
+        ready: [me, maya, nina],
+        moving: 42.3748,
+        leftBehind: 100,
+      ),
+    ],
+  ),
+  _Case(
+    'change-approve-stuck',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        leaving: [ravi, maya],
+        newThreshold: 2,
+        newMembers: 2,
+        joiners: [joiner(words: null, confirmed: true)],
+        stuck: 20,
+        lateCanFollow: false,
+      ),
+    ],
+  ),
+  _Case('change-moving', '/signers/change/c1', changes: [_moving]),
+  _Case(
+    'change-done',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.follow,
+        joiners: [joiner(words: null, confirmed: true)],
+      ),
+    ],
+  ),
+  _Case(
+    'change-leaving',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        leaving: [me],
+        stage: members.MemberChangeStage.waiting,
+        action: members.MemberChangeAction.left,
+        approvals: [maya, ravi],
+        movesAt: heightAt(goesOut),
+      ),
+    ],
+  ),
+  _Case(
+    'change-left',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        leaving: [me],
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.left,
+      ),
+    ],
+  ),
+  _Case(
+    'change-taken-back',
+    '/signers/change/c1',
+    changes: [change('c1', stage: members.MemberChangeStage.takenBack)],
+  ),
+  _Case('home-change-ask', '/home', changes: [_approveAsk], items: [_sent1]),
+  _Case('home-change-moving', '/home', changes: [_moving], items: [_sent1]),
+  _Case(
+    'home-late',
+    '/home',
+    items: [_sent1],
+    late: [
+      members.LateCoinsInfo(
+        address: 't3old',
+        amountZat: zat(0.5),
+        holders: 2,
+        required_: 2,
+        isStuck: false,
+      ),
+      members.LateCoinsInfo(
+        address: 't3older',
+        amountZat: zat(2),
+        holders: 1,
+        required_: 2,
+        isStuck: true,
+      ),
+    ],
+  ),
+  const _Case('joining-words', '/setup', joining: true),
+  const _Case('joined', '/joined'),
   _Case(
     'home-collecting',
     '/home',
@@ -834,6 +1005,20 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/create': (_) => const CreateVaultScreen(),
   '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
   '/settings': (_) => const SettingsScreen(),
+  '/signers': (_) => const Scaffold(body: SignersScreen()),
+  '/signers/change': (s) => ChangePlanScreen(
+    leaving: [?s.uri.queryParameters['leave']],
+    joining: int.tryParse(s.uri.queryParameters['join'] ?? '') ?? 0,
+  ),
+  '/signers/change/:id': (s) => ChangeScreen(id: s.pathParameters['id']!),
+  '/signers/change/:id/invite': (s) =>
+      ChangeInviteScreen(id: s.pathParameters['id']!),
+  '/signers/change/:id/words/:joiner': (s) => ChangeWordsScreen(
+    id: s.pathParameters['id']!,
+    joiner: s.pathParameters['joiner']!,
+  ),
+  '/setup': (_) => const JoinChangeScreen(),
+  '/joined': (_) => const JoinedScreen(),
   '/spending-policy': (_) => const SpendingPolicyScreen(),
   '/spending-policy/edit': (s) =>
       PolicyEditorScreen(turnOff: s.uri.queryParameters['off'] == '1'),
@@ -882,11 +1067,15 @@ void main() {
           ...vaultOverrides(
             items: c.items,
             calls: [],
-            vault: FakeVaultState(
-              held: c.held,
-              at: c.name.contains('behind') ? null : c.clockNow,
-              error: c.offline ? offlineError : null,
-            ),
+            changes: false,
+            vault: c.joining
+                ? JoiningVaultState()
+                : FakeVaultState(
+                    held: c.held,
+                    at: c.name.contains('behind') ? null : c.clockNow,
+                    error: c.offline ? offlineError : null,
+                  ),
+
             relayError: c.offline ? offlineError : null,
             review: c.review,
             policy: c.policy ?? _pol(),
@@ -895,6 +1084,7 @@ void main() {
             clockNow: c.clockNow,
           ),
           ...homeOverrides(),
+          ...changeOverrides(changes: c.changes, late: c.late),
           vaultAddressProvider.overrideWith((ref) async => 't3own'),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
         ];
