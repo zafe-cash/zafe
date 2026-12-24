@@ -78,8 +78,18 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       } catch (e) {
         debugPrint('late coins failed: ${describeError(e)}');
       }
+      final followed = asked == null
+          ? null
+          : await ZafeSecureStore.instance.readNote(_followedKey(asked));
       if (ref.read(vaultProvider).activeId == asked) {
-        state = MemberChangesState(changes: changes, late: late, loaded: true);
+        state = MemberChangesState(
+          changes: [
+            for (final c in changes)
+              if (c.id != followed) c,
+          ],
+          late: late,
+          loaded: true,
+        );
       }
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
@@ -104,6 +114,8 @@ final memberChangesProvider =
     NotifierProvider<MemberChangesNotifier, MemberChangesState>(
       MemberChangesNotifier.new,
     );
+
+String _followedKey(String vaultId) => 'zafe_vault_${vaultId}_followed';
 
 String _inviteKey(String changeId) => 'zafe_change_${changeId}_invite';
 
@@ -238,6 +250,14 @@ class MemberChangeActions {
         .any(
           (c) => c.stage == rust.MemberChangeStage.done && c.ready.contains(me),
         );
+    final done = _ref
+        .read(memberChangesProvider)
+        .changes
+        .where((c) => c.stage == rust.MemberChangeStage.done)
+        .firstOrNull;
+    if (done != null) {
+      await ZafeSecureStore.instance.writeNote(_followedKey(id), done.id);
+    }
     await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
     if (!saved) await VaultSummaries.write(id, backedUp: false);
     await _changed();

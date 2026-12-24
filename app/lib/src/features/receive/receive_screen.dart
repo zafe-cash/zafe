@@ -21,6 +21,7 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard;
 import '../signers/change_model.dart' show changeHoldsPayments;
+import '../signers/join_change_screen.dart' show joinWaitingProvider;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -72,11 +73,11 @@ class ReceiveScreen extends ConsumerWidget {
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (vault.isJoiningChange && vault.balance?.totalZat == BigInt.zero)
+        if (ref.watch(joinWaitingProvider).value ?? false)
           const AlertCard(
-            'Not a signer yet',
+            'The signers haven\'t approved yet',
             body:
-                'The signers haven\'t approved. Don\'t give out this address until the vault\'s money has arrived.',
+                'Don\'t give out this address until the vault\'s money has arrived.',
           ),
         if (held case final change?)
           AlertCard(

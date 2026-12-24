@@ -136,7 +136,7 @@ void main() {
     );
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Not a signer yet'));
+    expect(shown, contains('Waiting for the signers to approve'));
     expect(shown, contains('regular fancy about business'));
     expect(shown, contains('ocean timber lamp verify'));
     expect(find.text('They match'), findsNothing);

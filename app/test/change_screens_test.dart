@@ -253,6 +253,35 @@ void main() {
     expect(shownText(tester), contains('payment is in the way'));
   });
 
+  testWidgets('late money this phone can\'t sign for says who can', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/home',
+      late: [
+        rust.LateCoinsInfo(
+          address: 't3old',
+          amountZat: zat(0.5),
+          holders: 2,
+          required_: 2,
+          isStuck: false,
+        ),
+      ],
+      failWith: const ZafeError(
+        kind: ZafeErrorKind.tooFewOldKeys,
+        message: '',
+        endpoint: ZafeEndpoint.none,
+      ),
+    );
+    await tester.tap(find.text('Move it here'));
+    await settleTaps(tester);
+    expect(
+      shownText(tester),
+      contains('Only signers who were in the vault before the change'),
+    );
+  });
+
   testWidgets('stuck money is an alert on the request', (tester) async {
     final c = change(
       'c1',

@@ -3,7 +3,7 @@ import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip;
+    show JoinBackupCard, JoinWaitingStrip, joinWaitingProvider;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -359,7 +359,7 @@ class HomeView extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.s),
                       if (vault.balance?.totalZat == BigInt.zero &&
                           held == null &&
-                          !vault.isJoiningChange)
+                          !(ref.watch(joinWaitingProvider).value ?? false))
                         AppButton(
                           expand: true,
                           onPressed: () => context.push('/receive'),

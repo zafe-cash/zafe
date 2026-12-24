@@ -611,7 +611,13 @@ class FakeChanges extends MemberChangesNotifier {
 }
 
 class RecordingChangeActions implements MemberChangeActions {
-  RecordingChangeActions(this.calls, {this.failWith, this.followed = true});
+  RecordingChangeActions(
+    this.calls, {
+    this.failWith,
+    this.followed = true,
+    this.failApproveOnce,
+  });
+  Object? failApproveOnce;
   final List<String> calls;
   final Object? failWith;
   final bool followed;
@@ -654,6 +660,10 @@ class RecordingChangeActions implements MemberChangeActions {
   @override
   Future<void> approve(String id) async {
     calls.add('approve change');
+    if (failApproveOnce case final error?) {
+      failApproveOnce = null;
+      throw error;
+    }
     _maybeFail();
   }
 
@@ -689,6 +699,7 @@ List<Override> changeOverrides({
   List<String>? calls,
   Object? failWith,
   bool followed = true,
+  Object? failApproveOnce,
 }) => [
   memberChangesProvider.overrideWith(() => FakeChanges(changes, late)),
   memberChangeActionsProvider.overrideWith(
@@ -696,6 +707,7 @@ List<Override> changeOverrides({
       calls ?? [],
       failWith: failWith,
       followed: followed,
+      failApproveOnce: failApproveOnce,
     ),
   ),
 ];

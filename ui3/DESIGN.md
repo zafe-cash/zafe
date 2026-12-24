@@ -309,7 +309,7 @@ Join a vault with the invite.
 | Newcomer | words | joining screen | the words with the inviter, large; a row per other signer with that pair's words | **They match** (kept and sent on every poll) / Leave |
 | Newcomer | confirmed | joining screen | "Waiting for the vault. <key> confirms your words on their phone. Keep Zafe open." | Leave |
 | Newcomer | material received | the joining screen goes to Home; Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
-| Newcomer | has the vault, nothing arrived yet | Home strip "Not a signer yet" ▸ Safety words | every signer's pair of words; the phone keeps answering word checks every 5 s while Home is open | none |
+| Newcomer | has the vault, nothing arrived yet (a stored note, cleared the first time the vault holds money) | Home strip "Waiting for the signers to approve" ▸ Safety words; Receive warns not to give out the address; no "Receive your first" button | every signer's pair of words; the phone keeps answering word checks every 5 s while Home is open | none |
 | Newcomer | ready | joined screen | "You join Grants when its signers approve" | **Open Grants** |
 | Anyone current | late money, movable | Home card | "<amount> arrived at the old address. k of the signers who stayed can move it here." | **Move it here** (unlock, working state, opens the payment made) |
 | Anyone current | late money, stuck | Home alert | "<amount> at an old address can't be moved. It needs k of its signers. Only m stayed." | none |
@@ -331,6 +331,12 @@ Join a vault with the invite.
 - A change whose approval was cancelled or expired is "Not finished" and can be approved again;
   "Called off" is not a state core has.
 - The switch to the new vault is a tap, not automatic.
+
+**Also.** Approve refused because this phone lacks the saved new vault runs the backup step, then
+approves. Once one change is approved or done, the bridge sets every other open change's action to
+nothing. After this phone switched, the finished change drops out of its lists (a stored note). A
+stayer who wasn't among those ready is asked for a backup after switching. Late money this phone
+can't sign for says "Only signers who were in the vault before the change can move this."
 
 **Not built.** Ended changes in Activity; the Home badge count for change steps; notifications;
 whatever `CORE-NEEDS.md` lists.

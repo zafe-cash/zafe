@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -299,7 +300,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
       for (final late in changes.late)
-        if (!late.isStuck && !ref.watch(vaultProvider).isJoiningChange)
+        if (!late.isStuck)
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
         RequestCard(
@@ -735,7 +736,9 @@ class _LateCardState extends ConsumerState<_LateCard> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
+          () => _error = e is ZafeError && e.kind == ZafeErrorKind.tooFewOldKeys
+              ? 'Only signers who were in the vault before the change can move this.'
+              : zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
         );
       }
     } finally {

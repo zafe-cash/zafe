@@ -31,6 +31,25 @@ bool isJoinInvite(String? invite) =>
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
+String joinWaitingKey(String vaultId) => 'zafe_join_${vaultId}_waiting';
+
+final joinWaitingProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final id = ref.watch(vaultProvider.select((v) => v.activeId));
+  if (id == null) return false;
+  final funded = ref.watch(
+    vaultProvider.select(
+      (v) => (v.balance?.totalZat ?? BigInt.zero) > BigInt.zero,
+    ),
+  );
+  final store = ZafeSecureStore.instance;
+  if (await store.readNote(joinWaitingKey(id)) == null) return false;
+  if (funded) {
+    await store.writeNote(joinWaitingKey(id), null);
+    return false;
+  }
+  return true;
+});
+
 final joinPendingProvider = FutureProvider.autoDispose<bool>((ref) async {
   final id = ref.watch(vaultProvider.select((v) => v.activeId));
   if (id == null) return false;
@@ -52,6 +71,8 @@ class JoinActions {
     );
     if (step.material case final material?) {
       await ZafeSecureStore.instance.writeNote(joinPendingKey(id), '1');
+      await ZafeSecureStore.instance.writeNote(joinWaitingKey(id), '1');
+      _ref.invalidate(joinWaitingProvider);
       await VaultSummaries.write(id, backedUp: false);
       await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
     }
@@ -175,9 +196,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         title: 'Safety words',
         children: [
           const InfoStrip(
-            'Not a signer yet',
+            'Waiting for the signers to approve',
             body:
-                'The signers approve first. One who hasn\'t compared yet asks you for the words beside their key.',
+                'One who hasn\'t compared yet asks you for the words beside their key.',
             icon: AppIcons.users,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -361,12 +382,7 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
     super.dispose();
   }
 
-  bool get _waiting {
-    final vault = ref.read(vaultProvider);
-    return vault.isJoiningChange &&
-        vault.material != null &&
-        vault.balance?.totalZat == BigInt.zero;
-  }
+  bool get _waiting => ref.read(joinWaitingProvider).value ?? false;
 
   Future<void> _answer() async {
     if (!_waiting) return;
@@ -377,10 +393,7 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
 
   @override
   Widget build(BuildContext context) {
-    final vault = ref.watch(vaultProvider);
-    if (!(vault.isJoiningChange &&
-        vault.material != null &&
-        vault.balance?.totalZat == BigInt.zero)) {
+    if (!(ref.watch(joinWaitingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -388,9 +401,9 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
       child: AppTappable(
         onTap: () => context.push('/join-words'),
         child: const InfoStrip(
-          'Not a signer yet',
+          'Waiting for the signers to approve',
           body:
-              'Waiting for the signers to approve. Your safety words are here.',
+              'Until the vault\'s money arrives they may ask for your safety words.',
           icon: AppIcons.users,
         ),
       ),
