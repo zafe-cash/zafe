@@ -36,8 +36,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Decide: when fewer than the old k members stay, one member who is leaving can hold the change up
       with a payment and its cancel, again and again; nothing is stranded
       ([member-changes.md](member-changes.md) "What members who are leaving can still do").
-- [ ] No way to merge coins: a change that keeps too few old members is refused when the coins don't fit
-      one transaction. No screen shows `MemberChangeBlockers` or `TooManyProposals` yet.
+- [x] Combining coins (`Desk::combine_coins`, 2026-12-24) is the way out when a change that keeps too few
+      old members is refused for too many coins.
 - [ ] A new member's phone trusts the proposer alone for the new vault's address (a second word check
       would cost a confirmation and a change to the join call).
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,

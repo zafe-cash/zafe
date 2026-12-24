@@ -1683,6 +1683,41 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
+    pub async fn combine_coins<R: RngCore + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+    ) -> Result<Vec<TxId>, PayError> {
+        let live = self.facts.live(&self.state);
+        let holds = Holds {
+            live: &live,
+            me: &self.my_id()?,
+            tip: self.facts.tip(),
+        };
+        let height = self.facts.tip().saturating_add(1);
+        let (chain, vault) = (&self.facts.view.chain, self.facts.vault().clone());
+        let free = holds.free(&self.facts.coins(), &[]);
+        let mut worth = payment::worth_moving(chain, &vault, &free, height)?;
+        worth.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
+        let most = payment::most_coins_at_once(&vault)?;
+        let timing = Timing {
+            tip: self.facts.view.tip,
+            window: self.facts.window,
+            delay: None,
+        };
+        let mut combined = Vec::new();
+        for coins in worth.chunks(most).filter(|coins| coins.len() > 1) {
+            let chain = &self.facts.view.chain;
+            let proposal = payment::propose_combined(chain, &vault, coins, &timing, &mut zrng())?;
+            let purpose = Purpose::ToOurselves;
+            let (id, _) = Box::pin(self.propose(proposal.pczt, purpose, Vec::new(), rng)).await?;
+            combined.push(id);
+        }
+        match combined.is_empty() {
+            true => Err(node_error("there are no coins to combine")),
+            false => Ok(combined),
+        }
+    }
+
     pub fn would_move(&self) -> Result<Vec<Coin>, PayError> {
         let (coins, _) =
             self.facts

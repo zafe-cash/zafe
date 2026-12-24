@@ -215,12 +215,21 @@ When the rule fails the app refuses with what is in the way (`PayError::Payments
 |---|---|---|
 | `payments` | payment IDs | cancel it (any one member), or wait until it is paid, either way 30 blocks deep |
 | `earlier` | address, amount, holders and k of an earlier address | move the late money first |
-| `too_many_coins` | amount that doesn't fit the one transaction | none in the app yet: the coins have to be merged |
+| `too_many_coins` | amount that doesn't fit the one transaction | combine coins (`Desk::combine_coins`), then wait 30 blocks |
 
 The bridge carries the same as data: `member_change_blockers(source, server, leaving)` before proposing,
 `MemberChangeInfo.blockers` for a change that exists, both a `MemberChangeBlockers { payments,
 earlier_money, too_many_coins_zat }`. The error is `ZafeErrorKind::PaymentsInTheWay`; its message is the
 payment IDs separated by spaces.
+
+**Combining coins.** `Desk::combine_coins` proposes payments from the vault to its own address, each
+taking as many free coins as fit one transaction and returning one coin. They are ordinary payments to
+ourselves: k approvals, no wait (a payment to the vault's own address never waits, with or without a
+policy), outputs checked to be the vault's own, coins held like any payment's. So they open nothing: fewer
+than k members can propose them but not send them, a move replaces an unapproved one, and an approved one
+is pending for 30 blocks like any payment. One round turns c coins into c divided by that number, rounded
+up: 64 coins take one round for a 2 of 3 (18 at a time) or a 3 of 5 (12), three for a 10 of 10 (3 at a
+time); 200 coins take one, two and four rounds.
 
 What still can't be moved, and is reported and not prevented: money sent to an old address after the
 change by someone outside, and coins under the 1% bound. `ChangeView.late_coins_can_follow` and
@@ -471,9 +480,6 @@ alert for spends from before the first coin reached N.
   alone ("What members who are leaving can still do").
 - A payment's change comes back as up to four coins, and a cancel built by other software may split its
   coin in four as well, so a vault's coins multiply with use.
-- When fewer than k old members stay and the coins worth moving don't fit one transaction (more than 18
-  for a 2 of 3, 3 for a 10 of 10) beyond the 1% bound, the change is refused and the app has no way to
-  merge coins yet.
 - A payment with fewer than k approvals in the log, one of them an honest member's, that k − 1 members
   complete in secret: when too few old members stay and it is mined before the move, the move fails; if
   it was mined before the set was built its change is counted (shallow change of our own blocks).

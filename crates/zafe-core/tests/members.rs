@@ -4279,6 +4279,55 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
     assert_eq!(world.members[0].material.descriptor.members.len(), 2);
 }
 
+#[tokio::test]
+async fn too_many_coins_are_combined_and_then_the_change_goes_ahead() {
+    let coins = [ZEC; 40];
+    let mut world = world((3, 4), 218, None, &coins).await;
+    world.chain.mine(31);
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    let refused = world.members[0].propose(&leaving, 0, 2).await;
+    let Err(PayError::PaymentsInTheWay(found)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (
+            found.payments.len(),
+            found.earlier.len(),
+            found.too_many_coins
+        ),
+        (0, 0, 28 * ZEC)
+    );
+    let combined = world.members[0]
+        .at(async |desk| desk.combine_coins(&mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(combined.len(), 4);
+    for id in &combined {
+        for member in 1..3 {
+            world.members[member].approve(*id).await.unwrap();
+        }
+    }
+    world.chain.mine(1);
+    let held_up = world.members[0].propose(&leaving, 0, 2).await;
+    assert!(
+        matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments.len() == 4),
+        "{held_up:?}"
+    );
+    world.chain.mine(30);
+    let left = world.members[0]
+        .at(async |desk| desk.coins_now())
+        .await
+        .unwrap();
+    assert_eq!(left.len(), 4);
+    assert!(world.members[0].total().await > 39 * ZEC);
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    assert!(until_done(&mut world, change, &[0, 1, 2]).await);
+    assert_eq!(left_at_old_addresses(&mut world, &[0, 1]).await, 0);
+    assert!(world.members[0].total().await > 39 * ZEC);
+}
+
 async fn their_payment(member: &mut Member, amount: u64, coin: usize) -> Option<TxId> {
     let bench = Bench::of(member, Some(policy()), 7 * DAY).await;
     let coin = *bench.coins.get(coin % bench.coins.len().max(1))?;

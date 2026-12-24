@@ -1075,6 +1075,17 @@ pub fn propose_in_batches<P: Parameters + Clone>(
         .collect()
 }
 
+pub fn propose_combined<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    vault: &Vault,
+    coins: &[Coin],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    let draft = plan_split(chain, vault, vault, coins, Vec::new(), timing, 1)?;
+    publish(chain, draft, rng)
+}
+
 pub fn most_coins_at_once(vault: &Vault) -> Result<usize, PaymentError> {
     let shape = |inputs| Shape {
         vault,
