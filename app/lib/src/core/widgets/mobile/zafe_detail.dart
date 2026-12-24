@@ -563,9 +563,14 @@ class SignerRow extends StatelessWidget {
     required this.me,
     this.name,
     this.trailing,
+    this.note,
+    this.action,
     this.onTap,
   });
   final String keyHex;
+
+  final Widget? note;
+  final String? action;
 
   final String? me;
 
@@ -618,6 +623,7 @@ class SignerRow extends StatelessWidget {
                       ),
                     ),
                   ),
+                ?note,
                 if (trailing != null && under)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xxs),
@@ -630,15 +636,19 @@ class SignerRow extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             trailing!,
           ],
+          if (action case final icon?) ...[
+            const SizedBox(width: AppSpacing.xs),
+            AppIcon(icon, size: 20, color: colors.icon.regular),
+          ],
         ],
       ),
     );
     if (onTap == null) return row;
     return AppTappable(
       onTap: onTap,
-      semanticsLabel: (name?.isNotEmpty ?? false)
-          ? 'Rename $name'
-          : 'Name ${memberLabel(keyHex, me: me)}',
+      semanticsLabel: isMe
+          ? 'Change your name'
+          : '${hasName ? name : shortKey(keyHex)}, options',
       child: row,
     );
   }

@@ -617,6 +617,7 @@ class RequestModel {
     this.waitPill,
     this.waitLine,
     this.canCancel = false,
+    this.note,
     this.firstPayment = false,
   });
 
@@ -627,6 +628,7 @@ class RequestModel {
   final String? waitPill;
   final String? waitLine;
   final bool canCancel;
+  final String? note;
   final bool firstPayment;
 
   bool get canApprove => kind == RequestKind.fine;
@@ -666,6 +668,16 @@ RequestModel requestModel(
   final first = p.payments.any(
     (payment) => firstPaymentTo(payment.address, input.all),
   );
+  final undecided = input.others([
+    for (final m in input.members)
+      if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
+  ]);
+  final myDeclineCloses = p.rejections.length + 1 >= p.rejectionThreshold;
+  final note = p.oneMemberCancels
+      ? 'Decline is only your vote. Cancel stops it for everyone.'
+      : undecided.isEmpty || myDeclineCloses
+      ? null
+      : 'If you decline, ${joinOr(undecided)} can still approve it.';
   RequestModel of(RequestKind kind, {String? pill, String? line}) =>
       RequestModel(
         kind: kind,
@@ -674,7 +686,8 @@ RequestModel requestModel(
         line: line,
         waitPill: waitPill,
         waitLine: waitLine,
-        canCancel: kind == RequestKind.dontApprove && waits,
+        canCancel: p.oneMemberCancels,
+        note: note,
         firstPayment: first,
       );
   if (review == null) return of(RequestKind.checking);

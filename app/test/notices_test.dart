@@ -741,7 +741,7 @@ void main() {
     expect(routeOfNotice('p1').page, '/proposal/p1');
     expect(routeOfNotice(policyItem('c1')).page, '/spending-policy/change/c1');
     expect(routeOfNotice(receivedItem('t1')).page, '/received/t1');
-    expect(routeOfNotice(unapprovedItem('t1')).tab, '/activity');
+    expect(routeOfNotice(unapprovedItem('t1')).tab, '/home');
     expect(routeOfNotice(oldAddressItem('u1')).tab, '/home');
     expect(routeOfNotice('draft:7').tab, '/home');
     for (final item in ['linked-computers', 'linked-computers:own']) {

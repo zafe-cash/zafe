@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:zafe/src/core/config/endpoints.dart';
@@ -33,6 +34,7 @@ import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
+import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -289,6 +291,7 @@ List<Override> vaultOverrides({
   required List<rust.ProposalInfo> items,
   required List<String> calls,
   VaultState? vault,
+  FakeVault Function()? notifier,
   rust.ReviewInfo? review,
   rust.PolicyInfo? policy,
   Object? failCancel,
@@ -304,7 +307,7 @@ List<Override> vaultOverrides({
   List<rust.SpendingPolicy?>? created,
 }) => [
   vaultProvider.overrideWith(
-    () => FakeVault(vault ?? FakeVaultState(), created: created),
+    notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
   ),
   proposalsProvider.overrideWith(
     () =>
@@ -462,6 +465,11 @@ class FakeApi implements RustLibApi {
     final name = invocation.memberName.toString();
     if (name.contains('WatchVault')) return const Stream<Never>.empty();
     if (name.contains('StopVaultWatch')) return null;
+    if (name.contains('IdentityPublicKey')) return me;
+    if (name.contains('SuggestBackupPassphrase')) {
+      return 'abandon category disorder electric february general happy '
+          'industry journey kangaroo language mushroom';
+    }
     if (name.contains('DesktopStoreReadAll')) {
       return Future.value(<DesktopStoreEntry>[]);
     }
@@ -495,8 +503,11 @@ class FakeReceived extends ReceivedNotifier {
 }
 
 class FakeSpends extends UnapprovedSpendsNotifier {
+  FakeSpends([this.spends = const []]);
+  final List<rust.UnapprovedSpendInfo> spends;
+
   @override
-  List<rust.UnapprovedSpendInfo> build() => const [];
+  List<rust.UnapprovedSpendInfo> build() => spends;
 }
 
 class FakeSeen extends SeenCancels {
@@ -509,6 +520,14 @@ class FakeSeen extends SeenCancels {
   }
 }
 
+class FakeQuiet extends QuietChanges {
+  FakeQuiet([this.quiet = const {}]);
+  final Set<String> quiet;
+
+  @override
+  Set<String> build() => quiet;
+}
+
 class FakePrice extends ZecPriceNotifier {
   @override
   double? build() => null;
@@ -519,12 +538,14 @@ class FakeUpdate extends AppUpdateNotifier {
   AppUpdateState build() => AppUpdateState.values.first;
 }
 
-List<Override> homeOverrides() => [
+List<Override> homeOverrides({
+  List<rust.UnapprovedSpendInfo> unapproved = const [],
+}) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
   seenCancelsProvider.overrideWith(FakeSeen.new),
   receivedProvider.overrideWith(FakeReceived.new),
-  unapprovedSpendsProvider.overrideWith(FakeSpends.new),
+  unapprovedSpendsProvider.overrideWith(() => FakeSpends(unapproved)),
   backupStatusProvider.overrideWith((ref) async => true),
   otherVaultsWaitingProvider.overrideWith((ref) async => false),
   notificationsEnabledProvider.overrideWith((ref) async => true),
@@ -926,3 +947,5 @@ class MemoryPastChanges implements PastChangeStore {
   Future<void> write(String vaultId, List<PastChange> changes) async =>
       _changes = changes;
 }
+
+void emptyPreferences() => SharedPreferences.setMockInitialValues({});

@@ -324,6 +324,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                             address: payment.address,
                           )
                           .isPublic),
+            full: true,
             firstPayment: model.firstPayment,
             onTap: () => showMobileAddressVerifySheet(
               context,
@@ -351,7 +352,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments),
+          RecipientsCard.fromProposal(p.payments, fullAddresses: true),
         ],
         const SizedBox(height: AppSpacing.md),
         if (model.kind == RequestKind.dontApprove) ...[

@@ -2,7 +2,7 @@ import '../../rust/api/members.dart' as rust_members;
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart'
-    show ChangeWatch, SwitchedCard, changeInputOf;
+    show ChangeWatch, LeftCard, MovedCard, SwitchedCard, changeInputOf;
 import '../signers/join_change_screen.dart'
     show JoinBackupCard, JoinWaitingStrip, notASignerYet, seatUnconfirmed;
 import 'dart:async';
@@ -32,13 +32,13 @@ import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
-import '../../notifications/notices.dart' show kUnapprovedSpendText;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
+import 'unapproved_spend.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/quiet_changes_provider.dart';
 import '../../providers/received_provider.dart';
 import '../../providers/tor_provider.dart';
-import '../../providers/unapproved_spends_provider.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/layout/detail_pane.dart';
@@ -203,7 +203,6 @@ class HomeView extends ConsumerWidget {
     if (summary == null) return const SizedBox.shrink();
     final needsBackup = ref.watch(backupStatusProvider).value == false;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
-    final unapproved = ref.watch(unapprovedSpendsProvider);
     final computers = ref.watch(linkedComputersProvider);
     ref.watch(linkDraftsProvider);
 
@@ -224,24 +223,20 @@ class HomeView extends ConsumerWidget {
         held = c;
       }
     }
-    final holdText = held == null
-        ? ''
-        : held.stage != rust_members.MemberChangeStage.done
-        ? 'No new payments until the vault has moved'
-        : held.action == rust_members.MemberChangeAction.left
-        ? 'You are no longer a signer of this vault'
-        : movedLine(changeInputOf(ref, held));
-    final movedZat =
-        held != null &&
-            held.stage == rust_members.MemberChangeStage.done &&
-            held.movingZat > BigInt.zero
-        ? held.movingZat
+    final over = held?.stage == rust_members.MemberChangeStage.done;
+    final left = over && held?.action == rust_members.MemberChangeAction.left
+        ? held
         : null;
+    final moved = over && left == null ? held : null;
+    final movedZat = moved != null && moved.movingZat > BigInt.zero
+        ? moved.movingZat
+        : null;
+    final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
       ...inProgress(proposals.items, clock: clock, policy: policy),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
-            when !card.needsMe &&
+            when !asksNow(card, quietChanges) &&
                 c.stage != rust_members.MemberChangeStage.done)
           ProgressItem(
             key: 'change:${card.id}',
@@ -291,7 +286,7 @@ class HomeView extends ConsumerWidget {
                   : tor.enabled
                   ? colors.sync.torText
                   : colors.sync.text,
-              syncIndicatorColor: failing
+              syncIndicatorColor: failing || syncLabel == 'Server behind'
                   ? colors.sync.glowError
                   : tor.enabled
                   ? colors.sync.torGlow
@@ -338,89 +333,102 @@ class HomeView extends ConsumerWidget {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
-                      CountUp(
-                        value: movedZat ?? vault.balance?.totalZat,
-                        builder: (shown) => HomeBalanceCard(
-                          totalZat: shown,
-                          label: movedZat == null
-                              ? 'Vault balance'
-                              : 'At the new address',
-                          fiatText: vault.balance == null
-                              ? null
-                              : fiatText(
-                                  movedZat ?? vault.balance!.totalZat,
-                                  ref.watch(zecPriceProvider),
-                                ),
-                          heldText: heldLine(
-                            vault.balance,
-                            proposals.items,
-                            clock: clock,
-                            me: vault.myKeyHex,
+                      const UnapprovedAlert(),
+                      if (left case final change?)
+                        LeftCard(change: change)
+                      else ...[
+                        if (moved case final change?) ...[
+                          MovedCard(change: change),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        CountUp(
+                          value: movedZat ?? vault.balance?.totalZat,
+                          builder: (shown) => HomeBalanceCard(
+                            totalZat: shown,
+                            label: movedZat == null
+                                ? 'Vault balance'
+                                : 'At the new address',
+                            fiatText: vault.balance == null
+                                ? null
+                                : fiatText(
+                                    movedZat ?? vault.balance!.totalZat,
+                                    ref.watch(zecPriceProvider),
+                                  ),
+                            heldText: heldLine(
+                              vault.balance,
+                              proposals.items,
+                              clock: clock,
+                              me: vault.myKeyHex,
+                            ),
+                            hidden: ref.watch(privacyModeProvider),
+                            threshold: summary.threshold,
+                            members: summary.members.length,
+                            onToggle: () {
+                              AppHaptics.privacyToggle();
+                              ref.read(privacyModeProvider.notifier).toggle();
+                            },
                           ),
-                          hidden: ref.watch(privacyModeProvider),
-                          threshold: summary.threshold,
-                          members: summary.members.length,
-                          onToggle: () {
-                            AppHaptics.privacyToggle();
-                            ref.read(privacyModeProvider.notifier).toggle();
-                          },
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.s),
-                      if (notASignerYet(ref))
-                        const SizedBox.shrink()
-                      else if (vault.balance?.totalZat == BigInt.zero &&
-                          held == null &&
-                          !seatUnconfirmed(ref))
-                        AppButton(
-                          expand: true,
-                          onPressed: () => context.push('/receive'),
-                          leading: const AppIcon(AppIcons.addNew, size: 20),
-                          child: const Text(
-                            'Receive your first $kZcashDefaultCurrencyTicker',
-                          ),
-                        )
-                      else
-                        Builder(
-                          builder: (context) {
-                            final pay = AppButton(
-                              expand: true,
-                              onPressed: offline || moving
-                                  ? null
-                                  : () => context.push('/send'),
-                              leading: const AppIcon(AppIcons.plane, size: 20),
-                              child: const Text('New payment'),
-                            );
-                            final receive = AppButton(
-                              expand: true,
-                              variant: AppButtonVariant.secondary,
-                              onPressed: () => context.push('/receive'),
-                              leading: const AppIcon(
-                                AppIcons.arrowDownCircle,
-                                size: 20,
-                              ),
-                              child: const Text('Receive'),
-                            );
-                            if (MediaQuery.textScalerOf(context).scale(10) >
-                                13) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                        const SizedBox(height: AppSpacing.s),
+                        if (notASignerYet(ref))
+                          const SizedBox.shrink()
+                        else if (vault.balance?.totalZat == BigInt.zero &&
+                            held == null &&
+                            !seatUnconfirmed(ref))
+                          AppButton(
+                            expand: true,
+                            onPressed: () => context.push('/receive'),
+                            leading: const AppIcon(AppIcons.addNew, size: 20),
+                            child: const Text(
+                              'Receive your first $kZcashDefaultCurrencyTicker',
+                            ),
+                          )
+                        else
+                          Builder(
+                            builder: (context) {
+                              final pay = AppButton(
+                                expand: true,
+                                onPressed: offline || moving
+                                    ? null
+                                    : () => context.push('/send'),
+                                leading: const AppIcon(
+                                  AppIcons.plane,
+                                  size: 20,
+                                ),
+                                child: const Text('New payment'),
+                              );
+                              final receive = AppButton(
+                                expand: true,
+                                variant: AppButtonVariant.secondary,
+                                onPressed: () => context.push('/receive'),
+                                leading: const AppIcon(
+                                  AppIcons.arrowDownCircle,
+                                  size: 20,
+                                ),
+                                child: const Text('Receive'),
+                              );
+                              if (MediaQuery.textScalerOf(context).scale(10) >
+                                  13) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    pay,
+                                    const SizedBox(height: AppSpacing.xs),
+                                    receive,
+                                  ],
+                                );
+                              }
+                              return Row(
                                 children: [
-                                  pay,
-                                  const SizedBox(height: AppSpacing.xs),
-                                  receive,
+                                  Expanded(child: pay),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(child: receive),
                                 ],
                               );
-                            }
-                            return Row(
-                              children: [
-                                Expanded(child: pay),
-                                const SizedBox(width: AppSpacing.xs),
-                                Expanded(child: receive),
-                              ],
-                            );
-                          },
-                        ),
+                            },
+                          ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
                       if (offline) ...[
                         AlertCard(
@@ -437,11 +445,14 @@ class HomeView extends ConsumerWidget {
                       const SwitchedCard(),
                       const JoinBackupCard(),
                       const JoinWaitingStrip(),
-                      if (held case final change?) ...[
+                      if (held case final change? when !over) ...[
                         AppTappable(
                           onTap: () =>
                               context.push('/signers/change/${change.id}'),
-                          child: InfoStrip(holdText, icon: AppIcons.users),
+                          child: const InfoStrip(
+                            'No new payments until the vault has moved',
+                            icon: AppIcons.users,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -470,14 +481,6 @@ class HomeView extends ConsumerWidget {
                             );
                             openProposal(context, notice.proposalId);
                           },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      if (unapproved.isNotEmpty) ...[
-                        NoticeCard(
-                          title: 'Money left without approval',
-                          body: kUnapprovedSpendText,
-                          onTap: () => context.go('/activity'),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],

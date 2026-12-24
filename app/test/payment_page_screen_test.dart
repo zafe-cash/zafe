@@ -231,7 +231,7 @@ void main() {
     expect(shown, contains('This phone can\'t check it now'));
     expect(shown, contains('Its clock and the server disagree.'));
     expect(shown, isNot(contains('core says no')));
-    expect(find.text('Cancel payment'), findsNothing);
+    expect(find.text('Cancel payment'), findsOneWidget);
     await tester.tap(find.text('Approve'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, isEmpty);

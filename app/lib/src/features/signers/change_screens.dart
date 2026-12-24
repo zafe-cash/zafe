@@ -16,6 +16,7 @@ import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
+import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/copy_button.dart';
 import '../../core/widgets/dot_qr_shape.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
@@ -25,26 +26,32 @@ import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/quiet_changes_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' as rust;
+import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
 import 'change_model.dart';
 
-ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
-  final vault = ref.watch(vaultProvider);
+ChangeInput changeInputOf(
+  WidgetRef ref,
+  rust.MemberChangeInfo change, {
+  bool read = false,
+}) {
+  T of<T>(Provider<T> provider) =>
+      read ? ref.read(provider) : ref.watch(provider);
+  final vault = read ? ref.read(vaultProvider) : ref.watch(vaultProvider);
   return ChangeInput(
     change: change,
     me: vault.myKeyHex,
-    names: ref.watch(signerNamesProvider),
-    clock: ref.watch(chainClockProvider),
+    names: of(signerNamesProvider),
+    clock: of(chainClockProvider),
     vaultName:
-        ref.watch(activeVaultNameProvider) ??
-        vault.summary?.name ??
-        'the vault',
+        of(activeVaultNameProvider) ?? vault.summary?.name ?? 'the vault',
   );
 }
 
@@ -121,6 +128,127 @@ class SwitchedCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<bool> followChange(
+  BuildContext context,
+  WidgetRef ref,
+  rust.MemberChangeInfo change,
+) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: kSwitchLabel,
+    action: 'Switch',
+  )) {
+    throw const ActionCancelled();
+  }
+  final summary = changeHeadline(
+    ChangeInput(
+      change: change,
+      me: ref.read(vaultProvider).myKeyHex,
+      names: ref.read(signerNamesProvider),
+      clock: null,
+    ),
+  );
+  return ref.read(memberChangeActionsProvider).follow(summary: summary);
+}
+
+const _notYet = 'Not yet. Try again in a few minutes.';
+
+class MovedCard extends ConsumerStatefulWidget {
+  const MovedCard({super.key, required this.change});
+  final rust.MemberChangeInfo change;
+
+  @override
+  ConsumerState<MovedCard> createState() => _MovedCardState();
+}
+
+class _MovedCardState extends ConsumerState<MovedCard> {
+  String? _note;
+
+  Future<void> _follow() async {
+    if (!await followChange(context, ref, widget.change)) {
+      if (mounted) setState(() => _note = _notYet);
+      throw const ActionCancelled();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.change;
+    return MobileSurfaceCard(
+      cornerRadius: AppRadii.large,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTappable(
+            onTap: () => context.push('/signers/change/${c.id}'),
+            child: NextLine(
+              kMovedTitle,
+              body: _note ?? payAgainLine(changeInputOf(ref, c)),
+              icon: AppIcons.checkCircle,
+            ),
+          ),
+          if (c.canFollow) ...[
+            const SizedBox(height: AppSpacing.s),
+            ActionButton(
+              label: kSwitchLabel,
+              doneLabel: 'Switched',
+              onPressed: _follow,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class LeftCard extends ConsumerWidget {
+  const LeftCard({super.key, required this.change});
+  final rust.MemberChangeInfo change;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final model = changePage(changeInputOf(ref, change));
+    return MobileSurfaceCard(
+      cornerRadius: AppRadii.large,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTappable(
+            onTap: () => context.push('/signers/change/${change.id}'),
+            child: NextLine(
+              model.headline,
+              body: model.sub,
+              icon: AppIcons.users,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s),
+          AppButton(
+            expand: true,
+            variant: AppButtonVariant.secondary,
+            onPressed: () => removeLeftVault(context, ref),
+            child: Text(model.primary!.label),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void removeLeftVault(BuildContext context, WidgetRef ref) {
+  final vault = ref.read(vaultProvider);
+  unawaited(
+    confirmRemoveVault(
+      context,
+      ref,
+      vaultId: vault.activeId!,
+      name: vault.summary?.name ?? 'this vault',
+      body:
+          'This deletes your key from this phone. Money still at the old address needs it: keep your backup.',
+    ),
+  );
 }
 
 class Blockers extends ConsumerWidget {
@@ -366,7 +494,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         if (k != summary.threshold || n != summary.members.length) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Now ${summary.threshold} of ${summary.members.length}',
+            'Was ${summary.threshold} of ${summary.members.length}.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),
@@ -586,7 +714,12 @@ class ChangeWordsScreen extends ConsumerWidget {
               }
               await actions.confirmWords(id, joiner, words);
             },
-            onDone: leave,
+            onDone: () async {
+              if (ref.read(signerNamesProvider).nameOf(joiner) == null) {
+                await showRenameSignerSheet(context, ref, joiner);
+              }
+              if (context.mounted) leave();
+            },
           ),
           const SizedBox(height: AppSpacing.xs),
           AskThenActButton(
@@ -717,35 +850,34 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     }
   }
 
-  Future<void> _follow() async {
-    if (!await _unlock('Switch to the new vault', 'Switch')) {
-      throw const ActionCancelled();
-    }
-    final c = ref.read(memberChangesProvider).byId(widget.id);
-    final summary = c == null
-        ? ''
-        : changeHeadline(
-            ChangeInput(
-              change: c,
-              me: ref.read(vaultProvider).myKeyHex,
-              names: ref.read(signerNamesProvider),
-              clock: null,
-            ),
-          );
-    if (!await _actions.follow(summary: summary)) {
-      if (mounted) {
-        setState(() => _note = 'Not yet. Try again in a few minutes.');
-      }
+  Future<void> _follow(rust.MemberChangeInfo c) async {
+    if (!await followChange(context, ref, c)) {
+      if (mounted) setState(() => _note = _notYet);
       throw const ActionCancelled();
     }
     if (mounted) context.go('/home');
   }
 
-  Widget _primary(rust.MemberChangeInfo c, ChangeButton b) {
+  void _leavePage() {
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
+
+  Widget _button(rust.MemberChangeInfo c, ChangeButton b, {required bool top}) {
+    final variant = b.quiet
+        ? AppButtonVariant.secondary
+        : top
+        ? AppButtonVariant.primary
+        : AppButtonVariant.ghost;
     switch (b.act) {
       case ChangeAct.showInvite:
         return AppButton(
           expand: true,
+          variant: variant,
           onPressed: () => context.push('/signers/change/${c.id}/invite'),
           child: Text(b.label),
         );
@@ -753,6 +885,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         final next = joinersToCompare(c).firstOrNull;
         return AppButton(
           expand: true,
+          variant: variant,
           onPressed: next == null
               ? null
               : () => context.push(
@@ -763,6 +896,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       case ChangeAct.backUp:
         return ActionButton(
           label: b.label,
+          variant: variant,
           icon: AppIcons.lock,
           doneLabel: 'Saved',
           resetAfterDone: true,
@@ -771,6 +905,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       case ChangeAct.approve:
         return ActionButton(
           label: b.label,
+          variant: variant,
           icon: AppIcons.check,
           doneLabel: 'Approved',
           resetAfterDone: true,
@@ -780,21 +915,11 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         return ActionButton(
           label: b.label,
           doneLabel: 'Switched',
-          onPressed: _follow,
+          onPressed: () => _follow(c),
           onDone: () {
             if (mounted) context.go('/home');
           },
         );
-      case ChangeAct.takeBack ||
-          ChangeAct.callOff ||
-          ChangeAct.putAway ||
-          ChangeAct.removeVault:
-        return const SizedBox.shrink();
-    }
-  }
-
-  Widget _secondary(rust.MemberChangeInfo c, ChangeButton b) {
-    switch (b.act) {
       case ChangeAct.takeBack:
         return AskThenActButton(
           label: b.label,
@@ -835,37 +960,31 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       case ChangeAct.putAway:
         return ActionButton(
           label: b.label,
-          variant: AppButtonVariant.ghost,
+          variant: variant,
           onPressed: () => _actions.putAway(c.id),
-          onDone: () {
-            if (mounted && context.canPop()) context.pop();
+          onDone: _leavePage,
+        );
+      case ChangeAct.notNow:
+        return AppButton(
+          expand: true,
+          variant: variant,
+          onPressed: () {
+            unawaited(
+              ref
+                  .read(quietChangesProvider.notifier)
+                  .notNow(c.id, quietMoment(changeInputOf(ref, c, read: true))),
+            );
+            _leavePage();
           },
+          child: Text(b.label),
         );
       case ChangeAct.removeVault:
         return AppButton(
           expand: true,
-          variant: AppButtonVariant.ghost,
-          onPressed: () {
-            final vault = ref.read(vaultProvider);
-            unawaited(
-              confirmRemoveVault(
-                context,
-                ref,
-                vaultId: vault.activeId!,
-                name: vault.summary?.name ?? 'this vault',
-                body:
-                    'This deletes your key from this phone. Money still at the old address needs it: keep your backup.',
-              ),
-            );
-          },
+          variant: variant,
+          onPressed: () => removeLeftVault(context, ref),
           child: Text(b.label),
         );
-      case ChangeAct.showInvite ||
-          ChangeAct.compareWords ||
-          ChangeAct.backUp ||
-          ChangeAct.approve ||
-          ChangeAct.follow:
-        return const SizedBox.shrink();
     }
   }
 
@@ -897,10 +1016,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
     final me = ref.watch(vaultProvider).myKeyHex;
-    final hasBottom = model.primary != null || model.secondary != null;
+    final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
+    final buttons = [
+      for (final b in model.buttons)
+        if (!quiet || b.act != ChangeAct.notNow) b,
+    ];
     return ZafeScreen(
       title: 'Signer change',
-      bottom: !hasBottom
+      bottom: buttons.isEmpty
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
@@ -910,25 +1033,31 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                   PageNote(note),
                   const SizedBox(height: AppSpacing.xs),
                 ],
-                if (model.primary case final b?) _primary(c, b),
-                if (model.primary != null && model.secondary != null)
-                  const SizedBox(height: AppSpacing.xs),
-                if (model.secondary case final b?) _secondary(c, b),
+                for (final (i, b) in buttons.indexed) ...[
+                  if (i > 0) const SizedBox(height: AppSpacing.xs),
+                  _button(c, b, top: i == 0),
+                ],
+                if (model.askAgainNote case final note? when !quiet) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  PageNote(note),
+                ],
               ],
             ),
       children: [
         const ChangeWatch(),
         const SizedBox(height: AppSpacing.s),
-        Text(
-          c.proposer == me
-              ? 'You asked to change signers'
-              : '${memberLabel(c.proposer, me: me, names: names)} asks to change signers',
-          textAlign: TextAlign.center,
-          style: AppTypography.bodyMedium.copyWith(
-            color: colors.text.secondary,
+        if (c.action != rust.MemberChangeAction.left) ...[
+          Text(
+            c.proposer == me
+                ? 'You asked to change signers'
+                : '${memberLabel(c.proposer, me: me, names: names)} ${changeOpen(c) ? 'asks' : 'asked'} to change signers',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMedium.copyWith(
+              color: colors.text.secondary,
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.xs),
+        ],
         Text(
           model.headline,
           textAlign: TextAlign.center,

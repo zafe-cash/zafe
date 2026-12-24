@@ -19,6 +19,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/send': (_) => const Text('COMPOSE ROUTE'),
   '/receive': (_) => const Text('RECEIVE ROUTE'),
   '/activity': (_) => const Text('ACTIVITY ROUTE'),
+  '/unapproved': (_) => const Text('UNAPPROVED'),
 };
 
 Future<void> _home(
@@ -28,6 +29,7 @@ Future<void> _home(
   rust.PolicyInfo? policy,
   VaultState? vault,
   DateTime? clockNow,
+  List<rust.UnapprovedSpendInfo> unapproved = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   await pumpRoute(
@@ -43,7 +45,7 @@ Future<void> _home(
         policy: policy,
         clockNow: clockNow,
       ),
-      ...homeOverrides(),
+      ...homeOverrides(unapproved: unapproved),
     ],
   );
   await settleTaps(tester);
@@ -97,6 +99,27 @@ void main() {
     await tester.tap(find.text('Goes out ${dayOf(goesOut)}'));
     await settleTaps(tester);
     expect(find.text('PAYMENT w'), findsOneWidget);
+  });
+
+  testWidgets('money gone without approval comes first and opens its page', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      items: [pay('a')],
+      unapproved: [
+        rust.UnapprovedSpendInfo(txid: 'f' * 64, minedHeight: tipHeight - 40),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(
+      shown.indexOf('Money left without approval'),
+      lessThan(shown.indexOf('Vault balance')),
+    );
+    expect(shown, contains('Ask Maya and Ravi now.'));
+    await tester.tap(find.text('Money left without approval'));
+    await settleTaps(tester);
+    expect(find.text('UNAPPROVED'), findsOneWidget);
   });
 
   testWidgets('both sections at once, and finished ones in Recent activity', (
@@ -201,7 +224,7 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('Maya asks to change the policy'));
-    expect(shown, contains('Limit 200'));
+    expect(shown, contains('Limit 50 → 200'));
     expect(shown, isNot(contains('Limit 500')));
     await tester.tap(find.text('Review'));
     await settleTaps(tester);

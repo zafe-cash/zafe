@@ -3,6 +3,7 @@ import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'support/fakes.dart';
 import 'support/payments.dart';
 
 const _filled = PageButtonStyle.filled;
@@ -542,5 +543,28 @@ void main() {
       review: null,
     );
     expect(model.firstPayment, isTrue);
+  });
+
+  test('any signer can cancel a waiting payment from the request', () {
+    final model = requestModel(inputOf(pay('a')), review: reviewOk());
+    expect(model.canCancel, isTrue);
+    expect(model.note, contains('Cancel stops it for everyone'));
+  });
+
+  test('a payment that does not wait has no lone cancel', () {
+    final model = requestModel(
+      inputOf(pay('a', waits: false)),
+      review: reviewRefused(rust.RefusalReason.dontApprove),
+    );
+    expect(model.canCancel, isFalse);
+    expect(model.note, 'If you decline, Ravi can still approve it.');
+  });
+
+  test('a closing decline says nothing about who can still approve', () {
+    final model = requestModel(
+      inputOf(pay('a', waits: false, rejections: [ravi])),
+      review: reviewOk(),
+    );
+    expect(model.note, isNull);
   });
 }

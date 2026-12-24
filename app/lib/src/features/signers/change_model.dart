@@ -15,6 +15,7 @@ enum ChangeAct {
   callOff,
   putAway,
   removeVault,
+  notNow,
 }
 
 class ChangeStep {
@@ -25,19 +26,23 @@ class ChangeStep {
 }
 
 class ChangeButton {
-  const ChangeButton(this.act, this.label);
+  const ChangeButton(this.act, this.label, {this.quiet = false});
   final ChangeAct act;
   final String label;
+  final bool quiet;
 
   @override
   bool operator ==(Object other) =>
-      other is ChangeButton && other.act == act && other.label == label;
+      other is ChangeButton &&
+      other.act == act &&
+      other.label == label &&
+      other.quiet == quiet;
 
   @override
-  int get hashCode => Object.hash(act, label);
+  int get hashCode => Object.hash(act, label, quiet);
 
   @override
-  String toString() => '${act.name} "$label"';
+  String toString() => '${quiet ? 'quiet ' : ''}${act.name} "$label"';
 }
 
 class ChangePageModel {
@@ -52,6 +57,9 @@ class ChangePageModel {
     this.steps = const [],
     this.primary,
     this.secondary,
+    this.tertiary,
+    this.ask,
+    this.askAgainNote,
   });
 
   final String headline;
@@ -64,6 +72,11 @@ class ChangePageModel {
   final List<ChangeStep> steps;
   final ChangeButton? primary;
   final ChangeButton? secondary;
+  final ChangeButton? tertiary;
+  final ChangeAct? ask;
+  final String? askAgainNote;
+
+  List<ChangeButton> get buttons => [?primary, ?secondary, ?tertiary];
 }
 
 class ChangeInput {
@@ -102,17 +115,37 @@ bool changeWaitsForPhones(rust.MemberChangeInfo c) =>
     (c.action == rust.MemberChangeAction.waitForJoiners ||
         c.action == rust.MemberChangeAction.compareWords);
 
-String movedLine(ChangeInput input) {
+const kMovedTitle = 'The vault moved to a new address';
+const kSwitchLabel = 'Switch to the new address';
+
+String payAgainLine(ChangeInput input) {
+  final at = input.change.followsAtHeight;
+  if (input.change.canFollow) return 'Switch to pay again.';
+  return at == null || input.clock == null || input.clock!.reached(at)
+      ? 'You can pay again in a few minutes.'
+      : 'You can pay again from ${input.clock!.day(at)}.';
+}
+
+const _aDayOfBlocks = 24 * 3600 ~/ kBlockSeconds;
+
+bool _lastDay(ChangeInput input) {
+  final by = input.change.approveByHeight;
+  final clock = input.clock;
+  return by != null && clock != null && by - clock.height <= _aDayOfBlocks;
+}
+
+String quietMoment(ChangeInput input) {
   final c = input.change;
-  final where = c.movingZat == BigInt.zero
-      ? 'The vault moved to its new address.'
-      : '${zecText(c.movingZat)} moved to the new address.';
-  if (c.action == rust.MemberChangeAction.left) return where;
-  if (c.canFollow) return '$where Switch to keep paying.';
-  final at = c.followsAtHeight == null || input.clock == null
-      ? 'in a few minutes'
-      : input.clock!.day(c.followsAtHeight!);
-  return '$where This phone can switch $at.';
+  return [
+    c.id,
+    c.stage.name,
+    c.action.name,
+    c.blockers.isEmpty ? 'clear' : 'blocked',
+    joinersToCompare(c).length,
+    c.ready.length,
+    c.approvals.length,
+    _lastDay(input) ? 'last' : 'open',
+  ].join(':');
 }
 
 bool changeOpen(rust.MemberChangeInfo c) =>
@@ -129,7 +162,7 @@ List<rust.JoinerInfo> joinersToCompare(rust.MemberChangeInfo c) => [
 String sizeLine(rust.MemberChangeInfo c) =>
     c.newThreshold == c.oldThreshold && c.newMembers == c.oldMembers
     ? 'Still ${c.newThreshold} of ${c.newMembers} to send'
-    : '${c.newThreshold} of ${c.newMembers} to send, now ${c.oldThreshold} of ${c.oldMembers}';
+    : 'To send: ${c.oldThreshold} of ${c.oldMembers} → ${c.newThreshold} of ${c.newMembers}';
 
 String changeHeadline(ChangeInput input) {
   final c = input.change;
@@ -305,7 +338,7 @@ ChangePageModel changePage(ChangeInput input) {
       done: !again && me != null && c.approvals.contains(me),
     ),
   ];
-  const putAway = ChangeButton(ChangeAct.putAway, 'Put away');
+  const putAway = ChangeButton(ChangeAct.putAway, 'Hide');
   final takeBack = c.canTakeBack
       ? const ChangeButton(ChangeAct.takeBack, 'Take back')
       : null;
@@ -320,7 +353,7 @@ ChangePageModel changePage(ChangeInput input) {
         stripTitle: 'Taken back',
         stripBody: 'Nothing moved.',
         stripIcon: AppIcons.cross,
-        secondary: c.isPutAway ? null : putAway,
+        primary: c.isPutAway ? null : putAway,
       );
     case rust.MemberChangeStage.done:
       if (c.action == rust.MemberChangeAction.left) {
@@ -329,26 +362,23 @@ ChangePageModel changePage(ChangeInput input) {
           sub: 'Your key still opens the old address. Keep your backup.',
           stripTitle: 'The vault moved',
           stripIcon: AppIcons.checkCircle,
-          secondary: const ChangeButton(
+          primary: const ChangeButton(
             ChangeAct.removeVault,
             'Remove from this phone',
+            quiet: true,
           ),
         );
       }
-      final at = c.followsAtHeight == null || input.clock == null
-          ? 'in a few minutes'
-          : input.clock!.day(c.followsAtHeight!);
       return ChangePageModel(
         headline: headline,
         sub: sub,
-        stripTitle: 'The vault moved',
-        stripBody: c.canFollow
-            ? 'It has a new address and new signers.'
-            : 'This phone can switch $at.',
+        stripTitle: kMovedTitle,
+        stripBody: payAgainLine(input),
         stripIcon: AppIcons.checkCircle,
         primary: c.canFollow
-            ? const ChangeButton(ChangeAct.follow, 'Switch to the new vault')
+            ? const ChangeButton(ChangeAct.follow, kSwitchLabel)
             : null,
+        ask: c.canFollow ? ChangeAct.follow : null,
       );
     case rust.MemberChangeStage.approved || rust.MemberChangeStage.waiting:
       return ChangePageModel(
@@ -379,7 +409,11 @@ ChangePageModel changePage(ChangeInput input) {
       .where((j) => j.state == rust.JoinerState.invited)
       .length;
   final blocked = c.blockers.isNotEmpty;
-  final leaverNote = iLeave ? ' You would no longer be a signer.' : '';
+  final leaverNote = !iLeave
+      ? ''
+      : n - 1 >= k
+      ? ' You would no longer be a signer. It can go ahead without you.'
+      : ' You would no longer be a signer.';
   final String title;
   String? body;
   var icon = AppIcons.time;
@@ -419,7 +453,7 @@ ChangePageModel changePage(ChangeInput input) {
           ? 'Clear what is in the way first.'
           : '${_moves(input)}${_approveBy(input)}$leaverNote';
       if (!blocked) {
-        primary = const ChangeButton(ChangeAct.approve, 'Approve');
+        primary = ChangeButton(ChangeAct.approve, 'Approve', quiet: iLeave);
       }
     case rust.MemberChangeAction.waitForOthers:
       final missing = c.readyNeeded - c.ready.length;
@@ -437,6 +471,11 @@ ChangePageModel changePage(ChangeInput input) {
       title = 'Nothing to do here';
       body = 'Another change of signers was approved.';
   }
+  final putsOff =
+      takeBack == null &&
+      (primary?.act == ChangeAct.compareWords ||
+          primary?.act == ChangeAct.backUp ||
+          primary?.act == ChangeAct.approve);
   final stalled = !c.lateCoinsCanFollow && (blocked || again);
   if (again) {
     final called = c.stage == rust.MemberChangeStage.calledOff;
@@ -450,7 +489,7 @@ ChangePageModel changePage(ChangeInput input) {
       headline: headline,
       sub: sub,
       stripTitle: called
-          ? 'Called off: nothing moved'
+          ? 'Cancelled: nothing moved'
           : 'Not finished: nothing moved',
       stripBody:
           '${called ? 'The signers cancelled it.' : 'Its approval didn\'t go through.'} $next',
@@ -458,8 +497,18 @@ ChangePageModel changePage(ChangeInput input) {
       warnings: warnings,
       note: stalled ? kStallNote : null,
       steps: steps,
-      primary: primary,
-      secondary: takeBack ?? putAway,
+      primary: putAway,
+      secondary: primary == null
+          ? null
+          : ChangeButton(
+              primary.act,
+              primary.act == ChangeAct.approve
+                  ? 'Approve again'
+                  : primary.label,
+              quiet: true,
+            ),
+      tertiary: takeBack,
+      ask: primary?.act,
     );
   }
   return ChangePageModel(
@@ -472,7 +521,15 @@ ChangePageModel changePage(ChangeInput input) {
     note: stalled ? kStallNote : null,
     steps: steps,
     primary: primary,
-    secondary: takeBack,
+    secondary:
+        takeBack ??
+        (putsOff ? const ChangeButton(ChangeAct.notNow, 'Not now') : null),
+    ask: primary?.act,
+    askAgainNote: !putsOff
+        ? null
+        : c.approveByHeight == null || _lastDay(input)
+        ? 'Zafe asks again when another signer acts.'
+        : 'Zafe asks again when another signer acts, or on the last day.',
   );
 }
 
@@ -482,7 +539,11 @@ class ChangeCard {
     required this.title,
     required this.detail,
     required this.needsMe,
+    required this.moment,
+    this.follows = false,
   });
+  final String moment;
+  final bool follows;
   final String id;
   final String title;
   final String detail;
@@ -497,14 +558,15 @@ ChangeCard? changeCard(ChangeInput input) {
     id: c.id,
     title: model.stripTitle,
     detail: model.headline,
-    needsMe:
-        model.primary != null && model.primary!.act != ChangeAct.showInvite,
+    needsMe: model.ask != null && model.ask != ChangeAct.showInvite,
+    moment: quietMoment(input),
+    follows: model.ask == ChangeAct.follow,
   );
 }
 
 String endedTitle(rust.MemberChangeInfo c) => switch (c.stage) {
   rust.MemberChangeStage.takenBack => 'Signer change taken back',
-  rust.MemberChangeStage.calledOff => 'Signer change called off',
+  rust.MemberChangeStage.calledOff => 'Signer change cancelled',
   rust.MemberChangeStage.lapsed => 'Signer change not finished',
   rust.MemberChangeStage.done => 'Signers changed',
   _ => 'Signer change',

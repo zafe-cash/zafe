@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../storage/member_names.dart';
 
 String memberLabel(String keyHex, {String? me, SignerNames? names}) {
@@ -20,3 +22,15 @@ String compactAddress(String address) {
 
 String rowAddress(String address) =>
     compactAddress(address).replaceAll(' .... ', '...');
+
+String groupedAddress(String address) {
+  final groups = [
+    for (var i = 0; i < address.length; i += 8)
+      address.substring(i, math.min(i + 8, address.length)),
+  ];
+  if (groups.length > 1 && groups.last.length < 4) {
+    final tail = groups.removeLast();
+    groups[groups.length - 1] += tail;
+  }
+  return groups.join(' ');
+}

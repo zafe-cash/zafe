@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_model.dart';
 import 'package:zafe/src/features/policy/policy_words.dart';
@@ -136,8 +137,8 @@ void main() {
     );
     final items = inProgress(const [], clock: clockAt(), policy: policy);
     expect(items.single.title, 'Policy changes $out');
-    expect(items.single.detail, startsWith('Limit 200'));
-    expect(items.single.detail, endsWith('now 50'));
+    expect(items.single.detail, startsWith('Limit 50 → 200'));
+    expect(items.single.detail, endsWith('200 $kZcashDefaultCurrencyTicker'));
   });
 
   test('lapsed and accepted changes never ask or show as in progress', () {
@@ -243,7 +244,7 @@ void main() {
       'Still every 7 days, out after 2 days',
     );
     expect(changedParts(now, null), ['No spending policy']);
-    expect(unchangedParts(now, null), startsWith('Now 50'));
+    expect(unchangedParts(now, null), startsWith('Was 50'));
     expect(changeKind(_policy(200), waits: true), PolicyChangeKind.looser);
     expect(changeKind(_policy(20), waits: false), PolicyChangeKind.stricter);
     expect(changeKind(null, waits: true), PolicyChangeKind.off);
