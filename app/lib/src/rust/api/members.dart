@@ -135,6 +135,26 @@ Future<void> approveMemberChange({
   changeId: changeId,
 );
 
+Future<void> approveMemberChangeSeeing({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String changeId,
+  required BigInt stuckAtOldZat,
+}) => RustLib.instance.api.crateApiMembersApproveMemberChangeSeeing(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  changeId: changeId,
+  stuckAtOldZat: stuckAtOldZat,
+);
+
+Future<List<String>> paymentsAtTheOldAddress({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiMembersPaymentsAtTheOldAddress(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
 Future<void> takeBackMemberChange({
   required VaultSource source,
   required String lightwalletdUrl,
@@ -503,6 +523,8 @@ class MemberChangeInfo {
   final bool lateCoinsCanFollow;
   final BigInt stuckIfApprovedZat;
   final List<MemberChangeBlocker> blockers;
+  final List<LateCoinsInfo> stuckAtOldAddresses;
+  final BigInt stuckAtOldZat;
   final int joining;
   final int waitBlocks;
   final BigInt waitSecs;
@@ -536,6 +558,8 @@ class MemberChangeInfo {
     required this.lateCoinsCanFollow,
     required this.stuckIfApprovedZat,
     required this.blockers,
+    required this.stuckAtOldAddresses,
+    required this.stuckAtOldZat,
     required this.joining,
     required this.waitBlocks,
     required this.waitSecs,
@@ -571,6 +595,8 @@ class MemberChangeInfo {
       lateCoinsCanFollow.hashCode ^
       stuckIfApprovedZat.hashCode ^
       blockers.hashCode ^
+      stuckAtOldAddresses.hashCode ^
+      stuckAtOldZat.hashCode ^
       joining.hashCode ^
       waitBlocks.hashCode ^
       waitSecs.hashCode ^
@@ -608,6 +634,8 @@ class MemberChangeInfo {
           lateCoinsCanFollow == other.lateCoinsCanFollow &&
           stuckIfApprovedZat == other.stuckIfApprovedZat &&
           blockers == other.blockers &&
+          stuckAtOldAddresses == other.stuckAtOldAddresses &&
+          stuckAtOldZat == other.stuckAtOldZat &&
           joining == other.joining &&
           waitBlocks == other.waitBlocks &&
           waitSecs == other.waitSecs &&
@@ -625,6 +653,8 @@ class MemberChangePreview {
   final int waitBlocks;
   final BigInt waitSecs;
   final List<MemberChangeBlocker> blockers;
+  final List<LateCoinsInfo> stuckAtOldAddresses;
+  final BigInt stuckAtOldZat;
 
   const MemberChangePreview({
     required this.everyoneMustApprove,
@@ -633,6 +663,8 @@ class MemberChangePreview {
     required this.waitBlocks,
     required this.waitSecs,
     required this.blockers,
+    required this.stuckAtOldAddresses,
+    required this.stuckAtOldZat,
   });
 
   @override
@@ -642,7 +674,9 @@ class MemberChangePreview {
       stuckIfApprovedZat.hashCode ^
       waitBlocks.hashCode ^
       waitSecs.hashCode ^
-      blockers.hashCode;
+      blockers.hashCode ^
+      stuckAtOldAddresses.hashCode ^
+      stuckAtOldZat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -654,7 +688,9 @@ class MemberChangePreview {
           stuckIfApprovedZat == other.stuckIfApprovedZat &&
           waitBlocks == other.waitBlocks &&
           waitSecs == other.waitSecs &&
-          blockers == other.blockers;
+          blockers == other.blockers &&
+          stuckAtOldAddresses == other.stuckAtOldAddresses &&
+          stuckAtOldZat == other.stuckAtOldZat;
 }
 
 class MemberChangeProposed {

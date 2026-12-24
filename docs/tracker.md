@@ -26,6 +26,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
 - [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
+- [x] The phone review's 25 findings (2026-12-25): what was built and what was not, with reasons, in
+      `ui3/DESIGN.md` 10; what core must send is `ui3/CORE-NEEDS.md` 2, 15 and 16.
 - [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
       background check, a push in a signer change's room, taps into a second vault); a fuller line after
       unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the
@@ -40,9 +42,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money
       (`ChangeView.stuck_if_approved`, `Overview.stuck`, `LateCoinsInfo.is_stuck`). No screen shows the
       error `PaymentsInTheWay` or these fields yet.
-- [ ] Decide: when fewer than the old k members stay, one member who is leaving can hold the change up
-      with a payment and its cancel, again and again; nothing is stranded
+- [x] Decided 2026-12-24: when fewer than the old k members stay, one member who is leaving can hold the
+      change up; accepted, the others remove that member alone first
       ([member-changes.md](member-changes.md) "What members who are leaving can still do").
+- [x] Decided 2026-12-24: money at an earlier address warns and never blocks a change ("warn, then
+      allow"); the approval carries the amount seen.
+- [ ] Only the vault just before the current one stays open after a switch; a payment waiting two vaults
+      back can't be cancelled from the app.
 - [x] Combining coins (`Desk::combine_coins`, 2026-12-24) is the way out when a change that keeps too few
       old members is refused for too many coins.
 - [ ] A new member's phone trusts the proposer alone for the new vault's address (a second word check

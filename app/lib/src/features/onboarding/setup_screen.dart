@@ -28,7 +28,8 @@ import 'key_shards_art.dart';
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
-import '../../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../../core/widgets/mobile/zafe_detail.dart'
+    show SignerRow, SignerTag, SignerTile;
 import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_setup.dart';
@@ -431,17 +432,19 @@ class _MembersCard extends StatelessWidget {
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: AppSpacing.s,
+            runSpacing: AppSpacing.xxs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  'Signers',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: colors.text.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                'Signers',
+                style: AppTypography.labelLarge.copyWith(
+                  color: colors.text.accent,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               Text(
@@ -454,51 +457,16 @@ class _MembersCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           for (final m in members)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: colors.background.neutralSubtleOpacity,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: AppIcon(
-                      AppIcons.user,
-                      size: 16,
-                      color: colors.icon.regular,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s),
-                  Text(
-                    '${m.substring(0, 8)}...${m.substring(m.length - 6)}',
-                    style: AppTypography.codeSmall.copyWith(
-                      color: colors.text.primary,
-                    ),
-                  ),
-                  if (m == myKeyHex) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'You',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.secondary,
-                      ),
-                    ),
-                  ],
-                  if (waiting.contains(m)) ...[
-                    const Spacer(),
-                    Text(
-                      'Waiting',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.muted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            SignerRow(
+              keyHex: m,
+              me: myKeyHex,
+              trailing: waiting.contains(m)
+                  ? SignerTag(
+                      label: 'Waiting',
+                      color: colors.text.secondary,
+                      background: colors.background.neutralSubtleOpacity,
+                    )
+                  : null,
             ),
           for (var i = members.length; i < expected; i++)
             Padding(

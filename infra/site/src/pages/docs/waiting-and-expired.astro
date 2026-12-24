@@ -7,7 +7,7 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>What the page says</h2>
   <dl class="doc-fixes">
-    <div><dt>Proposed</dt><dd>It needs more approvals. Ask the others to open Zafe. Notifications can be late or off, and <a href="/docs/servers">servers other than Zafe’s</a> don’t send them.</dd></div>
+    <div><dt>Proposed</dt><dd>It needs more approvals. Tap <strong>Tell them</strong> to ask the others to open Zafe. Notifications can be late or off, and <a href="/docs/servers">servers other than Zafe’s</a> don’t send them.</dd></div>
     <div><dt>Waiting</dt><dd>Approved, but over the <a href="/docs/spending-policy">spending limit</a>. It goes out on the day shown, and any signer can cancel it before then.</dd></div>
     <div><dt>Ready to send</dt><dd>Approved and due. Any signer’s phone sends it when Zafe next checks, in the background or when opened. To send it now, tap <strong>Send now</strong>.</dd></div>
     <div><dt>Not approved</dt><dd>A payment that waits needs its approvals within a day of being proposed. This one didn’t get them. The signer who proposed it can tap <strong>Propose again</strong>.</dd></div>
@@ -25,7 +25,7 @@ import Doc from '../../layouts/Doc.astro';
   <ul>
     <li><b>It goes out as soon as it is approved, and nobody else has approved it yet.</b> The signer who proposed it taps <strong>Take back</strong>.</li>
     <li><b>Others have approved it, but not enough.</b> Ask the rest to tap <strong>Decline</strong>. There is no cancel at this point.</li>
-    <li><b>It is over the spending limit.</b> Any signer taps <strong>Cancel payment</strong> once the page says Waiting. Before that, the button shows only to signers who have approved or declined. If the page then says Cancelling and needs another signer, tap <strong>Tell them</strong>. Their phones help as soon as they open Zafe.</li>
+    <li><b>It is over the spending limit.</b> Any signer taps <strong>Cancel payment</strong> once the page says Waiting. It is also there while the payment still collects approvals, on the request too. If the page then says Cancelling and waits for another signer’s phone, that phone signs by itself, usually within 15 minutes. Tap <strong>Tell them</strong> only if it takes longer.</li>
     <li><b>It says Ready to send.</b> <strong>Cancel payment</strong> is still there. If the payment didn’t have to wait, the cancel needs as many approvals as a payment.</li>
   </ul>
   <p class="doc-note">
@@ -35,7 +35,7 @@ import Doc from '../../layouts/Doc.astro';
   </p>
   <p>
     A payment that was declined, taken back or not approved in time is closed in Zafe. If enough
-    signers used other software, it could still be sent until it expires. The page shows until when.
+    signers used other software, it could still be sent until it expires. The page shows until when its approvals work.
   </p>
 
   <h2>If it goes wrong</h2>

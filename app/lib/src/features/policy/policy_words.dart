@@ -51,7 +51,7 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
         : 'Over it, out after ${daysText(shownDelayDays(next))}';
   }
   if (next == null) {
-    return 'Now ${limitText(now)} every ${daysText(now.periodDays)}, out after ${daysText(shownDelayDays(now))}';
+    return 'Was ${limitText(now)} every ${daysText(now.periodDays)}, out after ${daysText(shownDelayDays(now))}';
   }
   final same = [
     if (next.limitZat == now.limitZat) 'limit ${limitText(now)}',
@@ -65,14 +65,7 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
 String changeSummary(SpendingPolicy? now, SpendingPolicy? next) {
   if (next == null) return 'No spending policy';
   if (now == null) return policyShort(next);
-  final parts = [
-    if (next.limitZat != now.limitZat)
-      'Limit ${limitText(next)}, now ${limitNumber(now)}',
-    if (next.periodDays != now.periodDays)
-      'Every ${daysText(next.periodDays)}, now ${now.periodDays}',
-    if (next.delayDays != now.delayDays)
-      'Out after ${daysText(shownDelayDays(next))}, now ${shownDelayDays(now)}',
-  ];
+  final parts = changedParts(now, next);
   return parts.isEmpty ? policyShort(next) : parts.join(' · ');
 }
 

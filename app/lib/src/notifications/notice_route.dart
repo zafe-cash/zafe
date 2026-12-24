@@ -8,9 +8,9 @@ export 'notices.dart' show kSetupItem;
   return switch (kind) {
     NoticeKind.setup ||
     NoticeKind.drafts ||
+    NoticeKind.unapproved ||
     NoticeKind.oldAddress => (tab: '/home', page: null),
     NoticeKind.computers => (tab: '/signers', page: '/linked-computers'),
-    NoticeKind.unapproved => (tab: '/activity', page: null),
     NoticeKind.received => (tab: null, page: '/received/$id'),
     NoticeKind.policy => (tab: null, page: '/spending-policy/change/$id'),
     NoticeKind.signers => (tab: null, page: '/signers/change/$id'),

@@ -253,6 +253,13 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           hintText: 'The 12 words, or your passphrase',
           onChanged: (_) => setState(() {}),
         ),
+        const SizedBox(height: AppSpacing.s),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.ghost,
+          onPressed: _busy ? null : () => context.push('/no-backup'),
+          child: const Text('I don\'t have a backup'),
+        ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_model.dart';
 import 'package:zafe/src/features/policy/policy_words.dart';
@@ -52,7 +53,7 @@ void main() {
   test('held line leads with what is free and says until when', () {
     expect(
       heldLine(_balance(), [waiting], clock: clockAt(), me: me),
-      '42.3748 free · 100 held for a payment until $out',
+      'Only 42.3748 free until $out',
     );
     expect(
       heldLine(_balance(held: 0), [waiting], clock: clockAt(), me: me),
@@ -64,7 +65,7 @@ void main() {
     final mine = pay('m', author: me, approvals: [me]);
     expect(
       heldLine(_balance(), [mine], clock: clockAt(), me: me),
-      '42.3748 free · 100 set aside for your payment',
+      'Only 42.3748 free while your payment waits',
     );
   });
 
@@ -77,11 +78,11 @@ void main() {
     );
     expect(
       heldLine(_balance(), [cancelled], clock: clockAt(), me: me),
-      '42.3748 free · 100 free in about 9 min',
+      'Only 42.3748 free for about 9 min',
     );
     expect(
       heldLine(_balance(), const [], clock: clockAt(), me: me),
-      '42.3748 free · 100 held',
+      'Only 42.3748 free',
     );
   });
 
@@ -105,7 +106,7 @@ void main() {
         clock: late,
         me: me,
       ),
-      '42.3748 free · 100 held for a payment until ${dayOf(expires)}',
+      'Only 42.3748 free until ${dayOf(expires)}',
     );
   });
 
@@ -136,8 +137,8 @@ void main() {
     );
     final items = inProgress(const [], clock: clockAt(), policy: policy);
     expect(items.single.title, 'Policy changes $out');
-    expect(items.single.detail, startsWith('Limit 200'));
-    expect(items.single.detail, endsWith('now 50'));
+    expect(items.single.detail, startsWith('Limit 50 → 200'));
+    expect(items.single.detail, endsWith('200 $kZcashDefaultCurrencyTicker'));
   });
 
   test('lapsed and accepted changes never ask or show as in progress', () {
@@ -228,7 +229,7 @@ void main() {
     expect(askWho(ready, me: me, names: names), 'Ready to send');
     expect(
       askDetail(ready, clockAt()),
-      startsWith('Send before ${dayOf(expires)}'),
+      startsWith('Any signer can send it before ${dayOf(expires)}'),
     );
   });
 
@@ -243,7 +244,7 @@ void main() {
       'Still every 7 days, out after 2 days',
     );
     expect(changedParts(now, null), ['No spending policy']);
-    expect(unchangedParts(now, null), startsWith('Now 50'));
+    expect(unchangedParts(now, null), startsWith('Was 50'));
     expect(changeKind(_policy(200), waits: true), PolicyChangeKind.looser);
     expect(changeKind(_policy(20), waits: false), PolicyChangeKind.stricter);
     expect(changeKind(null, waits: true), PolicyChangeKind.off);

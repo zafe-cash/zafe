@@ -19,7 +19,12 @@ import '../../core/security/desktop_secrets.dart';
 typedef RecipientLine = ({String address, BigInt amountZat, String memo});
 
 class RecipientsCard extends ConsumerWidget {
-  const RecipientsCard({super.key, required this.lines, this.onRemove});
+  const RecipientsCard({
+    super.key,
+    required this.lines,
+    this.onRemove,
+    this.fullAddresses = false,
+  });
 
   RecipientsCard.fromInputs(
     List<rust.PaymentInput> payments, {
@@ -34,17 +39,22 @@ class RecipientsCard extends ConsumerWidget {
          onRemove: onRemove,
        );
 
-  RecipientsCard.fromProposal(List<rust.PaymentInfo> payments, {Key? key})
-    : this(
-        key: key,
-        lines: [
-          for (final p in payments)
-            (address: p.address, amountZat: p.amountZat, memo: p.memo),
-        ],
-      );
+  RecipientsCard.fromProposal(
+    List<rust.PaymentInfo> payments, {
+    Key? key,
+    bool fullAddresses = false,
+  }) : this(
+         key: key,
+         fullAddresses: fullAddresses,
+         lines: [
+           for (final p in payments)
+             (address: p.address, amountZat: p.amountZat, memo: p.memo),
+         ],
+       );
 
   final List<RecipientLine> lines;
   final void Function(int index)? onRemove;
+  final bool fullAddresses;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +94,9 @@ class RecipientsCard extends ConsumerWidget {
                           ),
                           semanticsLabel: 'Recipient ${i + 1} full address',
                           child: Text(
-                            compactAddress(lines[i].address),
+                            fullAddresses
+                                ? groupedAddress(lines[i].address)
+                                : compactAddress(lines[i].address),
                             style: AppTypography.mono.copyWith(
                               color: colors.text.primary,
                             ),

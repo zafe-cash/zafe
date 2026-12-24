@@ -14,6 +14,8 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../payments/payment_widgets.dart'
+    show InfoStrip, PageNote, kPublicVaultNote;
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -200,14 +202,24 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         _threshold <= _members;
     return ZafeScreen(
       title: 'New vault',
-      bottom: ActionButton(
-        label: 'Create vault',
-        enabled: valid && (!_policyOn || _policy != null),
-        errorFallback: 'Couldn\'t create the vault. Try again.',
-        onPressed: _create,
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ActionButton(
+            label: 'Create vault',
+            enabled: valid && (!_policyOn || _policy != null),
+            errorFallback: 'Couldn\'t create the vault. Try again.',
+            onPressed: _create,
+          ),
+          if (_name.text.trim().isEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const PageNote('Name the vault first.'),
+          ],
+        ],
       ),
       children: [
-        const OnboardingBanner('create_stones'),
+        const OnboardingBanner('create_stones', aspectRatio: 1080 / 280),
         const SizedBox(height: AppSpacing.md),
         Text(
           'Vault name',
@@ -282,11 +294,8 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'The vault\'s balance and payments are public.',
-          style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
-        ),
+        const SizedBox(height: AppSpacing.md),
+        const InfoStrip(kPublicVaultNote, icon: AppIcons.globe),
         const SizedBox(height: AppSpacing.md),
         MobileSurfaceCard(
           cornerRadius: AppRadii.large,
@@ -378,40 +387,6 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
           ],
         ],
         const SizedBox(height: AppSpacing.md),
-        Text(
-          'Unsent payments expire after',
-          style: AppTypography.labelMedium.copyWith(
-            color: colors.text.secondary,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          children: [
-            for (final d in _expiryChoices) ...[
-              if (d != _expiryChoices.first)
-                const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: AppButton(
-                  expand: true,
-                  size: AppButtonSize.medium,
-                  variant: d == _expiryDays
-                      ? AppButtonVariant.primary
-                      : AppButtonVariant.secondary,
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _expiryDays = d),
-                  child: Text('$d day${d == 1 ? '' : 's'}'),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'This can\'t be changed later.',
-          style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
-        ),
-        const SizedBox(height: AppSpacing.md),
         if (!_more)
           Center(
             child: AppButton(
@@ -421,11 +396,48 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               child: const Text('More options'),
             ),
           )
-        else
+        else ...[
+          Text(
+            'Unsent payments expire after',
+            style: AppTypography.labelMedium.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              for (final d in _expiryChoices) ...[
+                if (d != _expiryChoices.first)
+                  const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: AppButton(
+                    expand: true,
+                    size: AppButtonSize.medium,
+                    variant: d == _expiryDays
+                        ? AppButtonVariant.primary
+                        : AppButtonVariant.secondary,
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() => _expiryDays = d),
+                    child: Text('$d day${d == 1 ? '' : 's'}'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'A payment nobody finishes is dropped after this. This can\'t be changed later.',
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           CreateRelayRow(
             host: relayHost(relayUrl),
             onTap: _busy ? null : () => _pickRelay(relayUrl),
           ),
+        ],
       ],
     );
   }

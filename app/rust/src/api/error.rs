@@ -74,6 +74,7 @@ pub enum ZafeErrorKind {
     SaveNextVaultFirst,
     WordsNotConfirmed,
     PolicyChangePending,
+    StuckAmountChanged,
     WordsDiffer,
     TooFewOldKeys,
     AskAMemberForVault,
@@ -329,6 +330,9 @@ impl From<PayError> for ZafeError {
                 return Self::new(ZafeErrorKind::WordsNotConfirmed, hex::encode(member));
             }
             PayError::PolicyChangePending => (ZafeErrorKind::PolicyChangePending, None),
+            PayError::StuckAtOldAddresses { now } => {
+                return Self::new(ZafeErrorKind::StuckAmountChanged, now.to_string());
+            }
             PayError::WordsDiffer => (ZafeErrorKind::WordsDiffer, None),
             PayError::TooFewOldKeys => (ZafeErrorKind::TooFewOldKeys, None),
             PayError::AskAMember => (ZafeErrorKind::AskAMemberForVault, None),

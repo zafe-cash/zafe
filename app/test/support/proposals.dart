@@ -11,6 +11,7 @@ ProposalInfo proposal(
   bool sentAnyway = false,
   String? canceller,
   int? sendsAtHeight,
+  int? approveByHeight,
   bool oneMemberCancels = false,
   bool nobodyAskedToCancel = false,
 }) => ProposalInfo(
@@ -34,6 +35,7 @@ ProposalInfo proposal(
   createdAt: BigInt.zero,
   expiryHeight: expiryHeight,
   sendsAtHeight: sendsAtHeight,
+  approveByHeight: approveByHeight,
   holdsZat: BigInt.zero,
   steps: const [],
   cancelSigners: const [],

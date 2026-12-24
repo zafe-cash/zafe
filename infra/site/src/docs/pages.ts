@@ -1,4 +1,4 @@
-export const checked = '2026-12-24';
+export const checked = '2026-12-25';
 
 export interface DocPage {
   slug: string;

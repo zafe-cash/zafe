@@ -34,7 +34,7 @@ void main() {
       'Ravi and Maya leave, a new signer joins',
     );
     expect(sizeLine(change('a', joining: 1)), 'Still 2 of 3 to send');
-    expect(sizeLine(change('a')), '2 of 2 to send, now 2 of 3');
+    expect(sizeLine(change('a')), 'To send: 2 of 3 → 2 of 2');
   });
 
   test('the seat count comes from the bridge, not the room', () {
@@ -272,7 +272,8 @@ void main() {
     );
     final wait = changePage(_in(early));
     expect(wait.primary, isNull);
-    expect(wait.stripBody, 'This phone can switch ${dayOf(goesOut)}.');
+    expect(wait.stripTitle, kMovedTitle);
+    expect(wait.stripBody, 'You can pay again from ${dayOf(goesOut)}.');
     expect(changeCard(_in(early))!.needsMe, isFalse);
     final ready = changePage(
       _in(
@@ -285,10 +286,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      ready.primary,
-      const ChangeButton(ChangeAct.follow, 'Switch to the new vault'),
-    );
+    expect(ready.primary, const ChangeButton(ChangeAct.follow, kSwitchLabel));
     final left = changePage(
       _in(
         change(
@@ -300,7 +298,7 @@ void main() {
       ),
     );
     expect(left.headline, 'You left Grants');
-    expect(left.secondary!.act, ChangeAct.removeVault);
+    expect(left.buttons.single.act, ChangeAct.removeVault);
   });
 
   test('the one who leaves is asked like the others, without a backup', () {
@@ -321,14 +319,62 @@ void main() {
       [for (final s in m.steps) s.title],
       ['Compare safety words', 'Approve'],
     );
-    expect(m.stripBody, endsWith('You would no longer be a signer.'));
+    expect(
+      m.stripBody,
+      endsWith('You would no longer be a signer. It can go ahead without you.'),
+    );
     expect(m.primary!.act, ChangeAct.approve);
   });
 
-  test('ended: taken back, called off and lapsed; they can be put away', () {
+  test('an ask can wait: Not now keeps quiet until something changes', () {
+    rust.MemberChangeInfo asked({
+      List<String> ready = const [],
+      int? approveBy,
+      String proposer = maya,
+      bool canTakeBack = false,
+    }) => change(
+      'a',
+      action: rust.MemberChangeAction.saveAndBackUp,
+      proposer: proposer,
+      ready: ready,
+      approveBy: approveBy,
+      canTakeBack: canTakeBack,
+    );
+    final far = asked(approveBy: tipHeight + 9000);
+    final page = changePage(_in(far));
+    expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
+    expect(
+      page.askAgainNote,
+      'Zafe asks again when another signer acts, or on the last day.',
+    );
+    expect(
+      quietMoment(_in(far)),
+      quietMoment(_in(asked(approveBy: tipHeight + 8900))),
+    );
+    expect(
+      quietMoment(_in(far)),
+      isNot(
+        quietMoment(_in(asked(approveBy: tipHeight + 9000, ready: [maya]))),
+      ),
+    );
+    final last = asked(approveBy: tipHeight + 100);
+    expect(quietMoment(_in(far)), isNot(quietMoment(_in(last))));
+    expect(
+      changePage(_in(last)).askAgainNote,
+      'Zafe asks again when another signer acts.',
+    );
+    final mine = changePage(_in(asked(proposer: me, canTakeBack: true)));
+    expect(mine.secondary!.act, ChangeAct.takeBack);
+    expect(mine.askAgainNote, isNull);
+  });
+
+  test('ended: taken back, cancelled and lapsed; they can be hidden', () {
     final back = change('a', stage: rust.MemberChangeStage.takenBack);
     expect(changePage(_in(back)).stripTitle, 'Taken back');
-    expect(changePage(_in(back)).secondary!.act, ChangeAct.putAway);
+    expect(
+      changePage(_in(back)).buttons.single,
+      const ChangeButton(ChangeAct.putAway, 'Hide'),
+    );
     expect(changeCard(_in(back)), isNull);
     final called = changePage(
       _in(
@@ -341,10 +387,13 @@ void main() {
         ),
       ),
     );
-    expect(called.stripTitle, 'Called off: nothing moved');
+    expect(called.stripTitle, 'Cancelled: nothing moved');
     expect(called.stripBody, endsWith('Approve again to go ahead.'));
-    expect(called.primary!.act, ChangeAct.approve);
-    expect(called.secondary!.act, ChangeAct.putAway);
+    expect(called.primary!.act, ChangeAct.putAway);
+    expect(
+      called.secondary,
+      const ChangeButton(ChangeAct.approve, 'Approve again', quiet: true),
+    );
     expect(called.steps.last.detail, isNull);
     final lapsed = changePage(
       _in(

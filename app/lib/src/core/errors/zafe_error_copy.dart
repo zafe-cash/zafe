@@ -130,6 +130,8 @@ String zafeErrorMessage(
     ZafeErrorKind.tooManyProposals => _sentence(error.message),
     ZafeErrorKind.wordsNotConfirmed =>
       'Compare the safety words with the new signer first.',
+    ZafeErrorKind.stuckAmountChanged =>
+      'More money is now at an old address than you were shown. Look again before approving.',
     ZafeErrorKind.policyChangePending =>
       'A change of the spending rules is on its way. Try again once it is in force.',
     ZafeErrorKind.proposeChangeAgain =>

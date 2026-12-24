@@ -15,6 +15,7 @@ class ZafeScreen extends StatefulWidget {
     this.onBack,
     this.showBack = true,
     this.nav,
+    this.pinAtLargeText = false,
   });
 
   final String title;
@@ -23,9 +24,13 @@ class ZafeScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final bool showBack;
   final Widget? nav;
+  final bool pinAtLargeText;
 
   static const double pinBottomHeight = 360;
   static const double largeTextScale = 1.3;
+
+  static bool largeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(10) / 10 > largeTextScale;
 
   @override
   State<ZafeScreen> createState() => _ZafeScreenState();
@@ -54,8 +59,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
       );
     }
     final colors = context.colors;
-    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final large = scale > ZafeScreen.largeTextScale;
+    final large = ZafeScreen.largeText(context);
     final bottom = widget.bottom == null
         ? null
         : KeyedSubtree(
@@ -83,7 +87,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
                 builder: (context, box) {
                   final pinned =
                       bottom != null &&
-                      !large &&
+                      (!large || widget.pinAtLargeText) &&
                       box.maxHeight + MediaQuery.viewInsetsOf(context).bottom >=
                           ZafeScreen.pinBottomHeight;
                   return Column(
