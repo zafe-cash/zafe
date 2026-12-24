@@ -2,17 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/vault_ops.dart' as rust;
 
-typedef LastSeenVault = ({String vaultId, rust.LastSeen seen});
+typedef LastSeenVault = ({String vaultKey, rust.LastSeen seen});
 
 class LastSeenNotifier extends Notifier<LastSeenVault?> {
   @override
   LastSeenVault? build() => null;
 
-  void show(String vaultId, rust.LastSeen seen) =>
-      state = (vaultId: vaultId, seen: seen);
+  void show(String vaultKey, rust.LastSeen seen) =>
+      state = (vaultKey: vaultKey, seen: seen);
 
   void forget(String vaultId) {
-    if (state?.vaultId == vaultId) state = null;
+    if (state?.vaultKey.split('/').first == vaultId) state = null;
   }
 }
 

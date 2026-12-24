@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/copy_button.dart';
+import 'package:zafe/src/desktop/desk_receive.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
@@ -122,6 +123,17 @@ class _Api implements RustLibApi {
     members: members3,
     birthdayHeight: 2,
   );
+
+  @override
+  BigInt? crateApiPaymentsParseZec({required String text}) =>
+      text.isEmpty ? null : BigInt.from(1);
+
+  @override
+  String crateApiPaymentsPaymentRequestUri({
+    required String address,
+    required BigInt amountZat,
+    required String memo,
+  }) => 'zcash:$address';
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -340,4 +352,44 @@ void main() {
       },
     );
   }
+
+  testWidgets('an open amount request changes by itself', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = (await tester.runAsync(() => open(linked: false)))!;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: AppTheme(
+            data: AppThemeData.dark,
+            child: const Material(child: DeskRequest()),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    DeskButton copy() =>
+        tester.widget(find.widgetWithText(DeskButton, 'Copy link'));
+    expect(find.byType(PrettyQrView), findsOneWidget);
+    expect(copy().onPressed, isNotNull);
+
+    api.held[2] = Completer();
+    await tester.runAsync(
+      () =>
+          container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]),
+    );
+    await settle(tester);
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(copy().onPressed, isNull);
+
+    api.held.remove(2)!.complete(_new);
+    await settle(tester);
+    expect(find.byType(PrettyQrView), findsOneWidget);
+    expect(copy().onPressed, isNotNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

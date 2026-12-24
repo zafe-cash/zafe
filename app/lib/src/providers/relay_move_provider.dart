@@ -63,18 +63,24 @@ class RelayMoveView {
 
 class RelayMoveNotifier extends Notifier<RelayMoveView> {
   bool _refreshing = false;
+  bool _again = false;
 
   static final _notNow = <String>{};
 
   @override
   RelayMoveView build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     return RelayMoveView(notNow: Set.of(_notNow));
   }
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
-    if (!vault.canSign || _refreshing) return;
+    if (!vault.canSign) return;
+    if (_refreshing) {
+      _again = true;
+      return;
+    }
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     _refreshing = true;
     try {
       final status = await rust.relayMoveStatus(
@@ -94,6 +100,7 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
       } catch (e) {
         debugPrint('move notice: ${describeError(e)}');
       }
+      if (isOver()) return;
       state = state.copyWith(
         status: status,
         clearStatus: status == null,
@@ -105,6 +112,10 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
       debugPrint('relay move: ${describeError(e)}');
     } finally {
       _refreshing = false;
+      if (_again || isOver()) {
+        _again = false;
+        unawaited(refresh());
+      }
     }
   }
 

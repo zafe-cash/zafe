@@ -603,6 +603,12 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   only for a quick pick, info, or one short field opened from the screen it changes.
   Settings' first level keeps discoverable features (Tor first).
 - Never drop a refresh request because work is running (`CoalescedRun`, `refreshSoon`).
+- **State kept for the run watches `VaultState.vaultKey`, never `activeId`** (a change of
+  signers keeps the app's vault id but makes a new vault: address, balance, payments, limit).
+  After each `await`, drop the answer if the key changed and ask again. A `FutureProvider`
+  keeps its earlier `.value` through loading and errors: make the key a family argument
+  (`policyProvider`) or hold the state yourself (`vaultAddressProvider`).
+  Tests: `test/vault_switch_test.dart`, `test/vault_address_test.dart`.
 - **No block explorer links** (privacy): opening a txid outside the app ties the user's IP
   to the payment and skips Tor. Chain facts come through the bridge (`tx_chain_facts`); Tx ID copies. **Receipts** (`features/receipt`, shared as PNG +
   text) carry only the payment's own facts: never the vault name, members or balance.

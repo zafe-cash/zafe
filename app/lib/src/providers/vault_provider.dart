@@ -86,6 +86,29 @@ final vaultBootstrapProvider = Provider<VaultBootstrap>(
   (ref) => const VaultBootstrap(),
 );
 
+final _vaultKeys = Expando<String>();
+
+String _keyOf(
+  String id,
+  Uint8List? bytes,
+  rust.VaultSummary? Function() summary,
+) {
+  if (bytes == null) return id;
+  if (_vaultKeys[bytes] case final known?) return known;
+  String? now;
+  try {
+    now = summary()?.vaultId;
+  } catch (_) {}
+  return _vaultKeys[bytes] = now == null || now == id ? id : '$id/$now';
+}
+
+String? vaultKeyIn(List<StoredVault> vaults, String id) {
+  final v = vaults.where((v) => v.id == id).firstOrNull;
+  return v == null
+      ? null
+      : _keyOf(id, v.material ?? v.view, () => storedSummary(v));
+}
+
 class VaultState {
   const VaultState({
     this.vaults = const [],
@@ -162,6 +185,11 @@ class VaultState {
 
   bool get isAdding => returnTo != null;
 
+  String? get vaultKey => switch (activeId) {
+    final id? => _keyOf(id, material ?? view, () => summary),
+    null => null,
+  };
+
   bool get isJoiningChange =>
       invite != null && invite!.trim().startsWith('zafe-join-v');
 
@@ -237,11 +265,24 @@ class VaultNotifier extends Notifier<VaultState> {
         : await prefs.setString(kActiveVaultKey, id);
   }
 
+  void _show(String id, List<StoredVault> vaults) {
+    if (vaultKeyIn(vaults, id) == vaultKeyIn(state.vaults, id)) {
+      state = state.copyWith(vaults: vaults);
+      return;
+    }
+    _dirty = true;
+    state = state.copyWith(
+      vaults: vaults,
+      balances: {...state.balances}..remove(id),
+      syncedAt: {...state.syncedAt}..remove(id),
+      clearSyncError: true,
+    );
+  }
+
   Future<void> replaceMaterial(String id, List<int> material) async {
     final before = state.vaults.where((v) => v.id == id).firstOrNull;
     await _store.writeMaterial(id, material);
-    final vaults = await _store.readAll();
-    state = state.copyWith(vaults: vaults);
+    _show(id, await _store.readAll());
     final old = before?.material;
     if (old != null && await _store.readMovedFrom(id) == null) {
       await _store.writeMovedFrom(id, old);
@@ -280,8 +321,7 @@ class VaultNotifier extends Notifier<VaultState> {
         ?.identity;
     if (identity == null) return;
     await _store.addLinked(id: id, identity: identity, view: view);
-    final vaults = await _store.readAll();
-    state = state.copyWith(vaults: vaults);
+    _show(id, await _store.readAll());
   }
 
   Future<void> switchTo(String id) async {
@@ -616,6 +656,15 @@ class VaultNotifier extends Notifier<VaultState> {
     final source = state.source;
     final vaultId = state.activeId;
     if (source == null || vaultId == null || state.syncing) return;
+    final key = vaultKeyIn(state.vaults, vaultId);
+    bool isOver() {
+      if (vaultKeyIn(state.vaults, vaultId) == key) return false;
+      _dirty = true;
+      state = state.copyWith(syncing: false, firstSync: false);
+      _syncRun.again();
+      return true;
+    }
+
     final last = state.balances[vaultId];
     if (!force && !_dirty && last != null && state.syncError == null) {
       try {
@@ -630,7 +679,7 @@ class VaultNotifier extends Notifier<VaultState> {
         state.syncedAt.containsKey(vaultId) ||
         (await VaultSummaries.read(vaultId)).syncedAt != null;
     state = state.copyWith(syncing: true, firstSync: !seen);
-    if (seen && ref.read(lastSeenProvider)?.vaultId != vaultId) {
+    if (seen && ref.read(lastSeenProvider)?.vaultKey != key) {
       await _showLastSeen(vaultId, source);
     }
     final watch = Stopwatch()..start();
@@ -641,6 +690,7 @@ class VaultNotifier extends Notifier<VaultState> {
             lightwalletdUrl: _endpoints.lightwalletdUrl,
           )
           .timeout(_syncTimeout);
+      if (isOver()) return;
       if (watch.elapsed >= _slowSync) {
         unawaited(
           CrashLog.instance?.record(
@@ -666,6 +716,7 @@ class VaultNotifier extends Notifier<VaultState> {
         ),
       );
     } catch (e) {
+      if (isOver()) return;
       _dirty = true;
       debugPrint('sync failed: ${describeError(e)}');
       if (e is TimeoutException || watch.elapsed >= _slowSync) {
@@ -693,14 +744,16 @@ class VaultNotifier extends Notifier<VaultState> {
 
   Future<void> _showLastSeen(String vaultId, ops.VaultSource source) async {
     if (source.kind != ops.VaultSourceKind.member) return;
+    final key = state.vaultKey;
+    if (key == null) return;
     try {
       final stored = await ops.lastSeen(source: source);
-      if (stored == null || state.activeId != vaultId) return;
+      if (stored == null || state.vaultKey != key) return;
       final secs = stored.atSecs;
       final at = secs == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(secs.toInt() * 1000);
-      ref.read(lastSeenProvider.notifier).show(vaultId, stored);
+      ref.read(lastSeenProvider.notifier).show(key, stored);
       if (state.balances.containsKey(vaultId)) return;
       state = state.copyWith(
         balances: {...state.balances, vaultId: stored.balance},

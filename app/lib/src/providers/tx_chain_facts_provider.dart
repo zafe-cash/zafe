@@ -6,7 +6,7 @@ import 'vault_provider.dart';
 
 final txChainFactsProvider = FutureProvider.autoDispose
     .family<rust.TxChainFacts?, String>((ref, txid) async {
-      ref.watch(vaultProvider.select((v) => (v.activeId, v.balance?.height)));
+      ref.watch(vaultProvider.select((v) => (v.vaultKey, v.balance?.height)));
       final source = ref.read(vaultProvider).source;
       if (source == null) return null;
       return rust.txChainFacts(
