@@ -113,6 +113,33 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('newcomer: told when the signers say the change is over', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpRoute(
+      tester,
+      location: '/setup',
+      routes: _routes(),
+      size: const Size(600, 2800),
+      overrides: [
+        ...vaultOverrides(
+          items: const [],
+          calls: [],
+          changes: false,
+          vault: JoiningVaultState(),
+        ),
+        ...homeOverrides(),
+        ...joinOverrides(over: const [maya]),
+      ],
+    );
+    await settleTaps(tester);
+    expect(shownText(tester), contains('This change of signers is over'));
+    expect(find.text('They match'), findsNothing);
+    expect(find.text('Leave'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('newcomer: with the vault it still shows every pair of words', (
     tester,
   ) async {

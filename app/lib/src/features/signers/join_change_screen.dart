@@ -88,6 +88,15 @@ class JoinActions {
     return step;
   }
 
+  Future<List<String>> over() async {
+    final vault = _ref.read(vaultProvider);
+    final says = await rust.joinRoomSays(
+      seeds: vault.identity!,
+      invite: vault.invite!,
+    );
+    return says.over;
+  }
+
   Future<void> ready() async {
     final vault = _ref.read(vaultProvider);
     final id = vault.activeId!;
@@ -132,6 +141,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   }
 
   String _confirmed = '';
+  List<String> _over = const [];
   Future<void>? _running;
 
   Future<void> _tick() async {
@@ -155,8 +165,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         context.go('/home');
         return;
       }
+      final over = widget.after
+          ? const <String>[]
+          : await ref.read(joinActionsProvider).over();
+      if (!mounted) return;
       setState(() {
         _step = step;
+        _over = over;
         _error = null;
       });
     } catch (e) {
@@ -241,7 +256,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (words != null && !confirmed) ...[
+          if (words != null && !confirmed && _over.isEmpty) ...[
             ActionButton(
               label: 'They match',
               icon: AppIcons.check,
@@ -254,7 +269,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         ],
       ),
       children: [
-        if (words == null || confirmed)
+        if (_over.isNotEmpty)
+          AlertCard(
+            'This change of signers is over',
+            body:
+                '${_over.map(shortKey).join(', ')} said so. Leave; ask for a new invite if you still should join.',
+          )
+        else if (words == null || confirmed)
           InfoStrip(
             confirmed
                 ? 'Waiting for the vault'

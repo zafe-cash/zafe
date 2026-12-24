@@ -105,7 +105,7 @@ class JoiningVaultState extends FakeVaultState {
 }
 
 class JoinedVaultState extends FakeVaultState {
-  JoinedVaultState({super.held});
+  JoinedVaultState({super.total, super.held});
 
   @override
   String? get invite => 'zafe-join-v1:abc';
@@ -410,14 +410,15 @@ class FakeApi implements RustLibApi {
   @override
   members_api.JoinInviteInfo crateApiMembersReadJoinInvite({
     required String invite,
-  }) => const members_api.JoinInviteInfo(
+  }) => members_api.JoinInviteInfo(
     vaultId: vaultId,
     name: 'Grants',
     threshold: 2,
     members: 3,
-    proposer: me,
+    proposer: maya,
     relayUrl: 'https://relay.zafe.cash',
     network: 'main',
+    policy: policy50,
   );
 
   @override
@@ -782,7 +783,16 @@ const joinPeers = [
 ];
 
 class FakeJoinActions implements JoinActions {
-  FakeJoinActions(this.calls, {this.peers = joinPeers, this.failWith});
+  FakeJoinActions(
+    this.calls, {
+    this.peers = joinPeers,
+    this.failWith,
+    this.saidOver = const [],
+  });
+  final List<String> saidOver;
+
+  @override
+  Future<List<String>> over() async => saidOver;
   final List<String> calls;
   final List<members_api.JoinPeer> peers;
   final Object? failWith;
@@ -815,11 +825,15 @@ List<Override> joinOverrides({
   List<members_api.JoinPeer> peers = joinPeers,
   Object? failWith,
   String confirmed = '',
+  List<String> over = const [],
 }) => [
   joinActionsProvider.overrideWith(
-    (Ref ref) =>
-        FakeJoinActions(calls ?? [], peers: peers, failWith: failWith)
-          ..confirmed = confirmed,
+    (Ref ref) => FakeJoinActions(
+      calls ?? [],
+      peers: peers,
+      failWith: failWith,
+      saidOver: over,
+    )..confirmed = confirmed,
   ),
 ];
 

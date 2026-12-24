@@ -18,7 +18,6 @@ import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
-import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
@@ -84,15 +83,23 @@ class _Case {
     this.late = const [],
     this.joining = false,
     this.peers = joinPeers,
-    this.changeFail,
     this.joinPending = false,
+    this.preview,
+    this.joined = false,
+    this.inEffect = true,
+    this.over = const [],
+    this.total = 142.3748,
   });
+  final members.MemberChangePreview? preview;
+  final bool joined;
+  final bool inEffect;
+  final List<String> over;
+  final num total;
   final bool offline;
   final List<members.MemberChangeInfo> changes;
   final List<members.LateCoinsInfo> late;
   final bool joining;
   final List<members.JoinPeer> peers;
-  final Object? changeFail;
   final bool joinPending;
   final String name;
   final String location;
@@ -154,25 +161,48 @@ rust.PolicyChangeInfo _change(
   lapsed: false,
 );
 
+const _twoDays = 172800;
+final _newcomer = joiner(confirmed: true, state: members.JoinerState.ready);
 final _wordsAsk = change(
   'c1',
   proposer: maya,
+  stage: members.MemberChangeStage.waitingForJoiners,
   action: members.MemberChangeAction.compareWords,
   joiners: [joiner()],
+  joining: 1,
+  waitSecs: _twoDays,
 );
 final _approveAsk = change(
   'c1',
   proposer: maya,
   action: members.MemberChangeAction.approve,
-  joiners: [joiner(words: null, confirmed: true)],
+  joiners: [_newcomer],
   ready: [me, maya, nina],
+  waitSecs: _twoDays,
+  approveBy: heightAt(expires),
 );
 final _moving = change(
   'c1',
   stage: members.MemberChangeStage.waiting,
-  joiners: [joiner(words: null, confirmed: true)],
+  joiners: [_newcomer],
+  ready: [me, maya, nina],
   approvals: [me, maya],
   movesAt: heightAt(goesOut),
+  waitSecs: _twoDays,
+);
+final _strands = change(
+  'c1',
+  action: members.MemberChangeAction.approve,
+  leaving: [ravi, maya],
+  newThreshold: 2,
+  newMembers: 2,
+  joiners: [_newcomer],
+  ready: [me, nina],
+  moving: 141.8748,
+  leftBehind: 0.5,
+  stuck: 0.5,
+  lateCanFollow: false,
+  waitSecs: _twoDays,
 );
 
 final _waiting = pay(
@@ -709,9 +739,21 @@ List<_Case> _cases() => [
   const _Case('settings-on', '/settings'),
   const _Case('signers', '/signers'),
   _Case('signers-changing', '/signers', changes: [_approveAsk]),
-  const _Case('plan-replace', '/signers/change?leave=$ravi&join=1'),
-  const _Case('plan-add', '/signers/change?join=1'),
-  const _Case('plan-remove', '/signers/change?leave=$ravi'),
+  _Case(
+    'plan-replace',
+    '/signers/change?leave=$ravi&join=1',
+    preview: previewWith(waitSecs: _twoDays),
+  ),
+  _Case(
+    'plan-add',
+    '/signers/change?join=1',
+    preview: previewWith(waitSecs: _twoDays),
+  ),
+  _Case(
+    'plan-remove',
+    '/signers/change?leave=$ravi',
+    preview: previewWith(everyone: true, waitSecs: _twoDays),
+  ),
   const _Case('change-invite', '/signers/change/c1/invite'),
   _Case(
     'change-waiting-join',
@@ -725,6 +767,7 @@ List<_Case> _cases() => [
           joiner(key: null, state: members.JoinerState.invited, words: null),
         ],
         canTakeBack: true,
+        waitSecs: _twoDays,
       ),
     ],
   ),
@@ -738,7 +781,8 @@ List<_Case> _cases() => [
         'c1',
         proposer: maya,
         action: members.MemberChangeAction.saveAndBackUp,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [joiner(confirmed: true, state: members.JoinerState.named)],
+        waitSecs: _twoDays,
       ),
     ],
   ),
@@ -746,41 +790,24 @@ List<_Case> _cases() => [
   _Case(
     'change-approve-with-payment',
     '/signers/change/c1',
-    held: 100,
     changes: [
       change(
         'c1',
         proposer: maya,
         action: members.MemberChangeAction.approve,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [_newcomer],
         ready: [me, maya, nina],
         moving: 42.3748,
         leftBehind: 100,
+        waitSecs: _twoDays,
       ),
     ],
   ),
-  _Case(
-    'change-approve-stuck',
-    '/signers/change/c1',
-    changes: [
-      change(
-        'c1',
-        action: members.MemberChangeAction.approve,
-        leaving: [ravi, maya],
-        newThreshold: 2,
-        newMembers: 2,
-        joiners: [joiner(words: null, confirmed: true)],
-        ready: [me, nina],
-        moving: 122.3748,
-        leftBehind: 20,
-        stuck: 20,
-        lateCanFollow: false,
-      ),
-    ],
-  ),
+  _Case('change-approve-stuck', '/signers/change/c1', changes: [_strands]),
   _Case(
     'change-in-the-way',
     '/signers/change/c1',
+    items: [_waiting],
     changes: [
       change(
         'c1',
@@ -788,21 +815,51 @@ List<_Case> _cases() => [
         leaving: [ravi, maya],
         newThreshold: 2,
         newMembers: 2,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [_newcomer],
         ready: [me, nina],
         moving: 42.3748,
         leftBehind: 100,
         stuck: 100,
         lateCanFollow: false,
+        waitSecs: _twoDays,
+        blockers: [blocker()],
       ),
     ],
-    items: [_waiting],
-    changeFail: const ZafeError(
-      kind: ZafeErrorKind.paymentsInTheWay,
-      message: 'w',
-      endpoint: ZafeEndpoint.none,
-    ),
-    after: (t) => _tap(t, 'Approve'),
+  ),
+  _Case(
+    'change-blockers',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        action: members.MemberChangeAction.approve,
+        leaving: [ravi, maya],
+        newThreshold: 2,
+        newMembers: 2,
+        joiners: [_newcomer],
+        ready: [me, nina],
+        lateCanFollow: false,
+        waitSecs: _twoDays,
+        blockers: [
+          blocker(
+            state: members.MemberChangeBlockerState.beingCancelled,
+            clearAt: heightAt(goesOut),
+          ),
+          blocker(
+            kind: members.MemberChangeBlockerKind.earlierMoney,
+            state: members.MemberChangeBlockerState.moveItFirst,
+            id: 't3old',
+            amount: 2,
+          ),
+          blocker(
+            kind: members.MemberChangeBlockerKind.tooManyCoins,
+            state: members.MemberChangeBlockerState.combineCoins,
+            id: '',
+            amount: 0,
+          ),
+        ],
+      ),
+    ],
   ),
   _Case(
     'change-wait-others',
@@ -812,9 +869,11 @@ List<_Case> _cases() => [
         'c1',
         proposer: maya,
         action: members.MemberChangeAction.waitForOthers,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [_newcomer],
         ready: [me, maya, nina],
         approvals: [me],
+        waitSecs: _twoDays,
+        approveBy: heightAt(expires),
       ),
     ],
   ),
@@ -827,19 +886,40 @@ List<_Case> _cases() => [
         proposer: maya,
         stage: members.MemberChangeStage.lapsed,
         action: members.MemberChangeAction.approve,
-        leaving: [ravi],
-        newThreshold: 2,
-        newMembers: 2,
-        ready: [me, maya],
-        approvals: [maya, ravi],
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
+      ),
+    ],
+  ),
+  _Case(
+    'change-called-off',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        stage: members.MemberChangeStage.calledOff,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
       ),
     ],
   ),
   _Case(
     'change-no-policy',
     '/signers/change/c1',
-    changes: [_approveAsk],
     policy: _pol(off: true),
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+      ),
+    ],
   ),
   _Case(
     'change-leaver-ask',
@@ -850,12 +930,27 @@ List<_Case> _cases() => [
         proposer: maya,
         leaving: [me],
         action: members.MemberChangeAction.approve,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [_newcomer],
         ready: [maya, ravi, nina],
+        waitSecs: _twoDays,
       ),
     ],
   ),
   _Case('change-moving', '/signers/change/c1', changes: [_moving]),
+  _Case(
+    'change-done-wait',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.follow,
+        joiners: [_newcomer],
+        approvals: [me, maya],
+        followsAt: tipHeight + 20,
+      ),
+    ],
+  ),
   _Case(
     'change-done',
     '/signers/change/c1',
@@ -864,7 +959,9 @@ List<_Case> _cases() => [
         'c1',
         stage: members.MemberChangeStage.done,
         action: members.MemberChangeAction.follow,
-        joiners: [joiner(words: null, confirmed: true)],
+        joiners: [_newcomer],
+        approvals: [me, maya],
+        canFollow: true,
       ),
     ],
   ),
@@ -877,15 +974,17 @@ List<_Case> _cases() => [
         proposer: maya,
         leaving: [me],
         stage: members.MemberChangeStage.waiting,
-        action: members.MemberChangeAction.nothing,
+        joiners: [_newcomer],
         approvals: [maya, ravi],
         movesAt: heightAt(goesOut),
+        waitSecs: _twoDays,
       ),
     ],
   ),
   _Case(
     'change-left',
     '/signers/change/c1',
+    total: 0,
     changes: [
       change(
         'c1',
@@ -893,19 +992,31 @@ List<_Case> _cases() => [
         leaving: [me],
         stage: members.MemberChangeStage.done,
         action: members.MemberChangeAction.left,
+        joiners: [_newcomer],
       ),
     ],
   ),
   _Case(
     'change-taken-back',
     '/signers/change/c1',
-    changes: [change('c1', stage: members.MemberChangeStage.takenBack)],
+    changes: [
+      change('c1', stage: members.MemberChangeStage.takenBack, joining: 1),
+    ],
   ),
   _Case('home-change-ask', '/home', changes: [_approveAsk], items: [_sent1]),
   _Case('home-change-moving', '/home', changes: [_moving], items: [_sent1]),
   _Case(
+    'home-change-ended',
+    '/home',
+    items: [_sent1],
+    changes: [
+      change('c1', stage: members.MemberChangeStage.takenBack, joining: 1),
+    ],
+  ),
+  _Case(
     'home-left',
     '/home',
+    total: 0,
     items: [_sent1],
     changes: [
       change(
@@ -914,10 +1025,40 @@ List<_Case> _cases() => [
         leaving: [me],
         stage: members.MemberChangeStage.done,
         action: members.MemberChangeAction.left,
+        joiners: [_newcomer],
       ),
     ],
   ),
-  _Case('home-join-backup', '/home', items: [_sent1], joinPending: true),
+  const _Case(
+    'home-join-backup',
+    '/home',
+    joined: true,
+    inEffect: false,
+    total: 0,
+    joinPending: true,
+  ),
+  const _Case(
+    'home-not-signer',
+    '/home',
+    joined: true,
+    inEffect: false,
+    total: 0,
+  ),
+  const _Case(
+    'home-join-over',
+    '/home',
+    joined: true,
+    inEffect: false,
+    total: 0,
+    over: [maya],
+  ),
+  const _Case(
+    'receive-not-signer',
+    '/receive-real',
+    joined: true,
+    inEffect: false,
+    total: 0,
+  ),
   _Case('receive-moving', '/receive-real', changes: [_moving]),
   const _Case('join-change-invite', '/join-change'),
   _Case(
@@ -951,8 +1092,14 @@ List<_Case> _cases() => [
     joining: true,
     after: (t) => _tap(t, 'They match'),
   ),
-  const _Case('joined', '/joined'),
-  const _Case('joining-after', '/join-words', joining: true),
+  const _Case('joined', '/joined', joined: true, inEffect: false, total: 0),
+  const _Case(
+    'joining-after',
+    '/join-words',
+    joined: true,
+    inEffect: false,
+    total: 0,
+  ),
   _Case(
     'home-collecting',
     '/home',
@@ -1190,7 +1337,10 @@ void main() {
             changes: false,
             vault: c.joining
                 ? JoiningVaultState()
+                : c.joined
+                ? JoinedVaultState(total: c.total)
                 : FakeVaultState(
+                    total: c.total,
                     held: c.held,
                     at: c.name.contains('behind') ? null : c.clockNow,
                     error: c.offline ? offlineError : null,
@@ -1207,8 +1357,9 @@ void main() {
           ...changeOverrides(
             changes: c.changes,
             late: c.late,
-            failWith: c.changeFail,
+            previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
           ),
+          ...seatOverrides(inEffect: c.inEffect, over: c.over),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
           ...joinOverrides(peers: c.peers),

@@ -563,6 +563,7 @@ class HomeView extends ConsumerWidget {
                         policy: policy,
                         funded: funded,
                         changes: changes.changes,
+                        quiet: held != null || notASignerYet(ref),
                       ),
                     ],
                   ),
@@ -637,7 +638,9 @@ class _Payments extends StatelessWidget {
     this.policy,
     this.funded = false,
     this.changes = const [],
+    this.quiet = false,
   });
+  final bool quiet;
   final List<rust_members.MemberChangeInfo> changes;
   final PolicyInfo? policy;
   final ProposalsState proposals;
@@ -720,7 +723,7 @@ class _Payments extends StatelessWidget {
                         color: colors.text.accent,
                       ),
                     ),
-                    if (proposals.loaded) ...[
+                    if (proposals.loaded && !quiet) ...[
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         funded
