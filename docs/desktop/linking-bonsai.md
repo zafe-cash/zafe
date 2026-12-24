@@ -1,0 +1,126 @@
+# Linked computers on ZIP 48 vaults
+
+A linked computer shows a member's vault and sends that member's phone payment drafts. It never holds
+a key that approves anything. Pairing (code, four words, grants, drafts) is unchanged from
+[research-multidevice.md §2d](research-multidevice.md) and [linking-ux.md](linking-ux.md). This page
+covers what a k-of-n ZIP 48 vault changes: what the computer holds, how it reads the vault without a
+seat, and how it stays with the vault when its members or its server change.
+
+## What it holds
+
+| Holds | Why |
+|---|---|
+| Its own identity, made for this vault | Signs its requests, opens its inbox |
+| `ViewMaterial`: vault description, log key, server and label, the owner's public keys | The description carries every member's public key and every earlier address, so the computer derives the addresses itself |
+| Its own copies of the log and of what it read from the chain | Sealed with a key from its own seeds (`FileKey`); the log copy catches a server that rolls back or forks |
+| `ViewMaterial.before`, the vaults it followed from | Explains payments made before a member change |
+
+It never holds `VaultMaterial`, a member's seeds or signing key, the server's create token, or the seed
+of the ML-KEM key a member uses. `view.rs`, `reading.rs`, `link/computer.rs`, `link/watch.rs` and the
+bridge's `linked.rs` and `linked_seat.rs` never name those types; tests read the sources.
+
+"Owner" below is the member whose phone linked the computer.
+
+## What it verifies itself
+
+- **The phone:** the four words cover the code's secret, both keys, the vault and the computer's own
+  nonce. The material is accepted only after Words match.
+- **The log:** every entry's signature, order and rules, by the same replay phones use, against the
+  phone's `LogAnchor` at linking and its own copy after that.
+- **The address:** derived from the description's keys, never taken from a field. It shows only when
+  the owner has backed up this vault, the vault is in effect (a member who just joined has nothing
+  until the money moves) and it hasn't moved to new members.
+- **The money:** its own reading of the chain from its own Zcash server. "Sent" means mined.
+- **A new vault after a member change:** see below. The phone's word is not enough.
+
+It can't check that a payment on screen is what the phone will be asked to approve. The phone shows
+and checks that again, and that is the screen to trust.
+
+## If it is stolen
+
+A thief who opens it **can** read the log, names, amounts, addresses and memos, and what is added until
+it is unlinked; keep all of that afterwards; send drafts the phone shows as drafts; and send to the
+network a payment that already has its k approvals, or the ready cancel of a waiting one, since the log
+holds the signatures. Neither moves money anywhere the k members didn't sign for. The thief can also
+read a join invite's room token from an open member change and appear in the room; the four words stop
+a stranger there.
+
+A thief **cannot** approve, propose, cancel through the log, or change members: the server takes no
+log entries from a reader, and replay ignores an author who isn't a member. No key on it signs for the
+vault. Unlinking stops new reading, not what was already read.
+
+## What it does and doesn't do
+
+- **Reads:** address, balance, payments with their steps, received money, spending policy, member
+  changes, money left without approval, CSV.
+- **Drafts:** one `zcash:` request to its own phone, 10 minutes, never approved in the background.
+- **Refuses:** approve, reject, cancel, send, propose, any policy or member change. The bridge opens a
+  desk only for a member's source; a linked source gets `OnYourPhone`. What it reads says so too: no
+  member change carries an action, `can_follow` and `can_take_back` are false, no late money is
+  `can_sign`.
+- **It doesn't send approved payments.** It could, without a key. It doesn't, because a computer that
+  only watches can be explained in one line; because the server can hide a fresh cancel from it, and
+  sending is the one act where a stale view costs something; and because it can't log `Sent`. Any
+  member's phone sends in the two days a waiting payment has. The tracker keeps the idea.
+
+## When the vault changes members
+
+The new vault has a new address, id, log key and mailbox. The computer has none of them.
+
+1. The computer sees the change in the log and its payments on chain. From the first mined payment it
+   stops showing the old address and stops sending drafts (`LinkedVaultChanged`: "This vault has new
+   members. Open Zafe on your phone.").
+2. The owner's phone follows the change. It then sends the computer the new view through the **old**
+   mailbox (`LinkMessage::NextVault`), sealed to the ML-KEM key it kept from linking, and grants it on
+   the new mailbox. The phone tries again until both are done. After several changes, or a change and a
+   server move, it takes each step in order.
+3. The person taps Follow on the computer. The computer accepts the view only if **its own** old log
+   has that change with exactly this description, the log key hashes to the value the old members
+   signed, the mailbox is the one that key gives, the server is the one the change names, the owner
+   stays, and **its own** chain reading shows the change done and 30 blocks deep. Then it opens the new
+   log and checks that it starts with that description.
+4. The old view stays in `before`, so earlier payments keep their names and memos.
+
+- **The owner leaves:** once the change is done and 30 blocks deep, the computer is unlinked
+  (`OwnerLeft`). The new log key was never sealed to that phone, so there is nothing to send.
+- **The computer was off:** each step waits in the mailbox it was sent to, so it follows one change
+  after another. If the server dropped the message, link again.
+- **The phone lost the computer's key** (reinstalled, or restored from a backup): it can't seal the new
+  view, so at the change it unlinks that computer, which then says so and offers a new code.
+- **A computer linked after a change** gets no earlier logs. Money from before shows without names or
+  memos, as for a member who just joined.
+
+## When the vault changes servers
+
+Unchanged: the phone sends `Moved` through the old mailbox and grants on the new server; the computer
+follows on a tap, after the new log shows the switch.
+
+## Restore, unlink, idle
+
+- Grants live on the server only. A restored phone doesn't know its computers: they show as "a computer
+  you didn't link" until unlinked or linked again. A server restored from a member's copy has no
+  grants: `NotLinkedHere`, and the computer keeps what it has.
+- Unlink revokes the computer in the current mailbox and in every earlier one, so it also works on a
+  computer that hasn't followed yet. The computer can unlink itself. 90 days unseen ends a grant.
+
+## Formats
+
+- `VIEW_MATERIAL` 2: adds `before`. Version 1 isn't read; no release wrote it.
+- `LINK_MESSAGE` stays 1: `NextVault` is appended and no release reads the format yet.
+- `LINK_READER` 1: `link-readers/<reader>` in the phone's state directory, the computer's ML-KEM key,
+  sealed with the phone's `FileKey`, written when the view is sent and removed on unlink.
+- The server is unchanged: the reader routes already grant per mailbox, and the next vault's mailbox is
+  an ordinary one.
+
+## Seen as an attacker
+
+| Attempt | What stops it |
+|---|---|
+| Server swaps the code's phone, or a second phone answers | MAC under the code's secret, `Contested`, four words with the computer's nonce |
+| Stolen code used by another computer | The view is sealed to the ML-KEM key hashed in the code |
+| Server replays the linking material, or change A's view after change B | Material is read only while linking; `NextVault` is bound to the old vault, label, phone and computer, and must match a change in that log |
+| Another member, or the server, sends a next view | `link::read` takes the pinned owner only, signature and seq checked |
+| Owner's phone sends a view of some other vault | The old log must name that description and key hash with k signatures behind the move |
+| Server hides entries | Same exposure as a phone: the copy catches rollback, the chain still shows money leaving; no act depends on it |
+| Zcash server lies about the change being mined | It can stop the address and drafts, or allow a follow to a vault k members already signed for; no money moves |
+| Drafts sent after unlinking, or by an unknown computer | Revoke drops them; the phone reads only computers in its own record |
