@@ -178,7 +178,9 @@ class _DeskSettings extends ConsumerWidget {
                 onTap: () => context.push('/vault-protection'),
               ),
               _DeskRow(
-                label: kOldVaultRow,
+                label: oldVaultRow(
+                  empty: ref.watch(oldVaultFundedProvider).value == false,
+                ),
                 value: kOldVaultsEnd,
                 onTap: () => context.push(kOldVaultPath),
               ),

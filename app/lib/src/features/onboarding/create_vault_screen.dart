@@ -17,8 +17,6 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../old_vault/old_vault_notice.dart' show OldVaultCreateNote;
-import '../old_vault/old_vault_words.dart';
 import '../settings/relay_picker.dart';
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
@@ -145,8 +143,6 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
       ),
       children: [
         const OnboardingBanner('create_stones'),
-        const SizedBox(height: AppSpacing.md),
-        const OldVaultCreateNote(),
         const SizedBox(height: AppSpacing.md),
         Text(
           'Vault name',

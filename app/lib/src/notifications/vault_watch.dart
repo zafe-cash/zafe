@@ -9,6 +9,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../features/old_vault/old_vault_notice.dart' show oldVaultHoldsMoney;
+import '../features/old_vault/old_vault_words.dart' show kOldVaultsEnd;
 import '../core/config/network_config.dart';
 import '../core/config/endpoints.dart';
 import '../core/diagnostics/crash_log.dart';
@@ -478,6 +480,22 @@ Future<void> _check(String? skipVaultId) async {
 const kSetupPayload = 'setup';
 const kVaultReadyPayload = 'ready';
 
+Future<void> tellAboutOldVault({
+  required SharedPreferences prefs,
+  required String vaultId,
+  required String vaultName,
+  required BigInt? balanceZat,
+  required Future<bool> Function() enabled,
+  required Future<void> Function(VaultUpdate) show,
+}) async {
+  if (balanceZat == null || !oldVaultHoldsMoney(balanceZat)) return;
+  final key = 'zafe_old_vault_told_$vaultId';
+  final mark = kOldVaultsEnd ?? '';
+  if (prefs.getString(key) == mark || !await enabled()) return;
+  await show(oldVaultUpdate(vaultName: vaultName));
+  await prefs.setString(key, mark);
+}
+
 Future<void> _checkSetup(
   StoredVault v,
   SharedPreferences prefs,
@@ -724,6 +742,18 @@ Future<void> _checkVault(
     debugPrint(
       'vault check: ${summary.name}: ${updates.length} notification(s)',
     );
+    try {
+      await tellAboutOldVault(
+        prefs: prefs,
+        vaultId: v.id,
+        vaultName: vaultName,
+        balanceZat: (await VaultSummaries.read(v.id)).balanceZat,
+        enabled: notificationsEnabled,
+        show: (u) => _notifySetup(v.id, u.proposalId, u.title, u.body),
+      );
+    } catch (e) {
+      debugPrint('notice failed for ${v.id}: ${describeError(e)}');
+    }
     try {
       await _checkLinks(v, vaultName, hideAmounts, endpoints, prefs);
     } catch (e) {

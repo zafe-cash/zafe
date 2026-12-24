@@ -22,7 +22,7 @@ import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
 import '../features/home/seat_elsewhere.dart';
 import '../features/old_vault/old_vault_notice.dart'
-    show kOldVaultPath, oldVaultSeenProvider;
+    show kOldVaultPath, hideOldVaultAlarm, oldVaultAlarmProvider;
 import '../features/old_vault/old_vault_words.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
@@ -691,7 +691,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final hide = ref.watch(privacyModeProvider);
     final declines = ref.watch(declinesProvider);
     final unapproved = ref.watch(unapprovedSpendsProvider);
-    final oldVault = ref.watch(oldVaultSeenProvider).value == false;
+    final oldVault = ref.watch(oldVaultAlarmProvider).value ?? false;
     final needsBackup = ref.watch(backupStatusProvider).value == false;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
     final serverDown = deskSyncState(ref).failure != null;
@@ -799,10 +799,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           ),
       if (oldVault)
         DeskAsk(
-          who: kOldVaultTitle,
-          memo: oldVaultCardBody(kOldVaultsEnd),
-          action: 'See what to do',
-          onAction: () => context.push(kOldVaultPath),
+          who: oldVaultTitle(kOldVaultsEnd),
+          memo: kOldVaultWhy,
+          action: kOldVaultMove,
+          onAction: () => context.push('/send'),
+          secondary: kOldVaultLater,
+          onSecondary: () => unawaited(hideOldVaultAlarm(ref)),
+          onTap: () => context.push(kOldVaultPath),
         ),
       if (needsBackup && funded)
         DeskAsk(
@@ -864,7 +867,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final names = ref.watch(signerNamesProvider);
     final hide = ref.watch(privacyModeProvider);
     final unapproved = ref.watch(unapprovedSpendsProvider);
-    final oldVault = ref.watch(oldVaultSeenProvider).value == false;
+    final oldVault = ref.watch(oldVaultAlarmProvider).value ?? false;
     final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
     final asks = <Widget>[
       if (unapproved.spends.isNotEmpty)
@@ -878,10 +881,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
         ),
       if (oldVault)
         DeskAsk(
-          who: kOldVaultTitle,
-          memo: oldVaultCardBody(kOldVaultsEnd),
-          action: 'See what to do',
-          onAction: () => context.push(kOldVaultPath),
+          who: oldVaultTitle(kOldVaultsEnd),
+          memo: kOldVaultWhy,
+          action: kOldVaultMove,
+          onAction: () => context.push('/send'),
+          secondary: kOldVaultLater,
+          onSecondary: () => unawaited(hideOldVaultAlarm(ref)),
+          onTap: () => context.push(kOldVaultPath),
         ),
       if (update)
         DeskAsk(

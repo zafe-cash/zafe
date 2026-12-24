@@ -71,6 +71,11 @@ const _code =
 final _cases = <(String, String?, Widget)>[
   ('old_vault', 'This vault', const OldVaultNoticeBody(canSign: true)),
   (
+    'old_vault_empty',
+    'This vault',
+    const OldVaultNoticeBody(canSign: true, empty: true),
+  ),
+  (
     'old_vault_dated',
     'This vault',
     const OldVaultNoticeBody(canSign: true, end: '1 March 2099'),

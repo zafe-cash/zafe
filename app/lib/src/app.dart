@@ -48,7 +48,12 @@ import 'providers/proposals_provider.dart';
 import 'providers/server_failover_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'notifications/vault_updates.dart'
-    show kKeepSeatPrefix, kReceivedPrefix, kSeatMovePrefix, kUnapprovedPrefix;
+    show
+        kKeepSeatPrefix,
+        kOldVaultPayload,
+        kReceivedPrefix,
+        kSeatMovePrefix,
+        kUnapprovedPrefix;
 import 'notifications/vault_watch.dart';
 import 'features/old_vault/old_vault_notice.dart';
 import 'features/vaults/manage_vaults_screen.dart';
@@ -119,6 +124,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
     }
     if (proposalId.startsWith(kDraftPrefix)) {
       router.go('/home');
+      return;
+    }
+    if (proposalId == kOldVaultPayload) {
+      router.go('/home');
+      router.push(kOldVaultPath);
       return;
     }
     if (proposalId.startsWith(kLinkedComputersPayload)) {
@@ -282,18 +292,22 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/create',
-      pageBuilder: (_, _) => page(const CreateVaultScreen(), desk: true),
+      pageBuilder: (_, _) => kNewVaults
+          ? page(const CreateVaultScreen(), desk: true)
+          : page(const NewVaultsStoppedScreen()),
     ),
     GoRoute(
       path: '/join',
-      pageBuilder: (_, state) => page(
-        SecureScreen(
-          child: JoinVaultScreen(
-            initialInvite: state.uri.queryParameters['invite'],
-          ),
-        ),
-        desk: true,
-      ),
+      pageBuilder: (_, state) => kNewVaults
+          ? page(
+              SecureScreen(
+                child: JoinVaultScreen(
+                  initialInvite: state.uri.queryParameters['invite'],
+                ),
+              ),
+              desk: true,
+            )
+          : page(const NewVaultsStoppedScreen(invited: true)),
     ),
     GoRoute(
       path: '/scan-invite',

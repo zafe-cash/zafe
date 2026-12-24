@@ -13,17 +13,33 @@ import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
 import 'package:zafe/src/features/old_vault/old_vault_words.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
+import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/vault_watch.dart' show tellAboutOldVault;
 import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/vault_relay.dart';
-import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
+import 'package:zafe/src/rust/api/vault.dart' show Balance, VaultSummary;
 
 class _Vault extends VaultNotifier {
   @override
-  VaultState build() => const VaultState(activeId: 'aa');
+  VaultState build() => _holding('aa', 5000000);
 
-  void open(String id) => state = VaultState(activeId: id);
+  void open(String id, {int zat = 5000000}) => state = _holding(id, zat);
+
+  static VaultState _holding(String id, int zat) => VaultState(
+    activeId: id,
+    balances: {
+      id: Balance(
+        lockedZat: BigInt.zero,
+        totalZat: BigInt.from(zat),
+        spendableZat: BigInt.from(zat),
+        incomingPendingZat: BigInt.zero,
+        changePendingZat: BigInt.zero,
+        height: 100,
+      ),
+    },
+  );
 }
 
 class _ReadyVault extends VaultNotifier {
@@ -67,26 +83,65 @@ void main() {
   tearDownAll(() => support.deleteSync(recursive: true));
 
   test('the words work without a date and name it once there is one', () {
-    expect(oldVaultCardBody(null), contains('Your money is safe'));
-    expect(oldVaultMoveBody(null), contains('There is no date yet.'));
-    expect(oldVaultMoveTitle(null), 'Plan to move it out');
-    const end = '1 March 2099';
-    expect(oldVaultCardBody(end), contains('by $end.'));
-    expect(oldVaultMoveTitle(end), 'Move it out by $end');
-    expect(oldVaultMoveBody(end), isNot(contains('no date')));
+    expect(oldVaultTitle(null), 'Move your money out now');
+    expect(
+      oldVaultTitle('1 March 2099'),
+      'Move your money out by 1 March 2099',
+    );
+    expect(
+      oldVaultNotificationTitle('1 March 2099'),
+      'move your money out by 1 March 2099',
+    );
   });
 
-  test('a date set later shows the notice again', () async {
-    final file = File('${support.path}/seen/old_vault_seen.txt');
-    expect(await OldVaultSeen.readFrom(file), isFalse);
-    await OldVaultSeen.writeTo(file);
-    expect(await OldVaultSeen.readFrom(file), isTrue);
-    expect(await OldVaultSeen.readFrom(file, end: '1 March 2099'), isFalse);
-    await OldVaultSeen.writeTo(file, end: '1 March 2099');
-    expect(await OldVaultSeen.readFrom(file, end: '1 March 2099'), isTrue);
+  test('hiding lasts a week at most and a date set later ends it', () async {
+    final file = File('${support.path}/hide/old_vault_hidden.txt');
+    final at = DateTime.utc(2026, 12, 25, 9);
+    Future<Duration> left(Duration after, {String? end}) =>
+        OldVaultSnooze.leftIn(file, now: at.add(after), end: end);
+    expect(await left(Duration.zero), Duration.zero);
+    await OldVaultSnooze.startIn(file, now: at);
+    expect(await left(Duration.zero), const Duration(days: 7));
+    expect(await left(const Duration(days: 6)), const Duration(days: 1));
+    expect(await left(const Duration(days: 7)), Duration.zero);
+    expect(await left(const Duration(days: -1)), Duration.zero);
+    expect(
+      await left(const Duration(days: 1), end: '1 March 2099'),
+      Duration.zero,
+    );
   });
 
-  testWidgets('Got it hides the card for this vault only', (tester) async {
+  test('a vault with money is told once, and only when it can hear', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final shown = <VaultUpdate>[];
+    var enabled = false;
+    Future<void> check(String id, BigInt? zat) => tellAboutOldVault(
+      prefs: prefs,
+      vaultId: id,
+      vaultName: 'Ops fund',
+      balanceZat: zat,
+      enabled: () async => enabled,
+      show: (u) async => shown.add(u),
+    );
+    final money = BigInt.from(5000000);
+    await check('aa', money);
+    expect(shown, isEmpty);
+    enabled = true;
+    await check('aa', null);
+    await check('aa', BigInt.zero);
+    await check('aa', kOldVaultLeftoverZat);
+    expect(shown, isEmpty);
+    await check('aa', money);
+    await check('aa', money);
+    expect(shown.single.title, 'Ops fund: move your money out now');
+    expect(shown.single.proposalId, kOldVaultPayload);
+    await check('bb', money);
+    expect(shown, hasLength(2));
+  });
+
+  testWidgets('the card leads to a payment, hides per vault, and leaves an '
+      'empty vault alone', (tester) async {
     final router = GoRouter(
       routes: [
         GoRoute(
@@ -96,6 +151,10 @@ void main() {
         GoRoute(
           path: kOldVaultPath,
           builder: (_, _) => const OldVaultNoticeScreen(),
+        ),
+        GoRoute(
+          path: '/send',
+          builder: (_, _) => const Scaffold(body: Text('Payment stand-in')),
         ),
       ],
     );
@@ -115,9 +174,12 @@ void main() {
     }
 
     bool shows(Finder f) => f.evaluate().isNotEmpty;
-    final title = find.text(kOldVaultTitle);
+    final title = find.text(oldVaultTitle(null));
     final page = find.byType(OldVaultNoticeScreen);
-    bool settled() => container.read(oldVaultSeenProvider).value != null;
+    bool settled() =>
+        container.read(oldVaultAlarmProvider) is AsyncData<bool> &&
+        !container.read(oldVaultAlarmProvider).isLoading;
+    final vaults = container.read(vaultProvider.notifier) as _Vault;
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -130,21 +192,32 @@ void main() {
       ),
     );
     await until(() => shows(title));
-    await tester.tap(title);
-    await until(() => shows(find.text('Got it')));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Got it'));
-    await until(() => !shows(page) && settled() && !shows(title));
-    expect(await tester.runAsync(() => OldVaultSeen.read('aa')), isTrue);
+    await tester.tap(find.text(kOldVaultMove));
+    await until(() => shows(find.text('Payment stand-in')));
+    router.pop();
+    await until(() => !shows(find.text('Payment stand-in')));
 
-    (container.read(vaultProvider.notifier) as _Vault).open('bb');
+    await tester.tap(title);
+    await until(() => shows(find.text(kOldVaultLater)));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text(kOldVaultLater));
+    await until(() => !shows(page) && settled() && !shows(title));
+
+    vaults.open('bb');
     await until(() => shows(title));
-    (container.read(vaultProvider.notifier) as _Vault).open('aa');
+    vaults.open('aa');
     await until(() => settled() && !shows(title));
+
+    vaults.open('bb', zat: 900);
+    await until(() => settled() && !shows(title));
+    vaults.open('bb');
+    await until(() => shows(title));
+
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(
-    'Settings keeps a way back to the page after Got it',
+    'Settings keeps a way back to the page while it is hidden',
     variant: const TargetPlatformVariant({
       TargetPlatform.android,
       TargetPlatform.linux,
@@ -172,7 +245,7 @@ void main() {
             vaultProvider.overrideWith(_ReadyVault.new),
             relayMoveProvider.overrideWith(_NoMove.new),
             activeVaultRelayProvider.overrideWithValue(null),
-            oldVaultSeenProvider.overrideWith((ref) async => true),
+            oldVaultFundedProvider.overrideWith((ref) async => true),
             backupStatusProvider.overrideWith((ref) async => true),
             notificationsEnabledProvider.overrideWith((ref) async => true),
             hasScreenLockProvider.overrideWith((ref) async => true),
@@ -185,7 +258,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text(kOldVaultRow));
+      await tester.tap(find.text(oldVaultRow(empty: false)));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Notice stand-in'), findsOneWidget);

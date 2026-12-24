@@ -1,28 +1,32 @@
 const String? kOldVaultsEnd = null;
 
-const kOldVaultTitle = 'This vault is being retired';
-
-const kOldVaultRow = 'Being retired';
+const kOldVaultEmptyTitle = 'This vault is empty';
 
 const kOldVaultWhy =
-    'Zcash is dropping the way this vault signs. A later Zcash upgrade could '
-    'lose money left here.';
+    'Zcash developers ask everyone to empty vaults like this one. If the '
+    'network freezes this kind of money first, it can\'t be recovered.';
 
-const kOldVaultNewKind =
-    'They aren\'t out yet. Anyone will see their balance and payments.';
+const kOldVaultEmptyWhy =
+    'Zcash developers ask everyone to stop using vaults like this one. Give '
+    'people who pay you another address.';
 
-const kOldVaultCreateNote =
-    'This kind of vault is being retired. Create one only for money you can '
-    'move out later.';
+const kOldVaultDust = '0.00001 ZEC or less can\'t pay its own fee.';
 
-String oldVaultCardBody(String? end) => end == null
-    ? 'Your money is safe and payments work.'
-    : 'Move the money out by $end. Until then, payments work.';
+const kOldVaultMove = 'Move money out';
 
-String oldVaultMoveTitle(String? end) =>
-    end == null ? 'Plan to move it out' : 'Move it out by $end';
+const kOldVaultLater = 'Hide for a week';
 
-String oldVaultMoveBody(String? end) =>
-    '${end == null ? 'There is no date yet. ' : ''}'
-    'Pay it to a shielded address the signers agree on. Whoever holds that '
-    'wallet controls the money.';
+const kNewVaultsTitle = 'No new vaults for now';
+
+const kNewVaultsWhy =
+    'Zcash is ending the kind of vault Zafe makes. We\'re building a new kind; '
+    'anyone will see its balance and payments.';
+
+String oldVaultRow({required bool empty}) =>
+    empty ? 'About this vault' : 'Move your money out';
+
+String oldVaultTitle(String? end) =>
+    end == null ? 'Move your money out now' : 'Move your money out by $end';
+
+String oldVaultNotificationTitle(String? end) =>
+    oldVaultTitle(end).replaceFirst('M', 'm');

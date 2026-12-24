@@ -20,6 +20,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/vault_provider.dart';
+import '../old_vault/old_vault_notice.dart' show kNewVaults;
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault.dart' as rust;
 import 'invite_link.dart';
@@ -151,7 +152,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         context,
         title: creator ? 'Cancel this setup?' : 'Leave this setup?',
         body: creator
-            ? 'The invite stops working and those who joined see that you cancelled. You can set it up again.'
+            ? 'The invite stops working and those who joined see that you cancelled.${kNewVaults ? ' You can set it up again.' : ''}'
             : 'You\'ll need a new invite to join again.',
         confirmLabel: creator ? 'Cancel setup' : 'Leave',
         cancelLabel: 'Keep waiting',
@@ -167,7 +168,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       if (ref.read(vaultProvider).hasVault) notifier.beginAddVault();
       final router = GoRouter.of(context);
       router.go('/welcome');
-      router.push('/create');
+      if (kNewVaults) router.push('/create');
     } else {
       context.go(ref.read(vaultProvider).hasVault ? '/home' : '/welcome');
     }

@@ -3,6 +3,7 @@ import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/amount_display.dart';
 import '../core/security/desktop_secrets.dart';
+import '../features/old_vault/old_vault_words.dart';
 import '../features/proposals/proposal_status.dart' show needsMyAction;
 import '../rust/api/proposals.dart' as rust;
 import '../rust/api/received.dart' as rust;
@@ -308,6 +309,14 @@ VaultUpdate unknownComputerUpdate({required String vaultName}) => VaultUpdate(
   title: '$vaultName: a computer you didn\'t link',
   body:
       'It can see the balance and payments. If you restored this phone, it may be your own computer. Open Zafe to check.',
+);
+
+const kOldVaultPayload = 'old-vault';
+
+VaultUpdate oldVaultUpdate({required String vaultName}) => VaultUpdate(
+  proposalId: kOldVaultPayload,
+  title: '$vaultName: ${oldVaultNotificationTitle(kOldVaultsEnd)}',
+  body: kOldVaultWhy,
 );
 
 VaultUpdate linkedComputerUpdate({

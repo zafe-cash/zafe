@@ -170,6 +170,7 @@ void main() {
     final pages = <String, (Widget Function(), List<Override>)>{
       'create': (() => const CreateVaultScreen(), const []),
       'old-vault': (() => const OldVaultNoticeScreen(), const []),
+      'no-new-vaults': (() => const NewVaultsStoppedScreen(), const []),
       'join': (() => const JoinVaultScreen(), const []),
       'restore': (() => const RestoreScreen(), const []),
       'export': (() => const ExportScreen(), const []),

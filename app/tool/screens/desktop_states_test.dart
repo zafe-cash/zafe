@@ -337,8 +337,8 @@ void main() {
                 privacyModeProvider.overrideWith(_Privacy.new),
                 signerNamesProvider.overrideWithValue(SignerNames.none),
                 seatProvider.overrideWith((ref) async => seat),
-                oldVaultSeenProvider.overrideWith(
-                  (ref) async => name != 'home-old-vault',
+                oldVaultAlarmProvider.overrideWith(
+                  (ref) async => name == 'home-old-vault',
                 ),
               ],
               child: MaterialApp(

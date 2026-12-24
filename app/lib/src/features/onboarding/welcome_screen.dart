@@ -9,11 +9,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/app_column.dart';
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/theme/app_theme.dart';
-import '../home/home_screen.dart' show AppNoticeCards;
+import '../home/home_screen.dart' show AppNoticeCards, NoticeCard;
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/vault_provider.dart';
+import '../old_vault/old_vault_notice.dart' show kNewVaults;
+import '../old_vault/old_vault_words.dart';
 import 'onboarding_art.dart';
 import 'welcome_art.dart';
 import '../../core/widgets/line_icon.dart';
@@ -66,27 +68,38 @@ class WelcomeScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md)
           else
             const Spacer(),
-          const _InfoCard(),
+          if (kNewVaults)
+            const _InfoCard()
+          else
+            const NoticeCard(
+              title: kNewVaultsTitle,
+              body: kNewVaultsWhy,
+              whole: true,
+            ),
           const SizedBox(height: AppSpacing.md),
           const AppNoticeCards(),
+          if (kNewVaults) ...[
+            AppButton(
+              expand: true,
+              onPressed: () => context.push('/create'),
+              leading: const AppIcon(AppIcons.addNew, size: 20),
+              child: const Text('Create a vault'),
+            ),
+            const SizedBox(height: AppSpacing.s),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => context.push('/join'),
+              leading: const AppIcon(AppIcons.link, size: 20),
+              child: const Text('Join with an invite'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           AppButton(
             expand: true,
-            onPressed: () => context.push('/create'),
-            leading: const AppIcon(AppIcons.addNew, size: 20),
-            child: const Text('Create a vault'),
-          ),
-          const SizedBox(height: AppSpacing.s),
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.secondary,
-            onPressed: () => context.push('/join'),
-            leading: const AppIcon(AppIcons.link, size: 20),
-            child: const Text('Join with an invite'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.ghost,
+            variant: kNewVaults
+                ? AppButtonVariant.ghost
+                : AppButtonVariant.primary,
             onPressed: () => _alreadyInAVault(context),
             child: const Text("I'm already in a vault"),
           ),

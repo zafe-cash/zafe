@@ -816,7 +816,9 @@ class NoticeCard extends StatelessWidget {
     this.onTap,
     this.warning = true,
     this.whole = false,
+    this.action,
   });
+  final Widget? action;
   final String title;
   final String body;
   final bool whole;
@@ -901,6 +903,10 @@ class NoticeCard extends StatelessWidget {
                         letterSpacing: -0.04,
                       ),
                     ),
+                    if (action != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      action!,
+                    ],
                   ],
                 ),
               ),

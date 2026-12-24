@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
-import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -74,13 +73,21 @@ void main() {
       ),
       ('page', const OldVaultNoticeScreen()),
       (
+        'page_empty',
+        const ZafeScreen(
+          title: 'This vault',
+          children: [OldVaultNoticeBody(canSign: true, empty: true)],
+        ),
+      ),
+      (
         'page_dated',
         const ZafeScreen(
           title: 'This vault',
           children: [OldVaultNoticeBody(canSign: true, end: '1 March 2099')],
         ),
       ),
-      ('create', const CreateVaultScreen()),
+      ('no_create', const NewVaultsStoppedScreen()),
+      ('no_join', const NewVaultsStoppedScreen(invited: true)),
     ];
     for (final (size, scale, tag) in [
       (const Size(390, 844), 1.0, '390'),
@@ -101,7 +108,8 @@ void main() {
               key: ValueKey('$name$tag$theme'),
               overrides: [
                 vaultProvider.overrideWith(_Vault.new),
-                oldVaultSeenProvider.overrideWith((ref) async => false),
+                oldVaultAlarmProvider.overrideWith((ref) async => true),
+                oldVaultFundedProvider.overrideWith((ref) async => true),
               ],
               child: RepaintBoundary(
                 key: boundary,

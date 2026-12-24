@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
@@ -106,32 +105,13 @@ Future<void> _cancelSetup(WidgetTester tester) async {
   await _settle(tester);
   await tester.tap(find.text('Cancel setup').last);
   await _settle(tester);
-  expect(find.byType(CreateVaultScreen), findsOneWidget);
 }
 
 void main() {
   setUpAll(() => RustLib.initMock(api: _Api()));
 
-  testWidgets('the back button works on "New vault" after a cancelled setup', (
-    tester,
-  ) async {
+  testWidgets('a cancelled setup goes back to the start', (tester) async {
     await _cancelSetup(tester);
-    final back = find.descendant(
-      of: find.byType(MobileTopNav),
-      matching: find.byType(GestureDetector),
-    );
-    await tester.tap(back.first);
-    await _settle(tester);
-    expect(find.byType(CreateVaultScreen), findsNothing);
-    expect(find.text('Welcome stand-in'), findsOneWidget);
-  });
-
-  testWidgets('Android back also leaves "New vault" after a cancelled setup', (
-    tester,
-  ) async {
-    await _cancelSetup(tester);
-    await tester.binding.handlePopRoute();
-    await _settle(tester);
     expect(find.byType(CreateVaultScreen), findsNothing);
     expect(find.text('Welcome stand-in'), findsOneWidget);
   });

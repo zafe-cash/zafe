@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
+import '../features/old_vault/old_vault_notice.dart' show kNewVaults;
+import '../features/old_vault/old_vault_words.dart';
 import '../features/onboarding/welcome_art.dart' show WelcomeArt;
 import 'desktop_dialog.dart';
 import 'desk_machine_gate.dart';
@@ -166,7 +168,10 @@ class DeskWelcome extends StatelessWidget {
           const SizedBox(height: 22),
           const DeskWelcomeTitle(),
           const SizedBox(height: 26),
-          for (final (icon, title, body) in facts)
+          for (final (icon, title, body)
+              in kNewVaults
+                  ? facts
+                  : const [(DeskIcons.warn, kNewVaultsTitle, kNewVaultsWhy)])
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Row(
@@ -204,27 +209,30 @@ class DeskWelcome extends StatelessWidget {
             ),
           const SizedBox(height: 14),
           const AppNoticeCards(),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              DeskButton(
-                label: 'Create a vault',
-                large: true,
-                onPressed: () => _gated(context, '/create'),
-              ),
-              DeskButton(
-                label: 'Join with an invite',
-                large: true,
-                kind: DeskButtonKind.secondary,
-                onPressed: () => _gated(context, '/join'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          if (kNewVaults) ...[
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                DeskButton(
+                  label: 'Create a vault',
+                  large: true,
+                  onPressed: () => _gated(context, '/create'),
+                ),
+                DeskButton(
+                  label: 'Join with an invite',
+                  large: true,
+                  kind: DeskButtonKind.secondary,
+                  onPressed: () => _gated(context, '/join'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           DeskButton(
             label: 'I\'m already in a vault',
-            kind: DeskButtonKind.ghost,
+            large: !kNewVaults,
+            kind: kNewVaults ? DeskButtonKind.ghost : DeskButtonKind.primary,
             onPressed: () => deskAlreadyInAVault(context),
           ),
         ],
