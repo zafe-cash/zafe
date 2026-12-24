@@ -518,7 +518,7 @@ class AskThenActButton extends StatefulWidget {
 
   final String label;
   final Future<bool> Function() ask;
-  final Future<void> Function() act;
+  final Future<bool> Function() act;
   final AppButtonVariant variant;
   final String? doneLabel;
 
@@ -541,9 +541,9 @@ class _AskThenActButtonState extends State<AskThenActButton> {
       return;
     }
     setState(() => _phase = _AskPhase.busy);
-    var ok = true;
+    var ok = false;
     try {
-      await widget.act();
+      ok = await widget.act();
     } catch (_) {
       ok = false;
     }

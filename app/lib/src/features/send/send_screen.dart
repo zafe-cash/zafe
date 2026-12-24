@@ -793,9 +793,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   String? _heldLine(ChainClock? clock) {
     final p = _holder;
     if (p == null) return null;
-    final until = p.sendsAtHeight ?? p.expiryHeight;
+    final at = p.sendsAtHeight;
+    final until = at != null && !(clock?.reached(at) ?? false)
+        ? at
+        : p.expiryHeight;
     final day = clock == null ? '' : ' until ${clock.day(until)}';
-    return 'A ${zecText(p.totalZat)} payment holds '
+    return 'The ${zecText(p.totalZat)} payment holds '
         '${ZecAmount.fromZatoshi(p.holdsZat).activity.amountText}$day.';
   }
 
@@ -839,7 +842,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           busyLabel: 'Building transaction...',
           icon: AppIcons.plane,
           errorFallback: 'Couldn\'t create the proposal. Try again.',
-          enabled: snap.data?.cancelFirst == null,
+          enabled: snap.hasData && snap.data!.cancelFirst == null,
           onPressed: _propose,
         ),
       ),

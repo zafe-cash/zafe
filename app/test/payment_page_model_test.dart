@@ -325,8 +325,8 @@ void main() {
         ),
       ),
     );
-    expect(m.alert!.title, startsWith('100'));
-    expect(m.alert!.title, endsWith('left the vault outside Zafe'));
+    expect(m.alert!.title, startsWith('The 100'));
+    expect(m.alert!.title, endsWith('was spent outside Zafe'));
     expect(m.alert!.body, endsWith('Ask Maya and Ravi now.'));
     expect(m.buttons, isEmpty);
   });

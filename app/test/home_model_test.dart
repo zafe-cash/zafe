@@ -201,7 +201,7 @@ void main() {
     expect(askWho(p, me: me, names: names), 'Maya asks to send');
     expect(
       askDetail(p, clockAt()),
-      'To u1k3v8m\u00a0....\u00a0f6d8s0a · "Q1 grants"\nWaits until $out',
+      'Waits until $out\nTo u1k3v8m\u00a0....\u00a0f6d8s0a · "Q1 grants"',
     );
     final ready = pay(
       'r',
@@ -211,7 +211,7 @@ void main() {
     expect(askWho(ready, me: me, names: names), 'Ready to send');
     expect(
       askDetail(ready, clockAt()),
-      endsWith('Send before ${dayOf(expires)}'),
+      startsWith('Send before ${dayOf(expires)}'),
     );
   });
 

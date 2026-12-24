@@ -25,6 +25,7 @@ Future<List<String>> _open(
   List<rust.ProposalInfo> Function(String call)? after,
   double textScale = 1,
   Size size = const Size(600, 2400),
+  bool hide = false,
 }) async {
   final calls = <String>[];
   await pumpRoute(
@@ -40,6 +41,7 @@ Future<List<String>> _open(
       failCancel: failCancel,
       allowUnlock: allowUnlock,
       after: after,
+      hideAmounts: hide,
       policy: rust.PolicyInfo(
         height: tipHeight,
         now: policy50,
@@ -438,5 +440,49 @@ void main() {
     expect(shown, contains('A cancel is waiting for approvals'));
     expect(find.text('Cancel payment'), findsNothing);
     expect(find.text('Send now'), findsOneWidget);
+  });
+
+  testWidgets('a refused unlock never reads as Cancel asked', (tester) async {
+    await _open(tester, _waiting, allowUnlock: false);
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Cancel payment').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Cancel asked'), findsNothing);
+    await settleTaps(tester);
+    expect(find.text('Cancel asked'), findsNothing);
+    expect(find.text('Cancel payment'), findsOneWidget);
+  });
+
+  testWidgets('a cancel that fails on a collecting page still says so', (
+    tester,
+  ) async {
+    final mine = pay('f1', author: me, approvals: [me]);
+    await _open(tester, mine, failCancel: StateError('offline'));
+    await tester.tap(find.text('Cancel payment'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Cancel payment').last);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('The cancel wasn\'t sent'));
+    expect(find.text('Cancel asked'), findsNothing);
+  });
+
+  testWidgets('the last decline needed asks first', (tester) async {
+    final p = pay('l1', rejections: [ravi]);
+    final calls = await _open(tester, p);
+    await tester.tap(find.text('Decline'));
+    await settleTaps(tester);
+    expect(find.text('Decline this payment?'), findsOneWidget);
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Keep it'));
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('the amount on a request shows even with Hide amounts on', (
+    tester,
+  ) async {
+    await _open(tester, pay('h1'), hide: true);
+    expect(shownText(tester), contains('80.00'));
   });
 }

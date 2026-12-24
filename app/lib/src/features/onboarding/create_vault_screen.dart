@@ -281,6 +281,11 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'The vault\'s balance and payments are public.',
+          style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
+        ),
         const SizedBox(height: AppSpacing.md),
         MobileSurfaceCard(
           cornerRadius: AppRadii.large,

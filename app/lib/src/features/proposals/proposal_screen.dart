@@ -74,6 +74,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   rust.ApproveResult? _approved;
 
   Future<void> _approveRequest({bool hold = true}) async {
+    if (_voting) throw const ActionCancelled();
+    _voting = true;
     if (hold) setState(() => _holdRequest = true);
     try {
       if (!await confirmUnlock(
@@ -95,12 +97,15 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     } catch (_) {
       if (mounted) setState(() => _holdRequest = false);
       rethrow;
+    } finally {
+      _voting = false;
     }
   }
 
   void _afterApprove() {
     final r = _approved;
     if (!mounted || r == null) return;
+    setState(() => _holdRequest = false);
     if (r.completed) {
       context.push('/proposal/${widget.id}/send');
     } else {
@@ -108,13 +113,30 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
+  bool _voting = false;
+
   Future<void> _declineRequest() async {
+    if (_voting) throw const ActionCancelled();
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    if (p != null && p.rejections.length + 1 >= p.rejectionThreshold) {
+      final yes = await showCancelConfirm(
+        context,
+        title: 'Decline this payment?',
+        body:
+            'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
+        confirmLabel: 'Decline',
+      );
+      if (!yes || !mounted) throw const ActionCancelled();
+    }
+    _voting = true;
     setState(() => _holdRequest = true);
     try {
       await ref.read(proposalsProvider.notifier).reject(widget.id);
     } catch (_) {
       if (mounted) setState(() => _holdRequest = false);
       rethrow;
+    } finally {
+      _voting = false;
     }
   }
 
@@ -299,6 +321,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         bottom: large ? null : buttons,
         children: [
           PaymentRequestBody(input: input(), model: model),
+          if (_cancelFailed case final failed?) ...[
+            const SizedBox(height: AppSpacing.s),
+            AlertCard('The cancel wasn\'t sent', body: failed),
+          ],
           if (large) ...[const SizedBox(height: AppSpacing.md), buttons],
         ],
       );
@@ -344,6 +370,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   Future<bool> _askCancel() {
     final vault = ref.read(vaultProvider);
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    final waits = p == null || paymentWaits(p);
     final rest = [
       for (final m in vault.summary!.members)
         if (m != vault.myKeyHex)
@@ -356,8 +384,11 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     return showCancelConfirm(
       context,
       body: [
-        if (rest.isNotEmpty) '${joinAnd(rest)} see that you asked.',
-        'It can still go out until the cancel confirms.',
+        if (rest.isNotEmpty)
+          '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
+        waits
+            ? 'It can still go out until the cancel confirms.'
+            : 'The cancel needs ${vault.summary!.threshold} approvals. Until then this payment can still be sent.',
       ].join(' '),
     );
   }
@@ -365,14 +396,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   Future<bool> _askTakeBack() => showCancelConfirm(
     context,
     title: 'Take back this payment?',
-    body: 'Its money is free for other payments.',
+    body: 'Other software could still send it until it expires.',
     confirmLabel: 'Take back',
   );
 
   bool _cancelling = false;
 
-  Future<void> _cancelPayment(String action) async {
-    if (_cancelling) return;
+  Future<bool> _cancelPayment(String action) async {
+    if (_cancelling) return false;
     _cancelling = true;
     try {
       if (!mounted ||
@@ -382,12 +413,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             reason: '$action this payment',
             action: action,
           )) {
-        return;
+        return false;
       }
       final result = await ref
           .read(proposalsProvider.notifier)
           .cancelPayment(widget.id);
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(
         () => _cancelFailed = result.refused == null
             ? null
@@ -398,7 +429,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       }
       if (result.replacedBy case final cancelId?) {
         openProposal(context, cancelId);
+        return false;
       }
+      return result.refused == null;
     } catch (e) {
       if (mounted) {
         setState(
@@ -408,7 +441,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ),
         );
       }
-      rethrow;
+      return false;
     } finally {
       _cancelling = false;
     }

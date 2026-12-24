@@ -410,7 +410,13 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
 - **Money that left outside Zafe** keeps the line "It can't go out" in the card, and its alert
   doesn't open anything: Home carries the unapproved-spend notice.
 - **Cancelled** offers "Propose again" to every signer, as 5.2 says.
+- **After a fresh review of the build:** the last decline needed asks first; a failed cancel or
+  take back shows "The cancel wasn't sent" on every page and never ticks as done; cancelling a
+  payment that didn't wait says it needs k approvals; "Approve instead" reads "Approve and send"
+  when it would send; the request always shows its amount, even with Hide amounts on; Review
+  enables "Propose and approve" only once the quote is in; lines name a count when more than one
+  signer is needed; undoing a scheduled policy change reads "Keep 50 ZEC in 7 days / Stops the
+  change set for <day>"; the Needs you card leads with the date; Create and Join say the vault is
+  public; Create, Join and the rest of the phone say Signers.
 - **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
-  the Recent row for a lapsed policy change; Home after a cold start offline (section 9); the
-  words of section 8 step 1 outside these screens (Create and Join still say "Members");
-  notifications (step 7); signers (step 8).
+  Home after a cold start offline (section 9); notifications (step 7); signers (step 8).

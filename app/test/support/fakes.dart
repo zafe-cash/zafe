@@ -216,8 +216,11 @@ class FakeAuthenticator implements DeviceAuthenticator {
 }
 
 class FakePrivacy extends PrivacyModeNotifier {
+  FakePrivacy([this.on = false]);
+  final bool on;
+
   @override
-  bool build() => false;
+  bool build() => on;
 }
 
 class FakeEndpoints extends EndpointsNotifier {
@@ -272,6 +275,7 @@ List<Override> vaultOverrides({
   Completer<void>? holdPropose,
   DateTime? clockNow,
   Object? relayError,
+  bool hideAmounts = false,
   List<rust.SpendingPolicy?>? created,
 }) => [
   vaultProvider.overrideWith(
@@ -289,7 +293,7 @@ List<Override> vaultOverrides({
           ..nextQuote = quote
           ..holdPropose = holdPropose,
   ),
-  privacyModeProvider.overrideWith(FakePrivacy.new),
+  privacyModeProvider.overrideWith(() => FakePrivacy(hideAmounts)),
   signerNamesProvider.overrideWithValue(names),
   endpointsProvider.overrideWith(FakeEndpoints.new),
   deviceAuthProvider.overrideWithValue(

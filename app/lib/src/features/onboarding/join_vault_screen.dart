@@ -207,6 +207,15 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
               color: colors.text.destructive,
             ),
           ),
+        if (info != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Its balance and payments are public.',
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+        ],
         if (info?.policy case final policy?) ...[
           const SizedBox(height: AppSpacing.md),
           PolicyRuleCard(

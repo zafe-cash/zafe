@@ -125,19 +125,21 @@ String askWho(
 }
 
 String askDetail(rust.ProposalInfo p, ChainClock? clock) {
-  final lines = [payeeLine(p)];
+  final lines = <String>[];
   if (p.stage == rust.ProposalStage.approved) {
     if (clock != null && p.expiryHeight > 0) {
-      lines.add('Send before ${clock.day(p.expiryHeight)}');
+      lines.insert(0, 'Send before ${clock.day(p.expiryHeight)}');
     }
   } else if (paymentWaits(p)) {
     final at = p.sendsAtHeight;
-    lines.add(
+    lines.insert(
+      0,
       clock == null || at == null
           ? 'Waits before it goes out'
           : 'Waits until ${clock.day(at)}',
     );
   }
+  lines.add(payeeLine(p));
   return lines.join('\n');
 }
 
@@ -257,7 +259,9 @@ List<PolicyAsk> policyAsks(
           change: change,
           who:
               '${memberLabel(change.author, me: me, names: names)} asks to change the policy',
-          detail: changeSummary(policy.now, change.policy),
+          detail: policy.nextHeight != null && change.policy == policy.now
+              ? 'Keep ${policyShort(policy.now)}, stopping the change'
+              : changeSummary(policy.now, change.policy),
         ),
 ];
 

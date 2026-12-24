@@ -21,11 +21,14 @@ enum PageAct {
 enum PageButtonStyle { filled, quiet, ghost }
 
 class PageButton {
-  const PageButton(this.act, this.style);
+  const PageButton(this.act, this.style, {this.sends = false});
   final PageAct act;
   final PageButtonStyle style;
+  final bool sends;
 
-  String get label => switch (act) {
+  String get label => sends ? 'Approve and send' : _label;
+
+  String get _label => switch (act) {
     PageAct.approve => 'Approve',
     PageAct.approveInstead => 'Approve instead',
     PageAct.cancel => 'Cancel payment',
@@ -98,6 +101,9 @@ String joinAnd(List<String> names) => names.isEmpty
     ? names.single
     : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
+String nameSome(List<String> names) =>
+    names.length > 3 ? 'another signer' : joinOr(names);
+
 String possessiveOr(List<String> names) =>
     joinOr([for (final n in names) "$n's"]);
 
@@ -169,14 +175,15 @@ String _canStillGoOut(PaymentPageInput input, {required bool untilThen}) {
       : '$lead can still go out $day.';
 }
 
-String _byThenOut(PaymentPageInput input) {
+String? _byThenOut(PaymentPageInput input) {
   final p = input.proposal;
   final by = input.day(p.approveByHeight);
   final out = input.day(p.sendsAtHeight);
-  return [
+  final text = [
     if (by.isNotEmpty) 'By $by.',
     if (out.isNotEmpty) 'Would go out $out.',
   ].join(' ');
+  return text.isEmpty ? null : text;
 }
 
 double? _approvalShare(PaymentPageInput input) {
@@ -227,6 +234,20 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
     rust.ProposalStage.waiting => true,
     _ => false,
   };
+  final failed = input.cancelFailed;
+  if (failed != null && model.alert == null) {
+    return PaymentPageModel(
+      title: model.title,
+      nextTitle: model.nextTitle,
+      nextBody: model.nextBody,
+      icon: model.icon,
+      ring: model.ring,
+      struck: model.struck,
+      note: model.note,
+      alert: PageAlert('The cancel wasn\'t sent', failed),
+      buttons: model.buttons,
+    );
+  }
   if (cancel == null || !live || model.alert != null) return model;
   return PaymentPageModel(
     title: model.title,
@@ -274,7 +295,11 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           ring: _approvalShare(input),
           buttons: [
             if (waits) const PageButton(PageAct.cancel, PageButtonStyle.quiet),
-            const PageButton(PageAct.approveInstead, PageButtonStyle.ghost),
+            PageButton(
+              PageAct.approveInstead,
+              PageButtonStyle.ghost,
+              sends: !waits && p.threshold - p.approvals.length <= 1,
+            ),
           ],
         );
       }
@@ -285,7 +310,13 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           nextTitle: 'Not approved by you yet',
           nextBody: by.isEmpty ? null : 'Approve by $by.',
           icon: AppIcons.warningCircle,
-          buttons: const [PageButton(PageAct.approve, PageButtonStyle.filled)],
+          buttons: [
+            PageButton(
+              PageAct.approve,
+              PageButtonStyle.filled,
+              sends: !waits && p.threshold - p.approvals.length <= 1,
+            ),
+          ],
         );
       }
       if (waits) {
@@ -303,7 +334,11 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextTitle: _needs(p),
         nextBody:
             pair ??
-            (rest.isEmpty ? null : 'Goes out when ${joinOr(rest)} approves.'),
+            (rest.isEmpty
+                ? null
+                : p.threshold - p.approvals.length > 1
+                ? 'Goes out when ${p.threshold - p.approvals.length} more approve.'
+                : 'Goes out when ${nameSome(rest)} approves.'),
         icon: AppIcons.users,
         buttons: [
           if (p.isMine && onlyMine)
@@ -373,8 +408,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         final again = p.isMine && onlyMine;
         return PaymentPageModel(
           title: 'Cancelling',
-          nextTitle: rest.isEmpty
-              ? 'Needs another signer\'s phone to open Zafe'
+          nextTitle: p.threshold - p.cancelSigners.length > 1
+              ? 'Needs ${p.threshold - p.cancelSigners.length} more signers to open Zafe'
+              : rest.isEmpty || rest.length > 3
+              ? 'Needs another signer to open Zafe'
               : 'Needs ${possessiveOr(rest)} phone to open Zafe',
           nextBody: _canStillGoOut(input, untilThen: true),
           icon: AppIcons.renew,
@@ -429,7 +466,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           icon: AppIcons.cross,
           struck: true,
           alert: PageAlert(
-            '${input.amount(p.holdsZat > BigInt.zero ? p.holdsZat : p.totalZat)} left the vault outside Zafe',
+            'The ${input.amount(p.holdsZat > BigInt.zero ? p.holdsZat : p.totalZat)} this payment held was spent outside Zafe',
             [if (when.isNotEmpty) '$when.', _ask(input, now: true)].join(' '),
           ),
         );

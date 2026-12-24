@@ -255,7 +255,10 @@ void main() {
       _info(changes: [_change('c5', policy: policyOf(200), mine: true)]),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Would apply $out. Lapses if nobody approves.'));
+    expect(
+      shown,
+      contains('Would apply $out. Lapses if not approved by then.'),
+    );
     expect(find.text('Change'), findsNothing);
   });
 
@@ -335,6 +338,28 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Applies when 2 of 3 approve'));
     expect(shown, isNot(contains('Looser')));
+  });
+
+  testWidgets('undoing a scheduled change reads as keeping the policy', (
+    tester,
+  ) async {
+    final info = rust.PolicyInfo(
+      height: tipHeight,
+      now: policy50,
+      countedZat: BigInt.zero,
+      nextHeight: heightAt(goesOut),
+      next: policyOf(200),
+      changes: [_change('undo', policy: policy50, waits: false)],
+    );
+    await _open(tester, '/spending-policy/change/undo', info);
+    final shown = shownText(tester);
+    expect(shown, contains('Keep 50'));
+    expect(shown, contains('Stops the change'));
+    expect(shown, contains('Limit 200'));
+    await _open(tester, '/spending-policy', info);
+    final view = shownText(tester);
+    expect(view, contains('Cancelling it needs 1 more approval'));
+    expect(find.text('Cancel the change (2 of 3)'), findsNothing);
   });
 }
 

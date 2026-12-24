@@ -212,12 +212,33 @@ class SpendingPolicyScreen extends ConsumerWidget {
           body: [
             '${changeSummary(now, open.policy)}.',
             if (starts != null && clock != null)
-              'Would apply ${clock.day(starts)}. Lapses if nobody approves.'
+              'Would apply ${clock.day(starts)}. Lapses if not approved by then.'
             else
               'Applies when approved.',
           ].join(' '),
           ring: 0,
         ),
+      );
+    }
+    final undo = nextHeight != null && open != null && open.policy == now
+        ? open
+        : null;
+    if (undo != null && top != null) {
+      final missing = k - undo.approvals.length;
+      top = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          top,
+          const SizedBox(height: AppSpacing.s),
+          AppTappable(
+            onTap: () => context.push('/spending-policy/change/${undo.id}'),
+            child: InfoStrip(
+              'Cancelling it needs $missing more approval${missing == 1 ? '' : 's'}',
+              body: 'Until then the change stays set.',
+              icon: AppIcons.users,
+            ),
+          ),
+        ],
       );
     }
     final busy = open != null || nextHeight != null;
@@ -261,7 +282,9 @@ class SpendingPolicyScreen extends ConsumerWidget {
     }
     return ZafeScreen(
       title: 'Spending policy',
-      bottom: nextHeight != null
+      bottom: undo != null
+          ? null
+          : nextHeight != null
           ? ActionButton(
               label: 'Cancel the change ($k of $n)',
               variant: AppButtonVariant.ghost,
@@ -717,6 +740,7 @@ class PolicyChangeScreen extends ConsumerWidget {
             : 'Lapses if not approved by ${clock.day(by)}.',
       );
     }
+    final keeps = policy.nextHeight != null && now != null && c.policy == now;
     final canApprove = changeOpen(c) && !c.approvedByMe;
     return ZafeScreen(
       title: 'Policy change',
@@ -773,7 +797,10 @@ class PolicyChangeScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        for (final part in changedParts(now, c.policy))
+        for (final part
+            in keeps
+                ? ['Keep ${policyShort(now)}']
+                : changedParts(now, c.policy))
           Text(
             part,
             textAlign: TextAlign.center,
@@ -781,25 +808,36 @@ class PolicyChangeScreen extends ConsumerWidget {
               color: colors.text.accent,
             ),
           ),
-        if (unchangedParts(now, c.policy).isNotEmpty) ...[
+        if (keeps) ...[
           const SizedBox(height: AppSpacing.xxs),
           Text(
-            unchangedParts(now, c.policy),
+            'Stops the change${clock == null ? '' : ' set for ${clock.day(policy.nextHeight!)}'}: ${changeSummary(now, policy.next)}',
             textAlign: TextAlign.center,
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),
           ),
-        ],
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          kindLabel(kind),
-          textAlign: TextAlign.center,
-          style: AppTypography.labelLarge.copyWith(
-            color: warn ? colors.text.warning : colors.text.brand,
-            fontWeight: FontWeight.w600,
+        ] else ...[
+          if (unchangedParts(now, c.policy).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              unchangedParts(now, c.policy),
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMedium.copyWith(
+                color: colors.text.secondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            kindLabel(kind),
+            textAlign: TextAlign.center,
+            style: AppTypography.labelLarge.copyWith(
+              color: warn ? colors.text.warning : colors.text.brand,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: AppSpacing.md),
         strip,
         const SizedBox(height: AppSpacing.md),

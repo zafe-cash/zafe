@@ -67,7 +67,7 @@ class ChainClock {
     final text = !ahead.isNegative && ahead < const Duration(hours: 24)
         ? '${t.day == now.day ? 'today' : 'tomorrow'}, around\u00a0${_two(t.hour)}:00'
         : dayOf(t);
-    return behind ? 'about $text' : text;
+    return behind && !text.contains('around') ? 'about $text' : text;
   }
 
   double share(int fromHeight, int toHeight) {

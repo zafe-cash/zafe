@@ -285,9 +285,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: hide
-                        ? fixedPrivacyMask()
-                        : ZecAmount.fromZatoshi(amountZat).receipt.amountText,
+                    text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
                     style: AppTypography.hero.copyWith(
                       color: colors.text.accent,
                     ),
