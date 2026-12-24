@@ -204,7 +204,27 @@ pub fn member_changes(
             eprintln!("tending member changes: {error}");
         }
         let views = overview::changes_of(desk).await?;
-        Ok(views.into_iter().map(member_change_info).collect())
+        let mut infos: Vec<MemberChangeInfo> = views.into_iter().map(member_change_info).collect();
+        let is_decided = infos.iter().any(|info| {
+            matches!(
+                info.stage,
+                MemberChangeStage::Approved | MemberChangeStage::Waiting | MemberChangeStage::Done
+            )
+        });
+        if is_decided {
+            for info in &mut infos {
+                let is_rival = matches!(
+                    info.stage,
+                    MemberChangeStage::WaitingForJoiners
+                        | MemberChangeStage::Open
+                        | MemberChangeStage::Lapsed
+                );
+                if is_rival {
+                    info.action = MemberChangeAction::Nothing;
+                }
+            }
+        }
+        Ok(infos)
     })
 }
 

@@ -35,6 +35,7 @@ class MemberChangesState {
 class MemberChangesNotifier extends Notifier<MemberChangesState> {
   bool _running = false;
   bool _again = false;
+  Completer<void>? _settled;
 
   @override
   MemberChangesState build() {
@@ -56,8 +57,15 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
-    if (source == null || vault.isLinked || _running) return;
+    if (source == null || vault.isLinked) return;
+    if (_running) {
+      _again = true;
+      return _settled?.future;
+    }
     _running = true;
+    final settled = Completer<void>();
+    _settled = settled;
+    final asked = vault.activeId;
     final url = ref.read(endpointsProvider).lightwalletdUrl;
     try {
       final changes = await rust.memberChanges(
@@ -70,7 +78,9 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       } catch (e) {
         debugPrint('late coins failed: ${describeError(e)}');
       }
-      state = MemberChangesState(changes: changes, late: late, loaded: true);
+      if (ref.read(vaultProvider).activeId == asked) {
+        state = MemberChangesState(changes: changes, late: late, loaded: true);
+      }
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
       state = MemberChangesState(
@@ -83,8 +93,9 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       _running = false;
       if (_again) {
         _again = false;
-        unawaited(refresh());
+        await refresh();
       }
+      settled.complete();
     }
   }
 }

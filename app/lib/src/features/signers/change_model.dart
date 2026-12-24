@@ -350,7 +350,11 @@ ChangePageModel changePage(ChangeInput input) {
     sub: sub,
     stripTitle: lapsed ? 'Not finished: nothing moved' : title,
     stripBody: lapsed
-        ? 'Its approval was cancelled or ran out of time. ${primary?.act == ChangeAct.approve ? 'Approve again to go ahead.' : 'To go ahead, propose it again.'}'
+        ? 'Its approval was cancelled or ran out of time. ${primary?.act == ChangeAct.approve
+              ? 'Approve again to go ahead.'
+              : c.action == rust.MemberChangeAction.waitForJoiners || c.action == rust.MemberChangeAction.nothing
+              ? 'To go ahead, propose it again.'
+              : 'It can be approved again.'}'
         : body,
     stripIcon: icon,
     warnings: warnings,

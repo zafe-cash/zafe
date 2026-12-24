@@ -357,7 +357,9 @@ class HomeView extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.s),
-                      if (vault.balance?.totalZat == BigInt.zero)
+                      if (vault.balance?.totalZat == BigInt.zero &&
+                          held == null &&
+                          !vault.isJoiningChange)
                         AppButton(
                           expand: true,
                           onPressed: () => context.push('/receive'),

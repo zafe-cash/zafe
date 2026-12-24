@@ -137,7 +137,16 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       if (mounted) setState(() => _blocked = const []);
     } on ZafeError catch (e) {
       final ids = inTheWay(e);
-      if (ids.isEmpty) rethrow;
+      if (ids.isEmpty) {
+        if (e.kind == ZafeErrorKind.proposeChangeAgain) {
+          throw ZafeError(
+            kind: ZafeErrorKind.other,
+            message: e.message,
+            endpoint: e.endpoint,
+          );
+        }
+        rethrow;
+      }
       if (mounted) {
         setState(() => _blocked = ids);
         showInTheWay(_wayKey);
@@ -185,6 +194,8 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                 ActionButton(
                   label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
                   doneLabel: 'Proposed',
+                  errorFallback:
+                      'Couldn\'t propose this now. If the spending policy is changing, try again once it has.',
                   onPressed: () => _propose(k),
                   onDone: () {
                     final proposed = _proposed;
@@ -600,7 +611,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       throw const ActionCancelled();
     }
     try {
-      await _actions.approve(widget.id);
+      try {
+        await _actions.approve(widget.id);
+      } on ZafeError catch (e) {
+        if (e.kind != ZafeErrorKind.saveNextVaultFirst) rethrow;
+        _backedUp = false;
+        await _backUp();
+        await _actions.approve(widget.id);
+      }
       if (mounted) setState(() => _blocked = const []);
     } on ZafeError catch (e) {
       final ids = inTheWay(e);

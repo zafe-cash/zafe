@@ -29,7 +29,8 @@ class ReceiveScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (isDesktopPlatform) return const DeskReceive();
     final colors = context.colors;
-    final summary = ref.watch(vaultProvider).summary;
+    final vault = ref.watch(vaultProvider);
+    final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
     final found = ref.watch(vaultAddressProvider);
     final address = found.value;
@@ -71,6 +72,12 @@ class ReceiveScreen extends ConsumerWidget {
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (vault.isJoiningChange && vault.balance?.totalZat == BigInt.zero)
+          const AlertCard(
+            'Not a signer yet',
+            body:
+                'The signers haven\'t approved. Don\'t give out this address until the vault\'s money has arrived.',
+          ),
         if (held case final change?)
           AlertCard(
             change.stage == MemberChangeStage.done

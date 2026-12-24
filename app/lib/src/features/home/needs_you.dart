@@ -299,7 +299,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
       for (final late in changes.late)
-        if (!late.isStuck)
+        if (!late.isStuck && !ref.watch(vaultProvider).isJoiningChange)
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
         RequestCard(
