@@ -4,13 +4,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${ZAFE_HARNESS_DIR:-$HOME/.cache/zafe-harness}
 export ZAFE_RELAY=http://127.0.0.1:8787
-ZAFE="$ROOT/target/debug/zafe"
+BIN=${CARGO_TARGET_DIR:-$ROOT/target}/debug
+ZAFE="$BIN/zafe"
 member() { local who=$1; shift; "$ZAFE" --home "$WORK/$who" "$@"; }
 others() { cat "$WORK/others"; }
 
 relay_up() {
   ZAFE_RELAY_LISTEN=127.0.0.1:8787 ZAFE_RELAY_DB="$WORK/relay.sqlite" \
-    nohup "$ROOT/target/debug/zafe-relay" >> "$WORK/relay.log" 2>&1 &
+    nohup "$BIN/zafe-relay" >> "$WORK/relay.log" 2>&1 &
   echo $! > "$WORK/relay.pid"
   for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/8787) 2>/dev/null && break; sleep 0.2; done
   adb reverse tcp:8787 tcp:8787

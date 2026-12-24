@@ -474,8 +474,9 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       return PaymentPageModel(
         title: 'Not sent',
         nextTitle: 'It can\'t go out',
-        nextBody:
-            '${input.describe(spender.id)} went out instead${when.isEmpty ? '' : ', $when'}.',
+        nextBody: spender.kind == rust.SpenderKind.memberChange
+            ? 'Dropped when the signers changed${when.isEmpty ? '' : ', $when'}.'
+            : '${input.describe(spender.id)} went out instead${when.isEmpty ? '' : ', $when'}.',
         icon: AppIcons.cross,
         struck: true,
         buttons: _again(PageButtonStyle.filled),

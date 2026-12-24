@@ -310,6 +310,29 @@ void main() {
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _filled)]);
   });
 
+  test('dropped by a change of signers says so and names no payment', () {
+    final at = DateTime(2026, 12, 24, 10, 2);
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [me],
+          stage: rust.ProposalStage.lost,
+          settled: at,
+          spender: const rust.SpenderInfo(
+            kind: rust.SpenderKind.memberChange,
+            id: 'move',
+          ),
+        ),
+      ),
+    );
+    expect(m.title, 'Not sent');
+    expect(m.nextBody, 'Dropped when the signers changed, ${momentOf(at)}.');
+    expect(m.alert, isNull);
+    expect(m.buttons, const [PageButton(PageAct.proposeAgain, _filled)]);
+  });
+
   test('money that left another way is an alert with no button', () {
     final m = paymentPage(
       inputOf(
