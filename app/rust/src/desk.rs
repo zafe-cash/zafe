@@ -154,6 +154,10 @@ impl Seat {
         })
     }
 
+    pub fn last_read_at(&self) -> Option<u64> {
+        self.files.last_read_at()
+    }
+
     pub fn last_seen(&self) -> Result<Option<Overview>, ZafeError> {
         let relay = vault_relay(&self.material);
         Ok(payments::last_seen(

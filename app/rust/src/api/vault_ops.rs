@@ -418,6 +418,7 @@ fn balance_in(seen: &Overview) -> Balance {
 }
 
 pub struct LastSeen {
+    pub at_secs: Option<u64>,
     pub balance: Balance,
     pub proposals: Vec<ProposalInfo>,
     pub received: Vec<ReceivedInfo>,
@@ -427,6 +428,7 @@ pub struct LastSeen {
 pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
     let seat = source.seat()?;
     Ok(seat.last_seen()?.map(|seen| LastSeen {
+        at_secs: seat.last_read_at(),
         balance: balance_in(&seen),
         proposals: proposals_in(&seen, &seat),
         received: received_in(&seen),

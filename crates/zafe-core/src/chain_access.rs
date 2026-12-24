@@ -144,6 +144,7 @@ pub struct ReadyPayment {
 struct ChainCopy {
     addresses: Vec<String>,
     height: u32,
+    time_secs: u64,
     pace: (u32, u64),
     mined: Vec<(u32, Vec<u8>)>,
     times: BTreeMap<u32, u64>,
@@ -296,6 +297,15 @@ impl VaultFiles {
             .map_err(files)
     }
 
+    pub fn last_read_at(&self) -> Option<u64> {
+        fs::metadata(self.dir.join(state_dir::CHAIN_COPY))
+            .and_then(|found| found.modified())
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|since| since.as_secs())
+    }
+
     pub(crate) fn key(&self) -> &FileKey {
         &self.key
     }
@@ -371,7 +381,7 @@ pub fn chain_from_copy(
         chain: Chain::new(network, None),
         tip: Tip {
             height: copy.height,
-            time_secs: copy.pace.1,
+            time_secs: copy.time_secs,
         },
         history: read_history(vaults, &mined)?,
         times: copy.times,
@@ -452,6 +462,7 @@ pub async fn read_chain<S: ChainServer>(
             &ChainCopy {
                 addresses,
                 height: tip.height,
+                time_secs: tip.time_secs,
                 pace: (pace.height, pace.time_secs),
                 mined: mined
                     .into_iter()

@@ -193,6 +193,11 @@ async fn without_a_connection_the_phone_shows_what_it_last_saw() {
     assert_ne!(live, offline);
     assert_eq!(stored(&world.members[2]).unwrap(), live);
 
+    world.chain.set(|node| node.later_secs += 3_600);
+    world.chain.mine(1);
+    let slow = world.members[2].overview().await;
+    assert_eq!(stored(&world.members[2]).unwrap().tip, slow.tip);
+
     std::fs::remove_dir_all(world.members[2].files.path()).unwrap();
     assert!(stored(&world.members[2]).is_none());
 }

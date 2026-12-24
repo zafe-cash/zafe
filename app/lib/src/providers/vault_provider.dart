@@ -632,9 +632,12 @@ class VaultNotifier extends Notifier<VaultState> {
   Future<void> _showLastSeen(String vaultId, ops.VaultSource source) async {
     if (source.kind != ops.VaultSourceKind.member) return;
     try {
-      final at = (await VaultSummaries.read(vaultId)).syncedAt;
       final stored = await ops.lastSeen(source: source);
       if (stored == null || state.activeId != vaultId) return;
+      final secs = stored.atSecs;
+      final at = secs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(secs.toInt() * 1000);
       ref.read(lastSeenProvider.notifier).show(vaultId, stored);
       if (state.balances.containsKey(vaultId)) return;
       state = state.copyWith(

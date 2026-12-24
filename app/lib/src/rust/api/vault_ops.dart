@@ -255,12 +255,14 @@ class CancelResult {
 }
 
 class LastSeen {
+  final BigInt? atSecs;
   final Balance balance;
   final List<ProposalInfo> proposals;
   final List<ReceivedInfo> received;
   final PolicyInfo policy;
 
   const LastSeen({
+    this.atSecs,
     required this.balance,
     required this.proposals,
     required this.received,
@@ -269,6 +271,7 @@ class LastSeen {
 
   @override
   int get hashCode =>
+      atSecs.hashCode ^
       balance.hashCode ^
       proposals.hashCode ^
       received.hashCode ^
@@ -279,6 +282,7 @@ class LastSeen {
       identical(this, other) ||
       other is LastSeen &&
           runtimeType == other.runtimeType &&
+          atSecs == other.atSecs &&
           balance == other.balance &&
           proposals == other.proposals &&
           received == other.received &&

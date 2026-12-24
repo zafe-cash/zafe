@@ -5304,13 +5304,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LastSeen dco_decode_last_seen(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return LastSeen(
-      balance: dco_decode_balance(arr[0]),
-      proposals: dco_decode_list_proposal_info(arr[1]),
-      received: dco_decode_list_received_info(arr[2]),
-      policy: dco_decode_policy_info(arr[3]),
+      atSecs: dco_decode_opt_box_autoadd_u_64(arr[0]),
+      balance: dco_decode_balance(arr[1]),
+      proposals: dco_decode_list_proposal_info(arr[2]),
+      received: dco_decode_list_received_info(arr[3]),
+      policy: dco_decode_policy_info(arr[4]),
     );
   }
 
@@ -6688,11 +6689,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   LastSeen sse_decode_last_seen(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_atSecs = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_balance = sse_decode_balance(deserializer);
     var var_proposals = sse_decode_list_proposal_info(deserializer);
     var var_received = sse_decode_list_received_info(deserializer);
     var var_policy = sse_decode_policy_info(deserializer);
     return LastSeen(
+      atSecs: var_atSecs,
       balance: var_balance,
       proposals: var_proposals,
       received: var_received,
@@ -8377,6 +8380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_last_seen(LastSeen self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_u_64(self.atSecs, serializer);
     sse_encode_balance(self.balance, serializer);
     sse_encode_list_proposal_info(self.proposals, serializer);
     sse_encode_list_received_info(self.received, serializer);
