@@ -1059,7 +1059,7 @@ void main() {
       ('411', const Size(411, 891), 1, 2, AppThemeData.dark),
     ];
     for (final c in _cases()) {
-      if (only != null && !c.name.contains(only)) continue;
+      if (only != null && !only.split(',').any(c.name.contains)) continue;
       for (final (tag, size, scale, ratio, theme) in variants) {
         tester.view.devicePixelRatio = ratio;
         tester.view.physicalSize = size * ratio;
