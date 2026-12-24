@@ -38,6 +38,8 @@ import 'features/settings/settings_screen.dart';
 import 'features/settings/vault_server_screen.dart';
 import 'features/settings/zcash_server_screen.dart';
 import 'features/policy/spending_policy_screen.dart';
+import 'features/signers/change_screens.dart';
+import 'features/signers/join_change_screen.dart';
 import 'features/settings/vault_protection_screen.dart';
 import 'providers/device_lock_provider.dart';
 import 'providers/tor_provider.dart';
@@ -332,8 +334,45 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/setup',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: SetupScreen()), desk: true),
+      pageBuilder: (_, _) => ref.read(vaultProvider).isJoiningChange
+          ? page(const SecureScreen(child: JoinChangeScreen()))
+          : page(const SecureScreen(child: SetupScreen()), desk: true),
+    ),
+    GoRoute(path: '/joined', pageBuilder: (_, _) => page(const JoinedScreen())),
+    GoRoute(
+      path: '/signers/change',
+      pageBuilder: (_, state) => page(
+        ChangePlanScreen(
+          leaving: [?state.uri.queryParameters['leave']],
+          joining: int.tryParse(state.uri.queryParameters['join'] ?? '') ?? 0,
+        ),
+      ),
+    ),
+    GoRoute(
+      path: '/signers/change/:id',
+      pageBuilder: (_, state) =>
+          page(ChangeScreen(id: state.pathParameters['id']!)),
+      routes: [
+        GoRoute(
+          path: 'invite',
+          pageBuilder: (_, state) => page(
+            SecureScreen(
+              child: ChangeInviteScreen(id: state.pathParameters['id']!),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: 'words/:joiner',
+          pageBuilder: (_, state) => page(
+            SecureScreen(
+              child: ChangeWordsScreen(
+                id: state.pathParameters['id']!,
+                joiner: state.pathParameters['joiner']!,
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
     StatefulShellRoute.indexedStack(
       builder: (_, _, shell) => isDesktopPlatform
@@ -472,6 +511,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/signers',
         '/vault-protection',
         '/spending-policy',
+        '/joined',
         '/vaults',
         '/export',
         '/activity',

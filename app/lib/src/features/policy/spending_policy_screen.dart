@@ -132,6 +132,15 @@ void showEnforcedSheet(
               'The others can remove them in Signers. That takes $threshold of $members.',
           last: true,
         ),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.ghost,
+          onPressed: () {
+            Navigator.of(sheet).pop();
+            context.go('/signers');
+          },
+          child: const Text('Open Signers'),
+        ),
       ],
     ),
   ),

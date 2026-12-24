@@ -1,3 +1,6 @@
+import '../../providers/member_changes_provider.dart';
+import '../signers/change_model.dart';
+import '../signers/change_screens.dart' show changeInputOf;
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -146,6 +149,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ref.watch(activeVaultNameProvider) ??
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         '';
+    final changes = ref.watch(memberChangesProvider);
     final move = moveRequest(ref.watch(relayMoveProvider));
     final now = DateTime.now();
     final linkRecords = ref.watch(linkedComputersProvider).records;
@@ -168,7 +172,11 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           ref.watch(policyProvider).value,
           me: me,
           names: names,
-        ).length;
+        ).length +
+        changes.changes
+            .where((c) => changeCard(changeInputOf(ref, c))?.needsMe ?? false)
+            .length +
+        changes.late.where((l) => !l.isStuck).length;
     final stacks = waiting >= NeedsYou.stackFrom;
     if (!stacks && _open) _open = false;
     var first = true;
@@ -182,6 +190,9 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       };
     }
 
+    final changeCards = [
+      for (final c in changes.changes) ?changeCard(changeInputOf(ref, c)),
+    ];
     final clock = ref.watch(chainClockProvider);
     final asks = policyAsks(
       ref.watch(policyProvider).value,
@@ -274,6 +285,38 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onAction: p.stage == rust.ProposalStage.approved
                 ? () => NeedsYou._send(context, ref, p.id)
                 : () => openProposal(context, p.id),
+          ),
+      for (final card in changeCards)
+        if (card.needsMe)
+          RequestCard(
+            key: ValueKey('change:${card.id}'),
+            tileKey: changes.byId(card.id)!.proposer,
+            who: card.title,
+            detail: card.detail,
+            action: 'Review',
+            onTap: tap(() => context.push('/signers/change/${card.id}')),
+            onAction: () => context.push('/signers/change/${card.id}'),
+          ),
+      for (final late in changes.late)
+        if (!late.isStuck)
+          RequestCard(
+            key: ValueKey('late:${late.address}'),
+            tileKey: me ?? '',
+            who: lateTitle(late),
+            detail: lateBody(late),
+            action: 'Move it here',
+            onTap: tap(() {}),
+            onAction: () async {
+              if (!await confirmUnlock(
+                context,
+                ref,
+                reason: 'Move this money to the vault',
+                action: 'Move',
+              )) {
+                return;
+              }
+              await ref.read(memberChangeActionsProvider).moveLate();
+            },
           ),
       for (final ask in asks)
         RequestCard(

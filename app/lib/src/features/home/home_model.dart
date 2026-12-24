@@ -17,7 +17,9 @@ class ProgressItem {
     this.icon = AppIcons.time,
     this.amountZat,
     this.proposalId,
+    this.route,
   });
+  final String? route;
 
   final String key;
   final String title;

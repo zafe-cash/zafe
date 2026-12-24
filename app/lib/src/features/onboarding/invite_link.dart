@@ -83,7 +83,9 @@ String? extractInvite(String text, {String linkHost = kZafeLinkHost}) {
 }
 
 String? _inviteIn(String token, String linkHost) {
-  if (token.startsWith(_rawInvitePrefix)) return token;
+  if (token.startsWith(_rawInvitePrefix) || token.startsWith('zafe-join-v')) {
+    return token;
+  }
   final lower = token.toLowerCase();
   final isSchemeLink = _kInviteLinkSchemes.any((s) => lower.startsWith('$s:'));
   if (!isSchemeLink && !lower.startsWith('https:')) {

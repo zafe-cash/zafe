@@ -1,3 +1,7 @@
+import '../../providers/member_changes_provider.dart';
+import '../signers/change_model.dart';
+import '../signers/change_screens.dart' show changeInputOf;
+import '../signers/join_change_screen.dart' show JoinBackupCard;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -208,7 +212,22 @@ class HomeView extends ConsumerWidget {
     final policy = ref.watch(policyProvider).value;
     final offline = isOffline(failure);
     final syncedAt = vault.syncedAt[vault.activeId];
-    final progress = inProgress(proposals.items, clock: clock, policy: policy);
+    final changes = ref.watch(memberChangesProvider);
+    final moving = changes.changes.any(changeHoldsPayments);
+    final progress = [
+      ...inProgress(proposals.items, clock: clock, policy: policy),
+      for (final c in changes.changes)
+        if (changeCard(changeInputOf(ref, c)) case final card?
+            when !card.needsMe)
+          ProgressItem(
+            key: 'change:${card.id}',
+            title: card.title,
+            detail: card.detail,
+            ring: card.ring,
+            icon: AppIcons.users,
+            route: '/signers/change/${card.id}',
+          ),
+    ];
     final notices = cancelNotices(
       proposals.items,
       me: vault.myKeyHex,
@@ -336,7 +355,7 @@ class HomeView extends ConsumerWidget {
                           builder: (context) {
                             final pay = AppButton(
                               expand: true,
-                              onPressed: offline
+                              onPressed: offline || moving
                                   ? null
                                   : () => context.push('/send'),
                               leading: const AppIcon(AppIcons.plane, size: 20),
@@ -384,6 +403,19 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      const JoinBackupCard(),
+                      if (moving) ...[
+                        const InfoStrip(
+                          'No new payments until the vault has moved',
+                          icon: AppIcons.users,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      for (final late in changes.late)
+                        if (late.isStuck) ...[
+                          AlertCard(lateTitle(late), body: lateBody(late)),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                       for (final notice in notices) ...[
                         AlertCard(
                           notice.title,
