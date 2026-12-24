@@ -265,17 +265,18 @@ decisions meet: a cancel is always completed, and a change that could strand mon
 Example, tested (`one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands_nothing`): a 3
 of 4 that removes two members, so two of the old three-needed stay. The member being removed proposes a
 payment and asks for its cancel. While that cancel is pending the others' approvals are refused; their
-apps complete the cancel, and 30 blocks later (about 40 minutes) they can approve. If the leaver does the
+apps complete the cancel, and 30 blocks later (about 13 minutes at 25 seconds a block) they can approve. If the leaver does the
 same again after the third approval, the one transaction of the move loses a coin and the change lapses:
 three more taps. In the test each round cost the leaver five log entries and the vault two cancel fees;
 over three rounds the others tapped nine times and the money never left the old address. With a policy each round can also
 wait out the delay before it fails. The leaver can go on as long as they are a member.
 
-Ways out today: make the change in two steps (first one that keeps k old members, which the leaver can't
-stop, then the next), or accept the delay. Ways to close it, for the owner: don't complete the cancel of a
-payment logged after a change got its k-th approval (no honest member proposes or approves a payment
-then, so it can't go out; but it is a cancel the app would refuse), or let such a change finish with the
-coin left behind (it would be stranded).
+This is accepted, because there is a way out: **first remove the member who stalls, alone.** Removing one
+member of a vault with more members than k keeps at least k of the old members, and such a change can't
+be stopped by the member it removes (above). Then make the change that was wanted; nobody is left to
+stall it. Tested with a 3 of 5 where three are to leave and one of them stalls
+(`the_others_remove_a_member_who_stalls_alone_and_then_finish`). When the vault has exactly k members,
+every member can refuse any change anyway, so there is nothing to protect.
 
 ## Crashes and phones that are off
 
@@ -466,8 +467,8 @@ alert for spends from before the first coin reached N.
 - A set number is used by every proposal. A member who proposes 20 changes uses up the keys a member who
   is away logged ahead; changes that keep that member wait until their app is opened.
 - **When fewer than k old members stay, one member who is leaving can hold the change up** by proposing
-  payments and asking for their cancels ("What members who are leaving can still do"). Nothing is
-  stranded. Not decided how to close it.
+  payments and asking for their cancels. Nothing is stranded, and the others first remove that member
+  alone ("What members who are leaving can still do").
 - A payment's change comes back as up to four coins, and a cancel built by other software may split its
   coin in four as well, so a vault's coins multiply with use.
 - When fewer than k old members stay and the coins worth moving don't fit one transaction (more than 18

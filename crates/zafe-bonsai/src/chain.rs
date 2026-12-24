@@ -4,6 +4,7 @@ use zcash_protocol::consensus::{
 
 pub const BLOCKS_PER_HOUR: u32 = 144;
 pub const BLOCKS_PER_DAY: u32 = 24 * BLOCKS_PER_HOUR;
+pub const BLOCK_SECS: u64 = 3600 / BLOCKS_PER_HOUR as u64;
 const PACE_PERCENT: u64 = 3;
 const PACE_BLOCKS: u64 = 3 * BLOCKS_PER_HOUR as u64;
 pub const TIP_LEAD_BLOCKS: u32 = BLOCKS_PER_HOUR / 2;

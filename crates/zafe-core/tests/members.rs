@@ -3164,11 +3164,14 @@ async fn the_rest_follows_as_late_money(world: &mut World, stay: &[usize]) -> u6
         assert!(world.members[*member].follow().await.unwrap());
     }
     for member in stay {
-        world.members[*member]
+        let moved = world.members[*member]
             .at(async |desk| desk.move_late_coins(&mut rng()).await)
             .await
-            .unwrap()
             .unwrap();
+        assert!(
+            matches!(moved, Ok(_) | Err(PayError::NoLateCoins)),
+            "{moved:?}"
+        );
     }
     world.chain.mine(1);
     assert_eq!(late(&mut world.members[stay[0]]).await, []);
@@ -4197,6 +4200,83 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
     assert_eq!(taps, 9);
     assert!(world.members[0].total().await > 99 * ZEC);
     assert_eq!(late(&mut world.members[0]).await, []);
+}
+
+async fn approved_and_mined(world: &mut World, change: [u8; 32], approvers: &[usize]) {
+    for member in approvers {
+        world.members[*member].approve_change(change).await.unwrap();
+    }
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[approvers[0]].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[approvers[0]].sync().await;
+    world.chain.mine(1);
+}
+
+#[tokio::test]
+async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
+    let mut world = world((3, 5), 217, Some(policy()), &[60 * ZEC, 40 * ZEC]).await;
+    let pk = |world: &World, member: usize| world.members[member].pk();
+    let three = [pk(&world, 2), pk(&world, 3), pk(&world, 4)];
+    let wanted = world.members[0].propose(&three, 0, 2).await.unwrap();
+    agree(&mut world, wanted, &[0, 1]).await;
+    let theirs = world.members[4].pay(15 * ZEC).await.unwrap();
+    world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+    assert!(matches!(
+        world.members[0].approve_change(wanted).await,
+        Err(PayError::PaymentsInTheWay(_))
+    ));
+
+    let staller = [pk(&world, 4)];
+    let alone = world.members[0].propose(&staller, 0, 3).await.unwrap();
+    agree(&mut world, alone, &[0, 1, 2, 3]).await;
+    for member in 0..3 {
+        world.members[member].approve_change(alone).await.unwrap();
+    }
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[0].change(alone).await
+    else {
+        panic!("the move waits");
+    };
+    let mut again = None;
+    for coin in 0..8 {
+        if again.is_none() {
+            again = their_payment(&mut world.members[4], 11 * ZEC, coin).await;
+        }
+    }
+    world.members[4]
+        .log(&ask_to_cancel(again.unwrap()))
+        .await
+        .unwrap();
+    for member in 0..4 {
+        world.members[member].sync().await;
+    }
+    world.chain.mine_to(moves_at);
+    world.members[0].sync().await;
+    world.chain.mine(31);
+    assert!(matches!(
+        world.members[0].change(alone).await,
+        ChangeStatus::Done { .. }
+    ));
+    let arrived = the_rest_follows_as_late_money(&mut world, &[0, 1, 2, 3]).await;
+    assert!(arrived > 99 * ZEC, "{arrived}");
+    world.chain.mine(31);
+
+    let two = [pk(&world, 2), pk(&world, 3)];
+    let last = world.members[0].propose(&two, 0, 2).await.unwrap();
+    agree(&mut world, last, &[0, 1]).await;
+    approved_and_mined(&mut world, last, &[0, 1, 2]).await;
+    for member in [0, 1] {
+        assert!(world.members[member].follow().await.unwrap());
+    }
+    assert!(world.members[0].total().await > 99 * ZEC);
+    assert_eq!(late(&mut world.members[0]).await, []);
+    assert_eq!(world.members[0].material.descriptor.members.len(), 2);
 }
 
 async fn their_payment(member: &mut Member, amount: u64, coin: usize) -> Option<TxId> {
