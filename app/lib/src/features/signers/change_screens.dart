@@ -39,13 +39,15 @@ import 'change_model.dart';
 
 ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
   final vault = ref.watch(vaultProvider);
-  final policy = ref.watch(policyProvider).value?.now;
+  final loaded = ref.watch(policyProvider);
+  final policy = loaded.value?.now;
   return ChangeInput(
     change: change,
     me: vault.myKeyHex,
     names: ref.watch(signerNamesProvider),
     clock: ref.watch(chainClockProvider),
     waitDays: policy == null ? null : policy.delayDays + 1,
+    policyKnown: loaded.hasValue,
     vaultName:
         ref.watch(activeVaultNameProvider) ??
         vault.summary?.name ??
@@ -165,7 +167,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                 context.pushReplacement(
                   proposed.invite == null
                       ? '/signers/change/${proposed.id}'
-                      : '/signers/change/${proposed.id}/invite',
+                      : '/signers/change/${proposed.id}/invite?new=1',
                 );
               },
             ),
@@ -247,7 +249,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             ),
           ),
         ],
-        if (k == n) ...[
+        if (k == n && summary.threshold != summary.members.length) ...[
           const SizedBox(height: AppSpacing.xs),
           PageNote(
             'Every signer must approve every payment. One phone lost without a backup locks the vault.',
@@ -269,10 +271,11 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         ),
         PointRow(
           icon: AppIcons.time,
-          title: policy == null
-              ? 'The money moves when ${summary.threshold} of ${summary.members.length} approve'
-              : 'The money moves ${policy.delayDays + 1} days after ${summary.threshold} of ${summary.members.length} approve',
-          body: 'No new payments from approval until it has moved.',
+          title:
+              'The money moves after ${summary.threshold} of ${summary.members.length} approve',
+          body: policy == null
+              ? 'No new payments from approval until it has moved.'
+              : 'After the policy\'s wait. No new payments from approval until it has moved.',
         ),
         PointRow(
           icon: AppIcons.lock,
@@ -280,7 +283,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
               ? 'Safety words, then new backups'
               : 'New backups first',
           body: widget.joining > 0
-              ? 'Each signer compares four words with the newcomer and saves a new backup before approving.'
+              ? 'Each signer compares four words with the new signer and saves a new backup before approving.'
               : 'Each signer saves a new backup before approving.',
           last: true,
         ),
@@ -290,8 +293,9 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
 }
 
 class ChangeInviteScreen extends ConsumerWidget {
-  const ChangeInviteScreen({super.key, required this.id});
+  const ChangeInviteScreen({super.key, required this.id, this.fresh = false});
   final String id;
+  final bool fresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -304,22 +308,29 @@ class ChangeInviteScreen extends ConsumerWidget {
       title: 'Invite',
       bottom: AppButton(
         expand: true,
-        onPressed: () => context.pushReplacement('/signers/change/$id'),
+        onPressed: () => !fresh && context.canPop()
+            ? context.pop()
+            : context.pushReplacement('/signers/change/$id'),
         child: const Text('Done'),
       ),
       children: [
-        FutureBuilder<String?>(
-          future: ref.read(memberChangeActionsProvider).invite(id),
-          builder: (context, snap) {
-            final invite = snap.data;
-            if (snap.connectionState != ConnectionState.done) {
+        Builder(
+          builder: (context) {
+            final snap = ref.watch(changeInviteProvider(id));
+            final invite = snap.value;
+            if (snap.isLoading) {
               return Center(
                 child: AppLoadingIcon(size: 24, color: colors.icon.muted),
               );
             }
             if (invite == null) {
-              return const InfoStrip(
-                'The invite is on the phone that proposed this',
+              return InfoStrip(
+                snap.hasError
+                    ? zafeErrorMessage(
+                        snap.error!,
+                        fallback: 'Couldn\'t reach the server.',
+                      )
+                    : 'This change has no invite',
                 icon: AppIcons.warningCircle,
               );
             }
@@ -395,6 +406,10 @@ class ChangeWordsScreen extends ConsumerWidget {
     }
     final words = info?.words;
     final actions = ref.read(memberChangeActionsProvider);
+    final me = ref.watch(vaultProvider).myKeyHex;
+    final mine = change?.proposer == me;
+    final canDismiss =
+        mine && change?.stage == rust.MemberChangeStage.waitingForJoiners;
     void leave() =>
         context.canPop() ? context.pop() : context.go('/signers/change/$id');
     if (words == null) {
@@ -420,7 +435,17 @@ class ChangeWordsScreen extends ConsumerWidget {
             label: 'They match',
             icon: AppIcons.check,
             doneLabel: 'Confirmed',
-            onPressed: () => actions.confirmWords(id, joiner, words),
+            onPressed: () async {
+              if (!await confirmUnlock(
+                context,
+                ref,
+                reason: 'Confirm these safety words',
+                action: 'Confirm',
+              )) {
+                throw const ActionCancelled();
+              }
+              await actions.confirmWords(id, joiner, words);
+            },
             onDone: leave,
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -429,13 +454,16 @@ class ChangeWordsScreen extends ConsumerWidget {
             variant: AppButtonVariant.ghost,
             ask: () => showCancelConfirm(
               context,
-              title: 'The words differ?',
-              body:
-                  'Someone else may hold the invite. This removes them, and the real newcomer can join again.',
-              confirmLabel: 'They differ',
+              title: canDismiss ? 'The words differ?' : 'Don\'t approve',
+              body: canDismiss
+                  ? 'Someone else may hold the invite. This removes them, and the new signer can join again.'
+                  : mine
+                  ? 'Someone else may hold the invite. Take this change back and propose it again.'
+                  : 'Someone else may hold the invite. Tell ${memberLabel(change?.proposer ?? '', me: me, names: ref.read(signerNamesProvider))}: only they can take this change back.',
+              confirmLabel: canDismiss ? 'They differ' : 'OK',
             ),
             act: () async {
-              await actions.dismiss(id, joiner);
+              if (canDismiss) await actions.dismiss(id, joiner);
               leave();
               return true;
             },
@@ -482,7 +510,7 @@ class ChangeWordsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.s),
               Text(
-                'Ask the new signer to read theirs to you, on a call or in person.',
+                'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person.',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodySmall.copyWith(
                   color: colors.text.secondary,
@@ -521,13 +549,18 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   Future<bool> _unlock(String reason, String action) =>
       confirmUnlock(context, ref, reason: reason, action: action);
 
+  bool _backedUp = false;
+
   Future<void> _backUp() async {
-    await _actions.saveNext(widget.id);
-    if (!mounted) return;
-    await context.push('/export');
-    final id = ref.read(vaultProvider).activeId;
-    if (id == null || !(await VaultSummaries.read(id)).backedUp) {
-      throw const ActionCancelled();
+    if (!_backedUp) {
+      await _actions.saveNext(widget.id);
+      if (!mounted) return;
+      await context.push('/export');
+      final id = ref.read(vaultProvider).activeId;
+      if (id == null || !(await VaultSummaries.read(id)).backedUp) {
+        throw const ActionCancelled();
+      }
+      _backedUp = true;
     }
     await _actions.ready(widget.id);
   }
@@ -551,6 +584,9 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   }
 
   Future<void> _follow() async {
+    if (!await _unlock('Switch to the new vault', 'Switch')) {
+      throw const ActionCancelled();
+    }
     if (!await _actions.follow()) {
       if (mounted) {
         setState(() => _note = 'Not yet. Try again in a few minutes.');
@@ -684,9 +720,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         children: [
           const SizedBox(height: 120),
           Center(
-            child: changes.loaded
+            child: changes.loaded || changes.error != null
                 ? Text(
-                    'This change is over',
+                    changes.loaded ? 'This change is over' : changes.error!,
+                    textAlign: TextAlign.center,
                     style: AppTypography.bodyMedium.copyWith(
                       color: colors.text.secondary,
                     ),
@@ -752,7 +789,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           model.stripTitle,
           body: model.stripBody,
           icon: model.stripIcon,
-          ring: model.ring,
         ),
         for (final warning in model.warnings) ...[
           const SizedBox(height: AppSpacing.s),
@@ -782,8 +818,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                       me: me,
                       name: names.nameOf(key),
                       trailing: SignerTag(
-                        label: j.confirmedByMe ? 'Joins' : 'Not compared',
-                        color: j.confirmedByMe
+                        label: j.confirmedByMe || !changeOpen(c)
+                            ? 'Joins'
+                            : 'Not compared',
+                        color: j.confirmedByMe || !changeOpen(c)
                             ? colors.text.brand
                             : colors.text.warning,
                         background: colors.background.neutralSubtleOpacity,

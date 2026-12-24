@@ -14,9 +14,13 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
+import '../payments/payment_widgets.dart' show AlertCard;
+import '../signers/change_model.dart' show changeHoldsPayments;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -59,9 +63,24 @@ class ReceiveScreen extends ConsumerWidget {
     final compact =
         '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
 
+    MemberChangeInfo? held;
+    for (final c in ref.watch(memberChangesProvider).changes) {
+      if (changeHoldsPayments(c)) held = c;
+    }
+
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (held case final change?)
+          AlertCard(
+            change.stage == MemberChangeStage.done
+                ? 'This is the old address'
+                : 'This address is being replaced',
+            body: change.lateCoinsCanFollow
+                ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
+                : 'Signers are changing. Money sent here after the move can\'t be moved.',
+            onTap: () => context.push('/signers/change/${change.id}'),
+          ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: ConstrainedBox(

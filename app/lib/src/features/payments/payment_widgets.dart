@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/network_config.dart';
+import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
@@ -541,6 +542,7 @@ enum _AskPhase { idle, asking, busy, done }
 
 class _AskThenActButtonState extends State<AskThenActButton> {
   _AskPhase _phase = _AskPhase.idle;
+  String? _error;
 
   Future<void> _run() async {
     if (_phase != _AskPhase.idle) return;
@@ -551,16 +553,24 @@ class _AskThenActButtonState extends State<AskThenActButton> {
       _phase = _AskPhase.idle;
       return;
     }
-    setState(() => _phase = _AskPhase.busy);
+    setState(() {
+      _phase = _AskPhase.busy;
+      _error = null;
+    });
     var ok = false;
+    String? error;
     try {
       ok = await widget.act();
-    } catch (_) {
+    } catch (e) {
       ok = false;
+      error = zafeErrorMessage(e, fallback: 'That didn\'t work. Try again.');
     }
     if (!mounted) return;
     if (!ok || widget.doneLabel == null) {
-      setState(() => _phase = _AskPhase.idle);
+      setState(() {
+        _phase = _AskPhase.idle;
+        _error = error;
+      });
       return;
     }
     setState(() => _phase = _AskPhase.done);
@@ -572,7 +582,7 @@ class _AskThenActButtonState extends State<AskThenActButton> {
   Widget build(BuildContext context) {
     final busy = _phase == _AskPhase.busy;
     final done = _phase == _AskPhase.done;
-    return AppButton(
+    final button = AppButton(
       expand: true,
       variant: widget.variant,
       leading: busy
@@ -582,6 +592,17 @@ class _AskThenActButtonState extends State<AskThenActButton> {
           : null,
       onPressed: _run,
       child: Text(done ? widget.doneLabel! : widget.label),
+    );
+    final error = _error;
+    if (error == null) return button;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageNote(error, warning: true),
+        const SizedBox(height: AppSpacing.xs),
+        button,
+      ],
     );
   }
 }

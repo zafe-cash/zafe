@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/errors/zafe_error_copy.dart';
+import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/rust/api/error.dart';
@@ -136,7 +138,7 @@ void main() {
     expect(shownText(tester), contains('regular fancy about business'));
     await tester.tap(find.text('They match'));
     await settleTaps(tester);
-    expect(calls, ['words regular fancy about business']);
+    expect(calls, ['unlock', 'words regular fancy about business']);
   });
 
   testWidgets('words that differ remove the stranger after a confirm', (
@@ -144,6 +146,31 @@ void main() {
   ) async {
     final c = change(
       'c1',
+      stage: rust.MemberChangeStage.waitingForJoiners,
+      action: rust.MemberChangeAction.compareWords,
+      joiners: [joiner()],
+    );
+    final calls = await _open(
+      tester,
+      '/signers/change/c1/words/$nina',
+      changes: [c],
+    );
+    expect(shownText(tester), contains('beside ${shortKey(me)}'));
+    await tester.tap(find.text('They differ'));
+    await settleTaps(tester);
+    expect(find.text('The words differ?'), findsOneWidget);
+    expect(calls, isEmpty);
+    await tester.tap(find.text('They differ').last);
+    await settleTaps(tester);
+    expect(calls, ['dismiss']);
+  });
+
+  testWidgets('words that differ: another signer is told not to approve', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
       action: rust.MemberChangeAction.compareWords,
       joiners: [joiner()],
     );
@@ -154,11 +181,38 @@ void main() {
     );
     await tester.tap(find.text('They differ'));
     await settleTaps(tester);
-    expect(find.text('The words differ?'), findsOneWidget);
-    expect(calls, isEmpty);
-    await tester.tap(find.text('They differ').last);
+    expect(find.text('Don\'t approve'), findsOneWidget);
+    expect(shownText(tester), contains('only they can take this change back'));
+    await tester.tap(find.text('OK'));
     await settleTaps(tester);
-    expect(calls, ['dismiss']);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('a refused take-back says why', (tester) async {
+    final c = change(
+      'c1',
+      stage: rust.MemberChangeStage.waitingForJoiners,
+      action: rust.MemberChangeAction.waitForJoiners,
+      joiners: [
+        joiner(key: null, state: rust.JoinerState.invited, words: null),
+      ],
+      canTakeBack: true,
+    );
+    await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [c],
+      failWith: offlineError,
+    );
+    await tester.tap(find.text('Take back'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Take back').last);
+    await settleTaps(tester);
+    expect(find.text('Take back'), findsOneWidget);
+    expect(
+      shownText(tester),
+      contains(zafeErrorMessage(offlineError, fallback: '')),
+    );
   });
 
   testWidgets('approve: amounts shown, unlock first, once', (tester) async {
@@ -174,7 +228,7 @@ void main() {
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
     expect(shown, contains('42.3748'));
-    expect(shown, contains('stays for payments already approved.'));
+    expect(shown, contains('stays at the old address for now.'));
     await tester.tap(find.text('Approve').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change']);
@@ -229,7 +283,7 @@ void main() {
     );
     await tester.tap(find.text('Switch to the new vault'));
     await settleTaps(tester);
-    expect(calls, ['follow']);
+    expect(calls, ['unlock', 'follow']);
     expect(shownText(tester), contains('Not yet. Try again in a few minutes.'));
   });
 

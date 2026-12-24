@@ -85,7 +85,6 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   Timer? _poll;
   rust.JoinStep? _step;
   String? _error;
-  bool _busy = false;
 
   @override
   void initState() {
@@ -100,28 +99,48 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     super.dispose();
   }
 
-  Future<void> _tick([String words = '']) async {
-    if (_busy) return;
-    _busy = true;
+  String _confirmed = '';
+  Future<void>? _running;
+
+  Future<void> _tick() async {
+    final running = _running;
+    if (running != null) return running;
+    final run = _pollOnce();
+    _running = run;
     try {
-      final step = await ref.read(joinActionsProvider).step(words);
+      await run;
+    } finally {
+      _running = null;
+    }
+  }
+
+  Future<void> _pollOnce() async {
+    try {
+      final step = await ref.read(joinActionsProvider).step(_confirmed);
       if (!mounted) return;
       setState(() {
         _step = step;
         _error = null;
       });
     } catch (e) {
-      if (mounted) {
-        setState(
-          () => _error = zafeErrorMessage(
-            e,
-            fallback: 'Couldn\'t reach the server.',
-          ),
-        );
-      }
-      if (words.isNotEmpty) rethrow;
-    } finally {
-      _busy = false;
+      if (!mounted) return;
+      setState(
+        () => _error = zafeErrorMessage(
+          e,
+          fallback: 'Couldn\'t reach the server.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirm(String words) async {
+    await _running;
+    if (!mounted) return;
+    setState(() => _confirmed = words);
+    await _tick();
+    if (_error != null && mounted) {
+      setState(() => _confirmed = '');
+      throw const ActionCancelled();
     }
   }
 
@@ -139,7 +158,11 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       if (p.isProposer) proposer = p;
     }
     final words = proposer?.words;
-    final confirmed = _step?.wordsConfirmed ?? false;
+    final confirmed = _confirmed.isNotEmpty;
+    final others = [
+      for (final p in _step?.peers ?? const <rust.JoinPeer>[])
+        if (!p.isProposer) p,
+    ];
     final leave = AppButton(
       expand: true,
       variant: AppButtonVariant.ghost,
@@ -165,7 +188,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
               label: 'They match',
               icon: AppIcons.check,
               doneLabel: 'Confirmed',
-              onPressed: () => _tick(words),
+              onPressed: () => _confirm(words),
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -179,8 +202,8 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                 ? 'Waiting for the vault'
                 : 'Waiting for the signers\' phones',
             body: confirmed
-                ? 'It arrives once the one who invited you confirms your words.'
-                : 'Your safety words show here in a moment.',
+                ? '${shortKey(info.proposer)}, who invited you, confirms your words on their phone. Keep Zafe open.'
+                : 'Your safety words show once ${shortKey(info.proposer)}, who invited you, has Zafe open.',
             icon: AppIcons.users,
           )
         else
@@ -225,10 +248,43 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
               ],
             ),
           ),
-        if (_step != null && _step!.peers.length > 1) ...[
-          const SizedBox(height: AppSpacing.s),
-          PageNote(
-            'The other ${_step!.peers.length - 1} compare on their own phones.',
+        if (others.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          const PageNote(
+            'Each other signer asks you for the words beside their key.',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          MobileSurfaceCard(
+            cornerRadius: AppRadii.large,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final p in others)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          shortKey(p.member),
+                          style: AppTypography.mono.copyWith(
+                            color: colors.text.secondary,
+                          ),
+                        ),
+                        Text(
+                          p.words ?? 'Their phone isn\'t open yet',
+                          style: AppTypography.labelLarge.copyWith(
+                            color: p.words == null
+                                ? colors.text.muted
+                                : colors.text.accent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
         if (_step == null && _error == null) ...[
@@ -308,7 +364,7 @@ class JoinedScreen extends ConsumerWidget {
         const OnboardingBanner('join_doorway'),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'You\'re a signer of $name',
+          'You join $name when its signers approve',
           textAlign: TextAlign.center,
           style: AppTypography.headlineLarge.copyWith(
             color: colors.text.accent,
@@ -318,7 +374,7 @@ class JoinedScreen extends ConsumerWidget {
         Text(
           summary == null
               ? ''
-              : '${summary.threshold} of ${summary.members.length} to send. The money arrives once the signers approve.',
+              : '${summary.threshold} of ${summary.members.length} to send. Your backup is saved; nothing more to do here.',
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,

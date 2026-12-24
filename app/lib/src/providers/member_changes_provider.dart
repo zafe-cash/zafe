@@ -17,10 +17,12 @@ class MemberChangesState {
     this.changes = const [],
     this.late = const [],
     this.loaded = false,
+    this.error,
   });
   final List<rust.MemberChangeInfo> changes;
   final List<rust.LateCoinsInfo> late;
   final bool loaded;
+  final String? error;
 
   rust.MemberChangeInfo? byId(String id) {
     for (final c in changes) {
@@ -71,6 +73,12 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       state = MemberChangesState(changes: changes, late: late, loaded: true);
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
+      state = MemberChangesState(
+        changes: state.changes,
+        late: state.late,
+        loaded: state.loaded,
+        error: zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
+      );
     } finally {
       _running = false;
       if (_again) {
@@ -120,8 +128,15 @@ class MemberChangeActions {
     return proposed;
   }
 
-  Future<String?> invite(String changeId) =>
-      ZafeSecureStore.instance.readNote(_inviteKey(changeId));
+  Future<String?> invite(String changeId) async {
+    final kept = await ZafeSecureStore.instance.readNote(_inviteKey(changeId));
+    if (kept != null) return kept;
+    return rust.memberChangeInvite(
+      source: _source,
+      lightwalletdUrl: _url,
+      changeId: changeId,
+    );
+  }
 
   Future<void> confirmWords(
     String changeId,
@@ -211,11 +226,19 @@ class MemberChangeActions {
     return true;
   }
 
-  Future<void> moveLate() async {
-    await rust.moveLateCoins(source: _source, lightwalletdUrl: _url);
+  Future<List<String>> moveLate() async {
+    final payments = await rust.moveLateCoins(
+      source: _source,
+      lightwalletdUrl: _url,
+    );
     await _changed();
+    return payments;
   }
 }
+
+final changeInviteProvider = FutureProvider.autoDispose.family<String?, String>(
+  (ref, id) => ref.read(memberChangeActionsProvider).invite(id),
+);
 
 final memberChangeActionsProvider = Provider<MemberChangeActions>(
   MemberChangeActions.new,

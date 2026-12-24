@@ -1,3 +1,4 @@
+import '../../rust/api/members.dart' as rust_members;
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
@@ -214,6 +215,20 @@ class HomeView extends ConsumerWidget {
     final syncedAt = vault.syncedAt[vault.activeId];
     final changes = ref.watch(memberChangesProvider);
     final moving = changes.changes.any(changeHoldsPayments);
+    rust_members.MemberChangeInfo? held;
+    for (final c in changes.changes) {
+      if (changeHoldsPayments(c) &&
+          (held == null || c.stage == rust_members.MemberChangeStage.done)) {
+        held = c;
+      }
+    }
+    final holdText = held == null
+        ? ''
+        : held.stage != rust_members.MemberChangeStage.done
+        ? 'No new payments until the vault has moved'
+        : held.action == rust_members.MemberChangeAction.left
+        ? 'You are no longer a signer of this vault'
+        : 'The vault moved. Switch to keep paying.';
     final progress = [
       ...inProgress(proposals.items, clock: clock, policy: policy),
       for (final c in changes.changes)
@@ -404,10 +419,11 @@ class HomeView extends ConsumerWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
                       const JoinBackupCard(),
-                      if (moving) ...[
-                        const InfoStrip(
-                          'No new payments until the vault has moved',
-                          icon: AppIcons.users,
+                      if (held case final change?) ...[
+                        AppTappable(
+                          onTap: () =>
+                              context.push('/signers/change/${change.id}'),
+                          child: InfoStrip(holdText, icon: AppIcons.users),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],

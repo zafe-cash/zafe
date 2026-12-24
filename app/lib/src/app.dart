@@ -357,7 +357,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
           path: 'invite',
           pageBuilder: (_, state) => page(
             SecureScreen(
-              child: ChangeInviteScreen(id: state.pathParameters['id']!),
+              child: ChangeInviteScreen(
+                id: state.pathParameters['id']!,
+                fresh: state.uri.queryParameters['new'] == '1',
+              ),
             ),
           ),
         ),

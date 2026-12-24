@@ -116,7 +116,7 @@ void main() {
     expect([for (final s in approve.steps) s.done], [true, true, false]);
     expect(approve.stripTitle, 'Moves when 2 of 3 approve');
     expect(approve.stripBody, startsWith('142.3748'));
-    expect(approve.stripBody, contains('after the policy\'s wait of 2 days'));
+    expect(approve.stripBody, contains('moves after the policy\'s wait.'));
   });
 
   test('what moves and what stays are separate amounts', () {
@@ -134,20 +134,39 @@ void main() {
     expect(m.stripBody, startsWith('42.3748'));
     expect(m.stripBody, contains('moves at once.'));
     expect(m.stripBody, contains('100'));
-    expect(m.stripBody, endsWith('stays for payments already approved.'));
+    expect(m.stripBody, endsWith('stays at the old address for now.'));
+    final unknown = changePage(
+      ChangeInput(
+        change: change('a', action: rust.MemberChangeAction.approve),
+        me: me,
+        names: names,
+        clock: clockAt(),
+        policyKnown: false,
+      ),
+    );
+    expect(unknown.stripBody, matches(RegExp(r'^142\.3748 \w+ moves\.')));
   });
 
-  test('money that would be stuck is said plainly', () {
-    final stuck = changeWarnings(
-      _in(change('a', stuck: 20, lateCanFollow: false)),
+  test('money that would be stuck is said plainly, once', () {
+    final c = change(
+      'a',
+      action: rust.MemberChangeAction.approve,
+      moving: 0,
+      leftBehind: 20,
+      stuck: 20,
+      lateCanFollow: false,
     );
-    expect(stuck.single, startsWith('20'));
-    expect(stuck.single, endsWith('can\'t be moved by the signers who stay.'));
-    final later = changeWarnings(_in(change('a', lateCanFollow: false)));
+    final stuck = changeWarnings(_in(c));
+    expect(stuck, hasLength(2));
+    expect(stuck.first, startsWith('20'));
+    expect(stuck.first, endsWith('can\'t be moved by the signers who stay.'));
     expect(
-      later.single,
-      'After this, money sent to the old address can\'t be moved.',
+      stuck.last,
+      'Money sent to the old address after this can\'t be moved.',
     );
+    final body = changePage(_in(c)).stripBody!;
+    expect(body, startsWith('No money moves.'));
+    expect(body, isNot(contains('stays')));
     expect(changeWarnings(_in(change('a'))), isEmpty);
     expect(
       changeWarnings(_in(change('a', newThreshold: 2, newMembers: 2))).single,
@@ -168,7 +187,10 @@ void main() {
       ),
     );
     expect(m.stripTitle, 'Vault moves ${dayOf(goesOut)}');
-    expect(m.stripBody, 'No new payments until it has moved.');
+    expect(
+      m.stripBody,
+      endsWith('moves after the policy\'s wait. No new payments until it has.'),
+    );
     expect(m.primary, isNull);
     expect(
       m.secondary,
@@ -206,17 +228,55 @@ void main() {
     expect(left.secondary!.act, ChangeAct.removeVault);
   });
 
-  test('the one who leaves has no steps and can\'t stop it alone', () {
+  test('the one who leaves is asked like the others, without a backup', () {
     final m = changePage(
       _in(
-        change('a', action: rust.MemberChangeAction.left, proposer: maya),
+        change(
+          'a',
+          action: rust.MemberChangeAction.approve,
+          proposer: maya,
+          joiners: [joiner(words: null, confirmed: true)],
+        ),
         who: ravi,
       ),
     );
-    expect(m.headline, 'You leave');
-    expect(m.steps, isEmpty);
-    expect(m.stripBody, contains('One signer can\'t stop it.'));
-    expect(m.primary, isNull);
+    expect(m.headline, 'A new signer replaces you');
+    expect(
+      [for (final s in m.steps) s.title],
+      ['Compare safety words', 'Approve'],
+    );
+    expect(m.stripBody, endsWith('You would no longer be a signer.'));
+    expect(m.primary!.act, ChangeAct.approve);
+  });
+
+  test('waiting to join: who has the invite, and words once all joined', () {
+    final other = changePage(
+      _in(
+        change(
+          'a',
+          proposer: maya,
+          stage: rust.MemberChangeStage.waitingForJoiners,
+          action: rust.MemberChangeAction.waitForJoiners,
+          joiners: [
+            joiner(key: null, state: rust.JoinerState.invited, words: null),
+          ],
+        ),
+      ),
+    );
+    expect(other.stripTitle, 'Waiting for 1 to join');
+    expect(other.stripBody, endsWith('has the invite.'));
+    final joined = changePage(
+      _in(
+        change(
+          'a',
+          stage: rust.MemberChangeStage.waitingForJoiners,
+          action: rust.MemberChangeAction.waitForJoiners,
+          joiners: [joiner(words: null, confirmed: true)],
+        ),
+      ),
+    );
+    expect(joined.stripTitle, 'Waiting for safety words');
+    expect(joined.primary, isNull);
   });
 
   test('taken back and called off say nothing moved', () {

@@ -653,7 +653,10 @@ class RecordingChangeActions implements MemberChangeActions {
   }
 
   @override
-  Future<void> takeBack(String id) async => calls.add('take back');
+  Future<void> takeBack(String id) async {
+    calls.add('take back');
+    _maybeFail();
+  }
 
   @override
   Future<String> callOff(String id) async {
@@ -668,7 +671,11 @@ class RecordingChangeActions implements MemberChangeActions {
   }
 
   @override
-  Future<void> moveLate() async => calls.add('move late');
+  Future<List<String>> moveLate() async {
+    calls.add('move late');
+    _maybeFail();
+    return const ['p9'];
+  }
 }
 
 List<Override> changeOverrides({
@@ -707,17 +714,19 @@ class FakeJoinActions implements JoinActions {
   final List<members_api.JoinPeer> peers;
   final Object? failWith;
   String confirmed = '';
+  final sent = <String>[];
 
   @override
   Future<members_api.JoinStep> step(String confirmedWords) async {
-    if (confirmedWords.isNotEmpty) {
+    sent.add(confirmedWords);
+    if (confirmedWords.isNotEmpty && confirmedWords != confirmed) {
       calls.add('confirm $confirmedWords');
       if (failWith case final error?) throw error;
       confirmed = confirmedWords;
     }
     return members_api.JoinStep(
       peers: peers,
-      wordsConfirmed: confirmed.isNotEmpty,
+      wordsConfirmed: confirmedWords.isNotEmpty,
     );
   }
 

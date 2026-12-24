@@ -728,7 +728,10 @@ class _LateCardState extends ConsumerState<_LateCard> {
       )) {
         return;
       }
-      await ref.read(memberChangeActionsProvider).moveLate();
+      final payments = await ref.read(memberChangeActionsProvider).moveLate();
+      if (mounted && payments.isNotEmpty) {
+        openProposal(context, payments.first);
+      }
     } catch (e) {
       if (mounted) {
         setState(

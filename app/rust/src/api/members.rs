@@ -25,6 +25,7 @@ pub enum MemberChangeStage {
     Done,
     TakenBack,
     CalledOff,
+    Lapsed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +136,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         ChangeStatus::Approved { sends_at: Some(_) } => (MemberChangeStage::Waiting, None),
         ChangeStatus::Done { height } => (MemberChangeStage::Done, height),
         ChangeStatus::TakenBack => (MemberChangeStage::TakenBack, None),
-        ChangeStatus::Lapsed => (MemberChangeStage::CalledOff, None),
+        ChangeStatus::Lapsed => (MemberChangeStage::Lapsed, None),
     };
     MemberChangeInfo {
         id: hex::encode(view.id),
@@ -228,6 +229,17 @@ pub fn propose_member_change(
             id: hex::encode(id),
             invite: desk.invite(&id)?.map(|invite| invite.encode()),
         })
+    })
+}
+
+pub fn member_change_invite(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<Option<String>, ZafeError> {
+    let id = id32(&change_id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.invite(&id)?.map(|invite| invite.encode()))
     })
 }
 

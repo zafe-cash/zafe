@@ -72,6 +72,7 @@ class ChangeInput {
     required this.names,
     required this.clock,
     this.waitDays,
+    this.policyKnown = true,
     this.vaultName = 'the vault',
   });
 
@@ -80,6 +81,7 @@ class ChangeInput {
   final SignerNames names;
   final ChainClock? clock;
   final int? waitDays;
+  final bool policyKnown;
   final String vaultName;
 
   String who(String key) => memberLabel(key, me: me, names: names);
@@ -92,7 +94,13 @@ bool changeLive(rust.MemberChangeInfo c) => switch (c.stage) {
 
 bool changeHoldsPayments(rust.MemberChangeInfo c) =>
     c.stage == rust.MemberChangeStage.approved ||
-    c.stage == rust.MemberChangeStage.waiting;
+    c.stage == rust.MemberChangeStage.waiting ||
+    c.stage == rust.MemberChangeStage.done;
+
+bool changeOpen(rust.MemberChangeInfo c) =>
+    c.stage == rust.MemberChangeStage.waitingForJoiners ||
+    c.stage == rust.MemberChangeStage.open ||
+    c.stage == rust.MemberChangeStage.lapsed;
 
 List<rust.JoinerInfo> joinersToCompare(rust.MemberChangeInfo c) => [
   for (final j in c.joiners)
@@ -143,23 +151,28 @@ String changeHeadline(ChangeInput input) {
   return '$leave, $lower ${joining == 1 ? 'joins' : 'join'}';
 }
 
-String _wait(ChangeInput input) {
-  final days = input.waitDays;
-  return days == null
-      ? 'at once'
-      : 'after the policy\'s wait of $days day${days == 1 ? '' : 's'}';
-}
+String _wait(ChangeInput input) => !input.policyKnown
+    ? ''
+    : input.waitDays == null
+    ? ' at once'
+    : ' after the policy\'s wait';
 
 String _moves(ChangeInput input) {
   final c = input.change;
-  if (c.movingZat == BigInt.zero) return 'No money to move.';
-  final parts = ['${zecText(c.movingZat)} moves ${_wait(input)}.'];
-  if (c.leftBehindZat > BigInt.zero) {
-    parts.add(
-      '${zecText(c.leftBehindZat)} stays for payments already approved.',
-    );
-  }
+  final parts = [
+    c.movingZat == BigInt.zero
+        ? 'No money moves.'
+        : '${zecText(c.movingZat)} moves${_wait(input)}.',
+    if (c.leftBehindZat > BigInt.zero && c.stuckIfApprovedZat == BigInt.zero)
+      '${zecText(c.leftBehindZat)} stays at the old address for now.',
+  ];
   return parts.join(' ');
+}
+
+String _approveBy(ChangeInput input) {
+  final by = input.change.approveByHeight;
+  if (by == null || input.clock == null) return '';
+  return ' Approve by ${input.clock!.day(by)}.';
 }
 
 List<String> changeWarnings(ChangeInput input) {
@@ -167,9 +180,9 @@ List<String> changeWarnings(ChangeInput input) {
   if (!changeLive(c) || c.stage == rust.MemberChangeStage.done) return const [];
   return [
     if (c.stuckIfApprovedZat > BigInt.zero)
-      '${zecText(c.stuckIfApprovedZat)} at the old address can\'t be moved by the signers who stay.'
-    else if (!c.lateCoinsCanFollow)
-      'After this, money sent to the old address can\'t be moved.',
+      '${zecText(c.stuckIfApprovedZat)} at the old address can\'t be moved by the signers who stay.',
+    if (!c.lateCoinsCanFollow)
+      'Money sent to the old address after this can\'t be moved.',
     if (c.everyoneMustApprove)
       'Every signer must approve every payment. One phone lost without a backup locks the vault.',
   ];
@@ -186,25 +199,23 @@ ChangePageModel changePage(ChangeInput input) {
   final warnings = changeWarnings(input);
   final wordsLeft = joinersToCompare(c);
   final hasJoiners = c.joiners.isNotEmpty;
-  final steps = iLeave
-      ? const <ChangeStep>[]
-      : [
-          if (hasJoiners)
-            ChangeStep(
-              'Compare safety words',
-              done:
-                  wordsLeft.isEmpty && c.joiners.every((j) => j.confirmedByMe),
-            ),
-          ChangeStep(
-            'Save your new backup',
-            done: me != null && c.ready.contains(me),
-          ),
-          ChangeStep(
-            'Approve',
-            detail: '${c.approvals.length} of $k approved',
-            done: me != null && c.approvals.contains(me),
-          ),
-        ];
+  final steps = [
+    if (hasJoiners)
+      ChangeStep(
+        'Compare safety words',
+        done: wordsLeft.isEmpty && c.joiners.every((j) => j.confirmedByMe),
+      ),
+    if (!iLeave)
+      ChangeStep(
+        'Save your new backup',
+        done: me != null && c.ready.contains(me),
+      ),
+    ChangeStep(
+      'Approve',
+      detail: '${c.approvals.length} of $k approved',
+      done: me != null && c.approvals.contains(me),
+    ),
+  ];
   final callOff = ChangeButton(
     ChangeAct.callOff,
     'Cancel the change ($k of $n)',
@@ -261,16 +272,17 @@ ChangePageModel changePage(ChangeInput input) {
       return ChangePageModel(
         headline: headline,
         sub: sub,
-        stripTitle: day == null ? 'Moving now' : 'Vault moves $day',
+        stripTitle: day == null ? 'Approved' : 'Vault moves $day',
         stripBody: iLeave
-            ? 'After that you are no longer a signer. One signer can\'t stop it.'
-            : 'No new payments until it has moved.',
-        ring: 0,
+            ? 'After that you are no longer a signer.'
+            : '${_moves(input)} No new payments until it has.',
+        stripIcon: AppIcons.time,
         warnings: warnings,
         secondary: callOff,
       );
     case rust.MemberChangeStage.waitingForJoiners ||
-        rust.MemberChangeStage.open:
+        rust.MemberChangeStage.open ||
+        rust.MemberChangeStage.lapsed:
       break;
   }
   final waiting = c.joiners
@@ -279,13 +291,20 @@ ChangePageModel changePage(ChangeInput input) {
   final String title;
   String? body;
   var icon = AppIcons.time;
+  final leaverNote = iLeave ? ' You would no longer be a signer.' : '';
   ChangeButton? primary;
   switch (c.action) {
     case rust.MemberChangeAction.waitForJoiners:
-      title = 'Waiting for $waiting to join';
-      body = 'Send the invite only to them.';
+      title = waiting > 0
+          ? 'Waiting for $waiting to join'
+          : 'Waiting for safety words';
+      body = waiting == 0
+          ? 'Every signer compares words with whoever joined.'
+          : c.proposer == me
+          ? 'Send the invite only to them.'
+          : '${input.who(c.proposer)} has the invite.';
       icon = AppIcons.user;
-      if (c.proposer == me) {
+      if (c.proposer == me && waiting > 0) {
         primary = const ChangeButton(ChangeAct.showInvite, 'Show invite');
       }
     case rust.MemberChangeAction.compareWords:
@@ -298,12 +317,12 @@ ChangePageModel changePage(ChangeInput input) {
       );
     case rust.MemberChangeAction.saveAndBackUp:
       title = 'Save your new backup';
-      body = 'The vault gets new keys. Your old backup won\'t open it.';
+      body = 'The vault gets new keys. This backup holds them.';
       icon = AppIcons.lock;
       primary = const ChangeButton(ChangeAct.backUp, 'Back up now');
     case rust.MemberChangeAction.approve:
       title = 'Moves when $k of $n approve';
-      body = _moves(input);
+      body = '${_moves(input)}${_approveBy(input)}$leaverNote';
       primary = const ChangeButton(ChangeAct.approve, 'Approve');
     case rust.MemberChangeAction.waitForOthers:
       final missing = c.readyNeeded - c.ready.length;
@@ -312,21 +331,22 @@ ChangePageModel changePage(ChangeInput input) {
           : missing > 0
           ? 'Waiting for $missing more to save a backup'
           : 'Waiting for the others';
-      body = _moves(input);
+      body = '${_moves(input)}${_approveBy(input)}$leaverNote';
       icon = AppIcons.users;
-    case rust.MemberChangeAction.left:
-      title = 'You would leave ${input.vaultName}';
-      body = 'It takes $k of $n to approve. One signer can\'t stop it.';
-      icon = AppIcons.user;
-    case rust.MemberChangeAction.nothing || rust.MemberChangeAction.follow:
+    case rust.MemberChangeAction.nothing ||
+        rust.MemberChangeAction.follow ||
+        rust.MemberChangeAction.left:
       title = 'Moves when $k of $n approve';
-      body = _moves(input);
+      body = '${_moves(input)}$leaverNote';
   }
+  final lapsed = c.stage == rust.MemberChangeStage.lapsed;
   return ChangePageModel(
     headline: headline,
     sub: sub,
-    stripTitle: title,
-    stripBody: body,
+    stripTitle: lapsed ? 'Not finished: nothing moved' : title,
+    stripBody: lapsed
+        ? 'Its approval was cancelled or ran out of time. ${primary?.act == ChangeAct.approve ? 'Approve again to go ahead.' : 'It can be approved again.'}'
+        : body,
     stripIcon: icon,
     warnings: warnings,
     steps: steps,
@@ -358,10 +378,7 @@ ChangeCard? changeCard(ChangeInput input) {
   final model = changePage(input);
   final needsMe =
       model.primary != null && model.primary!.act != ChangeAct.showInvite;
-  if (c.stage == rust.MemberChangeStage.done &&
-      c.action != rust.MemberChangeAction.follow) {
-    return null;
-  }
+
   return ChangeCard(
     id: c.id,
     title: model.stripTitle,

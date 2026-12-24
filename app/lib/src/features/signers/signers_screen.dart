@@ -1,7 +1,6 @@
 import '../../core/widgets/app_menu.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/member_changes_provider.dart';
-import '../../rust/api/members.dart' as rust_members;
 import '../payments/payment_widgets.dart';
 import 'change_model.dart';
 import 'change_screens.dart';
@@ -48,12 +47,10 @@ class SignersScreen extends ConsumerWidget {
     final proposals = ref.watch(proposalsProvider);
     final backedUp = proposals.loaded ? proposals.backedUp : null;
     final iNeedBackup = ref.watch(backupStatusProvider).value == false;
-    rust_members.MemberChangeInfo? live;
-    for (final c in ref.watch(memberChangesProvider).changes) {
-      if (changeLive(c) && c.stage != rust_members.MemberChangeStage.done) {
-        live ??= c;
-      }
-    }
+    final live = [
+      for (final c in ref.watch(memberChangesProvider).changes)
+        if (changeLive(c)) c,
+    ];
 
     return SafeArea(
       bottom: false,
@@ -65,12 +62,12 @@ class SignersScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
                 children: [
-                  if (live case final change?) ...[
+                  for (final change in live) ...[
                     AppTappable(
                       onTap: () => context.push('/signers/change/${change.id}'),
                       child: InfoStrip(
-                        'Signers are changing',
-                        body: changeHeadline(changeInputOf(ref, change)),
+                        changeHeadline(changeInputOf(ref, change)),
+                        body: changePage(changeInputOf(ref, change)).stripTitle,
                         icon: AppIcons.users,
                       ),
                     ),
@@ -130,7 +127,7 @@ class SignersScreen extends ConsumerWidget {
                                         m,
                                       ),
                                     ),
-                                    if (live == null) ...[
+                                    ...[
                                       AppMenuItem(
                                         label: 'Replace',
                                         icon: AppIcons.renew,
@@ -153,7 +150,7 @@ class SignersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (vault.canSign && live == null) ...[
+                  if (vault.canSign) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
                       expand: true,

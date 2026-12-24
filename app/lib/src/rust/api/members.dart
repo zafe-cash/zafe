@@ -34,6 +34,16 @@ Future<MemberChangeProposed> proposeMemberChange({
   threshold: threshold,
 );
 
+Future<String?> memberChangeInvite({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String changeId,
+}) => RustLib.instance.api.crateApiMembersMemberChangeInvite(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  changeId: changeId,
+);
+
 Future<void> confirmJoinerWords({
   required VaultSource source,
   required String lightwalletdUrl,
@@ -476,4 +486,5 @@ enum MemberChangeStage {
   done,
   takenBack,
   calledOff,
+  lapsed,
 }

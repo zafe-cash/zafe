@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
@@ -87,12 +88,17 @@ void main() {
     final calls = await _join(tester);
     final shown = shownText(tester);
     expect(shown, contains('regular fancy about business'));
-    expect(shown, isNot(contains('ocean timber lamp verify')));
+    expect(shown, contains('ocean timber lamp verify'));
+    expect(shown, contains(shortKey(ravi)));
     await tester.tap(find.text('They match'));
     await settleTaps(tester);
     expect(calls, ['confirm regular fancy about business']);
     expect(shownText(tester), contains('Waiting for the vault'));
     expect(find.text('They match'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Waiting for the vault'));
+    expect(calls, ['confirm regular fancy about business']);
     await _close(tester);
   });
 
@@ -108,20 +114,22 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('leaver: told plainly, has nothing to approve', (tester) async {
+  testWidgets('leaver: asked to approve like the others, told they leave', (
+    tester,
+  ) async {
     await _change(
       tester,
       change(
         'c1',
         proposer: maya,
         leaving: const [me],
-        action: rust.MemberChangeAction.left,
+        action: rust.MemberChangeAction.approve,
       ),
     );
     final shown = shownText(tester);
     expect(shown, contains('You leave'));
-    expect(shown, contains('You would leave Grants'));
-    expect(find.text('Approve'), findsNothing);
+    expect(shown, contains('You would no longer be a signer.'));
+    expect(find.text('Approve'), findsWidgets);
     expect(find.text('Save your new backup'), findsNothing);
   });
 
@@ -155,6 +163,24 @@ void main() {
       vaultName: 'Grants',
     );
     expect(changeHeadline(input), 'Ravi and Maya leave, a new signer joins');
+  });
+
+  test('a lapsed change says nothing moved and can be approved again', () {
+    final model = changePage(
+      ChangeInput(
+        change: change(
+          'c1',
+          stage: rust.MemberChangeStage.lapsed,
+          action: rust.MemberChangeAction.approve,
+        ),
+        me: me,
+        names: names,
+        clock: null,
+      ),
+    );
+    expect(model.stripTitle, 'Not finished: nothing moved');
+    expect(model.stripBody, endsWith('Approve again to go ahead.'));
+    expect(model.primary!.act, ChangeAct.approve);
   });
 
   test('once approved the steps are gone and only the cancel is left', () {
