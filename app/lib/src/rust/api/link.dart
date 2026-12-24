@@ -75,10 +75,12 @@ Future<int> revokePendingLinks({
 );
 
 Future<void> unlinkComputer({
+  required String stateDir,
   required List<int> seeds,
   required List<int> material,
   required String readerHex,
 }) => RustLib.instance.api.crateApiLinkUnlinkComputer(
+  stateDir: stateDir,
   seeds: seeds,
   material: material,
   readerHex: readerHex,

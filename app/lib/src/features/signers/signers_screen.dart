@@ -115,7 +115,7 @@ class SignersScreen extends ConsumerWidget {
                             keyHex: m,
                             me: me,
                             name: names.nameOf(m),
-                            trailing: backedUp == null
+                            note: backedUp == null
                                 ? null
                                 : BackupLabel(backedUp: backedUp.contains(m)),
                             onTap: m == me
@@ -315,14 +315,14 @@ class _MenuRow extends StatelessWidget {
     required this.keyHex,
     required this.me,
     required this.name,
-    this.trailing,
+    this.note,
     this.onTap,
     this.menu,
   });
   final String keyHex;
   final String? me;
   final String? name;
-  final Widget? trailing;
+  final Widget? note;
   final VoidCallback? onTap;
   final List<AppMenuItem>? menu;
 
@@ -334,7 +334,8 @@ class _MenuRow extends StatelessWidget {
         keyHex: keyHex,
         me: me,
         name: name,
-        trailing: trailing,
+        note: note,
+        action: onTap == null ? null : AppIcons.edit,
         onTap: onTap,
       );
     }
@@ -344,7 +345,8 @@ class _MenuRow extends StatelessWidget {
         keyHex: keyHex,
         me: me,
         name: name,
-        trailing: trailing,
+        note: note,
+        action: AppIcons.more,
         onTap: open,
       ),
     );

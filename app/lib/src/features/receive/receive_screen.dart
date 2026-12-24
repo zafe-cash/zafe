@@ -82,10 +82,13 @@ class ReceiveScreen extends ConsumerWidget {
       if (changeHoldsPayments(c)) held = c;
     }
 
+    final unconfirmed = seatUnconfirmed(ref);
+    final warned = unconfirmed || held != null;
+
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (seatUnconfirmed(ref))
+        if (unconfirmed)
           const AlertCard(
             'The change of signers isn\'t done yet',
             body: 'Don\'t give out this address until it is.',
@@ -102,24 +105,27 @@ class ReceiveScreen extends ConsumerWidget {
           ),
         const SizedBox(height: AppSpacing.md),
         Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 292),
-            child: AspectRatio(
-              aspectRatio: 292 / 308,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 24,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.background.darkCard,
-                  borderRadius: BorderRadius.circular(AppRadii.xLarge),
-                  border: Border.all(color: colors.border.subtleOpacity),
-                ),
-                child: PrettyQrView.data(
-                  data: address,
-                  decoration: PrettyQrDecoration(
-                    shape: DotQrShape(color: colors.text.darkCard),
+          child: Opacity(
+            opacity: warned ? 0.35 : 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 292),
+              child: AspectRatio(
+                aspectRatio: 292 / 308,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 24,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.background.darkCard,
+                    borderRadius: BorderRadius.circular(AppRadii.xLarge),
+                    border: Border.all(color: colors.border.subtleOpacity),
+                  ),
+                  child: PrettyQrView.data(
+                    data: address,
+                    decoration: PrettyQrDecoration(
+                      shape: DotQrShape(color: colors.text.darkCard),
+                    ),
                   ),
                 ),
               ),
@@ -154,9 +160,9 @@ class ReceiveScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.base),
         AppButton(
           expand: true,
-          variant: held == null
-              ? AppButtonVariant.primary
-              : AppButtonVariant.secondary,
+          variant: warned
+              ? AppButtonVariant.secondary
+              : AppButtonVariant.primary,
           onPressed: () => SharePlus.instance.share(ShareParams(text: address)),
           leading: const AppIcon(AppIcons.share, size: 20),
           child: const Text('Share vault address'),

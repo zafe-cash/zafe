@@ -563,9 +563,14 @@ class SignerRow extends StatelessWidget {
     required this.me,
     this.name,
     this.trailing,
+    this.note,
+    this.action,
     this.onTap,
   });
   final String keyHex;
+
+  final Widget? note;
+  final String? action;
 
   final String? me;
 
@@ -579,9 +584,7 @@ class SignerRow extends StatelessWidget {
     final isMe = keyHex == me;
     final hasName = name?.isNotEmpty ?? false;
     final named = isMe || hasName;
-    final title = isMe
-        ? (hasName ? 'You · $name' : 'You')
-        : (hasName ? name! : shortKey(keyHex));
+    final title = isMe ? (hasName ? 'You · $name' : 'You') : name ?? '';
     final under =
         !isDesktopPlatform && MediaQuery.textScalerOf(context).scale(10) > 13;
     final row = Padding(
@@ -594,30 +597,29 @@ class SignerRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: named
-                      ? AppTypography.labelLarge.copyWith(
-                          color: colors.text.primary,
-                          fontWeight: FontWeight.w600,
-                        )
-                      : AppTypography.mono.copyWith(color: colors.text.primary),
-                ),
                 if (named)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      shortKey(keyHex),
-                      maxLines: 1,
-                      softWrap: false,
-                      style: AppTypography.mono.copyWith(
-                        color: colors.text.muted,
-                      ),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    shortKey(keyHex),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.mono.copyWith(
+                      color: named ? colors.text.muted : colors.text.primary,
+                    ),
+                  ),
+                ),
+                ?note,
                 if (trailing != null && under)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xxs),
@@ -630,15 +632,19 @@ class SignerRow extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             trailing!,
           ],
+          if (action case final icon?) ...[
+            const SizedBox(width: AppSpacing.xs),
+            AppIcon(icon, size: 20, color: colors.icon.regular),
+          ],
         ],
       ),
     );
     if (onTap == null) return row;
     return AppTappable(
       onTap: onTap,
-      semanticsLabel: (name?.isNotEmpty ?? false)
-          ? 'Rename $name'
-          : 'Name ${memberLabel(keyHex, me: me)}',
+      semanticsLabel: isMe
+          ? 'Change your name'
+          : '${hasName ? name : shortKey(keyHex)}, options',
       child: row,
     );
   }

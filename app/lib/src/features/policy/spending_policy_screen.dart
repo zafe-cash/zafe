@@ -854,13 +854,15 @@ class PolicyChangeScreen extends ConsumerWidget {
           steps: [
             TimelineStep(
               StepState.done,
-              'Proposed by $who',
+              change.author == me ? 'You proposed' : 'Proposed by $who',
               c.createdAt > BigInt.zero ? momentOfSeconds(c.createdAt) : null,
             ),
             for (final a in c.approvals)
               TimelineStep(
                 StepState.done,
-                'Approved by ${memberLabel(a.author, me: me, names: names)}',
+                a.author == me
+                    ? 'You approved'
+                    : 'Approved by ${memberLabel(a.author, me: me, names: names)}',
                 a.at > BigInt.zero ? momentOfSeconds(a.at) : null,
               ),
           ],

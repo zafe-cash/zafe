@@ -69,10 +69,10 @@ String? heldLine(
 }) {
   if (balance == null || balance.heldZat <= BigInt.zero) return null;
   String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
-  final lead = '${zec(balance.spendableZat)} free · ${zec(balance.heldZat)}';
+  final lead = 'Only ${zec(balance.spendableZat)} free';
   final holders = proposals.where(_holds).toList();
-  if (clock == null) return '$lead held';
-  if (holders.isEmpty) return '$lead ${_freeing(proposals, clock)}';
+  if (clock == null) return lead;
+  if (holders.isEmpty) return '$lead${_freeing(proposals, clock)}';
   final mineOnly = holders.every(
     (p) =>
         p.stage == rust.ProposalStage.open &&
@@ -80,17 +80,14 @@ String? heldLine(
         p.approvals.length == 1 &&
         p.approvals.single == me,
   );
-  if (mineOnly) return '$lead set aside for your payment';
+  if (mineOnly) return '$lead while your payment waits';
   var until = 0;
   for (final p in holders) {
     final at = p.sendsAtHeight;
     final end = at != null && !clock.reached(at) ? at : p.expiryHeight;
     if (end > until) until = end;
   }
-  final what = holders.length == 1 ? 'a payment' : 'payments';
-  return until == 0
-      ? '$lead held for $what'
-      : '$lead held for $what until ${clock.day(until)}';
+  return until == 0 ? lead : '$lead until ${clock.day(until)}';
 }
 
 const _settledDepth = 30;
@@ -103,9 +100,9 @@ String _freeing(List<rust.ProposalInfo> proposals, ChainClock clock) {
     final blocks = settled + _settledDepth - clock.height;
     if (blocks > left) left = blocks;
   }
-  if (left == 0) return 'held';
+  if (left == 0) return '';
   final minutes = (left * kBlockSeconds / 60).ceil();
-  return 'free in about $minutes min';
+  return ' for about $minutes min';
 }
 
 String payeeLine(rust.ProposalInfo p) {
@@ -149,7 +146,10 @@ String askDetail(rust.ProposalInfo p, ChainClock? clock) {
   final lines = <String>[];
   if (p.stage == rust.ProposalStage.approved) {
     if (clock != null && p.expiryHeight > 0) {
-      lines.insert(0, 'Send before ${clock.day(p.expiryHeight)}');
+      lines.insert(
+        0,
+        'Any signer can send it before ${clock.day(p.expiryHeight)}',
+      );
     }
   } else if (paymentWaits(p)) {
     final at = p.sendsAtHeight;
@@ -321,6 +321,8 @@ String recentTitle(
     rust.ProposalStage.cancelled =>
       p.canceller == null
           ? 'Cancelled'
+          : p.canceller == me
+          ? 'You cancelled'
           : 'Cancelled by ${memberLabel(p.canceller!, me: me, names: names)}',
     rust.ProposalStage.rejected => 'Declined',
     rust.ProposalStage.notApproved => 'Not approved',
@@ -343,11 +345,11 @@ BigInt? recentTime(rust.ProposalInfo p) {
 
 String recentDetail(rust.ProposalInfo p) {
   final at = recentTime(p);
-  final memo = p.payments.length == 1 ? p.payments.first.memo : '';
+  final hasMessage = p.payments.length == 1 && p.payments.first.memo.isNotEmpty;
   return [
-    if (memo.isNotEmpty) memo,
+    rowLabel(p),
     if (at != null) momentOfSeconds(at),
-  ].join(' · ');
+  ].join(hasMessage ? ' · ' : '\n');
 }
 
 bool inRecent(rust.ProposalInfo p, ChainClock? clock) {

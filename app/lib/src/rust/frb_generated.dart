@@ -699,6 +699,7 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiLinkUnlinkComputer({
+    required String stateDir,
     required List<int> seeds,
     required List<int> material,
     required String readerHex,
@@ -4925,6 +4926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateApiLinkUnlinkComputer({
+    required String stateDir,
     required List<int> seeds,
     required List<int> material,
     required String readerHex,
@@ -4933,6 +4935,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(stateDir, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(material, serializer);
           sse_encode_String(readerHex, serializer);
@@ -4948,7 +4951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkUnlinkComputerConstMeta,
-        argValues: [seeds, material, readerHex],
+        argValues: [stateDir, seeds, material, readerHex],
         apiImpl: this,
       ),
     );
@@ -4956,7 +4959,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiLinkUnlinkComputerConstMeta => const TaskConstMeta(
     debugName: "unlink_computer",
-    argNames: ["seeds", "material", "readerHex"],
+    argNames: ["stateDir", "seeds", "material", "readerHex"],
   );
 
   @override

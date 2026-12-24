@@ -4540,14 +4540,19 @@ fn wire__crate__api__link__unlink_computer_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_state_dir = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_reader_hex = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::link::unlink_computer(api_seeds, api_material, api_reader_hex)?;
+                    let output_ok = crate::api::link::unlink_computer(
+                        api_state_dir,
+                        api_seeds,
+                        api_material,
+                        api_reader_hex,
+                    )?;
                     Ok(output_ok)
                 })())
             }

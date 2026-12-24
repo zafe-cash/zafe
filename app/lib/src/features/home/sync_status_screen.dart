@@ -238,7 +238,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                   ? 'Checking for new activity...'
                   : behind
                   ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
-                  : 'Everything is up to date. Pull down on Home to check again.'
+                  : 'Everything is up to date.'
             : failure.explanation,
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),
       ),
@@ -300,11 +300,17 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     final actions = <Widget>[
       AppButton(
         expand: true,
-        variant: suggested == null
+        variant: suggested == null && failure != null
             ? AppButtonVariant.primary
             : AppButtonVariant.secondary,
         onPressed: _retrying ? null : _retry,
-        child: Text(_retrying ? 'Trying...' : 'Try again'),
+        child: Text(
+          failure == null
+              ? (_retrying ? 'Checking...' : 'Check now')
+              : _retrying
+              ? 'Trying...'
+              : 'Try again',
+        ),
       ),
       if (failure?.canRestoreRelay ?? false) ...[
         const SizedBox(height: AppSpacing.xs),

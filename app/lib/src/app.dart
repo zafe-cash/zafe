@@ -12,8 +12,10 @@ import 'core/theme/app_theme_host.dart';
 import 'core/theme/material_theme.dart';
 import 'features/backup/backup_prompt_screen.dart';
 import 'features/backup/export_screen.dart';
+import 'features/backup/no_backup_screen.dart';
 import 'features/backup/restore_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/home/unapproved_spend.dart';
 import 'features/home/vault_shell.dart';
 import 'features/signers/signers_screen.dart';
 import 'features/onboarding/create_vault_screen.dart';
@@ -403,6 +405,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       pageBuilder: (_, _) => page(const ReceiveScreen(), desk: true),
     ),
     GoRoute(
+      path: '/unapproved',
+      pageBuilder: (_, _) => page(const UnapprovedScreen()),
+    ),
+    GoRoute(
       path: '/received/:txid',
       pageBuilder: (_, state) =>
           page(ReceivedScreen(txid: state.pathParameters['txid']!), desk: true),
@@ -420,6 +426,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       path: '/restore',
       pageBuilder: (_, _) =>
           page(const SecureScreen(child: RestoreScreen()), desk: true),
+    ),
+    GoRoute(
+      path: '/no-backup',
+      pageBuilder: (_, _) => page(const NoBackupScreen()),
     ),
     GoRoute(
       path: '/computer-password',
@@ -519,6 +529,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/vaults',
         '/export',
         '/activity',
+        '/unapproved',
         '/backup-prompt',
         '/scan-recipient',
         '/scan-link',

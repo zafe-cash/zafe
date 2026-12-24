@@ -29,6 +29,11 @@ class MemberChangesState {
   final bool loaded;
   final String? error;
 
+  List<rust.LateCoinsInfo> get lateHere =>
+      changes.any((c) => c.stage == rust.MemberChangeStage.done)
+      ? const []
+      : late;
+
   rust.MemberChangeInfo? byId(String id) {
     for (final c in changes) {
       if (c.id == id) return c;

@@ -3,6 +3,7 @@ import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'support/fakes.dart';
 import 'support/payments.dart';
 
 const _filled = PageButtonStyle.filled;
@@ -39,7 +40,10 @@ void main() {
     expect(m.title, 'Proposed');
     expect(m.nextTitle, 'Needs 1 more approval');
     expect(m.nextBody, 'By tomorrow, around\u00a010:00. Would go out $out.');
-    expect(m.buttons, const [PageButton(PageAct.cancel, _ghost)]);
+    expect(m.buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+      PageButton(PageAct.cancel, _ghost),
+    ]);
     expect(m.struck, isFalse);
   });
 
@@ -48,7 +52,10 @@ void main() {
       inputOf(pay('a', author: me, approvals: [me], waits: false)),
     );
     expect(m.nextBody, 'Goes out when Maya or Ravi approves.');
-    expect(m.buttons, const [PageButton(PageAct.takeBack, _ghost)]);
+    expect(m.buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+      PageButton(PageAct.takeBack, _ghost),
+    ]);
   });
 
   test('no take back once someone else approved', () {
@@ -75,7 +82,9 @@ void main() {
       competesWith: const [],
       nobodyAskedToCancel: false,
     );
-    expect(paymentPage(inputOf(three)).buttons, isEmpty);
+    expect(paymentPage(inputOf(three)).buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+    ]);
   });
 
   test('my own approval is missing', () {
@@ -107,7 +116,8 @@ void main() {
     );
     expect(m.title, 'Declined');
     expect(m.nextTitle, 'Declined by Ravi and you');
-    expect(m.nextBody, 'Other software could still send it until $until.');
+    expect(m.nextBody, kWontSend);
+    expect(m.approvalsWorkUntil, until);
     expect(m.buttons, isEmpty);
     expect(m.struck, isFalse);
   });
@@ -148,7 +158,7 @@ void main() {
       ),
     );
     expect(m.title, 'Taken back');
-    expect(m.nextTitle, 'Taken back by you');
+    expect(m.nextTitle, 'You took it back');
     expect(m.struck, isFalse);
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
   });
@@ -191,9 +201,13 @@ void main() {
       ),
     );
     expect(mine.title, 'Cancelling');
-    expect(mine.nextTitle, 'Needs Maya\'s or Ravi\'s phone to open Zafe');
-    expect(mine.nextBody, 'Until then it can still go out $out.');
-    expect(mine.note, kOneOfTwoNote);
+    expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
+    expect(
+      mine.nextBody,
+      'It signs by itself, usually within 15 minutes. It can still go out $out.',
+    );
+    expect(mine.note, startsWith('Tell them only if it takes longer.'));
+    expect(mine.note, contains('only one of the two can go out'));
     expect(mine.buttons, const [
       PageButton(PageAct.tellThem, _quiet),
       PageButton(PageAct.proposeAgain, _ghost),
@@ -361,7 +375,8 @@ void main() {
       ),
     );
     expect(m.title, 'Ready to send');
-    expect(m.nextTitle, 'Send before $until');
+    expect(m.nextTitle, 'It hasn\'t gone out yet');
+    expect(m.nextBody, 'Any signer can send it before $until.');
     expect(m.buttons, const [
       PageButton(PageAct.sendNow, _filled),
       PageButton(PageAct.cancel, _ghost),
@@ -416,7 +431,10 @@ void main() {
       ),
     );
     expect(m.nextBody, startsWith('Only this or Ravi\'s 15'));
-    expect(m.buttons, const [PageButton(PageAct.takeBack, _ghost)]);
+    expect(m.buttons, const [
+      PageButton(PageAct.tellThem, _quiet),
+      PageButton(PageAct.takeBack, _ghost),
+    ]);
   });
 
   test('history lists what happened with times, and the confirmed cancel', () {
@@ -453,8 +471,8 @@ void main() {
       [
         'Proposed by Maya',
         'Approved by Maya',
-        'Approved by You',
-        'Cancel asked by You',
+        'You approved',
+        'You asked to cancel',
         'Cancel confirmed',
       ],
     );
@@ -542,5 +560,75 @@ void main() {
       review: null,
     );
     expect(model.firstPayment, isTrue);
+  });
+
+  test('paid before counts only payments sent to exactly this address', () {
+    rust.ProposalInfo sent(String id, int day, {bool anyway = false}) => pay(
+      id,
+      memo: 'Week $day',
+      stage: rust.ProposalStage.sent,
+      settled: DateTime(2026, 12, day, 9),
+      sentAnyway: anyway,
+    );
+    final near = pay(
+      'near',
+      payments: [
+        rust.PaymentInfo(
+          address: payee.replaceFirst('h5f4', 'h5f9'),
+          amountZat: zat(1),
+          memo: '',
+        ),
+      ],
+      stage: rust.ProposalStage.sent,
+      settled: DateTime(2026, 12, 20),
+    );
+    final all = [
+      pay('ask'),
+      sent('one', 11),
+      sent('two', 18),
+      sent('late', 19, anyway: true),
+      near,
+      pay('declined', stage: rust.ProposalStage.rejected),
+      pay('waiting', stage: rust.ProposalStage.waiting),
+    ];
+    final model = requestModel(
+      inputOf(all.first, all: all),
+      review: reviewOk(),
+    );
+    expect(model.firstPayment, isFalse);
+    expect(
+      model.paidBefore,
+      'Paid 2 times, last ${dayOf(DateTime(2026, 12, 18))}',
+    );
+    final known = paidBefore(all);
+    expect([for (final k in known) k.times], [1, 2]);
+    expect(known.last.memo, 'Week 18');
+    expect(
+      requestModel(inputOf(pay('x'), all: [pay('x')]), review: null).paidBefore,
+      isNull,
+    );
+  });
+
+  test('any signer can cancel a waiting payment from the request', () {
+    final model = requestModel(inputOf(pay('a')), review: reviewOk());
+    expect(model.canCancel, isTrue);
+    expect(model.note, contains('A confirmed cancel stops it for everyone'));
+  });
+
+  test('a payment that does not wait has no lone cancel', () {
+    final model = requestModel(
+      inputOf(pay('a', waits: false)),
+      review: reviewRefused(rust.RefusalReason.dontApprove),
+    );
+    expect(model.canCancel, isFalse);
+    expect(model.note, 'If you decline, Ravi can still approve it.');
+  });
+
+  test('a closing decline says nothing about who can still approve', () {
+    final model = requestModel(
+      inputOf(pay('a', waits: false, rejections: [ravi])),
+      review: reviewOk(),
+    );
+    expect(model.note, isNull);
   });
 }
