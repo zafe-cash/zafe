@@ -1,0 +1,45 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="change-signers">
+  <h2>What happens</h2>
+  <ul>
+    <li>The vault gets a new address and new keys. The money moves there once enough of today’s signers approve.</li>
+    <li>With a spending policy the move waits as long as a large payment does. From approval until the move, no new payments.</li>
+    <li>Signers who leave can’t help afterwards. Give the new address to whoever pays you.</li>
+  </ul>
+
+  <h2>Propose the change</h2>
+  <ol class="doc-steps">
+    <li>Open <strong>Signers</strong>. Tap a signer, then <strong>Replace</strong> or <strong>Remove</strong>, or tap <strong>Add a signer</strong>.</li>
+    <li>Set how many signers it takes to send. The page says what else changes and warns if anything is in the way.</li>
+    <li>Tap <strong>Propose</strong>, or <strong>Propose and invite</strong> when someone joins. Send the invite only to the new signer.</li>
+  </ol>
+
+  <h2>Each signer, on <strong>Signer change</strong></h2>
+  <ol class="doc-steps">
+    <li>When someone joined, tap <strong>Compare safety words</strong>. Call them, ask for the words beside your key and tap <strong>They match</strong> only if they are the same.</li>
+    <li>Tap <strong>Back up now</strong> and save the new backup. The vault has new keys.</li>
+    <li>Tap <strong>Approve</strong>.</li>
+    <li>After the move, tap <strong>Switch to the new vault</strong>.</li>
+  </ol>
+
+  <h2>The new signer</h2>
+  <ol class="doc-steps">
+    <li>Open the invite and tap <strong>Join vault</strong>.</li>
+    <li>Read your safety words to the signer who invited you. If theirs are the same, tap <strong>They match</strong>. The other signers ask for the words beside their keys.</li>
+    <li>On Home, under <strong>Save your backup to finish joining</strong>, tap <strong>Back up now</strong>.</li>
+    <li>Home says <strong>Not a signer yet</strong> until the signers have approved and the money has moved. Keep Zafe open while they compare words.</li>
+  </ol>
+
+  <h2>If it goes wrong</h2>
+  <dl class="doc-fixes">
+    <div><dt>The words differ</dt><dd>Don’t approve. Someone else may hold the invite. The signer who proposed taps <strong>Take back</strong> and proposes again.</dd></div>
+    <div><dt><strong>Can’t be approved yet</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, move money from an earlier address, or tap <strong>Combine coins</strong>.</dd></div>
+    <div><dt>A signer who is leaving keeps holding it up</dt><dd>Remove that signer alone first, then make the change you wanted.</dd></div>
+    <div><dt>It was approved by mistake</dt><dd>Tap <b>Cancel the change</b> on the page before the move. It takes as many signers as a payment.</dd></div>
+    <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, it can’t be moved.</dd></div>
+    <div><dt>You were removed</dt><dd>Keep your backup while money is at the old address. Then tap <strong>Remove from this phone</strong>.</dd></div>
+  </dl>
+</Doc>
