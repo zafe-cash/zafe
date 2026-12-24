@@ -222,14 +222,16 @@ Done:
 - [x] Cancel a vault setup (2026-10-12): the creator deletes the mailbox; joiners leave.
 - [x] Mainnet beta: a "beta" label, no vault or fund cap (decided 2026-10-07).
 
-- [ ] **(you)** Retiring the FROST vaults: decide [old-vaults-plan.md](old-vaults-plan.md) (separate
-      app, second server name, date). The notice is a draft on `old-vault-notice` (2026-12-25): Home
-      card per vault, page `/old-vault`, Settings row, line on the create screens, docs page. The
-      date goes in `kOldVaultsEnd` (`old_vault_words.dart`). Not run on a phone.
+- [ ] **(you)** Money out of the old vaults: release 0.1.32 now
+      ([old-vaults-plan.md](old-vaults-plan.md); branch `old-vault-notice`, 2026-12-25). Home card and
+      page while a vault holds money (hidden for a week at most), one notification per vault, **Send
+      all** (`VaultWallet::largest_payment`), create and join stopped (`kNewVaults`). Not run on a
+      phone. A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
+- [ ] The site's home page still presents Zafe as a wallet to start a vault with.
 
 ## App
 
-- [ ] **Faster sync (0.1.32)** (2026-12-21): `sync::run` waits on every request in turn:
+- [ ] **Faster sync** (2026-12-21; not in 0.1.32): `sync::run` waits on every request in turn:
       three subtree-root RPCs per pass, then per 1,000-block batch `GetBlockRange`, then
       `GetTreeState`, then the scan. Measured on a PC: fetch 0.5-0.95 s per batch vs scan
       0.04-0.15 s; a pass with one new block 1.5-2.7 s; about 10 s per pass on the phone.

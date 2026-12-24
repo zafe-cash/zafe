@@ -4,30 +4,33 @@ import Doc from '../../layouts/Doc.astro';
 
 <Doc slug="old-vaults">
   <p>
-    Every vault you can make in Zafe today splits one key between its members, a method called FROST that
-    Zcash is leaving behind. Your money is safe now and payments work. Money left in such a vault could be
-    lost in a later Zcash upgrade, so plan to move it out. There is no date yet.
+    Move your money out now. Every vault made in Zafe so far splits one key between its members, a method
+    called FROST. Zcash is moving away from it, and Zcash developers
+    <a href="https://github.com/zcash/pqzcash/issues/49">ask everyone to take their money out</a>. Payments
+    work today. If the network freezes this kind of money first, it can’t be recovered. No date is set,
+    and a freeze could come without one.
   </p>
-
-  <h2>Until then</h2>
-  <ul>
-    <li><b>Don’t uninstall Zafe.</b> That deletes your part of the key.</li>
-    <li><b>Keep a backup.</b> Every member should have <a href="/docs/backups">one</a>, with its 12 words kept elsewhere.</li>
-    <li><b>Read this page before a big update.</b> The new kind of vault isn’t out yet. When it is, this page says what to do first.</li>
-  </ul>
 
   <h2>Move the money out</h2>
   <ol class="doc-steps">
-    <li>Agree on where it goes: a wallet with a shielded address that starts with <code>u1</code>. Whoever holds that wallet controls the money. To avoid trusting one person with all of it, pay each member a part.</li>
+    <li>Agree on where it goes: a shielded wallet one of you holds, with an address that starts with <code>u1</code>. Whoever holds that wallet controls the money. To avoid trusting one person with all of it, pay each member a part.</li>
     <li>Send 0.01 ZEC first. Tap <strong>New payment</strong>, enter the address, check the review and tap <strong>Propose payment</strong>. The others approve it.</li>
-    <li>When it arrives, send the rest. There is no button for the full balance: enter the available amount less the fee. Leaving 0.0001 ZEC covers most vaults.</li>
-    <li>Check that the balance is 0 or too small to matter, and that nothing is still confirming.</li>
-    <li>Keep your backup, in case someone pays the old address later.</li>
+    <li>When it has arrived, start another payment and tap <strong>Send all</strong> next to the available amount. It leaves out the network fee.</li>
+    <li>Keep Zafe and your backup until everything has arrived. Uninstalling Zafe deletes your part of the key.</li>
+    <li>Give anyone who pays you a new address.</li>
   </ol>
 
-  <h2>What the new vaults change</h2>
+  <h2>If some of it stays</h2>
+  <dl class="doc-fixes">
+    <div><dt>A payment is waiting</dt><dd>It holds money until it is sent, cancelled or <a href="/docs/waiting-and-expired">expired</a>. Finish or cancel it, then use <strong>Send all</strong> again. If Zafe says a cancelled payment can still be sent, open it and tap <strong>Make it unsendable</strong> first.</dd></div>
+    <div><dt>Money is still confirming</dt><dd>Money you just received, or change from a payment, can be sent a few minutes later.</dd></div>
+    <div><dt>A tiny amount is left</dt><dd>A single payment you received of 0.00001 ZEC or less costs more to send than it is worth. It can’t be moved.</dd></div>
+    <div><dt>Someone lost their phone</dt><dd>Restoring a backup and <a href="/docs/lost-phone">moving a seat to a new phone</a> still work.</dd></div>
+  </dl>
+
+  <h2>New vaults</h2>
   <p>
-    They aren’t released. They won’t be shielded: anyone will be able to see their balance and payments. A
-    vault you have today can’t pay one directly, so the money goes through a wallet in between.
+    Zafe no longer creates vaults or joins new ones. We’re building a new kind. Anyone will be able to see
+    its balance and payments. Don’t wait for it: move the money to a shielded wallet now.
   </p>
 </Doc>

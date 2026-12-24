@@ -169,9 +169,9 @@ export const sections: DocSection[] = [
     pages: [
       {
         slug: 'old-vaults',
-        title: 'Move money out of a retiring vault',
-        label: 'Retiring vaults',
-        summary: 'Why this kind of vault is ending, and how a group takes its money out.',
+        title: 'Move your money out',
+        label: 'Move money out',
+        summary: 'Why to empty your vault now, and how a group does it.',
         related: ['send', 'backups', 'updates'],
       },
       {
@@ -192,7 +192,7 @@ export const sections: DocSection[] = [
   },
 ];
 
-export const popular = ['create-a-vault', 'send', 'lost-phone', 'run-a-server'];
+export const popular = ['old-vaults', 'send', 'lost-phone', 'run-a-server'];
 
 export const allPages: DocPage[] = sections.flatMap((s) => s.pages);
 
