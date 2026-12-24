@@ -25,6 +25,8 @@ import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../notifications/notification_primer.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
+import '../old_vault/old_vault_notice.dart' show kOldVaultPath;
+import '../old_vault/old_vault_words.dart';
 import '../vaults/vault_actions.dart' show openViewingKey;
 import 'zcash_server_screen.dart' show endpointHost;
 import 'tor_setting_row.dart';
@@ -210,6 +212,13 @@ class SettingsScreen extends ConsumerWidget {
                             : endpointHost(vaultRelay.url),
                         chevron: true,
                         onTap: () => context.push('/vault-server'),
+                      ),
+                      row(
+                        icon: AppIcons.warningCircle,
+                        label: kOldVaultRow,
+                        value: kOldVaultsEnd,
+                        chevron: true,
+                        onTap: () => context.push(kOldVaultPath),
                       ),
                     ],
                   ),

@@ -18,6 +18,7 @@ extension _DeskCreate on _CreateVaultScreenState {
             title: 'A new vault',
             sub: 'You invite the others next. Nobody can spend alone.',
           ),
+          DeskNote(kOldVaultCreateNote, color: d.goldText),
           const DeskLabel('Vault name'),
           DeskInput(
             controller: _name,

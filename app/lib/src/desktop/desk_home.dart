@@ -21,6 +21,9 @@ import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
 import '../features/home/seat_elsewhere.dart';
+import '../features/old_vault/old_vault_notice.dart'
+    show kOldVaultPath, oldVaultSeenProvider;
+import '../features/old_vault/old_vault_words.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
 import '../features/signers/keep_seat.dart';
@@ -688,6 +691,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final hide = ref.watch(privacyModeProvider);
     final declines = ref.watch(declinesProvider);
     final unapproved = ref.watch(unapprovedSpendsProvider);
+    final oldVault = ref.watch(oldVaultSeenProvider).value == false;
     final needsBackup = ref.watch(backupStatusProvider).value == false;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
     final serverDown = deskSyncState(ref).failure != null;
@@ -793,6 +797,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
             onAction: () =>
                 context.push('/replace-signer', extra: (m.oldKeyHex, m.code)),
           ),
+      if (oldVault)
+        DeskAsk(
+          who: kOldVaultTitle,
+          memo: oldVaultCardBody(kOldVaultsEnd),
+          action: 'See what to do',
+          onAction: () => context.push(kOldVaultPath),
+        ),
       if (needsBackup && funded)
         DeskAsk(
           who: 'Back up this vault',
@@ -853,6 +864,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final names = ref.watch(signerNamesProvider);
     final hide = ref.watch(privacyModeProvider);
     final unapproved = ref.watch(unapprovedSpendsProvider);
+    final oldVault = ref.watch(oldVaultSeenProvider).value == false;
     final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
     final asks = <Widget>[
       if (unapproved.spends.isNotEmpty)
@@ -863,6 +875,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           ),
           action: 'See activity',
           onAction: () => context.go('/activity'),
+        ),
+      if (oldVault)
+        DeskAsk(
+          who: kOldVaultTitle,
+          memo: oldVaultCardBody(kOldVaultsEnd),
+          action: 'See what to do',
+          onAction: () => context.push(kOldVaultPath),
         ),
       if (update)
         DeskAsk(

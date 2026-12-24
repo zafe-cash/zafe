@@ -31,6 +31,7 @@ import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../notifications/vault_updates.dart' show unapprovedSpendText;
+import '../old_vault/old_vault_notice.dart' show OldVaultCard;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import '../../providers/proposals_provider.dart';
@@ -367,6 +368,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ],
                       NeedsYou(height: vault.balance?.height),
                       const RelayMoveCard(),
+                      const OldVaultCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
                         NoticeCard(
@@ -823,6 +825,7 @@ class NoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return AppTappable(
       onTap: onTap,
       semanticsLabel: title,
@@ -872,8 +875,8 @@ class NoticeCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: large ? null : 2,
+                            overflow: large ? null : TextOverflow.ellipsis,
                             style: AppTypography.labelLarge.copyWith(
                               color: colors.text.accent,
                             ),
@@ -890,7 +893,7 @@ class NoticeCard extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       body,
-                      maxLines: 3,
+                      maxLines: large ? null : 3,
                       style: AppTypography.bodyMedium.copyWith(
                         color: colors.text.secondary,
                         height: 17 / 16,

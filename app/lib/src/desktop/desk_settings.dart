@@ -177,6 +177,11 @@ class _DeskSettings extends ConsumerWidget {
                 label: 'How it\'s protected',
                 onTap: () => context.push('/vault-protection'),
               ),
+              _DeskRow(
+                label: kOldVaultRow,
+                value: kOldVaultsEnd,
+                onTap: () => context.push(kOldVaultPath),
+              ),
               if (!canSign) const _DeskUnlinkRow(),
             ],
           ),

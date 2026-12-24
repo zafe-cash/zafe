@@ -50,6 +50,7 @@ import 'providers/theme_mode_provider.dart';
 import 'notifications/vault_updates.dart'
     show kKeepSeatPrefix, kReceivedPrefix, kSeatMovePrefix, kUnapprovedPrefix;
 import 'notifications/vault_watch.dart';
+import 'features/old_vault/old_vault_notice.dart';
 import 'features/vaults/manage_vaults_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
@@ -454,6 +455,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       pageBuilder: (_, _) => page(const VaultProtectionScreen()),
     ),
     GoRoute(
+      path: kOldVaultPath,
+      pageBuilder: (_, _) => page(const OldVaultNoticeScreen()),
+    ),
+    GoRoute(
       path: '/viewing-key',
       pageBuilder: (_, _) =>
           page(const SecureScreen(child: ViewingKeyScreen())),
@@ -500,6 +505,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/signers',
         '/viewing-key',
         '/vault-protection',
+        kOldVaultPath,
         '/vaults',
         '/replace-signer',
         '/export',
