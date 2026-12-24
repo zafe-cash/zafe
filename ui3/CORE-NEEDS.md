@@ -11,7 +11,9 @@ Still open:
 1. **The last day of a room invite.** The proposer's page would say "The invite works until <day>".
    Not in the bridge.
 2. **The newcomer's own name.** `join_step` takes no name, so the others see a short key until they
-   label it. The Join screen's "Your name" field is kept on the newcomer's phone only.
+   label it. The Join screen's "Your name" field is kept on the newcomer's phone only. Until core sends
+   it, each signer is asked for a name right after the words match. A name core sends is a claim: the
+   app shows it with the short key.
 3. **Amounts before proposing.** `preview_member_change` says what would be stuck and what is in the
    way, not what would move or stay. The plan screen states no amounts.
 4. **A seat in effect when no coin moved.** `seat_in_effect` reads the chain: a coin at the new
@@ -54,6 +56,15 @@ Still open:
     relay route.
 14. **iPhones** have no background check, and the relay has no APNs sender, so closed iPhones hear
     nothing and send nothing.
+
+15. **What an unapproved spend took.** `UnapprovedSpendInfo` has only the txid and the block. The alert
+    needs the amount that left (core's `overview.rs` already works out spent minus received for these
+    movements), the time of the block, and the payees and their amounts when they can be read from the
+    chain (public outputs that aren't the vault's). Say when a payee can't be read. The alert is laid
+    out without them today and takes its time from `tx_chain_facts`.
+16. **A limit on "Paid before".** The app counts this from `list_proposals`. After a signer change the
+    new vault's log starts empty, so known payees read as first payments again. The old vault's sent
+    payments, or a list of paid addresses that follows the switch, would close it.
 
 Coming from core (announced, not in this branch yet), and where each lands in the app:
 

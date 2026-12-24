@@ -101,7 +101,7 @@ class SwitchedCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InfoStrip(
+            NextLine(
               'Signers changed',
               body:
                   '${latest.text.isEmpty ? '' : '${latest.text}. '}The vault has a new address. Give it to whoever pays you.',
