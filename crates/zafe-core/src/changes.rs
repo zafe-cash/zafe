@@ -185,7 +185,10 @@ impl Facts {
         }
         if let Some((spender, at)) = history.spender_of(&live.id, &live.coins) {
             let called_off = state.payment(&spender).is_some_and(|other| {
-                other.purpose == Purpose::ToOurselves && other.replaces.contains(&live.id)
+                let is_another_move = matches!(other.purpose, Purpose::Move { .. })
+                    && other.purpose != payment.purpose;
+                is_another_move
+                    || (other.purpose == Purpose::ToOurselves && other.replaces.contains(&live.id))
             });
             return match called_off || at > live.expiry {
                 true => Fate::Over,
