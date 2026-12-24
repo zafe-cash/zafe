@@ -83,6 +83,7 @@ class VaultFacts {
     this.vaultName = '',
     this.hideAmounts = false,
     this.joinedByChange = false,
+    this.atOldAddress = const {},
     this.others = const {},
   }) : names = names ?? SignerNames.none;
 
@@ -98,6 +99,7 @@ class VaultFacts {
   final String vaultName;
   final bool hideAmounts;
   final bool joinedByChange;
+  final Set<String> atOldAddress;
 
   final Map<NoticeKind, List<ItemNow>> others;
 
@@ -411,6 +413,7 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
       if (passed(p.expiryHeight) || passed(p.approveByHeight)) {
         return quiet('late');
       }
+      if (f.atOldAddress.contains(p.id)) return quiet('old');
       final out = _dayAhead(clock, p.sendsAtHeight);
       final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(
@@ -741,6 +744,26 @@ VaultFacts setupFacts({required String vaultName, required bool hasWords}) =>
         ],
       },
     );
+
+VaultFacts seatFacts({required String vaultName}) {
+  const done = 'The change of signers is done.';
+  return VaultFacts(
+    others: {
+      NoticeKind.setup: [
+        ItemNow(
+          kSetupItem,
+          const ['signer'],
+          isPast: true,
+          notice: Notice(
+            kSetupItem,
+            locked: const NoticeText('You are now a signer', done),
+            full: NoticeText('$vaultName: you are now a signer', done),
+          ),
+        ),
+      ],
+    },
+  );
+}
 
 VaultFacts joinFacts({
   required String vaultName,

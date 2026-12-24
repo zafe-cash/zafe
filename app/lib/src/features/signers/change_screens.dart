@@ -19,6 +19,7 @@ import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/copy_button.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../core/widgets/point_row.dart';
@@ -256,20 +257,16 @@ class Blockers extends ConsumerWidget {
   final List<rust.MemberChangeBlocker> items;
   final int approvals;
 
-  Future<void> _act(BuildContext context, WidgetRef ref, BlockerAct act) async {
-    final moving = act == BlockerAct.moveLate;
+  Future<void> _combine(BuildContext context, WidgetRef ref) async {
     if (!await confirmUnlock(
       context,
       ref,
-      reason: moving ? 'Move this money to the vault' : 'Combine coins',
-      action: moving ? 'Move' : 'Combine',
+      reason: 'Combine coins',
+      action: 'Combine',
     )) {
       throw const ActionCancelled();
     }
-    final actions = ref.read(memberChangeActionsProvider);
-    final payments = moving
-        ? await actions.moveLate()
-        : await actions.combine();
+    final payments = await ref.read(memberChangeActionsProvider).combine();
     if (context.mounted && payments.isNotEmpty) {
       openProposal(context, payments.first);
     }
@@ -302,16 +299,13 @@ class Blockers extends ConsumerWidget {
                         ? () => openProposal(context, item.id)
                         : null,
                   ),
-                  if (line.act == BlockerAct.moveLate ||
-                      line.act == BlockerAct.combine) ...[
+                  if (line.act == BlockerAct.combine) ...[
                     const SizedBox(height: AppSpacing.xs),
                     ActionButton(
-                      label: line.act == BlockerAct.moveLate
-                          ? 'Move it here'
-                          : 'Combine coins',
+                      label: 'Combine coins',
                       variant: AppButtonVariant.secondary,
                       resetAfterDone: true,
-                      onPressed: () => _act(context, ref, line.act),
+                      onPressed: () => _combine(context, ref),
                     ),
                   ],
                 ],
@@ -319,6 +313,72 @@ class Blockers extends ConsumerWidget {
             },
           ),
           const SizedBox(height: AppSpacing.s),
+        ],
+      ],
+    );
+  }
+}
+
+class StuckMoney extends ConsumerWidget {
+  const StuckMoney({super.key, required this.stuck});
+  final List<rust.LateCoinsInfo> stuck;
+
+  Future<void> _move(BuildContext context, WidgetRef ref) async {
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Move this money to the vault',
+      action: 'Move',
+    )) {
+      throw const ActionCancelled();
+    }
+    final payments = await ref.read(memberChangeActionsProvider).moveLate();
+    if (context.mounted && payments.isNotEmpty) {
+      openProposal(context, payments.first);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final changes = ref.watch(memberChangesProvider);
+    final lines = stuckLines(
+      stuck,
+      late: changes.late,
+      canMove: !changes.changes.any(changeHoldsPayments),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final line in lines) ...[
+          const SizedBox(height: AppSpacing.s),
+          AlertCard(
+            line.title,
+            body: '${line.body}\n${compactAddress(line.address)}',
+            onTap: () => showMobileAddressVerifySheet(
+              context,
+              title: 'Old address',
+              address: line.address,
+            ),
+          ),
+          if (line.offer == StuckOffer.openMove) ...[
+            const SizedBox(height: AppSpacing.xs),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => openProposal(context, line.movePayment!),
+              child: const Text('Open its move'),
+            ),
+          ],
+        ],
+        if (lines.any((line) => line.offer == StuckOffer.move)) ...[
+          const SizedBox(height: AppSpacing.xs),
+          ActionButton(
+            label: 'Move it first',
+            variant: AppButtonVariant.secondary,
+            resetAfterDone: true,
+            errorFallback: 'Couldn\'t move it.',
+            onPressed: () => _move(context, ref),
+          ),
         ],
       ],
     );
@@ -386,6 +446,11 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
     final k = (_threshold ?? summary.threshold).clamp(2, n < 2 ? 2 : n);
     final found = ref.watch(changePreviewProvider(_plan(k)));
     final preview = found.value;
+    ref.listen(memberChangesProvider, (before, now) {
+      if (before != null && !identical(before.late, now.late)) {
+        ref.invalidate(changePreviewProvider(_plan(k)));
+      }
+    });
     final blocked = preview?.blockers.isNotEmpty ?? false;
     final title = widget.leaving.isEmpty
         ? 'Add a signer'
@@ -517,6 +582,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           ),
         ],
         if (preview != null) ...[
+          StuckMoney(stuck: preview.stuckAtOldAddresses),
           for (final warning in stayWarnings(
             stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
             lateCoinsCanFollow: preview.lateCoinsCanFollow,
@@ -834,7 +900,8 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     await _actions.ready(widget.id);
   }
 
-  Future<void> _approve() async {
+  Future<void> _approve(BigInt stuckSeen) async {
+    if (_note != null) setState(() => _note = null);
     if (!await _unlock(
       'Approve this change of signers. It can\'t be undone.',
       'Approve',
@@ -842,9 +909,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       throw const ActionCancelled();
     }
     try {
-      await _actions.approve(widget.id);
+      await _actions.approve(widget.id, stuckSeen: stuckSeen);
     } on ZafeError catch (e) {
-      if (e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
+      final grew = e.kind == ZafeErrorKind.stuckAmountChanged;
+      if (!grew && e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
+      final now = grew ? BigInt.tryParse(e.message) : null;
+      if (mounted && now != null) setState(() => _note = stuckAgain(now));
       await ref.read(memberChangesProvider.notifier).refresh();
       throw const ActionCancelled();
     }
@@ -909,7 +979,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           icon: AppIcons.check,
           doneLabel: 'Approved',
           resetAfterDone: true,
-          onPressed: _approve,
+          onPressed: () => _approve(c.stuckAtOldZat),
         );
       case ChangeAct.follow:
         return ActionButton(
@@ -1083,6 +1153,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           const SizedBox(height: AppSpacing.s),
           Blockers(items: c.blockers, approvals: c.oldThreshold),
         ],
+        StuckMoney(stuck: c.stuckAtOldAddresses),
         for (final warning in model.warnings) ...[
           const SizedBox(height: AppSpacing.s),
           AlertCard(warning),

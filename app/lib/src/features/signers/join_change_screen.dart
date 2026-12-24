@@ -19,13 +19,14 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
-import '../../notifications/notices.dart' show joinFacts;
+import '../../notifications/notices.dart' show joinFacts, seatFacts;
 import '../../notifications/notification_primer.dart';
 import '../../notifications/seen.dart';
 import '../../notifications/vault_watch.dart' show reregisterPush;
 import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../providers/vault_reads.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
@@ -48,23 +49,90 @@ final seatProvider = FutureProvider.autoDispose<SeatState>((ref) async {
   if (!vault.isJoiningChange || vault.material == null || source == null) {
     return const SeatState(inEffect: true);
   }
-  final url = ref.read(endpointsProvider).lightwalletdUrl;
-  if (await rust.seatInEffect(source: source, lightwalletdUrl: url)) {
-    return const SeatState(inEffect: true);
+  final id = vault.activeId!;
+  if (await SeatInEffect.read(id)) return const SeatState(inEffect: true);
+  final (:isIn, :over) = await readSeat(
+    source: source,
+    seeds: vault.identity!,
+    invite: invite!,
+    lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
+  );
+  if (isIn) {
+    markSeen(ref, id, seatFacts(vaultName: ''));
+    await SeatInEffect.write(id);
   }
-  final says = await rust.joinRoomSays(seeds: vault.identity!, invite: invite!);
-  return SeatState(inEffect: says.isDone, over: says.over);
+  return SeatState(inEffect: isIn, over: over);
 });
 
-const kSeatGates = false;
+enum SeatStep { signer, checking, unknown, notYet }
 
-bool notASignerYet(WidgetRef ref) => kSeatGates && seatUnconfirmed(ref);
+SeatStep seatStep(WidgetRef ref) {
+  final joined = ref.watch(
+    vaultProvider.select((v) => v.isJoiningChange && v.material != null),
+  );
+  if (!joined) return SeatStep.signer;
+  final seat = ref.watch(seatProvider);
+  return switch (seat.value?.inEffect) {
+    true => SeatStep.signer,
+    false => SeatStep.notYet,
+    null when seat.hasError => SeatStep.unknown,
+    null => SeatStep.checking,
+  };
+}
 
-bool seatUnconfirmed(WidgetRef ref) =>
-    ref.watch(
-      vaultProvider.select((v) => v.isJoiningChange && v.material != null),
-    ) &&
-    !(ref.watch(seatProvider).value?.inEffect ?? false);
+bool notASignerYet(WidgetRef ref) => seatStep(ref) != SeatStep.signer;
+
+String saysOver(List<String> keys) =>
+    '${keys.map(shortKey).join(', ')} ${keys.length == 1 ? 'says' : 'say'} this change is over';
+
+class NotASignerYet extends ConsumerWidget {
+  const NotASignerYet({super.key, required this.title, required this.body});
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final step = seatStep(ref);
+    final over = ref.watch(seatProvider).value?.over ?? const <String>[];
+    return ZafeScreen(
+      title: title,
+      bottom: step != SeatStep.unknown
+          ? null
+          : AppButton(
+              expand: true,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => ref.invalidate(seatProvider),
+              child: const Text('Try again'),
+            ),
+      children: [
+        if (step == SeatStep.checking) ...[
+          const SizedBox(height: 120),
+          Center(
+            child: AppLoadingIcon(size: 24, color: context.colors.icon.muted),
+          ),
+        ] else if (step == SeatStep.unknown)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: InfoStrip(
+              kSeatUnknown,
+              body: body,
+              icon: AppIcons.warningCircle,
+            ),
+          )
+        else if (over.isNotEmpty)
+          InfoStrip(
+            saysOver(over),
+            body: 'You are not a signer. Ask the signer who invited you.',
+            icon: AppIcons.warningCircle,
+          )
+        else
+          InfoStrip('Not a signer yet', body: body, icon: AppIcons.users),
+      ],
+    );
+  }
+}
+
+const kSeatUnknown = 'Couldn\'t check if you are a signer yet';
 
 final joinPendingProvider = FutureProvider.autoDispose<bool>((ref) async {
   final id = ref.watch(vaultProvider.select((v) => v.activeId));
@@ -329,7 +397,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       children: [
         if (_over.isNotEmpty) ...[
           InfoStrip(
-            '${_over.map(shortKey).join(', ')} ${_over.length == 1 ? 'says' : 'say'} this change is over',
+            saysOver(_over),
             body: 'Ask the signer who invited you before you go on.',
             icon: AppIcons.warningCircle,
           ),
@@ -493,13 +561,26 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
 
   @override
   Widget build(BuildContext context) {
-    if (!seatUnconfirmed(ref)) return const SizedBox.shrink();
+    final seat = seatStep(ref);
+    if (seat == SeatStep.signer || seat == SeatStep.checking) {
+      return const SizedBox.shrink();
+    }
+    if (seat == SeatStep.unknown) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: AppSpacing.md),
+        child: InfoStrip(
+          kSeatUnknown,
+          body: 'Zafe tries again by itself.',
+          icon: AppIcons.warningCircle,
+        ),
+      );
+    }
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
     if (over.isNotEmpty) {
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
         child: InfoStrip(
-          '${over.map(shortKey).join(', ')} ${over.length == 1 ? 'says' : 'say'} this change is over',
+          saysOver(over),
           body:
               'You are not a signer. Ask the signer who invited you before removing this vault.',
           icon: AppIcons.warningCircle,

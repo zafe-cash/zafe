@@ -19,11 +19,17 @@ int changeStepsWaiting(List<rust_members.MemberChangeInfo> changes) => changes
 int actionableCount(
   List<rust.ProposalInfo> proposals, {
   int? height,
+  Set<String> atOldAddress = const {},
   rust.PolicyInfo? policy,
   List<rust_members.MemberChangeInfo> changes = const [],
 }) =>
     changeStepsWaiting(changes) +
-    proposals.where((p) => needsMyAction(p, height: height)).length +
+    proposals
+        .where(
+          (p) =>
+              !atOldAddress.contains(p.id) && needsMyAction(p, height: height),
+        )
+        .length +
     (policy?.changes
             .where((c) => !c.accepted && !c.lapsed && !c.approvedByMe)
             .length ??

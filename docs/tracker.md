@@ -55,13 +55,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Decided 2026-12-24: members who left don't help move late coins. A change that keeps fewer than the
       old k members is refused while a payment with k approvals could still go out
       ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money
-      (`ChangeView.stuck_if_approved`, `Overview.stuck`, `LateCoinsInfo.is_stuck`). No screen shows the
-      error `PaymentsInTheWay` or these fields yet.
+      (`ChangeView.stuck_if_approved`, `Overview.stuck`, `LateCoinsInfo.is_stuck`). The plan
+      and change pages show them.
 - [x] Decided 2026-12-24: when fewer than the old k members stay, one member who is leaving can hold the
       change up; accepted, the others remove that member alone first
       ([member-changes.md](member-changes.md) "What members who are leaving can still do").
 - [x] Decided 2026-12-24: money at an earlier address warns and never blocks a change ("warn, then
-      allow"); the approval carries the amount seen.
+      allow"); the approval carries the amount seen. Shown on the plan and change pages, with
+      **Move it first** where it can still be moved.
 - [ ] Only the vault just before the current one stays open after a switch; a payment waiting two vaults
       back can't be cancelled from the app.
 - [x] Combining coins (`Desk::combine_coins`, 2026-12-24) is the way out when a change that keeps too few

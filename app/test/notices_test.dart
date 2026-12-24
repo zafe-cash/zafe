@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
@@ -740,6 +742,37 @@ void main() {
     );
     expect(phone.check(at(confirmed: false)).post, isEmpty);
     expect(phone.check(at(confirmed: true)).remove, {kSetupItem});
+  });
+
+  test('a newcomer hears once that the seat is theirs, naming no vault', () {
+    final step = JoinStep(
+      peers: const [],
+      wordsConfirmed: true,
+      material: Uint8List(1),
+    );
+    final phone = _Phone();
+    phone.check(joinFacts(vaultName: 'Grants', step: step, isConfirmed: true));
+    final post = phone.check(seatFacts(vaultName: 'Grants')).post.single;
+    expect(post.item, kSetupItem);
+    expect(post.locked.title, 'You are now a signer');
+    expect('${post.locked}', isNot(contains('Grants')));
+    expect(post.full.title, 'Grants: you are now a signer');
+    expect(phone.check(seatFacts(vaultName: 'Grants')).post, isEmpty);
+
+    final here = _Phone()
+      ..check(joinFacts(vaultName: 'Grants', step: step, isConfirmed: true))
+      ..see(seatFacts(vaultName: ''));
+    expect(here.check(seatFacts(vaultName: 'Grants')).post, isEmpty);
+    expect(_Phone().check(seatFacts(vaultName: 'Grants')).post, isEmpty);
+  });
+
+  test('an old payment nobody can approve any more asks for nothing', () {
+    final phone = _ready()..check(_facts(proposals: [_pay()]));
+    final plan = phone.check(
+      VaultFacts(proposals: [_pay()], atOldAddress: const {'p1'}, me: me),
+    );
+    expect(plan.post, isEmpty);
+    expect(plan.remove, {'p1'});
   });
 
   test('setup words and unknown computers are told once each', () {

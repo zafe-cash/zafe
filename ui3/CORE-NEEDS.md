@@ -18,10 +18,6 @@ Still open:
    app shows it with the short key.
 3. **Amounts before proposing.** `preview_member_change` says what would be stuck and what is in the
    way, not what would move or stay. The plan screen states no amounts.
-4. **A seat in effect when no coin moved.** `seat_in_effect` reads the chain: a coin at the new
-   address paid from the old one. A change of an empty vault moves nothing, so the app also takes
-   `join_room_says.is_done` (as many old signers as the new k said done). If neither ever holds,
-   the newcomer's phone says "Not a signer yet" for good.
 5. **Which of the two the room said, and when.** `join_room_says.over` lists who said the change is
    over. The newcomer's screens show those keys; a reason (taken back, another change went ahead)
    would let them say more than "is over".
@@ -29,10 +25,6 @@ Still open:
    `docs/member-changes.md`, not built): the newcomer's phone would show that vault's address
    once its seat reads as in effect there. The app shows no address before then.
 
-7. **Who may say a change is over or done (for the core review to check).** A fresh reviewer read
-   `join::what_the_room_says` as counting notes from any room member, and anyone holding the invite
-   can enter the room. The app therefore shows "over" only as that key's claim and never routes it
-   to removing the vault; `is_done` still switches the newcomer's phone to a working vault.
 8. **A newcomer who restored a backup.** The app asks `seat_in_effect` only for a vault it joined by
    a change invite (the stored invite says so). A restored backup has no invite, so that phone shows
    the vault as working at once. A flag in the material ("joined by a change, not yet in effect"),
@@ -54,7 +46,6 @@ Still open:
     address, so `received_payments` lists the move. The app records the first receipts of a vault
     joined by a change without telling them, so a real payment in that same first check is missed too.
     A flag on `ReceivedInfo` ("came from this vault's previous address") would close it.
-12. **When a newcomer's seat is in effect** has no notification: it waits for the `seat_in_effect` fix.
 13. **A push for what happens on the chain.** The server pushes log entries and messages only.
     Received, the last day of a wait, a confirmed cancel, sent and moved wait for the phone's own
     check. A phone that sees one first could post a content-free wake to the others; that needs a
@@ -75,20 +66,30 @@ Still open:
     new vault's log starts empty, so known payees read as first payments again. The old vault's sent
     payments, or a list of paid addresses that follows the switch, would close it.
 
-Coming from core (announced, not in this branch yet), and where each lands in the app:
+17. **Which payments are at the old address.** `ProposalInfo` has no flag, so the app calls
+    `payments_at_the_old_address` beside every `list_proposals`; the two can disagree for a moment, and
+    when the second call fails the app keeps the last answer. A field on `ProposalInfo` would close it.
+18. **The id in `propose_payment`'s refusal.** The quote carries `cancel_first`, but a proposal refused
+    for the same reason says only `PaymentRefused` with a text. The app asks for the quote again to
+    find out which payment it waits for.
+19. **A cancel at the old address isn't seen by the quote.** `cancelling()` looks at the current
+    vault's log only. After a switch, a payment being cancelled at the old address and a new one to
+    the same payee can both go out. The app holds the new one back itself (`waitingForOldCancel` in
+    `proposals_provider.dart`), from the stages of its last refresh, so a cancel
+    asked since then is missed; core should refuse it.
+20. **Dead variants.** `MemberChangeBlockerKind::EarlierMoney` and `MemberChangeBlockerState::MoveItFirst`
+    are never produced. The app has no copy for them; they can go at the next bridge change.
+21. **`spec.md` still allows proposing again at once** when nobody else approved the waiting payment.
+    Core refuses until the cancel confirms, and the screens follow core.
 
-- **Money at an old address no longer blocks; it warns with its amount, and approving asks again if
-  the amount grew.** `blockerLine` (`change_model.dart`) drops the `moveItFirst` line, the amount
-  joins `stayWarnings`, and `_approve` (`change_screens.dart`) repeats its confirm on the new
-  refusal.
-- **"Propose again" waits for the cancel (`CancelFirst`).** The closed-payment page in
-  `payment_page_model.dart` says it can be proposed again once the cancel is through.
-- **A payment still waiting at the old address after the switch** arrives as a waiting payment:
-  Home and the payment page show it; nothing changes in the signer screens.
-- **`seat_in_effect` and the room's `is_done` are being fixed.** Until then the app only warns
-  ("The change of signers isn't done yet" on Home, a warning on Receive) and hides nothing:
-  `kSeatGates` in `join_change_screen.dart` is false. Set it to true to hide New payment, the
-  address and the signer actions again.
+22. **Details of a payment at the old address.** `review_proposal` looks in the current vault only, so
+    that page shows no fee and no locked money.
+
+Being built (bonsai-fix5): 2, 11, 15 and 16.
+
+Landed and bound: money at an earlier address (warns with its amount, `approve_member_change_seeing`),
+`CancelFirst`, payments at the old address, `seat_in_effect` and `is_done` (an empty vault's newcomer
+relies on `is_done`, so the app takes either).
 
 Notes for whoever changes the bridge:
 
