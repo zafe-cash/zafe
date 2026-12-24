@@ -1,0 +1,38 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="spending-policy">
+  <h2>How it works</h2>
+  <ul>
+    <li>Up to the limit, a payment goes out as soon as enough signers approve.</li>
+    <li>Past the limit, it goes out 2, 4 or 8 days after it was proposed. It needs its approvals in the first day.</li>
+    <li>While it waits, any one signer can cancel it. That gives you time to stop a payment nobody expected.</li>
+    <li>The limit counts what left the vault in the last 1, 7 or 30 days, whichever you pick, and open payments. Payments that waited don’t count.</li>
+  </ul>
+  <p>
+    Example: up to 50 ZEC in 7 days, 2 days above that. You paid 40 ZEC on Monday. On Wednesday a 20 ZEC
+    payment would make it 60, so it waits until Friday.
+  </p>
+
+  <h2>Set or change it</h2>
+  <ol class="doc-steps">
+    <li>Open <strong>Settings</strong>, then <strong>Spending policy</strong> under the vault’s name. A new vault has the same switch on the create screen.</li>
+    <li>Tap <strong>Set a policy</strong>, or <strong>Change</strong>.</li>
+    <li>Set <strong>Limit</strong>, <strong>Every</strong> and <strong>Over the limit, goes out after</strong>.</li>
+    <li>Tap <strong>Propose and approve</strong>. The others approve it like a payment.</li>
+  </ol>
+  <p>
+    A stricter policy applies as soon as enough signers approve. A looser one waits first, and so does
+    turning it off. The page shows the day it applies. Until then, undoing it takes as many signers as making it.
+  </p>
+
+  <h2>What it can’t do</h2>
+  <ul>
+    <li><b>The network holds the wait.</b> A payment that waits can’t be confirmed before its date, whatever app anyone uses.</li>
+    <li><b>The signers’ apps count the limit.</b> Zafe won’t approve past it without the wait. Enough signers for a payment, all using other software, can skip it.</li>
+    <li><b>A cancel can fail.</b> It must be confirmed before the payment, and it needs the approvers’ apps to help. Zafe always does. Other software may not. See <a href="/docs/waiting-and-expired">how to cancel</a>.</li>
+    <li>A signer who cancels everything can hold up large payments. The others can <a href="/docs/change-signers">remove that signer</a>.</li>
+  </ul>
+  <p>The app says the same under <strong>How it’s enforced</strong>.</p>
+</Doc>

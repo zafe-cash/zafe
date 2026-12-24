@@ -494,10 +494,7 @@ Learned while studying it:
   `wallet_lock()`. The provider reloads whenever the active vault's `Balance` changes
   (every sync bumps the height). Activity rows are `ActivityItem`s
   (`features/proposals/activity_feed.dart`, `mergeActivity`): pending receipts first,
-  then by time. The notification snapshot (`seen.json`) now also holds `rx:<txid>` keys
-  plus an `rx:*` marker; without the marker (older snapshots) receipts are recorded but
-  not announced, so an upgrade doesn't replay history. `recordSeen(id, proposals,
-  received:)` merges (a `null` list keeps that kind). Notification payload
+  then by time. Notification payload
   `vaultId:rx:<txid>` opens `/received/<txid>`.
 - **Pending receipts: the mempool watch** (`zafe_core::mempool::watch`, bridge
   `api/mempool.rs`, app `providers/mempool_watch_{policy,provider}.dart`). Block sync
@@ -632,7 +629,7 @@ Learned while studying it:
 - **Signer names** (`core/storage/member_names.dart`, `names.json` per vault) travel as
   `Vec<SignerName>` (`api/names.rs`) to `export_vault_backup` / `export_history_csv`
   and back from `import_vault_backup`. Background checks read `names.json` themselves
-  (`MemberNames.read`, no providers in that isolate) and pass `names:` to `vaultUpdates`.
+  (`MemberNames.read`, no providers in that isolate) and pass `names:` in `VaultFacts`.
 - **Shared names**: each member can also name *themselves* in the log
   (`VaultEvent::Name`, `node::set_name`, bridge `set_my_name`; only the author, trimmed,
   ≤ 32 chars, no control chars, empty clears). `ProposalList.shared_names` carries them,
@@ -922,21 +919,28 @@ Learned while studying it:
   under `zafe_vault_<vaultId>_*`, listed in `zafe_vaults`; the active vault id is in prefs
   (`zafe_active_vault`). Each vault gets a **fresh member identity** (the relay can't link
   memberships). Per-vault files live in `ZafePaths.vaultDir(id)`: `signing/` (pass
-  `await paths.stateDir(id)` to Rust), `seen.json`, `summary.json` (switcher's balance and
+  `await paths.stateDir(id)` to Rust), `told.json`, `summary.json` (switcher's balance and
   pending count, written by the app and background checks). Wallet DBs stay
   `vault-<id>.sqlite` in the support dir. `VaultState` exposes the **active** vault
   through the old getters (`identity`, `material`, `hasVault`...); `ProposalsNotifier`
   rebuilds when `activeId` changes. The pre-multi-vault layout is migrated in
-  `VaultBootstrap.load()`. Notification payloads are `vaultId:proposalId`; a tap switches
+  `VaultBootstrap.load()`. Notification payloads are `vaultId:item`; a tap switches
   vaults first. The switcher opens from the vault name on home.
 - **Notifications** (`lib/src/notifications/`): the relay pushes every other member on
   each log append (content-free; FCM data message, high priority, one collapse key). A push,
   the 15-minute WorkManager task, or a one-off check a minute after the app is backgrounded
-  all run `checkVaultAndNotify()`: sync, list, answer interactive requests, finish an
-  auto-send this member owes, then `vaultUpdates()` (pure, unit-tested) diffs against the
-  last-seen snapshot (`<appSupport>/notifications/seen.json`, a file because prefs caches
-  per isolate) and shows local notifications; the app records the snapshot on every
-  refresh so nothing seen in-app is re-announced. Tapping opens `/proposal/:id`.
+  all run `checkVaultAndNotify()`. The first read of a vault syncs it, and a sync sends every
+  payment that is due, so nothing may run before it or stop it. `planNotices()`
+  (`notices.dart`, pure) turns what was read into post, quiet replace and remove, against
+  `told.json` in the vault's folder: every step of every item already told or seen
+  (`ToldStore`, a file lock shared by app and background). The app records what it shows
+  only while in view **and unlocked** (`seen.dart`); on unlock it records what is already
+  loaded. A phone posts `Notice.locked`, never `full`: `flutter_local_notifications` has no
+  public version, and Android shows a private one in full where the owner allows it.
+  Table and reasons: `ui3/DESIGN.md` 5.8. A tap goes through `routeOfNotice`.
+  A signer change's room is a mailbox of its own: signers register for its pushes from the
+  background check (`registerChangeRooms`), the newcomer from the join screen, and both
+  register again after the vault switches.
   One check at a time (`notifications/check_lock.dart`, files shared across isolates): a check
   that finds one running leaves `check.again` and the running one repeats (at most 4 runs).
   Before 2026-10-22 it was dropped: a proposal pushed seconds after another vault's activity

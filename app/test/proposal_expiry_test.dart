@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/features/proposals/proposal_status.dart';
 import 'package:zafe/src/features/send/send_screen.dart' show zecDecimal;
-import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/actionable.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 
-import 'vault_updates_test.dart' show proposal;
+import 'support/proposals.dart' show proposal;
 
 void main() {
   group('expiry', () {

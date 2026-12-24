@@ -1,7 +1,7 @@
 export const problems: { id: string; title: string }[] = [
   { id: 'safety-words', title: 'The safety words don’t match' },
   { id: 'payment-waiting', title: 'A payment is waiting' },
-  { id: 'lost-phone', title: 'Someone lost their phone' },
+  { id: 'lost-phone', title: 'Someone lost their device' },
   { id: 'update', title: 'Zafe says to update' },
   { id: 'sync', title: 'Sync fails' },
   { id: 'server-unreachable', title: 'Can’t reach the server' },

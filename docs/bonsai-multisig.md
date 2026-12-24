@@ -134,7 +134,9 @@ The "Unrestricted" run sent the locked payment: mined in block 4,770,552, 27 blo
 because the first attempt was the blocked one. The job run sent the same bytes to a test address
 only. The phone passed them to a small program on this PC that submitted them.
 
-- Build it as an alarm plus an expedited job (`ACCESS_NETWORK_STATE` is required).
+- If an alarm is ever needed, build it as an alarm plus an expedited job (`ACCESS_NETWORK_STATE` is
+  required). Decided 2026-12-24 not to: the 15-minute check is enough for a two-day window
+  ([spec.md](../spec.md), "Sending when the delay ends").
 - Alarms may be up to several minutes late, and a rarely used app gets few while-idle alarms: one
   retry was put off by 55 minutes. So every member's phone should hold the payment.
 - **Not tested:** a real phone, brands with their own battery savers, iPhones, and a phone that

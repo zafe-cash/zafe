@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -14,6 +13,8 @@ import '../core/diagnostics/crash_log.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../core/network/tor_setting.dart';
+import '../core/formatting/chain_day.dart';
+import '../core/storage/join_invite.dart';
 import '../core/storage/member_names.dart';
 import '../core/storage/vault_name.dart';
 import '../core/storage/vault_summaries.dart';
@@ -23,7 +24,6 @@ import '../providers/privacy_mode_provider.dart' show kPrivacyModeKey;
 import '../providers/vault_provider.dart' show kActiveVaultKey;
 import '../core/config/endpoints.dart';
 import '../rust/api/app.dart' show initStorage;
-import '../rust/api/payments.dart' as rust;
 import '../rust/api/link.dart' as rust_link;
 import '../rust/api/members.dart' as rust_members;
 import '../features/link/link_records.dart';
@@ -34,15 +34,13 @@ import '../rust/api/vault_ops.dart' as rust;
 import '../rust/frb_generated.dart';
 import '../providers/setup_step.dart';
 import 'check_lock.dart';
-import 'vault_updates.dart';
+import 'actionable.dart';
+import 'notice_board.dart';
+import 'notices.dart';
+import 'told_store.dart';
 
 const kVaultCheckTask = 'zafe.vault_check';
 const kLinkNoticeTask = 'zafe.link_notice';
-const _channelId = 'vault_activity';
-const _channelName = 'Vault activity';
-
-final _notifications = FlutterLocalNotificationsPlugin();
-
 final notificationTaps = ValueNotifier<String?>(null);
 
 @pragma('vm:entry-point')
@@ -63,7 +61,7 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
 }
 
 Future<void> _initNotifications() async {
-  await _notifications.initialize(
+  await localNotifications.initialize(
     settings: const InitializationSettings(
       android: AndroidInitializationSettings('@drawable/ic_notification'),
       iOS: DarwinInitializationSettings(
@@ -98,7 +96,7 @@ Future<void> initVaultNotifications() async {
   }
   final NotificationAppLaunchDetails? launch;
   try {
-    launch = await _notifications.getNotificationAppLaunchDetails();
+    launch = await localNotifications.getNotificationAppLaunchDetails();
   } on UnimplementedError {
     return;
   }
@@ -108,7 +106,7 @@ Future<void> initVaultNotifications() async {
 }
 
 Future<bool> notificationsEnabled() async =>
-    await _notifications
+    await localNotifications
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >()
@@ -116,7 +114,7 @@ Future<bool> notificationsEnabled() async =>
     true;
 
 Future<bool> requestNotifications() async {
-  await _notifications
+  await localNotifications
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
       >()
@@ -192,12 +190,14 @@ Future<void> notifyLinkedComputer(Map<String, dynamic>? input) async {
       rust_vault.vaultSummary(material: material).name,
       await VaultName.read(vaultId),
     );
-    final u = linkedComputerUpdate(
-      vaultName: vaultName,
-      computer: computerName(record.device),
-      when: linkedWhen(record.at, DateTime.now()),
+    await noticeBoard.show(
+      vaultId,
+      linkedComputerNotice(
+        vaultName: vaultName,
+        computer: computerName(record.device),
+        when: linkedWhen(record.at, DateTime.now()),
+      ),
     );
-    await _notifySetup(vaultId, u.proposalId, u.title, u.body);
     await LinkRecords.put(vaultId, record.copyWith(noticeShown: true));
   } catch (e, st) {
     await _logBackgroundError('link notice', e, st);
@@ -208,31 +208,27 @@ Future<void> _checkLinks(
   StoredVault v,
   String vaultName,
   bool hideAmounts,
-  SharedPreferences prefs,
 ) async {
   final records = await LinkRecords.read(v.id);
-  final mine = [
-    for (final r in records)
-      if (r.linked) r.reader,
-  ];
   final listed = await rust_link.linkedComputers(
     seeds: v.identity!,
     material: v.material!,
   );
   final known = {for (final r in records) r.reader};
-  final unknownKey = 'zafe_unknown_computers_${v.id}';
-  final told = prefs.getStringList(unknownKey) ?? const <String>[];
-  final unknown = [
-    for (final c in listed)
-      if (!known.contains(c.readerHex)) c.readerHex,
+  await tellVault(
+    v.id,
+    computerFacts(
+      vaultName: vaultName,
+      unknown: [
+        for (final c in listed)
+          if (!known.contains(c.readerHex) && !c.revoked) c.readerHex,
+      ],
+    ),
+  );
+  final mine = [
+    for (final r in records)
+      if (r.linked) r.reader,
   ];
-
-  for (final reader in unknown) {
-    if (told.contains(reader)) continue;
-    final u = unknownComputerUpdate(vaultName: vaultName);
-    await _notifySetup(v.id, u.proposalId, u.title, u.body);
-  }
-  await prefs.setStringList(unknownKey, unknown);
   if (mine.isEmpty) return;
   final drafts = await rust_link.linkDrafts(
     seeds: v.identity!,
@@ -240,26 +236,10 @@ Future<void> _checkLinks(
     readers: mine,
     clean: false,
   );
-  final draftsKey = 'zafe_drafts_told_${v.id}';
-  final toldDrafts = prefs.getStringList(draftsKey) ?? const <String>[];
-  for (final d in drafts) {
-    final cursor = d.cursor.toString();
-    if (toldDrafts.contains(cursor)) continue;
-    final request = rust.parsePaymentRequest(
-      networkName: kZafeNetwork,
-      text: d.uri,
-    );
-    final u = draftUpdate(
-      vaultName: vaultName,
-      cursor: cursor,
-      payments: request.problem.isEmpty ? request.payments : const [],
-      hideAmounts: hideAmounts,
-    );
-    await _notifySetup(v.id, u.proposalId, u.title, u.body);
-  }
-  await prefs.setStringList(draftsKey, [
-    for (final d in drafts) d.cursor.toString(),
-  ]);
+  await tellVault(
+    v.id,
+    draftFacts(vaultName: vaultName, hideAmounts: hideAmounts, drafts: drafts),
+  );
 }
 
 bool _listeningInForeground = false;
@@ -294,8 +274,60 @@ Future<void> _registerInstallation(FirebaseMessaging messaging) async {
   await messaging.register();
 }
 
+const _pushTokenKey = 'zafe_push_token';
+
+String get _pushPlatform => Platform.isIOS ? 'apns' : 'fcm-fid';
+
+Future<void> registerChangeRooms(
+  String vaultId, {
+  required List<int> seeds,
+  required rust.VaultSource source,
+  required String lightwalletdUrl,
+  required List<rust_members.MemberChangeInfo> changes,
+}) async {
+  final rooms = [
+    for (final c in changes)
+      if (c.joining > 0 &&
+          !c.isPutAway &&
+          c.stage == rust_members.MemberChangeStage.waitingForJoiners)
+        c.id,
+  ];
+  if (rooms.isEmpty) return;
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString(_pushTokenKey);
+  if (token == null) return;
+  final key = pushRoomsKey(vaultId);
+  final done = prefs.getStringList(key) ?? const <String>[];
+  final now = <String>[];
+  for (final id in rooms) {
+    final mark = '$id:$token';
+    if (!done.contains(mark)) {
+      final invite = await rust_members.memberChangeInvite(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+        changeId: id,
+      );
+      if (invite == null) continue;
+      try {
+        await rust_vault.registerPush(
+          seeds: seeds,
+          invite: invite,
+          platform: _pushPlatform,
+          token: token,
+        );
+      } catch (e) {
+        debugPrint('push: room not registered: ${describeError(e)}');
+        continue;
+      }
+    }
+    now.add(mark);
+  }
+  await prefs.setStringList(key, now);
+}
+
 Future<void> _registerToken(String token) async {
-  final platform = Platform.isIOS ? 'apns' : 'fcm-fid';
+  final platform = _pushPlatform;
+  await (await SharedPreferences.getInstance()).setString(_pushTokenKey, token);
   var registered = 0;
   for (final v in await ZafeSecureStore.instance.readAll()) {
     if (v.identity == null || (v.material == null && v.invite == null)) {
@@ -326,57 +358,35 @@ Future<void> reregisterPush() async {
   }
 }
 
-Future<File> _seenFile(String vaultId) async =>
-    File('${(await ZafePaths.get()).vaultDir(vaultId)}/seen.json');
+Future<ToldStore> _toldStore(String vaultId) async =>
+    ToldStore(Directory((await ZafePaths.get()).vaultDir(vaultId)));
 
-Future<SeenSnapshot?> _readSeen(String vaultId) async {
-  final f = await _seenFile(vaultId);
-  if (!await f.exists()) return null;
+Future<void> recordSeen(String vaultId, VaultFacts facts) async {
   try {
-    return Map<String, String>.from(jsonDecode(await f.readAsString()) as Map);
-  } catch (_) {
-    return null;
+    await (await _toldStore(vaultId)).change((before) async {
+      final plan = planSeen(before, facts, now: DateTime.now());
+      return carryOut(vaultId, plan, before);
+    });
+  } catch (e) {
+    debugPrint('seen not recorded: ${describeError(e)}');
   }
 }
 
-Future<void> _seenWrites = Future.value();
-
-Future<void> recordSeen(
-  String vaultId,
-  List<rust.ProposalInfo>? proposals, {
-  List<rust.ReceivedInfo>? received,
-  List<rust.UnapprovedSpendInfo>? unapprovedSpends,
-}) {
-  final write = _seenWrites.then((_) async {
-    final f = await _seenFile(vaultId);
-    await f.parent.create(recursive: true);
-    final tmp = File('${f.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
-    try {
-      final previous = await _readSeen(vaultId) ?? const {};
-      await tmp.writeAsString(
-        jsonEncode(
-          snapshotOf(
-            proposals,
-            received: received,
-            unapprovedSpends: unapprovedSpends,
-            previous: previous,
-          ),
-        ),
-      );
-      await tmp.rename(f.path);
-    } catch (_) {}
-  });
-  _seenWrites = write.catchError((_) {});
-  return write;
+Future<void> forgetNotices(String vaultId) async {
+  try {
+    final told = await (await _toldStore(vaultId)).read();
+    if (told != null) await removeNotices(vaultId, told.items.keys);
+  } catch (e) {
+    debugPrint('notifications not removed: ${describeError(e)}');
+  }
 }
 
-String notificationPayload(String vaultId, String proposalId) =>
-    '$vaultId:$proposalId';
-
-(String, String)? parsePayload(String payload) {
-  final i = payload.indexOf(':');
-  return i < 0 ? null : (payload.substring(0, i), payload.substring(i + 1));
-}
+Future<void> tellVault(String vaultId, VaultFacts facts) async =>
+    (await _toldStore(vaultId)).change((before) async {
+      final plan = planNotices(before, facts, now: DateTime.now());
+      debugPrint('vault check: ${plan.post.length} notification(s)');
+      return carryOut(vaultId, plan, before);
+    });
 
 bool _rustReady = false;
 
@@ -458,62 +468,54 @@ Future<void> _check(String? skipVaultId) async {
     if (v.ready) {
       await _checkVault(v, hideAmounts, prefs);
     } else if (v.identity != null && v.invite != null) {
-      await _checkSetup(v, prefs);
+      await (isJoinInvite(v.invite) ? _checkJoin : _checkSetup)(v);
     }
   }
 }
 
-const kSetupPayload = 'setup';
-Future<void> _checkSetup(StoredVault v, SharedPreferences prefs) async {
+Future<void> _checkSetup(StoredVault v) async {
   try {
     final p = await stepSetup(
       vaultId: v.id,
       seeds: v.identity!,
       invite: v.invite!,
     );
-    final name = rust_vault.parseInvite(invite: v.invite!).name;
-    if (p.safetyNumber != null) {
-      final key = 'zafe_setup_words_shown_${v.id}';
-      if (prefs.getBool(key) ?? false) return;
-      await prefs.setBool(key, true);
-      await _notifySetup(
-        v.id,
-        kSetupPayload,
-        '$name: compare safety words',
-        'Everyone has joined.',
-      );
-    }
+    await tellVault(
+      v.id,
+      setupFacts(
+        vaultName: rust_vault.parseInvite(invite: v.invite!).name,
+        hasWords: p.safetyNumber != null,
+      ),
+    );
   } catch (e, st) {
     debugPrint('setup check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('setup', e, st);
   }
 }
 
-Future<void> _notifySetup(
-  String vaultId,
-  String what,
-  String title,
-  String body,
-) => _notifications.show(
-  id: notificationPayload(vaultId, what).hashCode & 0x7fffffff,
-  title: title,
-  body: body,
-  notificationDetails: const NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription:
-          'Payments that need you, payments sent or rejected, and money received',
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: 'ic_notification',
-      color: Color(0xFF00736C),
-      visibility: NotificationVisibility.private,
-    ),
-    iOS: DarwinNotificationDetails(),
-  ),
-  payload: notificationPayload(vaultId, what),
-);
+Future<void> _checkJoin(StoredVault v) async {
+  try {
+    final invite = v.invite!.trim();
+    final confirmed = await JoinWords.read(v.id);
+    final step = await rust_members.joinStep(
+      seeds: v.identity!,
+      invite: invite,
+      stateDir: await (await ZafePaths.get()).stateDir(v.id),
+      confirmedWords: confirmed,
+    );
+    await tellVault(
+      v.id,
+      joinFacts(
+        vaultName: rust_members.readJoinInvite(invite: invite).name,
+        step: step,
+        isConfirmed: confirmed.isNotEmpty,
+      ),
+    );
+  } catch (e, st) {
+    debugPrint('join check failed for ${v.id}: ${describeError(e)}');
+    await _logBackgroundError('join', e, st);
+  }
+}
 
 Future<void> _checkVault(
   StoredVault v,
@@ -532,13 +534,12 @@ Future<void> _checkVault(
     final summary = rust_vault.vaultSummary(material: material);
     debugPrint('vault check: ${summary.name}');
 
-    int? height;
+    rust.Balance? balance;
     try {
-      final balance = await rust.vaultBalance(
+      balance = await rust.vaultBalance(
         source: source,
         lightwalletdUrl: lightwalletdUrl,
       );
-      height = balance.height;
       await VaultSummaries.write(
         v.id,
         balanceZat: balance.totalZat,
@@ -574,19 +575,14 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {
-      final alerts = vaultUpdates(
-        previous: await _readSeen(v.id),
-        proposals: const [],
-        vaultName: vaultName,
-        hideAmounts: hideAmounts,
-        unapprovedSpends: unapproved ?? const [],
-      ).where((u) => u.proposalId.startsWith(kUnapprovedPrefix));
-      for (final u in alerts) {
-        await _notifySetup(v.id, u.proposalId, u.title, u.body);
-      }
-      if (unapproved != null) {
-        await recordSeen(v.id, null, unapprovedSpends: unapproved);
-      }
+      await tellVault(
+        v.id,
+        VaultFacts(
+          vaultName: vaultName,
+          hideAmounts: hideAmounts,
+          unapproved: unapproved,
+        ),
+      );
       rethrow;
     }
     rust.PolicyInfo? policy;
@@ -598,7 +594,7 @@ Future<void> _checkVault(
     } catch (e) {
       debugPrint('policy read failed: ${describeError(e)}');
     }
-    var changes = const <rust_members.MemberChangeInfo>[];
+    List<rust_members.MemberChangeInfo>? changes;
     try {
       changes = await rust_members.memberChanges(
         source: source,
@@ -611,56 +607,62 @@ Future<void> _checkVault(
       v.id,
       actionable: actionableCount(
         proposals,
-        height: height,
+        height: balance?.height,
         policy: policy,
-        changes: changes,
+        changes: changes ?? const [],
       ),
     );
 
-    final updates = vaultUpdates(
-      previous: await _readSeen(v.id),
-      proposals: proposals,
-      vaultName: vaultName,
-      hideAmounts: hideAmounts,
-      received: received ?? const [],
-      unapprovedSpends: unapproved ?? const [],
-      names: MemberNames.merge({
-        for (final n in log.sharedNames) n.keyHex: n.name,
-      }, await MemberNames.read(v.id)),
+    final names = SignerNames(
+      shared: {for (final n in log.sharedNames) n.keyHex: n.name},
+      local: await MemberNames.read(v.id),
     );
-    for (final u in updates) {
-      await _notifications.show(
-        id: notificationPayload(v.id, u.proposalId).hashCode & 0x7fffffff,
-        title: u.title,
-        body: u.body,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channelId,
-            _channelName,
-            channelDescription:
-                'Payments that need you, payments sent or rejected, and money received',
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: 'ic_notification',
-            color: Color(0xFF00736C),
-            visibility: NotificationVisibility.private,
-          ),
-          iOS: DarwinNotificationDetails(),
-        ),
-        payload: notificationPayload(v.id, u.proposalId),
-      );
-    }
-    await recordSeen(
+    final me = rust_vault.identityPublicKey(seeds: seeds);
+    final clock = ChainClock.of(balance);
+    await tellVault(
       v.id,
-      proposals,
-      received: received,
-      unapprovedSpends: unapproved,
-    );
-    debugPrint(
-      'vault check: ${summary.name}: ${updates.length} notification(s)',
+      VaultFacts(
+        proposals: proposals,
+        policy: policy,
+        changes: changes,
+        received: received,
+        unapproved: unapproved,
+        clock: clock,
+        me: me,
+        names: names,
+        vaultName: vaultName,
+        hideAmounts: hideAmounts,
+        joinedByChange: isJoinInvite(v.invite),
+      ),
     );
     try {
-      await _checkLinks(v, vaultName, hideAmounts, prefs);
+      await tellVault(
+        v.id,
+        VaultFacts(
+          late: await rust_members.lateCoins(
+            source: source,
+            lightwalletdUrl: lightwalletdUrl,
+          ),
+          vaultName: vaultName,
+          hideAmounts: hideAmounts,
+        ),
+      );
+    } catch (e) {
+      debugPrint('late coins read failed: ${describeError(e)}');
+    }
+    try {
+      await registerChangeRooms(
+        v.id,
+        seeds: seeds,
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+        changes: changes ?? const [],
+      );
+    } catch (e) {
+      debugPrint('push: room not registered: ${describeError(e)}');
+    }
+    try {
+      await _checkLinks(v, vaultName, hideAmounts);
     } catch (e) {
       debugPrint('link check failed for ${v.id}: ${describeError(e)}');
     }

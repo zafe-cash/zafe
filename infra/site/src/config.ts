@@ -18,7 +18,7 @@ export const socialImage = {
   path: '/assets/og-mainnet.png',
   width: 1200,
   height: 630,
-  alt: 'Zafe: the multisig nobody can see',
+  alt: 'Zafe: the Zcash multisig for your group',
 };
 
 export const csp =

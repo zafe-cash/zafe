@@ -619,6 +619,11 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **No block explorer links** (privacy): opening a txid outside the app ties the user's IP
   to the payment and skips Tor. Chain facts come through the bridge (`tx_chain_facts`); Tx ID copies. **Receipts** (`features/receipt`, shared as PNG +
   text) carry only the payment's own facts: never the vault name, members or balance.
+- **Notifications** (`notifications/notices.dart`, pure; table: `ui3/DESIGN.md` 5.8): a new event is a
+  step of an item there, with a test, never a `show` call elsewhere. Phones post only `Notice.locked`: no
+  amount, payee, person or vault. Seen means in view and unlocked (`seen.dart`).
+- **Due payments go out from any sync**; the 15-minute check is the only timer, no alarm (`spec.md`,
+  "Sending when the delay ends"). Keep the vault's first read, which syncs, ahead of everything else.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.
 - **Member names are claims** (`SignerNames`): a name a member gave itself always shows
   with its short key (`memberLabel`), a label this phone gave shows alone; never

@@ -25,6 +25,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
+- [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
+- [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
+      background check, a push in a signer change's room, taps into a second vault); a fuller line after
+      unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the
+      relay lack is `ui3/CORE-NEEDS.md` 11-14.
+- [ ] *(idea)* An alarm for due payments: decided against (`spec.md`, "Sending when the delay ends").
+      Reopen if a real phone misses the two-day window.
 - [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
       never deleted; no "decline" for a change.
@@ -78,12 +85,18 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
       change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Left: a security review, a run of the desktop app
-      with a phone, and screens for a member change on the computer.
+      with a phone, screens for a member change on the computer, and the user docs page `/docs/phone-and-computer`
+      (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
 - [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
       ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
-- [ ] Website, docs pages and store text still describe the shielded FROST vault. They change when the
-      new vault ships, not before: the live site follows `main`.
+- [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
+      (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
+      Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
+      which still shows the old headline.
+- [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
+      FROST story.
+- [ ] Create a vault offers up to 15 signers (`create_vault_screen.dart`); the core refuses more than 10.
 - [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
       vaults. The two in use that day are the user's own; the other five were last opened in October or
       November. The user should empty their own first, and release notes say how to move money out.

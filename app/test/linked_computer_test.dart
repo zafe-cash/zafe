@@ -9,7 +9,7 @@ import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
-import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
@@ -152,37 +152,37 @@ void main() {
       label: '',
       message: '',
     );
-    final shown = draftUpdate(
+    final shown = draftNotice(
       vaultName: 'Ops fund',
       cursor: '7',
       payments: [payment],
       hideAmounts: false,
     );
-    expect(shown.title, 'Ops fund: payment from your computer');
-    expect(shown.body, endsWith('. Open Zafe to check it.'));
-    expect(shown.body, contains(' to uregtes'));
-    expect(shown.proposalId, '${kDraftPrefix}7');
+    expect(shown.full.title, 'Ops fund: payment from your computer');
+    expect(shown.full.body, endsWith('. Open Zafe to check it.'));
+    expect(shown.full.body, contains(' to uregtes'));
+    expect(shown.item, '${kDraftPrefix}7');
     expect(
-      draftUpdate(
+      draftNotice(
         vaultName: 'Ops fund',
         cursor: '7',
         payments: [payment],
         hideAmounts: true,
-      ).body,
+      ).full.body,
       'Open Zafe to check it.',
     );
-    final unknown = unknownComputerUpdate(vaultName: 'Ops fund');
-    expect(unknown.title, 'Ops fund: a computer you didn\'t link');
-    expect(unknown.proposalId, kLinkedComputersPayload);
+    final unknown = unknownComputerNotice('Ops fund');
+    expect(unknown.full.title, 'Ops fund: a computer you didn\'t link');
+    expect(unknown.item, kLinkedComputersPayload);
     expect(
-      linkedComputerUpdate(
+      linkedComputerNotice(
         vaultName: 'Ops fund',
         computer: 'Linux computer',
         when: linkedWhen(
           DateTime(2026, 12, 8, 14, 2),
           DateTime(2026, 12, 8, 16),
         ),
-      ).body,
+      ).full.body,
       'Linux computer, today 14:02. Not you? Open Zafe to unlink it.',
     );
   });

@@ -3,28 +3,28 @@ import Doc from '../../layouts/Doc.astro';
 ---
 
 <Doc slug="updates">
+  <p class="doc-note">
+    Is your vault from Zafe 0.1.31 or earlier? Don’t update yet. Newer versions can’t open it.
+    <a href="/docs/old-vaults">Move the money out</a> first.
+  </p>
+
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>From Google Play, update Zafe as usual. When an update is ready inside the app, Home shows <strong>Update ready</strong>: tap it to restart. It waits while a payment is sending.</li>
     <li>Installed the APK? Install the newest one from <a href="/download">the download page</a> over the old one. Your vaults stay.</li>
-    <li>Tell the others. Every member of a vault should be on a current version.</li>
+    <li>Tell the others. Every signer of a vault should be on a current version.</li>
   </ol>
 
-  <h2>NU8 on December 17</h2>
+  <h2>Zcash network upgrades</h2>
   <p>
-    Zcash’s NU8 network upgrade activates on mainnet around December 17, 2026 (block
-    3,685,000). Zafe 0.1.31 and newer are ready for it. Older versions can’t send after the
-    upgrade. Funds are never at risk, but every member has to update to send again.
-  </p>
-  <p>
-    A payment proposed in the days before the upgrade gets a shorter approval window: it
-    expires before the upgrade. If it doesn’t make it, propose it again afterwards.
+    Zcash changes its rules now and then. An app that doesn’t know the new rules can’t send after the
+    upgrade, so update before it. Your money stays where it is. A payment proposed shortly before an
+    upgrade gets less time, and a payment over the spending limit may have to be proposed after it.
   </p>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“Update Zafe”: other members use a newer version</dt><dd>Some vault activity only shows after you update. Update, then open the vault again.</dd></div>
-    <div><dt>“<em>Name</em> must update Zafe first”</dt><dd>Shown on the Server screen before a move. That member updates; then the move is available.</dd></div>
+    <div><dt>Zafe says another signer uses a newer version</dt><dd>Some vault activity only shows after you update. Update, then open the vault again.</dd></div>
     <div><dt>“The server needs an update”</dt><dd>The vault’s server is older than the app. Ask whoever runs it to update it, or <a href="/docs/move-servers">move to another server</a>.</dd></div>
   </dl>
 </Doc>

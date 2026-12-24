@@ -16,6 +16,7 @@ import Doc from '../../layouts/Doc.astro';
   <h2>What goes through Tor</h2>
   <ul>
     <li>The vault’s server, the Zcash server and the price lookups. None of them see your IP address.</li>
+    <li>Tor hides where you connect from, not the vault. The Zcash server still learns the vault’s address, and the vault’s balance and payments stay public.</li>
     <li>Once Tor is on, nothing connects without it. If Tor can’t connect, Zafe sends nothing and says so.</li>
     <li>Not covered: notifications. They still arrive through Google, and carry no content.</li>
   </ul>
