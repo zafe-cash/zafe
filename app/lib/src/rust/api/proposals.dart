@@ -95,6 +95,22 @@ Future<BigInt> estimateFee({
   payments: payments,
 );
 
+Future<BigInt> largestPayment({
+  required String lightwalletdUrl,
+  required String dbDir,
+  required List<int> dbKey,
+  required List<int> material,
+  required List<PaymentInput> others,
+  required String address,
+}) => RustLib.instance.api.crateApiProposalsLargestPayment(
+  lightwalletdUrl: lightwalletdUrl,
+  dbDir: dbDir,
+  dbKey: dbKey,
+  material: material,
+  others: others,
+  address: address,
+);
+
 Future<String> proposePayment({
   required String relayUrl,
   required String lightwalletdUrl,

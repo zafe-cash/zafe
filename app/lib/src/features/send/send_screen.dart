@@ -31,6 +31,7 @@ import '../../core/privacy/amount_display.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
+import '../../rust/api/error.dart';
 import '../../rust/api/proposals.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
@@ -313,6 +314,53 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     return b == null ? BigInt.zero : b.incomingPendingZat + b.changePendingZat;
   }
 
+  bool _filling = false;
+  String? _fillProblem;
+
+  bool get _canSendAll =>
+      ref.read(vaultProvider).canSign &&
+      _check?.valid == true &&
+      !_isOwn(_address.text) &&
+      _spendable > _addedTotal;
+
+  Future<void> _sendAll() async {
+    if (_filling || !_canSendAll) return;
+    final address = _address.text.trim();
+    final typed = _amount.text;
+    final others = List.of(_added);
+    setState(() {
+      _filling = true;
+      _fillProblem = null;
+    });
+    BigInt? all;
+    String? problem;
+    try {
+      all = await ref
+          .read(proposalsProvider.notifier)
+          .largestPayment(others: others, address: address);
+    } catch (e) {
+      problem =
+          e is ZafeError &&
+              const {
+                ZafeErrorKind.insufficientFunds,
+                ZafeErrorKind.fundsReserved,
+              }.contains(e.kind)
+          ? 'What\'s left can\'t pay the network fee'
+          : describeError(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      _filling = false;
+      if (_address.text.trim() != address ||
+          _amount.text != typed ||
+          _added.length != others.length) {
+        return;
+      }
+      _fillProblem = problem;
+      if (all != null) _amount.text = zecDecimal(all);
+    });
+  }
+
   String get _title => switch (_step) {
     _Step.recipient => 'Select recipient',
     _Step.amount => 'Enter amount',
@@ -519,24 +567,58 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
-              SizedBox(
-                height: 44,
-                child: Row(
-                  children: [
-                    const ZecCoin(),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        '${amountWithTicker(ZecAmount.fromZatoshi(_spendable - _addedTotal).balance.amountText, hide: ref.watch(privacyModeProvider))} available',
-                        style: AppTypography.labelLarge.copyWith(
-                          color: colors.text.accent,
-                          fontWeight: FontWeight.w600,
+              Row(
+                children: [
+                  const ZecCoin(),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${amountWithTicker(ZecAmount.fromZatoshi(_spendable - _addedTotal).balance.amountText, hide: ref.watch(privacyModeProvider))} available',
+                          style: AppTypography.labelLarge.copyWith(
+                            color: colors.text.accent,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                        if (_canSendAll)
+                          AppTappable(
+                            enabled: !_filling,
+                            onTap: () => unawaited(_sendAll()),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _filling ? 'Working it out...' : 'Send all',
+                                    style: AppTypography.labelLarge.copyWith(
+                                      color: _filling
+                                          ? colors.text.secondary
+                                          : colors.text.brand,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              if (_fillProblem case final problem?) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  problem,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.text.destructive,
+                  ),
+                ),
+              ],
               if (_confirming > BigInt.zero) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
@@ -549,50 +631,53 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 height: 64,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    IntrinsicWidth(
-                      child: TextField(
-                        controller: _amount,
-                        focusNode: _amountFocus,
-                        autofocus: true,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          DecimalAmountInputFormatter(
-                            maxFractionDigits: 8,
-                            maxLength: 17,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      IntrinsicWidth(
+                        child: TextField(
+                          controller: _amount,
+                          focusNode: _amountFocus,
+                          autofocus: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
                           ),
-                        ],
-                        onChanged: (_) => setState(() {}),
-                        textAlign: TextAlign.end,
-                        cursorColor: colors.text.accent,
-                        style: AppTypography.hero.copyWith(
-                          color: tooMuch
-                              ? colors.text.destructive
-                              : colors.text.accent,
-                        ),
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          isCollapsed: true,
-                          hintText: '0',
-                          hintStyle: AppTypography.hero.copyWith(
-                            color: colors.text.disabled,
+                          inputFormatters: [
+                            DecimalAmountInputFormatter(
+                              maxFractionDigits: 8,
+                              maxLength: 17,
+                            ),
+                          ],
+                          onChanged: (_) => setState(() => _fillProblem = null),
+                          textAlign: TextAlign.end,
+                          cursorColor: colors.text.accent,
+                          style: AppTypography.hero.copyWith(
+                            color: tooMuch
+                                ? colors.text.destructive
+                                : colors.text.accent,
+                          ),
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            isCollapsed: true,
+                            hintText: '0',
+                            hintStyle: AppTypography.hero.copyWith(
+                              color: colors.text.disabled,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Text(
-                      ' $kZcashDefaultCurrencyTicker',
-                      style: AppTypography.heroTicker.copyWith(
-                        color: colors.text.value,
+                      Text(
+                        ' $kZcashDefaultCurrencyTicker',
+                        style: AppTypography.heroTicker.copyWith(
+                          color: colors.text.value,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -862,8 +947,8 @@ class _AddressRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox(
-      height: 68,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 68),
       child: Row(
         children: [
           MobileReviewIconBadge(

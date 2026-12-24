@@ -376,6 +376,22 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
   }
 
+  Future<BigInt> largestPayment({
+    required List<rust.PaymentInput> others,
+    required String address,
+  }) async {
+    final vault = _vault;
+    final paths = await ZafePaths.get();
+    return rust.largestPayment(
+      lightwalletdUrl: _endpoints.lightwalletdUrl,
+      dbDir: paths.dbDir,
+      dbKey: walletKeyFor(vault.identity!, vault.activeId!),
+      material: vault.material!,
+      others: others,
+      address: address,
+    );
+  }
+
   Future<rust.ReviewInfo> review(String id) async {
     final vault = _vault;
     final paths = await ZafePaths.get();

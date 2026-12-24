@@ -188,6 +188,11 @@ extension _DeskCompose on _SendScreenState {
                         '${zec(available < BigInt.zero ? BigInt.zero : available)} available',
                         null,
                       ),
+                      if (_canSendAll)
+                        (
+                          _filling ? 'Working it out...' : 'Send all',
+                          _filling || _busy ? null : _sendAll,
+                        ),
                     ],
                     field: Row(
                       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -203,7 +208,10 @@ extension _DeskCompose on _SendScreenState {
                                 maxLength: 17,
                               ),
                             ],
-                            onChanged: (_) => _deskRefresh(),
+                            onChanged: (_) {
+                              _fillProblem = null;
+                              _deskRefresh();
+                            },
                             cursorColor: d.brandText,
                             style: DesktopType.composerAmount.copyWith(
                               color: tooMuch ? d.destructiveText : d.ink,
@@ -227,7 +235,13 @@ extension _DeskCompose on _SendScreenState {
                         ),
                       ],
                     ),
-                    below: tooMuch
+                    below: _fillProblem != null
+                        ? _DeskLine(
+                            text: _fillProblem!,
+                            color: d.destructiveText,
+                            icon: DeskIcons.warn,
+                          )
+                        : tooMuch
                         ? _DeskLine(
                             text: 'Not enough $kZcashDefaultCurrencyTicker',
                             color: d.destructiveText,

@@ -22,11 +22,10 @@ use zcash_protocol::{
 pub mod common;
 use common::{params, run_keygen};
 
-const NAME: &str = "zafe-e2e";
-const PORT_OFFSET: u16 = 30000;
-const LWD_PORT: u16 = 9067 + PORT_OFFSET;
-
-struct Regtest;
+struct Regtest {
+    name: &'static str,
+    port_offset: u16,
+}
 
 impl Regtest {
     fn script(name: &str) -> PathBuf {
@@ -35,29 +34,46 @@ impl Regtest {
             .join(name)
     }
 
-    fn start() -> Self {
+    fn start(name: &'static str, port_offset: u16) -> Self {
         let status = Command::new(Self::script("up.sh"))
-            .env("ZAFE_REGTEST_NAME", NAME)
-            .env("ZAFE_REGTEST_PORT_OFFSET", PORT_OFFSET.to_string())
+            .env("ZAFE_REGTEST_NAME", name)
+            .env("ZAFE_REGTEST_PORT_OFFSET", port_offset.to_string())
             .status()
             .expect("run up.sh");
         assert!(status.success(), "regtest failed to start");
-        Self
+        Self { name, port_offset }
+    }
+
+    fn lightwalletd(&self) -> String {
+        format!("http://127.0.0.1:{}", 9067 + self.port_offset)
     }
 
     fn fund(&self, address: &str, notes: u32) {
         let status = Command::new(Self::script("fund.sh"))
             .args([address, &notes.to_string()])
-            .env("ZAFE_REGTEST_NAME", NAME)
+            .env("ZAFE_REGTEST_NAME", self.name)
             .status()
             .expect("run fund.sh");
         assert!(status.success(), "funding failed");
     }
 
+    fn send_note(&self, address: &str, zec: &str) {
+        let ths = std::env::var("THS").unwrap_or_else(|_| "ths".into());
+        let out = Command::new(ths)
+            .args(["--name", self.name, "faucet", address, "--amount", zec])
+            .output()
+            .expect("run ths faucet");
+        assert!(
+            out.status.success(),
+            "faucet failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     fn mine(&self, blocks: u32) {
         let ths = std::env::var("THS").unwrap_or_else(|_| "ths".into());
         let out = Command::new(ths)
-            .args(["--name", NAME, "mine", &blocks.to_string()])
+            .args(["--name", self.name, "mine", &blocks.to_string()])
             .output()
             .expect("run ths mine");
         assert!(
@@ -71,7 +87,7 @@ impl Regtest {
 impl Drop for Regtest {
     fn drop(&mut self) {
         let _ = Command::new(Self::script("down.sh"))
-            .env("ZAFE_REGTEST_NAME", NAME)
+            .env("ZAFE_REGTEST_NAME", self.name)
             .status();
     }
 }
@@ -121,9 +137,9 @@ async fn vault_pays_on_regtest() {
     .encode(&network);
     println!("vault address: {vault_ua}");
 
-    let chain = Regtest::start();
+    let chain = Regtest::start("zafe-e2e", 30000);
     chain.fund(&vault_ua, 4);
-    let lwd = format!("http://127.0.0.1:{LWD_PORT}");
+    let lwd = chain.lightwalletd();
     let mut client = connect(&lwd).await.expect("lightwalletd");
     let funded = chain_tip(&mut client).await;
     wait_for_lightwalletd_height(&mut client, funded).await;
@@ -457,4 +473,187 @@ fn tempdir() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("zafe-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+#[tokio::test]
+#[ignore = "needs ths; starts its own chain"]
+async fn send_all_empties_a_vault_with_many_notes_and_dust() {
+    const NOTES: usize = 30;
+    const DUST_ZAT: u64 = 900;
+    const NOTE_ZAT: u64 = 1_000_000;
+    let network = regtest_network();
+    let mut rng = StdRng::seed_from_u64(7);
+    let members = run_keygen(params(2, 3), &mut rng);
+    let vault_fvk = members[0].1.vault_keys.fvk().clone();
+    let encode = |fvk: &FullViewingKey| {
+        UnifiedAddress::from_receivers(
+            Some(fvk.address_at(0u32, Scope::External)),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .encode(&network)
+    };
+    let vault_ua = encode(&vault_fvk);
+
+    let chain = Regtest::start("zafe-empty", 30500);
+    for _ in 0..NOTES {
+        chain.send_note(&vault_ua, "0.01");
+    }
+    chain.send_note(&vault_ua, "0.000009");
+    chain.mine(12);
+    let mut client = connect(&chain.lightwalletd()).await.expect("lightwalletd");
+    let funded = chain_tip(&mut client).await;
+    wait_for_lightwalletd_height(&mut client, funded).await;
+
+    let dir = tempdir();
+    let mut wallet = VaultWallet::create(
+        &dir.join("empty.sqlite"),
+        &WalletKey::random(),
+        network,
+        "vault",
+        &members[0].1.vault_keys.ufvk().unwrap(),
+        2,
+        &mut client,
+    )
+    .await
+    .unwrap();
+    wallet.sync(&mut client).await.unwrap();
+    let before = wallet.balance().unwrap();
+    assert_eq!(before.ironwood_spendable, NOTES as u64 * NOTE_ZAT);
+    assert_eq!(before.total, NOTES as u64 * NOTE_ZAT + DUST_ZAT);
+
+    let recipient_fvk = FullViewingKey::from(&SpendingKey::from_bytes([78; 32]).unwrap());
+    let recipient = recipient_fvk.address_at(0u32, Scope::External);
+    let recipient_ua = encode(&recipient_fvk);
+    let pay = |amount_zat| PaymentRequest {
+        address: recipient_ua.clone(),
+        amount_zat,
+        memo: None,
+    };
+
+    let waiting = wallet.propose(&[pay(NOTE_ZAT / 2)], 8064, &[]).unwrap();
+    wallet
+        .reserve(&[NoteHold {
+            owner: [1; 32],
+            nullifiers: tx::spent_nullifiers(&waiting).unwrap(),
+            expiry_height: *waiting.global().expiry_height(),
+        }])
+        .unwrap();
+    let marginal = zafe_core::wallet::marginal_fee(&network, funded as u32);
+    assert_eq!(
+        wallet.largest_payment(&[], &recipient_ua).unwrap(),
+        (NOTES as u64 - 1) * (NOTE_ZAT - marginal),
+        "a waiting payment keeps its note out of reach"
+    );
+    wallet.reserve(&[]).unwrap();
+
+    let split = wallet
+        .largest_payment(&[pay(10 * NOTE_ZAT)], &recipient_ua)
+        .unwrap();
+    let all = wallet.largest_payment(&[], &recipient_ua).unwrap();
+    assert_eq!(all, NOTES as u64 * (NOTE_ZAT - marginal));
+    assert_eq!(split, all - 10 * NOTE_ZAT);
+
+    let shares = [pay(10 * NOTE_ZAT), pay(split)];
+    let splits = wallet.propose(&shares, 8064, &[]).unwrap();
+    let to_vault = |pczt: &pczt::Pczt| {
+        pczt.ironwood()
+            .actions()
+            .iter()
+            .filter(|a| {
+                a.output().recipient().is_some_and(|r| {
+                    orchard::Address::from_raw_address_bytes(&r)
+                        .into_option()
+                        .is_some_and(|r| vault_fvk.scope_for_address(&r).is_some())
+                })
+            })
+            .filter_map(|a| *a.output().value())
+            .sum::<u64>()
+    };
+    assert_eq!(to_vault(&splits), 0, "a split leaves no change");
+
+    let pczt = wallet.propose(&[pay(all)], 8064, &[]).unwrap();
+    println!(
+        "{NOTES} spends: a proposal of {} bytes",
+        pczt.serialize().unwrap().len()
+    );
+    let tip = wallet.chain_height().unwrap().unwrap();
+    let expected = Expectations {
+        payments: vec![Payment {
+            recipient,
+            amount_zat: all,
+            memo: *MemoBytes::empty().as_array(),
+        }],
+        consensus_branch_id: BranchId::for_height(&network, BlockHeight::from_u32(tip + 1)).into(),
+        tip_height: tip,
+        marginal_fee_zat: marginal,
+        max_expiry_delta: 1 + zafe_core::wallet::block_scale(&network, tip + 1)
+            * (8064 + 96 + zafe_core::vault::EXPIRY_ROUNDING_BLOCKS),
+    };
+    let verified = verify_pczt(&pczt, &vault_fvk, &expected).expect("co-signers accept it");
+    assert_eq!(verified.change_total_zat, 0);
+    assert_eq!(verified.fee_zat, NOTES as u64 * marginal);
+
+    let id = [2u8; 16];
+    let mut leader = Leader::new(id, &pczt, &verified, 2).unwrap();
+    let mut stores = [MemoryNonceStore::default(), MemoryNonceStore::default()];
+    let member = |i: usize| Member {
+        identifier: members[i].0,
+        key_package: &members[i].1.key_package,
+        vault_fvk: members[i].1.vault_keys.fvk(),
+    };
+    for (i, store) in stores.iter_mut().enumerate() {
+        let (approval, _) = member(i)
+            .approve(id, &pczt, &expected, store, &mut rng)
+            .unwrap();
+        assert!(leader.add_approval(approval));
+    }
+    let request = leader.request(&[members[0].0, members[1].0]).unwrap();
+    let mut shares = BTreeMap::new();
+    for (i, store) in stores.iter_mut().enumerate() {
+        shares.insert(
+            members[i].0,
+            member(i).sign(&request, &pczt, &expected, store).unwrap(),
+        );
+    }
+    let signatures = leader
+        .aggregate(&request, &shares, &members[0].1.public_key_package)
+        .unwrap();
+    let signed = tx::apply_signatures(pczt, &signatures).unwrap();
+    let proved = Prover::new(signed)
+        .unwrap()
+        .create_ironwood_proof(
+            zafe_core::zrng::zrng(),
+            &ProvingKey::build(OrchardCircuitVersion::PostNu6_3),
+        )
+        .unwrap()
+        .finish();
+    let transaction = TransactionExtractor::new(proved)
+        .with_orchard(&VerifyingKey::build(OrchardCircuitVersion::PostNu6_3))
+        .extract(zafe_core::zrng::zrng())
+        .expect("valid transaction");
+    let mut raw = Vec::new();
+    transaction.write(&mut raw).unwrap();
+    let reply = client
+        .send_transaction(RawTransaction {
+            data: raw,
+            height: 0,
+        })
+        .await
+        .expect("send")
+        .into_inner();
+    assert_eq!(reply.error_code, 0, "{}", reply.error_message);
+
+    chain.mine(12);
+    let mined = chain_tip(&mut client).await;
+    wait_for_lightwalletd_height(&mut client, mined).await;
+    wallet.sync(&mut client).await.unwrap();
+    let after = wallet.balance().unwrap();
+    println!("after: {after:?}");
+    assert_eq!(after.ironwood_spendable, 0);
+    assert_eq!(after.total, DUST_ZAT, "only the note below the fee stays");
+    assert!(wallet.largest_payment(&[], &recipient_ua).is_err());
 }

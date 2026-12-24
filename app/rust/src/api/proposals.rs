@@ -872,6 +872,30 @@ pub fn estimate_fee(
     fee
 }
 
+pub fn largest_payment(
+    lightwalletd_url: String,
+    db_dir: String,
+    db_key: Vec<u8>,
+    material: Vec<u8>,
+    others: Vec<PaymentInput>,
+    address: String,
+) -> Result<u64, ZafeError> {
+    let m = self::material(&material)?;
+    let net = network(&m.descriptor.network)?;
+    let address = address.trim();
+    node::orchard_receiver(&net, address)?;
+    let others = if others.is_empty() {
+        Vec::new()
+    } else {
+        payment_requests(&m, &others)?
+    };
+    let _guard = wallet_lock();
+    runtime().block_on(async {
+        let mut wallet = open_wallet(&db_dir, &db_key, &lightwalletd_url, &m).await?;
+        Ok(wallet.largest_payment(&others, address)?)
+    })
+}
+
 pub fn propose_payment(
     relay_url: String,
     lightwalletd_url: String,

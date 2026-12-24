@@ -88,6 +88,16 @@ pub enum WalletError {
     ViewOnly,
 }
 
+impl WalletError {
+    fn is_short_of_funds(&self) -> bool {
+        match self {
+            Self::FundsReserved => true,
+            Self::Proposal(m) => m.contains("InsufficientFunds"),
+            _ => false,
+        }
+    }
+}
+
 async fn server_block_hash(client: &mut Client, height: u32) -> Result<[u8; 32], WalletError> {
     let state = client
         .get_tree_state(service::BlockId {
@@ -1243,6 +1253,55 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
             .iter()
             .map(|step| u64::from(step.balance().fee_required()))
             .sum())
+    }
+
+    pub fn largest_payment(
+        &mut self,
+        others: &[PaymentRequest],
+        address: &str,
+    ) -> Result<u64, WalletError> {
+        self.ensure_spending()?;
+        let marginal = self
+            .chain_height()?
+            .map_or(1_000, |tip| marginal_fee(&self.params, tip));
+        let paid = others
+            .iter()
+            .try_fold(0u64, |sum, p| sum.checked_add(p.amount_zat))
+            .ok_or_else(|| WalletError::Payment("amount too large".into()))?;
+        let spendable = self.balance()?.ironwood_spendable;
+        let mut low = 2;
+        let mut high = (self.unspent_note_count()?.max(others.len() + 2)) as u64;
+        let mut best = None;
+        let mut refused = WalletError::Proposal("InsufficientFunds".into());
+        while low <= high {
+            let actions = low + (high - low) / 2;
+            let left = spendable
+                .checked_sub(paid)
+                .and_then(|v| v.checked_sub(actions * marginal))
+                .filter(|v| *v > 0);
+            let Some(left) = left else {
+                high = actions - 1;
+                continue;
+            };
+            let mut payments = others.to_vec();
+            payments.push(PaymentRequest {
+                address: address.to_owned(),
+                amount_zat: left,
+                memo: None,
+            });
+            match self.fee_for(&payments) {
+                Ok(_) => {
+                    best = Some(left);
+                    high = actions - 1;
+                }
+                Err(e) if e.is_short_of_funds() => {
+                    refused = e;
+                    low = actions + 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        best.ok_or(refused)
     }
 
     fn transfer_proposal(
