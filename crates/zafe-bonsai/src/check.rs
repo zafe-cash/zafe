@@ -137,6 +137,8 @@ pub enum Refusal {
     NotTheCurrentAddress,
     #[error("the move leaves {0} coins behind")]
     LeavesCoins(usize),
+    #[error("the move must be one payment")]
+    NotOnePayment,
     #[error("the vault's policy check failed: {0}")]
     Policy(String),
     #[error("the payment can't be signed: {0}")]
@@ -160,7 +162,8 @@ impl Refusal {
             | Self::Expired
             | Self::CoinHeld(_)
             | Self::ReplacesNothing(_)
-            | Self::LeavesCoins(_) => RefusalKind::Over,
+            | Self::LeavesCoins(_)
+            | Self::NotOnePayment => RefusalKind::Over,
             Self::Unreadable(_)
             | Self::WrongVersion
             | Self::WrongBranch
@@ -325,6 +328,20 @@ impl Checked {
 pub struct CheckedMove {
     pub payments: Vec<Checked>,
     pub left_behind: Vec<Coin>,
+    pub gone: Vec<CoinId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MoveTerms {
+    pub seen_at: u32,
+    pub is_whole: bool,
+}
+
+pub const DEEP_BLOCKS: u32 = crate::spending::REORG_MARGIN_BLOCKS;
+pub const MOST_LEFT_PER_CENT: u64 = 1;
+
+pub fn may_stay_behind(left: u64, moved: u64) -> bool {
+    u128::from(left) * 100 <= u128::from(moved) * u128::from(MOST_LEFT_PER_CENT)
 }
 
 pub fn check<P: Parameters + Clone>(
@@ -360,17 +377,83 @@ pub fn check_move<P: Parameters + Clone>(
     replaces: &[TxId],
     seen_at: u32,
 ) -> Result<CheckedMove, Vec<Refusal>> {
+    let terms = MoveTerms {
+        seen_at,
+        is_whole: false,
+    };
+    check_move_on(view, pczts, next, replaces, terms)
+}
+
+fn spent_coins_named<P>(view: &View<'_, P>, pczts: &[Vec<u8>]) -> Vec<Coin> {
+    pczts
+        .iter()
+        .filter_map(|bytes| Pczt::parse(bytes).ok())
+        .flat_map(|pczt| {
+            pczt.transparent()
+                .pq_inputs()
+                .iter()
+                .map(|input| CoinId {
+                    txid: *input.prevout_txid(),
+                    index: *input.prevout_index(),
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|id| !view.coins.iter().any(|coin| coin.id == *id))
+        .filter_map(|id| view.received.iter().find(|coin| coin.id == id).copied())
+        .collect()
+}
+
+pub fn check_move_on<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczts: &[Vec<u8>],
+    next: &NextSet,
+    replaces: &[TxId],
+    terms: MoveTerms,
+) -> Result<CheckedMove, Vec<Refusal>> {
+    let seen_at = terms.seen_at;
     let mut refusals = Vec::new();
     let mut payments: Vec<Checked> = Vec::new();
+    let spent = match terms.is_whole {
+        true => Vec::new(),
+        false => spent_coins_named(view, pczts),
+    };
+    let known: Vec<Coin> = view.coins.iter().chain(&spent).copied().collect();
+    let with_spent = View {
+        chain: view.chain,
+        tip: view.tip,
+        now_secs: view.now_secs,
+        vault: view.vault,
+        current: view.current,
+        past: view.past,
+        me: view.me,
+        coins: &known,
+        received: view.received,
+        nullifiers: view.nullifiers,
+        rules: view.rules,
+        left: view.left,
+        live: view.live,
+        window: view.window,
+    };
+    if terms.is_whole && pczts.len() > 1 {
+        refusals.push(Refusal::NotOnePayment);
+    }
     for pczt in pczts {
-        match check_goal(view, pczt, Goal::Move(next), &[]) {
+        match check_goal(&with_spent, pczt, Goal::Move(next), &[]) {
             Ok(checked) => payments.push(checked),
-            Err(found) => refusals.extend(found),
+            Err(found) => {
+                for refusal in found {
+                    if !refusals.contains(&refusal) {
+                        refusals.push(refusal);
+                    }
+                }
+            }
         }
     }
+    let gone: Vec<CoinId> = spent.iter().map(|coin| coin.id).collect();
     let moved: Vec<CoinId> = payments
         .iter()
         .flat_map(|payment| payment.coins.iter().copied())
+        .filter(|coin| !gone.contains(coin))
         .collect();
     if !refusals.is_empty() {
         return Err(refusals);
@@ -405,12 +488,34 @@ pub fn check_move<P: Parameters + Clone>(
         .min()
         .unwrap_or(0);
     let is_full = moved.len() >= payment::MOST_MOVED_COINS;
-    let forgotten = worth
-        .iter()
-        .filter(|coin| coin.height <= seen_at && !moved.contains(&coin.id))
-        .filter(|coin| !kept.contains(&coin.id))
-        .filter(|coin| !(is_full && coin.value <= smallest_moved))
-        .count();
+    let forgotten = match terms.is_whole {
+        false => worth
+            .iter()
+            .filter(|coin| coin.height <= seen_at && !moved.contains(&coin.id))
+            .filter(|coin| !kept.contains(&coin.id))
+            .filter(|coin| !(is_full && coin.value <= smallest_moved))
+            .count(),
+        true => {
+            let is_deep = |coin: &&Coin| coin.height.saturating_add(DEEP_BLOCKS) <= view.tip.height;
+            let left: Vec<&Coin> = worth
+                .iter()
+                .filter(|coin| !moved.contains(&coin.id))
+                .filter(is_deep)
+                .collect();
+            let left_sum = left
+                .iter()
+                .fold(0u64, |sum, coin| sum.saturating_add(coin.value));
+            let moved_sum = view
+                .coins
+                .iter()
+                .filter(|coin| moved.contains(&coin.id))
+                .fold(0u64, |sum, coin| sum.saturating_add(coin.value));
+            match may_stay_behind(left_sum, moved_sum) {
+                true => 0,
+                false => left.len(),
+            }
+        }
+    };
     if moved.len() > payment::MOST_MOVED_COINS {
         refusals.push(Refusal::TooLarge);
     }
@@ -432,6 +537,7 @@ pub fn check_move<P: Parameters + Clone>(
     Ok(CheckedMove {
         payments,
         left_behind,
+        gone,
     })
 }
 

@@ -22,7 +22,7 @@ use crate::{
         chain_from_copy, read_chain, ChainError, ChainServer, ChainView, NoServer, ReadyPayment,
         SendError, VaultFiles,
     },
-    changes::ChangeStatus,
+    changes::{ChangeStatus, InTheWay},
     member_keys::member_seed,
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
@@ -102,7 +102,9 @@ pub enum PayError {
     #[error("the vault is changing members: wait until that is done or called off")]
     MembersChanging,
     #[error("payments that can still go out would leave money the remaining members can't move")]
-    PaymentsInTheWay(Vec<TxId>),
+    PaymentsInTheWay(InTheWay),
+    #[error("this member proposed as many changes of this vault as one member may")]
+    TooManyProposals,
     #[error("the vault moved to its new members")]
     Moved,
     #[error("this payment is part of a change of members")]
@@ -408,7 +410,7 @@ impl Facts {
         seed: &MemberSeed,
         spends: usize,
         ignored: &[TxId],
-        logged_at: Option<u64>,
+        as_of: Option<AsOf>,
         act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
         if self.view.is_off_the_clock {
@@ -416,12 +418,19 @@ impl Facts {
         }
         let mut live = self.live(state);
         live.retain(|payment| !ignored.contains(&payment.id));
-        if let Some(index) = logged_at {
+        if let Some(as_of) = as_of {
+            let index = as_of.index;
             live.retain(|payment| {
                 state
                     .payment(&payment.id)
                     .is_none_or(|logged| logged.index < index || logged.is_fully_approved())
             });
+            for payment in &mut live {
+                let held = state
+                    .payment(&payment.id)
+                    .is_some_and(|logged| logged.held_before(index));
+                payment.stays_out_of_moves &= held || !as_of.forgets_later_holds;
+            }
         }
         let coins = self.view.history.coins_of(spends);
         let left = self.view.history.left();
@@ -446,6 +455,12 @@ impl Facts {
         };
         act(&view)
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AsOf {
+    pub index: u64,
+    pub forgets_later_holds: bool,
 }
 
 fn cancels(payment: &Live) -> Cancels<'_> {
@@ -1284,6 +1299,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     ) -> Result<(), PayError> {
         let (facts, seed, material) = (&self.facts, &self.seed, self.material);
         let me = self.me.public().sig_pk;
+        let in_the_way = std::sync::Mutex::new(None);
         let guard = |state: &VaultState| {
             let checked = match still_fine {
                 StillFine::Always => return Ok(()),
@@ -1334,9 +1350,17 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                     }
                 }
             };
-            checked.map_err(|error| NodeError::NoLongerFine(error.to_string()))
+            checked.map_err(|error| {
+                let text = error.to_string();
+                if let (PayError::PaymentsInTheWay(found), Ok(mut kept)) =
+                    (error, in_the_way.lock())
+                {
+                    *kept = Some(found);
+                }
+                NodeError::NoLongerFine(text)
+            })
         };
-        Box::pin(node::append_event_if(
+        let appended = Box::pin(node::append_event_if(
             self.relay,
             self.me,
             self.material,
@@ -1346,8 +1370,14 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             &guard,
             rng,
         ))
-        .await?;
-        Ok(())
+        .await;
+        let found = in_the_way.lock().ok().and_then(|mut kept| kept.take());
+        match (appended, found) {
+            (Err(NodeError::NoLongerFine(_)), Some(found)) => {
+                Err(PayError::PaymentsInTheWay(found))
+            }
+            (appended, _) => Ok(appended.map(drop)?),
+        }
     }
 
     pub async fn approve<R: RngCore + CryptoRng>(
@@ -1418,13 +1448,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             | PaymentStatus::Approved => {}
             over => return Err(PayError::Over(over)),
         }
-        let me = self.me.public().sig_pk;
-        if self
-            .facts
-            .is_taken_by_a_move(&self.state, self.find(id)?, Some(&me))
-        {
-            return Err(PayError::MembersChanging);
-        }
         if let Some(asked) = self.stop(id, rng).await? {
             return Ok(asked);
         }
@@ -1474,7 +1497,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
                     && !yields_to_a_correction(&self.facts, &self.state, payment)
-                    && !self.facts.is_taken_by_a_move(&self.state, payment, None)
                     && self.facts.is_live(&payment.live)
                     && self.facts.tip() < payment.live.expiry
             })

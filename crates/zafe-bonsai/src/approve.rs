@@ -26,7 +26,9 @@ use zcash_primitives::transaction::{
 use zcash_protocol::{consensus::Parameters, TxId};
 
 use crate::{
-    check::{check, check_cancel, check_move, Cancels, Checked, Intent, Refusal, View},
+    check::{
+        check, check_cancel, check_move_on, Cancels, Checked, Intent, MoveTerms, Refusal, View,
+    },
     keys::{self, MemberId, MemberSeed, PUBLIC_KEY_BYTES, SIGNATURE_BYTES},
     members::NextSet,
     payment::{zatoshis, FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
@@ -162,7 +164,22 @@ pub fn approve_move<P: Parameters + Clone>(
     seen_at: u32,
     seed: &MemberSeed,
 ) -> Result<Vec<Approval>, ApprovalError> {
-    check_move(view, pczts, next, replaces, seen_at)
+    let terms = MoveTerms {
+        seen_at,
+        is_whole: false,
+    };
+    approve_move_on(view, pczts, next, replaces, terms, seed)
+}
+
+pub fn approve_move_on<P: Parameters + Clone>(
+    view: &View<'_, P>,
+    pczts: &[Vec<u8>],
+    next: &NextSet,
+    replaces: &[TxId],
+    terms: MoveTerms,
+    seed: &MemberSeed,
+) -> Result<Vec<Approval>, ApprovalError> {
+    check_move_on(view, pczts, next, replaces, terms)
         .map_err(ApprovalError::Refused)?
         .payments
         .iter()

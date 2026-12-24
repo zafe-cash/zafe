@@ -834,7 +834,7 @@ fn a_move_that_forgets_a_coin() {
     assert_eq!(
         check_move(
             &world.view(),
-            &[whole[0].clone(), whole[0].clone()],
+            &[whole.clone(), vec![whole[0].clone()]].concat(),
             &next,
             &[],
             TIP

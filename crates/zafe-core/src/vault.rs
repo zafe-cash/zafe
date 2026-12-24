@@ -1528,7 +1528,11 @@ impl VaultState {
             .iter()
             .enumerate()
             .any(|(position, id)| ids[..position].contains(id))
-            || ids.iter().any(|id| self.payments.contains_key(id.as_ref()));
+            || ids.iter().any(|id| {
+                self.payments.get(id.as_ref()).is_some_and(|known| {
+                    known.purpose != Purpose::Move { change } || known.vault != self.vault
+                })
+            });
         let set = moves_id(&change, &ids);
         let position = self.change_position(index, &change)?;
         let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
@@ -1571,7 +1575,12 @@ impl VaultState {
             return Err(VaultError::RepeatedPayment(index));
         }
         let mut payments = Vec::new();
+        let mut shared = Vec::new();
         for (pczt, approval) in pczts.into_iter().zip(approvals) {
+            if self.payments.contains_key(approval.payment.as_ref()) {
+                shared.push(approval);
+                continue;
+            }
             let live = self.read_move(
                 &pczt,
                 &formed,
@@ -1600,7 +1609,14 @@ impl VaultState {
         }
         let moved: Vec<CoinId> = payments
             .iter()
-            .flat_map(|payment| payment.live.coins.clone())
+            .map(|payment| &payment.live)
+            .chain(
+                shared
+                    .iter()
+                    .filter_map(|approval| self.payments.get(approval.payment.as_ref()))
+                    .map(|payment| &payment.live),
+            )
+            .flat_map(|live| live.coins.clone())
             .collect();
         let shares_a_coin = |id: &TxId| {
             self.payments
@@ -1609,6 +1625,13 @@ impl VaultState {
         };
         if !replaces.iter().all(shares_a_coin) {
             return Err(bad("a payment it names as replaced shares no coin with it"));
+        }
+        let before = self.payments.clone();
+        for approval in shared {
+            if let Err(error) = self.sign_move(index, &formed, approval) {
+                self.payments = before;
+                return Err(error);
+            }
         }
         for payment in payments {
             self.payments
@@ -1642,6 +1665,42 @@ impl VaultState {
         (!live.coins.is_empty() && live.outflow == 0 && signed_by_all).then_some(live)
     }
 
+    fn sign_move(
+        &mut self,
+        index: u64,
+        formed: &Formed,
+        approval: Approval,
+    ) -> Result<(), VaultError> {
+        let payment = self
+            .payments
+            .get(approval.payment.as_ref())
+            .cloned()
+            .ok_or(VaultError::BadApproval(index))?;
+        if payment
+            .approvals
+            .iter()
+            .any(|known| known.member == approval.member)
+        {
+            return Ok(());
+        }
+        let id = approval.payment;
+        let mut all = payment.approvals.clone();
+        all.push(approval);
+        let live = self
+            .read_move(
+                &payment.pczt,
+                formed,
+                payment.live.proposer,
+                &all,
+                payment.index,
+            )
+            .ok_or(VaultError::BadApproval(index))?;
+        let payment = self.payment_mut(index, id.as_ref())?;
+        payment.live = live;
+        payment.approvals = all;
+        Ok(())
+    }
+
     fn approve_change(
         &mut self,
         index: u64,
@@ -1671,25 +1730,15 @@ impl VaultState {
             .map(|payment| payment.pczt.as_slice())
             .collect();
         let approvals = self.read_signed(index, own_key, &formed.vault_hash, &slices, signed)?;
-        let mut updated = Vec::new();
-        for (payment, approval) in logged.iter().zip(approvals) {
-            let mut all = payment.approvals.clone();
-            all.push(approval);
-            let live = self
-                .read_move(
-                    &payment.pczt,
-                    &formed,
-                    payment.live.proposer,
-                    &all,
-                    payment.index,
-                )
-                .ok_or(VaultError::BadApproval(index))?;
-            updated.push((live, all));
+        if approvals.len() != logged.len() {
+            return Err(VaultError::BadApproval(index));
         }
-        for (payment, (live, approvals)) in known.payments.iter().zip(updated) {
-            let payment = self.payment_mut(index, payment.as_ref())?;
-            payment.live = live;
-            payment.approvals = approvals;
+        let before = self.payments.clone();
+        for approval in approvals {
+            if let Err(error) = self.sign_move(index, &formed, approval) {
+                self.payments = before;
+                return Err(error);
+            }
         }
         self.changes[position].moves[set]
             .approvers

@@ -572,6 +572,18 @@ fn plan<'a, P: Parameters + Clone>(
     targets: Vec<Target>,
     timing: &Timing,
 ) -> Result<Draft<'a>, PaymentError> {
+    plan_split(chain, from, home, coins, targets, timing, MAX_CHANGE_COINS)
+}
+
+fn plan_split<'a, P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &'a Vault,
+    home: &'a Vault,
+    coins: &[Coin],
+    targets: Vec<Target>,
+    timing: &Timing,
+    most_home_coins: usize,
+) -> Result<Draft<'a>, PaymentError> {
     if coins.is_empty() {
         return Err(PaymentError::NoCoins);
     }
@@ -598,7 +610,7 @@ fn plan<'a, P: Parameters + Clone>(
         .fee(chain.params(), height)
     };
     let mut chosen = None;
-    for home_coins in (1..=MAX_CHANGE_COINS).rev() {
+    for home_coins in (1..=most_home_coins).rev() {
         let fee = fee_with(home_coins)?;
         let Some(change) = total
             .checked_sub(paid)
@@ -1033,18 +1045,62 @@ pub fn propose_move<P: Parameters + Clone>(
     }
     moving.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
     moving.truncate(MOST_MOVED_COINS);
+    moving
+        .chunks(1)
+        .map(|coins| {
+            let draft = plan_split(chain, from, to, coins, Vec::new(), timing, 1)?;
+            publish(chain, draft, rng)
+        })
+        .collect()
+}
+
+pub fn propose_in_batches<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &Vault,
+    to: &Vault,
+    coins: &[Coin],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Vec<Proposal>, PaymentError> {
+    let mut moving = worth_moving(chain, from, coins, timing.tip.height.saturating_add(1))?;
+    if moving.is_empty() {
+        return Err(PaymentError::NoCoins);
+    }
+    moving.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
+    moving.truncate(MOST_MOVED_COINS);
+    moving
+        .chunks(most_coins_at_once(from)?)
+        .map(|coins| propose_transfer(chain, from, to, coins, timing, rng))
+        .collect()
+}
+
+pub fn most_coins_at_once(vault: &Vault) -> Result<usize, PaymentError> {
     let shape = |inputs| Shape {
-        vault: from,
+        vault,
         inputs,
         targets: &[],
         home_coins: MAX_CHANGE_COINS,
     };
     let mut batch = 1;
-    while shape(batch + 1).bytes()? <= MAX_PAYMENT_BYTES {
+    while batch < MOST_MOVED_COINS && shape(batch + 1).bytes()? <= MAX_PAYMENT_BYTES {
         batch += 1;
     }
-    moving
-        .chunks(batch)
-        .map(|coins| propose_transfer(chain, from, to, coins, timing, rng))
-        .collect()
+    Ok(batch)
+}
+
+pub fn propose_whole_move<P: Parameters + Clone>(
+    chain: &Chain<P>,
+    from: &Vault,
+    to: &Vault,
+    coins: &[Coin],
+    timing: &Timing,
+    rng: &mut impl CryptoRng,
+) -> Result<Proposal, PaymentError> {
+    let mut moving = worth_moving(chain, from, coins, timing.tip.height.saturating_add(1))?;
+    if moving.is_empty() {
+        return Err(PaymentError::NoCoins);
+    }
+    moving.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
+    moving.truncate(most_coins_at_once(from)?);
+    propose_transfer(chain, from, to, &moving, timing, rng)
 }
