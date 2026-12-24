@@ -174,7 +174,6 @@ class RecordingProposals extends ProposalsNotifier {
   Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) async =>
       nextQuote ?? quoteOf();
 
-  @override
   Completer<void>? holdPropose;
 
   @override

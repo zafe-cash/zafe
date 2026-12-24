@@ -270,8 +270,8 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               ? 'Payments need every signer. If any signer loses their key, the funds '
                     'can\'t be recovered.'
               : 'Payments need $_threshold of $_members signers. If more than '
-                    '${_members - _threshold} signer${_members - _threshold == 1 ? '' : 's'} lose '
-                    'their keys, the funds can\'t be recovered.',
+                    '${_members - _threshold} ${_members - _threshold == 1 ? 'signer loses their key' : 'signers lose their keys'}, '
+                    'the funds can\'t be recovered.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
         if (_threshold == _members) ...[

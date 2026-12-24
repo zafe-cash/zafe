@@ -10,7 +10,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/app_switch.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
+import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
+import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
@@ -69,7 +73,9 @@ class _Case {
     this.failCancel,
     this.clockNow,
     this.after,
+    this.offline = false,
   });
+  final bool offline;
   final String name;
   final String location;
   final List<rust.ProposalInfo> items;
@@ -624,6 +630,43 @@ List<_Case> _cases() => [
   ),
   _Case('home-idle', '/home', items: [_sent1, _sent2]),
   _Case(
+    'home-offline',
+    '/home',
+    held: 100,
+    offline: true,
+    items: [_waiting, _sent1, _sent2],
+  ),
+  _Case(
+    'compose-within',
+    '/send?amount=0&memo=Audit',
+    quote: quoteOf(),
+    after: (t) => _type(t, '12.5'),
+  ),
+  _Case(
+    'compose-held',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [_waiting],
+    after: (t) => _type(t, '60'),
+  ),
+  const _Case('create-off', '/create'),
+  _Case(
+    'create-on',
+    '/create',
+    after: (t) async {
+      await t.scrollUntilVisible(
+        find.byType(AppSwitch),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tap(find.byType(AppSwitch));
+    },
+  ),
+  const _Case('join', '/join'),
+  _Case('settings-off', '/settings', policy: _pol(off: true)),
+  const _Case('settings-on', '/settings'),
+  _Case(
     'home-collecting',
     '/home',
     held: 100,
@@ -788,6 +831,9 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
     );
   },
   '/receive': (_) => const SizedBox.shrink(),
+  '/create': (_) => const CreateVaultScreen(),
+  '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+  '/settings': (_) => const SettingsScreen(),
   '/spending-policy': (_) => const SpendingPolicyScreen(),
   '/spending-policy/edit': (s) =>
       PolicyEditorScreen(turnOff: s.uri.queryParameters['off'] == '1'),
@@ -835,7 +881,9 @@ void main() {
             vault: FakeVaultState(
               held: c.held,
               at: c.name.contains('behind') ? null : c.clockNow,
+              error: c.offline ? offlineError : null,
             ),
+            relayError: c.offline ? offlineError : null,
             review: c.review,
             policy: c.policy ?? _pol(),
             quote: c.quote,
