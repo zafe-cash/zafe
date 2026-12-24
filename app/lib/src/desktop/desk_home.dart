@@ -22,7 +22,13 @@ import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
 import '../features/home/seat_elsewhere.dart';
 import '../features/old_vault/old_vault_notice.dart'
-    show kOldVaultPath, hideOldVaultAlarm, oldVaultAlarmProvider;
+    show
+        hideOldVaultAlarm,
+        kOldVaultPath,
+        oldVaultAlarmProvider,
+        oldVaultEmptyTitle,
+        oldVaultHoldsMoney,
+        oldVaultRestProvider;
 import '../features/old_vault/old_vault_words.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
@@ -77,6 +83,7 @@ class DeskHome extends ConsumerWidget {
         children: [
           const DeskHero(),
           const DeskNeedsYou(),
+          const DeskOldVaultEmpty(),
           DeskSection(
             title: 'Recent activity',
             action: recent.isEmpty ? null : 'All activity',
@@ -143,23 +150,33 @@ class DeskEmpty extends StatelessWidget {
             'No activity yet',
             style: DesktopType.section.copyWith(color: d.ink),
           ),
-          const SizedBox(height: 4),
-          Text(
-            funded
-                ? 'How about proposing your first payment?'
-                : 'Receive funds first: share the vault address with the payer.',
-            textAlign: TextAlign.center,
-            style: DesktopType.body.copyWith(color: d.muted),
-          ),
-          if (!funded) ...[
-            const SizedBox(height: 16),
-            DeskButton(
-              label: 'Receive',
-              kind: DeskButtonKind.secondary,
-              onPressed: () => context.push('/receive'),
+          if (funded) ...[
+            const SizedBox(height: 4),
+            Text(
+              'How about proposing your first payment?',
+              textAlign: TextAlign.center,
+              style: DesktopType.body.copyWith(color: d.muted),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class DeskOldVaultEmpty extends ConsumerWidget {
+  const DeskOldVaultEmpty({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zat = ref.watch(vaultProvider.select((v) => v.balance?.totalZat));
+    if (zat == null || oldVaultHoldsMoney(zat)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: DeskAsk(
+        who: oldVaultEmptyTitle(zat),
+        memo: ref.watch(oldVaultRestProvider).words,
+        onTap: () => context.push(kOldVaultPath),
       ),
     );
   }

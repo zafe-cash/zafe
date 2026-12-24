@@ -31,7 +31,8 @@ import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../notifications/vault_updates.dart' show unapprovedSpendText;
-import '../old_vault/old_vault_notice.dart' show OldVaultCard;
+import '../old_vault/old_vault_notice.dart'
+    show OldVaultCard, OldVaultEmptyCard;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import '../../providers/proposals_provider.dart';
@@ -311,11 +312,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       if (vault.balance?.totalZat == BigInt.zero)
                         AppButton(
                           expand: true,
+                          variant: AppButtonVariant.ghost,
                           onPressed: () => context.push('/receive'),
-                          leading: const AppIcon(AppIcons.addNew, size: 20),
-                          child: const Text(
-                            'Receive your first $kZcashDefaultCurrencyTicker',
+                          leading: const AppIcon(
+                            AppIcons.arrowDownCircle,
+                            size: 20,
                           ),
+                          child: const Text('Receive'),
                         )
                       else
                         Row(
@@ -369,6 +372,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       NeedsYou(height: vault.balance?.height),
                       const RelayMoveCard(),
                       const OldVaultCard(),
+                      const OldVaultEmptyCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
                         NoticeCard(
@@ -757,12 +761,10 @@ class _Payments extends StatelessWidget {
                         color: colors.text.accent,
                       ),
                     ),
-                    if (proposals.loaded) ...[
+                    if (proposals.loaded && funded) ...[
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        funded
-                            ? 'How about proposing\nyour first payment?'
-                            : 'Receive funds first: share the\nvault address with the payer.',
+                        'How about proposing\nyour first payment?',
                         textAlign: TextAlign.center,
                         style: AppTypography.bodyMedium.copyWith(
                           color: colors.text.secondary,
@@ -816,9 +818,11 @@ class NoticeCard extends StatelessWidget {
     this.onTap,
     this.warning = true,
     this.whole = false,
+    this.icon,
     this.action,
   });
   final Widget? action;
+  final String? icon;
   final String title;
   final String body;
   final bool whole;
@@ -854,7 +858,7 @@ class NoticeCard extends StatelessWidget {
               LineIcon(
                 size: 20,
                 line: AppTypography.labelLarge,
-                icon: warning
+                icon: warning && icon == null
                     ? AppIcon(
                         AppIcons.warning,
                         size: 20,
@@ -862,7 +866,7 @@ class NoticeCard extends StatelessWidget {
                         patina: colors.icon.warning,
                       )
                     : AppIcon(
-                        AppIcons.renew,
+                        icon ?? AppIcons.renew,
                         size: 20,
                         color: colors.icon.accent,
                       ),

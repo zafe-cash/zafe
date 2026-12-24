@@ -15,6 +15,7 @@ import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/decimal_amount_input_formatter.dart';
 import '../rust/api/proposals.dart' as rust;
+import '../features/old_vault/old_vault_words.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -88,6 +89,8 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
+                const DeskOldAddress(),
+                const SizedBox(height: 24),
                 RepaintBoundary(
                   key: _qr,
                   child: Container(
@@ -147,16 +150,17 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                     DeskButton(
                       label: _copied ? 'Copied' : 'Copy vault address',
                       leading: _copied ? DeskIcons.check : null,
+                      kind: DeskButtonKind.ghost,
                       onPressed: () => _copy(address),
                     ),
                     DeskButton(
                       label: _saved ?? 'Save QR image',
-                      kind: DeskButtonKind.secondary,
+                      kind: DeskButtonKind.ghost,
                       onPressed: () => _save(name),
                     ),
                     DeskButton(
                       label: 'Request an amount',
-                      kind: DeskButtonKind.secondary,
+                      kind: DeskButtonKind.ghost,
                       onPressed: () => showDeskDialog<void>(
                         context,
                         builder: (_) => DeskRequest(address: address),
@@ -174,6 +178,44 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class DeskOldAddress extends StatelessWidget {
+  const DeskOldAddress({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskCard(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: DeskIcon(DeskIcons.warn, size: 16, color: d.goldText),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  kOldVaultReceiveTitle,
+                  style: DesktopType.bodyMedium.copyWith(color: d.ink),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  kOldVaultReceiveWhy,
+                  style: DesktopType.body.copyWith(color: d.inkSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

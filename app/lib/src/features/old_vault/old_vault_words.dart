@@ -6,9 +6,29 @@ const kOldVaultWhy =
     'Zcash developers ask everyone to empty vaults like this one. If the '
     'network freezes this kind of money first, it can\'t be recovered.';
 
+const kOldVaultLeftoverTitle = 'Almost nothing is left here';
+
+const kOldVaultRemovable =
+    'Nothing is waiting or confirming, so you can remove it. If someone might '
+    'still pay its address, keep it for a while.';
+
+const kOldVaultWaiting = 'Don\'t remove it yet: a payment is waiting.';
+
+const kOldVaultConfirming =
+    'Don\'t remove it yet: a payment is still confirming.';
+
+const kOldVaultChecking =
+    'Don\'t remove it yet: Zafe is still checking for payments.';
+
 const kOldVaultEmptyWhy =
     'Zcash developers ask everyone to stop using vaults like this one. Give '
     'people who pay you another address.';
+
+const kOldVaultReceiveTitle = 'Don\'t give out this address any more';
+
+const kOldVaultReceiveWhy =
+    'Money sent here has to be moved out again. Give people an address in '
+    'another wallet.';
 
 const kOldVaultDust = '0.00001 ZEC or less can\'t pay its own fee.';
 

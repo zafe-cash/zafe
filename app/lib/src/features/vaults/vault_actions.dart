@@ -116,6 +116,7 @@ Future<void> confirmRemoveVault(
   required String name,
   int? threshold,
   bool linked = false,
+  bool empty = false,
 }) async {
   final remove = await showAppConfirm(
     context,
@@ -124,6 +125,10 @@ Future<void> confirmRemoveVault(
         ? 'It can be linked again from your phone.'
         : threshold == null
         ? '$thisDeviceTitle leaves the setup.'
+        : empty
+        ? 'This deletes your key share from $thisDevice. Money sent to the '
+              'vault later can\'t be moved if fewer than $threshold members keep '
+              'theirs.'
         : 'This deletes your key share from $thisDevice. If fewer than '
               '$threshold members keep theirs, the funds are lost for good.',
     confirmLabel: 'Remove from $thisDevice',

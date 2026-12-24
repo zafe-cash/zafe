@@ -11,12 +11,13 @@ import BrandIcon from '../components/BrandIcon.astro';
 import { downloadUrl, playUrl, sourceUrl, specUrl } from '../config';
 
 const faq = [
-  { q: 'Is it safe to use?', a: 'It’s a beta, so start small. The key is split across your phones and never put together, and the app, the server and the spec are open source.' },
-  { q: 'Has it been audited?', a: 'Not yet. An external audit of the key, signing and checking code is planned, and its scope is public in the repository. Where Zafe differs from the Zcash drafts, the Zcash Foundation has confirmed the approach. Until the audit, keep amounts small.' },
+  { q: 'Can I start a vault?', a: 'Not now. We’re building a new kind of vault. Anyone will be able to see its balance and payments.' },
+  { q: 'Is it safe to use?', a: 'Don’t put money in it now. Zcash is ending the kind of vault Zafe makes, and money left in one could be frozen for good.' },
+  { q: 'Has it been audited?', a: 'Not yet. An external audit of the key, signing and checking code is planned, and its scope is public in the repository. Where Zafe differs from the Zcash drafts, the Zcash Foundation has confirmed the approach.' },
   { q: 'Is it really a multisig?', a: 'Yes. Each phone holds a share of the key (FROST), and enough of them sign together. The chain sees one ordinary signature.' },
   { q: 'What if someone loses their phone?', a: 'They restore their backup, or the others move their seat to a new phone. Lose more phones than your rule allows, with no backups, and the funds are gone.' },
-  { q: 'Will I need to update?', a: 'Yes, for Zcash’s NU8 upgrade on December 17. Update together.' },
-  { q: 'iPhone?', a: 'Coming. Tap the Apple icon under “Get Zafe” to join the waitlist, and we’ll send one email when it’s out.' },
+  { q: 'Will I need to update?', a: 'Yes. Update to the latest version, then move your money out. Update together.' },
+  { q: 'iPhone?', a: 'Coming. Tap “iPhone waitlist” above, and we’ll send one email when it’s out.' },
 ];
 
 const description =
@@ -85,9 +86,9 @@ const jsonLd = {
     <section class="hc-hero">
       <PlayButton id="play-badge" class="hc-badge"><BrandIcon name="googleplay" /><span>Beta</span>Now on Google Play</PlayButton>
       <h1>The Zcash multisig nobody can see</h1>
-      <p class="hc-sub">One shielded vault for your group. Nothing moves until enough of you approve.</p>
+      <p class="hc-sub">In a vault? Move your money out now. Zafe no longer makes new vaults.</p>
       <div class="hx-actions">
-        <a class="hx-play hx-get-zafe" href="/download">Get Zafe</a>
+        <a class="hx-play hx-get-zafe" href="/docs/old-vaults">Move your money out</a>
       </div>
     </section>
 
@@ -122,7 +123,7 @@ const jsonLd = {
 
     <section id="setup" class="hc-step" aria-labelledby="setup-title">
       <h2 id="setup-title">One key, never in one place</h2>
-      <p>You set up the vault on your phones together. Each keeps a share; no one ever holds all of it.</p>
+      <p>The phones made the key together. Each keeps a share; no one ever holds all of it.</p>
       <Loop
         name="setup"
         alt="Three keys turned in a strongbox on a round table, beside “Vault keys ready”"
@@ -151,8 +152,8 @@ const jsonLd = {
     </section>
 
     <section class="hc-close" aria-labelledby="close-title">
-      <h2 id="close-title">Get Zafe</h2>
-      <p>Free on Android. iPhone soon.</p>
+      <h2 id="close-title">Already in a vault?</h2>
+      <p>Update Zafe, then <a href="/docs/old-vaults">move your money out</a>.</p>
       <div class="hx-actions">
         <PlayButton id="play-close" />
         <IphoneButton id="ios-close" />

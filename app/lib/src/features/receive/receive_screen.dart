@@ -13,6 +13,8 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../home/home_screen.dart' show NoticeCard;
+import '../old_vault/old_vault_words.dart';
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -30,6 +32,11 @@ class ReceiveScreen extends ConsumerWidget {
     return ZafeScreen(
       title: 'Receive',
       children: [
+        const NoticeCard(
+          title: kOldVaultReceiveTitle,
+          body: kOldVaultReceiveWhy,
+          whole: true,
+        ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: ConstrainedBox(
@@ -79,6 +86,7 @@ class ReceiveScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.base),
         AppButton(
           expand: true,
+          variant: AppButtonVariant.ghost,
           onPressed: () => SharePlus.instance.share(ShareParams(text: address)),
           leading: const AppIcon(AppIcons.share, size: 20),
           child: const Text('Share vault address'),

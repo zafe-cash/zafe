@@ -76,7 +76,8 @@ the essential paths (join, receive, propose, approve a CLI payment, back up and 
 create) driven on the `zafe` emulator against the regtest harness, checking the payee's
 balance, not just the screen. Needs the testnet app installed: flows read the app's
 clipboard by pasting into its join field (adb can't read the clipboard on this image). Build it
-with `--dart-define=ZAFE_NEW_VAULTS=true`: releases can't create or join vaults (`kNewVaults`).
+with `--dart-define=ZAFE_NEW_VAULTS=true`: releases can't create or join vaults (`kNewVaults`). An emptied vault is called
+removable only by `oldVaultRestProvider` (synced, nothing waiting, sendable or under 10 confirmations).
 Add a flow when a wiring bug ships, not ahead of one.
 
 Type: `python3 scripts/check_typography.py` (CI) fails on a `fontSize`/`fontFamily`

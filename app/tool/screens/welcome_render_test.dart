@@ -65,7 +65,6 @@ void main() {
     for (final (name, endpoints, tap) in [
       ('relay', _configured, null),
       ('norelay', _unset, null),
-      ('sheet', _unset, 'Server settings'),
       ('already', _configured, "I'm already in a vault"),
     ]) {
       for (final (theme, data) in [

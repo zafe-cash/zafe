@@ -8,14 +8,21 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/docs_links.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/vault_summaries.dart';
 import '../../core/storage/zafe_paths.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/point_row.dart';
+import '../../providers/proposals_provider.dart';
+import '../../providers/received_provider.dart';
+import '../../providers/tx_chain_facts_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../rust/api/proposals.dart' as rust;
 import '../home/home_screen.dart' show NoticeCard;
+import '../proposals/proposal_status.dart' show proposalExpired;
+import '../vaults/vault_actions.dart' show confirmRemoveVault;
 import 'old_vault_words.dart';
 
 const kOldVaultPath = '/old-vault';
@@ -97,6 +104,104 @@ Future<void> hideOldVaultAlarm(WidgetRef ref) async {
   container.invalidate(oldVaultAlarmProvider);
 }
 
+enum OldVaultRest {
+  checking(kOldVaultChecking),
+  waiting(kOldVaultWaiting),
+  confirming(kOldVaultConfirming),
+  removable(kOldVaultRemovable);
+
+  const OldVaultRest(this.words);
+
+  final String words;
+}
+
+const kOldVaultSettled = 10;
+
+const _expiryMargin = 30;
+
+bool _mayStillMove(rust.ProposalInfo p, int height) =>
+    p.stillSendable ||
+    ((p.stage == rust.ProposalStage.open ||
+            p.stage == rust.ProposalStage.approved) &&
+        !proposalExpired(p, height - _expiryMargin));
+
+bool _sentLately(rust.ProposalInfo p, int height) =>
+    p.stage == rust.ProposalStage.sent &&
+    (p.expiryHeight <= 0 || height <= p.expiryHeight + _expiryMargin);
+
+final oldVaultRestProvider = Provider.autoDispose<OldVaultRest>((ref) {
+  final vault = ref.watch(vaultProvider);
+  final proposals = ref.watch(proposalsProvider);
+  final received = ref.watch(receivedProvider);
+  final balance = vault.balance;
+  if (balance == null ||
+      !vault.syncedAt.containsKey(vault.activeId) ||
+      vault.syncError != null ||
+      !proposals.loaded ||
+      proposals.error != null ||
+      proposals.newerVersionEntries > 0 ||
+      !received.loaded) {
+    return OldVaultRest.checking;
+  }
+  final height = balance.height;
+  if (proposals.items.any((p) => _mayStillMove(p, height))) {
+    return OldVaultRest.waiting;
+  }
+  if (balance.incomingPendingZat + balance.changePendingZat > BigInt.zero ||
+      received.items.any((r) => r.minedHeight == 0)) {
+    return OldVaultRest.confirming;
+  }
+  var rest = OldVaultRest.removable;
+  for (final p in proposals.items.where((p) => _sentLately(p, height))) {
+    final txid = p.txid;
+    final facts = txid == null
+        ? null
+        : ref.watch(txChainFactsProvider(txid)).value;
+    if (facts == null) return OldVaultRest.checking;
+    if (facts.minedHeight == 0 || facts.confirmations < kOldVaultSettled) {
+      rest = OldVaultRest.confirming;
+    }
+  }
+  return rest;
+});
+
+String oldVaultEmptyTitle(BigInt? zat) => (zat ?? BigInt.zero) == BigInt.zero
+    ? kOldVaultEmptyTitle
+    : kOldVaultLeftoverTitle;
+
+class OldVaultEmptyCard extends ConsumerWidget {
+  const OldVaultEmptyCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final zat = ref.watch(vaultProvider.select((v) => v.balance?.totalZat));
+    if (zat == null || oldVaultHoldsMoney(zat)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: NoticeCard(
+        title: oldVaultEmptyTitle(zat),
+        body: ref.watch(oldVaultRestProvider).words,
+        icon: AppIcons.wallet,
+        whole: true,
+        onTap: () => context.push(kOldVaultPath),
+      ),
+    );
+  }
+}
+
+Future<void> removeOldVault(BuildContext context, WidgetRef ref) async {
+  final vault = ref.read(vaultProvider);
+  await confirmRemoveVault(
+    context,
+    ref,
+    vaultId: vault.activeId!,
+    name: vault.summary?.name ?? 'this vault',
+    threshold: vault.summary?.threshold,
+    linked: vault.isLinked,
+    empty: true,
+  );
+}
+
 class OldVaultCard extends ConsumerWidget {
   const OldVaultCard({super.key, this.end = kOldVaultsEnd});
 
@@ -136,6 +241,7 @@ class OldVaultNoticeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final funded = ref.watch(oldVaultFundedProvider).value;
     final alarm = ref.watch(oldVaultAlarmProvider).value ?? false;
+    final rest = funded == false ? ref.watch(oldVaultRestProvider) : null;
     return ZafeScreen(
       title: 'This vault',
       bottom: Column(
@@ -147,6 +253,15 @@ class OldVaultNoticeScreen extends ConsumerWidget {
               expand: true,
               onPressed: () => context.push('/send'),
               child: const Text(kOldVaultMove),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          if (rest == OldVaultRest.removable) ...[
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => unawaited(removeOldVault(context, ref)),
+              child: Text('Remove from $thisDevice'),
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
@@ -165,6 +280,12 @@ class OldVaultNoticeScreen extends ConsumerWidget {
         OldVaultNoticeBody(
           canSign: ref.watch(vaultProvider.select((v) => v.canSign)),
           empty: funded == false,
+          rest: rest ?? OldVaultRest.checking,
+          title: funded == false
+              ? oldVaultEmptyTitle(
+                  ref.watch(vaultProvider.select((v) => v.balance?.totalZat)),
+                )
+              : null,
         ),
       ],
     );
@@ -193,11 +314,15 @@ class OldVaultNoticeBody extends StatelessWidget {
     super.key,
     required this.canSign,
     this.empty = false,
+    this.rest = OldVaultRest.removable,
+    this.title,
     this.end = kOldVaultsEnd,
   });
 
   final bool canSign;
   final bool empty;
+  final OldVaultRest rest;
+  final String? title;
   final String? end;
 
   @override
@@ -207,18 +332,24 @@ class OldVaultNoticeBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          empty ? kOldVaultEmptyTitle : oldVaultTitle(end),
+          title ?? (empty ? kOldVaultEmptyTitle : oldVaultTitle(end)),
           style: AppTypography.title.copyWith(color: colors.text.accent),
         ),
         const SizedBox(height: AppSpacing.s),
         Text(
-          empty ? kOldVaultEmptyWhy : kOldVaultWhy,
+          empty ? rest.words : kOldVaultWhy,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (!empty) ...[
+        if (empty)
+          const PointRow(
+            icon: AppIcons.arrowDownCircle,
+            title: 'Stop using its address',
+            body: kOldVaultEmptyWhy,
+          )
+        else ...[
           const PointRow(
             icon: AppIcons.users,
             title: 'Agree on where it goes',

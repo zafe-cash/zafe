@@ -18,7 +18,8 @@ vaults, a new app or a new server, and neither does the notice.
 Release 0.1.32 from `old-vault-notice`. It doesn't depend on any decision below. In the app:
 
 - Home says "Move your money out now", with a button that opens a payment. While the vault holds more
-  than 0.0001 ZEC it can be hidden for a week at most. An emptied vault shows no alarm.
+  than 0.0001 ZEC it can be hidden for a week at most. An emptied vault says when it is
+  safe to remove, and Receive asks people not to give its address out.
 - **Send all** pays out the balance less the fee.
 - Creating and joining vaults is off. Restoring a backup and moving a seat still work. A setup already
   started on a phone can finish, because the others may already have their keys.

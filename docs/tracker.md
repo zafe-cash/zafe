@@ -225,9 +225,10 @@ Done:
 - [ ] **(you)** Money out of the old vaults: release 0.1.32 now
       ([old-vaults-plan.md](old-vaults-plan.md); branch `old-vault-notice`, 2026-12-25). Home card and
       page while a vault holds money (hidden for a week at most), one notification per vault, **Send
-      all** (`VaultWallet::largest_payment`), create and join stopped (`kNewVaults`). Not run on a
-      phone. A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
-- [ ] The site's home page still presents Zafe as a wallet to start a vault with.
+      all** (`VaultWallet::largest_payment`), create and join stopped (`kNewVaults`). Restore, Send all
+      and an emptied vault ran on the emulator (2026-12-25). A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
+- [ ] The site's hero loops, showcase and social image still present Zafe as a wallet to start with;
+      the home and download pages' words don't any more (2026-12-25).
 
 ## App
 
