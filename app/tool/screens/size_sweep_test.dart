@@ -14,6 +14,7 @@ import 'package:zafe/src/core/security/app_lock_gate.dart' show LockScreen;
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_transaction_progress_screen.dart';
+import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
 import 'package:zafe/src/features/onboarding/onboarding_art.dart';
 import 'package:zafe/src/features/onboarding/welcome_screen.dart';
 import 'package:zafe/src/features/proposals/sent_art.dart';
@@ -68,6 +69,12 @@ const _code =
     '8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091';
 
 final _cases = <(String, String?, Widget)>[
+  ('old_vault', 'This vault', const OldVaultNoticeBody(canSign: true)),
+  (
+    'old_vault_dated',
+    'This vault',
+    const OldVaultNoticeBody(canSign: true, end: '1 March 2099'),
+  ),
   (
     'setup_words',
     'Grants',

@@ -16,6 +16,7 @@ import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
+import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/received/received_screen.dart';
@@ -168,6 +169,7 @@ void main() {
     );
     final pages = <String, (Widget Function(), List<Override>)>{
       'create': (() => const CreateVaultScreen(), const []),
+      'old-vault': (() => const OldVaultNoticeScreen(), const []),
       'join': (() => const JoinVaultScreen(), const []),
       'restore': (() => const RestoreScreen(), const []),
       'export': (() => const ExportScreen(), const []),

@@ -12,6 +12,7 @@ import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/seat_provider.dart';
 import 'package:zafe/src/rust/api/seat.dart' as seat_api;
@@ -311,6 +312,7 @@ void main() {
     for (final (name, seat) in [
       ('home-seat', _seat(seat_api.SeatState.elsewhere)),
       ('home-seat-unchecked', _seat(seat_api.SeatState.unchecked)),
+      ('home-old-vault', _seat(seat_api.SeatState.here)),
     ]) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
@@ -335,6 +337,9 @@ void main() {
                 privacyModeProvider.overrideWith(_Privacy.new),
                 signerNamesProvider.overrideWithValue(SignerNames.none),
                 seatProvider.overrideWith((ref) async => seat),
+                oldVaultSeenProvider.overrideWith(
+                  (ref) async => name != 'home-old-vault',
+                ),
               ],
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
