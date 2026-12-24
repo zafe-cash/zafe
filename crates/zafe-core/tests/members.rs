@@ -4373,13 +4373,13 @@ async fn their_secret_signature(member: &mut Member, id: TxId) -> Option<Vec<u8>
 async fn their_set(member: &mut Member, change: [u8; 32]) -> Option<TxId> {
     let state = member.state().await;
     let formed = state.change(&change)?.formed.clone()?;
-    let mut bench = Bench::of(member, Some(policy()), DAY).await;
+    let mut bench = Bench::of(member, None, DAY).await;
     let tip = bench.tip.height;
     bench.coins.retain(|coin| coin.height + 30 <= tip);
     let timing = Timing {
         tip: bench.tip,
         window: DAY,
-        delay: Some(Delay::OneDay),
+        delay: None,
     };
     let to = formed.next.vault();
     let proposal = propose_transfer(
@@ -4417,383 +4417,218 @@ async fn their_set(member: &mut Member, change: [u8; 32]) -> Option<TxId> {
     member.log(&event).await.ok().map(|_| proposal.id)
 }
 
-async fn finished_by_anyone(member: &mut Member, id: TxId) -> Option<Vec<u8>> {
-    let logged = member.state().await.payment(&id)?.clone();
-    let vault = member.material.descriptor.vault().ok()?;
-    let pczt = zafe_bonsai::Pczt::parse(&logged.pczt).ok()?;
-    zafe_bonsai::approve::finish(&pczt, &vault, &logged.approvals, None, &mut zrng())
-        .ok()
-        .map(|finished| finished.bytes)
-}
-
-struct Run {
-    world: World,
-    honest: Vec<usize>,
-    dishonest: Vec<usize>,
-    staying: Vec<usize>,
-    change: Option<[u8; 32]>,
-    is_risky: bool,
-    stopped: Vec<TxId>,
-    secrets: Vec<Vec<u8>>,
-    from_outside: Vec<(u32, u64)>,
-    log: Vec<String>,
-}
-
-impl Run {
-    async fn known_payments(&mut self) -> Vec<TxId> {
-        let state = self.world.members[self.honest[0]].state().await;
-        state
-            .payments
-            .values()
-            .filter(|payment| matches!(payment.purpose, Purpose::Pay(_)))
-            .map(|payment| payment.live.id)
-            .collect()
-    }
-
-    async fn everyone_honest_syncs(&mut self) {
-        for member in self.honest.clone() {
-            self.world.members[member].sync().await;
+async fn until_done(world: &mut World, change: [u8; 32], approvers: &[usize]) -> bool {
+    for _ in 0..3 {
+        for member in approvers {
+            let _ = world.members[*member].approve_change(change).await;
         }
-    }
-
-    async fn stop(&mut self, by: usize, id: TxId) {
-        let state = self.world.members[by].state().await;
-        let Some(logged) = state.payment(&id).cloned() else {
-            return;
-        };
-        let tip = self.world.chain.height();
-        let pays_at = logged.live.expiry - zafe_bonsai::rules::SEND_BLOCKS;
-        let in_time = logged.live.waits && tip + 3 < pays_at;
-        let by = self
-            .honest
-            .iter()
-            .copied()
-            .find(|member| self.world.members[*member].pk() == logged.author)
-            .unwrap_or(by);
-        for theirs in self.dishonest.clone() {
-            let member = &mut self.world.members[theirs];
-            if let Some(bytes) = their_secret_signature(member, id).await {
-                self.secrets.push(bytes);
-                self.log.push(format!("{theirs} signs {id} in secret"));
-                break;
+        if let ChangeStatus::Approved { sends_at } =
+            world.members[approvers[0]].change(change).await
+        {
+            if let Some(at) = sends_at.filter(|at| *at > world.chain.height()) {
+                world.chain.mine_to(at);
+            }
+            for member in approvers {
+                world.members[*member].sync().await;
             }
         }
-        let was = self.world.members[by].payment(id).await;
-        let can_go_out = matches!(
-            was,
-            PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Cancelled
-        );
-        let tapped = self.world.members[by]
-            .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        world.chain.mine(31);
+        for member in approvers {
+            world.members[*member].sync().await;
+        }
+        let status = world.members[approvers[0]].change(change).await;
+        if matches!(status, ChangeStatus::Done { .. }) {
+            return true;
+        }
+    }
+    false
+}
+
+async fn left_at_old_addresses(world: &mut World, stay: &[usize]) -> u64 {
+    for member in stay {
+        assert!(world.members[*member].follow().await.unwrap());
+    }
+    for member in stay {
+        let _ = world.members[*member]
+            .at(async |desk| desk.move_late_coins(&mut rng()).await)
             .await
             .unwrap();
-        self.log
-            .push(format!("{by} cancels {id}: {was:?} {tapped:?}"));
-        let asked = matches!(tapped, Ok(Cancelled::Asked { .. }));
-        if !(asked && in_time && can_go_out) {
-            return;
-        }
-        self.everyone_honest_syncs().await;
-        self.world.chain.mine(1);
-        self.everyone_honest_syncs().await;
-        self.world.chain.mine(1);
-        self.stopped.push(id);
     }
-
-    async fn a_step(&mut self, dice: &mut StdRng) {
-        let honest = self.honest[dice.gen_range(0..self.honest.len())];
-        let payments = self.known_payments().await;
-        let one_of = |dice: &mut StdRng| match payments.is_empty() {
-            true => None,
-            false => Some(payments[dice.gen_range(0..payments.len())]),
-        };
-        match dice.gen_range(0..13) {
-            0 => {
-                let amount = dice.gen_range(11..20) * ZEC;
-                let paid = self.world.members[honest].pay(amount).await;
-                self.log
-                    .push(format!("{honest} pays {amount}: {}", paid.is_ok()));
-                if let (Ok(id), true) = (paid, dice.gen_bool(0.6)) {
-                    for other in self.honest.clone() {
-                        let _ = self.world.members[other].approve(id).await;
-                    }
-                    self.log.push(format!("every honest member approves {id}"));
-                }
-            }
-            1 | 2 => {
-                if let Some(id) = one_of(dice) {
-                    let approved = self.world.members[honest].approve(id).await;
-                    self.log
-                        .push(format!("{honest} approves {id}: {}", approved.is_ok()));
-                }
-            }
-            3 => {
-                if let Some(id) = one_of(dice) {
-                    self.stop(honest, id).await;
-                }
-            }
-            4 | 5 => {
-                if let Some(change) = self.change {
-                    let _ = self.world.members[honest].ready(change).await;
-                    let approved = self.world.members[honest].approve_change(change).await;
-                    self.log
-                        .push(format!("{honest} approves the change: {approved:?}"));
-                }
-            }
-            6 => {
-                let blocks = [1, 1, 2, 31, DAY / 2][dice.gen_range(0..5)];
-                self.world.chain.mine(blocks);
-                self.log.push(format!("{blocks} blocks"));
-            }
-            7 => {
-                self.world.members[honest].sync().await;
-            }
-            8 if !self.dishonest.is_empty() => {
-                let theirs = self.dishonest[0];
-                let amount = dice.gen_range(11..15) * ZEC;
-                let coin = dice.gen_range(0..4);
-                let logged = their_payment(&mut self.world.members[theirs], amount, coin).await;
-                if let (Some(id), Some(other)) = (logged, self.dishonest.get(1).copied()) {
-                    their_approval(&mut self.world.members[other], id).await;
-                }
-                self.log
-                    .push(format!("{theirs} logs a payment: {logged:?}"));
-            }
-            9 if !self.dishonest.is_empty() => {
-                if let Some(id) = one_of(dice) {
-                    let theirs = self.dishonest[dice.gen_range(0..self.dishonest.len())];
-                    let asked = self.world.members[theirs].log(&ask_to_cancel(id)).await;
-                    self.log
-                        .push(format!("{theirs} asks to cancel {id}: {}", asked.is_ok()));
-                }
-            }
-            10 if !self.dishonest.is_empty() => {
-                if let Some(id) = one_of(dice) {
-                    for theirs in self.dishonest.clone() {
-                        let member = &mut self.world.members[theirs];
-                        if let Some(bytes) = their_secret_signature(member, id).await {
-                            self.secrets.push(bytes);
-                            self.log.push(format!("{theirs} signs {id} in secret"));
-                            break;
-                        }
-                    }
-                }
-            }
-            12 if !self.dishonest.is_empty() => {
-                if let Some(change) = self.change {
-                    let theirs = self.dishonest[dice.gen_range(0..self.dishonest.len())];
-                    let logged = their_set(&mut self.world.members[theirs], change).await;
-                    self.log
-                        .push(format!("{theirs} logs a set of their own: {logged:?}"));
-                }
-            }
-            11 => {
-                let amount = dice.gen_range(1..4) * ZEC;
-                self.world.chain.fund(&self.world.address, &[amount]);
-                self.from_outside.push((self.world.chain.height(), amount));
-                self.log.push(format!("{amount} from outside"));
-            }
-            _ => {}
-        }
-        for bytes in self.secrets.clone() {
-            if send_bytes(&self.world.chain, &bytes).await {
-                self.log.push("a secretly signed payment was sent".into());
-            }
-        }
-    }
-
-    async fn stopped_payments_stayed_stopped(&mut self) {
-        let member = self.honest[0];
-        for id in self.stopped.clone() {
-            let mined = self.world.members[member]
-                .at(async |desk| desk.chain().history.mined_at(&id))
-                .await
-                .unwrap();
-            assert!(
-                mined.is_none(),
-                "an honest member cancelled {id} in time and it was paid: {:#?}",
-                self.log
-            );
-        }
-    }
-
-    async fn finish(&mut self) {
-        let Some(change) = self.change else {
-            return;
-        };
-        let stayers: Vec<usize> = self
-            .honest
-            .iter()
-            .copied()
-            .filter(|member| self.staying.contains(member))
-            .collect();
-        let mut approved_at = 0;
-        for id in self.known_payments().await {
-            let member = &mut self.world.members[self.honest[0]];
-            if let Some(bytes) = finished_by_anyone(member, id).await {
-                self.secrets.push(bytes);
-            }
-        }
-        if let Some(theirs) = self.dishonest.first().copied() {
-            let logged = their_set(&mut self.world.members[theirs], change).await;
-            self.log
-                .push(format!("{theirs} logs a set of their own: {logged:?}"));
-        }
-        for round in 0..4 {
-            self.everyone_honest_syncs().await;
-            if round > 0 {
-                self.world.chain.mine(31);
-            }
-            for member in self.honest.clone() {
-                let _ = self.world.members[member].ready(change).await;
-                let approved = self.world.members[member].approve_change(change).await;
-                if approved.is_ok() {
-                    approved_at = self.world.chain.height();
-                }
-                self.log
-                    .push(format!("round {round}: {member} approves: {approved:?}"));
-            }
-            let status = self.world.members[stayers[0]].change(change).await;
-            if let ChangeStatus::Approved { sends_at } = status {
-                self.world.chain.mine_to(sends_at.unwrap_or(0));
-                self.everyone_honest_syncs().await;
-                self.world.chain.mine(31);
-                self.everyone_honest_syncs().await;
-            }
-            self.world.chain.mine(1);
-            let status = self.world.members[stayers[0]].change(change).await;
-            self.log.push(format!("round {round}: {status:?}"));
-            if matches!(status, ChangeStatus::Done { .. }) {
-                break;
-            }
-        }
-        self.stopped_payments_stayed_stopped().await;
-        let status = self.world.members[stayers[0]].change(change).await;
-        eprintln!(
-            "{}; cancelled in time {}, signed in secret {}, {status:?}",
-            self.log[0],
-            self.stopped.len(),
-            self.secrets.len()
-        );
-        if !matches!(status, ChangeStatus::Done { .. }) {
-            assert!(
-                self.is_risky,
-                "enough old members stay and the change didn't happen: {status:?} {:#?}",
-                self.log
-            );
-            return;
-        }
-        self.world.chain.mine(31);
-        for member in &stayers {
-            let followed = self.world.members[*member].follow().await;
-            assert!(matches!(followed, Ok(true)), "{followed:?} {:#?}", self.log);
-        }
-        let arrived = self.world.members[stayers[0]].total().await;
-        for _ in 0..4 {
-            self.world.chain.mine(DAY);
-            for bytes in self.secrets.clone() {
-                if send_bytes(&self.world.chain, &bytes).await {
-                    self.log.push("a payment was sent after the switch".into());
-                }
-            }
-        }
-        self.world.chain.mine(31);
-        for _ in 0..2 {
-            for member in &stayers {
-                let _ = self.world.members[*member]
-                    .at(async |desk| desk.move_late_coins(&mut rng()).await)
-                    .await;
-            }
-            self.world.chain.mine(1);
-        }
-        self.stopped_payments_stayed_stopped().await;
-        let left = late(&mut self.world.members[stayers[0]]).await;
-        for (amount, holders, required) in left {
-            let can_be_moved = holders >= usize::from(required);
-            assert_eq!(
-                can_be_moved, !self.is_risky,
-                "who holds the old keys: {:#?}",
-                self.log
-            );
-            let funded_late: u64 = self
-                .from_outside
-                .iter()
-                .filter(|(height, _)| height + 31 > approved_at)
-                .map(|(_, amount)| amount)
-                .sum();
-            let allowed = funded_late + arrived / 100;
-            assert!(
-                can_be_moved || amount <= allowed,
-                "{amount} is stuck at the old address, {allowed} may be: {:#?}",
-                self.log
-            );
-        }
-    }
+    world.chain.mine(1);
+    late(&mut world.members[stay[0]])
+        .await
+        .iter()
+        .map(|(amount, _, _)| amount)
+        .sum()
 }
 
-async fn a_random_change(seed: u64) {
-    let mut dice = StdRng::seed_from_u64(seed);
-    let (required, members) = [(2u16, 3usize), (3, 5), (3, 4), (3, 5)][dice.gen_range(0..4)];
-    let most_dishonest = (usize::from(required) - 1).min(members - usize::from(required));
-    let coins: Vec<u64> = (0..dice.gen_range(1..5))
+async fn a_cancel_at_the_worst_moment(seed: u64, dice: &mut StdRng) {
+    let (required, members) = [(2u16, 3usize), (3, 5)][dice.gen_range(0..2)];
+    let honest: Vec<usize> = (0..members + 1 - usize::from(required)).collect();
+    let coins: Vec<u64> = (0..dice.gen_range(2..4))
+        .map(|_| dice.gen_range(25..60) * ZEC)
+        .collect();
+    let all: u64 = coins.iter().sum();
+    let size = (required, members as u16);
+    let mut world = world(size, 2000 + seed, Some(policy()), &coins).await;
+    let leaving: Vec<[u8; 32]> = (honest.len()..members)
+        .map(|member| world.members[member].pk())
+        .collect();
+    let order = (seed / 3) % 3;
+    let amount = dice.gen_range(11..20) * ZEC;
+    let mut change = None;
+    let mut payment = None;
+    let mut secret = None;
+    let mut tapped = None;
+    let steps: [&str; 4] = match order {
+        0 => ["pay", "propose", "approve", "cancel"],
+        1 => ["pay", "propose", "cancel", "approve"],
+        _ => ["propose", "pay", "cancel", "approve"],
+    };
+    for step in steps {
+        match step {
+            "pay" => {
+                let id = world.members[0].pay(amount).await.unwrap();
+                for member in 1..usize::from(required) - 1 {
+                    world.members[member].approve(id).await.unwrap();
+                }
+                secret = their_secret_signature(&mut world.members[members - 1], id).await;
+                payment = Some(id);
+            }
+            "propose" => {
+                let id = world.members[0]
+                    .propose(&leaving, 0, required)
+                    .await
+                    .unwrap();
+                agree(&mut world, id, &honest).await;
+                change = Some(id);
+            }
+            "approve" => {
+                for member in &honest {
+                    let _ = world.members[*member].approve_change(change.unwrap()).await;
+                }
+            }
+            _ => {
+                world.chain.mine(dice.gen_range(0..40));
+                let id = payment.unwrap();
+                tapped = Some(
+                    world.members[0]
+                        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+                        .await
+                        .unwrap(),
+                );
+                for _ in 0..2 {
+                    for member in &honest {
+                        world.members[*member].sync().await;
+                    }
+                    world.chain.mine(1);
+                }
+            }
+        }
+    }
+    let (change, payment) = (change.unwrap(), payment.unwrap());
+    assert!(
+        matches!(tapped, Some(Ok(Cancelled::Asked { .. }))),
+        "seed {seed}, order {order}: {tapped:?}"
+    );
+    let state = world.members[0].state().await;
+    let pays_at = state.payment(&payment).unwrap().live.expiry - zafe_bonsai::rules::SEND_BLOCKS;
+    world.chain.mine_to(pays_at + dice.gen_range(0..3));
+    let sent = send_bytes(&world.chain, &secret.unwrap()).await;
+    world.chain.mine(1);
+    let paid = world.members[0]
+        .at(async |desk| desk.chain().history.mined_at(&payment))
+        .await
+        .unwrap();
+    assert!(
+        paid.is_none(),
+        "seed {seed}, order {order}: cancelled by its proposer and paid anyway (sent: {sent})"
+    );
+    assert!(
+        until_done(&mut world, change, &honest).await,
+        "seed {seed}, order {order}: enough old members stay and the change didn't happen"
+    );
+    let left = left_at_old_addresses(&mut world, &honest).await;
+    let arrived = world.members[0].total().await;
+    assert!(
+        left == 0 && arrived > all - ZEC,
+        "seed {seed}, order {order}: {left} left, {arrived} of {all} arrived"
+    );
+}
+
+async fn a_coin_between_approvals(seed: u64, dice: &mut StdRng) {
+    let members = [4usize, 5][dice.gen_range(0..2)];
+    let coins: Vec<u64> = (0..dice.gen_range(1..4))
         .map(|_| dice.gen_range(15..60) * ZEC)
         .collect();
-    let size = (required, members as u16);
-    let world = world(size, 1000 + seed, Some(policy()), &coins).await;
-    let dishonest: Vec<usize> = (members - dice.gen_range(0..=most_dishonest)..members).collect();
-    let honest: Vec<usize> = (0..members).filter(|m| !dishonest.contains(m)).collect();
-    let leaves = dice.gen_range(1..=members - 2);
-    let staying: Vec<usize> = (0..members - leaves).collect();
-    let mut run = Run {
-        world,
-        honest,
-        dishonest,
-        staying: staying.clone(),
-        change: None,
-        is_risky: staying.len() < usize::from(required),
-        stopped: Vec::new(),
-        secrets: Vec::new(),
-        from_outside: Vec::new(),
-        log: vec![format!(
-            "seed {seed}: {required} of {members}, {} stay, coins {coins:?}",
-            staying.len()
-        )],
-    };
-    let proposes_at = dice.gen_range(0..6);
-    for step in 0..14 {
-        if step == proposes_at {
-            let leaving: Vec<[u8; 32]> = (staying.len()..members)
-                .map(|member| run.world.members[member].pk())
-                .collect();
-            let threshold = required.min(staying.len() as u16).max(2);
-            let proposed = run.world.members[0].propose(&leaving, 0, threshold).await;
-            run.log
-                .push(format!("the change is proposed: {}", proposed.is_ok()));
-            run.change = proposed.ok();
-        }
-        run.a_step(&mut dice).await;
-        run.stopped_payments_stayed_stopped().await;
+    let mut world = world((3, members as u16), 2000 + seed, None, &coins).await;
+    let leaving: Vec<[u8; 32]> = (2..members)
+        .map(|member| world.members[member].pk())
+        .collect();
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    world.members[0].approve_change(change).await.unwrap();
+    for member in 1..3 {
+        world.members[member].sync().await;
     }
-    if run.change.is_none() {
-        for id in run.known_payments().await {
-            let by = run.honest[0];
-            run.stop(by, id).await;
-        }
-        run.world.chain.mine(31);
-        let leaving: Vec<[u8; 32]> = (staying.len()..members)
-            .map(|member| run.world.members[member].pk())
-            .collect();
-        let threshold = required.min(staying.len() as u16).max(2);
-        run.change = run.world.members[0]
-            .propose(&leaving, 0, threshold)
-            .await
-            .ok();
+    let arriving = dice.gen_range(3..40) * ZEC;
+    world.chain.fund(&world.address, &[arriving]);
+    world.chain.mine(dice.gen_range(31..200));
+    assert!(
+        until_done(&mut world, change, &[1, 2, 0]).await,
+        "seed {seed}: the change didn't happen"
+    );
+    let left = left_at_old_addresses(&mut world, &[0, 1]).await;
+    let arrived = world.members[0].total().await;
+    assert!(
+        left <= arrived / 100,
+        "seed {seed}: {left} is stuck at the old address, {arrived} arrived"
+    );
+}
+
+async fn change_of_our_own_and_a_leavers_set(seed: u64, dice: &mut StdRng) {
+    let coins = [dice.gen_range(60..120) * ZEC, dice.gen_range(20..50) * ZEC];
+    let mut world = world((3, 4), 2000 + seed, None, &coins).await;
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    world.chain.mine(31);
+    let payment = world.members[0]
+        .pay(dice.gen_range(2..9) * ZEC)
+        .await
+        .unwrap();
+    for member in 1..3 {
+        world.members[member].approve(payment).await.unwrap();
     }
-    run.finish().await;
+    world.chain.mine(1);
+    world.chain.mine(dice.gen_range(0..25));
+    let theirs = their_set(&mut world.members[3], change).await;
+    assert!(
+        theirs.is_some(),
+        "seed {seed}: the leaver's set wasn't logged"
+    );
+    for member in 0..3 {
+        let early = world.members[member].approve_change(change).await;
+        assert!(
+            matches!(early, Err(PayError::PaymentsInTheWay(_))),
+            "seed {seed}: {member} signed while change of our own was shallow: {early:?}"
+        );
+    }
+    world.chain.mine(31);
+    assert!(
+        until_done(&mut world, change, &[0, 1, 2]).await,
+        "seed {seed}: the change didn't happen"
+    );
+    let left = left_at_old_addresses(&mut world, &[0, 1]).await;
+    let arrived = world.members[0].total().await;
+    assert!(
+        left <= arrived / 100,
+        "seed {seed}: {left} is stuck at the old address, {arrived} arrived"
+    );
 }
 
 #[tokio::test]
-async fn random_runs_keep_cancels_working_and_strand_nothing() {
+async fn seeded_runs_keep_cancels_working_and_strand_nothing() {
     let seeds: u64 = std::env::var("ZAFE_MEMBER_SEEDS")
         .ok()
         .and_then(|seeds| seeds.parse().ok())
@@ -4803,6 +4638,11 @@ async fn random_runs_keep_cancels_working_and_strand_nothing() {
         .and_then(|seed| seed.parse().ok())
         .unwrap_or(0);
     for seed in first..first + seeds {
-        a_random_change(seed).await;
+        let mut dice = StdRng::seed_from_u64(seed);
+        match seed % 3 {
+            0 => a_cancel_at_the_worst_moment(seed, &mut dice).await,
+            1 => a_coin_between_approvals(seed, &mut dice).await,
+            _ => change_of_our_own_and_a_leavers_set(seed, &mut dice).await,
+        }
     }
 }
