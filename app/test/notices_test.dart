@@ -181,6 +181,19 @@ void main() {
     expect(phone.check(_facts(proposals: [_waiting(5)])).post, hasLength(1));
   });
 
+  test('the app opening with an old list hides nothing newer', () {
+    final phone = _ready();
+    final old = _facts(proposals: [_pay()], policy: []);
+    phone.see(old);
+    phone.now = _now.add(const Duration(hours: 1));
+    final newer = _facts(proposals: [_waiting(5)], policy: [_policyChange()]);
+    expect(phone.check(newer).post, hasLength(2));
+    phone.now = _now.add(const Duration(hours: 2));
+    expect(phone.see(old).remove, isEmpty);
+    expect(phone.check(newer).post, isEmpty);
+    expect(phone.see(newer).remove, {'p1', policyItem('c1')});
+  });
+
   test('my own or expired payments ask nothing', () {
     expect(_payment(_pay(author: me)).post, isEmpty);
     expect(_payment(_pay(expiryHeight: tipHeight - 1)).post, isEmpty);
@@ -730,5 +743,9 @@ void main() {
     expect(routeOfNotice(receivedItem('t1')).page, '/received/t1');
     expect(routeOfNotice(unapprovedItem('t1')).tab, '/activity');
     expect(routeOfNotice(oldAddressItem('u1')).tab, '/home');
+    expect(routeOfNotice('draft:7').tab, '/home');
+    for (final item in ['linked-computers', 'linked-computers:own']) {
+      expect(routeOfNotice(item), (tab: '/signers', page: '/linked-computers'));
+    }
   });
 }

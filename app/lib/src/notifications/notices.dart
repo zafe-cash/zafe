@@ -259,15 +259,36 @@ NoticePlan planNotices(
 }
 
 NoticePlan planSeen(Told? before, VaultFacts facts, {required DateTime now}) {
-  final plan = planNotices(before, facts, now: now);
+  final old = before ?? const Told();
+  final secs = now.millisecondsSinceEpoch ~/ 1000;
+  final items = {...old.items};
+  final remove = <String>{};
+  for (final it in itemsNow(facts)) {
+    final told = old.items[it.item] ?? const <String, int>{};
+    if (!_isOldNews(told, it.steps)) remove.add(it.item);
+    items[it.item] = {
+      ...told,
+      for (final step in it.steps)
+        if (!told.containsKey(step)) step: secs,
+    };
+  }
   return NoticePlan(
-    told: plan.told,
-    remove: {
-      ...plan.remove,
-      for (final item in plan.told.items.keys)
-        if (facts.kinds.contains(NoticeKind.of(item))) item,
-    },
+    told: Told(
+      kinds: {...old.kinds, for (final k in facts.kinds) k.name},
+      items: items,
+    ),
+    remove: remove,
   );
+}
+
+bool _isOldNews(Map<String, int> told, List<String> steps) {
+  var latest = 0;
+  for (final step in steps) {
+    final at = told[step];
+    if (at == null) return false;
+    if (at > latest) latest = at;
+  }
+  return told.values.any((at) => at > latest);
 }
 
 List<ItemNow> itemsNow(VaultFacts f) => [

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 
 import 'support/fakes.dart';
@@ -20,6 +21,7 @@ Future<List<String>> _join(
   List<rust.JoinPeer> peers = joinPeers,
   Object? failWith,
   String confirmed = '',
+  String restored = '',
 }) async {
   SharedPreferences.setMockInitialValues({});
   final calls = <String>[];
@@ -41,6 +43,7 @@ Future<List<String>> _join(
         peers: peers,
         failWith: failWith,
         confirmed: confirmed,
+        restored: restored,
       ),
     ],
   );
@@ -110,6 +113,36 @@ void main() {
     expect(calls, hasLength(1));
     expect(shownText(tester), isNot(contains('Waiting for the vault')));
     expect(find.text('Leave'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('newcomer: words confirmed before a restart stay confirmed', (
+    tester,
+  ) async {
+    const words = 'regular fancy about business';
+    await _join(tester, restored: words, confirmed: words);
+    expect(shownText(tester), contains('Waiting for the vault'));
+    expect(find.text('They match'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('newcomer: words that changed since are compared again', (
+    tester,
+  ) async {
+    final calls = await _join(
+      tester,
+      restored: 'four other words here',
+      failWith: const ZafeError(
+        kind: ZafeErrorKind.verification,
+        message: 'words differ',
+        endpoint: ZafeEndpoint.none,
+      ),
+    );
+    expect(calls, ['confirm four other words here', 'forget words']);
+    await tester.pump(const Duration(seconds: 4));
+    await settleTaps(tester);
+    expect(find.text('They match'), findsOneWidget);
+    expect(shownText(tester), contains('regular fancy about business'));
     await _close(tester);
   });
 

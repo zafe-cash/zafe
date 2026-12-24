@@ -227,8 +227,8 @@ and after that a cancel takes k approvals.
 Every member's app keeps the finished transaction, and every sync sends what is due. A sync runs when the
 app is open, when the server pushes, and on Android in a background check every 15 minutes that needs a
 network. There is no alarm at the exact block. A sleeping phone runs the check late: by Android's
-published limits (not measured by us) about once a day at worst, for an app that is rarely opened. The
-network accepts the payment for two days and one phone is enough, so a late check costs hours, not the
+limits, as we understand them and not yet measured on a phone, about once a day at worst, for an app that
+is rarely opened. The network accepts the payment for two days and one phone is enough, so a late check costs hours, not the
 payment. An alarm would only save those hours, and it dies in the same cases the check does: an app that
 was force-stopped or put to sleep by the phone's maker. iPhones have no background check, so a vault with
 only iPhones sends when a member opens Zafe.

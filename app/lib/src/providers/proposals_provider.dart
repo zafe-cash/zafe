@@ -200,6 +200,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       source: vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
     );
+    if (_vault.activeId != vault.activeId) return;
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
@@ -207,6 +208,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     state = state.copyWith(items: items, loaded: true);
     if (vault.isLinked) return;
     final id = vault.activeId!;
+    recordInView();
     rust.PolicyInfo? policy;
     try {
       policy = await rust.vaultPolicy(
