@@ -213,8 +213,9 @@ pub async fn run(
     }
     let files = vault_files(home, &material)?;
     let mut lightwalletd = Lightwalletd::connect(server, &material.descriptor.network).await?;
+    let now = now(&mut lightwalletd, &material.descriptor.network).await?;
     if matches!(cmd, PayCmd::SendKept) {
-        print_tried(&send_ready(&mut lightwalletd, &material, &files).await?);
+        print_tried(&send_ready(&mut lightwalletd, &material, &files, now).await?);
         return Ok(());
     }
     #[cfg(feature = "test-delay")]
@@ -228,7 +229,6 @@ pub async fn run(
         }
         return Ok(());
     }
-    let now = now(&mut lightwalletd, &material.descriptor.network).await?;
     let mut desk = Desk::open(relay, &me, &material, &mut lightwalletd, &files, now).await?;
     match cmd {
         PayCmd::Address | PayCmd::SendKept => {}

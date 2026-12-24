@@ -12,7 +12,7 @@ pub const SAFETY_PIN: u16 = 1;
 pub const SAFETY_SECRET: u16 = 1;
 pub const LOG_CACHE: u16 = 1;
 pub const BACKUP: u16 = 4;
-pub const RELAY_DB: u16 = 10;
+pub const RELAY_DB: u16 = 11;
 pub const RELAY_STATUS: u16 = 1;
 pub const MOVE_MESSAGE: u16 = 1;
 pub const MOVE_STATE: u16 = 2;
@@ -26,7 +26,8 @@ pub const LINK_PENDING: u16 = 1;
 pub const SAFETY_REVEAL: u16 = 1;
 pub const SETUP_MESSAGE: u16 = 1;
 pub const SETUP_LOG_KEY: u16 = 1;
-pub const CHAIN_COPY: u16 = 1;
+pub const CHAIN_COPY: u16 = 2;
+pub const CHAIN_CLOCK: u16 = 1;
 pub const READY_PAYMENT: u16 = 1;
 pub const CHANGES_SEEN: u16 = 1;
 pub const CHANGE_MESSAGE: u16 = 1;
@@ -62,6 +63,7 @@ pub enum Format {
     SetupMessage,
     SetupLogKey,
     ChainCopy,
+    ChainClock,
     ReadyPayment,
     ChangesSeen,
     ChangeMessage,
@@ -99,6 +101,7 @@ impl Format {
             Format::SetupMessage => SETUP_MESSAGE,
             Format::SetupLogKey => SETUP_LOG_KEY,
             Format::ChainCopy => CHAIN_COPY,
+            Format::ChainClock => CHAIN_CLOCK,
             Format::ReadyPayment => READY_PAYMENT,
             Format::ChangesSeen => CHANGES_SEEN,
             Format::ChangeMessage => CHANGE_MESSAGE,
@@ -136,6 +139,7 @@ impl Format {
             Format::SetupMessage => "setup message",
             Format::SetupLogKey => "setup log key",
             Format::ChainCopy => "chain copy",
+            Format::ChainClock => "chain clock",
             Format::ReadyPayment => "finished payment",
             Format::ChangesSeen => "list of policy changes",
             Format::ChangeMessage => "member change message",

@@ -7,7 +7,8 @@ use std::{
 
 use rand::rngs::OsRng;
 use zafe_core::{
-    chain_access::{ChainServer, Lightwalletd, VaultFiles},
+    chain_access::{confirm_height, ChainServer, Lightwalletd, VaultFiles},
+    contact::Contact,
     file_key::FileKey,
     node::VaultMaterial,
     overview::Overview,
@@ -66,6 +67,13 @@ fn recent(key: &Key) -> Option<Arc<Overview>> {
         .map(|(_, overview)| overview.clone())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Needs {
+    TheLog,
+    ItsLogCopy,
+    ItsCopies,
+}
+
 pub(crate) struct Seat {
     pub me: Identity,
     pub material: VaultMaterial,
@@ -103,6 +111,27 @@ impl Seat {
         })
     }
 
+    pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {
+        Ok(Contact::kept(&self.files)?)
+    }
+
+    pub fn confirm_height(
+        &self,
+        lightwalletd_url: &str,
+        second_url: &str,
+    ) -> Result<u32, ZafeError> {
+        runtime().block_on(async {
+            let turn = turn(self.key);
+            let _turn = turn.lock().await;
+            forget(&self.key);
+            let network = &self.material.descriptor.network;
+            let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
+            let mut second = Lightwalletd::connect_pooled(second_url, network).await?;
+            let now = self.now(&mut server).await?;
+            Ok(confirm_height(&mut server, &mut second, &self.files, now).await?)
+        })
+    }
+
     async fn now(&self, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
         if self.material.descriptor.network == "regtest" {
             return Ok(server.tip().await?.tip.time_secs);
@@ -117,6 +146,15 @@ impl Seat {
         lightwalletd_url: &str,
         act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
     ) -> Result<T, ZafeError> {
+        self.at_desk_with(lightwalletd_url, Needs::TheLog, act)
+    }
+
+    pub fn at_desk_with<T>(
+        &self,
+        lightwalletd_url: &str,
+        needs: Needs,
+        act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
+    ) -> Result<T, ZafeError> {
         runtime().block_on(async {
             let turn = turn(self.key);
             let _turn = turn.lock().await;
@@ -125,21 +163,43 @@ impl Seat {
             let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
             let now = self.now(&mut server).await?;
             let relay = vault_relay(&self.material);
-            let mut desk = Box::pin(Desk::open(
-                &relay,
-                &self.me,
-                &self.material,
-                &mut server,
-                &self.files,
-                now,
-            ))
-            .await?;
+            if let Some(earlier) = &self.earlier {
+                self.files.take_clock_of(earlier)?;
+            }
+            let (me, vault, files) = (&self.me, &self.material, &self.files);
+            let mut desk = match needs {
+                Needs::TheLog => {
+                    Box::pin(Desk::open(&relay, me, vault, &mut server, files, now)).await?
+                }
+                Needs::ItsLogCopy => {
+                    Box::pin(Desk::open_with_or_without_the_relay(
+                        &relay,
+                        me,
+                        vault,
+                        &mut server,
+                        files,
+                        now,
+                    ))
+                    .await?
+                }
+                Needs::ItsCopies => {
+                    Box::pin(Desk::open_to_cancel(
+                        &relay,
+                        me,
+                        vault,
+                        &mut server,
+                        files,
+                        now,
+                    ))
+                    .await?
+                }
+            };
             Box::pin(act(&mut desk)).await
         })
     }
 
     pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
-        self.at_desk(lightwalletd_url, async |desk| {
+        self.at_desk_with(lightwalletd_url, Needs::ItsLogCopy, async |desk| {
             if let Err(error) = desk.sync(&mut OsRng).await {
                 eprintln!("sending approved payments: {error}");
             }
@@ -147,6 +207,9 @@ impl Seat {
                 if let Err(error) = desk.resend_earlier(earlier).await {
                     eprintln!("sending the earlier vault's payments again: {error}");
                 }
+            }
+            if let Some(unreachable) = desk.no_log() {
+                return Err(unreachable.into());
             }
             let overview = Arc::new(Overview::of(desk)?);
             remember(self.key, overview.clone());

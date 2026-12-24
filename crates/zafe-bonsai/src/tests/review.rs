@@ -10,19 +10,19 @@ use zcash_primitives::transaction::{
 };
 use zcash_protocol::{consensus::BlockHeight, value::Zatoshis};
 
-use super::support::*;
+use super::{refusals::large, support::*};
 use crate::{
     approve::{approve, finish, read_live, Approval, ApprovalError, Finished},
-    chain::{Tip, BLOCKS_PER_DAY},
-    check::{check_move, Intent, Refusal},
+    chain::{Line, Tip, BLOCKS_PER_DAY, PACE_BLOCKS},
+    check::{check_cancel, check_move, Cancels, Intent, Refusal},
     history::{read_history, Mined},
     keys::{origin, public_key},
     members::{sign_keys_ahead, KeysAhead, NextSet},
     payment::{
-        paid_as, propose_payment, propose_transfer, split_change, PaidAs, Payee, PaymentError,
-        Timing,
+        paid_as, propose_cancel, propose_payment, propose_transfer, split_change, PaidAs, Payee,
+        PaymentError, Timing,
     },
-    rules::{Delay, Rules},
+    rules::{Delay, Rules, APPROVAL_BLOCKS},
     vault::Vault,
 };
 
@@ -129,13 +129,16 @@ fn an_old_address_of_the_vault_is_never_a_payee() {
 #[test]
 fn a_loosening_finished_late_still_leaves_every_phone_the_full_delay() {
     let world = World::with_rules();
-    let change = world.rules.propose(None, TIP).unwrap();
+    let change = world.rules.propose(None, TIP, TIP).unwrap();
     let honest = change.sign(&world.vault, &seed(1)).unwrap();
     let late = Tip {
         height: TIP + 60 * BLOCKS_PER_DAY,
         time_secs: NOW,
     };
-    assert!(world.rules.may_sign(&change, late, NOW).is_err());
+    assert!(world
+        .rules
+        .may_sign(&change, late, late.height, NOW)
+        .is_err());
     let dishonest = change.sign(&world.vault, &seed(3)).unwrap();
     let signed = [honest, dishonest];
     let book = world.rules.accept(&change, &world.vault, &signed).unwrap();
@@ -165,12 +168,12 @@ fn a_change_that_became_a_loosening_meanwhile_waits_too() {
         ..rules()
     };
     let start = book(Some(strict_delay));
-    let mixed = start.propose(Some(tighter), TIP).unwrap();
+    let mixed = start.propose(Some(tighter), TIP, TIP).unwrap();
     let sign = |change: &crate::rules::PolicyChange| {
         [1, 2].map(|number| change.sign(&world.vault, &seed(number)).unwrap())
     };
     let scheduled = start.accept(&mixed, &world.vault, &sign(&mixed)).unwrap();
-    let back = scheduled.propose(Some(strict_delay), TIP).unwrap();
+    let back = scheduled.propose(Some(strict_delay), TIP, TIP).unwrap();
     let returned = scheduled.accept(&back, &world.vault, &sign(&back)).unwrap();
     let first = mixed.hash();
     let late = TIP + 30 * BLOCKS_PER_DAY;
@@ -406,21 +409,77 @@ fn a_mining_reward_is_never_offered_as_a_coin() {
 }
 
 #[test]
-fn a_height_that_doesnt_fit_the_clock_is_noticed() {
-    let after = |blocks: u32, seconds: u64| Tip {
-        height: TIP + blocks,
-        time_secs: NOW + seconds,
-    };
+fn the_line_a_height_is_held_against_never_adds_up_its_slack() {
     let day = 24 * 3600;
-    assert!(after(BLOCKS_PER_DAY, day).keeps_pace_with(tip()));
-    assert!(after(BLOCKS_PER_DAY - 500, day).keeps_pace_with(tip()));
-    assert!(!after(BLOCKS_PER_DAY - 600, day).keeps_pace_with(tip()));
-    assert!(!after(0, day).keeps_pace_with(tip()));
-    assert!(!after(2 * BLOCKS_PER_DAY, day).keeps_pace_with(tip()));
-    assert!(after(BLOCKS_PER_DAY + 500, day).keeps_pace_with(tip()));
-    let slow = after(BLOCKS_PER_DAY - 1, day);
-    assert_eq!(slow.furthest_ahead(tip()), tip());
-    let fast = after(BLOCKS_PER_DAY, day);
-    assert_eq!(fast.furthest_ahead(tip()), fast);
-    assert!(after(0, 3 * 3600).keeps_pace_with(tip()));
+    let line = Line {
+        height: TIP,
+        at_secs: NOW,
+    };
+    assert_eq!(line.highest(NOW), TIP + PACE_BLOCKS);
+    assert_eq!(line.lowest(NOW), TIP - PACE_BLOCKS);
+    let within_the_day = (0..1000).fold(line, |line, minute| {
+        line.follow(line.highest(NOW + minute * 60), NOW + minute * 60)
+    });
+    assert_eq!(within_the_day, line);
+    let pushed = (1..=100).fold(line, |line, days| {
+        let now = NOW + days * day;
+        line.follow(line.highest(now), now)
+    });
+    let hundred_days = 100 * BLOCKS_PER_DAY;
+    assert!(pushed.height <= TIP + hundred_days + hundred_days * 3 / 100);
+    let held_back = (1..=100).fold(line, |line, days| line.follow(TIP, NOW + days * day));
+    assert!(held_back.height >= TIP + hundred_days - hundred_days * 3 / 100 - 100);
+}
+
+#[test]
+fn the_line_follows_an_honest_chain_that_is_a_little_slow_or_fast() {
+    for per_mille in [980, 995, 1000, 1005, 1020] {
+        let mut line = Line {
+            height: TIP,
+            at_secs: NOW,
+        };
+        for day in 1..=1000u32 {
+            let now = NOW + u64::from(day) * 24 * 3600;
+            let height =
+                TIP + u32::try_from(u64::from(day * BLOCKS_PER_DAY) * per_mille / 1000).unwrap();
+            assert!((line.lowest(now)..=line.highest(now)).contains(&height));
+            line = line.follow(height, now);
+            assert_eq!(line.height, height);
+        }
+    }
+}
+
+#[test]
+fn a_wait_is_measured_from_where_the_chain_must_be_by_now() {
+    let mut world = World::with_rules();
+    let bytes = forge(
+        &world,
+        &honest_draft(&world, &world.coins, &large(), Some(Delay::OneDay)),
+    );
+    world.wait_from = Some(TIP + APPROVAL_BLOCKS + 1);
+    assert_eq!(world.refusals(&bytes, &large()), [Refusal::TooLateToSign]);
+}
+
+#[test]
+fn a_cancel_is_signed_whatever_the_clock_says() {
+    let mut world = World::with_rules();
+    let coins: Vec<_> = world.coins.iter().map(|coin| coin.id).collect();
+    let cancel = propose_cancel(
+        &world.chain,
+        &world.vault,
+        &coins,
+        &world.coins,
+        world.tip,
+        WINDOW,
+        &mut rng(9),
+    )
+    .unwrap();
+    let cancels = Cancels {
+        coins: &coins,
+        expiry: TIP + WINDOW,
+    };
+    for now in [0, NOW, NOW + 400 * 24 * 3600] {
+        world.now_secs = now;
+        assert!(check_cancel(&world.view(), &cancel.pczt, cancels).is_ok());
+    }
 }

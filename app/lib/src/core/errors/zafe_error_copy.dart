@@ -127,6 +127,10 @@ String zafeErrorMessage(
     ZafeErrorKind.paymentsInTheWay =>
       'Something is in the way of this change. Clear it first.',
     ZafeErrorKind.tooManyProposals => _sentence(error.message),
+    ZafeErrorKind.quoteChanged =>
+      'This payment would go out differently than shown. Look again before sending.',
+    ZafeErrorKind.serversDisagree =>
+      'The two Zcash servers are at different blocks. Try another one.',
     ZafeErrorKind.wordsNotConfirmed =>
       'Compare the safety words with the new signer first.',
     ZafeErrorKind.stuckAmountChanged =>

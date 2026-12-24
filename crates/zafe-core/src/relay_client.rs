@@ -4,11 +4,12 @@ use serde::{de::DeserializeOwned, Serialize};
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
-        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LogRead,
-        LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, MembersResponse,
-        PostEnvelope, PushPlatform, RegisterPush, RelayInfo, Remove, RenewInvite, Reseed,
-        ReseedResponse, Seal, SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
-        MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LeaveNote,
+        LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead,
+        MembersResponse, NotesResponse, PostEnvelope, PushPlatform, RegisterPush, RelayInfo,
+        Remove, RenewInvite, Reseed, ReseedResponse, Seal, SetThreshold, Signed, WaitRequest,
+        WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX,
+        UNSUPPORTED_VERSION_HEADER,
     },
     relay::{
         ReaderGrant, ReaderInfo, ReaderList, ReaderRevoke, ReadersResponse, READER_REVOKED,
@@ -17,6 +18,8 @@ use zafe_proto::{
     version::{Format, UnsupportedVersion},
     Envelope, Identity, IdentityPublic, LogEntry, MailboxId, ProtoError,
 };
+
+use crate::node::LogAnchor;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RelayClientError {
@@ -652,6 +655,44 @@ impl RelayClient {
             },
         )
         .await
+    }
+
+    pub async fn leave_note(
+        &self,
+        who: &Identity,
+        label: MailboxId,
+        seen: &LogAnchor,
+        seen_at: u64,
+    ) -> Result<(), RelayClientError> {
+        const ROUTE: &str = "/v1/notes/leave";
+        let note = LeaveNote {
+            mailbox: label,
+            vault_id: seen.vault_id,
+            len: seen.len,
+            head: seen.head,
+            seen_at,
+            timestamp: now(),
+        };
+        self.signed(ROUTE, who, note)
+            .await
+            .map_err(route_missing(ROUTE))
+    }
+
+    pub async fn notes(
+        &self,
+        who: &Identity,
+        label: MailboxId,
+    ) -> Result<Vec<Vec<u8>>, RelayClientError> {
+        const ROUTE: &str = "/v1/notes/read";
+        let read = MembersRead {
+            mailbox: label,
+            timestamp: now(),
+        };
+        let answer: NotesResponse = self
+            .signed(ROUTE, who, read)
+            .await
+            .map_err(route_missing(ROUTE))?;
+        Ok(answer.notes)
     }
 
     pub async fn send(&self, who: &Identity, envelope: &Envelope) -> Result<(), RelayClientError> {

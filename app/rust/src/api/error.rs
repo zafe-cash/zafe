@@ -79,6 +79,8 @@ pub enum ZafeErrorKind {
     TooFewOldKeys,
     AskAMemberForVault,
     ProposeChangeAgain,
+    QuoteChanged,
+    ServersDisagree,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -254,6 +256,12 @@ impl From<ChainError> for ZafeError {
             ChainError::History(_) | ChainError::WrongHeight { .. } => {
                 Self::new(ZafeErrorKind::BadChainData, e.to_string()).at(ZafeEndpoint::Lightwalletd)
             }
+            ChainError::ServersDisagree { .. } => {
+                Self::new(ZafeErrorKind::ServersDisagree, e.to_string())
+                    .at(ZafeEndpoint::Lightwalletd)
+            }
+            ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
+            ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
             ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
         }
     }
@@ -286,6 +294,8 @@ impl From<PayError> for ZafeError {
             PayError::Chain(e) => return e.into(),
             PayError::Payment(ref e) => payment_kind(e),
             PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
+            PayError::QuoteChanged => (ZafeErrorKind::QuoteChanged, None),
+            PayError::NoLog(_) => (ZafeErrorKind::Network, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
             PayError::CancelFirst(_) => (
                 ZafeErrorKind::PaymentRefused,

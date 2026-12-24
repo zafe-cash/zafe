@@ -559,6 +559,7 @@ async fn a_spend_the_log_never_saw_is_reported() {
             let view = View {
                 chain: &chain,
                 tip,
+                wait_from: tip.height,
                 now_secs: NOW,
                 vault: &vault,
                 current: &vault,

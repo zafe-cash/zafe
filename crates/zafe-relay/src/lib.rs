@@ -34,12 +34,12 @@ use zafe_proto::{
     log::GENESIS_PREV_HASH,
     relay::{
         encode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
-        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LogRead,
-        LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, MembersResponse,
-        PostEnvelope, PushPlatform, RegisterPush, RelayExpiry, RelayInfo, RelayLimits,
-        RelayVersions, Remove, RenewInvite, Reseed, ReseedResponse, Seal, SetThreshold, Signed,
-        WaitRequest, WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_REQUEST_SKEW_SECS,
-        MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LeaveNote,
+        LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead,
+        MembersResponse, NotesResponse, PostEnvelope, PushPlatform, RegisterPush, RelayExpiry,
+        RelayInfo, RelayLimits, RelayVersions, Remove, RenewInvite, Reseed, ReseedResponse, Seal,
+        SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS,
+        MAX_REQUEST_SKEW_SECS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
     relay::{READER_REVOKED, TOO_MANY_READERS},
     version::{self, UnsupportedVersion},
@@ -285,6 +285,12 @@ CREATE TABLE IF NOT EXISTS push_tokens (
     token TEXT NOT NULL,
     PRIMARY KEY (mailbox, member)
 );
+CREATE TABLE IF NOT EXISTS notes (
+    mailbox BLOB NOT NULL,
+    member BLOB NOT NULL,
+    note BLOB NOT NULL,
+    PRIMARY KEY (mailbox, member)
+);
 CREATE TABLE IF NOT EXISTS readers (
     mailbox BLOB NOT NULL,
     reader_sig BLOB NOT NULL,
@@ -345,6 +351,7 @@ impl Relay {
         )?;
         match found {
             7..=9 => migrate_from_v9(&conn)?,
+            10 => {}
             0 if !has_tables => {}
             _ => version::check(version::Format::RelayDb, found)?,
         }
@@ -510,6 +517,8 @@ impl Relay {
             .route("/v1/mailbox/info", post(mailbox_info))
             .route("/v1/mailbox/threshold", post(set_threshold))
             .route("/v1/mailbox/reseed", post(reseed))
+            .route("/v1/notes/leave", post(leave_note))
+            .route("/v1/notes/read", post(notes))
             .route("/v1/mailboxes", post(mailboxes))
             .route("/v1/push/register", post(register_push))
             .route("/v1/push/forget", post(forget_push))
@@ -729,6 +738,7 @@ fn delete_mailbox(tx: &Connection, id: &MailboxId) -> Result<(), RelayError> {
         "inbox_counts",
         "log_counts",
         "readers",
+        "notes",
     ] {
         tx.execute(
             &format!("DELETE FROM {table} WHERE mailbox = ?1"),
@@ -1177,6 +1187,44 @@ async fn mailbox_info(State(relay): State<Relay>, body: Bytes) -> RelayResult {
         sealed: mb.sealed,
         threshold: mb.threshold,
     })
+}
+
+async fn leave_note(State(relay): State<Relay>, body: Bytes) -> RelayResult {
+    let req = verified::<LeaveNote>(&relay, &body)?;
+    let p = &req.payload;
+    relay.check_fresh(p.timestamp)?;
+    let note = req.to_bytes().map_err(bad_request)?;
+    let who = &req.signer.sig_pk;
+    let db = relay.db.lock().expect("lock");
+    let mb = mailbox(&db, &p.mailbox)?;
+    member(&db, &p.mailbox, who)?.ok_or(RelayError::Forbidden)?;
+    relay.check_room_for_write(&db, &mb)?;
+    db.execute(
+        "INSERT INTO notes (mailbox, member, note) VALUES (?1, ?2, ?3)
+         ON CONFLICT (mailbox, member) DO UPDATE SET note = excluded.note",
+        params![&p.mailbox[..], &who[..], note],
+    )?;
+    relay.touch(&db, &p.mailbox, &mb, who)?;
+    ok(&())
+}
+
+async fn notes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
+    let req = verified::<MembersRead>(&relay, &body)?;
+    relay.check_fresh(req.payload.timestamp)?;
+    let who = &req.signer.sig_pk;
+    let db = relay.db.lock().expect("lock");
+    let mb = mailbox(&db, &req.payload.mailbox)?;
+    member(&db, &req.payload.mailbox, who)?.ok_or(RelayError::Forbidden)?;
+    relay.touch(&db, &req.payload.mailbox, &mb, who)?;
+    let mut stored = db.prepare_cached(
+        "SELECT note FROM notes JOIN members
+         ON members.mailbox = notes.mailbox AND members.sig_pk = notes.member
+         WHERE notes.mailbox = ?1",
+    )?;
+    let notes = stored
+        .query_map(params![&req.payload.mailbox[..]], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    ok(&NotesResponse { notes })
 }
 
 async fn set_threshold(State(relay): State<Relay>, body: Bytes) -> RelayResult {

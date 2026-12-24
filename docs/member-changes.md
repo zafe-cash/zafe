@@ -64,7 +64,7 @@ check. k members on other software can send the money anywhere, as they always c
 
 All of these, at the moment of signing, and again if another log entry got in first:
 
-- its clock and the tip agree (as for payments)
+- the height isn't ahead of its line and the time agrees (as for payments; [spec](../spec.md#the-height))
 - no other change is approved and still able to be mined
 - N's set number was never used: `NextSet::review` (network, set, every stayer's key is the one logged
   ahead, no joiner uses a key any member announced, something changes)
@@ -163,8 +163,8 @@ they do, anything left at O's address can be moved later ("late money"). If they
   same transaction, and a signature given through one set counts for the other.
 - The change is **done** when a payment of a set with k approvals is mined. It is also done when every
   coin of such a set was spent by something else, 30 blocks deep, and the set's date has passed (at once
-  without a policy), as long as the server's height hasn't run ahead of its clock since this phone last
-  read it (`ChainView.runs_ahead`; nothing mined proves the date in this case): the k members approved the change, and the coins that were taken away follow as late
+  without a policy), as long as the height fits this phone's line
+  (`Clock::is_sure`; nothing mined proves the date in this case): the k members approved the change, and the coins that were taken away follow as late
   money. It is not done that way if k members called it off.
 
 **Fewer than k of O's members stay.**
@@ -569,9 +569,8 @@ alert for spends from before the first coin reached N.
   vaults back isn't synced or cancellable from the app.
 - A new member's phone takes any coin 30 blocks deep at the new address as the sign that the vault is in
   effect, and anyone can send one.
-- The second way a change is done rests on the server's height when nothing is mined. A server that lies
-  about the height and the time together, on a network where the app checks the clock, is caught by that
-  check; on regtest only the pace check applies.
+- The second way a change is done rests on the server's height when nothing is mined. A height above the
+  phone's line never counts ([spec](../spec.md#the-height)). Regtest has no line, so there it isn't checked.
 - A change done because every coin of its approved set was taken moves no coin by itself: the members
   move the late money afterwards, with k taps and no delay.
 - One member proposes at most 20 changes in one vault, for good. A vault whose members each used theirs

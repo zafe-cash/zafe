@@ -216,6 +216,7 @@ impl Refusal {
 pub struct View<'a, P> {
     pub chain: &'a Chain<P>,
     pub tip: Tip,
+    pub wait_from: u32,
     pub now_secs: u64,
     pub vault: &'a Vault,
     pub current: &'a Vault,
@@ -247,7 +248,7 @@ impl<P> View<'_, P> {
     }
 
     fn possible(&self) -> Vec<Live> {
-        possible(self.live, self.received, self.tip.height, self.window)
+        possible(self.live, self.received, self.wait_from, self.window)
     }
 
     fn holding(&self) -> Vec<Live> {
@@ -426,6 +427,7 @@ pub fn check_move_on<P: Parameters + Clone>(
     let with_spent = View {
         chain: view.chain,
         tip: view.tip,
+        wait_from: view.wait_from,
         now_secs: view.now_secs,
         vault: view.vault,
         current: view.current,
@@ -677,7 +679,7 @@ fn check_goal<P: Parameters + Clone>(
     let expiry = u32::from(effects.expiry_height());
     let lock_height = effects.lock_time();
 
-    if !view.tip.is_fresh(view.now_secs) {
+    if !matches!(goal, Goal::Cancel(_) | Goal::Home) && !view.tip.is_fresh(view.now_secs) {
         refusals.push(Refusal::StaleTip);
     }
     if *global.tx_modifiable() != 0 {
@@ -1181,14 +1183,14 @@ fn check_times<P: Parameters + Clone>(
     }
     let is_final = |sequence: &u32| *sequence == FINAL_SEQUENCE;
     if lock_height == 0 && sequences.iter().all(is_final) {
-        if expiry <= tip {
-            refusals.push(Refusal::Expired);
-        } else if let Goal::Cancel(cancels) = goal {
+        if let Goal::Cancel(cancels) = goal {
             if expiry != cancels.expiry {
                 refusals.push(Refusal::WrongExpiry);
             }
+        } else if expiry <= tip {
+            refusals.push(Refusal::Expired);
         } else if u64::from(expiry)
-            > u64::from(tip) + u64::from(TIP_LEAD_BLOCKS) + u64::from(view.window)
+            > u64::from(view.wait_from) + u64::from(TIP_LEAD_BLOCKS) + u64::from(view.window)
         {
             refusals.push(Refusal::WrongExpiry);
         }
@@ -1217,10 +1219,10 @@ fn check_times<P: Parameters + Clone>(
             return None;
         }
     };
-    if !leaves_full_delay(lock_height, tip, rules.delay) {
+    if !leaves_full_delay(lock_height, view.wait_from, rules.delay) {
         refusals.push(Refusal::TooLateToSign);
     }
-    if !is_not_too_far(lock_height, tip, rules.delay) {
+    if !is_not_too_far(lock_height, view.wait_from, rules.delay) {
         refusals.push(Refusal::WaitTooLong);
     }
     if u64::from(expiry) != u64::from(lock_height) + u64::from(SEND_BLOCKS) {

@@ -7,7 +7,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use zafe_bonsai::{
-    chain::{Chain, Tip},
+    chain::{Chain, Line, Tip, PACE_BLOCKS, TIP_LEAD_BLOCKS},
     history::{read_history, History, HistoryError, Mined},
     vault::Vault,
     TxId,
@@ -24,6 +24,7 @@ use crate::{
 
 const REREAD_BLOCKS: u32 = 100;
 const TIMES_PER_READ: usize = 40;
+const WHOLE_READ_SECS: u64 = 24 * 3600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ServerTip {
@@ -41,6 +42,12 @@ pub enum ChainError {
     WrongHeight { height: u64, from: u32, to: u32 },
     #[error("this device's files: {0}")]
     Files(String),
+    #[error("two servers disagree about the block height: {here} and {there}")]
+    ServersDisagree { here: u32, there: u32 },
+    #[error("the second server is the first one")]
+    SameServer,
+    #[error("the server's time is too far from this phone's clock")]
+    WrongTime,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +59,8 @@ pub enum SendError {
 }
 
 pub trait ChainServer: Send {
+    fn name(&self) -> String;
+
     fn tip(&mut self) -> impl Future<Output = Result<ServerTip, ServerError>> + Send;
 
     fn transactions(
@@ -68,6 +77,7 @@ pub trait ChainServer: Send {
 
 pub struct Lightwalletd {
     client: lightwalletd::Client,
+    endpoint: String,
     network: String,
 }
 
@@ -75,6 +85,7 @@ impl Lightwalletd {
     pub async fn connect(endpoint: &str, network: &str) -> Result<Self, ServerError> {
         Ok(Self {
             client: lightwalletd::connect(endpoint).await?,
+            endpoint: endpoint.to_owned(),
             network: network.to_owned(),
         })
     }
@@ -82,12 +93,17 @@ impl Lightwalletd {
     pub async fn connect_pooled(endpoint: &str, network: &str) -> Result<Self, ServerError> {
         Ok(Self {
             client: lightwalletd::connect_pooled(endpoint).await?,
+            endpoint: endpoint.to_owned(),
             network: network.to_owned(),
         })
     }
 }
 
 impl ChainServer for Lightwalletd {
+    fn name(&self) -> String {
+        self.endpoint.clone()
+    }
+
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
         lightwalletd::check_server(&mut self.client, &self.network, None).await?;
         lightwalletd::tip_with_time(&mut self.client).await
@@ -143,10 +159,11 @@ pub struct ReadyPayment {
 
 #[derive(Default, Serialize, Deserialize)]
 struct ChainCopy {
+    server: String,
     addresses: Vec<String>,
     height: u32,
     time_secs: u64,
-    pace: (u32, u64),
+    whole_at: u64,
     mined: Vec<(u32, Vec<u8>)>,
     times: BTreeMap<u32, u64>,
 }
@@ -268,6 +285,26 @@ impl VaultFiles {
         self.write(state_dir::MOVES_SEEN, Format::ChangesSeen, seen)
     }
 
+    pub fn clock(&self) -> Result<Option<Line>, ChainError> {
+        let kept: Option<(u32, u64)> = self.read(state_dir::CHAIN_CLOCK, Format::ChainClock)?;
+        Ok(kept.map(|(height, at_secs)| Line { height, at_secs }))
+    }
+
+    fn keep_clock(&self, line: Line) -> Result<(), ChainError> {
+        self.write(
+            state_dir::CHAIN_CLOCK,
+            Format::ChainClock,
+            &(line.height, line.at_secs),
+        )
+    }
+
+    pub fn take_clock_of(&self, earlier: &VaultFiles) -> Result<(), ChainError> {
+        match (self.clock()?, earlier.clock()?) {
+            (None, Some(line)) => self.keep_clock(line),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn record<T: serde::de::DeserializeOwned>(
         &self,
         name: &str,
@@ -326,8 +363,24 @@ pub struct ChainView {
     pub tip: Tip,
     pub history: History,
     pub times: BTreeMap<u32, u64>,
-    pub is_off_the_clock: bool,
-    pub runs_ahead: bool,
+    pub clock: Clock,
+    pub wait_from: u32,
+    pub server_height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clock {
+    NotChecked,
+    Fits,
+    Behind,
+    Ahead,
+    WrongTime,
+}
+
+impl Clock {
+    pub fn is_sure(self) -> bool {
+        matches!(self, Clock::NotChecked | Clock::Fits | Clock::Behind)
+    }
 }
 
 pub struct NoServer;
@@ -340,6 +393,10 @@ fn no_server() -> ServerError {
 }
 
 impl ChainServer for NoServer {
+    fn name(&self) -> String {
+        String::new()
+    }
+
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
         Err(no_server())
     }
@@ -387,70 +444,108 @@ pub fn chain_from_copy(
         },
         history: read_history(vaults, &mined)?,
         times: copy.times,
-        is_off_the_clock: false,
-        runs_ahead: false,
+        clock: Clock::NotChecked,
+        wait_from: copy.height,
+        server_height: copy.height,
     }))
 }
 
-pub async fn read_chain<S: ChainServer>(
-    server: &mut S,
+struct Reading {
+    tip: Tip,
+    clock: Clock,
+    wait_from: u32,
+}
+
+fn hold_against_the_clock(
+    told: Tip,
     network: ZafeNetwork,
-    vaults: &[&Vault],
-    birthday: u32,
     files: &VaultFiles,
-) -> Result<ChainView, ChainError> {
-    let ServerTip {
-        tip,
-        announced_upgrade,
-    } = server.tip().await?;
-    let addresses: Vec<String> = vaults.iter().map(|vault| vault.address()).collect();
-    let copy = match files.read::<ChainCopy>(state_dir::CHAIN_COPY, Format::ChainCopy) {
-        Ok(Some(copy)) if copy.addresses == addresses => copy,
-        Ok(_) => ChainCopy::default(),
-        Err(error) => {
-            tracing::warn!("reading the vault's transactions again: {error}");
-            ChainCopy::default()
-        }
+    now_secs: u64,
+) -> Result<Reading, ChainError> {
+    let plain = |clock| Reading {
+        tip: told,
+        clock,
+        wait_from: told.height,
     };
-    if copy.height > 0 {
-        lightwalletd::check_server_tip(tip.height, Some(copy.height))?;
+    if matches!(network, ZafeNetwork::Regtest(_)) {
+        return Ok(plain(Clock::NotChecked));
     }
-    let (height, time_secs) = copy.pace;
-    let earlier = if height > 0 {
-        Tip { height, time_secs }
-    } else {
-        tip
+    if !told.is_fresh(now_secs) {
+        return Ok(plain(Clock::WrongTime));
+    }
+    let kept = files.clock().unwrap_or_else(|error| {
+        tracing::warn!("the chain clock starts again: {error}");
+        None
+    });
+    let line = kept.unwrap_or(Line {
+        height: told.height,
+        at_secs: now_secs,
+    });
+    let next = line.follow(told.height, now_secs);
+    if kept != Some(next) {
+        files.keep_clock(next)?;
+    }
+    let (lowest, highest) = (line.lowest(now_secs), line.highest(now_secs));
+    let clock = match told.height {
+        height if height > highest => Clock::Ahead,
+        height if height < lowest => Clock::Behind,
+        _ => Clock::Fits,
     };
-    let is_off_the_clock =
-        !matches!(network, ZafeNetwork::Regtest(_)) && !tip.keeps_pace_with(earlier);
-    let runs_ahead = tip.runs_ahead_of(earlier);
-    let pace = match runs_ahead {
-        true => earlier,
-        false => tip.furthest_ahead(earlier),
-    };
-    let from = copy
-        .height
-        .saturating_sub(REREAD_BLOCKS)
-        .max(birthday)
-        .min(tip.height);
-    let mut times = copy.times;
-    times.retain(|height, _| *height < from);
-    let mut mined: Vec<Mined> = copy
-        .mined
-        .into_iter()
+    let height = told.height.min(highest);
+    Ok(Reading {
+        tip: Tip { height, ..told },
+        clock,
+        wait_from: height.max(lowest),
+    })
+}
+
+pub async fn confirm_height<A: ChainServer, B: ChainServer>(
+    server: &mut A,
+    second: &mut B,
+    files: &VaultFiles,
+    now_secs: u64,
+) -> Result<u32, ChainError> {
+    if server.name() == second.name() {
+        return Err(ChainError::SameServer);
+    }
+    let (here, there) = (server.tip().await?.tip, second.tip().await?.tip);
+    if !here.is_fresh(now_secs) || !there.is_fresh(now_secs) {
+        return Err(ChainError::WrongTime);
+    }
+    if here.height.abs_diff(there.height) > TIP_LEAD_BLOCKS {
+        return Err(ChainError::ServersDisagree {
+            here: here.height,
+            there: there.height,
+        });
+    }
+    files.keep_clock(Line {
+        height: here.height,
+        at_secs: now_secs,
+    })?;
+    Ok(here.height)
+}
+
+async fn read_mined<S: ChainServer>(
+    server: &mut S,
+    addresses: &[String],
+    kept: &[(u32, Vec<u8>)],
+    from: u32,
+    to: u32,
+) -> Result<Vec<Mined>, ChainError> {
+    let mut mined: Vec<Mined> = kept
+        .iter()
         .filter(|(height, _)| *height < from)
-        .map(|(height, bytes)| Mined { height, bytes })
+        .map(|(height, bytes)| Mined {
+            height: *height,
+            bytes: bytes.clone(),
+        })
         .collect();
-    for address in &addresses {
-        for (height, bytes) in server.transactions(address, from, tip.height).await? {
+    for address in addresses {
+        for (height, bytes) in server.transactions(address, from, to).await? {
             let found = u32::try_from(height)
                 .ok()
-                .filter(|height| (from..=tip.height).contains(height))
-                .ok_or(ChainError::WrongHeight {
-                    height,
-                    from,
-                    to: tip.height,
-                })?;
+                .filter(|height| (from..=to).contains(height))
+                .ok_or(ChainError::WrongHeight { height, from, to })?;
             let entry = Mined {
                 height: found,
                 bytes,
@@ -460,17 +555,77 @@ pub async fn read_chain<S: ChainServer>(
             }
         }
     }
-    let history = read_history(vaults, &mined)?;
+    Ok(mined)
+}
+
+pub async fn read_chain<S: ChainServer>(
+    server: &mut S,
+    network: ZafeNetwork,
+    vaults: &[&Vault],
+    birthday: u32,
+    files: &VaultFiles,
+    now_secs: u64,
+) -> Result<ChainView, ChainError> {
+    let ServerTip {
+        tip: told,
+        announced_upgrade,
+    } = server.tip().await?;
+    let name = server.name();
+    let addresses: Vec<String> = vaults.iter().map(|vault| vault.address()).collect();
+    let mut copy = match files.read::<ChainCopy>(state_dir::CHAIN_COPY, Format::ChainCopy) {
+        Ok(Some(copy)) if copy.addresses == addresses && copy.server == name => copy,
+        Ok(_) => ChainCopy::default(),
+        Err(error) => {
+            tracing::warn!("reading the vault's transactions again: {error}");
+            ChainCopy::default()
+        }
+    };
+    let is_a_short_lag = copy.height.saturating_sub(told.height) <= PACE_BLOCKS;
+    if is_a_short_lag {
+        lightwalletd::check_server_tip(told.height, Some(copy.height))?;
+    }
+    if !is_a_short_lag || copy.whole_at.abs_diff(now_secs) >= WHOLE_READ_SECS {
+        copy = ChainCopy::default();
+    }
+    let Reading {
+        tip,
+        clock,
+        wait_from,
+    } = hold_against_the_clock(told, network, files, now_secs)?;
+    let first = birthday.min(told.height);
+    let again = copy
+        .height
+        .saturating_sub(REREAD_BLOCKS)
+        .clamp(first, told.height);
+    let mut from = again;
+    let (mined, history) = loop {
+        let mined = read_mined(server, &addresses, &copy.mined, from, told.height).await?;
+        match read_history(vaults, &mined) {
+            Ok(history) => break (mined, history),
+            Err(error) if from > first => {
+                tracing::warn!("reading the vault's whole history again: {error}");
+                from = first;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    let mut times = copy.times;
+    times.retain(|height, _| *height < from);
     read_times(server, &history, &mut times).await;
-    if !is_off_the_clock {
+    if clock != Clock::Ahead {
+        let whole_at = match from == first {
+            true => now_secs,
+            false => copy.whole_at,
+        };
         files.write(
             state_dir::CHAIN_COPY,
             Format::ChainCopy,
             &ChainCopy {
+                server: name,
                 addresses,
-                height: tip.height,
-                time_secs: tip.time_secs,
-                pace: (pace.height, pace.time_secs),
+                height: told.height,
+                time_secs: told.time_secs,
+                whole_at,
                 mined: mined
                     .into_iter()
                     .map(|entry| (entry.height, entry.bytes))
@@ -484,8 +639,9 @@ pub async fn read_chain<S: ChainServer>(
         tip,
         history,
         times,
-        is_off_the_clock,
-        runs_ahead,
+        clock,
+        wait_from,
+        server_height: told.height,
     })
 }
 

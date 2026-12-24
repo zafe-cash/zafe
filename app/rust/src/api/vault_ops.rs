@@ -6,10 +6,11 @@ use zafe_bonsai::{
     TxId,
 };
 use zafe_core::{
+    chain_access::Clock,
     history,
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
-    payments::{self, Cancelled, PayError, SendResult},
+    payments::{self, Cancelled, PayError, SendResult, Shown},
     vault::{PayeeTerms, Step, StepKind},
     view::ViewMaterial,
 };
@@ -20,7 +21,7 @@ use super::{
     payments::{check_address, memo_bytes},
     vault::{runtime, vault_relay, SpendingPolicy},
 };
-use crate::desk::Seat;
+use crate::desk::{Needs, Seat};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VaultSourceKind {
@@ -638,10 +639,10 @@ pub fn quote_policy_change(
 ) -> Result<PolicyChangeQuote, ZafeError> {
     let rules = read_rules(policy)?;
     source.seat()?.at_desk(&lightwalletd_url, async |desk| {
-        let tip = desk.chain().tip.height;
+        let chain = desk.chain();
         let change = desk
             .rule_book()
-            .propose(rules, tip)
+            .propose(rules, chain.tip.height, chain.wait_from)
             .map_err(PayError::from)?;
         Ok(PolicyChangeQuote {
             starts_at_height: starts_at(change.starts),
@@ -688,6 +689,102 @@ pub fn propose_payment(
         let (id, _) = desk.pay(payees, &mut OsRng).await?;
         Ok(id.to_string())
     })
+}
+
+pub fn propose_payment_as_quoted(
+    source: VaultSource,
+    lightwalletd_url: String,
+    payments: Vec<PaymentInput>,
+    quote: PaymentQuote,
+) -> Result<String, ZafeError> {
+    let seat = source.seat()?;
+    let payees = payees(&seat.material.descriptor.network, payments)?;
+    let shown = Shown {
+        fee: quote.fee_zat,
+        sends_at: quote.sends_at_height,
+        replaces: quote
+            .replaces
+            .iter()
+            .map(|id| read_id(id))
+            .collect::<Result<_, _>>()?,
+    };
+    seat.at_desk(&lightwalletd_url, async |desk| {
+        let (id, _) = desk.pay_as_quoted(payees, &shown, &mut OsRng).await?;
+        Ok(id.to_string())
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeightCheck {
+    NotChecked,
+    Fits,
+    Behind,
+    Ahead,
+    WrongTime,
+}
+
+pub struct ChainClockInfo {
+    pub check: HeightCheck,
+    pub server_height: u32,
+    pub height: u32,
+    pub waits_from_height: u32,
+}
+
+pub fn chain_clock(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<ChainClockInfo, ZafeError> {
+    let seen = source.seat()?.recent_overview(&lightwalletd_url)?;
+    Ok(ChainClockInfo {
+        check: match seen.clock {
+            Clock::NotChecked => HeightCheck::NotChecked,
+            Clock::Fits => HeightCheck::Fits,
+            Clock::Behind => HeightCheck::Behind,
+            Clock::Ahead => HeightCheck::Ahead,
+            Clock::WrongTime => HeightCheck::WrongTime,
+        },
+        server_height: seen.server_height,
+        height: seen.tip.height,
+        waits_from_height: seen.wait_from,
+    })
+}
+
+pub fn confirm_height(
+    source: VaultSource,
+    lightwalletd_url: String,
+    second_url: String,
+) -> Result<u32, ZafeError> {
+    source
+        .seat()?
+        .confirm_height(&lightwalletd_url, &second_url)
+}
+
+pub struct HeardFrom {
+    pub signer: String,
+    pub last_heard_at: Option<u64>,
+    pub knows_other_entries: bool,
+}
+
+pub struct ContactInfo {
+    pub read_at: u64,
+    pub others: Vec<HeardFrom>,
+    pub quiet_since: Option<u64>,
+}
+
+pub fn vault_contact(source: VaultSource, now_secs: u64) -> Result<Option<ContactInfo>, ZafeError> {
+    Ok(source.seat()?.contact()?.map(|contact| ContactInfo {
+        read_at: contact.read_at,
+        quiet_since: contact.quiet_since(now_secs),
+        others: contact
+            .others
+            .iter()
+            .map(|other| HeardFrom {
+                signer: hex::encode(other.member),
+                last_heard_at: other.at,
+                knows_other_entries: other.knows_other_entries,
+            })
+            .collect(),
+    }))
 }
 
 pub fn review_proposal(
@@ -804,13 +901,23 @@ pub fn cancel_proposal(
     proposal_id: String,
 ) -> Result<CancelResult, ZafeError> {
     let id = read_id(&proposal_id)?;
-    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+    let seat = source.seat()?;
+    seat.at_desk_with(&lightwalletd_url, Needs::ItsCopies, async |desk| {
         let nothing = CancelResult {
             replaced_by: None,
             missing_signatures: 0,
             refused: None,
         };
-        Ok(match desk.cancel(&id, &mut OsRng).await? {
+        let cancelled = match desk.cancel(&id, &mut OsRng).await {
+            Err(PayError::NoLog(why)) => {
+                return Err(match desk.no_log() {
+                    Some(unreachable) => unreachable.into(),
+                    None => PayError::NoLog(why).into(),
+                })
+            }
+            cancelled => cancelled?,
+        };
+        Ok(match cancelled {
             Cancelled::TakenBack => nothing,
             Cancelled::Asked { missing, refused } => CancelResult {
                 missing_signatures: missing as u32,
@@ -831,7 +938,8 @@ pub fn send_proposal(
     proposal_id: String,
 ) -> Result<String, ZafeError> {
     let id = read_id(&proposal_id)?;
-    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+    let seat = source.seat()?;
+    seat.at_desk_with(&lightwalletd_url, Needs::ItsLogCopy, async |desk| {
         let tried = desk.sync(&mut OsRng).await?;
         let mine = tried.into_iter().find(|tried| tried.payment == id);
         let seen = Overview::of(desk)?;

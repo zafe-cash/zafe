@@ -6,7 +6,9 @@ pub const BLOCKS_PER_HOUR: u32 = 144;
 pub const BLOCKS_PER_DAY: u32 = 24 * BLOCKS_PER_HOUR;
 pub const BLOCK_SECS: u64 = 3600 / BLOCKS_PER_HOUR as u64;
 const PACE_PERCENT: u64 = 3;
-const PACE_BLOCKS: u64 = 3 * BLOCKS_PER_HOUR as u64;
+pub const PACE_BLOCKS: u32 = 3 * BLOCKS_PER_HOUR;
+pub const HALT_BLOCKS: u32 = 3 * BLOCKS_PER_DAY;
+const LINE_STEP_SECS: u64 = 24 * 3600;
 pub const TIP_LEAD_BLOCKS: u32 = BLOCKS_PER_HOUR / 2;
 pub const TIP_CLOCK_SECS: u64 = 30 * 60;
 
@@ -26,28 +28,40 @@ impl Tip {
     pub fn is_fresh(&self, now_secs: u64) -> bool {
         self.time_secs.abs_diff(now_secs) <= TIP_CLOCK_SECS
     }
+}
 
-    fn due_since(&self, earlier: Tip) -> u64 {
-        self.time_secs.saturating_sub(earlier.time_secs) / (3600 / u64::from(BLOCKS_PER_HOUR))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub height: u32,
+    pub at_secs: u64,
+}
+
+impl Line {
+    fn after(&self, now_secs: u64, percent: u64) -> u32 {
+        let due = now_secs.saturating_sub(self.at_secs) / BLOCK_SECS * percent / 100;
+        u32::try_from(u64::from(self.height).saturating_add(due)).unwrap_or(u32::MAX)
     }
 
-    pub fn runs_ahead_of(&self, earlier: Tip) -> bool {
-        let due = self.due_since(earlier);
-        let allowed = due * PACE_PERCENT / 100 + PACE_BLOCKS;
-        u64::from(self.height) > u64::from(earlier.height) + due + allowed
+    pub fn highest(&self, now_secs: u64) -> u32 {
+        self.after(now_secs, 100 + PACE_PERCENT)
+            .saturating_add(PACE_BLOCKS)
     }
 
-    pub fn keeps_pace_with(&self, earlier: Tip) -> bool {
-        let due = self.due_since(earlier);
-        let allowed = due * PACE_PERCENT / 100 + PACE_BLOCKS;
-        u64::from(self.height).abs_diff(u64::from(earlier.height) + due) <= allowed
+    pub fn lowest(&self, now_secs: u64) -> u32 {
+        self.after(now_secs, 100 - PACE_PERCENT)
+            .saturating_sub(PACE_BLOCKS)
     }
 
-    pub fn furthest_ahead(self, earlier: Tip) -> Tip {
-        if u64::from(self.height) >= u64::from(earlier.height) + self.due_since(earlier) {
-            self
-        } else {
-            earlier
+    pub fn follow(self, height: u32, now_secs: u64) -> Self {
+        if now_secs.saturating_sub(self.at_secs) < LINE_STEP_SECS {
+            return self;
+        }
+        Self {
+            height: height.clamp(
+                self.after(now_secs, 100 - PACE_PERCENT),
+                self.after(now_secs, 100 + PACE_PERCENT),
+            ),
+            at_secs: now_secs,
         }
     }
 }

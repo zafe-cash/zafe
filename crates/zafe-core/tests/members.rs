@@ -845,6 +845,7 @@ async fn sign_dishonestly(member: &mut Member, change: [u8; 32], to: &Vault) -> 
     let view = zafe_bonsai::check::View {
         chain: &chain,
         tip,
+        wait_from: tip.height,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -1280,6 +1281,7 @@ async fn finish_dishonestly(world: &mut World, who: usize, id: TxId) -> bool {
             height: member.chain.height(),
             time_secs: NOW,
         },
+        wait_from: member.chain.height(),
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -1403,6 +1405,7 @@ async fn move_of_the_smallest_coins(
     let view = zafe_bonsai::check::View {
         chain: &chain,
         tip,
+        wait_from: tip.height,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -2157,6 +2160,7 @@ async fn approve_dishonestly(member: &mut Member, id: TxId) -> VaultEvent {
             height: member.chain.height(),
             time_secs: NOW,
         },
+        wait_from: member.chain.height(),
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -2467,6 +2471,7 @@ async fn another_set(member: &mut Member, change: [u8; 32]) -> VaultEvent {
     let view = zafe_bonsai::check::View {
         chain: &chain,
         tip,
+        wait_from: tip.height,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -3658,6 +3663,7 @@ impl Bench {
         zafe_bonsai::check::View {
             chain: &self.chain,
             tip: self.tip,
+            wait_from: self.tip.height,
             now_secs: NOW,
             vault: &self.vault,
             current: &self.vault,

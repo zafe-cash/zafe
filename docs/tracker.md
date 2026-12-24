@@ -23,6 +23,17 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/review.rs` (2026-12-22).
 - [x] Setup, log entries, payments, policy and backup in `zafe-core` and the CLI (2026-12-22):
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
+- [x] Review round 5 (2026-12-25): the height line, false cancels, cancelling without the relay, a lying
+      chain server's leftovers, notes from the other members, a payment only as quoted. Rules in
+      `spec.md` "The height" and "Cancelling"; tests in `tests/pay.rs`.
+- [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
+      calls `propose_payment`, which isn't tied to the quote).
+- [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
+      (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
+      transactions. Read in pages by height instead of one answer.
+- [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
+      can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
 - [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.

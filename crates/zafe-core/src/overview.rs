@@ -8,7 +8,7 @@ use zafe_bonsai::{
 };
 
 use crate::{
-    chain_access::{ChainServer, ChainView},
+    chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
@@ -108,6 +108,9 @@ pub struct Received {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overview {
     pub tip: Tip,
+    pub clock: Clock,
+    pub server_height: u32,
+    pub wait_from: u32,
     pub balance: Balance,
     pub policy: PolicyView,
     pub payments: Vec<PaymentView>,
@@ -168,10 +171,11 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
 
 fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError> {
     let (state, tip) = (desk.state(), desk.chain().tip.height);
+    let wait_from = desk.chain().wait_from;
     let book = desk.rule_book();
     let rules_now = book.in_force(tip);
     let can_still_pass = |starts: Starts| match (starts, rules_now) {
-        (Starts::AtHeight(start), Some(rules)) => leaves_full_delay(start, tip, rules.delay),
+        (Starts::AtHeight(start), Some(rules)) => leaves_full_delay(start, wait_from, rules.delay),
         (Starts::AtHeight(_), None) => false,
         (Starts::AtOnce, _) => true,
     };
@@ -413,6 +417,9 @@ impl Overview {
         received.reverse();
         Ok(Self {
             tip,
+            clock: chain.clock,
+            server_height: chain.server_height,
+            wait_from: chain.wait_from,
             balance: desk.balance()?,
             policy: policy_of(desk)?,
             payments: desk
