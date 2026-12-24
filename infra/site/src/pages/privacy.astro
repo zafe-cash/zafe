@@ -17,15 +17,15 @@ const updated = '27 October 2026';
     <p class="legal-date">Last updated {updated}</p>
 
     <p>
-      Zafe is a shielded multisig wallet for Zcash, made by Anmol Bansal, a sole
-      proprietorship in India ("we"). It is non-custodial: your key share never leaves your
-      phone, and we can't see or move your funds. There are no accounts, no analytics, no
+      Zafe is a multisig wallet for Zcash, made by Anmol Bansal, a sole
+      proprietorship in India ("we"). It is non-custodial: your key never leaves your
+      phone except in a backup you make, and we can't move your funds. There are no accounts, no analytics, no
       ads and no tracking.
     </p>
 
     <h2>What stays on your phone</h2>
     <ul>
-      <li>Your key share and vault keys, in the phone's secure storage (backed by the Android Keystore).</li>
+      <li>Your key, in the phone's secure storage (backed by the Android Keystore).</li>
       <li>Your vaults' balances and payment history, in an encrypted database.</li>
       <li>The names you give vaults and co-signers on this phone.</li>
       <li>
@@ -35,6 +35,14 @@ const updated = '27 October 2026';
     </ul>
 
     <h2>What leaves your phone, and who can see it</h2>
+
+    <h3>The Zcash blockchain</h3>
+    <p>
+      A vault is public on the blockchain. Anyone who has its address, or is paid from it, can
+      see its balance and payments. The chain also shows the vault's approval rule, its
+      members' public keys and which of them approved each payment. This can't be deleted.
+      Names aren't on the chain, and messages are encrypted to their recipient.
+    </p>
 
     <h3>The vault's server</h3>
     <p>
@@ -75,8 +83,8 @@ const updated = '27 October 2026';
       To show balances and send payments, the app talks to a public Zcash server (Zec.rocks
       by default; you can choose another, or your own, in Settings). Like any Zcash wallet, it
       downloads blocks and pending transactions and submits your vault's signed transactions.
-      The server sees your IP address and when you connect. It doesn't receive your keys or
-      your vault's viewing key.
+      The server sees your IP address, when you connect and your vault's address, because the
+      app asks it for that address's payments. It doesn't receive your keys.
     </p>
 
     <h3>Prices</h3>
