@@ -1,4 +1,6 @@
 import '../../rust/api/members.dart' as rust_members;
+import '../../core/formatting/member_label.dart' show shortKey;
+import '../signers/join_change_screen.dart' show isJoinInvite;
 import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
 
@@ -232,7 +234,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
         if (info != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Its balance and payments are public.',
+            isJoinInvite(extractInvite(_invite.text) ?? '')
+                ? 'Invited by ${shortKey(info.creatorHex)}. Its balance and payments are public.'
+                : 'Its balance and payments are public.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),

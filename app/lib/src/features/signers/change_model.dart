@@ -137,7 +137,10 @@ String changeHeadline(ChangeInput input) {
       ? 'You leave'
       : '${cap(joinAnd(leavers))} ${leavers.length == 1 ? 'leaves' : 'leave'}';
   if (joining == 0) return leave;
-  return '$leave, $joinerText ${joining == 1 ? 'joins' : 'join'}';
+  final lower = named.length == joining
+      ? joinerText
+      : joinerText[0].toLowerCase() + joinerText.substring(1);
+  return '$leave, $lower ${joining == 1 ? 'joins' : 'join'}';
 }
 
 String _wait(ChangeInput input) {
@@ -264,7 +267,6 @@ ChangePageModel changePage(ChangeInput input) {
             : 'No new payments until it has moved.',
         ring: 0,
         warnings: warnings,
-        steps: steps,
         secondary: callOff,
       );
     case rust.MemberChangeStage.waitingForJoiners ||
@@ -362,9 +364,7 @@ ChangeCard? changeCard(ChangeInput input) {
   }
   return ChangeCard(
     id: c.id,
-    title: needsMe && c.stage != rust.MemberChangeStage.done
-        ? model.stripTitle
-        : model.stripTitle,
+    title: model.stripTitle,
     detail: model.headline,
     needsMe: needsMe,
     action: needsMe ? 'Review' : null,

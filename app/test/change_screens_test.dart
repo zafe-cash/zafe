@@ -130,7 +130,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Maya asks to change signers'));
     expect(shown, contains('A new signer replaces Ravi'));
-    expect(shown, contains('Words not compared'));
+    expect(shown, contains('Not compared'));
     await tester.tap(find.text('Compare safety words').last);
     await settleTaps(tester);
     expect(shownText(tester), contains('regular fancy about business'));
@@ -196,7 +196,7 @@ void main() {
     );
     await tester.tap(find.text('Approve').last);
     await settleTaps(tester);
-    expect(shownText(tester), contains('A payment is in the way'));
+    expect(shownText(tester), contains('payment is in the way'));
   });
 
   testWidgets('stuck money is an alert on the request', (tester) async {

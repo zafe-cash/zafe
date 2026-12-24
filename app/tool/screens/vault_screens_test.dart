@@ -81,11 +81,15 @@ class _Case {
     this.changes = const [],
     this.late = const [],
     this.joining = false,
+    this.peers = joinPeers,
+    this.joinConfirmed = '',
   });
   final bool offline;
   final List<members.MemberChangeInfo> changes;
   final List<members.LateCoinsInfo> late;
   final bool joining;
+  final List<members.JoinPeer> peers;
+  final String joinConfirmed;
   final String name;
   final String location;
   final List<rust.ProposalInfo> items;
@@ -835,7 +839,14 @@ List<_Case> _cases() => [
       ),
     ],
   ),
+  const _Case('joining-wait', '/setup', joining: true, peers: []),
   const _Case('joining-words', '/setup', joining: true),
+  const _Case(
+    'joining-confirmed',
+    '/setup',
+    joining: true,
+    joinConfirmed: 'regular fancy about business',
+  ),
   const _Case('joined', '/joined'),
   _Case(
     'home-collecting',
@@ -1085,6 +1096,7 @@ void main() {
           ),
           ...homeOverrides(),
           ...changeOverrides(changes: c.changes, late: c.late),
+          ...joinOverrides(peers: c.peers, confirmed: c.joinConfirmed),
           vaultAddressProvider.overrideWith((ref) async => 't3own'),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
         ];

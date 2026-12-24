@@ -54,8 +54,8 @@ ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
 }
 
 class InTheWay extends ConsumerWidget {
-  const InTheWay({super.key, required this.ids});
-  final List<String> ids;
+  const InTheWay({super.key, required this.items});
+  final List<InTheWayItem> items;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,15 +63,17 @@ class InTheWay extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final id in ids) ...[
-          AlertCard(
-            proposals.byId(id) == null
-                ? 'A payment is in the way'
-                : 'A ${zecText(proposals.byId(id)!.totalZat)} payment is in the way',
-            body:
-                'It is approved and could still go out. Cancel it, or wait until it is sent. Then try again in about 13 minutes.',
-            onTap: () => openProposal(context, id),
-          ),
+        for (final item in items) ...[
+          switch (item.kind) {
+            InTheWayKind.payment => AlertCard(
+              proposals.byId(item.id) == null
+                  ? 'An approved payment is in the way'
+                  : 'An approved ${zecText(proposals.byId(item.id)!.totalZat)} payment is in the way',
+              body:
+                  'It could still go out. Any signer can cancel it; about 13 minutes later this change can go ahead.',
+              onTap: () => openProposal(context, item.id),
+            ),
+          },
           const SizedBox(height: AppSpacing.s),
         ],
       ],
@@ -94,7 +96,7 @@ class ChangePlanScreen extends ConsumerStatefulWidget {
 
 class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
   int? _threshold;
-  List<String> _blocked = const [];
+  List<InTheWayItem> _blocked = const [];
   rust.MemberChangeProposed? _proposed;
 
   Future<void> _propose(int threshold) async {
@@ -116,7 +118,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           );
       if (mounted) setState(() => _blocked = const []);
     } on ZafeError catch (e) {
-      final ids = paymentsInTheWay(e);
+      final ids = inTheWay(e);
       if (ids.isEmpty) rethrow;
       if (mounted) setState(() => _blocked = ids);
       throw const ActionCancelled();
@@ -168,7 +170,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
               },
             ),
       children: [
-        if (_blocked.isNotEmpty) InTheWay(ids: _blocked),
+        if (_blocked.isNotEmpty) InTheWay(items: _blocked),
         if (widget.leaving.isNotEmpty)
           MobileSurfaceCard(
             cornerRadius: AppRadii.large,
@@ -455,10 +457,17 @@ class ChangeWordsScreen extends ConsumerWidget {
                     color: colors.icon.brand,
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    'With ${shortKey(joiner)}',
-                    style: AppTypography.labelMedium.copyWith(
-                      color: colors.text.secondary,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'With ${shortKey(joiner)}',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppTypography.labelMedium.copyWith(
+                          color: colors.text.secondary,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -496,7 +505,7 @@ class ChangeScreen extends ConsumerStatefulWidget {
 }
 
 class _ChangeScreenState extends ConsumerState<ChangeScreen> {
-  List<String> _blocked = const [];
+  List<InTheWayItem> _blocked = const [];
   String? _note;
 
   @override
@@ -534,7 +543,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       await _actions.approve(widget.id);
       if (mounted) setState(() => _blocked = const []);
     } on ZafeError catch (e) {
-      final ids = paymentsInTheWay(e);
+      final ids = inTheWay(e);
       if (ids.isEmpty) rethrow;
       if (mounted) setState(() => _blocked = ids);
       throw const ActionCancelled();
@@ -738,7 +747,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (_blocked.isNotEmpty) InTheWay(ids: _blocked),
+        if (_blocked.isNotEmpty) InTheWay(items: _blocked),
         InfoStrip(
           model.stripTitle,
           body: model.stripBody,
@@ -773,7 +782,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                       me: me,
                       name: names.nameOf(key),
                       trailing: SignerTag(
-                        label: j.confirmedByMe ? 'Joins' : 'Words not compared',
+                        label: j.confirmedByMe ? 'Joins' : 'Not compared',
                         color: j.confirmedByMe
                             ? colors.text.brand
                             : colors.text.warning,

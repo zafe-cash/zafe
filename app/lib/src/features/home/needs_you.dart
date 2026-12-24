@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/privacy_mask.dart';
@@ -299,25 +300,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           ),
       for (final late in changes.late)
         if (!late.isStuck)
-          RequestCard(
-            key: ValueKey('late:${late.address}'),
-            tileKey: me ?? '',
-            who: lateTitle(late),
-            detail: lateBody(late),
-            action: 'Move it here',
-            onTap: tap(() {}),
-            onAction: () async {
-              if (!await confirmUnlock(
-                context,
-                ref,
-                reason: 'Move this money to the vault',
-                action: 'Move',
-              )) {
-                return;
-              }
-              await ref.read(memberChangeActionsProvider).moveLate();
-            },
-          ),
+          _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
         RequestCard(
           key: ValueKey('policy:${ask.change.id}'),
@@ -716,4 +699,58 @@ MoveRequest? moveRequest(RelayMoveView view) {
     members: n.members,
     moved: n.moved,
   );
+}
+
+class _LateCard extends ConsumerStatefulWidget {
+  const _LateCard({super.key, required this.late});
+  final LateCoinsInfo late;
+
+  @override
+  ConsumerState<_LateCard> createState() => _LateCardState();
+}
+
+class _LateCardState extends ConsumerState<_LateCard> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _move() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Move this money to the vault',
+        action: 'Move',
+      )) {
+        return;
+      }
+      await ref.read(memberChangeActionsProvider).moveLate();
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final late = widget.late;
+    return RequestCard(
+      tileKey: ref.watch(vaultProvider).myKeyHex ?? '',
+      who: lateTitle(late),
+      detail: lateBody(late),
+      action: _busy ? 'Moving…' : 'Move it here',
+      onTap: () {},
+      onAction: _busy ? null : () => unawaited(_move()),
+      error: _error,
+    );
+  }
 }

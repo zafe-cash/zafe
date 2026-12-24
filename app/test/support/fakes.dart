@@ -28,6 +28,7 @@ import 'package:zafe/src/providers/zec_price_provider.dart';
 import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
@@ -684,5 +685,58 @@ List<Override> changeOverrides({
       failWith: failWith,
       followed: followed,
     ),
+  ),
+];
+
+const joinPeers = [
+  members_api.JoinPeer(
+    member: maya,
+    isProposer: true,
+    words: 'regular fancy about business',
+  ),
+  members_api.JoinPeer(
+    member: ravi,
+    isProposer: false,
+    words: 'ocean timber lamp verify',
+  ),
+];
+
+class FakeJoinActions implements JoinActions {
+  FakeJoinActions(this.calls, {this.peers = joinPeers, this.failWith});
+  final List<String> calls;
+  final List<members_api.JoinPeer> peers;
+  final Object? failWith;
+  String confirmed = '';
+
+  @override
+  Future<members_api.JoinStep> step(String confirmedWords) async {
+    if (confirmedWords.isNotEmpty) {
+      calls.add('confirm $confirmedWords');
+      if (failWith case final error?) throw error;
+      confirmed = confirmedWords;
+    }
+    return members_api.JoinStep(
+      peers: peers,
+      wordsConfirmed: confirmed.isNotEmpty,
+    );
+  }
+
+  @override
+  Future<void> ready() async {
+    calls.add('ready');
+    if (failWith case final error?) throw error;
+  }
+}
+
+List<Override> joinOverrides({
+  List<String>? calls,
+  List<members_api.JoinPeer> peers = joinPeers,
+  Object? failWith,
+  String confirmed = '',
+}) => [
+  joinActionsProvider.overrideWith(
+    (Ref ref) =>
+        FakeJoinActions(calls ?? [], peers: peers, failWith: failWith)
+          ..confirmed = confirmed,
   ),
 ];
