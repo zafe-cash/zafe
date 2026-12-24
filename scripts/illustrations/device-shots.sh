@@ -8,7 +8,7 @@ mkdir -p "$out"
 [[ -f ~/android/env.sh ]] && source ~/android/env.sh
 
 if [[ "${2:-}" != "--no-build" ]]; then
-  (cd "$root/app" && flutter build apk --debug --target-platform android-x64)
+  (cd "$root/app" && flutter build apk --debug --target-platform android-x64 --dart-define=ZAFE_NEW_VAULTS=true)
   adb install -r "$root/app/build/app/outputs/flutter-apk/app-debug.apk"
 fi
 

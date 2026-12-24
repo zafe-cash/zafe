@@ -9,7 +9,7 @@ import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/proposals.dart' as rust;
-import 'package:zafe/src/rust/api/vault.dart' show Balance;
+import 'package:zafe/src/rust/api/vault.dart' show Balance, VaultSummary;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 const _payee = 'u1payee';
@@ -51,6 +51,17 @@ class _State extends VaultState {
   final bool signer;
 
   @override
+  VaultSummary get summary => const VaultSummary(
+    vaultId: 'aa',
+    name: 'Grants',
+    network: 'regtest',
+    address: 'u1vault',
+    threshold: 2,
+    members: ['a', 'b', 'c'],
+    birthdayHeight: 2,
+  );
+
+  @override
   bool get canSign => signer;
 }
 
@@ -73,6 +84,10 @@ class _Proposals extends ProposalsNotifier {
 
   @override
   ProposalsState build() => const ProposalsState(loaded: true);
+
+  @override
+  Future<BigInt> estimateFee(List<rust.PaymentInput> payments) async =>
+      BigInt.from(2000);
 
   @override
   Future<BigInt> largestPayment({
@@ -123,7 +138,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('1.23454789'), findsOneWidget);
-    expect(find.text('Finish & review'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Finish & review'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2 of 3 signers'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a balance below the fee says so', (tester) async {
