@@ -7,22 +7,38 @@ import Doc from '../../layouts/Doc.astro';
   <ol class="doc-steps">
     <li>On Home, tap <strong>New payment</strong>.</li>
     <li>Enter the <strong>Zcash address</strong>: <strong>Paste</strong> it or <strong>Scan QR code</strong>. Tap <strong>Continue</strong>.</li>
-    <li>Enter the amount and tap <strong>Finish &amp; review</strong>. Optional: <strong>Add short encrypted message</strong>. Only the recipient and the vault’s signers can read it.</li>
-    <li>Check the review: amount, recipient, <strong>Approvals</strong> and <strong>Network fee</strong>. A payment over the vault’s spending limit shows the day it waits until.</li>
+    <li>Enter the amount and tap <strong>Finish &amp; review</strong>.</li>
+    <li>Optional, for a shielded address: <strong>Add short encrypted message</strong>. Only the recipient and the vault’s signers can read it.</li>
+    <li>Check the review: amount, recipient, <strong>Approvals</strong> and <strong>Network fee</strong>. A payment over the vault’s <a href="/docs/spending-policy">spending limit</a> shows the day it waits until.</li>
     <li>Tap <strong>Propose and approve</strong> and unlock. Proposing counts as your approval.</li>
-    <li>The others see it under <strong>Needs you</strong> on Home. When the last approval needed comes in, that device sends the payment. You see <strong>Sent!</strong>; it confirms on chain shortly.</li>
+    <li>The others see it under <strong>Needs you</strong> on Home. The phone that gives the last approval sends the payment. One that waits goes out after its date.</li>
   </ol>
+
+  <h2>Which addresses you can pay</h2>
+  <ul>
+    <li><b>Shielded.</b> The review says <strong>Shielded address</strong>. The recipient’s address and the message stay private, but the amount that left the vault is public.</li>
+    <li><b>Public.</b> The review says <strong>Public address</strong>. Address and amount are on chain for anyone to see, and there is no message.</li>
+    <li><b>Older shielded addresses</b> that support only Sapling can’t be paid. Ask the recipient for a newer one.</li>
+  </ul>
+
+  <h2>Several recipients</h2>
   <p>
-    Several recipients: tap <strong>Add another recipient</strong>, or <strong>Import recipients from CSV</strong>
-    with one <code>address,amount,memo</code> line per payment (memo optional). The fee is
-    Zcash’s standard fee (ZIP 317); your device won’t sign a payment with any other.
+    Tap <strong>Add another recipient</strong>, or <strong>Import recipients from CSV</strong> with one
+    <code>address,amount,memo</code> line per payment (memo optional).
+  </p>
+
+  <h2>The fee</h2>
+  <p>
+    Zcash’s standard fee (ZIP 317), often around 0.0002 ZEC for a 2 of 3 vault. It grows with the number
+    of recipients and of earlier payments the money came from. Phones refuse a payment with any other fee.
   </p>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“Some funds are held by open payments”</dt><dd>Money in a payment that is still open is set aside. Wait for it to be sent or expire, cancel it, or send less.</dd></div>
-    <div><dt>“A cancelled payment can still be sent”</dt><dd>It may already be signed. Open it, tap <strong>Make it unsendable</strong>, then try again.</dd></div>
-    <div><dt>It waits for approvals</dt><dd>See <a href="/docs/waiting-and-expired">waiting and expired payments</a>.</dd></div>
+    <div><dt>“More is held for other payments”</dt><dd>Money in an open payment is set aside, with its change. Wait for that payment to finish, cancel it, or send less.</dd></div>
+    <div><dt>“Only one can go out”</dt><dd>This payment uses the same money as an earlier one. Whichever goes out first drops the other.</dd></div>
+    <div><dt>“Finish cancelling the last payment first”</dt><dd>That payment can still go out. Propose again once the cancel is confirmed or the payment has expired.</dd></div>
+    <div><dt>It waits for approvals</dt><dd>See <a href="/docs/waiting-and-expired">Follow or cancel a payment</a>.</dd></div>
     <div><dt>“This needs a newer version of Zafe”</dt><dd><a href="/docs/updates">Update Zafe</a>, then try again.</dd></div>
   </dl>
 </Doc>

@@ -1,0 +1,37 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="old-vaults">
+  <p>
+    This page is for vaults made with Zafe 0.1.31 or earlier. They split one key between the phones, a method
+    called FROST that Zcash is leaving behind. Money left in one could be lost in a later Zcash upgrade.
+    Newer versions of Zafe can’t open these vaults or their backups.
+  </p>
+
+  <h2>Before you start</h2>
+  <ul>
+    <li><b>Don’t update Zafe yet.</b> Every signer stays on 0.1.31 until the vault is empty. In Google Play, open Zafe’s page, tap the menu and turn off automatic updates.</li>
+    <li><b>Don’t uninstall it.</b> That deletes your part of the key.</li>
+    <li><b>Make a backup</b> in Zafe 0.1.31 if you don’t have one: Settings, then Back up.</li>
+    <li><b>Have a wallet of your own</b> with a shielded address that starts with <code>u1</code>. An old vault can’t pay a new vault directly.</li>
+  </ul>
+
+  <h2>Move the money</h2>
+  <ol class="doc-steps">
+    <li>Decide whose wallet holds the money in between. That person controls all of it for a while, so pick someone the group trusts.</li>
+    <li>In the old vault, send 0.01 ZEC to that wallet first. Tap <b>New payment</b>, enter the address, and tap <b>Propose payment</b> after the review. The others tap <b>Approve</b>.</li>
+    <li>When it arrives, send the rest. There is no button for the full balance. Enter the available amount less the fee: leaving 0.0001 ZEC covers most vaults.</li>
+    <li>Check that the old vault’s balance is 0, or too small to matter. Look for money that is still confirming.</li>
+    <li>Update Zafe on every phone and <a href="/docs/create-a-vault">create a new vault</a>. Its <a href="/docs/what-is-zafe">balance and payments are public</a>, unlike the old one’s.</li>
+    <li>Send the money from the wallet in between to the new vault. That wallet must be able to pay the new vault’s address. Try a small amount first.</li>
+  </ol>
+
+  <h2>If it goes wrong</h2>
+  <dl class="doc-fixes">
+    <div><dt>Everyone approved, but it isn’t sent</dt><dd>Open the payment and tap <b>Send now</b>, <b>Collect signatures &amp; send</b> or <b>Resume sending</b>. If someone doesn’t answer, tap <b>Start over with other signers</b>.</dd></div>
+    <div><dt>It expired</dt><dd>Nothing left the vault. Tap <b>Propose again</b>.</dd></div>
+    <div><dt>Your phone already updated</dt><dd>Don’t uninstall or clear Zafe. Restore your backup in Zafe 0.1.31 on another phone. The older version is on <a href="https://github.com/zafe-cash/zafe/releases">GitHub</a>.</dd></div>
+    <div><dt>Your phone updated and you have no backup</dt><dd>The other signers can still move the money if there are enough of them on 0.1.31. If not, keep the phone as it is and <a href="/support">write to us</a>.</dd></div>
+  </dl>
+</Doc>

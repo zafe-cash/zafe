@@ -19,8 +19,9 @@ import { problems } from '../../docs/troubleshooting';
 
   <h2 id="payment-waiting">A payment is waiting</h2>
   <p>
-    It needs enough members to approve. Notifications can be late, so ask them. If it
-    expires, tap <strong>Propose again</strong>. <a href="/docs/waiting-and-expired">Waiting and expired payments</a>.
+    It needs more approvals, or it is over the vault’s spending limit and goes out on the day shown.
+    Notifications can be late, so ask the others. If it expires, whoever proposed it taps
+    <strong>Propose again</strong>. <a href="/docs/waiting-and-expired">Follow or cancel a payment</a>.
   </p>
 
   <h2 id="lost-phone">Someone lost their device</h2>
@@ -32,8 +33,9 @@ import { problems } from '../../docs/troubleshooting';
 
   <h2 id="update">Zafe says to update</h2>
   <p>
-    Update from Google Play, or install the newest APK. Everyone in the vault should
-    update, and after NU8 on December 17 everyone must. <a href="/docs/updates">Updates</a>.
+    Update from Google Play, or install the newest APK. Everyone in the vault should update.
+    <a href="/docs/updates">Updates</a>. If your vault is from Zafe 0.1.31 or earlier,
+    <a href="/docs/old-vaults">move the money out</a> first.
   </p>
 
   <h2 id="sync">Sync fails</h2>
@@ -61,16 +63,14 @@ import { problems } from '../../docs/troubleshooting';
     <div><dt>Server not trusted</dt><dd>The server shows another history, or other members, than this device saw, so Zafe won’t use it. Check with the others. If they agree the server is right, tap <strong>Follow the server instead</strong>; if not, move to another server.</dd></div>
     <div><dt>History damaged</dt><dd>This device’s saved copy is damaged. If another member’s app works normally, tap <strong>Follow the server instead</strong>.</dd></div>
     <div><dt>Server outdated</dt><dd>Ask whoever runs it to update it, or move to another server.</dd></div>
-    <div><dt>Update needed</dt><dd>The server or another member uses a newer Zafe. <a href="/docs/updates">Update</a>.</dd></div>
+    <div><dt>Update needed · Update Zafe</dt><dd>The server or another member uses a newer Zafe. <a href="/docs/updates">Update</a>.</dd></div>
     <div><dt>Can’t reach Zcash server · Server behind · Wrong network</dt><dd>A problem with this device’s Zcash server. Wait, or tap <strong>Zcash server</strong> and pick another.</dd></div>
     <div><dt>Tor couldn’t connect</dt><dd>Nothing is sent. Tap <strong>Try again</strong>, or turn off <a href="/docs/tor">Tor</a>.</dd></div>
-    <div><dt>Storage problem</dt><dd>This device couldn’t read the vault’s wallet data. Keys and funds are safe; the data can be rebuilt. Tap <strong>Try again</strong>; if it stays, write to us.</dd></div>
   </dl>
 
   <h2 id="move">A move doesn’t finish</h2>
   <ul>
     <li>Waiting for members: on the Server screen, tap <strong>Nudge</strong> next to each one who hasn’t moved.</li>
-    <li><strong>Move to another server</strong> is off: the screen names who must update Zafe first.</li>
     <li>“Two moves were found”: ask your group which server to use.</li>
     <li>“This move expired”: moves last 14 days. Start a new one.</li>
   </ul>

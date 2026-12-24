@@ -7,16 +7,27 @@ import Shot from '../../components/Shot.astro';
   <p>
     Every vault has one server, shared by all its members. It passes encrypted messages
     between their devices and keeps the vault’s history, so everyone sees the same
-    payments. It is not the <strong>Zcash server</strong> (Settings, <strong>This phone</strong>), which each
-    device uses to read the blockchain.
+    payments.
   </p>
 
-  <h2>What a server sees</h2>
+  <h2>What it sees</h2>
   <ul>
     <li>Sees: each member’s public keys, encrypted messages with their size and time, and the devices’ IP addresses unless they <a href="/docs/tor">use Tor</a>.</li>
     <li>Never sees: keys, balances, amounts, addresses or memos. It can’t spend, and it can’t make a device sign anything that device didn’t check.</li>
     <li>Can: delay or drop messages, or go offline. Payments then wait; funds stay safe. Each device keeps its own copy of the history, so a server that loses or changes it is caught.</li>
   </ul>
+
+  <p>
+    A vault’s balance and payments are <a href="/docs/what-is-zafe">public on the blockchain</a>. A server
+    that sees only encrypted messages doesn’t learn which vault on chain is yours from them.
+  </p>
+
+  <h2>The Zcash server is another one</h2>
+  <p>
+    Each device also uses a <strong>Zcash server</strong> to read the blockchain and send payments. Zafe asks
+    it for the vault’s payments by address, so it learns the vault’s address, and your IP address unless
+    you use Tor. Change it in <strong>Settings</strong>, <strong>Zcash server</strong>.
+  </p>
 
   <h2>Zafe’s server or another</h2>
   <ul>

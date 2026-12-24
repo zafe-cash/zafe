@@ -6,17 +6,24 @@ import Doc from '../../layouts/Doc.astro';
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>On Home, tap <strong>Receive</strong>.</li>
+    <li>If it asks, tap <strong>Back up now</strong>. The address shows on this phone once your key is backed up.</li>
     <li>Show the QR code, or tap <strong>Share vault address</strong> or <strong>Copy vault address</strong>.</li>
     <li>The payment shows on Home and in <strong>Activity</strong>, first as <strong>Pending</strong>, then <strong>Confirmed</strong>.</li>
   </ol>
-  <p>
-    The vault has one shielded address, the same on every member’s device. Receiving needs
-    no approval. The payer needs a Zcash wallet that can pay a shielded address.
-  </p>
+  <p>Every signer’s phone shows the same address. Receiving needs no approval.</p>
+
+  <h2>Before you share the address</h2>
+  <ul>
+    <li>Anyone who has it can see the vault’s balance and payments.</li>
+    <li>It is a new kind of Zcash address, with post-quantum keys. The payer’s wallet must support it. If it refuses the address, the payer needs another wallet.</li>
+    <li>Payments to a vault carry no message.</li>
+    <li>The address changes when <a href="/docs/change-signers">the signers change</a>. Give the new one to whoever pays you. Money sent to the old one stays behind until the signers move it, and sometimes they can’t.</li>
+  </ul>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>The payment doesn’t show</dt><dd>Pull down on Home to check again. A new vault’s first sync can take a few minutes. Tap the status at the top of Home to see whether something failed.</dd></div>
-    <div><dt>You want to check the address with a co-signer</dt><dd>Read the last characters to each other from your own devices, not from a message.</dd></div>
+    <div><dt>“This address is being replaced”</dt><dd>A change of signers is under way. Wait until it is done, then share the new address.</dd></div>
+    <div><dt>You want to check the address with another signer</dt><dd>Read the last characters to each other from your own phones, not from a message.</dd></div>
   </dl>
 </Doc>
