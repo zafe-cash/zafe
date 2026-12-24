@@ -2,6 +2,7 @@ import '../core/formatting/member_label.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/amount_display.dart';
 import '../features/proposals/proposal_status.dart' show needsMyAction;
+import '../rust/api/members.dart' as rust_members;
 import '../rust/api/payments.dart' as rust;
 import '../rust/api/vault_ops.dart' as rust;
 
@@ -185,11 +186,27 @@ SeenSnapshot snapshotOf(
   },
 };
 
+int changeStepsWaiting(List<rust_members.MemberChangeInfo> changes) => changes
+    .where(
+      (c) =>
+          !c.isPutAway &&
+          switch (c.action) {
+            rust_members.MemberChangeAction.compareWords ||
+            rust_members.MemberChangeAction.saveAndBackUp => true,
+            rust_members.MemberChangeAction.approve => c.blockers.isEmpty,
+            rust_members.MemberChangeAction.follow => c.canFollow,
+            _ => false,
+          },
+    )
+    .length;
+
 int actionableCount(
   List<rust.ProposalInfo> proposals, {
   int? height,
   rust.PolicyInfo? policy,
+  List<rust_members.MemberChangeInfo> changes = const [],
 }) =>
+    changeStepsWaiting(changes) +
     proposals.where((p) => needsMyAction(p, height: height)).length +
     (policy?.changes
             .where((c) => !c.accepted && !c.lapsed && !c.approvedByMe)

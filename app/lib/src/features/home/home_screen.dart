@@ -3,7 +3,7 @@ import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip, joinWaitingProvider;
+    show JoinBackupCard, JoinWaitingStrip, notASignerYet;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -239,7 +239,6 @@ class HomeView extends ConsumerWidget {
             key: 'change:${card.id}',
             title: card.title,
             detail: card.detail,
-            ring: card.ring,
             icon: AppIcons.users,
             route: '/signers/change/${card.id}',
           ),
@@ -357,9 +356,10 @@ class HomeView extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.s),
-                      if (vault.balance?.totalZat == BigInt.zero &&
-                          held == null &&
-                          !(ref.watch(joinWaitingProvider).value ?? false))
+                      if (notASignerYet(ref))
+                        const SizedBox.shrink()
+                      else if (vault.balance?.totalZat == BigInt.zero &&
+                          held == null)
                         AppButton(
                           expand: true,
                           onPressed: () => context.push('/receive'),
@@ -434,6 +434,14 @@ class HomeView extends ConsumerWidget {
                       for (final late in changes.late)
                         if (late.isStuck) ...[
                           AlertCard(lateTitle(late), body: lateBody(late)),
+                          const SizedBox(height: AppSpacing.md),
+                        ] else if (!late.canSign &&
+                            late.movePayment == null) ...[
+                          InfoStrip(
+                            lateTitle(late),
+                            body: lateBody(late),
+                            icon: AppIcons.time,
+                          ),
                           const SizedBox(height: AppSpacing.md),
                         ],
                       for (final notice in notices) ...[
@@ -554,6 +562,7 @@ class HomeView extends ConsumerWidget {
                         clock: clock,
                         policy: policy,
                         funded: funded,
+                        changes: changes.changes,
                       ),
                     ],
                   ),
@@ -627,7 +636,9 @@ class _Payments extends StatelessWidget {
     this.clock,
     this.policy,
     this.funded = false,
+    this.changes = const [],
   });
+  final List<rust_members.MemberChangeInfo> changes;
   final PolicyInfo? policy;
   final ProposalsState proposals;
   final ReceivedState received;
@@ -639,12 +650,15 @@ class _Payments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final items = withLapsed(
-      mergeActivity([
-        for (final p in proposals.items)
-          if (inRecent(p, clock)) p,
-      ], received.items),
-      policy,
+    final items = withChanges(
+      withLapsed(
+        mergeActivity([
+          for (final p in proposals.items)
+            if (inRecent(p, clock)) p,
+        ], received.items),
+        policy,
+      ),
+      changes,
     ).take(kRecentActivityLimit).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(

@@ -246,6 +246,41 @@ class MemberChangeActions {
     return true;
   }
 
+  Future<rust.MemberChangePreview> preview({
+    required List<String> leaving,
+    required int joining,
+    required int threshold,
+  }) => rust.previewMemberChange(
+    source: _source,
+    lightwalletdUrl: _url,
+    leaving: leaving,
+    joining: joining,
+    threshold: threshold,
+  );
+
+  Future<void> putAway(String changeId) async {
+    await rust.putMemberChangeAway(
+      source: _source,
+      lightwalletdUrl: _url,
+      id: changeId,
+    );
+    await _changed();
+  }
+
+  Future<List<String>> combine() async {
+    final payments = await rust.combineCoins(
+      source: _source,
+      lightwalletdUrl: _url,
+    );
+    await _changed();
+    return payments;
+  }
+
+  Future<bool> backedUp() async {
+    final id = _ref.read(vaultProvider).activeId;
+    return id != null && (await VaultSummaries.read(id)).backedUp;
+  }
+
   Future<List<String>> moveLate() async {
     final payments = await rust.moveLateCoins(
       source: _source,
@@ -255,6 +290,19 @@ class MemberChangeActions {
     return payments;
   }
 }
+
+typedef ChangePlan = ({String leaving, int joining, int threshold});
+
+final changePreviewProvider = FutureProvider.autoDispose
+    .family<rust.MemberChangePreview, ChangePlan>(
+      (ref, plan) => ref
+          .read(memberChangeActionsProvider)
+          .preview(
+            leaving: plan.leaving.isEmpty ? const [] : plan.leaving.split(','),
+            joining: plan.joining,
+            threshold: plan.threshold,
+          ),
+    );
 
 final changeInviteProvider = FutureProvider.autoDispose.family<String?, String>(
   (ref, id) => ref.read(memberChangeActionsProvider).invite(id),

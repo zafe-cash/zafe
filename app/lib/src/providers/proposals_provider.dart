@@ -7,6 +7,7 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../notifications/vault_updates.dart' show actionableCount;
+import 'member_changes_provider.dart';
 import '../notifications/vault_watch.dart' show recordSeen, reregisterPush;
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
@@ -216,7 +217,12 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     unawaited(
       VaultSummaries.write(
         id,
-        actionable: actionableCount(items, height: _height, policy: policy),
+        actionable: actionableCount(
+          items,
+          height: _height,
+          policy: policy,
+          changes: ref.read(memberChangesProvider).changes,
+        ),
       ),
     );
   }

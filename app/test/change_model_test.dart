@@ -1,98 +1,75 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
+import 'package:zafe/src/notifications/vault_updates.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
-ChangeInput _in(
-  rust.MemberChangeInfo c, {
-  String who = me,
-  int? waitDays = 2,
-}) => ChangeInput(
+const _twoDays = 172800;
+
+ChangeInput _in(rust.MemberChangeInfo c, {String who = me}) => ChangeInput(
   change: c,
   me: who,
   names: names,
   clock: clockAt(),
-  waitDays: waitDays,
   vaultName: 'Grants',
 );
 
 void main() {
   test('headlines say who joins and leaves, and the new size', () {
     expect(
-      changeHeadline(_in(change('a', joiners: [joiner(key: null)]))),
+      changeHeadline(_in(change('a', joining: 1))),
       'A new signer replaces Ravi',
     );
     expect(changeHeadline(_in(change('a'))), 'Ravi leaves');
     expect(
-      changeHeadline(
-        _in(
-          change('a', leaving: [], joiners: [joiner(key: null)], newMembers: 4),
-        ),
-      ),
+      changeHeadline(_in(change('a', leaving: [], joining: 1))),
       'A new signer joins',
     );
     expect(changeHeadline(_in(change('a'), who: ravi)), 'You leave');
+    expect(
+      changeHeadline(_in(change('a', leaving: [ravi, maya], joining: 1))),
+      'Ravi and Maya leave, a new signer joins',
+    );
     expect(sizeLine(change('a', joining: 1)), 'Still 2 of 3 to send');
-    expect(
-      changeHeadline(
-        _in(
-          change(
-            'a',
-            joining: 1,
-            newMembers: 3,
-            joiners: [
-              joiner(),
-              joiner(key: maya),
-            ],
-          ),
-        ),
-      ),
-      'A new signer replaces Ravi',
+    expect(sizeLine(change('a')), '2 of 2 to send, now 2 of 3');
+  });
+
+  test('the seat count comes from the bridge, not the room', () {
+    final crowded = change(
+      'a',
+      joining: 1,
+      joiners: [
+        joiner(),
+        joiner(key: maya),
+      ],
     );
-    expect(
-      sizeLine(change('a', newThreshold: 2, newMembers: 2)),
-      '2 of 2 to send, now 2 of 3',
-    );
+    expect(changeHeadline(_in(crowded)), 'A new signer replaces Ravi');
   });
 
   test('proposer waiting for the newcomer: show the invite, may take back', () {
-    final m = changePage(
-      _in(
-        change(
-          'a',
-          stage: rust.MemberChangeStage.waitingForJoiners,
-          action: rust.MemberChangeAction.waitForJoiners,
-          joiners: [
-            joiner(key: null, state: rust.JoinerState.invited, words: null),
-          ],
-          canTakeBack: true,
-        ),
-      ),
+    final c = change(
+      'a',
+      stage: rust.MemberChangeStage.waitingForJoiners,
+      action: rust.MemberChangeAction.waitForJoiners,
+      joiners: [
+        joiner(key: null, state: rust.JoinerState.invited, words: null),
+      ],
+      canTakeBack: true,
     );
-    expect(m.stripTitle, 'Waiting for 1 to join');
-    expect(m.primary, const ChangeButton(ChangeAct.showInvite, 'Show invite'));
-    expect(m.secondary, const ChangeButton(ChangeAct.takeBack, 'Take back'));
-  });
-
-  test('another signer waiting sees no invite button', () {
-    final m = changePage(
-      _in(
-        change(
-          'a',
-          proposer: maya,
-          stage: rust.MemberChangeStage.waitingForJoiners,
-          action: rust.MemberChangeAction.waitForJoiners,
-          joiners: [
-            joiner(key: null, state: rust.JoinerState.invited, words: null),
-          ],
-        ),
-      ),
+    final mine = changePage(_in(c));
+    expect(mine.stripTitle, 'Waiting for 1 to join');
+    expect(
+      mine.primary,
+      const ChangeButton(ChangeAct.showInvite, 'Show invite'),
     );
-    expect(m.primary, isNull);
-    expect(m.secondary, isNull);
+    expect(mine.secondary, const ChangeButton(ChangeAct.takeBack, 'Take back'));
+    final other = changePage(_in(c, who: maya));
+    expect(other.primary, isNull);
+    expect(other.stripBody, endsWith('has the invite.'));
+    expect(changeCard(_in(c))!.needsMe, isFalse);
   });
 
   test('words come first, then the backup, then approve', () {
@@ -112,27 +89,35 @@ void main() {
         change(
           'a',
           action: rust.MemberChangeAction.saveAndBackUp,
-          joiners: [joiner(words: null, confirmed: true)],
+          joiners: [joiner(confirmed: true)],
         ),
       ),
     );
-    expect(backup.primary!.act, ChangeAct.backUp);
-    expect([for (final s in backup.steps) s.done], [true, false, false]);
+    expect(backup.primary, const ChangeButton(ChangeAct.backUp, 'Back up now'));
     final approve = changePage(
       _in(
         change(
           'a',
           action: rust.MemberChangeAction.approve,
-          joiners: [joiner(words: null, confirmed: true)],
+          joiners: [joiner(confirmed: true, state: rust.JoinerState.ready)],
           ready: [me, maya, nina],
+          waitSecs: _twoDays,
+          approveBy: heightAt(goesOut),
         ),
       ),
     );
     expect(approve.primary, const ChangeButton(ChangeAct.approve, 'Approve'));
     expect([for (final s in approve.steps) s.done], [true, true, false]);
     expect(approve.stripTitle, 'Moves when 2 of 3 approve');
-    expect(approve.stripBody, startsWith('142.3748'));
-    expect(approve.stripBody, contains('moves after the policy\'s wait.'));
+    expect(approve.stripBody, contains('moves about 2 days later.'));
+    expect(approve.stripBody, contains('Approve by'));
+  });
+
+  test('the wait is the bridge\'s, in hours or days', () {
+    expect(waitText(BigInt.zero), 'at once');
+    expect(waitText(BigInt.from(3600)), 'about 1 hour later');
+    expect(waitText(BigInt.from(86400)), 'about 24 hours later');
+    expect(waitText(BigInt.from(_twoDays)), 'about 2 days later');
   });
 
   test('what moves and what stays are separate amounts', () {
@@ -141,53 +126,85 @@ void main() {
         change(
           'a',
           action: rust.MemberChangeAction.approve,
+          joining: 1,
           moving: 42.3748,
           leftBehind: 100,
         ),
-        waitDays: null,
       ),
     );
     expect(m.stripBody, startsWith('42.3748'));
     expect(m.stripBody, contains('moves at once.'));
     expect(m.stripBody, contains('100'));
     expect(m.stripBody, endsWith('approvals to move.'));
-    final unknown = changePage(
-      ChangeInput(
-        change: change('a', action: rust.MemberChangeAction.approve),
-        me: me,
-        names: names,
-        clock: clockAt(),
-        policyKnown: false,
-      ),
-    );
-    expect(unknown.stripBody, matches(RegExp(r'^142\.3748 \w+ moves\.')));
   });
 
   test('money that would be stuck is said plainly, once', () {
     final c = change(
       'a',
       action: rust.MemberChangeAction.approve,
+      leaving: [ravi, maya],
+      joining: 1,
       moving: 0,
       leftBehind: 20,
       stuck: 20,
       lateCanFollow: false,
     );
     final stuck = changeWarnings(_in(c));
-    expect(stuck, hasLength(2));
     expect(stuck.first, startsWith('20'));
     expect(stuck.first, endsWith('can\'t be moved by the signers who stay.'));
     expect(
-      stuck.last,
+      stuck[1],
       'Money sent to the old address after this can\'t be moved.',
     );
     final body = changePage(_in(c)).stripBody!;
     expect(body, startsWith('No money moves.'));
     expect(body, isNot(contains('stays')));
-    expect(changeWarnings(_in(change('a'))), isEmpty);
-    expect(
-      changeWarnings(_in(change('a', newThreshold: 2, newMembers: 2))).single,
-      startsWith('Every signer must approve every payment.'),
+    expect(changeWarnings(_in(change('a', joining: 1))), isEmpty);
+  });
+
+  test('something in the way: no approve, each item with its way out', () {
+    final c = change(
+      'a',
+      action: rust.MemberChangeAction.approve,
+      leaving: [ravi, maya],
+      joining: 1,
+      lateCanFollow: false,
+      blockers: [blocker()],
     );
+    final m = changePage(_in(c));
+    expect(m.primary, isNull);
+    expect(m.stripTitle, 'Can\'t be approved yet');
+    expect(m.note, kStallNote);
+    expect(changeCard(_in(c))!.needsMe, isFalse);
+    BlockerLine line(rust.MemberChangeBlocker b) =>
+        blockerLine(b, clock: clockAt(), approvals: 2);
+    expect(line(blocker()).act, BlockerAct.openPayment);
+    expect(line(blocker()).title, startsWith('An approved 80'));
+    final settling = line(
+      blocker(
+        state: rust.MemberChangeBlockerState.settling,
+        clearAt: heightAt(goesOut),
+      ),
+    );
+    expect(settling.act, BlockerAct.wait);
+    expect(settling.body, contains('Clear ${dayOf(goesOut)}'));
+    expect(
+      line(
+        blocker(
+          kind: rust.MemberChangeBlockerKind.earlierMoney,
+          state: rust.MemberChangeBlockerState.moveItFirst,
+        ),
+      ).act,
+      BlockerAct.moveLate,
+    );
+    final coins = line(
+      blocker(
+        kind: rust.MemberChangeBlockerKind.tooManyCoins,
+        state: rust.MemberChangeBlockerState.combineCoins,
+      ),
+    );
+    expect(coins.act, BlockerAct.combine);
+    expect(coins.body, 'Combine them first: 2 approvals, no wait.');
   });
 
   test('approved: the day it moves, no new payments, k can cancel', () {
@@ -196,17 +213,15 @@ void main() {
         change(
           'a',
           stage: rust.MemberChangeStage.waiting,
-          action: rust.MemberChangeAction.nothing,
+          joining: 1,
           approvals: [me, maya],
           movesAt: heightAt(goesOut),
         ),
       ),
     );
     expect(m.stripTitle, 'Vault moves ${dayOf(goesOut)}');
-    expect(
-      m.stripBody,
-      endsWith('moves after the policy\'s wait. No new payments until it has.'),
-    );
+    expect(m.stripBody, endsWith('moves. No new payments until it has.'));
+    expect(m.steps, isEmpty);
     expect(m.primary, isNull);
     expect(
       m.secondary,
@@ -214,18 +229,31 @@ void main() {
     );
   });
 
-  test('done: the stayer switches with a tap; the leaver is told', () {
-    final stay = changePage(
+  test('done: the switch only when the bridge says it can', () {
+    final early = change(
+      'a',
+      stage: rust.MemberChangeStage.done,
+      action: rust.MemberChangeAction.follow,
+      joining: 1,
+      followsAt: heightAt(goesOut),
+    );
+    final wait = changePage(_in(early));
+    expect(wait.primary, isNull);
+    expect(wait.stripBody, 'This phone can switch ${dayOf(goesOut)}.');
+    expect(changeCard(_in(early))!.needsMe, isFalse);
+    final ready = changePage(
       _in(
         change(
           'a',
           stage: rust.MemberChangeStage.done,
           action: rust.MemberChangeAction.follow,
+          joining: 1,
+          canFollow: true,
         ),
       ),
     );
     expect(
-      stay.primary,
+      ready.primary,
       const ChangeButton(ChangeAct.follow, 'Switch to the new vault'),
     );
     final left = changePage(
@@ -239,8 +267,6 @@ void main() {
       ),
     );
     expect(left.headline, 'You left Grants');
-    expect(left.sub, 'Your key still opens the old address. Keep your backup.');
-    expect(left.primary, isNull);
     expect(left.secondary!.act, ChangeAct.removeVault);
   });
 
@@ -251,7 +277,8 @@ void main() {
           'a',
           action: rust.MemberChangeAction.approve,
           proposer: maya,
-          joiners: [joiner(words: null, confirmed: true)],
+          joiners: [joiner(confirmed: true, state: rust.JoinerState.ready)],
+          ready: [me, maya, nina],
         ),
         who: ravi,
       ),
@@ -265,87 +292,112 @@ void main() {
     expect(m.primary!.act, ChangeAct.approve);
   });
 
-  test('waiting to join: who has the invite, and words once all joined', () {
-    final other = changePage(
+  test('ended: taken back, called off and lapsed; they can be put away', () {
+    final back = change('a', stage: rust.MemberChangeStage.takenBack);
+    expect(changePage(_in(back)).stripTitle, 'Taken back');
+    expect(changePage(_in(back)).secondary!.act, ChangeAct.putAway);
+    expect(changeCard(_in(back)), isNull);
+    final called = changePage(
       _in(
         change(
           'a',
-          proposer: maya,
-          stage: rust.MemberChangeStage.waitingForJoiners,
-          action: rust.MemberChangeAction.waitForJoiners,
-          joiners: [
-            joiner(key: null, state: rust.JoinerState.invited, words: null),
-          ],
+          stage: rust.MemberChangeStage.calledOff,
+          action: rust.MemberChangeAction.approve,
+          ready: [me, maya],
+          approvals: [maya, ravi],
         ),
       ),
     );
-    expect(other.stripTitle, 'Waiting for 1 to join');
-    expect(other.stripBody, endsWith('has the invite.'));
-    final joined = changePage(
+    expect(called.stripTitle, 'Called off: nothing moved');
+    expect(called.stripBody, endsWith('Approve again to go ahead.'));
+    expect(called.primary!.act, ChangeAct.approve);
+    expect(called.secondary!.act, ChangeAct.putAway);
+    expect(called.steps.last.detail, isNull);
+    final lapsed = changePage(
       _in(
         change(
           'a',
-          stage: rust.MemberChangeStage.waitingForJoiners,
-          action: rust.MemberChangeAction.waitForJoiners,
-          joiners: [joiner(words: null, confirmed: true)],
+          stage: rust.MemberChangeStage.lapsed,
+          action: rust.MemberChangeAction.waitForOthers,
+          ready: [me, maya],
         ),
       ),
     );
-    expect(joined.stripTitle, 'Waiting for safety words');
-    expect(joined.primary, isNull);
-  });
-
-  test('taken back and called off say nothing moved', () {
-    for (final (stage, title) in [
-      (rust.MemberChangeStage.takenBack, 'Taken back'),
-      (rust.MemberChangeStage.calledOff, 'Called off'),
-    ]) {
-      final m = changePage(_in(change('a', stage: stage)));
-      expect(m.stripTitle, title);
-      expect(m.stripBody, 'Nothing moved.');
-      expect(m.primary, isNull);
-      expect(m.secondary, isNull);
-      expect(changeCard(_in(change('a', stage: stage))), isNull);
-    }
-  });
-
-  test('Home card: needs me only when there is something to do', () {
-    final ask = changeCard(
-      _in(change('a', action: rust.MemberChangeAction.approve)),
+    expect(lapsed.stripTitle, 'Not finished: nothing moved');
+    expect(lapsed.stripBody, endsWith('It can be approved again.'));
+    final away = change(
+      'a',
+      stage: rust.MemberChangeStage.lapsed,
+      isPutAway: true,
     );
-    expect(ask!.needsMe, isTrue);
-    final wait = changeCard(
-      _in(
+    expect(changeLive(away), isFalse);
+    expect(changeCard(_in(away)), isNull);
+  });
+
+  test('a rival of a change that went ahead asks for nothing', () {
+    final m = changePage(
+      _in(change('a', action: rust.MemberChangeAction.nothing)),
+    );
+    expect(m.primary, isNull);
+    expect(m.stripTitle, 'Nothing to do here');
+  });
+
+  test('the badge counts steps that wait for this phone', () {
+    expect(
+      changeStepsWaiting([
+        change('a', action: rust.MemberChangeAction.approve),
         change(
-          'a',
-          stage: rust.MemberChangeStage.waiting,
-          movesAt: heightAt(goesOut),
+          'b',
+          action: rust.MemberChangeAction.approve,
+          blockers: [blocker()],
         ),
-      ),
+        change('c', action: rust.MemberChangeAction.waitForOthers),
+        change(
+          'd',
+          stage: rust.MemberChangeStage.done,
+          action: rust.MemberChangeAction.follow,
+        ),
+        change(
+          'e',
+          stage: rust.MemberChangeStage.done,
+          action: rust.MemberChangeAction.follow,
+          canFollow: true,
+        ),
+        change(
+          'f',
+          action: rust.MemberChangeAction.compareWords,
+          isPutAway: true,
+        ),
+      ]),
+      2,
     );
-    expect(wait!.needsMe, isFalse);
-    expect(wait.title, 'Vault moves ${dayOf(goesOut)}');
   });
 
-  test('late money: movable or stuck, with the numbers', () {
-    final movable = rust.LateCoinsInfo(
+  test('late money: movable, asked, not this phone\'s, or stuck', () {
+    rust.LateCoinsInfo late({
+      bool stuck = false,
+      bool canSign = true,
+      String? asked,
+    }) => rust.LateCoinsInfo(
       address: 't3old',
       amountZat: zat(0.5),
-      holders: 2,
+      holders: stuck ? 1 : 2,
       required_: 2,
-      isStuck: false,
-      canSign: true,
+      isStuck: stuck,
+      canSign: canSign,
+      movePayment: asked,
     );
-    expect(lateTitle(movable), endsWith('arrived at the old address'));
-    final stuck = rust.LateCoinsInfo(
-      address: 't3old',
-      amountZat: zat(0.5),
-      holders: 1,
-      required_: 2,
-      isStuck: true,
-      canSign: true,
+    expect(lateTitle(late()), endsWith('is at an old address'));
+    expect(lateBody(late()), '2 of the signers who stayed can move it here.');
+    expect(lateBody(late(asked: 'p1')), 'Its move is waiting for approvals.');
+    expect(
+      lateBody(late(canSign: false)),
+      'Signers who were in the vault before the change can move it here.',
     );
-    expect(lateTitle(stuck), endsWith('at an old address can\'t be moved'));
-    expect(lateBody(stuck), 'It needs 2 of its signers. Only 1 stayed.');
+    expect(lateTitle(late(stuck: true)), endsWith('can\'t be moved'));
+    expect(
+      lateBody(late(stuck: true)),
+      'It needs 2 of its signers. Only 1 stayed.',
+    );
   });
 }

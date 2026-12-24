@@ -144,22 +144,6 @@ String zafeErrorMessage(
   };
 }
 
-enum InTheWayKind { payment }
-
-class InTheWayItem {
-  const InTheWayItem(this.kind, this.id);
-  final InTheWayKind kind;
-  final String id;
-}
-
-List<InTheWayItem> inTheWay(ZafeError error) =>
-    error.kind == ZafeErrorKind.paymentsInTheWay
-    ? [
-        for (final id in error.message.split(' '))
-          if (id.isNotEmpty) InTheWayItem(InTheWayKind.payment, id),
-      ]
-    : const [];
-
 String _host(String url) => Uri.tryParse(url)?.authority ?? url;
 
 String _server(ZafeEndpoint endpoint) => switch (endpoint) {

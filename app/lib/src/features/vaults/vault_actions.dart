@@ -97,16 +97,19 @@ Future<void> confirmRemoveVault(
   required String name,
   int? threshold,
   bool linked = false,
+  String? body,
 }) async {
   final remove = await showAppConfirm(
     context,
     title: linked ? 'Remove $name from $thisDevice?' : 'Remove "$name"?',
-    body: linked
-        ? 'It can be linked again from your phone.'
-        : threshold == null
-        ? '$thisDeviceTitle leaves the setup.'
-        : 'This deletes your key from $thisDevice. If fewer than '
-              '$threshold signers keep theirs, the funds are lost for good.',
+    body:
+        body ??
+        (linked
+            ? 'It can be linked again from your phone.'
+            : threshold == null
+            ? '$thisDeviceTitle leaves the setup.'
+            : 'This deletes your key from $thisDevice. If fewer than '
+                  '$threshold signers keep theirs, the funds are lost for good.'),
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );

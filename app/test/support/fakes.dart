@@ -104,6 +104,13 @@ class JoiningVaultState extends FakeVaultState {
   rust.VaultSummary? get summary => null;
 }
 
+class JoinedVaultState extends FakeVaultState {
+  JoinedVaultState({super.held});
+
+  @override
+  String? get invite => 'zafe-join-v1:abc';
+}
+
 class FakeVault extends VaultNotifier {
   FakeVault(this.fake, {this.created});
   final VaultState fake;
@@ -549,7 +556,13 @@ members_api.MemberChangeInfo change(
   bool canTakeBack = false,
   int newThreshold = 2,
   int? newMembers,
-  int joining = 0,
+  int? joining,
+  List<members_api.MemberChangeBlocker> blockers = const [],
+  int waitSecs = 0,
+  bool canFollow = false,
+  int? followsAt,
+  bool isPutAway = false,
+  int? approveBy,
 }) => members_api.MemberChangeInfo(
   id: id,
   proposer: proposer,
@@ -566,9 +579,7 @@ members_api.MemberChangeInfo change(
   newThreshold: newThreshold,
   newMembers:
       newMembers ??
-      members3.length -
-          leaving.length +
-          (joiners.isEmpty ? joining : joiners.length),
+      members3.length - leaving.length + (joining ?? joiners.length),
   everyoneMustApprove: newThreshold == (newMembers ?? 3) && newMembers != null,
   ready: ready,
   readyNeeded: newThreshold,
@@ -578,12 +589,14 @@ members_api.MemberChangeInfo change(
   leftBehindZat: zat(leftBehind),
   lateCoinsCanFollow: lateCanFollow,
   stuckIfApprovedZat: zat(stuck),
-  blockers: const [],
-  joining: joining,
-  waitBlocks: 0,
-  waitSecs: BigInt.zero,
-  canFollow: false,
-  isPutAway: false,
+  blockers: blockers,
+  joining: joining ?? joiners.length,
+  waitBlocks: waitSecs ~/ 25,
+  waitSecs: BigInt.from(waitSecs),
+  canFollow: canFollow,
+  followsAtHeight: followsAt,
+  isPutAway: isPutAway,
+  approveByHeight: approveBy,
   canTakeBack: canTakeBack,
   action: action,
 );
@@ -621,9 +634,16 @@ class RecordingChangeActions implements MemberChangeActions {
     this.calls, {
     this.failWith,
     this.followed = true,
-    this.failApproveOnce,
+    this.previewOf,
+    this.isBackedUp = true,
   });
-  Object? failApproveOnce;
+  final members_api.MemberChangePreview Function(
+    List<String> leaving,
+    int joining,
+    int threshold,
+  )?
+  previewOf;
+  final bool isBackedUp;
   final List<String> calls;
   final Object? failWith;
   final bool followed;
@@ -666,10 +686,6 @@ class RecordingChangeActions implements MemberChangeActions {
   @override
   Future<void> approve(String id) async {
     calls.add('approve change');
-    if (failApproveOnce case final error?) {
-      failApproveOnce = null;
-      throw error;
-    }
     _maybeFail();
   }
 
@@ -697,6 +713,38 @@ class RecordingChangeActions implements MemberChangeActions {
     _maybeFail();
     return const ['p9'];
   }
+
+  @override
+  Future<members_api.MemberChangePreview> preview({
+    required List<String> leaving,
+    required int joining,
+    required int threshold,
+  }) async =>
+      previewOf?.call(leaving, joining, threshold) ??
+      members_api.MemberChangePreview(
+        everyoneMustApprove: false,
+        lateCoinsCanFollow: true,
+        stuckIfApprovedZat: BigInt.zero,
+        waitBlocks: 0,
+        waitSecs: BigInt.zero,
+        blockers: const [],
+      );
+
+  @override
+  Future<void> putAway(String id) async {
+    calls.add('put away');
+    _maybeFail();
+  }
+
+  @override
+  Future<List<String>> combine() async {
+    calls.add('combine');
+    _maybeFail();
+    return const ['c1'];
+  }
+
+  @override
+  Future<bool> backedUp() async => isBackedUp;
 }
 
 List<Override> changeOverrides({
@@ -705,7 +753,8 @@ List<Override> changeOverrides({
   List<String>? calls,
   Object? failWith,
   bool followed = true,
-  Object? failApproveOnce,
+  members_api.MemberChangePreview Function(List<String>, int, int)? previewOf,
+  bool isBackedUp = true,
 }) => [
   memberChangesProvider.overrideWith(() => FakeChanges(changes, late)),
   memberChangeActionsProvider.overrideWith(
@@ -713,7 +762,8 @@ List<Override> changeOverrides({
       calls ?? [],
       failWith: failWith,
       followed: followed,
-      failApproveOnce: failApproveOnce,
+      previewOf: previewOf,
+      isBackedUp: isBackedUp,
     ),
   ),
 ];
@@ -770,5 +820,45 @@ List<Override> joinOverrides({
     (Ref ref) =>
         FakeJoinActions(calls ?? [], peers: peers, failWith: failWith)
           ..confirmed = confirmed,
+  ),
+];
+
+members_api.MemberChangeBlocker blocker({
+  members_api.MemberChangeBlockerKind kind =
+      members_api.MemberChangeBlockerKind.payment,
+  members_api.MemberChangeBlockerState state =
+      members_api.MemberChangeBlockerState.canGoOut,
+  String id = 'w',
+  num amount = 80,
+  int? clearAt,
+}) => members_api.MemberChangeBlocker(
+  kind: kind,
+  id: id,
+  amountZat: zat(amount),
+  state: state,
+  clearAtHeight: clearAt,
+);
+
+members_api.MemberChangePreview previewWith({
+  bool everyone = false,
+  bool lateCanFollow = true,
+  num stuck = 0,
+  int waitSecs = 0,
+  List<members_api.MemberChangeBlocker> blockers = const [],
+}) => members_api.MemberChangePreview(
+  everyoneMustApprove: everyone,
+  lateCoinsCanFollow: lateCanFollow,
+  stuckIfApprovedZat: zat(stuck),
+  waitBlocks: waitSecs ~/ 25,
+  waitSecs: BigInt.from(waitSecs),
+  blockers: blockers,
+);
+
+List<Override> seatOverrides({
+  bool inEffect = true,
+  List<String> over = const [],
+}) => [
+  seatProvider.overrideWith(
+    (ref) async => SeatState(inEffect: inEffect, over: over),
   ),
 ];

@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
-import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -178,7 +177,9 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         changes.changes
             .where((c) => changeCard(changeInputOf(ref, c))?.needsMe ?? false)
             .length +
-        changes.late.where((l) => !l.isStuck).length;
+        changes.late
+            .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
+            .length;
     final stacks = waiting >= NeedsYou.stackFrom;
     if (!stacks && _open) _open = false;
     var first = true;
@@ -300,7 +301,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
       for (final late in changes.late)
-        if (!late.isStuck)
+        if (!late.isStuck && (late.canSign || late.movePayment != null))
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
         RequestCard(
@@ -736,9 +737,7 @@ class _LateCardState extends ConsumerState<_LateCard> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is ZafeError && e.kind == ZafeErrorKind.tooFewOldKeys
-              ? 'Only signers who were in the vault before the change can move this.'
-              : zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
+          () => _error = zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
         );
       }
     } finally {
@@ -749,13 +748,22 @@ class _LateCardState extends ConsumerState<_LateCard> {
   @override
   Widget build(BuildContext context) {
     final late = widget.late;
+    final asked = late.movePayment;
     return RequestCard(
       tileKey: ref.watch(vaultProvider).myKeyHex ?? '',
       who: lateTitle(late),
       detail: lateBody(late),
-      action: _busy ? 'Moving…' : 'Move it here',
-      onTap: () {},
-      onAction: _busy ? null : () => unawaited(_move()),
+      action: asked != null
+          ? 'Review'
+          : _busy
+          ? 'Moving…'
+          : 'Move it here',
+      onTap: asked == null ? () {} : () => openProposal(context, asked),
+      onAction: asked != null
+          ? () => openProposal(context, asked)
+          : _busy
+          ? null
+          : () => unawaited(_move()),
       error: _error,
     );
   }

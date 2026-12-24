@@ -90,6 +90,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           members: info.members,
           creatorHex: info.proposer,
           relayUrl: info.relayUrl,
+          policy: info.policy,
         );
       }
       return rust.parseInvite(invite: invite);

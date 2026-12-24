@@ -19,9 +19,9 @@ import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
-import '../payments/payment_widgets.dart' show AlertCard;
+import '../payments/payment_widgets.dart' show AlertCard, InfoStrip;
 import '../signers/change_model.dart' show changeHoldsPayments;
-import '../signers/join_change_screen.dart' show joinWaitingProvider;
+import '../signers/join_change_screen.dart' show notASignerYet;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -33,6 +33,18 @@ class ReceiveScreen extends ConsumerWidget {
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
+    if (notASignerYet(ref)) {
+      return const ZafeScreen(
+        title: 'Receive',
+        children: [
+          InfoStrip(
+            'Not a signer yet',
+            body: 'The address shows once the signers have approved.',
+            icon: AppIcons.users,
+          ),
+        ],
+      );
+    }
     final found = ref.watch(vaultAddressProvider);
     final address = found.value;
     if (address == null) {
@@ -73,12 +85,6 @@ class ReceiveScreen extends ConsumerWidget {
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (ref.watch(joinWaitingProvider).value ?? false)
-          const AlertCard(
-            'The signers haven\'t approved yet',
-            body:
-                'Don\'t give out this address until the vault\'s money has arrived.',
-          ),
         if (held case final change?)
           AlertCard(
             change.stage == MemberChangeStage.done
@@ -143,6 +149,9 @@ class ReceiveScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.base),
         AppButton(
           expand: true,
+          variant: held == null
+              ? AppButtonVariant.primary
+              : AppButtonVariant.secondary,
           onPressed: () => SharePlus.instance.share(ShareParams(text: address)),
           leading: const AppIcon(AppIcons.share, size: 20),
           child: const Text('Share vault address'),

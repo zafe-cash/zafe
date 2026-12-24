@@ -3,7 +3,9 @@ import 'package:flutter/widgets.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile/mobile_list_row.dart';
+import '../../rust/api/members.dart' as rust_members;
 import '../../rust/api/vault_log.dart' as rust;
+import '../signers/change_model.dart' show changeEnded, endedTitle;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../received/received_row.dart';
 import 'package:go_router/go_router.dart';
@@ -60,6 +62,33 @@ class PolicyLapsedActivity extends ActivityItem {
   DateTime? get time => change.createdAt == BigInt.zero
       ? null
       : DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000);
+}
+
+class SignerChangeActivity extends ActivityItem {
+  const SignerChangeActivity(this.change);
+  final rust_members.MemberChangeInfo change;
+
+  @override
+  DateTime? get time => change.createdAt == BigInt.zero
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000);
+}
+
+List<ActivityItem> withChanges(
+  List<ActivityItem> items,
+  List<rust_members.MemberChangeInfo> changes,
+) {
+  final out = [...items];
+  for (final change in changes) {
+    final ended =
+        changeEnded(change) ||
+        change.stage == rust_members.MemberChangeStage.done;
+    if (!ended) continue;
+    final row = SignerChangeActivity(change);
+    final at = out.indexWhere((x) => _key(x) < _key(row));
+    at < 0 ? out.add(row) : out.insert(at, row);
+  }
+  return out;
 }
 
 List<ActivityItem> withLapsed(
@@ -131,6 +160,16 @@ class ActivityRow extends StatelessWidget {
           : momentOfSeconds(change.createdAt),
       icon: AppIcons.cross,
       onTap: () => context.push('/spending-policy/change/${change.id}'),
+    ),
+    SignerChangeActivity(:final change) => StatusRow(
+      title: endedTitle(change),
+      detail: change.createdAt == BigInt.zero
+          ? ''
+          : momentOfSeconds(change.createdAt),
+      icon: change.stage == rust_members.MemberChangeStage.done
+          ? AppIcons.users
+          : AppIcons.cross,
+      onTap: () => context.push('/signers/change/${change.id}'),
     ),
     final RelayMovedActivity moved => MobileListRow(
       leading: const AppIcon(AppIcons.endpoint, size: 20),

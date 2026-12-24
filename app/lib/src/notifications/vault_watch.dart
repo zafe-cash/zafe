@@ -25,6 +25,7 @@ import '../core/config/endpoints.dart';
 import '../rust/api/app.dart' show initStorage;
 import '../rust/api/payments.dart' as rust;
 import '../rust/api/link.dart' as rust_link;
+import '../rust/api/members.dart' as rust_members;
 import '../features/link/link_records.dart';
 import '../rust/api/tor.dart';
 import '../rust/api/vault.dart' as rust_vault;
@@ -597,9 +598,23 @@ Future<void> _checkVault(
     } catch (e) {
       debugPrint('policy read failed: ${describeError(e)}');
     }
+    var changes = const <rust_members.MemberChangeInfo>[];
+    try {
+      changes = await rust_members.memberChanges(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
+    } catch (e) {
+      debugPrint('member changes read failed: ${describeError(e)}');
+    }
     await VaultSummaries.write(
       v.id,
-      actionable: actionableCount(proposals, height: height, policy: policy),
+      actionable: actionableCount(
+        proposals,
+        height: height,
+        policy: policy,
+        changes: changes,
+      ),
     );
 
     final updates = vaultUpdates(

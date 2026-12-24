@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
-import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
@@ -180,56 +179,5 @@ void main() {
     expect(shown, contains('Keep your backup'));
     expect(find.text('Remove from this phone'), findsOneWidget);
     expect(find.text('Switch to the new vault'), findsNothing);
-  });
-
-  test('headline keeps sentence case after a comma', () {
-    final input = ChangeInput(
-      change: change('c1', leaving: const [ravi, maya], joiners: [joiner()]),
-      me: me,
-      names: names,
-      clock: null,
-      waitDays: null,
-      vaultName: 'Grants',
-    );
-    expect(changeHeadline(input), 'Ravi and Maya leave, a new signer joins');
-  });
-
-  test('a lapsed change says nothing moved and can be approved again', () {
-    final model = changePage(
-      ChangeInput(
-        change: change(
-          'c1',
-          stage: rust.MemberChangeStage.lapsed,
-          action: rust.MemberChangeAction.approve,
-        ),
-        me: me,
-        names: names,
-        clock: null,
-      ),
-    );
-    expect(model.stripTitle, 'Not finished: nothing moved');
-    expect(model.stripBody, endsWith('Approve again to go ahead.'));
-    expect(model.primary!.act, ChangeAct.approve);
-  });
-
-  test('once approved the steps are gone and only the cancel is left', () {
-    final model = changePage(
-      ChangeInput(
-        change: change(
-          'c1',
-          stage: rust.MemberChangeStage.waiting,
-          approvals: const [me, maya],
-          movesAt: 1000,
-        ),
-        me: me,
-        names: names,
-        clock: null,
-        waitDays: 2,
-        vaultName: 'Grants',
-      ),
-    );
-    expect(model.steps, isEmpty);
-    expect(model.primary, isNull);
-    expect(model.secondary!.act, ChangeAct.callOff);
   });
 }

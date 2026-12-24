@@ -18,6 +18,8 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../../providers/endpoints_provider.dart';
+import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
@@ -31,24 +33,33 @@ bool isJoinInvite(String? invite) =>
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
-String joinWaitingKey(String vaultId) => 'zafe_join_${vaultId}_waiting';
+class SeatState {
+  const SeatState({required this.inEffect, this.over = const []});
+  final bool inEffect;
+  final List<String> over;
+}
 
-final joinWaitingProvider = FutureProvider.autoDispose<bool>((ref) async {
-  final id = ref.watch(vaultProvider.select((v) => v.activeId));
-  if (id == null) return false;
-  final funded = ref.watch(
-    vaultProvider.select(
-      (v) => (v.balance?.totalZat ?? BigInt.zero) > BigInt.zero,
-    ),
-  );
-  final store = ZafeSecureStore.instance;
-  if (await store.readNote(joinWaitingKey(id)) == null) return false;
-  if (funded) {
-    await store.writeNote(joinWaitingKey(id), null);
-    return false;
+final seatProvider = FutureProvider.autoDispose<SeatState>((ref) async {
+  final vault = ref.watch(vaultProvider);
+  ref.watch(proposalsProvider.select((p) => p.refreshedAt));
+  final source = vault.source;
+  final invite = vault.invite;
+  if (!vault.isJoiningChange || vault.material == null || source == null) {
+    return const SeatState(inEffect: true);
   }
-  return true;
+  final url = ref.read(endpointsProvider).lightwalletdUrl;
+  if (await rust.seatInEffect(source: source, lightwalletdUrl: url)) {
+    return const SeatState(inEffect: true);
+  }
+  final says = await rust.joinRoomSays(seeds: vault.identity!, invite: invite!);
+  return SeatState(inEffect: says.isDone, over: says.over);
 });
+
+bool notASignerYet(WidgetRef ref) =>
+    ref.watch(
+      vaultProvider.select((v) => v.isJoiningChange && v.material != null),
+    ) &&
+    !(ref.watch(seatProvider).value?.inEffect ?? false);
 
 final joinPendingProvider = FutureProvider.autoDispose<bool>((ref) async {
   final id = ref.watch(vaultProvider.select((v) => v.activeId));
@@ -71,8 +82,6 @@ class JoinActions {
     );
     if (step.material case final material?) {
       await ZafeSecureStore.instance.writeNote(joinPendingKey(id), '1');
-      await ZafeSecureStore.instance.writeNote(joinWaitingKey(id), '1');
-      _ref.invalidate(joinWaitingProvider);
       await VaultSummaries.write(id, backedUp: false);
       await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
     }
@@ -382,12 +391,15 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
     super.dispose();
   }
 
-  bool get _waiting => ref.read(joinWaitingProvider).value ?? false;
-
   bool _answering = false;
 
   Future<void> _answer() async {
-    if (!_waiting || _answering) return;
+    final vault = ref.read(vaultProvider);
+    final waiting =
+        vault.isJoiningChange &&
+        vault.material != null &&
+        !(ref.read(seatProvider).value?.inEffect ?? true);
+    if (!waiting || _answering) return;
     if (GoRouter.of(context).state.matchedLocation != '/home') return;
     _answering = true;
     try {
@@ -400,17 +412,35 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
 
   @override
   Widget build(BuildContext context) {
-    if (!(ref.watch(joinWaitingProvider).value ?? false)) {
-      return const SizedBox.shrink();
+    if (!notASignerYet(ref)) return const SizedBox.shrink();
+    final over = ref.watch(seatProvider).value?.over ?? const <String>[];
+    if (over.isNotEmpty) {
+      final vault = ref.watch(vaultProvider);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: AlertCard(
+          'This change of signers is over',
+          body:
+              '${over.map(shortKey).join(', ')} said so. You didn\'t become a signer. Remove this vault.',
+          onTap: () => unawaited(
+            confirmRemoveVault(
+              context,
+              ref,
+              vaultId: vault.activeId!,
+              name: vault.summary?.name ?? 'this vault',
+            ),
+          ),
+        ),
+      );
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AppTappable(
         onTap: () => context.push('/join-words'),
         child: const InfoStrip(
-          'Waiting for the signers to approve',
+          'Not a signer yet',
           body:
-              'Until the vault\'s money arrives they may ask for your safety words.',
+              'The signers haven\'t approved. They may ask for your safety words.',
           icon: AppIcons.users,
         ),
       ),

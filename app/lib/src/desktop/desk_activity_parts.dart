@@ -184,6 +184,11 @@ class DeskActivityRow extends StatelessWidget {
         title = 'Policy change not approved';
         line = 'Nothing changed';
         faded = true;
+      case SignerChangeActivity():
+        icon = DeskIcons.clock;
+        title = 'Signer change';
+        line = '';
+        faded = true;
     }
     final when = deskWhen(
       item is ReceivedActivity && (item as ReceivedActivity).pending

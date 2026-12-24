@@ -11,7 +11,6 @@ import '../../core/formatting/member_label.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
-import '../../core/storage/vault_summaries.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
@@ -25,13 +24,10 @@ import '../../core/widgets/point_row.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
-import '../../providers/policy_provider.dart';
-import '../../providers/proposals_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' as rust;
-import '../payments/payment_page_model.dart' show zecText;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
@@ -39,15 +35,11 @@ import 'change_model.dart';
 
 ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
   final vault = ref.watch(vaultProvider);
-  final loaded = ref.watch(policyProvider);
-  final policy = loaded.value?.now;
   return ChangeInput(
     change: change,
     me: vault.myKeyHex,
     names: ref.watch(signerNamesProvider),
     clock: ref.watch(chainClockProvider),
-    waitDays: policy == null ? null : policy.delayDays + 1,
-    policyKnown: loaded.hasValue,
     vaultName:
         ref.watch(activeVaultNameProvider) ??
         vault.summary?.name ??
@@ -55,42 +47,70 @@ ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
   );
 }
 
-void showInTheWay(GlobalKey key) {
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final context = key.currentContext;
-    if (context != null && context.mounted) {
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.1,
-          duration: const Duration(milliseconds: 200),
-        ),
-      );
-    }
-  });
-}
+class Blockers extends ConsumerWidget {
+  const Blockers({super.key, required this.items, required this.approvals});
+  final List<rust.MemberChangeBlocker> items;
+  final int approvals;
 
-class InTheWay extends ConsumerWidget {
-  const InTheWay({super.key, required this.items});
-  final List<InTheWayItem> items;
+  Future<void> _act(BuildContext context, WidgetRef ref, BlockerAct act) async {
+    final moving = act == BlockerAct.moveLate;
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: moving ? 'Move this money to the vault' : 'Combine coins',
+      action: moving ? 'Move' : 'Combine',
+    )) {
+      throw const ActionCancelled();
+    }
+    final actions = ref.read(memberChangeActionsProvider);
+    final payments = moving
+        ? await actions.moveLate()
+        : await actions.combine();
+    if (context.mounted && payments.isNotEmpty) {
+      openProposal(context, payments.first);
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final proposals = ref.watch(proposalsProvider);
+    final clock = ref.watch(chainClockProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final item in items) ...[
-          switch (item.kind) {
-            InTheWayKind.payment => AlertCard(
-              proposals.byId(item.id) == null
-                  ? 'An approved payment is in the way'
-                  : 'An approved ${zecText(proposals.byId(item.id)!.totalZat)} payment is in the way',
-              body:
-                  'This change would leave its money stuck. Cancel it, or wait until it is paid; about 13 minutes after that is confirmed, try again.',
-              onTap: () => openProposal(context, item.id),
-            ),
-          },
+          Builder(
+            builder: (context) {
+              final line = blockerLine(
+                item,
+                clock: clock,
+                approvals: approvals,
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AlertCard(
+                    line.title,
+                    body: line.body,
+                    onTap: line.act == BlockerAct.openPayment
+                        ? () => openProposal(context, item.id)
+                        : null,
+                  ),
+                  if (line.act == BlockerAct.moveLate ||
+                      line.act == BlockerAct.combine) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    ActionButton(
+                      label: line.act == BlockerAct.moveLate
+                          ? 'Move it here'
+                          : 'Combine coins',
+                      variant: AppButtonVariant.secondary,
+                      resetAfterDone: true,
+                      onPressed: () => _act(context, ref, line.act),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
           const SizedBox(height: AppSpacing.s),
         ],
       ],
@@ -113,9 +133,13 @@ class ChangePlanScreen extends ConsumerStatefulWidget {
 
 class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
   int? _threshold;
-  List<InTheWayItem> _blocked = const [];
-  final _wayKey = GlobalKey();
   rust.MemberChangeProposed? _proposed;
+
+  ChangePlan _plan(int threshold) => (
+    leaving: widget.leaving.join(','),
+    joining: widget.joining,
+    threshold: threshold,
+  );
 
   Future<void> _propose(int threshold) async {
     if (!await confirmUnlock(
@@ -134,23 +158,9 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             joining: widget.joining,
             threshold: threshold,
           );
-      if (mounted) setState(() => _blocked = const []);
     } on ZafeError catch (e) {
-      final ids = inTheWay(e);
-      if (ids.isEmpty) {
-        if (e.kind == ZafeErrorKind.proposeChangeAgain) {
-          throw ZafeError(
-            kind: ZafeErrorKind.other,
-            message: e.message,
-            endpoint: e.endpoint,
-          );
-        }
-        rethrow;
-      }
-      if (mounted) {
-        setState(() => _blocked = ids);
-        showInTheWay(_wayKey);
-      }
+      if (e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
+      ref.invalidate(changePreviewProvider(_plan(threshold)));
       throw const ActionCancelled();
     }
   }
@@ -164,12 +174,12 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       return const ZafeScreen(title: 'Signers', children: []);
     }
     final names = ref.watch(signerNamesProvider);
-    final policy = ref.watch(policyProvider).value?.now;
     final me = vault.myKeyHex;
     final n = summary.members.length - widget.leaving.length + widget.joining;
     final k = (_threshold ?? summary.threshold).clamp(2, n < 2 ? 2 : n);
-    final stays = summary.members.length - widget.leaving.length;
-    final strands = stays < summary.threshold;
+    final found = ref.watch(changePreviewProvider(_plan(k)));
+    final preview = found.value;
+    final blocked = preview?.blockers.isNotEmpty ?? false;
     final title = widget.leaving.isEmpty
         ? 'Add a signer'
         : widget.joining == 0
@@ -189,13 +199,10 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_blocked.isNotEmpty)
-                  InTheWay(key: _wayKey, items: _blocked),
                 ActionButton(
                   label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
                   doneLabel: 'Proposed',
-                  errorFallback:
-                      'Couldn\'t propose this now. If the spending policy is changing, try again once it has.',
+                  enabled: preview != null && !blocked,
                   onPressed: () => _propose(k),
                   onDone: () {
                     final proposed = _proposed;
@@ -286,19 +293,30 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             ),
           ),
         ],
-        if (k == n && summary.threshold != summary.members.length) ...[
+        if (found.hasError && preview == null) ...[
           const SizedBox(height: AppSpacing.xs),
           PageNote(
-            'Every signer must approve every payment. One phone lost without a backup locks the vault.',
+            zafeErrorMessage(
+              found.error!,
+              fallback: 'Couldn\'t check this change. Try again.',
+            ),
             warning: true,
           ),
         ],
-        if (strands) ...[
-          const SizedBox(height: AppSpacing.xs),
-          PageNote(
-            'Fewer than ${summary.threshold} of today\'s signers stay, so money that reaches the old address later can\'t be moved.',
-            warning: true,
-          ),
+        if (preview != null) ...[
+          for (final warning in stayWarnings(
+            stuckZat: preview.stuckIfApprovedZat,
+            lateCoinsCanFollow: preview.lateCoinsCanFollow,
+            everyoneMustApprove: preview.everyoneMustApprove,
+          )) ...[const SizedBox(height: AppSpacing.s), AlertCard(warning)],
+          if (!preview.lateCoinsCanFollow) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const PageNote(kStallNote),
+          ],
+          if (blocked) ...[
+            const SizedBox(height: AppSpacing.s),
+            Blockers(items: preview.blockers, approvals: summary.threshold),
+          ],
         ],
         const SizedBox(height: AppSpacing.md),
         const PointRow(
@@ -308,11 +326,10 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         ),
         PointRow(
           icon: AppIcons.time,
-          title:
-              'The money moves after ${summary.threshold} of ${summary.members.length} approve',
-          body: policy == null
-              ? 'No new payments from approval until it has moved.'
-              : 'After the policy\'s wait. No new payments from approval until it has moved.',
+          title: preview == null || preview.waitSecs == BigInt.zero
+              ? 'The money moves when ${summary.threshold} of ${summary.members.length} approve'
+              : 'The money moves ${waitText(preview.waitSecs).replaceFirst(' later', '')} after ${summary.threshold} of ${summary.members.length} approve',
+          body: 'No new payments from approval until it has moved.',
         ),
         PointRow(
           icon: AppIcons.lock,
@@ -570,8 +587,6 @@ class ChangeScreen extends ConsumerStatefulWidget {
 }
 
 class _ChangeScreenState extends ConsumerState<ChangeScreen> {
-  List<InTheWayItem> _blocked = const [];
-  final _wayKey = GlobalKey();
   String? _note;
 
   @override
@@ -594,10 +609,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       await _actions.saveNext(widget.id);
       if (!mounted) return;
       await context.push('/export');
-      final id = ref.read(vaultProvider).activeId;
-      if (id == null || !(await VaultSummaries.read(id)).backedUp) {
-        throw const ActionCancelled();
-      }
+      if (!await _actions.backedUp()) throw const ActionCancelled();
       _backedUp = true;
     }
     await _actions.ready(widget.id);
@@ -611,22 +623,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       throw const ActionCancelled();
     }
     try {
-      try {
-        await _actions.approve(widget.id);
-      } on ZafeError catch (e) {
-        if (e.kind != ZafeErrorKind.saveNextVaultFirst) rethrow;
-        _backedUp = false;
-        await _backUp();
-        await _actions.approve(widget.id);
-      }
-      if (mounted) setState(() => _blocked = const []);
+      await _actions.approve(widget.id);
     } on ZafeError catch (e) {
-      final ids = inTheWay(e);
-      if (ids.isEmpty) rethrow;
-      if (mounted) {
-        setState(() => _blocked = ids);
-        showInTheWay(_wayKey);
-      }
+      if (e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
+      await ref.read(memberChangesProvider.notifier).refresh();
       throw const ActionCancelled();
     }
   }
@@ -687,7 +687,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             if (mounted) context.go('/home');
           },
         );
-      case ChangeAct.takeBack || ChangeAct.callOff || ChangeAct.removeVault:
+      case ChangeAct.takeBack ||
+          ChangeAct.callOff ||
+          ChangeAct.putAway ||
+          ChangeAct.removeVault:
         return const SizedBox.shrink();
     }
   }
@@ -731,6 +734,15 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             return false;
           },
         );
+      case ChangeAct.putAway:
+        return ActionButton(
+          label: b.label,
+          variant: AppButtonVariant.ghost,
+          onPressed: () => _actions.putAway(c.id),
+          onDone: () {
+            if (mounted && context.canPop()) context.pop();
+          },
+        );
       case ChangeAct.removeVault:
         return AppButton(
           expand: true,
@@ -743,6 +755,8 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                 ref,
                 vaultId: vault.activeId!,
                 name: vault.summary?.name ?? 'this vault',
+                body:
+                    'This deletes your key from this phone. Money still at the old address needs it: keep your backup.',
               ),
             );
           },
@@ -794,8 +808,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_blocked.isNotEmpty)
-                  InTheWay(key: _wayKey, items: _blocked),
                 if (_note case final note?) ...[
                   PageNote(note),
                   const SizedBox(height: AppSpacing.xs),
@@ -839,9 +851,17 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           body: model.stripBody,
           icon: model.stripIcon,
         ),
+        if (c.blockers.isNotEmpty && changeOpen(c)) ...[
+          const SizedBox(height: AppSpacing.s),
+          Blockers(items: c.blockers, approvals: c.oldThreshold),
+        ],
         for (final warning in model.warnings) ...[
           const SizedBox(height: AppSpacing.s),
           AlertCard(warning),
+        ],
+        if (model.note case final note?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          PageNote(note),
         ],
         if (c.leaving.isNotEmpty || c.joiners.any((j) => j.member != null)) ...[
           const SizedBox(height: AppSpacing.md),

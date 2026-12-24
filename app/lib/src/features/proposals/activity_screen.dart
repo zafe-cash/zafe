@@ -29,6 +29,7 @@ import '../../rust/api/vault_ops.dart' as rust;
 import 'activity_feed.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../home/home_model.dart';
 import '../home/home_parts.dart';
@@ -132,19 +133,22 @@ class ActivityScreen extends ConsumerWidget {
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         'The vault';
     final sections = activitySections(
-      withLapsed(
-        mergeActivity(
-          [
-            for (final p in proposals.items)
-              if (inRecent(p, clock)) p,
-          ],
-          received.items,
-          moves: [
-            for (final m in proposals.relayMoves)
-              RelayMovedActivity(vaultName: vaultName, record: m),
-          ],
+      withChanges(
+        withLapsed(
+          mergeActivity(
+            [
+              for (final p in proposals.items)
+                if (inRecent(p, clock)) p,
+            ],
+            received.items,
+            moves: [
+              for (final m in proposals.relayMoves)
+                RelayMovedActivity(vaultName: vaultName, record: m),
+            ],
+          ),
+          ref.watch(policyProvider).value,
         ),
-        ref.watch(policyProvider).value,
+        ref.watch(memberChangesProvider).changes,
       ),
     );
     return Scaffold(

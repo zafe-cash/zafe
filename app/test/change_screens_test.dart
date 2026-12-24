@@ -6,7 +6,6 @@ import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
-import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 
@@ -37,16 +36,26 @@ Future<List<String>> _open(
   List<ops.ProposalInfo> items = const [],
   Object? failWith,
   bool followed = true,
+  rust.MemberChangePreview Function(List<String>, int, int)? previewOf,
+  bool isBackedUp = true,
+  bool inEffect = true,
+  List<String> over = const [],
+  Map<String, Widget Function(GoRouterState)> more = const {},
 }) async {
   SharedPreferences.setMockInitialValues({});
   final calls = <String>[];
   await pumpRoute(
     tester,
     location: location,
-    routes: _routes(),
+    routes: {..._routes(), ...more},
     size: const Size(600, 2800),
     overrides: [
-      ...vaultOverrides(items: items, calls: calls, changes: false),
+      ...vaultOverrides(
+        items: items,
+        calls: calls,
+        changes: false,
+        vault: inEffect ? null : JoinedVaultState(),
+      ),
       ...homeOverrides(),
       ...changeOverrides(
         changes: changes,
@@ -54,7 +63,10 @@ Future<List<String>> _open(
         calls: calls,
         failWith: failWith,
         followed: followed,
+        previewOf: previewOf,
+        isBackedUp: isBackedUp,
       ),
+      ...seatOverrides(inEffect: inEffect, over: over),
     ],
   );
   await settleTaps(tester);
@@ -82,41 +94,55 @@ void main() {
     },
   );
 
-  testWidgets('remove: warns when every signer would have to approve', (
+  testWidgets('plan: warnings, wait and blockers come from the preview', (
     tester,
   ) async {
-    await _open(tester, '/signers/change?leave=$ravi');
+    final asked = <String>[];
+    final calls = await _open(
+      tester,
+      '/signers/change?leave=$ravi',
+      previewOf: (leaving, joining, k) {
+        asked.add('${leaving.length} $joining $k');
+        return previewWith(
+          everyone: true,
+          lateCanFollow: false,
+          stuck: 3,
+          waitSecs: 172800,
+          blockers: [blocker(id: 'p9')],
+        );
+      },
+    );
     final shown = shownText(tester);
+    expect(asked, contains('1 0 2'));
     expect(shown, contains('Remove Ravi'));
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Now 2 of 3'));
     expect(shown, contains('Every signer must approve every payment.'));
-    expect(find.text('Propose'), findsOneWidget);
-  });
-
-  testWidgets('a payment in the way is named and linked, nothing proposed', (
-    tester,
-  ) async {
-    final calls = await _open(
-      tester,
-      '/signers/change?leave=$ravi',
-      items: [
-        pay('p9', approvals: [maya, me], stage: ops.ProposalStage.waiting),
-      ],
-      failWith: const ZafeError(
-        kind: ZafeErrorKind.paymentsInTheWay,
-        message: 'p9',
-        endpoint: ZafeEndpoint.none,
-      ),
+    expect(shown, contains('can\'t be moved by the signers who stay.'));
+    expect(shown, contains('remove that signer alone first'));
+    expect(
+      shown,
+      contains('The money moves about 2 days after 2 of 3 approve'),
     );
-    await tester.tap(find.text('Propose'));
+    expect(shown, contains('An approved 80'));
+    await tester.tap(find.text('Propose'), warnIfMissed: false);
     await settleTaps(tester);
-    expect(shownText(tester), contains('payment is in the way'));
-    expect(find.textContaining('INVITE'), findsNothing);
-    expect(calls.where((c) => c.startsWith('propose')).length, 1);
+    expect(calls, isEmpty);
     await tester.tap(find.textContaining('payment is in the way'));
     await settleTaps(tester);
     expect(find.text('PAYMENT p9'), findsOneWidget);
+  });
+
+  testWidgets('plan: a clear preview says nothing extra and can be proposed', (
+    tester,
+  ) async {
+    final calls = await _open(tester, '/signers/change?leave=$ravi');
+    final shown = shownText(tester);
+    expect(shown, isNot(contains('Every signer must approve')));
+    expect(shown, contains('The money moves when 2 of 3 approve'));
+    await tester.tap(find.text('Propose'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose leave=1 join=0 k=2']);
   });
 
   testWidgets('change page: words first, opens the words screen', (
@@ -234,26 +260,135 @@ void main() {
     expect(calls, ['unlock', 'approve change']);
   });
 
-  testWidgets('approve refused by a payment in the way says which', (
+  testWidgets('in the way: shown before any tap, each with its way out', (
     tester,
   ) async {
-    final c = change('c1', action: rust.MemberChangeAction.approve);
-    await _open(
+    final c = change(
+      'c1',
+      action: rust.MemberChangeAction.approve,
+      leaving: [ravi, maya],
+      joining: 1,
+      lateCanFollow: false,
+      blockers: [
+        blocker(id: 'p9'),
+        blocker(
+          kind: rust.MemberChangeBlockerKind.tooManyCoins,
+          state: rust.MemberChangeBlockerState.combineCoins,
+          id: '',
+          amount: 0,
+        ),
+      ],
+    );
+    final calls = await _open(tester, '/signers/change/c1', changes: [c]);
+    final shown = shownText(tester);
+    expect(shown, contains('Can\'t be approved yet'));
+    expect(shown, contains('An approved 80'));
+    expect(shown, contains('Too many coins to move at once'));
+    expect(shown, contains('remove that signer alone first'));
+    expect(find.text('Approve'), findsOneWidget);
+    await tester.tap(find.text('Combine coins'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'combine']);
+    expect(find.text('PAYMENT c1'), findsOneWidget);
+  });
+
+  testWidgets('back up: saves the new vault, exports, then signs ready', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.saveAndBackUp,
+      joiners: [joiner(confirmed: true)],
+    );
+    final calls = await _open(
       tester,
       '/signers/change/c1',
       changes: [c],
-      failWith: const ZafeError(
-        kind: ZafeErrorKind.paymentsInTheWay,
-        message: 'p9',
-        endpoint: ZafeEndpoint.none,
-      ),
+      more: {
+        '/export': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => context.pop(),
+            child: const Text('SAVE BACKUP'),
+          ),
+        ),
+      },
     );
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Back up now'));
     await settleTaps(tester);
-    expect(shownText(tester), contains('payment is in the way'));
+    expect(calls, ['save next']);
+    await tester.tap(find.text('SAVE BACKUP'));
+    await settleTaps(tester);
+    expect(calls, ['save next', 'ready']);
   });
 
-  testWidgets('late money this phone can\'t sign for says who can', (
+  testWidgets('back up: leaving the export without a backup signs nothing', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.saveAndBackUp,
+    );
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [c],
+      isBackedUp: false,
+      more: {
+        '/export': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => context.pop(),
+            child: const Text('LEAVE'),
+          ),
+        ),
+      },
+    );
+    await tester.tap(find.text('Back up now'));
+    await settleTaps(tester);
+    await tester.tap(find.text('LEAVE'));
+    await settleTaps(tester);
+    expect(calls, ['save next']);
+    expect(find.text('Back up now'), findsOneWidget);
+  });
+
+  testWidgets('an ended change can be put away', (tester) async {
+    final c = change(
+      'c1',
+      stage: rust.MemberChangeStage.calledOff,
+      action: rust.MemberChangeAction.waitForOthers,
+    );
+    final calls = await _open(tester, '/signers/change/c1', changes: [c]);
+    expect(shownText(tester), contains('Called off: nothing moved'));
+    await tester.tap(find.text('Put away'));
+    await settleTaps(tester);
+    expect(calls, ['put away']);
+  });
+
+  testWidgets('late money already asked for opens its payment', (tester) async {
+    await _open(
+      tester,
+      '/home',
+      late: [
+        rust.LateCoinsInfo(
+          address: 't3old',
+          amountZat: zat(0.5),
+          holders: 2,
+          required_: 2,
+          isStuck: false,
+          canSign: true,
+          movePayment: 'p7',
+        ),
+      ],
+    );
+    expect(shownText(tester), contains('Its move is waiting for approvals.'));
+    expect(find.text('Move it here'), findsNothing);
+    await tester.tap(find.text('Review'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT p7'), findsOneWidget);
+  });
+
+  testWidgets('late money this phone holds no key for has no button', (
     tester,
   ) async {
     await _open(
@@ -266,22 +401,25 @@ void main() {
           holders: 2,
           required_: 2,
           isStuck: false,
-          canSign: true,
+          canSign: false,
         ),
       ],
-      failWith: const ZafeError(
-        kind: ZafeErrorKind.tooFewOldKeys,
-        message: '',
-        endpoint: ZafeEndpoint.none,
-      ),
     );
-    await tester.tap(find.text('Move it here'));
-    await settleTaps(tester);
     expect(
       shownText(tester),
-      contains('Only signers who were in the vault before the change'),
+      contains('Signers who were in the vault before the change can move it'),
     );
+    expect(find.text('Move it here'), findsNothing);
   });
+
+  testWidgets(
+    'Home: a newcomer whose seat isn\'t in effect can\'t pay or receive',
+    (tester) async {
+      await _open(tester, '/home', inEffect: false);
+      expect(find.text('New payment'), findsNothing);
+      expect(find.text('Receive'), findsNothing);
+    },
+  );
 
   testWidgets('stuck money is an alert on the request', (tester) async {
     final c = change(
@@ -297,24 +435,34 @@ void main() {
     );
   });
 
-  testWidgets('after the move a tap switches; too early says so', (
+  testWidgets('after the move: no switch until the bridge allows it', (
     tester,
   ) async {
     final c = change(
       'c1',
       stage: rust.MemberChangeStage.done,
       action: rust.MemberChangeAction.follow,
+      joining: 1,
     );
-    final calls = await _open(
-      tester,
-      '/signers/change/c1',
-      changes: [c],
-      followed: false,
+    await _open(tester, '/signers/change/c1', changes: [c]);
+    expect(find.text('Switch to the new vault'), findsNothing);
+    expect(shownText(tester), contains('This phone can switch'));
+  });
+
+  testWidgets('after the move: the switch asks to unlock, then switches', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      stage: rust.MemberChangeStage.done,
+      action: rust.MemberChangeAction.follow,
+      joining: 1,
+      canFollow: true,
     );
+    final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     await tester.tap(find.text('Switch to the new vault'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
-    expect(shownText(tester), contains('Not yet. Try again in a few minutes.'));
   });
 
   testWidgets('Home: a step that needs me is a card; moving stops payments', (
@@ -380,7 +528,7 @@ void main() {
       ],
     );
     final shown = shownText(tester);
-    expect(shown, contains('arrived at the old address'));
+    expect(shown, contains('is at an old address'));
     expect(shown, contains('at an old address can\'t be moved'));
     expect(shown, contains('Only 1 stayed.'));
     await tester.tap(find.text('Move it here'));
