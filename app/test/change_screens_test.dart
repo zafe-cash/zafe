@@ -2,12 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart'
+    show kSeatUnknown;
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 
@@ -43,6 +47,8 @@ Future<List<String>> _open(
   bool inEffect = true,
   List<String> over = const [],
   PastChangeStore? past,
+  List<rust.MemberChangeInfo>? next,
+  bool seatFails = false,
   Map<String, Widget Function(GoRouterState)> more = const {},
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -57,7 +63,7 @@ Future<List<String>> _open(
         items: items,
         calls: calls,
         changes: false,
-        vault: inEffect ? null : JoinedVaultState(),
+        vault: inEffect && !seatFails ? null : JoinedVaultState(),
       ),
       ...homeOverrides(),
       ...changeOverrides(
@@ -69,8 +75,9 @@ Future<List<String>> _open(
         previewOf: previewOf,
         isBackedUp: isBackedUp,
         past: past,
+        next: next,
       ),
-      ...seatOverrides(inEffect: inEffect, over: over),
+      ...seatOverrides(inEffect: inEffect, over: over, fails: seatFails),
     ],
   );
   await settleTaps(tester);
@@ -427,6 +434,111 @@ void main() {
       shownText(tester),
       contains('The change of signers isn\'t done yet'),
     );
+  });
+
+  rust.MemberChangeInfo cutting(num amount) => change(
+    'c1',
+    proposer: maya,
+    action: rust.MemberChangeAction.approve,
+    stuckAtOld: [stuckAfter(amount: amount)],
+  );
+
+  testWidgets('money cut off is shown first and approved with that amount', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [cutting(2)],
+    );
+    final shown = shownText(tester);
+    expect(
+      shown,
+      contains('2 $kZcashDefaultCurrencyTicker at an old address gets stuck'),
+    );
+    expect(shown, contains(compactAddress(oldAddress)));
+    expect(find.text('Move it first'), findsNothing);
+    await tester.tap(find.text('Approve').last);
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
+  });
+
+  testWidgets('more gets stuck meanwhile: the new amount, then a new tap', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [cutting(2)],
+      next: [cutting(3)],
+      failWith: ZafeError(
+        kind: ZafeErrorKind.stuckAmountChanged,
+        message: '${zat(3)}',
+        endpoint: ZafeEndpoint.none,
+      ),
+    );
+    await tester.tap(find.text('Approve').last);
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
+    final shown = shownText(tester);
+    expect(
+      shown,
+      contains('3 $kZcashDefaultCurrencyTicker at an old address gets stuck'),
+    );
+    expect(
+      shown,
+      contains(
+        'The amount changed: 3 $kZcashDefaultCurrencyTicker gets stuck.',
+      ),
+    );
+    await tester.tap(find.text('Approve').last);
+    await settleTaps(tester);
+    expect(calls.last, 'approve change seeing ${zat(3)}');
+    expect(shownText(tester), isNot(contains('The amount changed')));
+  });
+
+  testWidgets('money that can still move is offered before approving', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [cutting(2)],
+      late: [lateAt()],
+    );
+    await tester.tap(find.text('Move it first'));
+    await settleTaps(tester);
+    expect(calls.first, 'unlock');
+    expect(calls.last, 'move late');
+  });
+
+  testWidgets('the plan says what a removal cuts off and lets it go ahead', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      '/signers/change?leave=$ravi',
+      previewOf: (_, _, _) => previewWith(stuckAtOld: [stuckAfter()]),
+      late: [lateAt(move: 'p7')],
+    );
+    expect(
+      shownText(tester),
+      contains('2 $kZcashDefaultCurrencyTicker at an old address gets stuck'),
+    );
+    expect(find.text('Open its move'), findsOneWidget);
+    await tester.tap(find.text('Propose'));
+    await settleTaps(tester);
+    expect(calls, contains('propose leave=1 join=0 k=2'));
+  });
+
+  testWidgets('Home: a seat that couldn\'t be checked isn\'t called undone', (
+    tester,
+  ) async {
+    await _open(tester, '/home', seatFails: true);
+    final shown = shownText(tester);
+    expect(shown, contains(kSeatUnknown));
+    expect(shown, isNot(contains('isn\'t done yet')));
+    expect(find.text('Receive'), findsNothing);
   });
 
   testWidgets('stuck money is an alert on the request', (tester) async {

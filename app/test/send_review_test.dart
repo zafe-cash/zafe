@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -119,14 +121,40 @@ void main() {
       ],
     );
     final shown = shownText(tester);
-    expect(shown, contains('Finish cancelling the last payment first'));
-    expect(shown, contains('It pays the same address and can still go out'));
+    expect(shown, contains('Waiting for a cancel to confirm'));
+    expect(shown, contains('pays the same address'));
+    expect(shown, contains('You can propose this right after.'));
     await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, isEmpty);
-    await tester.tap(find.text('Finish cancelling the last payment first'));
+    await tester.tap(find.text('Waiting for a cancel to confirm'));
     await settleTaps(tester);
     expect(find.text('PAYMENT c1'), findsOneWidget);
+  });
+
+  testWidgets('it can be proposed by itself once the cancel confirms', (
+    tester,
+  ) async {
+    final calls = await _review(
+      tester,
+      quote: quoteOf(cancelFirst: 'c1'),
+      items: const [],
+    );
+    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Propose and approve')),
+    );
+    (container.read(proposalsProvider.notifier) as RecordingProposals)
+            .nextQuote =
+        quoteOf();
+    await tester.pump(const Duration(seconds: 11));
+    await settleTaps(tester);
+    expect(find.text('Waiting for a cancel to confirm'), findsNothing);
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 1']);
   });
 
   testWidgets('a second tap while proposing proposes nothing more', (

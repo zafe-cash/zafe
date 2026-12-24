@@ -33,6 +33,7 @@ import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
 import '../rust/frb_generated.dart';
 import '../providers/setup_step.dart';
+import '../providers/vault_reads.dart';
 import 'check_lock.dart';
 import 'actionable.dart';
 import 'notice_board.dart';
@@ -517,6 +518,28 @@ Future<void> _checkJoin(StoredVault v) async {
   }
 }
 
+Future<bool> _isSignerNow(
+  StoredVault v, {
+  required rust.VaultSource source,
+  required String vaultName,
+  required String lightwalletdUrl,
+}) async {
+  try {
+    if (await SeatInEffect.read(v.id)) return true;
+    final seat = await readSeat(
+      source: source,
+      seeds: v.identity!,
+      invite: v.invite!,
+      lightwalletdUrl: lightwalletdUrl,
+    );
+    if (seat.isIn) await tellVault(v.id, seatFacts(vaultName: vaultName));
+    return seat.isIn;
+  } catch (e) {
+    debugPrint('seat read failed: ${describeError(e)}');
+    return false;
+  }
+}
+
 Future<void> _checkVault(
   StoredVault v,
   bool hideAmounts,
@@ -546,12 +569,27 @@ Future<void> _checkVault(
         syncedAt: DateTime.now(),
       );
     } catch (_) {}
+    final vaultName = VaultName.display(
+      summary.name,
+      await VaultName.read(v.id),
+    );
+    final isJoiner = isJoinInvite(v.invite);
+    final isSigner =
+        !isJoiner ||
+        await _isSignerNow(
+          v,
+          source: source,
+          vaultName: vaultName,
+          lightwalletdUrl: lightwalletdUrl,
+        );
     List<rust.ReceivedInfo>? received;
     try {
-      received = await rust.receivedPayments(
-        source: source,
-        lightwalletdUrl: lightwalletdUrl,
-      );
+      if (isSigner) {
+        received = await rust.receivedPayments(
+          source: source,
+          lightwalletdUrl: lightwalletdUrl,
+        );
+      }
     } catch (_) {}
     List<rust.UnapprovedSpendInfo>? unapproved;
     try {
@@ -560,10 +598,6 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
-    final vaultName = VaultName.display(
-      summary.name,
-      await VaultName.read(v.id),
-    );
     final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
     if (log.updatedMaterial case final updated?) {
       await ZafeSecureStore.instance.writeMaterial(v.id, updated);
@@ -584,6 +618,16 @@ Future<void> _checkVault(
         ),
       );
       rethrow;
+    }
+    var atOldAddress = const <String>{};
+    try {
+      atOldAddress = await readOldAddressPayments(
+        source,
+        lightwalletdUrl,
+        proposals,
+      );
+    } catch (e) {
+      debugPrint('old address payments failed: ${describeError(e)}');
     }
     rust.PolicyInfo? policy;
     try {
@@ -607,6 +651,7 @@ Future<void> _checkVault(
       v.id,
       actionable: actionableCount(
         proposals,
+        atOldAddress: atOldAddress,
         height: balance?.height,
         policy: policy,
         changes: changes ?? const [],
@@ -623,6 +668,7 @@ Future<void> _checkVault(
       v.id,
       VaultFacts(
         proposals: proposals,
+        atOldAddress: atOldAddress,
         policy: policy,
         changes: changes,
         received: received,
@@ -632,7 +678,7 @@ Future<void> _checkVault(
         names: names,
         vaultName: vaultName,
         hideAmounts: hideAmounts,
-        joinedByChange: isJoinInvite(v.invite),
+        joinedByChange: isJoiner,
       ),
     );
     try {

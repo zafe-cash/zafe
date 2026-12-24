@@ -101,6 +101,8 @@ PaymentPageInput inputOf(
   List<rust.ProposalInfo> all = const [],
   String? cancelFailed,
   bool? replacesOld,
+  String? cancelFirst,
+  bool atOldAddress = false,
   ChainClock? clock,
 }) => PaymentPageInput(
   proposal: p,
@@ -111,4 +113,6 @@ PaymentPageInput inputOf(
   all: all,
   cancelFailed: cancelFailed,
   replacesOld: replacesOld,
+  cancelFirst: cancelFirst,
+  atOldAddress: atOldAddress,
 );

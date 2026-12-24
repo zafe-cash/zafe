@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/notifications/actionable.dart';
@@ -188,15 +189,6 @@ void main() {
     );
     expect(settling.act, BlockerAct.wait);
     expect(settling.body, contains('Clear ${dayOf(goesOut)}'));
-    expect(
-      line(
-        blocker(
-          kind: rust.MemberChangeBlockerKind.earlierMoney,
-          state: rust.MemberChangeBlockerState.moveItFirst,
-        ),
-      ).act,
-      BlockerAct.moveLate,
-    );
     final coins = line(
       blocker(
         kind: rust.MemberChangeBlockerKind.tooManyCoins,
@@ -205,6 +197,31 @@ void main() {
     );
     expect(coins.act, BlockerAct.combine);
     expect(coins.body, 'Combine them first: 2 approvals, no wait.');
+  });
+
+  test('money a change cuts off: how much, where, and whether it can move', () {
+    List<StuckLine> lines(List<rust.LateCoinsInfo> late, {bool can = true}) =>
+        stuckLines([stuckAfter()], late: late, canMove: can);
+    final now = lines([lateAt()]).single;
+    expect(
+      now.title,
+      '2 $kZcashDefaultCurrencyTicker at an old address gets stuck',
+    );
+    expect(now.address, oldAddress);
+    expect(now.offer, StuckOffer.move);
+    expect(now.body, contains('needs 2 of its signers and only 1 stays'));
+    final asked = lines([lateAt(move: 'm')]).single;
+    expect(asked.offer, StuckOffer.openMove);
+    expect(asked.movePayment, 'm');
+    for (final none in [
+      lines([lateAt()], can: false),
+      lines([lateAt(canSign: false)]),
+      lines([lateAt(address: 'other')]),
+      lines(const []),
+    ]) {
+      expect(none.single.offer, StuckOffer.none);
+      expect(none.single.body, contains('nobody can move it'));
+    }
   });
 
   test('approved: the day it moves, no new payments, k can cancel', () {

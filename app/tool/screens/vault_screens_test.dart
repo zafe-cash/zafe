@@ -41,6 +41,7 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -110,7 +111,17 @@ class _Case {
     this.vault,
     this.keyboard = false,
     this.quiet = false,
+    this.atOldAddress = const {},
+    this.next,
+    this.failChange,
+    this.seatFails = false,
+    this.again,
   });
+  final Set<String> atOldAddress;
+  final List<members.MemberChangeInfo>? next;
+  final Object? failChange;
+  final bool seatFails;
+  final rust.PaymentQuote? again;
   final bool quiet;
   final List<rust.UnapprovedSpendInfo> unapproved;
   final FakeVault Function()? vault;
@@ -230,6 +241,18 @@ final _strands = change(
   stuck: 0.5,
   lateCanFollow: false,
   waitSecs: _twoDays,
+);
+
+members.MemberChangeInfo _cutsOff(num amount) => change(
+  'c1',
+  proposer: maya,
+  action: members.MemberChangeAction.approve,
+  ready: [me, maya, nina],
+  moving: 100,
+  newMembers: 2,
+  waitSecs: _twoDays,
+  approveBy: heightAt(expires),
+  stuckAtOld: [stuckAfter(amount: amount)],
 );
 
 final _waiting = pay(
@@ -906,6 +929,126 @@ List<_Case> _cases() => [
     ],
   ),
   _Case('change-approve-stuck', '/signers/change/c1', changes: [_strands]),
+  _Case('change-old-stuck', '/signers/change/c1', changes: [_cutsOff(2)]),
+  _Case(
+    'change-old-movable',
+    '/signers/change/c1',
+    changes: [_cutsOff(2)],
+    late: [lateAt()],
+  ),
+  _Case(
+    'change-old-moving',
+    '/signers/change/c1',
+    changes: [_cutsOff(2)],
+    late: [lateAt(move: 'p7')],
+  ),
+  _Case(
+    'change-old-grew',
+    '/signers/change/c1',
+    changes: [_cutsOff(2)],
+    next: [_cutsOff(3.5)],
+    failChange: ZafeError(
+      kind: ZafeErrorKind.stuckAmountChanged,
+      message: '${zat(3.5)}',
+      endpoint: ZafeEndpoint.none,
+    ),
+    after: (t) async {
+      final button = find.widgetWithText(AppButton, 'Approve');
+      if (button.evaluate().isEmpty) {
+        await t.scrollUntilVisible(
+          button,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
+      await t.ensureVisible(button);
+      await t.tap(button);
+    },
+  ),
+  _Case(
+    'plan-old-stuck',
+    '/signers/change?leave=$ravi',
+    preview: previewWith(stuckAtOld: [stuckAfter()], waitSecs: _twoDays),
+    late: [lateAt()],
+  ),
+  _Case(
+    'home-old-payments',
+    '/home',
+    items: [
+      _waiting,
+      pay('o', amount: 15, memo: 'Hosting'),
+      _sent1,
+    ],
+    atOldAddress: {'w', 'o'},
+  ),
+  _Case(
+    'pay-old-waiting',
+    '/proposal/w',
+    items: [_waiting],
+    atOldAddress: {'w'},
+  ),
+  _Case('pay-old-open', '/proposal/a', items: [pay('a')], atOldAddress: {'a'}),
+  _Case(
+    'pay-old-cancelling',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me],
+        steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+    atOldAddress: {'a'},
+  ),
+  _Case(
+    'pay-again-waits',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me],
+        waits: false,
+        stage: rust.ProposalStage.stopped,
+        steps: [..._mine, step(rust.ProposalStep.takenBack, me, _cancelAt)],
+      ),
+      pay(
+        'c1',
+        amount: 15,
+        author: ravi,
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+      ),
+    ],
+    again: quoteOf(cancelFirst: 'c1'),
+  ),
+  _Case('request-moving', '/proposal/a', items: [pay('a')], changes: [_moving]),
+  const _Case(
+    'home-seat-unknown',
+    '/home',
+    joined: true,
+    seatFails: true,
+    total: 0,
+  ),
+  const _Case(
+    'receive-seat-unknown',
+    '/receive-real',
+    joined: true,
+    seatFails: true,
+    total: 0,
+  ),
+  const _Case(
+    'receive-seat-over',
+    '/receive-real',
+    joined: true,
+    inEffect: false,
+    over: [maya],
+    total: 0,
+  ),
+  const _Case('home-new-signer', '/home', joined: true, total: 0),
   _Case(
     'change-in-the-way',
     '/signers/change/c1',
@@ -946,12 +1089,6 @@ List<_Case> _cases() => [
           blocker(
             state: members.MemberChangeBlockerState.beingCancelled,
             clearAt: heightAt(goesOut),
-          ),
-          blocker(
-            kind: members.MemberChangeBlockerKind.earlierMoney,
-            state: members.MemberChangeBlockerState.moveItFirst,
-            id: 't3old',
-            amount: 2,
           ),
           blocker(
             kind: members.MemberChangeBlockerKind.tooManyCoins,
@@ -1652,12 +1789,16 @@ void main() {
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
+            atOldAddress: c.atOldAddress,
+            again: c.again,
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),
           ...changeOverrides(
             changes: c.changes,
             late: c.late,
+            next: c.next,
+            failWith: c.failChange,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
             past: MemoryPastChanges(c.past),
           ),
@@ -1675,7 +1816,11 @@ void main() {
                   ),
             }),
           ),
-          ...seatOverrides(inEffect: c.inEffect, over: c.over),
+          ...seatOverrides(
+            inEffect: c.inEffect,
+            over: c.over,
+            fails: c.seatFails,
+          ),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
           ...joinOverrides(peers: c.peers),

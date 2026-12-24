@@ -17,7 +17,9 @@ Prototype code: `app/tool/screens/ui3_*.dart` (real widgets; nothing in `app/lib
 | Cancel, payment that waits | "Cancel payment", any signer, at any number of approvals, the proposer too. It asks for the network cancel; every signer's phone adds its signature by itself. The cancel needs k signatures and must be mined. Until then the payment can still go out. |
 | Take back, payment that doesn't wait | The proposer, while nobody else approved. No network cancel exists for it until k approve. |
 | Propose again | Spends the old payment's money when it can, so only one of the two can go out. The quote says whether it does. |
-| While a payment is Cancelling | No "Propose again", and a new payment to the same address or needing its money is refused. One exception: the proposer of a waiting payment nobody else approved may propose again at once. |
+| While a payment is Cancelling | A new payment to the same address or needing its money waits until the cancel confirms, one block or so. "Propose again" is there but off, says so, and comes on by itself. |
+| Money a signer change cuts off | Warn, then allow (owner, 2026-12-24). The amount and the old address are on the plan and the change page before each signer approves; the approval carries the amount that was on screen. |
+| A payment still open at the old address after a switch | Nobody can approve it any more. One already approved still goes out, by itself. Cancel works as before. |
 | Policy change | Takes k. Stricter in every part: applies when approved. Looser, or off: applies on a date. Undoing a scheduled one takes k (propose the current policy again). One signer can't. |
 | Signer change | Screens wait for core. See 5.6. |
 | Dates | Payment dates run from the proposal. Every date is a block height turned into a day. |
@@ -120,30 +122,34 @@ word on screen.
 | `pay-waiting` | `Waiting` | Waiting | Goes out Thu, Dec 24 / Any signer can cancel. | `day(sends_at_height)`; fixed | Cancel payment (quiet, pinned) |
 | `pay-cancel-confirm` | tap on Cancel payment | (dialog) | Cancel this payment? / Maya and Ravi see that you asked. It can still go out until the cancel confirms. | fixed; other signers elsewhere | Cancel payment (destructive), Keep it. Layout in 5.9 |
 | `pay-cancel-failed` | `cancel_proposal` returned an error; stage still `Waiting` | Waiting | as `pay-waiting`, plus alert: The cancel wasn't sent / No connection. It still goes out Thu, Dec 24. | the call's `ZafeError`; `day(sends_at_height)` | **Try again** |
-| `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Waiting for Maya's or Ravi's phone / It signs by itself, usually within 15 minutes. It can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Note "Tell them only if it takes longer." and Tell them (quiet, shares a line). If `is_mine` and `approvals == [me]`: the note adds "If you propose again, only one of the two can go out." and Propose again (ghost) |
-| `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none |
+| `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Waiting for Maya's or Ravi's phone / It signs by itself, usually within 15 minutes. It can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Note "Tell them only if it takes longer." and Tell them (quiet, shares a line). If `is_mine`: the note adds "You can propose it again once the cancel confirms." and Propose again, off |
+| `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none; `is_mine`: Propose again, off, with "You can propose it again once the cancel confirms, usually within a minute or two." |
 | `pay-cancelled-by-me`, `pay-cancelled-by-other` | `Cancelled`, `canceller` set | Cancelled | It can't go out / Cancelled Dec 23, 14:31. | stage; `P.settled_time_secs` | Propose again (quiet): an ordinary new payment |
 | `pay-cancelled-no-name` | `Cancelled`, `nobody_asked_to_cancel` | Cancelled | same, plus alert: Not cancelled from Zafe / Ask Maya and Ravi. | `nobody_asked_to_cancel`; names elsewhere | none |
 | `pay-expired` | `Expired` | Expired | It can't go out / Expired Sat, Dec 26. | `day(expiry_height)` | Propose again (quiet) |
 | `pay-pair-lost` | `Lost`, `spender.kind` is `Payment` or `CancelOfPayment` | Not sent | It can't go out / Ravi's 15 ZEC went out instead, Dec 22, 16:05. | `spender.id` looked up in `list_proposals` for author and amount. The time: `P.settled_time_secs` | **Propose again** |
 | `pay-money-gone` | `Lost`, `spender.kind == Unknown` | Not sent | amount struck, alert: 100 ZEC left the vault outside Zafe / Dec 23, 14:31. Ask Maya and Ravi now. | `holds_zat`; the day from `unapproved_spends().mined_height` where `txid == spender.id`; names elsewhere. Opens the unapproved-spend alert | none |
-| `pay-dropped` | dropped by a signer change | Not sent | It can't go out / Dropped when the signers changed, Dec 24. | **NO SOURCE** (waits for core's signer changes) | Propose again |
+| `pay-dropped` | dropped by a signer change | Not sent | It can't go out / Dropped when the signers changed, Dec 24. | `spender.kind` is `MemberChange` | Propose again |
 | `pay-ready` | `Approved` and `sends_at_height <= B.height` | Ready to send | It hasn't gone out yet / Any signer can send it before Sat, Dec 26. | `day(expiry_height)` | **Send now** (`send_proposal`); Cancel payment (ghost) |
 | `pay-sending` | `Sending` | Sending | On its way / Sent Dec 24, 10:02. Not confirmed yet. | step `Sent`.at | none |
 | Sent | `Sent` | Sent | as shipped | `txid`, `tx_chain_facts(txid)` | as shipped |
 | `pay-sent-anyway` | `sent_anyway` | Sent anyway | alert: 80 ZEC went out / The cancel was too late, or another app sent it. Ask Maya and Ravi. | `sent_anyway`, `total_zat`; names elsewhere | none |
+| `pay-old-open` | `Open`, id in `payments_at_the_old_address` | Proposed | Can't be approved any more / The vault moved to a new address before it had its approvals. | the call | `is_mine`: **Propose again**; Cancel payment (quiet, when it waits) |
+| `pay-old-waiting`, `pay-old-cancelling` | waiting, approved or cancelling, same | as at this address | as at this address, plus "It pays from the old address." and, waiting, "Any signer from before the change can cancel." | the call | Cancel payment (quiet) |
+| `pay-again-waits` | a closed payment, `Q.cancel_first` set | its own | its own, plus which cancel it waits for and "You can propose again once that confirms." | `Q.cancel_first` looked up in `list_proposals` | Propose again, off until the quote changes (asked again on every new block and stage) |
+| `request-moving` | `Open`, a signer change holds the money | Pill "Can't be approved now" | The vault is moving to a new address. | `M.stage` | Approve off; Decline and Cancel payment as always |
 | `pay-pair` | `Open`, `competes_with` not empty | Proposed | Needs 1 more approval / Only this or Ravi's 15 ZEC can go out. | `competes_with[0]` looked up in `list_proposals` | Take back (ghost) |
 
 **Propose again.** The button calls `quote_payment` with the old payees when the page opens. If
 `Q.replaces` contains this payment: note "Proposing again replaces this one." above it. If not:
-"The old one can still go out until <`day(expiry_height)`>." While a payment is `Cancelling` the
-button is absent, except in the proposer's case in the table.
+"The old one can still go out until <`day(expiry_height)`>." While a cancel is on its way the
+button is off and says what it waits for.
 
-**A new payment refused while one is cancelling** (`review-cancelling-first`): alert "Finish
-cancelling the last payment first / It pays the same address and can still go out Thu, Dec 24.",
-tappable, opens that payment; "Propose and approve" disabled. From: `Q.cancel_first`, the id of the blocking payment (the quote's other fields are then empty). Was: no typed fact
-(`quote_payment` and `propose_payment` return only an error text). The app can find the cancelling
-payment itself: a `list_proposals` entry in `Cancelling` with the same address.
+**A new payment while one is cancelling** (`review-cancelling-first`): card "Waiting for a cancel to
+confirm / The payment being cancelled pays the same address. That usually takes a minute or two. You can
+propose this right after.", tappable, opens that payment; "Propose and approve" is off. The app asks for
+the quote again every 10 seconds and the button comes on by itself. From: `Q.cancel_first`. A refusal that
+arrives only at the tap (`propose_payment`) ends in the same card.
 
 Not stated on screen, to save words, and true: a cancel pays a fee and spends one coin; coins stay
 held a few minutes after a cancel is mined.
@@ -300,15 +306,15 @@ its Share button. The newcomer starts from Join a vault with the invite.
 
 | Side | State (`M.stage`, `M.action`) | Reached from | The screen says | The one action |
 |---|---|---|---|---|
-| Proposer | planning | Signers ▸ row menu or Add a signer | who leaves and joins, the "k of n to send" stepper, new address, "moves <`P.wait_secs`> after k of n approve"; from the preview: every signer must approve, money that would be stuck (`P.stuck_if_approved_zat`), later money can't be moved, each blocker | **Propose** / **Propose and invite** (unlock first; off while a blocker stands) |
+| Proposer | planning | Signers ▸ row menu or Add a signer | who leaves and joins, the "k of n to send" stepper, new address, "moves <`P.wait_secs`> after k of n approve"; from the preview: every signer must approve, money at an old address this change cuts off (`P.stuck_at_old`: amount, address, how many of its signers stay; **Move it first** or **Open its move** when `L.can_sign` or `L.move_payment` for that address), later money can't be moved, each blocker | **Propose** / **Propose and invite** (unlock first; off while a blocker stands) |
 | Proposer | `waitingForJoiners`, `waitForJoiners` | invite screen ▸ Done; later the change card | "Waiting for 1 to join. Send the invite only to them." | **Show invite** (kept on the phone, else rebuilt from the log); Take back |
 | Signer | `waitForJoiners`, nobody left to join | change page | "Waiting for safety words" | none |
 | Signer | `compareWords` | Home card "Someone joined" ▸ change page | the newcomer's key, tag "Not compared" | **Compare safety words** ▸ words screen: "ask for the words beside <my key>"; **They match** (unlock) / They differ |
 | Signer | They differ | words screen | proposer before the change is formed: removes the stranger; anyone else: "Don't approve. Tell <proposer>: only they can take this change back." | OK |
 | Staying signer | `saveAndBackUp` | change page | "Save your new backup. The vault gets new keys." | **Back up now** (Back up flow, then ready is signed) |
 | Signer | `waitForOthers` | change page / Home row | "Needs 1 more approval" or "Waiting for 1 more to save a backup", what moves, approve-by day | none; proposer: Take back while `M.can_take_back` |
-| Signer | `approve` | Home card ▸ change page | "Moves when k of n approve", `M.moving_zat` "about 2 days later" / "at once" (`M.wait_secs`), `M.left_behind_zat` stays, approve-by day; alerts: stuck amount, later money can't be moved, every signer must approve | **Approve** (unlock) |
-| Signer | `approve`, `M.blockers` not empty | the same | "Can't be approved yet", one alert per blocker: an approved payment (open it: cancel or wait), a payment being cancelled or settling (wait, with the day it clears), money at an earlier address (**Move it here**), too many coins (**Combine coins**: k approvals, no wait); when fewer than k stay: "If a signer who is leaving keeps holding this up, remove that signer alone first." | the blocker's own |
+| Signer | `approve` | Home card ▸ change page | "Moves when k of n approve", `M.moving_zat` "about 2 days later" / "at once" (`M.wait_secs`), `M.left_behind_zat` stays, approve-by day; alerts: money at an old address as on the plan, stuck amount, later money can't be moved, every signer must approve | **Approve** (unlock), with the amount on screen. If more gets stuck by then: "The amount changed: 3.5 ZEC gets stuck. Approve again if that is all right." and nothing is signed |
+| Signer | `approve`, `M.blockers` not empty | the same | "Can't be approved yet", one alert per blocker: an approved payment (open it: cancel or wait), a payment being cancelled or settling (wait, with the day it clears), too many coins (**Combine coins**: k approvals, no wait); when fewer than k stay: "If a signer who is leaving keeps holding this up, remove that signer alone first." | the blocker's own |
 | Leaver | `compareWords` / `approve` / `waitForOthers` | same cards | the same, headline "You leave" / "A new signer replaces you", "You would no longer be a signer. It can go ahead without you." (the second part when enough others are left), no backup step | the same action, quiet |
 | Signer | the first ask of a step (`compareWords`, `saveAndBackUp`, `approve`) | the page | "Zafe asks again when another signer acts, or on the last day." | **Not now** (ghost): kept on this phone, nothing is logged. The Home card becomes an In progress row until then |
 | Signer | `lapsed` / `calledOff` | Home card or row, Signers card | "Not finished: nothing moved. Its approval ran out of time." / "Cancelled: nothing moved. The signers cancelled it." | **Hide**; Approve again (quiet) when `M.action` says so |
@@ -321,7 +327,9 @@ its Share button. The newcomer starts from Join a vault with the invite.
 | Newcomer | words | joining screen | the words with the inviter, large; a row per other signer with that pair's words | **They match** (kept and sent on every poll) / Leave |
 | Newcomer | a key in the room says over | joining screen, Home | "<key> says this change is over. Ask the signer who invited you." (a claim: one note can be false) | They match stays; Leave |
 | Newcomer | material received | the joining screen goes to Home; Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
-| Newcomer | seat not in effect (`seat_in_effect` false and the room hasn't said done) | Home strip "The change of signers isn't done yet" ▸ Safety words; a warning on Receive. Hiding is built but off (`kSeatGates`) until core fixes the two facts; with it on: | "You become one when the change of signers is done"; no New payment, no Receive, no address, no signer actions; every signer's pair of words; the phone keeps answering word checks while Home is open | none |
+| Newcomer | seat not in effect (`seat_in_effect` false and the room hasn't said done) | Home strip "The change of signers isn't done yet" ▸ Safety words; Receive; New payment; the policy | "You become one when the change of signers is done"; no New payment, no Receive, no address, no signer actions; every signer's pair of words; the phone keeps answering word checks while Home is open | none |
+| Newcomer | the seat couldn't be checked (no connection, never seen in effect here) | the same places | "Couldn't check if you are a signer yet" | **Try again**. Once seen in effect the phone remembers it, so a working vault never falls back to this |
+| Newcomer | seat in effect | Home; one notice if the app was closed | the vault as every signer sees it | none |
 | Anyone current | late money, `L.can_sign` | Home card | "<amount> is at an old address. k of the signers who stayed can move it here." | **Move it here** (unlock, working state, opens the payment made) |
 | Anyone current | late money, `L.move_payment` set | Home card | "Its move is waiting for approvals." | Review (opens it) |
 | Anyone current | late money, not `L.can_sign` | Home strip | "Signers who were in the vault before the change can move it here." | none |
@@ -350,8 +358,8 @@ its Share button. The newcomer starts from Join a vault with the invite.
   every signer's pair, and its one button confirms the proposer's.
 - "They differ" removes the stranger only for the proposer and only before the change is formed.
 - The wait is `wait_secs` from the bridge ("about 2 days later"); the date shows once approved.
-- `change-ask-strands` is replaced: such a change is refused while a blocker stands, and otherwise
-  states the amount that would be stuck and that later money can't be moved.
+- `change-ask-strands` is replaced: money at an old address never blocks. The page says how much gets
+  stuck and where, offers to move it when that is possible, and lets the signer approve.
 - The signer who leaves is asked to compare words and approve like the others.
 - The switch to the new address is a tap, offered when the bridge allows it.
 - A new signer's phone shows no working vault until its seat is in effect.
@@ -406,6 +414,7 @@ unlocked app, and opens the item's page in its vault.
 | Money at an old address | who can sign for it, if nothing moves it yet | Money arrived at an old address | It stays there until someone acts |
 | Money received | everyone | Money received | People wait for it |
 | Setup or joining | that phone | Compare safety words / Your new vault is ready | It waits for them |
+| The change that lets a new signer in is done | the newcomer | You are now a signer. The change of signers is done. | They were told to wait. Not posted when they saw it in the app |
 
 Only in the app: votes and the approval count, sending before it is mined, a payment or change taken
 back, a signer change cancelled, steps others owe, blocked changes, stuck money, a policy change coming
@@ -496,8 +505,7 @@ Against `vault_ops.rs` at 8e3104f. Everything else in section 5 has a field.
 
 | Line on screen | Screens | What is missing |
 |---|---|---|
-| "Dropped when the signers changed, Dec 24" | `pay-dropped` | signer changes aren't in the bridge |
-| "Signers are changing / The policy can change after <date>." | policy editor | the same |
+| "Signers are changing / The policy can change after <date>." | policy editor | not built; core refuses the change meanwhile |
 | Home after a cold start with no connection ("Shown as of …") | `home-offline` | no stored overview. Built for a connection lost while the app is open. A stored copy was left out: the bridge's types have no stored form, so the app would keep a second copy of every field in step by hand. A cached overview from the bridge would fit better |
 
 Signer screens (5.6) need, when core has them: my step in a change (words with each joiner, backup,
@@ -541,5 +549,5 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
   replaces you and what stays lost.
 - **Status in sync** offers "Check now", quiet. **Receive** dims the code and quiets Share while the
   address shouldn't be given out.
-- **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
+- **Not built:** the policy editor's "Signers are changing" (signer changes);
   Home after a cold start offline (section 9); signers (step 8).
