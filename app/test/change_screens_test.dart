@@ -415,14 +415,15 @@ void main() {
     expect(find.text('Move it here'), findsNothing);
   });
 
-  testWidgets(
-    'Home: a newcomer whose seat isn\'t in effect can\'t pay or receive',
-    (tester) async {
-      await _open(tester, '/home', inEffect: false);
-      expect(find.text('New payment'), findsNothing);
-      expect(find.text('Receive'), findsNothing);
-    },
-  );
+  testWidgets('Home: a newcomer is told the change isn\'t done yet', (
+    tester,
+  ) async {
+    await _open(tester, '/home', inEffect: false);
+    expect(
+      shownText(tester),
+      contains('The change of signers isn\'t done yet'),
+    );
+  });
 
   testWidgets('stuck money is an alert on the request', (tester) async {
     final c = change(

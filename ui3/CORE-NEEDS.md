@@ -34,6 +34,21 @@ Still open:
    the vault as working at once. A flag in the material ("joined by a change, not yet in effect"),
    or `seat_in_effect` being right for every vault, would close it.
 
+Coming from core (announced, not in this branch yet), and where each lands in the app:
+
+- **Money at an old address no longer blocks; it warns with its amount, and approving asks again if
+  the amount grew.** `blockerLine` (`change_model.dart`) drops the `moveItFirst` line, the amount
+  joins `stayWarnings`, and `_approve` (`change_screens.dart`) repeats its confirm on the new
+  refusal.
+- **"Propose again" waits for the cancel (`CancelFirst`).** The closed-payment page in
+  `payment_page_model.dart` says it can be proposed again once the cancel is through.
+- **A payment still waiting at the old address after the switch** arrives as a waiting payment:
+  Home and the payment page show it; nothing changes in the signer screens.
+- **`seat_in_effect` and the room's `is_done` are being fixed.** Until then the app only warns
+  ("The change of signers isn't done yet" on Home, a warning on Receive) and hides nothing:
+  `kSeatGates` in `join_change_screen.dart` is false. Set it to true to hide New payment, the
+  address and the signer actions again.
+
 Notes for whoever changes the bridge:
 
 - The plan screen proposes one leaver at a time (Replace, Remove) or one joiner (Add). Core takes

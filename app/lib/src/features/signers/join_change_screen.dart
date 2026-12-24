@@ -55,7 +55,11 @@ final seatProvider = FutureProvider.autoDispose<SeatState>((ref) async {
   return SeatState(inEffect: says.isDone, over: says.over);
 });
 
-bool notASignerYet(WidgetRef ref) =>
+const kSeatGates = false;
+
+bool notASignerYet(WidgetRef ref) => kSeatGates && seatUnconfirmed(ref);
+
+bool seatUnconfirmed(WidgetRef ref) =>
     ref.watch(
       vaultProvider.select((v) => v.isJoiningChange && v.material != null),
     ) &&
@@ -435,7 +439,7 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
 
   @override
   Widget build(BuildContext context) {
-    if (!notASignerYet(ref)) return const SizedBox.shrink();
+    if (!seatUnconfirmed(ref)) return const SizedBox.shrink();
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
     if (over.isNotEmpty) {
       return Padding(
@@ -453,9 +457,8 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
       child: AppTappable(
         onTap: () => context.push('/join-words'),
         child: const InfoStrip(
-          'Not a signer yet',
-          body:
-              'You become one when the change of signers is done. Signers may ask for your safety words.',
+          'The change of signers isn\'t done yet',
+          body: 'Signers may still ask for your safety words.',
           icon: AppIcons.users,
         ),
       ),

@@ -3,7 +3,7 @@ import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip, notASignerYet;
+    show JoinBackupCard, JoinWaitingStrip, notASignerYet, seatUnconfirmed;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -359,7 +359,8 @@ class HomeView extends ConsumerWidget {
                       if (notASignerYet(ref))
                         const SizedBox.shrink()
                       else if (vault.balance?.totalZat == BigInt.zero &&
-                          held == null)
+                          held == null &&
+                          !seatUnconfirmed(ref))
                         AppButton(
                           expand: true,
                           onPressed: () => context.push('/receive'),
@@ -563,7 +564,7 @@ class HomeView extends ConsumerWidget {
                         policy: policy,
                         funded: funded,
                         changes: changes.changes,
-                        quiet: held != null || notASignerYet(ref),
+                        quiet: held != null || seatUnconfirmed(ref),
                       ),
                     ],
                   ),

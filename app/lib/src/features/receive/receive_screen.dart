@@ -21,7 +21,7 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard, InfoStrip;
 import '../signers/change_model.dart' show changeHoldsPayments;
-import '../signers/join_change_screen.dart' show notASignerYet;
+import '../signers/join_change_screen.dart' show notASignerYet, seatUnconfirmed;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -85,6 +85,11 @@ class ReceiveScreen extends ConsumerWidget {
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (seatUnconfirmed(ref))
+          const AlertCard(
+            'The change of signers isn\'t done yet',
+            body: 'Don\'t give out this address until it is.',
+          ),
         if (held case final change?)
           AlertCard(
             change.stage == MemberChangeStage.done
