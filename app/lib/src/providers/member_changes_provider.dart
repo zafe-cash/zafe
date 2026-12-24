@@ -40,9 +40,6 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
   @override
   MemberChangesState build() {
     ref.watch(vaultProvider.select((v) => v.activeId));
-    ref.listen(proposalsProvider.select((p) => p.refreshedAt), (_, _) {
-      refreshSoon();
-    });
     return const MemberChangesState();
   }
 
