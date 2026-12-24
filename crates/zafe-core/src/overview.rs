@@ -480,6 +480,7 @@ pub struct ChangeView {
     pub late_coins_can_follow: bool,
     pub stuck_if_approved: u64,
     pub in_the_way: InTheWay,
+    pub stuck_at_earlier: Vec<LateCoins>,
     pub joining: u16,
     pub wait_blocks: u32,
     pub can_follow: bool,
@@ -684,6 +685,12 @@ fn change_view<S: ChainServer>(
                 desk.in_the_way(&change.terms.leaving)?
             }
             _ => InTheWay::default(),
+        },
+        stuck_at_earlier: match status {
+            ChangeStatus::Gathering | ChangeStatus::Formed | ChangeStatus::Lapsed => {
+                desk.stuck_at_earlier(&change.terms.leaving)?
+            }
+            _ => Vec::new(),
         },
         joining: change.terms.joining,
         wait_blocks: desk.wait_blocks(),

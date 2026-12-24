@@ -43,6 +43,7 @@ use crate::{
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const PUT_AWAY: &str = "put-away";
+pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
 const TOLD_OVER: &str = "told-over";
 const LOG_OPENED: &str = "log";
 const KEYS_AGAIN: &str = "keys-again";
@@ -196,6 +197,7 @@ pub struct ChangePreview {
     pub stuck_if_approved: u64,
     pub wait_blocks: u32,
     pub in_the_way: InTheWay,
+    pub stuck_at_earlier: Vec<LateCoins>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -304,8 +306,9 @@ impl Facts {
             return Standing::Over;
         }
         let sends_at = payments.first().and_then(|payment| date(payment));
-        let is_settled =
-            taken.iter().all(|at| self.is_deep(*at)) && sends_at.is_none_or(|at| self.tip() >= at);
+        let is_settled = taken.iter().all(|at| self.is_deep(*at))
+            && sends_at.is_none_or(|at| self.tip() >= at)
+            && !self.view.runs_ahead;
         match is_settled {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
@@ -460,9 +463,11 @@ impl Facts {
             Some(_) if !moving.pczts.is_empty() => moving.seen_at.min(self.built_at(state, moving)),
             _ => self.tip(),
         };
+        let is_whole = Self::is_risky(state, &change.terms.leaving);
         MoveTerms {
             seen_at,
-            is_whole: Self::is_risky(state, &change.terms.leaving),
+            is_whole,
+            one_coin_each: !is_whole,
         }
     }
 
@@ -490,14 +495,83 @@ impl Facts {
         if matches!(payment.purpose, Purpose::Move { .. }) {
             return false;
         }
-        let is_open = match history.mined_at(&live.id) {
-            Some(height) => return !self.is_deep(height),
-            None => match history.spent_elsewhere(&live.id, &live.coins) {
-                Some(at) => !self.is_deep(at),
-                None => live.can_be_mined(self.tip()),
-            },
+        match history
+            .mined_at(&live.id)
+            .or_else(|| history.spent_elsewhere(&live.id, &live.coins))
+        {
+            Some(at) => !self.is_deep(at),
+            None => is_wanted && live.can_be_mined(self.tip()),
+        }
+    }
+
+    fn shallow_coins_of_ours(&self, vault: usize) -> Vec<Blocker> {
+        let history = &self.view.history;
+        history
+            .coins_of(vault)
+            .into_iter()
+            .filter(|coin| !self.is_deep(coin.height))
+            .filter(|coin| {
+                history
+                    .movements
+                    .iter()
+                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0)
+            })
+            .map(|coin| Blocker {
+                kind: BlockerKind::Payment,
+                payment: Some(TxId::from_bytes(coin.id.txid)),
+                address: None,
+                amount: coin.value,
+                state: BlockerState::Settling,
+                clear_at: Some(coin.height.saturating_add(DEEP_BLOCKS)),
+            })
+            .collect()
+    }
+
+    pub(crate) fn may_land(&self, state: &VaultState, vault: usize) -> Vec<Blocker> {
+        let mut found: Vec<Blocker> = state
+            .payments
+            .values()
+            .filter(|payment| self.may_still_land(payment))
+            .map(|payment| self.blocker_of(payment))
+            .collect();
+        let history = &self.view.history;
+        let known: Vec<TxId> = state
+            .payments
+            .values()
+            .filter(|payment| self.may_still_land(payment))
+            .flat_map(|payment| {
+                let live = &payment.live;
+                let spender = history.spender_of(&live.id, &live.coins);
+                [Some(live.id), spender.map(|(id, _)| id)]
+            })
+            .flatten()
+            .collect();
+        for coin in self.shallow_coins_of_ours(vault) {
+            if !coin.payment.is_some_and(|id| known.contains(&id)) {
+                found.push(coin);
+            }
+        }
+        found
+    }
+
+    pub(crate) fn has_time(&self, state: &VaultState, moves: &MoveSet) -> bool {
+        let Some(first) = moves.payments.first().and_then(|id| state.payment(id)) else {
+            return true;
         };
-        is_wanted && is_open
+        let until = self
+            .approve_by(state, &first.live)
+            .unwrap_or(first.live.expiry);
+        until.saturating_sub(self.tip()) >= LEAST_SIGNING_BLOCKS
+    }
+
+    pub(crate) fn live_set<'a>(
+        &self,
+        state: &VaultState,
+        change: &'a LoggedChange,
+    ) -> Option<&'a MoveSet> {
+        self.approved_sets(state, change)
+            .into_iter()
+            .find(|moves| matches!(self.standing(state, change, moves), Standing::Waiting(_)))
     }
 
     pub(crate) fn blocker_of(&self, payment: &LoggedPayment) -> Blocker {
@@ -546,45 +620,10 @@ impl Facts {
         leaving: &[[u8; 32]],
     ) -> Result<InTheWay, PayError> {
         let mut found = InTheWay::default();
-        let staying = Self::staying(state, leaving);
-        let holders = |vault: &Vault, members: &[&MemberInfo]| {
-            members
-                .iter()
-                .filter(|member| {
-                    vault
-                        .members()
-                        .iter()
-                        .any(|known| known.seed_fingerprint == member.keys.seed_fingerprint)
-                })
-                .count()
-        };
-        let everyone: Vec<&MemberInfo> = state.descriptor.members.iter().collect();
         let sum = |coins: &[Coin]| coins.iter().fold(0u64, |sum, coin| sum + coin.value);
         let here = self.deep_money(self.current)?;
-        for (position, old) in self.vaults[..self.current].iter().enumerate() {
-            let needed = usize::from(old.required());
-            if holders(old, &staying) >= needed || holders(old, &everyone) < needed {
-                continue;
-            }
-            let amount = sum(&self.deep_money(position)?);
-            if amount > 0 && !may_stay_behind(amount, sum(&here)) {
-                found.items.push(Blocker {
-                    kind: BlockerKind::EarlierMoney,
-                    payment: None,
-                    address: Some(old.address()),
-                    amount,
-                    state: BlockerState::MoveItFirst,
-                    clear_at: None,
-                });
-            }
-        }
         if Self::is_risky(state, leaving) {
-            let pending = state
-                .payments
-                .values()
-                .filter(|payment| self.may_still_land(payment))
-                .map(|payment| self.blocker_of(payment));
-            found.items.extend(pending);
+            found.items.extend(self.may_land(state, self.current));
             let mut largest = here;
             largest.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
             let fits = payment::most_coins_at_once(self.vault())?.min(largest.len());
@@ -601,6 +640,50 @@ impl Facts {
             }
         }
         Ok(found)
+    }
+
+    pub(crate) fn stuck_at_earlier(
+        &self,
+        state: &VaultState,
+        leaving: &[[u8; 32]],
+    ) -> Result<Vec<LateCoins>, PayError> {
+        let staying = Self::staying(state, leaving);
+        let holders = |vault: &Vault, members: &[&MemberInfo]| {
+            members
+                .iter()
+                .filter(|member| {
+                    vault
+                        .members()
+                        .iter()
+                        .any(|known| known.seed_fingerprint == member.keys.seed_fingerprint)
+                })
+                .count()
+        };
+        let everyone: Vec<&MemberInfo> = state.descriptor.members.iter().collect();
+        let height = self.tip().saturating_add(1);
+        let mut stuck = Vec::new();
+        for (position, old) in self.vaults[..self.current].iter().enumerate() {
+            let needed = usize::from(old.required());
+            let after = holders(old, &staying);
+            if after >= needed || holders(old, &everyone) < needed {
+                continue;
+            }
+            let coins = self.view.history.coins_of(position);
+            let worth = payment::worth_moving(&self.view.chain, old, &coins, height)?;
+            let amount = worth.iter().fold(0u64, |sum, coin| sum + coin.value);
+            if amount > 0 {
+                stuck.push(LateCoins {
+                    set: old.set(),
+                    address: old.address(),
+                    amount,
+                    holders: after,
+                    required: old.required(),
+                    can_sign: false,
+                    move_payment: None,
+                });
+            }
+        }
+        Ok(stuck)
     }
 
     pub(crate) fn nothing_in_the_way(
@@ -1611,6 +1694,9 @@ impl<S: ChainServer> Desk<'_, S> {
         sets.sort_by_key(|moves| (std::cmp::Reverse(moves.approvers.len()), moves.index));
         let mut signed = None;
         for moves in sets {
+            if !self.facts.has_time(&self.state, moves) {
+                continue;
+            }
             let moving = Moving {
                 change: change.id,
                 pczts: self.pczts_of(moves),
@@ -1762,43 +1848,11 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub fn in_the_way(&self, leaving: &[[u8; 32]]) -> Result<InTheWay, PayError> {
-        let mut found = self.facts.in_the_way(&self.state, leaving)?;
-        let blocked: Vec<String> = found
-            .items
-            .iter()
-            .filter_map(|item| item.address.clone())
-            .collect();
-        let staying = Facts::staying(&self.state, leaving);
-        for (old, earlier) in self.facts.vaults[..self.facts.current]
-            .iter()
-            .zip(&self.earlier)
-        {
-            let holds = |member: &MemberInfo| {
-                old.members()
-                    .iter()
-                    .any(|known| known.seed_fingerprint == member.keys.seed_fingerprint)
-            };
-            let needed = usize::from(old.required());
-            let after = staying.iter().filter(|member| holds(member)).count();
-            let now = self
-                .state
-                .descriptor
-                .members
-                .iter()
-                .filter(|member| holds(member))
-                .count();
-            let strands = after < needed && now >= needed;
-            if !strands && !blocked.contains(&old.address()) {
-                continue;
-            }
-            for payment in earlier.payments.values() {
-                let id = payment.live.id;
-                if self.facts.may_still_land(payment) && !found.payments().contains(&id) {
-                    found.items.push(self.facts.blocker_of(payment));
-                }
-            }
-        }
-        Ok(found)
+        self.facts.in_the_way(&self.state, leaving)
+    }
+
+    pub fn stuck_at_earlier(&self, leaving: &[[u8; 32]]) -> Result<Vec<LateCoins>, PayError> {
+        self.facts.stuck_at_earlier(&self.state, leaving)
     }
 
     pub fn preview_change(&self, request: &ChangeRequest) -> Result<ChangePreview, PayError> {
@@ -1823,6 +1877,7 @@ impl<S: ChainServer> Desk<'_, S> {
             stuck_if_approved: stuck,
             wait_blocks: self.facts.wait_blocks(&self.state),
             in_the_way: self.in_the_way(&request.leaving)?,
+            stuck_at_earlier: self.stuck_at_earlier(&request.leaving)?,
         })
     }
 
@@ -1862,7 +1917,7 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub fn is_in_effect(&self) -> bool {
-        if self.state.descriptor.previous.is_none() {
+        if self.state.descriptor.previous.is_none() || self.material.before.is_some() {
             return true;
         }
         let history = &self.facts.view.history;
@@ -1871,10 +1926,11 @@ impl<S: ChainServer> Desk<'_, S> {
             .iter()
             .filter(|(owner, _)| *owner == self.facts.current)
             .any(|(_, coin)| {
-                history
+                let came_from_us = history
                     .movements
                     .iter()
-                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0)
+                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0);
+                came_from_us || self.facts.is_deep(coin.height)
             })
     }
 
@@ -1979,6 +2035,24 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(worth)
     }
 
+    pub async fn approve_change_seeing<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        stuck_at_earlier: u64,
+        rng: &mut R,
+    ) -> Result<Vec<Tried>, PayError> {
+        let leaving = self.found(id)?.terms.leaving.clone();
+        let now: u64 = self
+            .stuck_at_earlier(&leaving)?
+            .iter()
+            .map(|late| late.amount)
+            .sum();
+        if now > stuck_at_earlier {
+            return Err(PayError::StuckAtOldAddresses { now });
+        }
+        Box::pin(self.approve_change(id, rng)).await
+    }
+
     pub async fn approve_change<R: RngCore + CryptoRng>(
         &mut self,
         id: &[u8; 32],
@@ -2060,10 +2134,7 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<TxId, PayError> {
         let change = self.found(id)?.clone();
-        let moves = match self.change_status(&change) {
-            ChangeStatus::Approved { .. } => change.approved(self.state.vault.required()),
-            _ => None,
-        };
+        let moves = self.facts.live_set(&self.state, &change);
         let moves = moves.ok_or_else(|| node_error("only an approved change is called off"))?;
         let all = self.facts.coins();
         let alive: Vec<(TxId, Coin)> = moves
@@ -2125,6 +2196,9 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
+        if self.facts.view.is_off_the_clock {
+            return Err(PayError::OffTheClock);
+        }
         let Some((change, ChangeStatus::Done { height })) = self.facts.busy(&self.state) else {
             return Ok(None);
         };

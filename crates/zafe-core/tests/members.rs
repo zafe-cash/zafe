@@ -3177,6 +3177,13 @@ async fn the_member_being_removed_cant_break_the_approved_move_with_one_cancel()
     world.members[1].sync().await;
     assert_eq!(
         world.members[0].change(change).await,
+        ChangeStatus::Approved {
+            sends_at: Some(moves_at)
+        }
+    );
+    world.chain.set(|node| node.later_secs = 60 * 86_400);
+    assert_eq!(
+        world.members[0].change(change).await,
         ChangeStatus::Done { height: None }
     );
     let arrived = the_rest_follows_as_late_money(&mut world, &[0, 1]).await;
@@ -3187,6 +3194,7 @@ async fn the_rest_follows_as_late_money(world: &mut World, stay: &[usize]) -> u6
     for member in stay {
         assert!(world.members[*member].follow().await.unwrap());
     }
+    world.chain.set(|node| node.later_secs = 0);
     for member in stay {
         let moved = world.members[*member]
             .at(async |desk| desk.move_late_coins(&mut rng()).await)
@@ -3443,6 +3451,13 @@ async fn two_leavers_cancel_every_coin_and_the_change_still_happens() {
     );
     world.chain.mine_to(moves_at);
     world.members[1].sync().await;
+    assert_eq!(
+        world.members[0].change(change).await,
+        ChangeStatus::Approved {
+            sends_at: Some(moves_at)
+        }
+    );
+    world.chain.set(|node| node.later_secs = 60 * 86_400);
     assert_eq!(
         world.members[0].change(change).await,
         ChangeStatus::Done { height: None }
@@ -4072,25 +4087,39 @@ async fn review3_a_second_change_doesnt_strand_what_waits_at_the_first_address()
     let before = late(&mut world.members[0]).await;
     assert!(matches!(before[..], [(_, 3, 3)]), "{before:?}");
     let next = world.members[2].pk();
-    let second = match world.members[0].propose(&[next], 0, 2).await {
-        Ok(second) => second,
-        Err(_) => return,
-    };
+    let second = world.members[0].propose(&[next], 0, 2).await.unwrap();
     agree(&mut world, second, &[0, 1]).await;
-    let views = world.members[0]
-        .at(async |desk| zafe_core::overview::changes_of(desk).await)
+    let view = view_of(&mut world.members[0], second).await;
+    let warned: Vec<(u64, usize, u8)> = view
+        .stuck_at_earlier
+        .iter()
+        .map(|late| (late.amount, late.holders, late.required))
+        .collect();
+    assert_eq!(warned, [(before[0].0, 2, 3)]);
+    assert_eq!(view.in_the_way.items, []);
+    assert_eq!(
+        (view.stuck_if_approved, view.late_coins_can_follow),
+        (0, true)
+    );
+    world.chain.fund(&world.address, &[2 * ZEC]);
+    let grown = before[0].0 + 2 * ZEC;
+    let asked_again = world.members[0]
+        .at(async |desk| {
+            desk.approve_change_seeing(&second, before[0].0, &mut rng())
+                .await
+        })
         .await
-        .unwrap()
         .unwrap();
-    let said = (
-        views[0].stuck_if_approved,
-        views[0].left_behind,
-        views[0].late_coins_can_follow,
+    assert!(
+        matches!(asked_again, Err(PayError::StuckAtOldAddresses { now }) if now == grown),
+        "{asked_again:?}"
     );
     for member in 0..2 {
-        if world.members[member].approve_change(second).await.is_err() {
-            return;
-        }
+        world.members[member]
+            .at(async |desk| desk.approve_change_seeing(&second, grown, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
     }
     let ChangeStatus::Approved {
         sends_at: Some(moves_at),
@@ -4104,10 +4133,18 @@ async fn review3_a_second_change_doesnt_strand_what_waits_at_the_first_address()
     for member in [0, 1] {
         assert!(world.members[member].follow().await.unwrap());
     }
-    panic!(
-        "before {before:?}; the screen said (stuck, left behind, can follow) {said:?}; {}",
-        at_the_old_address(&mut world).await
-    );
+    assert!(world.members[0].total().await > 39 * ZEC);
+    let overview = world.members[0]
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    let stuck: Vec<(u64, usize, u8)> = overview
+        .stuck
+        .iter()
+        .map(|late| (late.amount, late.holders, late.required))
+        .collect();
+    assert_eq!(stuck, [(grown, 2, 3)]);
 }
 
 #[tokio::test]
@@ -4131,11 +4168,21 @@ async fn review3_two_leavers_cant_keep_every_set_from_its_last_approval() {
             .collect();
         seen.push(format!("{honest}: {:?} {sets:?}", tapped.is_ok()));
         world.chain.mine(1);
-        if matches!(
-            world.members[0].change(change).await,
-            ChangeStatus::Approved { .. }
-        ) {
-            eprintln!("approved: {seen:#?}");
+        if let ChangeStatus::Approved {
+            sends_at: Some(moves_at),
+        } = world.members[0].change(change).await
+        {
+            world.chain.mine_to(moves_at);
+            for member in 0..3 {
+                world.members[member].sync().await;
+            }
+            world.chain.mine(31);
+            assert!(matches!(
+                world.members[0].change(change).await,
+                ChangeStatus::Done { .. }
+            ));
+            let arrived = the_rest_follows_as_late_money(&mut world, &[0, 1, 2]).await;
+            assert!(arrived > 49 * ZEC, "{arrived}: {seen:#?}");
             return;
         }
         let theirs = waits_as_short_as_it_can(&mut world.members[3], ZEC).await;
@@ -5013,11 +5060,24 @@ async fn review4_a_cancelled_payment_doesnt_go_out_because_its_proposer_paid_aga
         .unwrap();
     world.chain.mine(1);
     let right = world.members[0].pay(21 * ZEC).await;
-    let approved = world.members[2].approve(*right.as_ref().unwrap()).await;
+    assert!(
+        matches!(right, Err(PayError::CancelFirst(id)) if id == wrong),
+        "{right:?}"
+    );
     let second_tap = world.members[2]
         .at(async |desk| desk.cancel(&wrong, &mut rng()).await)
         .await
         .unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(wrong).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+    let approved = match world.members[0].pay(21 * ZEC).await {
+        Ok(right) => world.members[2].approve(right).await,
+        Err(error) => Err(error),
+    };
+    assert!(approved.is_ok(), "{approved:?}");
     for _ in 0..3 {
         for member in [0, 2] {
             world.members[member].sync().await;
@@ -5025,8 +5085,7 @@ async fn review4_a_cancelled_payment_doesnt_go_out_because_its_proposer_paid_aga
         world.chain.mine(10);
     }
     let state = world.members[0].state().await;
-    let pays_at =
-        state.payment(&wrong).unwrap().live.expiry - zafe_bonsai::rules::SEND_BLOCKS;
+    let pays_at = state.payment(&wrong).unwrap().live.expiry - zafe_bonsai::rules::SEND_BLOCKS;
     world.chain.mine_to(pays_at);
     for member in [0, 2] {
         world.members[member].sync().await;
@@ -5279,7 +5338,10 @@ async fn review4_a_leaver_cant_block_their_removal_with_money_at_an_earlier_addr
             if proposed.is_ok() {
                 return;
             }
-            tried.push(format!("week {week}: late {:?}, {proposed:?}", moved.is_ok()));
+            tried.push(format!(
+                "week {week}: late {:?}, {proposed:?}",
+                moved.is_ok()
+            ));
         }
         world.chain.mine(7 * DAY);
     }
@@ -5434,7 +5496,7 @@ async fn review4_one_cancel_takes_one_coin_out_of_a_set_a_leaver_logged() {
         zafe_bonsai::rules::APPROVAL_BLOCKS,
     )
     .await;
-    for member in 0..2 {
+    for member in 0..3 {
         world.members[member].approve_change(change).await.unwrap();
     }
     let ChangeStatus::Approved {
