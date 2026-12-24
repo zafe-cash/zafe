@@ -68,7 +68,7 @@ fn id32(text: &str) -> Result<[u8; 32]> {
         .map_err(|_| anyhow!("{text} is not 32 bytes of hex"))
 }
 
-fn describe(status: ChangeStatus) -> String {
+pub(crate) fn describe(status: ChangeStatus) -> String {
     match status {
         ChangeStatus::Gathering => "waiting for new members".into(),
         ChangeStatus::Formed => "open".into(),
@@ -236,6 +236,7 @@ pub async fn run(
             Some(next) => {
                 fs::write(home.path(VAULT_FILE), next.to_bytes()?)?;
                 println!("moved to the new members");
+                crate::link::tell_computers(home, relay, &material, &next).await;
             }
             None => println!("nothing to follow"),
         },

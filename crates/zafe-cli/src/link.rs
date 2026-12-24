@@ -4,15 +4,22 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::Subcommand;
 use rand::rngs::OsRng;
 use zafe_core::{
+    chain_access::Lightwalletd,
     link::{
         computer::{self, PendingLink, Pinned},
-        phone, LinkCode,
+        draft, phone,
+        watch::Computer,
+        LinkCode, LinkError,
     },
+    node::{NodeError, VaultMaterial},
+    overview::changes_watched,
     relay_client::RelayClient,
     sas,
     view::ViewMaterial,
 };
 use zafe_proto::IdentitySeeds;
+
+use crate::{members::describe, pay};
 
 use super::{Home, IDENTITY_FILE, LINK_CODE_FILE, LINK_PINNED_FILE, VIEW_FILE};
 
@@ -47,10 +54,21 @@ pub enum LinkCmd {
     },
     Abandon,
     Follow,
+    Tell,
+    Drafts,
     Revoke {
         reader: String,
     },
     View,
+    Address,
+    Balance,
+    Payments,
+    Changes,
+    Draft {
+        address: String,
+        #[arg(value_parser = pay::zatoshi)]
+        amount: u64,
+    },
     Unlink,
 }
 
@@ -75,7 +93,79 @@ fn view_relay(relay: &RelayClient, view: &ViewMaterial) -> RelayClient {
     }
 }
 
-pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient) -> Result<()> {
+pub async fn tell_computers(
+    home: &Home,
+    relay: &RelayClient,
+    from: &VaultMaterial,
+    to: &VaultMaterial,
+) {
+    let told = match home.identity() {
+        Ok(me) => {
+            let new = relay.at(&to.relay.url);
+            phone::notify_readers_moved(relay, &new, &me, from, to, &home.0)
+                .await
+                .map_err(Into::into)
+        }
+        Err(error) => Err(error),
+    };
+    match told {
+        Ok(0) => {}
+        Ok(told) => println!("told {told} linked computer(s)"),
+        Err(error) => eprintln!("linked computers weren't told; run `link tell`: {error}"),
+    }
+}
+
+async fn watch(cmd: &LinkCmd, home: &Home, relay: &RelayClient, server: &str) -> Result<()> {
+    let (me, view) = (home.identity()?, home.view()?);
+    let relay = view_relay(relay, &view);
+    let files = pay::files_of(home, &view.descriptor.vault_id)?;
+    let computer = Computer {
+        relay: &relay,
+        me: &me,
+        view: &view,
+        files: &files,
+    };
+    if matches!(cmd, LinkCmd::Address) {
+        println!("{}", Box::pin(computer.address()).await?);
+        return Ok(());
+    }
+    if let LinkCmd::Draft { address, amount } = cmd {
+        let uri = format!("zcash:{address}?amount={}", pay::zec(*amount));
+        computer.send_draft(&uri, now()).await?;
+        println!("draft sent to the phone");
+        return Ok(());
+    }
+    let network = &view.descriptor.network;
+    let mut lightwalletd = Lightwalletd::connect(server, network).await?;
+    let now = pay::now(&mut lightwalletd, network).await?;
+    if matches!(cmd, LinkCmd::Follow) {
+        let next = Box::pin(computer.follow(&mut lightwalletd, now)).await?;
+        fs::write(home.path(VIEW_FILE), next.to_bytes()?)?;
+        println!("following the vault to its new members");
+        return Ok(());
+    }
+    let reading = Box::pin(computer.read(&mut lightwalletd, now)).await?;
+    match cmd {
+        LinkCmd::Balance => pay::print_balance(&reading)?,
+        LinkCmd::Payments => pay::print_payments(&reading),
+        LinkCmd::Changes => {
+            for change in changes_watched(&reading)? {
+                println!(
+                    "{} {} of {} approvals {} {}",
+                    hex::encode(change.id),
+                    change.new_size.0,
+                    change.new_size.1,
+                    change.approvers.len(),
+                    describe(change.status)
+                );
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, server: &str) -> Result<()> {
     match cmd {
         LinkCmd::Show { timeout_secs } => Box::pin(show(home, relay, timeout_secs)).await?,
         LinkCmd::Accept {
@@ -144,10 +234,38 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient) -> Result<()> {
         }
         LinkCmd::Follow => {
             let view = home.view()?;
-            let next =
-                computer::follow_moved(&view_relay(relay, &view), &home.identity()?, &view).await?;
-            fs::write(home.path(VIEW_FILE), next.to_bytes()?)?;
-            println!("following the vault to {}", next.relay.url);
+            let here = view_relay(relay, &view);
+            let moved = computer::follow_moved(&here, &home.identity()?, &view).await;
+            match moved {
+                Err(NodeError::Link(LinkError::NothingToFollow)) => {
+                    Box::pin(watch(&cmd, home, relay, server)).await?;
+                }
+                moved => {
+                    let next = moved?;
+                    fs::write(home.path(VIEW_FILE), next.to_bytes()?)?;
+                    println!("following the vault to {}", next.relay.url);
+                }
+            }
+        }
+        LinkCmd::Address
+        | LinkCmd::Balance
+        | LinkCmd::Payments
+        | LinkCmd::Changes
+        | LinkCmd::Draft { .. } => Box::pin(watch(&cmd, home, relay, server)).await?,
+        LinkCmd::Tell => {
+            let material = home.material()?;
+            let before = material.before.as_deref().context("nothing to tell")?;
+            tell_computers(home, relay, before, &material).await;
+        }
+        LinkCmd::Drafts => {
+            let (me, material) = (home.identity()?, home.material()?);
+            for reader in phone::linked(relay, &me, &material).await? {
+                let label = material.label();
+                let (drafts, _) = draft::drafts(relay, &me, label, &reader.reader, now()).await?;
+                for draft in drafts.live {
+                    println!("draft {}", draft.uri);
+                }
+            }
         }
         LinkCmd::Abandon => {
             let pinned = read_pinned(home).ok();

@@ -16,6 +16,7 @@ use zafe_core::{
     network::ZafeNetwork,
     node::{self, Invite, Terms, VaultMaterial},
     payments::{send_ready, vault_address, Cancelled, Desk, PaymentStatus, SendResult, Tried},
+    reading::Reading,
     relay_client::RelayClient,
     vault::{PayeeTerms, Purpose},
 };
@@ -92,7 +93,7 @@ pub enum PolicyCmd {
     },
 }
 
-fn zatoshi(text: &str) -> Result<u64, String> {
+pub(crate) fn zatoshi(text: &str) -> Result<u64, String> {
     let bad = || format!("{text} is not an amount of ZEC");
     let (whole, part) = text.split_once('.').unwrap_or((text, "0"));
     let is_digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
@@ -104,7 +105,7 @@ fn zatoshi(text: &str) -> Result<u64, String> {
         .map_err(|_| bad())
 }
 
-fn zec(amount: u64) -> String {
+pub(crate) fn zec(amount: u64) -> String {
     let digits = format!("{amount:0width$}", width = ZATOSHI_DIGITS + 1);
     let (whole, part) = digits.split_at(digits.len() - ZATOSHI_DIGITS);
     format!("{whole}.{part}")
@@ -234,12 +235,7 @@ pub async fn run(
         PayCmd::Address | PayCmd::SendKept => {}
         #[cfg(feature = "test-delay")]
         PayCmd::SendTooEarly { .. } => {}
-        PayCmd::Balance => {
-            let balance = desk.balance()?;
-            println!("total {}", zec(balance.total));
-            println!("held {}", zec(balance.held));
-            println!("available {}", zec(balance.available));
-        }
+        PayCmd::Balance => print_balance(&desk)?,
         PayCmd::History => {
             println!("tip {}", desk.chain().tip.height);
             for movement in &desk.chain().history.movements {
@@ -269,24 +265,7 @@ pub async fn run(
             print_review(&desk, &id)?;
             print_tried(&tried);
         }
-        PayCmd::Payments => {
-            for (payment, status) in desk.payments() {
-                let what = match &payment.purpose {
-                    Purpose::Pay(payees) => {
-                        zec(payees.iter().map(|payee| payee.amount).sum::<u64>())
-                    }
-                    Purpose::ToOurselves => "cancel".into(),
-                    Purpose::Move { .. } => "move".into(),
-                    Purpose::FromOld { .. } => "late".into(),
-                };
-                println!(
-                    "{} {what} approvals {} {}",
-                    payment.live.id,
-                    payment.approvals.len(),
-                    describe(status)
-                );
-            }
-        }
+        PayCmd::Payments => print_payments(&desk),
         PayCmd::Review { payment } => print_review(&desk, &payment_id(&payment)?)?,
         PayCmd::Approve { payment } => {
             let id = payment_id(&payment)?;
@@ -320,10 +299,38 @@ pub async fn run(
 }
 
 pub(crate) fn vault_files(home: &Home, material: &VaultMaterial) -> Result<VaultFiles> {
-    let vault_id = material.descriptor.vault_id;
-    let key = home.file_key(&vault_id)?;
+    files_of(home, &material.descriptor.vault_id)
+}
+
+pub(crate) fn files_of(home: &Home, vault_id: &[u8; 16]) -> Result<VaultFiles> {
+    let key = home.file_key(vault_id)?;
     let dir = home.0.join(crate::STATE_DIR).join(hex::encode(vault_id));
     Ok(VaultFiles::new(dir, key))
+}
+
+pub(crate) fn print_balance(reading: &Reading) -> Result<()> {
+    let balance = reading.balance()?;
+    println!("total {}", zec(balance.total));
+    println!("held {}", zec(balance.held));
+    println!("available {}", zec(balance.available));
+    Ok(())
+}
+
+pub(crate) fn print_payments(reading: &Reading) {
+    for (payment, status) in reading.payments() {
+        let what = match &payment.purpose {
+            Purpose::Pay(payees) => zec(payees.iter().map(|payee| payee.amount).sum::<u64>()),
+            Purpose::ToOurselves => "cancel".into(),
+            Purpose::Move { .. } => "move".into(),
+            Purpose::FromOld { .. } => "late".into(),
+        };
+        println!(
+            "{} {what} approvals {} {}",
+            payment.live.id,
+            payment.approvals.len(),
+            describe(status)
+        );
+    }
 }
 
 async fn policy<S: ChainServer>(
