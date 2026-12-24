@@ -582,11 +582,20 @@ async fn a_proposer_takes_back_what_nobody_else_approved() {
 }
 
 #[tokio::test]
-async fn the_same_payment_can_be_proposed_again_at_once() {
+async fn the_same_payment_is_proposed_again_at_once_or_once_its_cancel_is_mined() {
     for (seed, policy) in [(22, None), (23, Some(policy()))] {
+        let waits = policy.is_some();
         let mut world = world(seed, policy, &[50 * ZEC]).await;
         let first = world.members[0].pay(20 * ZEC).await.unwrap();
         world.members[0].cancel(first).await.unwrap();
+        if waits {
+            assert!(matches!(
+                world.members[0].pay(20 * ZEC).await,
+                Err(PayError::CancelFirst(id)) if id == first
+            ));
+            world.members[2].sync().await;
+            world.chain.mine(1);
+        }
         let second = world.members[0].pay(20 * ZEC).await.unwrap();
         let third = world.members[2].pay(20 * ZEC).await.unwrap();
         assert!(first != second && second != third && first != third);
