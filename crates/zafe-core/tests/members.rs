@@ -4180,9 +4180,13 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
         ));
         let again = world.members[3].pay(15 * ZEC).await;
         assert!(matches!(again, Err(PayError::MembersChanging)));
-        let theirs = their_payment(&mut world.members[3], 15 * ZEC, 0)
-            .await
-            .unwrap();
+        let mut logged = None;
+        for coin in 0..8 {
+            if logged.is_none() {
+                logged = their_payment(&mut world.members[3], 11 * ZEC, coin).await;
+            }
+        }
+        let theirs = logged.unwrap();
         world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
         for member in 0..3 {
             world.members[member].sync().await;

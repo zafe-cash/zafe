@@ -778,7 +778,8 @@ pub fn propose_cancel<P: Parameters + Clone>(
         window,
         delay: None,
     };
-    propose_transfer(chain, vault, vault, &[*coin], &timing, rng)
+    let draft = plan_split(chain, vault, vault, &[*coin], Vec::new(), &timing, 1)?;
+    publish(chain, draft, rng)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

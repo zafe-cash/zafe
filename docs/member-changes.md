@@ -176,7 +176,8 @@ policy every payment of a move waits the full delay.
 taps it, and complete every cancel someone asked for, whatever a change says and whoever asked. There is
 no case in which an app refuses.
 
-A cancel spends the largest coin of the payment, so it takes that coin away from a move:
+A cancel spends the largest coin of the payment and returns it as one coin, so it takes that coin away
+from a move:
 
 - At least k of O's members stay: one payment of the move fails, the others go out, and the coin the
   cancel returned follows as late money. If cancels take every coin, the change is still done at its date.
@@ -467,6 +468,8 @@ alert for spends from before the first coin reached N.
 - **When fewer than k old members stay, one member who is leaving can hold the change up** by proposing
   payments and asking for their cancels ("What members who are leaving can still do"). Nothing is
   stranded. Not decided how to close it.
+- A payment's change comes back as up to four coins, and a cancel built by other software may split its
+  coin in four as well, so a vault's coins multiply with use.
 - When fewer than k old members stay and the coins worth moving don't fit one transaction (more than 18
   for a 2 of 3, 3 for a 10 of 10) beyond the 1% bound, the change is refused and the app has no way to
   merge coins yet.
