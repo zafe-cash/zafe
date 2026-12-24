@@ -11,7 +11,8 @@ impl From<backup::BackupError> for ZafeError {
         use backup::BackupError::*;
         let kind = match &e {
             UnsupportedVersion(v) if v.is_newer() => ZafeErrorKind::UpdateRequired,
-            WeakPassphrase(_) | NotABackup | WrongPassphraseOrDamaged | UnsupportedVersion(_) => {
+            UnsupportedVersion(_) => ZafeErrorKind::OldBackup,
+            WeakPassphrase(_) | NotABackup | WrongPassphraseOrDamaged => {
                 ZafeErrorKind::InvalidInput
             }
             NotAMember | BadParams => ZafeErrorKind::Verification,
@@ -25,9 +26,6 @@ impl From<backup::BackupError> for ZafeError {
             }
             UnsupportedVersion(v) if v.is_newer() => {
                 "This backup needs a newer version of Zafe".into()
-            }
-            UnsupportedVersion(_) => {
-                "This backup was made by an older version of Zafe that this one can't read".into()
             }
             other => other.to_string(),
         };
@@ -125,15 +123,21 @@ pub struct ImportedVault {
     pub already_here: bool,
 }
 
+pub(crate) fn backup_bytes(data: Vec<u8>) -> Result<Vec<u8>, ZafeError> {
+    match std::str::from_utf8(&data) {
+        Ok(text) if text.trim_start().starts_with("zafe-backup-v1:") => {
+            Ok(backup::from_text(text)?)
+        }
+        _ => Ok(data),
+    }
+}
+
 pub fn import_vault_backup(
     data: Vec<u8>,
     passphrase: String,
     present: Vec<String>,
 ) -> Result<ImportedVault, ZafeError> {
-    let bytes = match std::str::from_utf8(&data) {
-        Ok(text) if text.trim_start().starts_with("zafe-backup-v1:") => backup::from_text(text)?,
-        _ => data,
-    };
+    let bytes = backup_bytes(data)?;
     let contents = backup::decrypt(&bytes, &passphrase)?;
     let material = contents.validate()?;
     let cache = zafe_core::log_cache::configured().ok_or_else(|| {

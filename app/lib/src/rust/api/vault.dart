@@ -18,6 +18,8 @@ String identityPublicKey({required List<int> seeds}) =>
 InviteInfo parseInvite({required String invite}) =>
     RustLib.instance.api.crateApiVaultParseInvite(invite: invite);
 
+VaultSizes vaultSizes() => RustLib.instance.api.crateApiVaultVaultSizes();
+
 Future<String> createVault({
   required String relayUrl,
   required String lightwalletdUrl,
@@ -293,6 +295,24 @@ class VaultRelaySettings {
           url == other.url &&
           label == other.label &&
           hasCreateToken == other.hasCreateToken;
+}
+
+class VaultSizes {
+  final int fewestMembers;
+  final int mostMembers;
+
+  const VaultSizes({required this.fewestMembers, required this.mostMembers});
+
+  @override
+  int get hashCode => fewestMembers.hashCode ^ mostMembers.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultSizes &&
+          runtimeType == other.runtimeType &&
+          fewestMembers == other.fewestMembers &&
+          mostMembers == other.mostMembers;
 }
 
 class VaultSummary {

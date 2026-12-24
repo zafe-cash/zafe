@@ -13,6 +13,7 @@ pub mod moves;
 pub mod net;
 pub mod network;
 pub mod node;
+pub mod old_vault;
 pub mod overview;
 pub mod payments;
 pub mod pq;
