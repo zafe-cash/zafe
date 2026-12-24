@@ -838,6 +838,15 @@ class FakeJoinActions implements JoinActions {
   }
 
   @override
+  Future<String> confirmedWords() async => '';
+
+  @override
+  Future<void> forgetConfirmed() async => calls.add('forget words');
+
+  @override
+  Future<void> startWatch(BuildContext context) async {}
+
+  @override
   Future<void> ready() async {
     calls.add('ready');
     if (failWith case final error?) throw error;

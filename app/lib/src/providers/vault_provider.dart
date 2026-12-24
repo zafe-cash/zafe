@@ -17,7 +17,11 @@ import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/zafe_paths.dart';
+import '../core/storage/join_invite.dart';
 import '../core/storage/zafe_secure_store.dart';
+import '../notifications/notices.dart' show setupFacts;
+import '../notifications/seen.dart';
+import '../notifications/vault_watch.dart' show forgetNotices;
 import '../rust/api/vault.dart' as rust;
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/link.dart' as link_api;
@@ -467,12 +471,18 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<rust.SetupProgress> setupStep() async {
+    final id = state.activeId!;
     final progress = await stepSetup(
-      vaultId: state.activeId!,
+      vaultId: id,
       seeds: state.identity!,
       invite: state.invite!,
     );
     state = state.copyWith(membership: progress);
+    markSeen(
+      ref,
+      id,
+      setupFacts(vaultName: '', hasWords: progress.safetyNumber != null),
+    );
     return progress;
   }
 
@@ -543,6 +553,8 @@ class VaultNotifier extends Notifier<VaultState> {
         debugPrint('forgetting the linked vault failed: ${describeError(e)}');
       }
     }
+    await forgetNotices(id);
+    await JoinWords.write(id, null);
     await _store.remove(id);
     ref.read(lastSeenProvider.notifier).forget(id);
     await forgetVaultPrefs(id);
@@ -733,4 +745,5 @@ final canSignProvider = Provider<bool>(
 Future<void> forgetVaultPrefs(String vaultId) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(seenCancelsKey(vaultId));
+  await prefs.remove(pushRoomsKey(vaultId));
 }

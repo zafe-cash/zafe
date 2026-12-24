@@ -13,7 +13,7 @@ import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
-import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/actionable.dart';
 import 'package:zafe/src/providers/setup_step.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';

@@ -11,7 +11,7 @@ import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 
-import 'vault_updates_test.dart' show proposal;
+import 'support/proposals.dart' show proposal;
 
 class _Proposals extends ProposalsNotifier {
   _Proposals(this.items);

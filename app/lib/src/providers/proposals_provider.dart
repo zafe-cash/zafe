@@ -6,9 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
-import '../notifications/vault_updates.dart' show actionableCount;
+import '../core/formatting/chain_day.dart';
+import '../notifications/actionable.dart' show actionableCount;
+import '../notifications/notices.dart' show VaultFacts;
+import '../notifications/seen.dart';
 import 'member_changes_provider.dart';
-import '../notifications/vault_watch.dart' show recordSeen, reregisterPush;
+import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
@@ -98,6 +101,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   @override
   ProposalsState build() {
     final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    _policy = null;
     ref.listen(lastSeenProvider, (_, last) {
       if (last?.vaultId == id && !state.loaded) state = _copyOf(last);
     });
@@ -203,9 +207,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     state = state.copyWith(items: items, loaded: true);
     if (vault.isLinked) return;
     final id = vault.activeId!;
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      unawaited(recordSeen(id, items));
-    }
     rust.PolicyInfo? policy;
     try {
       policy = await rust.vaultPolicy(
@@ -215,6 +216,9 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     } catch (e) {
       debugPrint('policy read failed: ${describeError(e)}');
     }
+    if (_vault.activeId != id) return;
+    _policy = policy;
+    recordInView();
     unawaited(
       VaultSummaries.write(
         id,
@@ -224,6 +228,24 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
           policy: policy,
           changes: ref.read(memberChangesProvider).changes,
         ),
+      ),
+    );
+  }
+
+  rust.PolicyInfo? _policy;
+
+  void recordInView() {
+    final vault = _vault;
+    final id = vault.activeId;
+    if (id == null || vault.isLinked || !state.loaded) return;
+    markSeen(
+      ref,
+      id,
+      VaultFacts(
+        proposals: state.items,
+        policy: _policy,
+        clock: ChainClock.of(vault.balance),
+        me: vault.myKeyHex,
       ),
     );
   }

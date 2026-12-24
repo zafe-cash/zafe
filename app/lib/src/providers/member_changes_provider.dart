@@ -7,6 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_secure_store.dart';
+import '../core/formatting/chain_day.dart';
+import '../notifications/notices.dart' show VaultFacts;
+import '../notifications/seen.dart';
+import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/members.dart' as rust;
 import '../rust/api/vault_ops.dart' show VaultSource;
 import 'endpoints_provider.dart';
@@ -44,6 +48,22 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
     return const MemberChangesState();
   }
 
+  void recordInView() {
+    final vault = ref.read(vaultProvider);
+    final id = vault.activeId;
+    if (id == null || !state.loaded) return;
+    markSeen(
+      ref,
+      id,
+      VaultFacts(
+        changes: state.changes,
+        late: state.late,
+        clock: ChainClock.of(vault.balance),
+        me: vault.myKeyHex,
+      ),
+    );
+  }
+
   void refreshSoon() {
     if (_running) {
       _again = true;
@@ -78,6 +98,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       }
       if (ref.read(vaultProvider).activeId == asked) {
         state = MemberChangesState(changes: changes, late: late, loaded: true);
+        recordInView();
       }
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
@@ -304,6 +325,7 @@ class MemberChangeActions {
           (c) => c.stage == rust.MemberChangeStage.done && c.ready.contains(me),
         );
     await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
+    unawaited(reregisterPush());
     final store = _ref.read(pastChangeStoreProvider);
     await store.write(id, [
       PastChange(at: DateTime.now(), text: summary),
