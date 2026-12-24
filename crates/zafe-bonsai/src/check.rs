@@ -139,6 +139,8 @@ pub enum Refusal {
     LeavesCoins(usize),
     #[error("the move must be one payment")]
     NotOnePayment,
+    #[error("the move must be one payment for each coin")]
+    NotOneCoinEach,
     #[error("the vault's policy check failed: {0}")]
     Policy(String),
     #[error("the payment can't be signed: {0}")]
@@ -163,7 +165,8 @@ impl Refusal {
             | Self::CoinHeld(_)
             | Self::ReplacesNothing(_)
             | Self::LeavesCoins(_)
-            | Self::NotOnePayment => RefusalKind::Over,
+            | Self::NotOnePayment
+            | Self::NotOneCoinEach => RefusalKind::Over,
             Self::Unreadable(_)
             | Self::WrongVersion
             | Self::WrongBranch
@@ -335,6 +338,7 @@ pub struct CheckedMove {
 pub struct MoveTerms {
     pub seen_at: u32,
     pub is_whole: bool,
+    pub one_coin_each: bool,
 }
 
 pub const DEEP_BLOCKS: u32 = crate::spending::REORG_MARGIN_BLOCKS;
@@ -380,6 +384,7 @@ pub fn check_move<P: Parameters + Clone>(
     let terms = MoveTerms {
         seen_at,
         is_whole: false,
+        one_coin_each: false,
     };
     check_move_on(view, pczts, next, replaces, terms)
 }
@@ -436,6 +441,11 @@ pub fn check_move_on<P: Parameters + Clone>(
     };
     if terms.is_whole && pczts.len() > 1 {
         refusals.push(Refusal::NotOnePayment);
+    }
+    let coins_in =
+        |bytes: &Vec<u8>| Pczt::parse(bytes).map_or(0, |pczt| pczt.transparent().pq_inputs().len());
+    if terms.one_coin_each && pczts.iter().any(|pczt| coins_in(pczt) != 1) {
+        refusals.push(Refusal::NotOneCoinEach);
     }
     for pczt in pczts {
         match check_goal(&with_spent, pczt, Goal::Move(next), &[]) {

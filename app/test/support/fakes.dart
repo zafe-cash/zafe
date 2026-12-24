@@ -598,6 +598,8 @@ members_api.MemberChangeInfo change(
   followsAtHeight: followsAt,
   isPutAway: isPutAway,
   approveByHeight: approveBy,
+  stuckAtOldAddresses: const [],
+  stuckAtOldZat: BigInt.zero,
   canTakeBack: canTakeBack,
   action: action,
 );
@@ -743,6 +745,8 @@ class RecordingChangeActions implements MemberChangeActions {
   }) async =>
       previewOf?.call(leaving, joining, threshold) ??
       members_api.MemberChangePreview(
+        stuckAtOldAddresses: const [],
+        stuckAtOldZat: BigInt.zero,
         everyoneMustApprove: false,
         lateCoinsCanFollow: true,
         stuckIfApprovedZat: BigInt.zero,
@@ -897,6 +901,8 @@ members_api.MemberChangePreview previewWith({
   int waitSecs = 0,
   List<members_api.MemberChangeBlocker> blockers = const [],
 }) => members_api.MemberChangePreview(
+  stuckAtOldAddresses: const [],
+  stuckAtOldZat: BigInt.zero,
   everyoneMustApprove: everyone,
   lateCoinsCanFollow: lateCanFollow,
   stuckIfApprovedZat: zat(stuck),

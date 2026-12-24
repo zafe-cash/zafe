@@ -125,6 +125,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
                 clear_at: Some(730),
             }],
         },
+        stuck_at_earlier: Vec::new(),
         joining: 0,
         wait_blocks: 6912,
         can_follow: false,

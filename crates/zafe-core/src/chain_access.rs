@@ -125,6 +125,7 @@ fn read_answer(code: i32, message: String) -> Result<(), SendError> {
     }
 }
 
+#[derive(Clone)]
 pub struct VaultFiles {
     dir: PathBuf,
     key: FileKey,
@@ -326,6 +327,7 @@ pub struct ChainView {
     pub history: History,
     pub times: BTreeMap<u32, u64>,
     pub is_off_the_clock: bool,
+    pub runs_ahead: bool,
 }
 
 pub struct NoServer;
@@ -386,6 +388,7 @@ pub fn chain_from_copy(
         history: read_history(vaults, &mined)?,
         times: copy.times,
         is_off_the_clock: false,
+        runs_ahead: false,
     }))
 }
 
@@ -420,7 +423,11 @@ pub async fn read_chain<S: ChainServer>(
     };
     let is_off_the_clock =
         !matches!(network, ZafeNetwork::Regtest(_)) && !tip.keeps_pace_with(earlier);
-    let pace = tip.furthest_ahead(earlier);
+    let runs_ahead = tip.runs_ahead_of(earlier);
+    let pace = match runs_ahead {
+        true => earlier,
+        false => tip.furthest_ahead(earlier),
+    };
     let from = copy
         .height
         .saturating_sub(REREAD_BLOCKS)
@@ -478,6 +485,7 @@ pub async fn read_chain<S: ChainServer>(
         history,
         times,
         is_off_the_clock,
+        runs_ahead,
     })
 }
 

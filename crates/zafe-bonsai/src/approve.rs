@@ -167,6 +167,7 @@ pub fn approve_move<P: Parameters + Clone>(
     let terms = MoveTerms {
         seen_at,
         is_whole: false,
+        one_coin_each: false,
     };
     approve_move_on(view, pczts, next, replaces, terms, seed)
 }

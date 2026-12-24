@@ -107,6 +107,8 @@ pub enum PayError {
     PaymentsInTheWay(InTheWay),
     #[error("this member proposed as many changes of this vault as one member may")]
     TooManyProposals,
+    #[error("{now} zatoshis at old addresses would be out of reach after this change")]
+    StuckAtOldAddresses { now: u64 },
     #[error("the vault moved to its new members")]
     Moved,
     #[error("this payment is part of a change of members")]
@@ -170,7 +172,6 @@ pub enum Cancelled {
 pub(crate) enum StillFine<'a> {
     Always,
     Approving(&'a TxId),
-    Cancelling(&'a TxId),
     New(&'a VaultEvent),
     Moving(&'a crate::changes::Moving),
     Forming(&'a VaultEvent, &'a [u8; 32]),
@@ -246,7 +247,7 @@ impl Facts {
             .collect()
     }
 
-    fn approve_by(&self, state: &VaultState, live: &Live) -> Option<u32> {
+    pub(crate) fn approve_by(&self, state: &VaultState, live: &Live) -> Option<u32> {
         let sends_at = live.expiry.saturating_sub(SEND_BLOCKS);
         live.waits
             .then(|| self.last_approval_before(state, sends_at))
@@ -634,23 +635,6 @@ async fn send_kept<S: ChainServer>(
     Ok(tried)
 }
 
-fn is_proposed_again(facts: &Facts, state: &VaultState, payment: &LoggedPayment) -> bool {
-    state.payments.values().any(|later| {
-        later.author == payment.author
-            && later.index > payment.index
-            && !matches!(later.purpose, Purpose::Move { .. })
-            && later.live.shares_a_coin(&payment.live.coins)
-            && matches!(
-                facts.status(state, later),
-                PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved
-            )
-    })
-}
-
-fn yields_to_a_correction(facts: &Facts, state: &VaultState, payment: &LoggedPayment) -> bool {
-    !payment.live.approved_by_another() && is_proposed_again(facts, state, payment)
-}
-
 fn meets_a_ready_cancel(facts: &Facts, state: &VaultState, replaces: &[TxId]) -> bool {
     replaces
         .iter()
@@ -698,6 +682,7 @@ pub struct Desk<'a, S> {
     pub(crate) state: VaultState,
     pub(crate) facts: Facts,
     pub(crate) earlier: Vec<VaultState>,
+    pub(crate) earlier_files: Option<VaultFiles>,
 }
 
 fn addresses_in_use(
@@ -758,6 +743,7 @@ pub fn last_seen(
     };
     let desk = Desk {
         earlier: earlier_states(relay, material),
+        earlier_files: None,
         relay,
         me,
         material,
@@ -802,6 +788,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         note_changes(&mut facts, &state, files)?;
         Ok(Self {
             earlier: earlier_states(relay, material),
+            earlier_files: None,
             relay,
             me,
             material,
@@ -819,7 +806,52 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     pub async fn resend_earlier(&mut self, earlier: &VaultFiles) -> Result<Vec<Tried>, PayError> {
-        resend_earlier(self.server, self.material, earlier).await
+        self.earlier_files = Some(earlier.clone());
+        let Some(before) = self.material.before.as_deref() else {
+            return Ok(Vec::new());
+        };
+        if self.waiting_before().is_empty() {
+            return resend_earlier(self.server, self.material, earlier).await;
+        }
+        let now = self.facts.now_secs;
+        let mut old = Box::pin(Desk::open(
+            self.relay,
+            self.me,
+            before,
+            &mut *self.server,
+            earlier,
+            now,
+        ))
+        .await?;
+        Box::pin(old.sync(&mut rand::rngs::OsRng)).await
+    }
+
+    pub fn state_before(&self) -> Option<&VaultState> {
+        let before = self.material.before.as_deref()?;
+        self.earlier
+            .iter()
+            .find(|state| state.descriptor.vault_id == before.descriptor.vault_id)
+    }
+
+    pub fn waiting_before(&self) -> Vec<(&LoggedPayment, PaymentStatus)> {
+        let Some(state) = self.state_before() else {
+            return Vec::new();
+        };
+        state
+            .payments
+            .values()
+            .filter(|payment| !matches!(payment.purpose, Purpose::Move { .. }))
+            .map(|payment| (payment.as_ref(), self.facts.status(state, payment)))
+            .filter(|(_, status)| {
+                matches!(
+                    status,
+                    PaymentStatus::Open
+                        | PaymentStatus::Waiting { .. }
+                        | PaymentStatus::Approved
+                        | PaymentStatus::Cancelled
+                )
+            })
+            .collect()
     }
 
     pub fn earlier_states(&self) -> &[VaultState] {
@@ -911,8 +943,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     fn is_given_up(&self, payment: &LoggedPayment) -> bool {
         !self.state.is_approved(payment)
             && !self.state.can_send_cancel(payment)
+            && !payment.is_cancelled()
             && (payment.is_taken_back()
-                || payment.is_cancelled() && self.is_corrected(payment)
                 || matches!(
                     self.status(payment),
                     PaymentStatus::Declined | PaymentStatus::NotApprovedInTime
@@ -927,15 +959,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .map(AsRef::as_ref)
             .filter(|payment| self.status(payment) == PaymentStatus::Cancelled)
             .filter(|payment| !self.is_given_up(payment))
-    }
-
-    fn is_corrected(&self, payment: &LoggedPayment) -> bool {
-        let is_mine = payment.author == self.me.public().sig_pk;
-        !payment.live.approved_by_another() && (is_mine || self.is_proposed_again(payment))
-    }
-
-    fn is_proposed_again(&self, payment: &LoggedPayment) -> bool {
-        is_proposed_again(&self.facts, &self.state, payment)
     }
 
     pub(crate) fn given_up(&self) -> Vec<TxId> {
@@ -1307,14 +1330,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             let checked = match still_fine {
                 StillFine::Always => return Ok(()),
                 StillFine::Approving(id) => may_approve(facts, state, seed, id).map(drop),
-                StillFine::Cancelling(id) => {
-                    return match state.payment(id) {
-                        Some(payment) if yields_to_a_correction(facts, state, payment) => {
-                            Err(NodeError::NoLongerFine("it was proposed again".into()))
-                        }
-                        _ => Ok(()),
-                    }
-                }
                 StillFine::New(VaultEvent::Payment {
                     pczt,
                     purpose,
@@ -1419,6 +1434,27 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         id: &TxId,
         rng: &mut R,
     ) -> Result<Cancelled, PayError> {
+        let is_before = self.state.payment(id).is_none()
+            && self
+                .state_before()
+                .is_some_and(|state| state.payment(id).is_some());
+        if let (true, Some(before), Some(files)) = (
+            is_before,
+            self.material.before.as_deref(),
+            self.earlier_files.clone(),
+        ) {
+            let now = self.facts.now_secs;
+            let mut old = Box::pin(Desk::open(
+                self.relay,
+                self.me,
+                before,
+                &mut *self.server,
+                &files,
+                now,
+            ))
+            .await?;
+            return Box::pin(old.cancel(id, rng)).await;
+        }
         let payment = self.find(id)?;
         if matches!(payment.purpose, Purpose::Move { .. }) {
             return Err(PayError::PartOfAChange);
@@ -1499,7 +1535,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .filter(|payment| {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
-                    && !yields_to_a_correction(&self.facts, &self.state, payment)
                     && self.facts.is_live(&payment.live)
                     && self.facts.tip() < payment.live.expiry
             })
@@ -1533,7 +1568,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature: Some(signature.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Cancelling(id), rng).await
+        self.append(&event, StillFine::Always, rng).await
     }
 
     async fn stop<R: RngCore + CryptoRng>(

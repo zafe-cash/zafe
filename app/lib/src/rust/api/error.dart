@@ -97,6 +97,7 @@ enum ZafeErrorKind {
   saveNextVaultFirst,
   wordsNotConfirmed,
   policyChangePending,
+  stuckAmountChanged,
   wordsDiffer,
   tooFewOldKeys,
   askAMemberForVault,
