@@ -255,7 +255,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final names = ref.watch(signerNamesProvider);
     PaymentPageInput input({bool? replacesOld}) => PaymentPageInput(
       proposal: p,
@@ -318,14 +317,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       );
       return ZafeScreen(
         title: 'Payment request',
-        bottom: large ? null : buttons,
+        bottom: buttons,
         children: [
           PaymentRequestBody(input: input(), model: model),
           if (_cancelFailed case final failed?) ...[
             const SizedBox(height: AppSpacing.s),
             AlertCard('The cancel wasn\'t sent', body: failed),
           ],
-          if (large) ...[const SizedBox(height: AppSpacing.md), buttons],
         ],
       );
     }
@@ -343,7 +341,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       child: ZafeScreen(
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
-        bottom: actions.isEmpty || large
+        bottom: actions.isEmpty
             ? null
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -360,7 +358,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                 : () => openProposal(context, model.alert!.opens!),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (large) ...actions,
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import '../../security/desktop_secrets.dart' show isDesktopPlatform;
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -87,8 +88,8 @@ class MobileListRow extends StatelessWidget {
         (leading == null ? 0 : 36) +
         (labelBadge == null ? 0 : 28) +
         (trailing != null || showChevron ? 32 : 0);
-    return labelWidth + AppSpacing.xs + math.min(valueWidth, 40) + extras <=
-        width;
+    final needed = isDesktopPlatform ? math.min(valueWidth, 40) : valueWidth;
+    return labelWidth + AppSpacing.xs + needed + extras <= width;
   }
 
   Widget _row(BuildContext context, {required bool stacked}) {
@@ -131,7 +132,7 @@ class MobileListRow extends StatelessWidget {
                   ),
                   Text(
                     value!,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: isDesktopPlatform ? TextOverflow.ellipsis : null,
                     style: valueTextStyle.copyWith(color: valueColor),
                   ),
                 ],

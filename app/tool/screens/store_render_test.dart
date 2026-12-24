@@ -16,7 +16,6 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
-import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/payments/payment_page.dart';
@@ -128,7 +127,7 @@ Widget _home() => Builder(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                 children: [
-                  BalanceCard(
+                  HomeBalanceCard(
                     totalZat: BigInt.from(4237485000),
                     fiatText: null,
                     hidden: false,

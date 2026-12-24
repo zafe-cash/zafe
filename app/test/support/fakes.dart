@@ -201,9 +201,10 @@ rust.PaymentQuote quoteOf({
 );
 
 class FakeAuthenticator implements DeviceAuthenticator {
-  FakeAuthenticator(this.calls, {this.allow = true});
+  FakeAuthenticator(this.calls, {this.allow = true, this.hold});
   final List<String> calls;
   final bool allow;
+  final Completer<void>? hold;
 
   @override
   Future<bool> hasScreenLock() async => true;
@@ -211,6 +212,7 @@ class FakeAuthenticator implements DeviceAuthenticator {
   @override
   Future<bool> authenticate(String reason) async {
     calls.add('unlock');
+    await hold?.future;
     return allow;
   }
 }
@@ -273,6 +275,7 @@ List<Override> vaultOverrides({
   List<rust.ProposalInfo> Function(String call)? after,
   rust.PaymentQuote? quote,
   Completer<void>? holdPropose,
+  Completer<void>? holdUnlock,
   DateTime? clockNow,
   Object? relayError,
   bool hideAmounts = false,
@@ -297,7 +300,7 @@ List<Override> vaultOverrides({
   signerNamesProvider.overrideWithValue(names),
   endpointsProvider.overrideWith(FakeEndpoints.new),
   deviceAuthProvider.overrideWithValue(
-    DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock)),
+    DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock, hold: holdUnlock)),
   ),
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) async => policy),

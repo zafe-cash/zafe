@@ -378,7 +378,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Approval window',
+          'Unsent payments expire after',
           style: AppTypography.labelMedium.copyWith(
             color: colors.text.secondary,
           ),
@@ -407,8 +407,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Unsent payments expire after $_expiryDays '
-          'day${_expiryDays == 1 ? '' : 's'}. This can\'t be changed later.',
+          'This can\'t be changed later.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
         const SizedBox(height: AppSpacing.md),

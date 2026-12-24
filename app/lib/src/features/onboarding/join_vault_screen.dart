@@ -125,11 +125,42 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     if (mounted) context.go('/setup');
   }
 
+  Widget _inviteActions() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Tooltip(
+        message: 'Scan QR code',
+        child: AppTappable(
+          semanticsLabel: 'Scan QR code',
+          onTap: _scan,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: AppIcon(
+                AppIcons.qr,
+                size: 22,
+                color: context.colors.icon.accent,
+              ),
+            ),
+          ),
+        ),
+      ),
+      AppButton(
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.mediumLarge,
+        onPressed: _paste,
+        child: const Text('Paste'),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     final info = _info;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     return ZafeScreen(
       title: 'Join a vault',
       bottom: ActionButton(
@@ -157,36 +188,12 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             _fromLink = false;
             _parse();
           },
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Tooltip(
-                message: 'Scan QR code',
-                child: AppTappable(
-                  semanticsLabel: 'Scan QR code',
-                  onTap: _scan,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(
-                      child: AppIcon(
-                        AppIcons.qr,
-                        size: 22,
-                        color: context.colors.icon.accent,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              AppButton(
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.mediumLarge,
-                onPressed: _paste,
-                child: const Text('Paste'),
-              ),
-            ],
-          ),
+          trailing: large ? null : _inviteActions(),
         ),
+        if (large) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Align(alignment: Alignment.centerLeft, child: _inviteActions()),
+        ],
         const SizedBox(height: AppSpacing.md),
         if (info != null)
           Text(

@@ -24,7 +24,7 @@ class HomeBalanceCard extends StatelessWidget {
     super.key,
     required this.totalZat,
     required this.fiatText,
-    required this.heldText,
+    this.heldText,
     required this.hidden,
     required this.onToggle,
     required this.threshold,
@@ -185,7 +185,9 @@ class StatusRow extends StatelessWidget {
     this.ring,
     this.amount,
     this.faded = false,
+    this.amountOnDetail = false,
   });
+  final bool amountOnDetail;
 
   final String title;
   final String detail;
@@ -238,13 +240,26 @@ class StatusRow extends StatelessWidget {
                         color: colors.text.accent,
                       ),
                     ),
-                    if (detail.isNotEmpty) ...[
+                    if (detail.isNotEmpty || (amountOnDetail && !large)) ...[
                       const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        large ? detail.replaceAll('\u00a0', ' ') : detail,
-                        style: AppTypography.labelLarge.copyWith(
-                          color: colors.text.secondary,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              large ? detail.replaceAll('\u00a0', ' ') : detail,
+                              style: AppTypography.labelLarge.copyWith(
+                                color: colors.text.secondary,
+                              ),
+                            ),
+                          ),
+                          if (amountText != null &&
+                              amountOnDetail &&
+                              !large) ...[
+                            const SizedBox(width: AppSpacing.xs),
+                            amountText,
+                          ],
+                        ],
                       ),
                     ],
                     if (amountText != null && large)
@@ -252,7 +267,7 @@ class StatusRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (amountText != null && !large)
+              if (amountText != null && !large && !amountOnDetail)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 128),
                   child: amountText,
@@ -299,6 +314,7 @@ class InProgressCard extends StatelessWidget {
               detail: item.detail,
               icon: item.icon,
               ring: item.ring,
+              amountOnDetail: true,
               amount: item.amountZat == null
                   ? null
                   : rowAmount(item.amountZat!, hide: hide),

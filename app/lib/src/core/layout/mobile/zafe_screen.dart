@@ -23,6 +23,7 @@ class ZafeScreen extends StatefulWidget {
   final bool showBack;
 
   static const double pinBottomHeight = 360;
+  static const double largeTextScale = 1.3;
 
   @override
   State<ZafeScreen> createState() => _ZafeScreenState();
@@ -30,6 +31,14 @@ class ZafeScreen extends StatefulWidget {
 
 class _ZafeScreenState extends State<ZafeScreen> {
   final _bottomKey = GlobalKey();
+  bool _hasMore = false;
+
+  void _more(bool more) {
+    if (more == _hasMore) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && more != _hasMore) setState(() => _hasMore = more);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +52,8 @@ class _ZafeScreenState extends State<ZafeScreen> {
       );
     }
     final colors = context.colors;
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final large = scale > ZafeScreen.largeTextScale;
     final bottom = widget.bottom == null
         ? null
         : KeyedSubtree(
@@ -56,6 +67,8 @@ class _ZafeScreenState extends State<ZafeScreen> {
           children: [
             MobileTopNav.back(
               title: widget.title,
+              titleMaxLines: large ? 2 : 1,
+              height: large ? kMobileTopNavHeight + 60 : kMobileTopNavHeight,
               onBack: widget.showBack
                   ? (widget.onBack ?? () => context.pop())
                   : null,
@@ -65,16 +78,61 @@ class _ZafeScreenState extends State<ZafeScreen> {
                 builder: (context, box) {
                   final pinned =
                       bottom != null &&
+                      !large &&
                       box.maxHeight + MediaQuery.viewInsetsOf(context).bottom >=
                           ZafeScreen.pinBottomHeight;
                   return Column(
                     children: [
                       Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        child: Stack(
                           children: [
-                            ...widget.children,
-                            if (bottom != null && !pinned) bottom,
+                            NotificationListener<ScrollMetricsNotification>(
+                              onNotification: (n) {
+                                _more(n.metrics.extentAfter > 1);
+                                return false;
+                              },
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: (n) {
+                                  _more(n.metrics.extentAfter > 1);
+                                  return false;
+                                },
+                                child: ListView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    24,
+                                  ),
+                                  children: [
+                                    ...widget.children,
+                                    if (bottom != null && !pinned) bottom,
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (pinned && _hasMore)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                height: 24,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          colors.background.window.withValues(
+                                            alpha: 0,
+                                          ),
+                                          colors.background.window,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),

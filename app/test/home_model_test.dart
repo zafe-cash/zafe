@@ -52,7 +52,7 @@ void main() {
   test('held line leads with what is free and says until when', () {
     expect(
       heldLine(_balance(), [waiting], clock: clockAt(), me: me),
-      '42.3748 free · 100 held until $out',
+      '42.3748 free · 100 held for a payment until $out',
     );
     expect(
       heldLine(_balance(held: 0), [waiting], clock: clockAt(), me: me),
@@ -105,7 +105,7 @@ void main() {
         clock: late,
         me: me,
       ),
-      '42.3748 free · 100 held until ${dayOf(expires)}',
+      '42.3748 free · 100 held for a payment until ${dayOf(expires)}',
     );
   });
 

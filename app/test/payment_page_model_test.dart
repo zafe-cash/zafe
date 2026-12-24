@@ -501,4 +501,46 @@ void main() {
     );
     expect(paymentPage(gone).alert!.title, isNot(contains('100')));
   });
+
+  test('a declined payment that waits can still be cancelled', () {
+    final m = paymentPage(
+      inputOf(
+        pay('a', stage: rust.ProposalStage.rejected, rejections: [ravi, me]),
+      ),
+    );
+    expect(m.buttons, const [PageButton(PageAct.cancel, _quiet)]);
+    final mine = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [me],
+          waits: false,
+          stage: rust.ProposalStage.rejected,
+          rejections: [ravi, maya],
+        ),
+      ),
+    );
+    expect(mine.buttons, const [PageButton(PageAct.proposeAgain, _ghost)]);
+  });
+
+  test('a batch with one new address is flagged as a first payment', () {
+    final sent = pay(
+      'old',
+      stage: rust.ProposalStage.sent,
+      approvals: [maya, me],
+    );
+    final batch = pay(
+      'b',
+      payments: [
+        rust.PaymentInfo(address: payee, amountZat: zat(1), memo: ''),
+        rust.PaymentInfo(address: 'u1new', amountZat: zat(2), memo: ''),
+      ],
+    );
+    final model = requestModel(
+      inputOf(batch, all: [sent, batch]),
+      review: null,
+    );
+    expect(model.firstPayment, isTrue);
+  });
 }

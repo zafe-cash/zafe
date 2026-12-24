@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../config/network_config.dart';
 import '../../formatting/member_label.dart';
 import '../../privacy/privacy_mask.dart';
+import '../../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../theme/app_theme.dart';
 import '../app_icon.dart';
 import '../app_tappable.dart';
@@ -581,6 +582,8 @@ class SignerRow extends StatelessWidget {
     final title = isMe
         ? (hasName ? 'You · $name' : 'You')
         : (hasName ? name! : shortKey(keyHex));
+    final under =
+        !isDesktopPlatform && MediaQuery.textScalerOf(context).scale(10) > 13;
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -603,16 +606,27 @@ class SignerRow extends StatelessWidget {
                       : AppTypography.mono.copyWith(color: colors.text.primary),
                 ),
                 if (named)
-                  Text(
-                    shortKey(keyHex),
-                    style: AppTypography.mono.copyWith(
-                      color: colors.text.muted,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      shortKey(keyHex),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppTypography.mono.copyWith(
+                        color: colors.text.muted,
+                      ),
                     ),
+                  ),
+                if (trailing != null && under)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                    child: trailing!,
                   ),
               ],
             ),
           ),
-          if (trailing != null) ...[
+          if (trailing != null && !under) ...[
             const SizedBox(width: AppSpacing.xs),
             trailing!,
           ],
@@ -759,13 +773,17 @@ class SignerTag extends StatelessWidget {
     );
     if (background == null) return row;
     return Container(
-      height: 24,
+      constraints: const BoxConstraints(minHeight: 24),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(AppRadii.xSmall),
       ),
-      child: row,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [row],
+      ),
     );
   }
 }

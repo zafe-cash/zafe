@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/layout/app_column.dart';
@@ -27,8 +28,7 @@ import 'package:zafe/src/core/widgets/mobile/mobile_list_row.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/mobile_text_field.dart';
 import 'package:zafe/src/features/home/needs_you.dart' show RequestCard;
-import 'package:zafe/src/features/home/home_screen.dart'
-    show BalanceCard, NoticeCard;
+import 'package:zafe/src/features/home/home_screen.dart' show NoticeCard;
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/received/received_row.dart';
@@ -165,7 +165,7 @@ final _cases = <(String, String?, Widget)>[
   (
     'vault_card',
     'Home',
-    BalanceCard(
+    HomeBalanceCard(
       totalZat: BigInt.from(2899990000),
       fiatText: null,
       heldText: '3.9999 TAZ held for payments',
@@ -313,7 +313,7 @@ class _Tabs extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
         children: [
-          BalanceCard(
+          HomeBalanceCard(
             totalZat: BigInt.from(2899990000),
             fiatText: null,
             hidden: false,

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
 
 enum AppButtonVariant { primary, secondary, ghost, destructive }
@@ -113,10 +114,16 @@ _VariantPalette _paletteFor(AppButtonVariant variant, AppColors c) {
         bg: c.button.secondary.bg,
         bgHover: c.button.secondary.bgHover,
         bgPressed: c.button.secondary.bgPressed,
-        border: c.background.ground.withValues(alpha: 0),
-        borderHover: c.background.ground.withValues(alpha: 0),
-        borderPressed: c.background.ground.withValues(alpha: 0),
-        borderWidth: 0,
+        border: isDesktopPlatform
+            ? c.background.ground.withValues(alpha: 0)
+            : c.border.medium,
+        borderHover: isDesktopPlatform
+            ? c.background.ground.withValues(alpha: 0)
+            : c.border.medium,
+        borderPressed: isDesktopPlatform
+            ? c.background.ground.withValues(alpha: 0)
+            : c.border.medium,
+        borderWidth: isDesktopPlatform ? 0 : 1,
         label: c.button.secondary.label,
         labelHover: c.button.secondary.label,
         focusRing: c.state.focusRing,
