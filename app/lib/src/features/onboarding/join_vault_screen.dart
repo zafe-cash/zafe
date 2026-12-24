@@ -1,6 +1,6 @@
 import '../../rust/api/members.dart' as rust_members;
 import '../../core/formatting/member_label.dart' show shortKey;
-import '../signers/join_change_screen.dart' show isJoinInvite;
+import '../../core/storage/join_invite.dart';
 import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
 

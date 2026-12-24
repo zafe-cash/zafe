@@ -16,7 +16,7 @@ import 'package:zafe/src/features/home/home_screen.dart' show NoticeCard;
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/settings/relay_picker.dart';
-import 'package:zafe/src/notifications/vault_updates.dart';
+import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/rust/api/endpoints.dart';
 
 Future<void> _loadFonts() async {

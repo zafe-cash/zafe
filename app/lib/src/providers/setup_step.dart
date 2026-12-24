@@ -13,4 +13,6 @@ Future<rust.SetupProgress> stepSetup({
   stateDir: await (await ZafePaths.get()).stateDir(vaultId),
 );
 
+String pushRoomsKey(String vaultId) => 'zafe_vault_${vaultId}_pushRooms';
+
 String seenCancelsKey(String vaultId) => 'zafe_vault_${vaultId}_seenCancels';

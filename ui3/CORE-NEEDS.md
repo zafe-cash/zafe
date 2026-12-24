@@ -43,6 +43,18 @@ Still open:
     none. The new vault's description knows its previous one: a bridge call giving who left, who
     joined and when would let every phone show the row.
 
+11. **A newcomer reads the vault's own move as money received.** Its wallet doesn't know the old
+    address, so `received_payments` lists the move. The app records the first receipts of a vault
+    joined by a change without telling them, so a real payment in that same first check is missed too.
+    A flag on `ReceivedInfo` ("came from this vault's previous address") would close it.
+12. **When a newcomer's seat is in effect** has no notification: it waits for the `seat_in_effect` fix.
+13. **A push for what happens on the chain.** The server pushes log entries and messages only.
+    Received, the last day of a wait, a confirmed cancel, sent and moved wait for the phone's own
+    check. A phone that sees one first could post a content-free wake to the others; that needs a
+    relay route.
+14. **iPhones** have no background check, and the relay has no APNs sender, so closed iPhones hear
+    nothing and send nothing.
+
 Coming from core (announced, not in this branch yet), and where each lands in the app:
 
 - **Money at an old address no longer blocks; it warns with its amount, and approving asks again if

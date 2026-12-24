@@ -32,7 +32,7 @@ import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import 'needs_you.dart';
-import '../../notifications/vault_updates.dart' show kUnapprovedSpendText;
+import '../../notifications/notices.dart' show kUnapprovedSpendText;
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import '../../providers/proposals_provider.dart';

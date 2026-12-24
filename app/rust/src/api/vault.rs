@@ -5,6 +5,7 @@ use zafe_bonsai::chain::BLOCKS_PER_DAY;
 use zafe_core::{
     chain_access::{ChainServer, Lightwalletd},
     file_key::FileKey,
+    join::JoinInvite,
     lightwalletd::{connect_pooled as connect, latest_height},
     member_keys::PolicyTerms,
     network::ZafeNetwork,
@@ -340,10 +341,13 @@ pub fn register_push(
             let m = self::material(&bytes)?;
             (vault_relay(&m), m.label())
         }
-        (None, Some(text)) => {
-            let i = Invite::decode(&text)?;
-            (invite_relay(&i), i.label)
-        }
+        (None, Some(text)) => match JoinInvite::decode(&text) {
+            Ok(i) => (RelayClient::pooled(i.relay_url.as_str()), i.room),
+            Err(_) => {
+                let i = Invite::decode(&text)?;
+                (invite_relay(&i), i.label)
+            }
+        },
         (None, None) => return Err(ZafeError::invalid("a vault or an invite is needed")),
     };
     let platform = match platform.as_str() {
