@@ -72,3 +72,16 @@ line it replaces is given.
     as data so the app can word it.
 20. **In the way: mined but not yet deep.** `in_the_way` also lists payments already paid but not 30
     blocks deep; for those the only way out is to wait. The item needs its state (see 7).
+21. **Late money this phone can't sign for.** `move_late_coins` answers `TooFewOldKeys` when this
+    phone holds no key of the old vault, even when enough holders exist. The app hides the card for
+    a vault it joined by a change invite; a `can_sign` on `LateCoinsInfo` would be exact.
+22. **Rival changes after one is decided.** `change_view` still returns `Approve`, `CompareWords` or
+    `SaveAndBackUp` for a second open change once another is approved or done, and core then
+    refuses. The bridge now sets those actions to `Nothing` (`member_changes`); core should.
+23. **A policy change in the way of proposing.** `PolicyChanged` is returned both for "this change
+    was proposed under another policy" and for "a policy change is scheduled, nothing can be
+    proposed yet". The plan screen says to try again once the policy has changed; two errors (or the
+    start date) would let it say which.
+24. **`Approve` when this phone lacks the saved new vault.** The action comes from the logged ready
+    list; `may_change` also needs the material on this phone (`SaveFirst`). The app now saves and
+    backs up, then approves, when it gets that refusal; the action could say `SaveAndBackUp`.
