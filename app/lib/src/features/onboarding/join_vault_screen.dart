@@ -18,6 +18,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile_text_field.dart';
+import '../payments/payment_widgets.dart' show InfoStrip, kPublicVaultNote;
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart' show relayHost;
 import '../../rust/api/vault.dart' as rust;
@@ -233,15 +234,17 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ),
           ),
         if (info != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            isJoinInvite(extractInvite(_invite.text) ?? '')
-                ? 'Invited by ${shortKey(info.creatorHex)}. Its balance and payments are public.'
-                : 'Its balance and payments are public.',
-            style: AppTypography.bodySmall.copyWith(
-              color: colors.text.secondary,
+          if (isJoinInvite(extractInvite(_invite.text) ?? '')) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Invited by ${shortKey(info.creatorHex)}',
+              style: AppTypography.bodySmall.copyWith(
+                color: colors.text.secondary,
+              ),
             ),
-          ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          const InfoStrip(kPublicVaultNote, icon: AppIcons.globe),
         ],
         if (info?.policy case final policy?) ...[
           const SizedBox(height: AppSpacing.md),

@@ -355,7 +355,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Keep 50'));
     expect(shown, contains('Stops the change'));
-    expect(shown, contains('Limit 200'));
+    expect(shown, contains('Limit 50 → 200'));
     await _open(tester, '/spending-policy', info);
     final view = shownText(tester);
     expect(view, contains('Cancelling it needs 1 more approval'));

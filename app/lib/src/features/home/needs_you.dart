@@ -24,6 +24,7 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/quiet_changes_provider.dart';
 import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -68,6 +69,9 @@ class DeclinesNotifier extends Notifier<Declines> {
 final declinesProvider = NotifierProvider<DeclinesNotifier, Declines>(
   DeclinesNotifier.new,
 );
+
+bool asksNow(ChangeCard card, Set<String> quiet) =>
+    card.needsMe && !card.follows && !quiet.contains(card.moment);
 
 class NeedsYou extends ConsumerStatefulWidget {
   const NeedsYou({super.key, this.height});
@@ -151,6 +155,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         '';
     final changes = ref.watch(memberChangesProvider);
+    final quiet = ref.watch(quietChangesProvider);
     final move = moveRequest(ref.watch(relayMoveProvider));
     final now = DateTime.now();
     final linkRecords = ref.watch(linkedComputersProvider).records;
@@ -175,9 +180,10 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           names: names,
         ).length +
         changes.changes
-            .where((c) => changeCard(changeInputOf(ref, c))?.needsMe ?? false)
+            .map((c) => changeCard(changeInputOf(ref, c)))
+            .where((card) => card != null && asksNow(card, quiet))
             .length +
-        changes.late
+        changes.lateHere
             .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
             .length;
     final stacks = waiting >= NeedsYou.stackFrom;
@@ -290,7 +296,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 : () => openProposal(context, p.id),
           ),
       for (final card in changeCards)
-        if (card.needsMe)
+        if (asksNow(card, quiet))
           RequestCard(
             key: ValueKey('change:${card.id}'),
             tileKey: changes.byId(card.id)!.proposer,
@@ -300,7 +306,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
-      for (final late in changes.late)
+      for (final late in changes.lateHere)
         if (!late.isStuck && (late.canSign || late.movePayment != null))
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
@@ -604,7 +610,7 @@ class RequestCard extends StatelessWidget {
                         ),
                       Text(
                         detail,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.bodySmall.copyWith(
                           color: colors.text.secondary,

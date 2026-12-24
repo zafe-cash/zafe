@@ -6,7 +6,7 @@ import Doc from '../../layouts/Doc.astro';
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>On Home, tap <strong>New payment</strong>.</li>
-    <li>Enter the <strong>Zcash address</strong>: <strong>Paste</strong> it or <strong>Scan QR code</strong>. Tap <strong>Continue</strong>.</li>
+    <li>Enter the <strong>Zcash address</strong>: <strong>Paste</strong> it, <strong>Scan QR code</strong>, or pick one under <strong>Paid before</strong>. Tap <strong>Continue</strong>.</li>
     <li>Enter the amount and tap <strong>Finish &amp; review</strong>.</li>
     <li>Optional, for a shielded address: <strong>Add short encrypted message</strong>. Only the recipient and the vault’s signers can read it.</li>
     <li>Check the review: amount, recipient, <strong>Approvals</strong> and <strong>Network fee</strong>. A payment over the vault’s <a href="/docs/spending-policy">spending limit</a> shows the day it waits until.</li>
@@ -23,8 +23,9 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>Several recipients</h2>
   <p>
-    Tap <strong>Add another recipient</strong>, or <strong>Import recipients from CSV</strong> with one
-    <code>address,amount,memo</code> line per payment (memo optional).
+    Tap <strong>Add another recipient</strong> under the review. Or, where you enter the address, tap
+    <strong>Import recipients from CSV</strong> with one <code>address,amount,memo</code> line per payment
+    (memo optional).
   </p>
 
   <h2>The fee</h2>
@@ -35,7 +36,7 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“More is held for other payments”</dt><dd>Money in an open payment is set aside, with its change. Wait for that payment to finish, cancel it, or send less.</dd></div>
+    <div><dt>“The rest is locked”</dt><dd>An open payment locks its amount and often some more, which comes back when it is sent. Wait for that payment to finish, cancel it, or send less.</dd></div>
     <div><dt>“Only one can go out”</dt><dd>This payment uses the same money as an earlier one. Whichever goes out first drops the other.</dd></div>
     <div><dt>“Finish cancelling the last payment first”</dt><dd>That payment can still go out. Propose again once the cancel is confirmed or the payment has expired.</dd></div>
     <div><dt>It waits for approvals</dt><dd>See <a href="/docs/waiting-and-expired">Follow or cancel a payment</a>.</dd></div>

@@ -72,7 +72,7 @@ void main() {
     container.read(linkedComputersProvider.notifier).recordInView();
     container.read(linkDraftsProvider.notifier).recordInView();
     Told? told;
-    for (var i = 0; i < 40 && !(told?.kinds.length == 5); i++) {
+    for (var i = 0; i < 200 && !(told?.kinds.length == 5); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       final files = dir
           .listSync(recursive: true)

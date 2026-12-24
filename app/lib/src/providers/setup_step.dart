@@ -16,3 +16,5 @@ Future<rust.SetupProgress> stepSetup({
 String pushRoomsKey(String vaultId) => 'zafe_vault_${vaultId}_pushRooms';
 
 String seenCancelsKey(String vaultId) => 'zafe_vault_${vaultId}_seenCancels';
+
+String quietChangesKey(String vaultId) => 'zafe_vault_${vaultId}_quietChanges';

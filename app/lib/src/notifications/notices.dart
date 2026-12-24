@@ -307,6 +307,15 @@ List<ItemNow> itemsNow(VaultFacts f) => [
 
 const _blocksInADay = 24 * 3600 ~/ kBlockSeconds;
 
+const _lastCallBlocks = 4 * 3600 ~/ kBlockSeconds;
+
+String? _lastCall(ChainClock? clock, int? height) {
+  if (clock == null || height == null || height <= 0) return null;
+  final left = height - clock.height;
+  if (left <= 0 || left > _lastCallBlocks) return null;
+  return clock.day(height);
+}
+
 String? _dayAhead(ChainClock? clock, int? height) =>
     clock == null || height == null || clock.reached(height)
     ? null
@@ -403,17 +412,25 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         return quiet('late');
       }
       final out = _dayAhead(clock, p.sendsAtHeight);
+      final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(
         p.id,
-        const ['asks'],
+        ['asks', if (by != null) 'last'],
+        quietAfter: by == null ? const {} : const {'asks'},
+        quietWithin: const Duration(hours: 1),
         notice: same(
-          'payment needs your approval',
-          '',
+          by == null
+              ? 'payment needs your approval'
+              : 'payment needs your approval soon',
+          by == null ? '' : 'Time to approve ends $by.',
           [
             p.payments.isEmpty
                 ? '${f.who(p.author)} asks to move money to the vault.'
                 : '${f.who(p.author)} asks to send $object.',
-            if (out != null) 'It would wait until $out.',
+            if (by != null)
+              'Time to approve ends $by.'
+            else if (out != null)
+              'It would wait until $out.',
           ].join(' '),
         ),
       );
@@ -676,7 +693,10 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
 
 ItemNow _oldAddress(VaultFacts f, rust_members.LateCoinsInfo l) {
   final item = oldAddressItem(l.address);
-  if (l.isStuck || !l.canSign || l.movePayment != null) {
+  final hasMoved = (f.changes ?? const <rust_members.MemberChangeInfo>[]).any(
+    (c) => c.stage == rust_members.MemberChangeStage.done,
+  );
+  if (hasMoved || l.isStuck || !l.canSign || l.movePayment != null) {
     return ItemNow(item, const ['waits']);
   }
   return ItemNow(

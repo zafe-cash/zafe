@@ -271,6 +271,54 @@ void main() {
     expect(shown, contains('Goes out when 2 of 3 approve.'));
   });
 
+  testWidgets('recipient step offers addresses this vault has paid', (
+    tester,
+  ) async {
+    await pumpRoute(
+      tester,
+      location: '/send',
+      size: const Size(600, 2400),
+      routes: {'/send': (_) => const SendScreen()},
+      overrides: [
+        ...vaultOverrides(
+          items: [
+            pay(
+              's',
+              approvals: [maya, me],
+              stage: rust.ProposalStage.sent,
+              settled: DateTime(2026, 12, 18),
+            ),
+            pay(
+              'asked',
+              payments: [
+                rust.PaymentInfo(
+                  address: 'u1someoneelse',
+                  amountZat: zat(1),
+                  memo: 'Not paid yet',
+                ),
+              ],
+            ),
+          ],
+          calls: [],
+        ),
+        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+      ],
+    );
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Paid before'));
+    expect(shown, contains('Paid once, Fri, Dec 18'));
+    expect(shown, isNot(contains('Not paid yet')));
+    await tester.tap(find.text('Q1 grants'));
+    await settleTaps(tester);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+      payee,
+    );
+    expect(find.text('Paid before'), findsNothing);
+    expect(find.text('Continue'), findsOneWidget);
+  });
+
   testWidgets('compose: within the limit no pill; a late quote is dropped', (
     tester,
   ) async {
@@ -311,7 +359,7 @@ void main() {
     var shown = shownText(tester);
     expect(shown, isNot(contains('Waits until')));
     expect(shown, contains('42.3748'));
-    expect(shown, contains('payment holds 100 until'));
+    expect(shown, contains('The rest is locked by the 80'));
     expect(find.text('Finish & review'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '60');
     await tester.pump(const Duration(milliseconds: 500));

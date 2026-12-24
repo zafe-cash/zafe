@@ -239,6 +239,6 @@ void main() {
     expect(shown, contains('You left Grants'));
     expect(shown, contains('Keep your backup'));
     expect(find.text('Remove from this phone'), findsOneWidget);
-    expect(find.text('Switch to the new vault'), findsNothing);
+    expect(find.text('Switch to the new address'), findsNothing);
   });
 }

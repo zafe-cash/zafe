@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
@@ -122,7 +123,7 @@ void main() {
     expect(asked, contains('1 0 2'));
     expect(shown, contains('Remove Ravi'));
     expect(shown, contains('2 of 2 to send'));
-    expect(shown, contains('Now 2 of 3'));
+    expect(shown, contains('Was 2 of 3.'));
     expect(shown, contains('Every signer must approve every payment.'));
     expect(shown, isNot(contains('can\'t be moved by the signers who stay.')));
     expect(shown, contains('remove that signer alone first'));
@@ -358,15 +359,15 @@ void main() {
     expect(find.text('Back up now'), findsOneWidget);
   });
 
-  testWidgets('an ended change can be put away', (tester) async {
+  testWidgets('an ended change can be hidden', (tester) async {
     final c = change(
       'c1',
       stage: rust.MemberChangeStage.calledOff,
       action: rust.MemberChangeAction.waitForOthers,
     );
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(shownText(tester), contains('Called off: nothing moved'));
-    await tester.tap(find.text('Put away'));
+    expect(shownText(tester), contains('Cancelled: nothing moved'));
+    await tester.tap(find.text('Hide'));
     await settleTaps(tester);
     expect(calls, ['put away']);
   });
@@ -452,8 +453,8 @@ void main() {
       joining: 1,
     );
     await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(find.text('Switch to the new vault'), findsNothing);
-    expect(shownText(tester), contains('This phone can switch'));
+    expect(find.text(kSwitchLabel), findsNothing);
+    expect(shownText(tester), contains('You can pay again'));
   });
 
   testWidgets('the switch ends on Home, which says what changed', (
@@ -473,7 +474,7 @@ void main() {
       changes: [c],
       past: past,
     );
-    await tester.tap(find.text('Switch to the new vault'));
+    await tester.tap(find.text(kSwitchLabel));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
     final shown = shownText(tester);
@@ -505,8 +506,54 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('At the new address'));
     expect(shown, isNot(contains('Vault balance')));
-    expect(shown, contains('moved to the new address.'));
-    expect(shown, contains('This phone can switch'));
+    expect(shown, contains(kMovedTitle));
+    expect(shown, contains('You can pay again'));
+  });
+
+  testWidgets('Not now logs nothing and Home keeps the request in reach', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.saveAndBackUp,
+    );
+    final calls = await _open(tester, '/home', changes: [c]);
+    expect(shownText(tester), contains('Needs you'));
+    await tester.tap(find.text('Review'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Not now'));
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+    final shown = shownText(tester);
+    expect(shown, isNot(contains('Needs you')));
+    expect(shown, contains('In progress'));
+    await tester.tap(find.text('Save your new backup'));
+    await settleTaps(tester);
+    expect(find.text('Back up now'), findsOneWidget);
+  });
+
+  testWidgets('after leaving, Home hides the balance but none of my tasks', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/home',
+      changes: [
+        change(
+          'c1',
+          leaving: [me],
+          stage: rust.MemberChangeStage.done,
+          action: rust.MemberChangeAction.left,
+        ),
+      ],
+      items: [pay('a')],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('You left Grants'));
+    expect(shown, isNot(contains('Vault balance')));
+    expect(shown, contains('Maya asks to send'));
+    expect(find.text('New payment'), findsNothing);
   });
 
   testWidgets('Activity keeps one row for a switch this phone made', (
