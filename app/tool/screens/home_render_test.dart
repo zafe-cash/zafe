@@ -13,7 +13,7 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
-import 'package:zafe/src/features/proposals/proposal_status.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/features/received/received_row.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -173,7 +173,7 @@ Widget _home() => Builder(
                     ),
                     onTap: () {},
                   ),
-                  ProposalRow(
+                  PaymentRow(
                     proposal: _proposal(
                       'p2',
                       300000000,
@@ -181,16 +181,16 @@ Widget _home() => Builder(
                       approvals: [_bob, _me],
                       myVote: rust.MyVote.approved,
                     ),
-                    onTap: () {},
+                    hideAmount: false,
                   ),
-                  ProposalRow(
+                  PaymentRow(
                     proposal: _proposal(
                       'p3',
                       80000000,
                       stage: rust.ProposalStage.sent,
                       approvals: [_bob, _me],
                     ),
-                    onTap: () {},
+                    hideAmount: false,
                   ),
                 ]) ...[row, const SizedBox(height: AppSpacing.s)],
               ],

@@ -588,9 +588,18 @@ Future<void> _checkVault(
       }
       rethrow;
     }
+    rust.PolicyInfo? policy;
+    try {
+      policy = await rust.vaultPolicy(
+        source: source,
+        lightwalletdUrl: lightwalletdUrl,
+      );
+    } catch (e) {
+      debugPrint('policy read failed: ${describeError(e)}');
+    }
     await VaultSummaries.write(
       v.id,
-      actionable: actionableCount(proposals, height: height),
+      actionable: actionableCount(proposals, height: height, policy: policy),
     );
 
     final updates = vaultUpdates(

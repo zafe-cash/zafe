@@ -27,6 +27,11 @@ import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import 'activity_feed.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../../providers/member_names_provider.dart';
+import '../../providers/policy_provider.dart';
+import '../home/home_model.dart';
+import '../home/home_parts.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart';
 
@@ -101,19 +106,44 @@ class ActivityScreen extends ConsumerWidget {
     final proposals = ref.watch(proposalsProvider);
     final received = ref.watch(receivedProvider);
     final hide = ref.watch(privacyModeProvider);
-    final height = ref.watch(vaultProvider.select((v) => v.balance?.height));
+    final clock = ref.watch(chainClockProvider);
+    final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
+    final names = ref.watch(signerNamesProvider);
+    final progress = [
+      for (final p in proposals.items)
+        if (needsMe(p, clock))
+          ProgressItem(
+            key: 'ask:${p.id}',
+            title: askWho(p, me: me, names: names),
+            detail: rowLabel(p),
+            icon: AppIcons.editFilled,
+            amountZat: p.payments.isEmpty ? null : p.totalZat,
+            proposalId: p.id,
+          ),
+      ...inProgress(
+        proposals.items,
+        clock: clock,
+        policy: ref.watch(policyProvider).value,
+      ),
+    ];
     final vaultName =
         ref.watch(activeVaultNameProvider) ??
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         'The vault';
     final sections = activitySections(
-      mergeActivity(
-        proposals.items,
-        received.items,
-        moves: [
-          for (final m in proposals.relayMoves)
-            RelayMovedActivity(vaultName: vaultName, record: m),
-        ],
+      withLapsed(
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (inRecent(p, clock)) p,
+          ],
+          received.items,
+          moves: [
+            for (final m in proposals.relayMoves)
+              RelayMovedActivity(vaultName: vaultName, record: m),
+          ],
+        ),
+        ref.watch(policyProvider).value,
       ),
     );
     return Scaffold(
@@ -138,7 +168,13 @@ class ActivityScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(4, 12, 4, 112),
                   children: [
                     const AppNoticeCards(gap: AppSpacing.s),
-                    if (sections.isEmpty && proposals.loaded)
+                    if (progress.isNotEmpty) ...[
+                      InProgressCard(items: progress, hide: hide),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (sections.isEmpty && progress.isNotEmpty)
+                      const SizedBox.shrink()
+                    else if (sections.isEmpty && proposals.loaded)
                       const _EmptyCard()
                     else if (sections.isEmpty)
                       _MessageCard(
@@ -152,11 +188,7 @@ class ActivityScreen extends ConsumerWidget {
                         title: title,
                         children: [
                           for (final item in rows)
-                            ActivityRow(
-                              item: item,
-                              hideAmount: hide,
-                              height: height,
-                            ),
+                            ActivityRow(item: item, hideAmount: hide),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.md),

@@ -341,12 +341,12 @@ class _InfoCard extends StatelessWidget {
           row(
             AppIcons.users,
             'Shared control',
-            'Payments go out only when enough members sign.',
+            'Payments go out only when enough signers approve.',
           ),
           row(
             AppIcons.key,
             'No single key',
-            'Each member holds their own key.',
+            'Each signer holds their own key.',
           ),
         ],
       ),

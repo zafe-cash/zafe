@@ -15,10 +15,12 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_transaction_progress_screen.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
 import 'package:zafe/src/features/proposals/sent_art.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import '../../test/support/fakes.dart' show mockBridge;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _maya =
@@ -319,6 +321,7 @@ Widget _vaultCard() => _card(
 );
 
 void main() {
+  setUpAll(mockBridge);
   testWidgets('render the site motion clips', (tester) async {
     await tester.runAsync(_loadFonts);
     final root =

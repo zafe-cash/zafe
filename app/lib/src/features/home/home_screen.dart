@@ -10,8 +10,6 @@ import '../../desktop/desk_home.dart';
 import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/formatting/zec_amount.dart';
-import '../../core/privacy/amount_display.dart';
-import '../../rust/api/vault_ops.dart' show Balance;
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/theme/app_theme.dart';
@@ -35,9 +33,19 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/received_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
+import '../../core/errors/sync_failure.dart';
+import '../../core/formatting/chain_day.dart';
+import '../../core/layout/detail_pane.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../../providers/member_names_provider.dart';
+import '../../providers/policy_provider.dart';
+import '../../providers/seen_cancels_provider.dart';
+import '../payments/payment_widgets.dart';
+import '../../rust/api/vault_ops.dart' show PolicyInfo;
+import 'home_model.dart';
+import 'home_parts.dart';
 import '../../core/privacy/privacy_mask.dart';
 import '../proposals/activity_feed.dart';
-import '../proposals/proposal_status.dart' show needsMyAction;
 import '../../providers/other_vaults_waiting_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
@@ -173,6 +181,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return const DeskHome();
+    _linkNotice(ref.watch(linkedComputersProvider));
+    return HomeView(onRefresh: () => _refresh(force: true));
+  }
+}
+
+class HomeView extends ConsumerWidget {
+  const HomeView({super.key, required this.onRefresh});
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
@@ -182,9 +201,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final unapproved = ref.watch(unapprovedSpendsProvider);
     final computers = ref.watch(linkedComputersProvider);
     ref.watch(linkDraftsProvider);
-    _linkNotice(computers);
 
     final failure = currentSyncFailure(ref);
+    final clock = ref.watch(chainClockProvider);
+    final proposals = ref.watch(proposalsProvider);
+    final hide = ref.watch(privacyModeProvider);
+    final names = ref.watch(signerNamesProvider);
+    final policy = ref.watch(policyProvider).value;
+    final offline = isOffline(failure);
+    final syncedAt = vault.syncedAt[vault.activeId];
+    final progress = inProgress(proposals.items, clock: clock, policy: policy);
+    final notices = cancelNotices(
+      proposals.items,
+      me: vault.myKeyHex,
+      names: names,
+      seen: ref.watch(seenCancelsProvider),
+    );
     final tor = ref.watch(torProvider);
     final torLabel = tor.homeLabel;
     final failing =
@@ -197,6 +229,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       syncLabel = failure.statusLabel;
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
+    } else if (clock != null && clock.behind) {
+      syncLabel = 'Server behind';
     } else if (vault.balance != null) {
       syncLabel = 'Synced';
     } else {
@@ -212,7 +246,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             MobileTopNav.account(
               accountName: ref.watch(activeVaultNameProvider) ?? summary.name,
               syncLabel: syncLabel,
-              syncLabelColor: failing
+              syncLabelColor: failing || syncLabel == 'Server behind'
                   ? colors.sync.textError
                   : tor.enabled
                   ? colors.sync.torText
@@ -259,14 +293,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 child: RefreshIndicator(
                   color: colors.text.brand,
                   backgroundColor: colors.background.base,
-                  onRefresh: () => _refresh(force: true),
+                  onRefresh: onRefresh,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
                       CountUp(
                         value: vault.balance?.totalZat,
-                        builder: (shown) => BalanceCard(
+                        builder: (shown) => HomeBalanceCard(
                           totalZat: shown,
                           fiatText: vault.balance == null
                               ? null
@@ -274,9 +308,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   vault.balance!.totalZat,
                                   ref.watch(zecPriceProvider),
                                 ),
-                          heldText: _heldText(
+                          heldText: heldLine(
                             vault.balance,
-                            hide: ref.watch(privacyModeProvider),
+                            proposals.items,
+                            clock: clock,
+                            me: vault.myKeyHex,
                           ),
                           hidden: ref.watch(privacyModeProvider),
                           threshold: summary.threshold,
@@ -303,7 +339,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             Expanded(
                               child: AppButton(
                                 expand: true,
-                                onPressed: () => context.push('/send'),
+                                onPressed: offline
+                                    ? null
+                                    : () => context.push('/send'),
                                 leading: const AppIcon(
                                   AppIcons.plane,
                                   size: 20,
@@ -327,6 +365,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ],
                         ),
                       const SizedBox(height: AppSpacing.md),
+                      if (offline) ...[
+                        AlertCard(
+                          'No connection',
+                          body: [
+                            if (syncedAt != null)
+                              'Shown as of ${momentOf(syncedAt)}.',
+                            'Nothing can be approved or cancelled.',
+                          ].join(' '),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      for (final notice in notices) ...[
+                        AlertCard(
+                          notice.title,
+                          body: hide ? null : notice.body,
+                          onTap: () {
+                            unawaited(
+                              ref
+                                  .read(seenCancelsProvider.notifier)
+                                  .markSeen(notice.proposalId),
+                            );
+                            openProposal(context, notice.proposalId);
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       if (unapproved.isNotEmpty) ...[
                         NoticeCard(
                           title: 'Money left without approval',
@@ -345,6 +409,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         const SizedBox(height: AppSpacing.md),
                       ],
                       NeedsYou(height: vault.balance?.height),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: progress.isEmpty
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.xs,
+                                  0,
+                                  AppSpacing.xs,
+                                  AppSpacing.md,
+                                ),
+                                child: InProgressCard(
+                                  items: progress,
+                                  hide: hide,
+                                ),
+                              ),
+                      ),
                       const RelayMoveCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
@@ -366,7 +449,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         const NoticeCard(
                           title: 'Update Zafe',
                           body:
-                              'Other members use a newer version. Some vault activity '
+                              'Other signers use a newer version. Some vault activity '
                               'only shows after you update.',
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -405,10 +488,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         const SizedBox(height: AppSpacing.md),
                       ],
                       _Payments(
-                        proposals: ref.watch(proposalsProvider),
+                        proposals: proposals,
                         received: ref.watch(receivedProvider),
-                        hideAmounts: ref.watch(privacyModeProvider),
-                        height: vault.balance?.height,
+                        hideAmounts: hide,
+                        clock: clock,
+                        policy: policy,
                         funded: funded,
                       ),
                     ],
@@ -657,23 +741,28 @@ class _Payments extends StatelessWidget {
     required this.proposals,
     required this.received,
     required this.hideAmounts,
-    this.height,
+    this.clock,
+    this.policy,
     this.funded = false,
   });
+  final PolicyInfo? policy;
   final ProposalsState proposals;
   final ReceivedState received;
   final bool hideAmounts;
-  final int? height;
+  final ChainClock? clock;
 
   final bool funded;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final items = mergeActivity([
-      for (final p in proposals.items)
-        if (!needsMyAction(p, height: height)) p,
-    ], received.items).take(kRecentActivityLimit).toList();
+    final items = withLapsed(
+      mergeActivity([
+        for (final p in proposals.items)
+          if (inRecent(p, clock)) p,
+      ], received.items),
+      policy,
+    ).take(kRecentActivityLimit).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.xs,
@@ -752,11 +841,7 @@ class _Payments extends StatelessWidget {
             ),
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const SizedBox(height: AppSpacing.s),
-            ActivityRow(
-              item: items[i],
-              hideAmount: hideAmounts,
-              height: height,
-            ),
+            ActivityRow(item: items[i], hideAmount: hideAmounts),
           ],
         ],
       ),
@@ -887,13 +972,10 @@ class NoticeCard extends StatelessWidget {
   }
 }
 
-String? _heldText(Balance? balance, {required bool hide}) {
-  if (balance == null) return null;
-  final heldZat = balance.heldZat;
-  if (heldZat <= BigInt.zero) return null;
-  final amount = amountWithTicker(
-    ZecAmount.fromZatoshi(heldZat).balance.amountText,
-    hide: hide,
-  );
-  return '$amount held for payments';
-}
+bool isOffline(SyncFailure? failure) => switch (failure?.kind) {
+  SyncFailureKind.offline ||
+  SyncFailureKind.lightwalletdUnreachable ||
+  SyncFailureKind.relayUnreachable ||
+  SyncFailureKind.timeout => true,
+  _ => false,
+};

@@ -69,6 +69,7 @@ class _ActionButtonState extends State<ActionButton>
   }
 
   Future<void> _run() async {
+    if (_phase != _Phase.idle) return;
     setState(() {
       _phase = _Phase.busy;
       _error = null;

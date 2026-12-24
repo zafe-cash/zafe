@@ -6,7 +6,10 @@ import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../rust/api/vault_log.dart' as rust;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../received/received_row.dart';
-import 'proposal_status.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/formatting/chain_day.dart';
+import '../home/home_parts.dart';
 
 sealed class ActivityItem {
   const ActivityItem();
@@ -49,6 +52,31 @@ class RelayMovedActivity extends ActivityItem {
       : DateTime.fromMillisecondsSinceEpoch(record.at.toInt() * 1000);
 }
 
+class PolicyLapsedActivity extends ActivityItem {
+  const PolicyLapsedActivity(this.change);
+  final rust.PolicyChangeInfo change;
+
+  @override
+  DateTime? get time => change.createdAt == BigInt.zero
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000);
+}
+
+List<ActivityItem> withLapsed(
+  List<ActivityItem> items,
+  rust.PolicyInfo? policy,
+) {
+  if (policy == null) return items;
+  final out = [...items];
+  for (final change in policy.changes) {
+    if (!change.lapsed) continue;
+    final row = PolicyLapsedActivity(change);
+    final at = out.indexWhere((x) => _key(x) < _key(row));
+    at < 0 ? out.add(row) : out.insert(at, row);
+  }
+  return out;
+}
+
 int _key(ActivityItem item) {
   if (item is ReceivedActivity && item.pending) return 1 << 62;
   return item.time?.millisecondsSinceEpoch ?? -1;
@@ -81,29 +109,28 @@ List<ActivityItem> mergeActivity(
 }
 
 class ActivityRow extends StatelessWidget {
-  const ActivityRow({
-    super.key,
-    required this.item,
-    this.hideAmount = false,
-    this.height,
-  });
+  const ActivityRow({super.key, required this.item, this.hideAmount = false});
   final ActivityItem item;
   final bool hideAmount;
 
-  final int? height;
-
   @override
   Widget build(BuildContext context) => switch (item) {
-    ProposalActivity(:final proposal) => ProposalRow(
+    ProposalActivity(:final proposal) => PaymentRow(
       proposal: proposal,
       hideAmount: hideAmount,
-      height: height,
-      onTap: () => openProposal(context, proposal.id),
     ),
     ReceivedActivity(:final received) => ReceivedRow(
       received: received,
       hideAmount: hideAmount,
       onTap: () => openReceived(context, received.txid),
+    ),
+    PolicyLapsedActivity(:final change) => StatusRow(
+      title: 'Policy change not approved',
+      detail: change.createdAt == BigInt.zero
+          ? ''
+          : momentOfSeconds(change.createdAt),
+      icon: AppIcons.cross,
+      onTap: () => context.push('/spending-policy/change/${change.id}'),
     ),
     final RelayMovedActivity moved => MobileListRow(
       leading: const AppIcon(AppIcons.endpoint, size: 20),

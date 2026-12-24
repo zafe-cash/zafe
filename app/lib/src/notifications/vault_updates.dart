@@ -32,7 +32,7 @@ const kUnapprovedPrefix = 'sp:';
 
 String unapprovedKey(String txid) => '$kUnapprovedPrefix$txid';
 
-const kUnapprovedSpendText = 'Check with the other members now.';
+const kUnapprovedSpendText = 'Check with the other signers now.';
 
 String seenKey(rust.ProposalInfo p) => '${p.stage.name}/${p.myVote.name}';
 
@@ -59,7 +59,7 @@ List<VaultUpdate> vaultUpdates({
         title: '$vaultName: money left without approval',
         body:
             'A transaction spent this vault\'s funds with no approved payment. '
-            'Open Zafe and check with the other members now.',
+            'Open Zafe and check with the other signers now.',
       ),
     );
   }
@@ -185,8 +185,16 @@ SeenSnapshot snapshotOf(
   },
 };
 
-int actionableCount(List<rust.ProposalInfo> proposals, {int? height}) =>
-    proposals.where((p) => needsMyAction(p, height: height)).length;
+int actionableCount(
+  List<rust.ProposalInfo> proposals, {
+  int? height,
+  rust.PolicyInfo? policy,
+}) =>
+    proposals.where((p) => needsMyAction(p, height: height)).length +
+    (policy?.changes
+            .where((c) => !c.accepted && !c.lapsed && !c.approvedByMe)
+            .length ??
+        0);
 
 VaultUpdate draftUpdate({
   required String vaultName,

@@ -106,7 +106,7 @@ Future<void> confirmRemoveVault(
         : threshold == null
         ? '$thisDeviceTitle leaves the setup.'
         : 'This deletes your key from $thisDevice. If fewer than '
-              '$threshold members keep theirs, the funds are lost for good.',
+              '$threshold signers keep theirs, the funds are lost for good.',
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );

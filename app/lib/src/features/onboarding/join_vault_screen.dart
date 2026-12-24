@@ -1,3 +1,4 @@
+import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -207,6 +208,23 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ),
           ),
         if (info != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Its balance and payments are public.',
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
+        ],
+        if (info?.policy case final policy?) ...[
+          const SizedBox(height: AppSpacing.md),
+          PolicyRuleCard(
+            policy: policy,
+            threshold: info!.threshold,
+            members: info.members,
+          ),
+        ],
+        if (info != null) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
             'Your name',
@@ -218,7 +236,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           MobileTextField(
             controller: _myName,
             focusNode: _myNameFocus,
-            hintText: 'Shown to the other members',
+            hintText: 'Shown to the other signers',
             inputFormatters: [
               MemberNames.ownName,
               LengthLimitingTextInputFormatter(MemberNames.maxLength),
@@ -228,7 +246,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
         if (info != null && _fromLink) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Opened from a link. Join only if you expected this invite. You\'ll compare safety words with every member first.',
+            'Opened from a link. Join only if you expected this invite. You\'ll compare safety words with every signer first.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),

@@ -1,0 +1,944 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/app_switch.dart';
+import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
+import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
+import 'package:zafe/src/features/settings/settings_screen.dart';
+import 'package:zafe/src/features/policy/spending_policy_screen.dart';
+import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/proposal_screen.dart';
+import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/providers/policy_provider.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import '../../test/support/fakes.dart';
+import '../../test/support/payments.dart';
+
+Future<void> _loadFonts() async {
+  final families = <String, List<String>>{
+    'DM Sans': ['Regular', 'Medium', 'SemiBold'],
+    'JetBrains Mono': ['Regular', 'Medium'],
+    'Space Grotesk': ['Medium', 'SemiBold'],
+  };
+  for (final MapEntry(key: family, value: weights) in families.entries) {
+    final loader = FontLoader(family);
+    final file = family.replaceAll(' ', '');
+    for (final w in weights) {
+      final bytes = File('assets/fonts/$file-$w.ttf').readAsBytesSync();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
+}
+
+class _Policy implements PolicyActions {
+  @override
+  Future<rust.PolicyChangeQuote> quote(SpendingPolicy? policy) async {
+    final looser = policy == null || policy.limitZat > policy50.limitZat;
+    return rust.PolicyChangeQuote(
+      startsAtHeight: looser ? heightAt(goesOut) : null,
+      approveByHeight: looser ? heightAt(approveBy) : null,
+    );
+  }
+
+  @override
+  Future<String> propose(SpendingPolicy? policy) async => 'new';
+
+  @override
+  Future<void> approve(String changeId) async {}
+}
+
+class _Case {
+  const _Case(
+    this.name,
+    this.location, {
+    this.items = const [],
+    this.held = 0,
+    this.review,
+    this.policy,
+    this.quote,
+    this.failCancel,
+    this.clockNow,
+    this.after,
+    this.offline = false,
+  });
+  final bool offline;
+  final String name;
+  final String location;
+  final List<rust.ProposalInfo> items;
+  final num held;
+  final rust.ReviewInfo? review;
+  final rust.PolicyInfo? policy;
+  final rust.PaymentQuote? quote;
+  final Object? failCancel;
+  final DateTime? clockNow;
+  final Future<void> Function(WidgetTester tester)? after;
+}
+
+final _steps = [
+  step(rust.ProposalStep.approved, maya, proposedAt),
+  step(rust.ProposalStep.approved, me, now),
+];
+final _mine = [step(rust.ProposalStep.approved, me, proposedAt)];
+final _cancelAt = DateTime(2026, 12, 23, 14, 20);
+final _confirmedAt = DateTime(2026, 12, 23, 14, 31);
+const _itsCancel = rust.SpenderInfo(kind: rust.SpenderKind.itsCancel, id: 'c');
+const _txid =
+    '9f3c2a1b0e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807f6e5d4c3b2a1f0e9';
+
+rust.PolicyInfo _pol({
+  bool off = false,
+  List<rust.PolicyChangeInfo> changes = const [],
+  bool scheduled = false,
+}) => rust.PolicyInfo(
+  height: tipHeight,
+  now: off ? null : policy50,
+  countedZat: zat(18.5),
+  nextHeight: scheduled ? heightAt(goesOut) : null,
+  next: scheduled ? policyOf(200) : null,
+  changes: changes,
+);
+
+rust.PolicyChangeInfo _change(
+  String id, {
+  SpendingPolicy? policy,
+  bool waits = true,
+  bool mine = false,
+  bool accepted = false,
+  String author = maya,
+}) => rust.PolicyChangeInfo(
+  id: id,
+  author: author,
+  createdAt: secs(proposedAt),
+  policy: policy,
+  startsAtHeight: waits ? heightAt(goesOut) : null,
+  approveByHeight: waits ? heightAt(approveBy) : null,
+  approvals: [
+    if (author != me)
+      rust.PolicyApprovalInfo(author: author, at: secs(proposedAt)),
+    if (mine) rust.PolicyApprovalInfo(author: me, at: secs(now)),
+  ],
+  approvedByMe: mine,
+  accepted: accepted,
+  lapsed: false,
+);
+
+final _waiting = pay(
+  'w',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.waiting,
+  steps: _steps,
+);
+final _sent1 = pay(
+  's1',
+  amount: 15.5,
+  memo: '',
+  waits: false,
+  approvals: [maya, me],
+  stage: rust.ProposalStage.sent,
+  settled: DateTime(2026, 12, 19, 17, 3),
+  holds: 0,
+);
+final _sent2 = pay(
+  's2',
+  amount: 3,
+  memo: '',
+  waits: false,
+  approvals: [maya, me],
+  stage: rust.ProposalStage.sent,
+  settled: DateTime(2026, 12, 17, 15, 3),
+  holds: 0,
+);
+final _rival = pay(
+  'rv',
+  amount: 15,
+  author: ravi,
+  approvals: [ravi],
+  waits: false,
+);
+final _otherSent = pay(
+  'other',
+  stage: rust.ProposalStage.sent,
+  approvals: [maya, me],
+  holds: 0,
+  payments: [rust.PaymentInfo(address: 'u1other', amountZat: zat(1), memo: '')],
+);
+
+rust.ProposalInfo _audit({
+  String author = me,
+  List<String>? approvals,
+  rust.ProposalStage stage = rust.ProposalStage.open,
+  List<String> rejections = const [],
+  List<rust.ProposalStepInfo>? steps,
+}) => pay(
+  'a',
+  amount: 12.5,
+  memo: 'Audit',
+  author: author,
+  approvals: approvals ?? [author],
+  rejections: rejections,
+  waits: false,
+  stage: stage,
+  holds: 0,
+  steps: steps ?? (author == me ? _mine : [_steps.first]),
+);
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  final finder = find.text(label);
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.tap(finder.last, warnIfMissed: false);
+}
+
+Future<void> _type(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField).first, text);
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+List<_Case> _cases() => [
+  _Case(
+    'pay-collecting',
+    '/proposal/a',
+    held: 100,
+    items: [
+      pay('a', author: me, approvals: [me], steps: _mine),
+    ],
+  ),
+  _Case('pay-collecting-within', '/proposal/a', items: [_audit()]),
+  _Case(
+    'pay-unapproved',
+    '/proposal/a',
+    items: [pay('a', author: me, approvals: [])],
+  ),
+  _Case(
+    'pay-declined-by-me',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        rejections: [me],
+        steps: [_steps.first, step(rust.ProposalStep.declined, me, now)],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-declined',
+    '/proposal/a',
+    items: [
+      _audit(
+        author: maya,
+        stage: rust.ProposalStage.rejected,
+        rejections: [ravi, me],
+        steps: [
+          _steps.first,
+          step(
+            rust.ProposalStep.declined,
+            ravi,
+            DateTime(2026, 12, 22, 12, 30),
+          ),
+          step(rust.ProposalStep.declined, me, now),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-not-approved',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me],
+        stage: rust.ProposalStage.notApproved,
+        steps: _mine,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-taken-back',
+    '/proposal/a',
+    items: [
+      _audit(
+        stage: rust.ProposalStage.stopped,
+        steps: [
+          ..._mine,
+          step(rust.ProposalStep.takenBack, me, DateTime(2026, 12, 22, 11, 40)),
+        ],
+      ),
+    ],
+  ),
+  _Case('pay-waiting', '/proposal/w', held: 100, items: [_waiting]),
+  _Case(
+    'pay-cancel-confirm',
+    '/proposal/w',
+    held: 100,
+    items: [_waiting],
+    after: (t) => _tap(t, 'Cancel payment'),
+  ),
+  _Case(
+    'pay-cancel-failed',
+    '/proposal/w',
+    held: 100,
+    items: [_waiting],
+    failCancel: StateError('offline'),
+    after: (t) async {
+      await _tap(t, 'Cancel payment');
+      await settleTaps(t);
+      await _tap(t, 'Cancel payment');
+      await settleTaps(t);
+      await t.pump(const Duration(seconds: 5));
+    },
+  ),
+  _Case(
+    'pay-cancelling-needs-phone',
+    '/proposal/a',
+    held: 100,
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me],
+        steps: [
+          ..._mine,
+          step(
+            rust.ProposalStep.cancelAsked,
+            me,
+            DateTime(2026, 12, 22, 11, 40),
+          ),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelling',
+    '/proposal/a',
+    held: 100,
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+        steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelled-by-me',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelled,
+        canceller: me,
+        settled: _confirmedAt,
+        spender: _itsCancel,
+        steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelled-by-other',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me, maya],
+        stage: rust.ProposalStage.cancelled,
+        canceller: ravi,
+        settled: _confirmedAt,
+        spender: _itsCancel,
+        steps: [
+          ..._mine,
+          step(rust.ProposalStep.approved, maya, now),
+          step(rust.ProposalStep.cancelAsked, ravi, _cancelAt),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelled-no-name',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelled,
+        settled: _confirmedAt,
+        spender: _itsCancel,
+        nobodyAsked: true,
+        steps: _steps,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-expired',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me],
+        stage: rust.ProposalStage.expired,
+        steps: _mine,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-pair-lost',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        amount: 30,
+        memo: 'Hosting',
+        author: me,
+        approvals: [me],
+        waits: false,
+        stage: rust.ProposalStage.lost,
+        settled: DateTime(2026, 12, 22, 16, 5),
+        spender: const rust.SpenderInfo(
+          kind: rust.SpenderKind.payment,
+          id: 'rv',
+        ),
+        steps: _mine,
+      ),
+      _rival,
+    ],
+  ),
+  _Case(
+    'pay-money-gone',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.lost,
+        settled: _confirmedAt,
+        spender: const rust.SpenderInfo(
+          kind: rust.SpenderKind.unknown,
+          id: 'x',
+        ),
+        steps: _steps,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-ready',
+    '/proposal/a',
+    held: 100,
+    clockNow: goesOut.add(const Duration(hours: 1)),
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.approved,
+        steps: _steps,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-sending',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.sending,
+        txid: _txid,
+        steps: [
+          ..._steps,
+          step(rust.ProposalStep.sent, me, DateTime(2026, 12, 24, 10, 2)),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-sent-anyway',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.sent,
+        sentAnyway: true,
+        txid: _txid,
+        settled: DateTime(2026, 12, 24, 10, 2),
+        steps: [
+          ..._steps,
+          step(
+            rust.ProposalStep.cancelAsked,
+            me,
+            DateTime(2026, 12, 24, 9, 40),
+          ),
+          step(rust.ProposalStep.sent, maya, DateTime(2026, 12, 24, 10, 2)),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-pair',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        amount: 30,
+        memo: 'Hosting',
+        author: me,
+        approvals: [me],
+        waits: false,
+        competesWith: ['rv'],
+        steps: _mine,
+      ),
+      _rival,
+    ],
+  ),
+  _Case(
+    'request-within',
+    '/proposal/a',
+    items: [
+      _audit(author: maya),
+      pay(
+        'old',
+        stage: rust.ProposalStage.sent,
+        approvals: [maya, me],
+        holds: 0,
+      ),
+    ],
+  ),
+  _Case(
+    'request-waits',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+  ),
+  _Case(
+    'request-dont',
+    '/proposal/a',
+    held: 100,
+    review: reviewRefused(rust.RefusalReason.dontApprove),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+  ),
+  _Case(
+    'request-cant-check',
+    '/proposal/a',
+    review: reviewRefused(
+      rust.RefusalReason.cantJudge,
+      detail: rust.RefusalDetail.clock,
+    ),
+    items: [
+      _audit(author: maya),
+      pay(
+        'old',
+        stage: rust.ProposalStage.sent,
+        approvals: [maya, me],
+        holds: 0,
+      ),
+    ],
+  ),
+  _Case(
+    'request-over',
+    '/proposal/a',
+    review: reviewRefused(
+      rust.RefusalReason.over,
+      detail: rust.RefusalDetail.rival,
+      rival: 'rv',
+    ),
+    items: [
+      pay(
+        'a',
+        amount: 30,
+        memo: 'Hosting',
+        waits: false,
+        steps: [_steps.first],
+      ),
+      pay(
+        'rv',
+        amount: 15,
+        author: ravi,
+        approvals: [ravi, maya],
+        waits: false,
+        stage: rust.ProposalStage.sending,
+      ),
+      pay(
+        'old',
+        stage: rust.ProposalStage.sent,
+        approvals: [maya, me],
+        holds: 0,
+      ),
+    ],
+  ),
+  _Case('review-within', '/send?amount=12.5&memo=Audit', quote: quoteOf()),
+  _Case(
+    'review-waits',
+    '/send?amount=80&memo=Q1 grants',
+    quote: quoteOf(sendsAt: heightAt(goesOut), approveBy: heightAt(approveBy)),
+  ),
+  _Case(
+    'review-pair',
+    '/send?amount=30&memo=Hosting',
+    quote: quoteOf(competesWith: ['rv']),
+    items: [_rival],
+  ),
+  _Case(
+    'review-cancelling-first',
+    '/send?amount=80&memo=Q1 grants',
+    quote: quoteOf(cancelFirst: 'c1'),
+    items: [
+      pay(
+        'c1',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+      ),
+    ],
+  ),
+  _Case(
+    'compose-waits',
+    '/send?amount=0&memo=Q1 grants',
+    quote: quoteOf(sendsAt: heightAt(goesOut), approveBy: heightAt(approveBy)),
+    after: (t) => _type(t, '80'),
+  ),
+  _Case('home-idle', '/home', items: [_sent1, _sent2]),
+  _Case(
+    'home-offline',
+    '/home',
+    held: 100,
+    offline: true,
+    items: [_waiting, _sent1, _sent2],
+  ),
+  _Case(
+    'compose-within',
+    '/send?amount=0&memo=Audit',
+    quote: quoteOf(),
+    after: (t) => _type(t, '12.5'),
+  ),
+  _Case(
+    'compose-held',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [_waiting],
+    after: (t) => _type(t, '60'),
+  ),
+  const _Case('create-off', '/create'),
+  _Case(
+    'create-on',
+    '/create',
+    after: (t) async {
+      await t.scrollUntilVisible(
+        find.byType(AppSwitch),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tap(find.byType(AppSwitch));
+    },
+  ),
+  const _Case('join', '/join'),
+  _Case('settings-off', '/settings', policy: _pol(off: true)),
+  const _Case('settings-on', '/settings'),
+  _Case(
+    'home-collecting',
+    '/home',
+    held: 100,
+    items: [
+      pay('a', author: me, approvals: [me]),
+      _sent1,
+      _sent2,
+    ],
+  ),
+  _Case('home-asked', '/home', held: 100, items: [pay('a'), _sent1, _sent2]),
+  _Case('home-waiting', '/home', held: 100, items: [_waiting, _sent1, _sent2]),
+  _Case(
+    'home-both',
+    '/home',
+    held: 100,
+    items: [
+      _audit(author: maya),
+      _waiting,
+      _sent1,
+      _sent2,
+    ],
+  ),
+  _Case(
+    'home-cancelling',
+    '/home',
+    held: 100,
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+      ),
+      _sent1,
+      _sent2,
+    ],
+  ),
+  _Case(
+    'home-cancelled-mine',
+    '/home',
+    items: [
+      pay(
+        'a',
+        author: me,
+        approvals: [me, maya],
+        stage: rust.ProposalStage.cancelled,
+        canceller: ravi,
+        settled: _confirmedAt,
+      ),
+      _sent1,
+      _sent2,
+    ],
+  ),
+  _Case(
+    'home-ready',
+    '/home',
+    held: 100,
+    clockNow: goesOut.add(const Duration(hours: 1)),
+    items: [
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.approved),
+      _sent1,
+      _sent2,
+    ],
+  ),
+  _Case(
+    'home-policy-scheduled',
+    '/home',
+    policy: _pol(scheduled: true),
+    items: [_sent1, _sent2],
+  ),
+  _Case(
+    'home-policy-ask',
+    '/home',
+    policy: _pol(changes: [_change('c1', policy: policyOf(200))]),
+    items: [_sent1, _sent2],
+  ),
+  _Case(
+    'home-server-behind',
+    '/home',
+    held: 100,
+    clockNow: now.add(const Duration(hours: 2)),
+    items: [_waiting, _sent1, _sent2],
+  ),
+  _Case('activity', '/activity', held: 100, items: [_waiting, _sent1, _sent2]),
+  _Case('policy-off', '/spending-policy', policy: _pol(off: true)),
+  const _Case('policy-on', '/spending-policy'),
+  _Case(
+    'policy-enforced',
+    '/spending-policy',
+    after: (t) => _tap(t, 'How it\'s enforced'),
+  ),
+  _Case(
+    'policy-set',
+    '/spending-policy/edit',
+    policy: _pol(off: true),
+    after: (t) => _type(t, '50'),
+  ),
+  _Case(
+    'policy-change-looser',
+    '/spending-policy/edit',
+    after: (t) => _type(t, '200'),
+  ),
+  _Case(
+    'policy-change-stricter',
+    '/spending-policy/edit',
+    after: (t) => _type(t, '20'),
+  ),
+  const _Case('policy-turn-off', '/spending-policy/edit?off=1'),
+  _Case(
+    'policy-pending',
+    '/spending-policy',
+    policy: _pol(
+      changes: [_change('c5', policy: policyOf(200), mine: true, author: me)],
+    ),
+  ),
+  _Case(
+    'policy-scheduled',
+    '/spending-policy',
+    policy: _pol(
+      scheduled: true,
+      changes: [
+        _change('c6', policy: policyOf(200), mine: true, accepted: true),
+      ],
+    ),
+  ),
+  _Case(
+    'policy-ask-looser',
+    '/spending-policy/change/c1',
+    policy: _pol(changes: [_change('c1', policy: policyOf(200))]),
+  ),
+  _Case(
+    'policy-ask-stricter',
+    '/spending-policy/change/c1',
+    policy: _pol(changes: [_change('c1', policy: policyOf(20), waits: false)]),
+  ),
+  _Case(
+    'policy-ask-off',
+    '/spending-policy/change/c1',
+    policy: _pol(changes: [_change('c1')]),
+  ),
+];
+
+Map<String, Widget Function(GoRouterState)> _routes() => {
+  '/home': (_) => HomeView(onRefresh: () async {}),
+  '/activity': (_) => const ActivityScreen(),
+  '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
+  '/proposal/:id/send': (_) => const SizedBox.shrink(),
+  '/send': (s) {
+    final amount = num.tryParse(s.uri.queryParameters['amount'] ?? '');
+    return SendScreen(
+      prefill: amount == null
+          ? null
+          : SendPrefill(
+              payments: [
+                rust.PaymentInput(
+                  address: payee,
+                  amountZat: zat(amount),
+                  memo: s.uri.queryParameters['memo'] ?? '',
+                ),
+              ],
+            ),
+    );
+  },
+  '/receive': (_) => const SizedBox.shrink(),
+  '/create': (_) => const CreateVaultScreen(),
+  '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+  '/settings': (_) => const SettingsScreen(),
+  '/spending-policy': (_) => const SpendingPolicyScreen(),
+  '/spending-policy/edit': (s) =>
+      PolicyEditorScreen(turnOff: s.uri.queryParameters['off'] == '1'),
+  '/spending-policy/change/:id': (s) =>
+      PolicyChangeScreen(id: s.pathParameters['id']!),
+};
+
+void main() {
+  testWidgets('vault screens render without overflow', (tester) async {
+    mockBridge();
+    await tester.runAsync(_loadFonts);
+    final out = Directory(
+      Platform.environment['VAULT_SHOTS_OUT'] ?? 'build/vault_shots',
+    )..createSync(recursive: true);
+    final only = Platform.environment['VAULT_SHOTS_ONLY'];
+    final problems = <String>[];
+    addTearDown(tester.view.reset);
+    final variants = <(String, Size, double, double, AppThemeData)>[
+      ('390', const Size(390, 844), 1, 3, AppThemeData.dark),
+      ('390_light', const Size(390, 844), 1, 3, AppThemeData.light),
+      ('360_1x', const Size(360, 640), 1, 2, AppThemeData.dark),
+      ('360_2x', const Size(360, 640), 2, 2, AppThemeData.dark),
+      ('360_2x_light', const Size(360, 640), 2, 2, AppThemeData.light),
+    ];
+    for (final c in _cases()) {
+      if (only != null && !c.name.contains(only)) continue;
+      for (final (tag, size, scale, ratio, theme) in variants) {
+        tester.view.devicePixelRatio = ratio;
+        tester.view.physicalSize = size * ratio;
+        final boundary = GlobalKey();
+        final errors = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        final router = GoRouter(
+          initialLocation: c.location,
+          routes: [
+            for (final MapEntry(key: path, value: build) in _routes().entries)
+              GoRoute(path: path, builder: (_, state) => build(state)),
+          ],
+        );
+        final overrides = <Override>[
+          ...vaultOverrides(
+            items: c.items,
+            calls: [],
+            vault: FakeVaultState(
+              held: c.held,
+              at: c.name.contains('behind') ? null : c.clockNow,
+              error: c.offline ? offlineError : null,
+            ),
+            relayError: c.offline ? offlineError : null,
+            review: c.review,
+            policy: c.policy ?? _pol(),
+            quote: c.quote,
+            failCancel: c.failCancel,
+            clockNow: c.clockNow,
+          ),
+          ...homeOverrides(),
+          vaultAddressProvider.overrideWith((ref) async => 't3own'),
+          policyActionsProvider.overrideWith((Ref ref) => _Policy()),
+        ];
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey('${c.name} $tag'),
+            overrides: overrides,
+            child: RepaintBoundary(
+              key: boundary,
+              child: MaterialApp.router(
+                debugShowCheckedModeBanner: false,
+                theme: theme == AppThemeData.dark
+                    ? buildMaterialDarkTheme()
+                    : buildMaterialLightTheme(),
+                routerConfig: router,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: AppTheme(data: theme, child: child!),
+                ),
+              ),
+            ),
+          ),
+        );
+        await settleTaps(tester);
+        if (c.after case final after?) {
+          await after(tester);
+          await settleTaps(tester);
+        }
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final png = await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: ratio);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          return data!.buffer.asUint8List();
+        });
+        File('${out.path}/${c.name}_$tag.png').writeAsBytesSync(png!);
+        FlutterError.onError = previous;
+        for (final e in errors) {
+          problems.add(
+            '${c.name} $tag: ${e.exceptionAsString().split('\n').first}',
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 30)));
+}

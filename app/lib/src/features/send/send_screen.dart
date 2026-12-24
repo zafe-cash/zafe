@@ -8,12 +8,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../proposals/proposal_status.dart';
+import '../../core/formatting/chain_day.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../../providers/member_names_provider.dart';
+import '../../providers/policy_provider.dart';
+import '../payments/payment_page.dart' show WaitPill;
+import '../payments/payment_page_model.dart' show policyLine, zecText;
+import '../payments/payment_widgets.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
+import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
@@ -136,6 +144,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   @override
   void dispose() {
+    _quoteSoon?.cancel();
     _address.dispose();
     _addressFocus.dispose();
     _amount.dispose();
@@ -347,7 +356,19 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     return own != null && own == address.trim();
   }
 
+  bool _proposing = false;
+
   Future<void> _propose() async {
+    if (_proposing) return;
+    _proposing = true;
+    try {
+      await _proposeOnce();
+    } finally {
+      _proposing = false;
+    }
+  }
+
+  Future<void> _proposeOnce() async {
     if (_payments.any((p) => _isOwn(p.address))) {
       throw const UserFacingError(
         'This payment goes to the vault\'s own address. Pick another recipient.',
@@ -507,6 +528,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final amount = _amountZat;
     final tooMuch = amount != null && _addedTotal + amount > _spendable;
     final memoLen = rust.memoLength(memo: _sentMemo);
+    final clock = ref.watch(chainClockProvider);
+    final policy = ref.watch(policyProvider).value?.now;
+    final waitsAt = tooMuch ? null : _typedQuote?.sendsAtHeight;
     final label = amount == null || amount == BigInt.zero
         ? 'Enter amount to continue'
         : tooMuch
@@ -518,8 +542,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
-              SizedBox(
-                height: 44,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
                     const ZecCoin(),
@@ -539,15 +563,18 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               if (_held > BigInt.zero) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '${amountWithTicker(ZecAmount.fromZatoshi(_held).balance.amountText, hide: ref.watch(privacyModeProvider))} more is held for other payments.',
+                  ref.watch(privacyModeProvider)
+                      ? 'More is held for other payments.'
+                      : _heldLine(clock) ??
+                            '${amountWithTicker(ZecAmount.fromZatoshi(_held).balance.amountText, hide: false)} more is held for other payments.',
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 64,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -567,7 +594,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             maxLength: 17,
                           ),
                         ],
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          setState(() {});
+                          _quoteTyped();
+                        },
                         textAlign: TextAlign.end,
                         cursorColor: colors.text.accent,
                         style: AppTypography.hero.copyWith(
@@ -594,6 +624,30 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   ],
                 ),
               ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: waitsAt == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xs),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            WaitPill(
+                              clock == null
+                                  ? 'Waits before it goes out'
+                                  : 'Waits until ${clock.day(waitsAt)}',
+                            ),
+                            if (policy != null) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              PageNote(policyLine(policy)),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
               const SizedBox(height: AppSpacing.md),
               Text(
                 'Sending to',
@@ -610,8 +664,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 const SizedBox(height: AppSpacing.s),
                 AppTappable(
                   onTap: _editMemo,
-                  child: SizedBox(
-                    height: 44,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       children: [
                         AppIcon(
@@ -668,164 +722,364 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     if (result != null) setState(() => _memo = result);
   }
 
-  Future<BigInt>? _fee;
-  String? _feeFor;
+  Future<rust.PaymentQuote>? _quote;
+  String? _quoteFor;
 
-  Future<BigInt> _feeOf(List<rust.PaymentInput> payments) {
+  Future<rust.PaymentQuote> _quoteOf(List<rust.PaymentInput> payments) {
     final key = payments
         .map((p) => '${p.address}|${p.amountZat}|${p.memo}')
         .join(';');
-    if (key != _feeFor || _fee == null) {
-      _feeFor = key;
-      _fee = ref
-          .read(proposalsProvider.notifier)
-          .quote(payments)
-          .then((quote) => quote.feeZat);
+    if (key != _quoteFor || _quote == null) {
+      _quoteFor = key;
+      _quote = ref.read(proposalsProvider.notifier).quote(payments);
     }
-    return _fee!;
+    return _quote!;
+  }
+
+  Future<BigInt> _feeOf(List<rust.PaymentInput> payments) =>
+      _quoteOf(payments).then((quote) => quote.feeZat);
+
+  Timer? _quoteSoon;
+  rust.PaymentQuote? _typedQuote;
+  String? _typedFor;
+  String? _typedWanted;
+
+  void _quoteTyped() {
+    _quoteSoon?.cancel();
+    final amount = _amountZat;
+    if (amount == null ||
+        amount == BigInt.zero ||
+        _addedTotal + amount > _spendable) {
+      if (_typedQuote != null) setState(() => _typedQuote = null);
+      _typedFor = null;
+      _typedWanted = null;
+      return;
+    }
+    final payments = _payments;
+    final key = payments.map((p) => '${p.address}|${p.amountZat}').join(';');
+    if (key == _typedFor) return;
+    _typedWanted = key;
+    _quoteSoon = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final quote = await ref
+            .read(proposalsProvider.notifier)
+            .quote(payments);
+        if (!mounted || _typedWanted != key) return;
+        _typedFor = key;
+        setState(() => _typedQuote = quote);
+      } catch (_) {
+        if (mounted) setState(() => _typedQuote = null);
+      }
+    });
+  }
+
+  rust.ProposalInfo? get _holder {
+    rust.ProposalInfo? found;
+    for (final p in ref.read(proposalsProvider).items) {
+      final live =
+          p.stage == rust.ProposalStage.open ||
+          p.stage == rust.ProposalStage.waiting ||
+          p.stage == rust.ProposalStage.approved ||
+          p.stage == rust.ProposalStage.cancelling;
+      if (live &&
+          p.holdsZat > BigInt.zero &&
+          (found == null || p.holdsZat > found.holdsZat)) {
+        found = p;
+      }
+    }
+    return found;
+  }
+
+  String? _heldLine(ChainClock? clock) {
+    final p = _holder;
+    if (p == null) return null;
+    final at = p.sendsAtHeight;
+    final until = at != null && !(clock?.reached(at) ?? false)
+        ? at
+        : p.expiryHeight;
+    final day = clock == null ? '' : ' until ${clock.day(until)}';
+    return 'The ${zecText(p.totalZat)} payment holds '
+        '${ZecAmount.fromZatoshi(p.holdsZat).activity.amountText}$day.';
   }
 
   Widget _reviewStep() {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary!;
     final payments = _payments;
+    final quoting = _quoteOf(payments);
     final fee = _feeOf(payments);
+    final clock = ref.watch(chainClockProvider);
+    final policy = ref.watch(policyProvider).value?.now;
+    final proposals = ref.watch(proposalsProvider).items;
+    rust.ProposalInfo? known(String id) {
+      for (final p in proposals) {
+        if (p.id == id) return p;
+      }
+      return null;
+    }
+
+    String describe(String id) {
+      final other = known(id);
+      if (other == null) return 'another payment';
+      final me = ref.read(vaultProvider).myKeyHex;
+      final owner = other.author == me
+          ? 'your'
+          : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
+      return ref.read(privacyModeProvider)
+          ? '$owner payment'
+          : '$owner ${zecText(other.totalZat)}';
+    }
+
     final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
     final amount = ZecAmount.fromZatoshi(total).receipt;
     final address = payments.first.address;
     final batch = payments.length > 1;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      children: [
-        PaymentCard(
-          label: widget.prefill?.draft != null
-              ? widget.prefill!.draft!.from
-              : widget.prefill?.fromLink ?? false
-              ? (batch ? 'Batch payment request' : 'Payment request')
-              : (batch ? 'New batch payment' : 'New payment'),
-          amountText: amount.amountText,
-          address: address,
-          recipients: payments.length,
-          isPublic: batch
-              ? null
-              : rust
-                    .checkAddress(networkName: kZafeNetwork, address: address)
-                    .isPublic,
-          onFullAddress: () => showMobileAddressVerifySheet(
-            context,
-            title: 'Full address',
-            address: address,
-          ),
-        ),
-        if (batch) ...[
-          const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromInputs(
-            payments,
-            onRemove: _busy ? null : _removeRecipient,
-          ),
-        ],
-        const SizedBox(height: AppSpacing.s),
-        AppButton(
-          expand: true,
-          variant: AppButtonVariant.secondary,
-          leading: const AppIcon(AppIcons.plus, size: 20),
-          onPressed: _busy || payments.length >= kMaxRecipients
-              ? null
-              : _addRecipient,
-          child: Text(
-            payments.length >= kMaxRecipients
-                ? '$kMaxRecipients recipients at most'
-                : 'Add another recipient',
-          ),
-        ),
-        if (payments.length < kMaxRecipients) ...[
-          const SizedBox(height: AppSpacing.xs),
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.ghost,
-            leading: const AppIcon(AppIcons.importWallet, size: 20),
-            onPressed: _busy ? null : _importCsv,
-            child: const Text('Import CSV'),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.md,
-          ),
-          child: Column(
-            children: [
-              if (!batch && _sentMemo.isNotEmpty) ...[
-                DetailRow(label: 'Message', value: _sentMemo),
-                const DetailDivider(),
-              ],
-              DetailRow(
-                label: 'Approvals needed',
-                value:
-                    '${summary.threshold} of ${summary.members.length} signers',
-              ),
-              const DetailDivider(),
-              FutureBuilder<BigInt>(
-                future: fee,
-                builder: (context, snap) => DetailRow(
-                  label: 'Network fee',
-                  value: snap.hasData
-                      ? amountWithTicker(
-                          ZecAmount.fromZatoshi(snap.data!).fee.amountText,
-                          hide: false,
-                        )
-                      : snap.hasError
-                      ? 'Unavailable'
-                      : '…',
-                  trailing: AppTappable(
-                    onTap: () => showMobileTxFeeInfoSheet(context),
-                    semanticsLabel: 'About the network fee',
-                    child: AppIcon(
-                      AppIcons.help,
-                      size: 20,
-                      color: colors.icon.muted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        FutureBuilder<BigInt>(
-          future: fee,
-          builder: (context, snap) => snap.hasError
-              ? Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Text(
-                    zafeErrorMessage(
-                      snap.error!,
-                      fallback: 'Couldn\'t work out the fee.',
-                    ),
-                    style: AppTypography.bodySmall.copyWith(
-                      color: colors.text.warning,
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        ActionButton(
-          label: 'Propose payment',
+    final buttons = <Widget>[
+      FutureBuilder<rust.PaymentQuote>(
+        future: quoting,
+        builder: (context, snap) => ActionButton(
+          label: 'Propose and approve',
           busyLabel: 'Building transaction...',
           icon: AppIcons.plane,
           errorFallback: 'Couldn\'t create the proposal. Try again.',
+          enabled: snap.hasData && snap.data!.cancelFirst == null,
           onPressed: _propose,
         ),
-        const SizedBox(height: AppSpacing.s),
-        AppButton(
-          expand: true,
-          variant: AppButtonVariant.ghost,
-          onPressed: _busy ? null : () => context.go('/home'),
-          child: const Text('Cancel'),
-        ),
-      ],
+      ),
+      const SizedBox(height: AppSpacing.s),
+      AppButton(
+        expand: true,
+        variant: AppButtonVariant.ghost,
+        onPressed: _busy ? null : () => context.go('/home'),
+        child: const Text('Cancel'),
+      ),
+    ];
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final pinned = !large && box.maxHeight >= ZafeScreen.pinBottomHeight;
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                children: [
+                  PaymentCard(
+                    label: widget.prefill?.draft != null
+                        ? widget.prefill!.draft!.from
+                        : widget.prefill?.fromLink ?? false
+                        ? (batch ? 'Batch payment request' : 'Payment request')
+                        : (batch ? 'New batch payment' : 'New payment'),
+                    amountText: amount.amountText,
+                    address: address,
+                    recipients: payments.length,
+                    isPublic: batch
+                        ? null
+                        : rust
+                              .checkAddress(
+                                networkName: kZafeNetwork,
+                                address: address,
+                              )
+                              .isPublic,
+                    onFullAddress: () => showMobileAddressVerifySheet(
+                      context,
+                      title: 'Full address',
+                      address: address,
+                    ),
+                  ),
+                  if (batch) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    RecipientsCard.fromInputs(
+                      payments,
+                      onRemove: _busy ? null : _removeRecipient,
+                    ),
+                  ],
+                  FutureBuilder<rust.PaymentQuote>(
+                    future: quoting,
+                    builder: (context, snap) {
+                      final quote = snap.data;
+                      if (quote == null) return const SizedBox.shrink();
+                      final first = quote.cancelFirst;
+                      if (first != null) {
+                        final blocking = known(first);
+                        final same =
+                            blocking != null &&
+                            blocking.payments.any(
+                              (x) =>
+                                  payments.any((y) => y.address == x.address),
+                            );
+                        final at = blocking?.sendsAtHeight;
+                        final until = clock == null || at == null
+                            ? ''
+                            : ' ${clock.day(at)}';
+                        return Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.s),
+                          child: AlertCard(
+                            'Finish cancelling the last payment first',
+                            body:
+                                '${same ? 'It pays the same address' : 'It holds this money'} and can still go out$until.',
+                            onTap: blocking == null
+                                ? null
+                                : () => context.push('/proposal/$first'),
+                          ),
+                        );
+                      }
+                      final at = quote.sendsAtHeight;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (at != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.s),
+                              child: InfoStrip(
+                                clock == null
+                                    ? 'Waits before it goes out'
+                                    : 'Waits until ${clock.day(at)}',
+                                body: [
+                                  if (policy != null) policyLine(policy),
+                                  'Any signer can cancel.',
+                                ].join(' '),
+                              ),
+                            ),
+                          if (quote.competesWith.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.s),
+                              child: InfoStrip(
+                                'Only one can go out',
+                                body:
+                                    'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
+                                icon: AppIcons.warningCircle,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  AppButton(
+                    expand: true,
+                    variant: AppButtonVariant.secondary,
+                    leading: const AppIcon(AppIcons.plus, size: 20),
+                    onPressed: _busy || payments.length >= kMaxRecipients
+                        ? null
+                        : _addRecipient,
+                    child: Text(
+                      payments.length >= kMaxRecipients
+                          ? '$kMaxRecipients recipients at most'
+                          : 'Add another recipient',
+                    ),
+                  ),
+                  if (payments.length < kMaxRecipients) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    AppButton(
+                      expand: true,
+                      variant: AppButtonVariant.ghost,
+                      leading: const AppIcon(AppIcons.importWallet, size: 20),
+                      onPressed: _busy ? null : _importCsv,
+                      child: const Text('Import CSV'),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  MobileSurfaceCard(
+                    cornerRadius: AppRadii.large,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Column(
+                      children: [
+                        if (!batch && _sentMemo.isNotEmpty) ...[
+                          DetailRow(label: 'Message', value: _sentMemo),
+                          const DetailDivider(),
+                        ],
+                        FutureBuilder<rust.PaymentQuote>(
+                          future: quoting,
+                          builder: (context, snap) {
+                            final by = snap.data?.approveByHeight;
+                            if (by == null || clock == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              children: [
+                                DetailRow(
+                                  label: 'Approve by',
+                                  value: clock.day(by),
+                                ),
+                                const DetailDivider(),
+                              ],
+                            );
+                          },
+                        ),
+                        DetailRow(
+                          label: 'Approvals',
+                          value:
+                              '${summary.threshold} of ${summary.members.length} signers',
+                        ),
+                        const DetailDivider(),
+                        FutureBuilder<BigInt>(
+                          future: fee,
+                          builder: (context, snap) => DetailRow(
+                            label: 'Network fee',
+                            value: snap.hasData
+                                ? amountWithTicker(
+                                    ZecAmount.fromZatoshi(
+                                      snap.data!,
+                                    ).fee.amountText,
+                                    hide: false,
+                                  )
+                                : snap.hasError
+                                ? 'Unavailable'
+                                : '…',
+                            trailing: AppTappable(
+                              onTap: () => showMobileTxFeeInfoSheet(context),
+                              semanticsLabel: 'About the network fee',
+                              child: AppIcon(
+                                AppIcons.help,
+                                size: 20,
+                                color: colors.icon.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FutureBuilder<BigInt>(
+                    future: fee,
+                    builder: (context, snap) => snap.hasError
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: Text(
+                              zafeErrorMessage(
+                                snap.error!,
+                                fallback: 'Couldn\'t work out the fee.',
+                              ),
+                              style: AppTypography.bodySmall.copyWith(
+                                color: colors.text.warning,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (!pinned) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    ...buttons,
+                  ],
+                ],
+              ),
+            ),
+            if (pinned)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: buttons,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -877,8 +1131,8 @@ class _AddressRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox(
-      height: 68,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 68),
       child: Row(
         children: [
           MobileReviewIconBadge(

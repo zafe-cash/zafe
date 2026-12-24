@@ -37,6 +37,7 @@ import 'features/settings/diagnostics_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/vault_server_screen.dart';
 import 'features/settings/zcash_server_screen.dart';
+import 'features/policy/spending_policy_screen.dart';
 import 'features/settings/vault_protection_screen.dart';
 import 'providers/device_lock_provider.dart';
 import 'providers/tor_provider.dart';
@@ -411,6 +412,25 @@ final _routerProvider = Provider<GoRouter>((ref) {
       pageBuilder: (_, _) => page(const VaultProtectionScreen()),
     ),
     GoRoute(
+      path: '/spending-policy',
+      pageBuilder: (_, _) => page(const SpendingPolicyScreen()),
+      routes: [
+        GoRoute(
+          path: 'edit',
+          pageBuilder: (_, state) => page(
+            PolicyEditorScreen(
+              turnOff: state.uri.queryParameters['off'] == '1',
+            ),
+          ),
+        ),
+        GoRoute(
+          path: 'change/:id',
+          pageBuilder: (_, state) =>
+              page(PolicyChangeScreen(id: state.pathParameters['id']!)),
+        ),
+      ],
+    ),
+    GoRoute(
       path: '/payment-request',
       pageBuilder: (_, state) => switch (state.extra) {
         final PendingPaymentLink link => page(PaymentRequestScreen(link: link)),
@@ -451,6 +471,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/settings',
         '/signers',
         '/vault-protection',
+        '/spending-policy',
         '/vaults',
         '/export',
         '/activity',

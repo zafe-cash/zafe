@@ -194,10 +194,19 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       unawaited(recordSeen(id, items));
     }
+    rust.PolicyInfo? policy;
+    try {
+      policy = await rust.vaultPolicy(
+        source: vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+    } catch (e) {
+      debugPrint('policy read failed: ${describeError(e)}');
+    }
     unawaited(
       VaultSummaries.write(
         id,
-        actionable: actionableCount(items, height: _height),
+        actionable: actionableCount(items, height: _height, policy: policy),
       ),
     );
   }
@@ -317,7 +326,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String?> cancel(String id) async {
+  Future<String?> cancel(String id) async =>
+      (await cancelPayment(id)).replacedBy;
+
+  Future<rust.CancelResult> cancelPayment(String id) async {
     final result = await rust.cancelProposal(
       source: _vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
@@ -325,7 +337,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
     ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
-    return result.replacedBy;
+    return result;
   }
 
   Future<void> startSend(String id) async {

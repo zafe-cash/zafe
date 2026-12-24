@@ -301,6 +301,7 @@ class VaultNotifier extends Notifier<VaultState> {
     String myName = '',
     String? relayUrl,
     String? createToken,
+    rust.SpendingPolicy? policy,
   }) async {
     final id = rust.generateIdentity();
     final token = createToken?.trim();
@@ -314,6 +315,7 @@ class VaultNotifier extends Notifier<VaultState> {
         threshold: threshold,
         members: members,
         expiryDays: expiryDays,
+        policy: policy,
       ),
       createToken: token == null || token.isEmpty ? null : token,
     );
@@ -522,6 +524,7 @@ class VaultNotifier extends Notifier<VaultState> {
       }
     }
     await _store.remove(id);
+    await forgetVaultPrefs(id);
     await (await ZafePaths.get()).deleteVault(id);
     final rest = state.vaults.where((v) => v.id != id).toList();
     final next = state.activeId == id
@@ -682,3 +685,8 @@ rust.VaultSummary? storedSummary(StoredVault v) => v.material != null
 final canSignProvider = Provider<bool>(
   (ref) => ref.watch(vaultProvider.select((v) => v.canSign)),
 );
+
+Future<void> forgetVaultPrefs(String vaultId) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(seenCancelsKey(vaultId));
+}

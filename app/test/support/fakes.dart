@@ -1,0 +1,476 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:zafe/src/core/config/endpoints.dart';
+import 'package:zafe/src/core/security/device_auth.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart'
+    show backupStatusProvider;
+import 'package:zafe/src/notifications/notification_primer.dart';
+import 'package:zafe/src/providers/chain_clock_provider.dart';
+import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
+import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/seen_cancels_provider.dart';
+import 'package:zafe/src/providers/unapproved_spends_provider.dart';
+import 'package:zafe/src/providers/device_lock_provider.dart';
+import 'package:zafe/src/providers/endpoints_provider.dart';
+import 'package:zafe/src/providers/member_names_provider.dart';
+import 'package:zafe/src/providers/policy_provider.dart';
+import 'package:zafe/src/providers/privacy_mode_provider.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/providers/zec_price_provider.dart';
+import 'package:zafe/src/services/app_update.dart';
+import 'package:zafe/src/rust/api/desktop_store.dart';
+import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/payments.dart' as payments_api;
+import 'package:zafe/src/rust/api/vault.dart' as rust;
+import 'package:zafe/src/rust/frb_generated.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'payments.dart';
+
+const vaultId =
+    '7b2e9c41d0a8f3e6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2';
+
+class FakeVaultState extends VaultState {
+  FakeVaultState({
+    this.total = 142.3748,
+    this.held = 0,
+    DateTime? at,
+    this.error,
+  }) : at = at ?? now;
+
+  final Object? error;
+
+  @override
+  Object? get syncError => error;
+
+  @override
+  Map<String, DateTime> get syncedAt => {vaultId: at};
+
+  final num total;
+  final num held;
+  final DateTime at;
+
+  @override
+  String? get activeId => vaultId;
+
+  @override
+  Uint8List? get identity => Uint8List(32);
+
+  @override
+  Uint8List? get material => Uint8List(32);
+
+  @override
+  rust.VaultSummary? get summary => const rust.VaultSummary(
+    vaultId: vaultId,
+    name: 'Grants',
+    network: 'main',
+    threshold: 2,
+    members: members3,
+    birthdayHeight: 2,
+  );
+
+  @override
+  String? get myKeyHex => me;
+
+  @override
+  rust.Balance? get balance => rust.Balance(
+    height: heightAt(at),
+    tipTimeSecs: secs(at),
+    spendableZat: zat(total - held),
+    heldZat: zat(held),
+    totalZat: zat(total),
+  );
+}
+
+class FakeVault extends VaultNotifier {
+  FakeVault(this.fake, {this.created});
+  final VaultState fake;
+  final List<rust.SpendingPolicy?>? created;
+
+  @override
+  Future<void> createVault({
+    required String name,
+    required int threshold,
+    required int members,
+    int expiryDays = 7,
+    String myName = '',
+    String? relayUrl,
+    String? createToken,
+    rust.SpendingPolicy? policy,
+  }) async => created?.add(policy);
+
+  @override
+  VaultState build() => fake;
+
+  @override
+  void markDirty() {}
+
+  @override
+  Future<void> sync({bool force = true}) async {}
+}
+
+class RecordingProposals extends ProposalsNotifier {
+  RecordingProposals(
+    this.items,
+    this.calls, {
+    this.failCancel,
+    this.after,
+    this.error,
+  });
+  final Object? error;
+  final List<rust.ProposalInfo> items;
+  final List<String> calls;
+  final Object? failCancel;
+  final List<rust.ProposalInfo> Function(String call)? after;
+
+  @override
+  ProposalsState build() =>
+      ProposalsState(items: items, loaded: true, error: error);
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  void refreshSoon() {}
+
+  void _apply(String call) {
+    calls.add(call);
+    final next = after?.call(call);
+    if (next != null) state = state.copyWith(items: next);
+  }
+
+  @override
+  Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
+    _apply('approve $id');
+    return const rust.ApproveResult(completed: false);
+  }
+
+  @override
+  Future<void> reject(String id) async => _apply('reject $id');
+
+  @override
+  Future<rust.CancelResult> cancelPayment(String id) async {
+    calls.add('cancel $id');
+    if (failCancel case final error?) throw error;
+    final next = after?.call('cancel $id');
+    if (next != null) state = state.copyWith(items: next);
+    return const rust.CancelResult(missingSignatures: 0);
+  }
+
+  @override
+  Future<void> startSend(String id) async => _apply('send $id');
+
+  rust.PaymentQuote? nextQuote;
+
+  @override
+  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) async =>
+      nextQuote ?? quoteOf();
+
+  Completer<void>? holdPropose;
+
+  @override
+  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
+    calls.add('propose ${payments.length}');
+    await holdPropose?.future;
+    return 'new';
+  }
+}
+
+rust.PaymentQuote quoteOf({
+  int? sendsAt,
+  int? approveBy,
+  List<String> competesWith = const [],
+  List<String> replaces = const [],
+  String? cancelFirst,
+}) => rust.PaymentQuote(
+  feeZat: BigInt.from(10000),
+  sendsAtHeight: sendsAt,
+  approveByHeight: approveBy,
+  countedZat: BigInt.zero,
+  competesWith: competesWith,
+  replaces: replaces,
+  cancelFirst: cancelFirst,
+);
+
+class FakeAuthenticator implements DeviceAuthenticator {
+  FakeAuthenticator(this.calls, {this.allow = true});
+  final List<String> calls;
+  final bool allow;
+
+  @override
+  Future<bool> hasScreenLock() async => true;
+
+  @override
+  Future<bool> authenticate(String reason) async {
+    calls.add('unlock');
+    return allow;
+  }
+}
+
+class FakePrivacy extends PrivacyModeNotifier {
+  FakePrivacy([this.on = false]);
+  final bool on;
+
+  @override
+  bool build() => on;
+}
+
+class FakeEndpoints extends EndpointsNotifier {
+  @override
+  ZafeEndpoints build() => const ZafeEndpoints(
+    relayUrl: 'https://relay.zafe.cash',
+    lightwalletdUrl: 'https://zec.rocks:443',
+  );
+}
+
+rust.ReviewInfo reviewOk({bool waits = false}) => rust.ReviewInfo(
+  verified: true,
+  problem: '',
+  feeZat: BigInt.from(10000),
+  changeZat: zat(19.9999),
+  isPublic: false,
+  waits: waits,
+);
+
+rust.ReviewInfo reviewRefused(
+  rust.RefusalReason reason, {
+  rust.RefusalDetail? detail,
+  String? rival,
+}) => rust.ReviewInfo(
+  verified: false,
+  problem: 'core says no',
+  refusal: reason,
+  detail: detail,
+  rival: rival,
+  feeZat: BigInt.zero,
+  changeZat: BigInt.zero,
+  isPublic: false,
+  waits: false,
+);
+
+final policy50 = rust.SpendingPolicy(
+  limitZat: zat(50),
+  periodDays: 7,
+  delayDays: 1,
+);
+
+List<Override> vaultOverrides({
+  required List<rust.ProposalInfo> items,
+  required List<String> calls,
+  VaultState? vault,
+  rust.ReviewInfo? review,
+  rust.PolicyInfo? policy,
+  Object? failCancel,
+  bool allowUnlock = true,
+  List<rust.ProposalInfo> Function(String call)? after,
+  rust.PaymentQuote? quote,
+  Completer<void>? holdPropose,
+  DateTime? clockNow,
+  Object? relayError,
+  bool hideAmounts = false,
+  List<rust.SpendingPolicy?>? created,
+}) => [
+  vaultProvider.overrideWith(
+    () => FakeVault(vault ?? FakeVaultState(), created: created),
+  ),
+  proposalsProvider.overrideWith(
+    () =>
+        RecordingProposals(
+            items,
+            calls,
+            failCancel: failCancel,
+            after: after,
+            error: relayError,
+          )
+          ..nextQuote = quote
+          ..holdPropose = holdPropose,
+  ),
+  privacyModeProvider.overrideWith(() => FakePrivacy(hideAmounts)),
+  signerNamesProvider.overrideWithValue(names),
+  endpointsProvider.overrideWith(FakeEndpoints.new),
+  deviceAuthProvider.overrideWithValue(
+    DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock)),
+  ),
+  proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
+  policyProvider.overrideWith((ref) async => policy),
+  proposalReplacesProvider.overrideWith((ref, id) async => true),
+  nowProvider.overrideWithValue(
+    () => clockNow ?? (vault as FakeVaultState?)?.at ?? now,
+  ),
+];
+
+Future<void> pumpRoute(
+  WidgetTester tester, {
+  required String location,
+  required Map<String, Widget Function(GoRouterState state)> routes,
+  required List<Override> overrides,
+  Size size = const Size(390, 844),
+  double textScale = 1,
+  AppThemeData? theme,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final router = GoRouter(
+    initialLocation: location,
+    routes: [
+      for (final MapEntry(key: path, value: build) in routes.entries)
+        GoRoute(path: path, builder: (_, state) => build(state)),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: AppTheme(data: theme ?? AppThemeData.dark, child: child!),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+String shownText(WidgetTester tester) => [
+  for (final t in tester.widgetList<Text>(find.byType(Text)))
+    t.data ?? t.textSpan?.toPlainText() ?? '',
+].join('\n').replaceAll('\u00a0', ' ');
+
+Future<void> settleTaps(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+class FakeApi implements RustLibApi {
+  @override
+  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
+
+  @override
+  BigInt? crateApiPaymentsParseZec({required String text}) {
+    final value = double.tryParse(text);
+    return value == null ? null : zat(value);
+  }
+
+  @override
+  int crateApiPaymentsMemoLength({required String memo}) => memo.length;
+
+  @override
+  payments_api.AddressCheck crateApiPaymentsCheckAddress({
+    required String networkName,
+    required String address,
+  }) => payments_api.AddressCheck(
+    valid: address.startsWith('u1'),
+    isPublic: false,
+    reason: '',
+  );
+
+  @override
+  bool crateApiLinkIsLinkCode({required String text}) => false;
+
+  @override
+  rust.InviteInfo crateApiVaultParseInvite({required String invite}) {
+    if (!invite.startsWith('zafe')) throw StateError('not an invite');
+    return rust.InviteInfo(
+      vaultId: vaultId,
+      name: 'Grants',
+      threshold: 2,
+      members: 3,
+      creatorHex: maya,
+      relayUrl: 'https://relay.zafe.cash',
+      policy: policy50,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('WatchVault')) return const Stream<Never>.empty();
+    if (name.contains('StopVaultWatch')) return null;
+    if (name.contains('DesktopStoreReadAll')) {
+      return Future.value(<DesktopStoreEntry>[]);
+    }
+    if (name.contains('DesktopStoreRead')) return Future<String?>.value();
+    if (name.contains('DesktopStoreWrite') ||
+        name.contains('DesktopStoreDelete')) {
+      return Future<void>.value();
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+bool _mocked = false;
+
+void mockBridge() {
+  if (_mocked) return;
+  _mocked = true;
+  RustLib.initMock(api: FakeApi());
+}
+
+rust.SpendingPolicy policyOf(num limit, {int period = 7, int delay = 1}) =>
+    rust.SpendingPolicy(
+      limitZat: zat(limit),
+      periodDays: period,
+      delayDays: delay,
+    );
+
+class FakeReceived extends ReceivedNotifier {
+  @override
+  ReceivedState build() => const ReceivedState(items: [], loaded: true);
+}
+
+class FakeSpends extends UnapprovedSpendsNotifier {
+  @override
+  List<rust.UnapprovedSpendInfo> build() => const [];
+}
+
+class FakeSeen extends SeenCancels {
+  @override
+  Set<String> build() => const {};
+
+  @override
+  Future<void> markSeen(String proposalId) async {
+    state = {...state, proposalId};
+  }
+}
+
+class FakePrice extends ZecPriceNotifier {
+  @override
+  double? build() => null;
+}
+
+class FakeUpdate extends AppUpdateNotifier {
+  @override
+  AppUpdateState build() => AppUpdateState.values.first;
+}
+
+List<Override> homeOverrides() => [
+  zecPriceProvider.overrideWith(FakePrice.new),
+  appUpdateProvider.overrideWith(FakeUpdate.new),
+  seenCancelsProvider.overrideWith(FakeSeen.new),
+  receivedProvider.overrideWith(FakeReceived.new),
+  unapprovedSpendsProvider.overrideWith(FakeSpends.new),
+  backupStatusProvider.overrideWith((ref) async => true),
+  otherVaultsWaitingProvider.overrideWith((ref) async => false),
+  notificationsEnabledProvider.overrideWith((ref) async => true),
+  hasScreenLockProvider.overrideWith((ref) async => true),
+];
+
+const offlineError = ZafeError(
+  kind: ZafeErrorKind.network,
+  message: 'no route',
+  endpoint: ZafeEndpoint.none,
+);

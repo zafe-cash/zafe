@@ -19,14 +19,16 @@ import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
-import 'package:zafe/src/features/proposals/proposal_status.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/features/received/received_row.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/features/settings/vault_protection_screen.dart';
 import 'package:zafe/src/features/vaults/vault_emblem.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import '../../test/support/fakes.dart' show mockBridge;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _maya =
@@ -210,7 +212,7 @@ Widget _home() => Builder(
                       ),
                       onTap: () {},
                     ),
-                    ProposalRow(
+                    PaymentRow(
                       proposal: _proposal(
                         'p3',
                         300000000,
@@ -219,9 +221,9 @@ Widget _home() => Builder(
                         author: _ravi,
                         createdAt: 1789600000,
                       ),
-                      onTap: () {},
+                      hideAmount: false,
                     ),
-                    ProposalRow(
+                    PaymentRow(
                       proposal: _proposal(
                         'p4',
                         80000000,
@@ -229,7 +231,7 @@ Widget _home() => Builder(
                         approvals: const [_maya, _me],
                         createdAt: 1789100000,
                       ),
-                      onTap: () {},
+                      hideAmount: false,
                     ),
                   ]) ...[row, const SizedBox(height: AppSpacing.s)],
                 ],
@@ -290,7 +292,7 @@ Widget _request() => ZafeScreen(
 Widget _proposer() => ZafeScreen(
   title: 'Awaiting votes',
   children: [
-    ProposalBody(
+    PaymentPageView(
       proposal: _proposal(
         'p1',
         1250000000,
@@ -336,6 +338,7 @@ Widget _protection() => const ZafeScreen(
 );
 
 void main() {
+  setUpAll(mockBridge);
   testWidgets('render store screens', (tester) async {
     await tester.runAsync(_loadFonts);
     final out = Directory(

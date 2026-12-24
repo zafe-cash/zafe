@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
-import 'package:zafe/src/features/proposals/proposal_parts.dart';
+import 'package:zafe/src/features/payments/payment_page.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'support/fakes.dart' show mockBridge;
 import 'vault_updates_test.dart' show proposal;
 
 class _Privacy extends PrivacyModeNotifier {
@@ -88,6 +89,7 @@ Future<String> _shown(WidgetTester tester, rust.ReviewInfo review) async {
 }
 
 void main() {
+  setUpAll(mockBridge);
   testWidgets('a sweep request shows what it moves, not 0', (tester) async {
     final shown = await _shown(tester, _review(verified: true));
     expect(shown, contains('1.4999 TAZ'));

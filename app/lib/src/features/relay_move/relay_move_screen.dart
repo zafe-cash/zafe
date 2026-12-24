@@ -25,7 +25,7 @@ String switchesWhenText(String vaultName, int needed, int members) =>
     '$vaultName switches when $needed of $members have moved.';
 
 String paymentsResumeText(int missing, String host) =>
-    'Payments resume when $missing more ${missing == 1 ? 'member moves' : 'members move'} '
+    'Payments resume when $missing more ${missing == 1 ? 'signer moves' : 'signers move'} '
     'to $host.';
 
 String movedToText(String vaultName, String host) =>
@@ -65,7 +65,7 @@ class MovedBody extends StatelessWidget {
     children: [
       MoveHeading('$vaultName moved to $host'),
       Text(
-        'Members who haven\'t moved yet see it in Zafe.',
+        'Signers who haven\'t moved yet see it in Zafe.',
         style: AppTypography.bodyMedium.copyWith(
           color: context.colors.text.secondary,
         ),

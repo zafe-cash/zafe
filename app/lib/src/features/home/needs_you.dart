@@ -26,6 +26,9 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/payments.dart' as rust;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_status.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../../providers/policy_provider.dart';
+import 'home_model.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show computerName;
 import '../send/payment_link.dart' show LinkedDraft, PendingPaymentLink;
@@ -85,22 +88,6 @@ class NeedsYou extends ConsumerStatefulWidget {
       return;
     }
     if (context.mounted) unawaited(context.push('/proposal/$id/send'));
-  }
-
-  static String _detail(rust.ProposalInfo p, int? height) {
-    final payment = p.payments.isEmpty ? null : p.payments.first;
-    final base = payment == null
-        ? 'Back to the vault'
-        : p.payments.length > 1
-        ? 'To ${p.payments.length} recipients'
-        : payment.memo.isNotEmpty
-        ? payment.memo
-        : 'To ${compactAddress(payment.address)}';
-    if (height == null || p.expiryHeight <= 0) return base;
-    final secs = blocksToSeconds(height, p.expiryHeight);
-    return secs > 0 && secs < 86400
-        ? '$base · expires in ${expiresIn(p, height)}'
-        : base;
   }
 }
 
@@ -176,7 +163,12 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                   needsMyAction(p, height: height) &&
                   !declines.pending.contains(p.id),
             )
-            .length;
+            .length +
+        policyAsks(
+          ref.watch(policyProvider).value,
+          me: me,
+          names: names,
+        ).length;
     final stacks = waiting >= NeedsYou.stackFrom;
     if (!stacks && _open) _open = false;
     var first = true;
@@ -190,11 +182,12 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       };
     }
 
-    for (final p in proposals.items) {
-      if (p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) {
-        ref.watch(proposalReviewProvider(p.id));
-      }
-    }
+    final clock = ref.watch(chainClockProvider);
+    final asks = policyAsks(
+      ref.watch(policyProvider).value,
+      me: me,
+      names: names,
+    );
     final cards = <Widget>[
       for (final d in drafts)
         () {
@@ -267,27 +260,34 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           RequestCard(
             key: ValueKey('p:${p.id}'),
             tileKey: p.author,
-            who: memberLabel(p.author, me: me, names: names),
+            who: askWho(p, me: me, names: names),
             amount: p.payments.isEmpty
                 ? null
                 : hide
                 ? fixedPrivacyMask(length: 3)
                 : ZecAmount.fromZatoshi(p.totalZat).activity.amountText,
-            detail: NeedsYou._detail(p, height),
+            detail: askDetail(p, clock),
             onTap: tap(() => openProposal(context, p.id)),
             action: p.stage == rust.ProposalStage.approved
                 ? 'Send now'
-                : 'Approve',
+                : 'Review',
             onAction: p.stage == rust.ProposalStage.approved
                 ? () => NeedsYou._send(context, ref, p.id)
                 : () => openProposal(context, p.id),
-            onDecline:
-                p.stage == rust.ProposalStage.open &&
-                    p.myVote == rust.MyVote.none
-                ? () => ref.read(declinesProvider.notifier).decline(p.id)
-                : null,
-            error: declines.failed[p.id],
           ),
+      for (final ask in asks)
+        RequestCard(
+          key: ValueKey('policy:${ask.change.id}'),
+          tileKey: ask.change.author,
+          who: ask.who,
+          detail: ask.detail,
+          action: 'Review',
+          onTap: tap(
+            () => context.push('/spending-policy/change/${ask.change.id}'),
+          ),
+          onAction: () =>
+              context.push('/spending-policy/change/${ask.change.id}'),
+        ),
       if (move != null)
         RequestCard(
           key: ValueKey('move:${move.link}'),

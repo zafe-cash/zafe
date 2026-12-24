@@ -1,0 +1,622 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/network_config.dart';
+import '../../core/formatting/chain_day.dart';
+import '../../core/formatting/zec_amount.dart';
+import '../../core/storage/member_names.dart';
+import '../../core/privacy/amount_display.dart';
+import '../../core/privacy/privacy_mask.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/app_loading_icon.dart';
+import '../../core/widgets/app_tappable.dart';
+import '../../core/errors/zafe_error_copy.dart';
+import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
+import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../../core/widgets/mobile/zafe_detail.dart';
+import '../../providers/policy_provider.dart';
+import '../../providers/privacy_mode_provider.dart';
+import '../../providers/proposals_provider.dart';
+import '../../providers/tx_chain_facts_provider.dart';
+import '../../rust/api/payments.dart' as payments_api;
+import '../../rust/api/vault_ops.dart' as rust;
+import '../proposals/proposal_parts.dart';
+import '../proposals/proposal_status.dart';
+import '../proposals/proposal_timeline.dart';
+import 'payment_page_model.dart';
+import 'payment_widgets.dart';
+
+List<TimelineStep> historySteps(PaymentPageInput input) => [
+  for (final line in paymentHistory(input))
+    TimelineStep(
+      line.failed ? StepState.failed : StepState.done,
+      line.title,
+      line.at == null ? null : momentOfSeconds(line.at!),
+    ),
+];
+
+bool _reviewed(rust.ProposalInfo p) =>
+    p.stage == rust.ProposalStage.open ||
+    p.stage == rust.ProposalStage.waiting ||
+    p.stage == rust.ProposalStage.approved ||
+    p.stage == rust.ProposalStage.cancelling;
+
+class PaymentPageBody extends ConsumerWidget {
+  const PaymentPageBody({
+    super.key,
+    required this.input,
+    required this.model,
+    this.send,
+    this.onAlert,
+  });
+
+  final PaymentPageInput input;
+  final PaymentPageModel model;
+  final SendState? send;
+  final VoidCallback? onAlert;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = input.proposal;
+    final hide = ref.watch(privacyModeProvider);
+    final payment = p.payments.isEmpty ? null : p.payments.first;
+    final review = _reviewed(p) && !pastExpiry(p, input.clock)
+        ? ref.watch(proposalReviewProvider(p.id)).value
+        : null;
+    final checked = review?.verified == true ? review : null;
+    final txid = p.txid ?? send?.txid;
+    final facts = txid != null && proposalSent(p)
+        ? ref.watch(txChainFactsProvider(txid)).value
+        : null;
+    final mined = facts != null && facts.minedHeight > 0;
+    String zec(BigInt zat) => amountWithTicker(
+      ZecAmount.fromZatoshi(zat).receipt.amountText,
+      hide: hide,
+    );
+    final holds =
+        payment != null &&
+        p.holdsZat > p.totalZat &&
+        _reviewed(p) &&
+        checked != null;
+    final details = <Widget>[
+      if (payment != null && p.payments.length == 1 && payment.memo.isNotEmpty)
+        DetailRow(label: 'Message', value: payment.memo),
+      if (holds)
+        DetailRow(
+          label: 'Holds',
+          value: hide
+              ? zec(p.holdsZat)
+              : '${zecText(p.holdsZat)} (${ZecAmount.fromZatoshi(p.totalZat).activity.amountText} + ${ZecAmount.fromZatoshi(checked.changeZat).activity.amountText} change)',
+        ),
+      if (checked != null)
+        DetailRow(
+          label: 'Network fee',
+          value: amountWithTicker(
+            ZecAmount.fromZatoshi(checked.feeZat).fee.amountText,
+            hide: hide,
+          ),
+        ),
+      if (checked?.isPublic == true)
+        const DetailRow(
+          label: 'Public address',
+          value: 'Anyone can see this payment',
+        ),
+      if (mined) ...[
+        DetailRow(label: 'Block', value: '${facts.minedHeight}'),
+        DetailRow(label: 'Confirmations', value: '${facts.confirmations}'),
+      ],
+      if (txid != null) TxIdRow(txid: txid),
+    ];
+    final next = NextLine(
+      model.nextTitle,
+      body: model.nextBody,
+      ring: model.ring,
+      icon: model.icon,
+      onCard: payment != null,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (payment == null) ...[
+          const SweepCard(),
+          const SizedBox(height: AppSpacing.s),
+          InfoStrip(
+            model.nextTitle,
+            body: model.nextBody,
+            ring: model.ring,
+            icon: model.icon,
+          ),
+        ] else
+          PaymentHero(
+            amountText: hide
+                ? fixedPrivacyMask()
+                : ZecAmount.fromZatoshi(p.totalZat).receipt.amountText,
+            struck: model.struck,
+            next: next,
+            chip: PayeeChip(
+              address: payment.address,
+              recipients: p.payments.length,
+              isPublic:
+                  checked?.isPublic ??
+                  (p.payments.length > 1
+                      ? null
+                      : payments_api
+                            .checkAddress(
+                              networkName: kZafeNetwork,
+                              address: payment.address,
+                            )
+                            .isPublic),
+              onCard: true,
+              onTap: () => showMobileAddressVerifySheet(
+                context,
+                title: 'Full address',
+                address: payment.address,
+              ),
+            ),
+          ),
+        if (model.alert case final alert?) ...[
+          const SizedBox(height: AppSpacing.s),
+          AlertCard(
+            alert.title,
+            body: alert.body.isEmpty ? null : alert.body,
+            onTap: alert.opens == null ? null : onAlert,
+          ),
+        ],
+        if (p.payments.length > 1) ...[
+          const SizedBox(height: AppSpacing.md),
+          RecipientsCard.fromProposal(p.payments),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        ProposalTimeline(steps: historySteps(input)),
+        if (details.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          MobileSurfaceCard(
+            cornerRadius: AppRadii.large,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.md,
+            ),
+            child: Column(
+              children: [
+                ...details.expand((w) => [const DetailDivider(), w]).skip(1),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class WaitPill extends StatelessWidget {
+  const WaitPill(this.text, {super.key, this.icon = AppIcons.time});
+  final String text;
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s,
+          vertical: AppSpacing.xs,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadii.xLarge),
+          border: Border.all(color: colors.border.medium),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(icon, size: 16, color: colors.icon.brand),
+            const SizedBox(width: AppSpacing.xs),
+            Flexible(
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: AppTypography.labelLarge.copyWith(
+                  color: colors.text.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class PaymentRequestBody extends ConsumerStatefulWidget {
+  const PaymentRequestBody({
+    super.key,
+    required this.input,
+    required this.model,
+  });
+
+  final PaymentPageInput input;
+  final RequestModel model;
+
+  @override
+  ConsumerState<PaymentRequestBody> createState() => _PaymentRequestBodyState();
+}
+
+class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
+  bool _details = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final input = widget.input;
+    final model = widget.model;
+    final p = input.proposal;
+    final hide = ref.watch(privacyModeProvider);
+    final payment = p.payments.isEmpty ? null : p.payments.first;
+    final reviewing = ref.watch(proposalReviewProvider(p.id));
+    final review = reviewing.value;
+    final checked = review?.verified == true ? review : null;
+    final amountZat = payment != null ? p.totalZat : checked?.changeZat;
+    final who = input.who(p.author);
+    final quiet = AppTypography.bodySmall.copyWith(
+      color: colors.text.secondary,
+    );
+    Widget line(String text) =>
+        Text(text, textAlign: TextAlign.center, style: quiet);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpacing.md),
+        Center(child: SignerTile(keyHex: p.author, size: 56)),
+        const SizedBox(height: AppSpacing.s),
+        Text(
+          payment == null ? '$who asks to move funds' : '$who asks to send',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        if (amountZat != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
+                    style: AppTypography.hero.copyWith(
+                      color: colors.text.accent,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' $kZcashDefaultCurrencyTicker',
+                    style: AppTypography.heroTicker.copyWith(
+                      color: colors.text.value,
+                    ),
+                  ),
+                ],
+              ),
+              maxLines: 1,
+            ),
+          ),
+        const SizedBox(height: AppSpacing.s),
+        if (payment == null)
+          Text(
+            'Back to the vault',
+            textAlign: TextAlign.center,
+            style: AppTypography.labelLarge.copyWith(
+              color: colors.text.secondary,
+            ),
+          )
+        else
+          PayeeChip(
+            address: payment.address,
+            recipients: p.payments.length,
+            isPublic:
+                checked?.isPublic ??
+                (p.payments.length > 1
+                    ? null
+                    : payments_api
+                          .checkAddress(
+                            networkName: kZafeNetwork,
+                            address: payment.address,
+                          )
+                          .isPublic),
+            firstPayment: model.firstPayment,
+            onTap: () => showMobileAddressVerifySheet(
+              context,
+              title: 'Full address',
+              address: payment.address,
+            ),
+          ),
+        if (checked?.isPublic == true) ...[
+          const SizedBox(height: AppSpacing.xs),
+          line(
+            p.payments.length > 1
+                ? 'Includes a public address. Anyone can see that payment.'
+                : 'Public address. Anyone can see this payment.',
+          ),
+        ],
+        if (payment != null &&
+            p.payments.length == 1 &&
+            payment.memo.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '"${payment.memo}"',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
+          ),
+        ],
+        if (p.payments.length > 1) ...[
+          const SizedBox(height: AppSpacing.md),
+          RecipientsCard.fromProposal(p.payments),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        if (model.kind == RequestKind.dontApprove) ...[
+          AlertCard(model.pill!, body: model.line),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (model.waitPill case final pill?) ...[
+          WaitPill(pill),
+          if (model.waitLine case final text?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            line(text),
+          ],
+          const SizedBox(height: AppSpacing.md),
+        ],
+        switch (model.kind) {
+          RequestKind.checking => _Checking(
+            id: p.id,
+            error: reviewing.hasError ? reviewing.error : null,
+          ),
+          RequestKind.fine => const _Checked(),
+          RequestKind.dontApprove => const SizedBox.shrink(),
+          RequestKind.cantCheck || RequestKind.over => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WaitPill(model.pill!, icon: AppIcons.warningCircle),
+              if (model.line case final text?) ...[
+                const SizedBox(height: AppSpacing.xs),
+                line(text),
+              ],
+            ],
+          ),
+        },
+        const SizedBox(height: AppSpacing.xs),
+        AppTappable(
+          semanticsLabel: _details ? 'Hide details' : 'Show details',
+          onTap: () => setState(() => _details = !_details),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Details',
+                  style: AppTypography.labelLarge.copyWith(
+                    color: colors.text.secondary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                AnimatedRotation(
+                  turns: _details ? 0.75 : 0.25,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: AppIcon(
+                    AppIcons.chevronForward,
+                    size: 16,
+                    color: colors.icon.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_details
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.s),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ProposalTimeline(steps: historySteps(input)),
+                      if (checked != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        MobileSurfaceCard(
+                          cornerRadius: AppRadii.large,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.md,
+                          ),
+                          child: Column(
+                            children: [
+                              DetailRow(
+                                label: 'Network fee',
+                                value: amountWithTicker(
+                                  ZecAmount.fromZatoshi(
+                                    checked.feeZat,
+                                  ).fee.amountText,
+                                  hide: hide,
+                                ),
+                              ),
+                              const DetailDivider(),
+                              DetailRow(
+                                label: 'Change to vault',
+                                value: amountWithTicker(
+                                  ZecAmount.fromZatoshi(
+                                    checked.changeZat,
+                                  ).receipt.amountText,
+                                  hide: hide,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Checked extends StatelessWidget {
+  const _Checked();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Center(
+      child: AppTappable(
+        semanticsLabel: 'Checked on this phone',
+        onTap: () => showDeviceCheckSheet(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                AppIcons.checkCircle,
+                size: 18,
+                color: colors.icon.value,
+                patina: colors.icon.value,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  'Checked on this phone',
+                  style: AppTypography.labelLarge.copyWith(
+                    color: colors.text.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Checking extends ConsumerWidget {
+  const _Checking({required this.id, this.error});
+  final String id;
+  final Object? error;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    if (error != null) {
+      return AppTappable(
+        onTap: () => ref.invalidate(proposalReviewProvider(id)),
+        child: Text(
+          zafeErrorMessage(error!, fallback: 'Couldn\'t check. Tap to retry.'),
+          textAlign: TextAlign.center,
+          style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
+        ),
+      );
+    }
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppLoadingIcon(size: 16, color: colors.icon.muted),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              'Checking on this phone...',
+              style: AppTypography.labelLarge.copyWith(
+                color: colors.text.secondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final policyNowProvider = Provider.autoDispose(
+  (ref) => ref.watch(policyProvider).value?.now,
+);
+
+class PaymentPageView extends StatelessWidget {
+  const PaymentPageView({
+    super.key,
+    required this.proposal,
+    required this.members,
+    required this.me,
+    this.names,
+    this.clock,
+    this.all = const [],
+    this.send,
+  });
+
+  final rust.ProposalInfo proposal;
+  final List<String> members;
+  final String? me;
+  final SignerNames? names;
+  final ChainClock? clock;
+  final List<rust.ProposalInfo> all;
+  final SendState? send;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = PaymentPageInput(
+      proposal: proposal,
+      me: me,
+      members: members,
+      names: names ?? SignerNames.none,
+      clock: clock,
+      all: all,
+    );
+    return PaymentPageBody(input: input, model: paymentPage(input), send: send);
+  }
+}
+
+class PaymentRequestView extends ConsumerWidget {
+  const PaymentRequestView({
+    super.key,
+    required this.proposal,
+    required this.members,
+    required this.me,
+    required this.names,
+    this.clock,
+    this.all = const [],
+  });
+
+  final rust.ProposalInfo proposal;
+  final List<String> members;
+  final String? me;
+  final SignerNames names;
+  final ChainClock? clock;
+  final List<rust.ProposalInfo> all;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final input = PaymentPageInput(
+      proposal: proposal,
+      me: me,
+      members: members,
+      names: names,
+      clock: clock,
+      all: all,
+    );
+    return PaymentRequestBody(
+      input: input,
+      model: requestModel(
+        input,
+        review: ref.watch(proposalReviewProvider(proposal.id)).value,
+        policy: ref.watch(policyNowProvider),
+      ),
+    );
+  }
+}

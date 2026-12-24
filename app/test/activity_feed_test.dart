@@ -41,6 +41,7 @@ String id(ActivityItem item) => switch (item) {
   ProposalActivity(:final proposal) => proposal.id,
   ReceivedActivity(:final received) => received.txid,
   final RelayMovedActivity m => 'moved-${m.record.logIndex}',
+  PolicyLapsedActivity(:final change) => 'lapsed-${change.id}',
 };
 
 void main() {
