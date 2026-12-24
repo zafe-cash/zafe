@@ -120,6 +120,9 @@ class NextLine extends StatelessWidget {
   }
 }
 
+const kPublicVaultNote =
+    'Anyone with the address can see the balance and payments.';
+
 class InfoStrip extends StatelessWidget {
   const InfoStrip(this.title, {super.key, this.body, this.ring, this.icon});
   final String title;
@@ -142,9 +145,16 @@ class InfoStrip extends StatelessWidget {
 }
 
 class AlertCard extends StatelessWidget {
-  const AlertCard(this.title, {super.key, this.body, this.onTap});
+  const AlertCard(
+    this.title, {
+    super.key,
+    this.body,
+    this.onTap,
+    this.urgent = false,
+  });
   final String title;
   final String? body;
+  final bool urgent;
   final VoidCallback? onTap;
 
   @override
@@ -156,9 +166,16 @@ class AlertCard extends StatelessWidget {
         vertical: AppSpacing.s,
       ),
       decoration: BoxDecoration(
-        color: colors.background.ground,
+        color: urgent
+            ? colors.background.destructiveSubtle
+            : colors.background.ground,
         borderRadius: BorderRadius.circular(AppRadii.large),
-        border: Border.all(color: colors.border.subtleOpacity, width: 1.5),
+        border: Border.all(
+          color: urgent
+              ? colors.border.destructive
+              : colors.border.subtleOpacity,
+          width: 1.5,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,8 +185,8 @@ class AlertCard extends StatelessWidget {
             child: AppIcon(
               AppIcons.warning,
               size: 20,
-              color: colors.icon.warning,
-              patina: colors.icon.warning,
+              color: urgent ? colors.icon.destructive : colors.icon.warning,
+              patina: urgent ? colors.icon.destructive : colors.icon.warning,
             ),
           ),
           const SizedBox(width: AppSpacing.s),
@@ -189,7 +206,9 @@ class AlertCard extends StatelessWidget {
                   Text(
                     body!,
                     style: AppTypography.bodySmall.copyWith(
-                      color: colors.text.secondary,
+                      color: urgent
+                          ? colors.text.accent
+                          : colors.text.secondary,
                     ),
                   ),
                 ],
@@ -209,18 +228,6 @@ class AlertCard extends StatelessWidget {
   }
 }
 
-String groupedAddress(String address) {
-  final groups = [
-    for (var i = 0; i < address.length; i += 8)
-      address.substring(i, math.min(i + 8, address.length)),
-  ];
-  if (groups.length > 1 && groups.last.length < 4) {
-    final tail = groups.removeLast();
-    groups[groups.length - 1] += tail;
-  }
-  return groups.join(' ');
-}
-
 class PayeeChip extends StatelessWidget {
   const PayeeChip({
     super.key,
@@ -230,13 +237,17 @@ class PayeeChip extends StatelessWidget {
     this.isPublic,
     this.onCard = false,
     this.firstPayment = false,
+    this.paidBefore,
+    this.full = false,
   });
+  final String? paidBefore;
   final String address;
   final VoidCallback onTap;
   final int recipients;
   final bool? isPublic;
   final bool onCard;
   final bool firstPayment;
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +255,7 @@ class PayeeChip extends StatelessWidget {
     final card = colors.vaultCard;
     final text = recipients > 1
         ? 'To $recipients recipients'
-        : firstPayment
+        : full
         ? 'To ${groupedAddress(address)}'
         : 'To ${compactAddress(address).replaceAll(' ', '\u00a0')}';
     return Column(
@@ -304,6 +315,15 @@ class PayeeChip extends StatelessWidget {
                 ? 'Includes a first payment to an address'
                 : 'First payment to this address',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
+          ),
+        ] else if (paidBefore case final text?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
           ),
         ],
       ],

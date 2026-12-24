@@ -10,11 +10,22 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_switch.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
+import 'package:zafe/src/features/backup/export_screen.dart';
+import 'package:zafe/src/features/backup/no_backup_screen.dart';
+import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/home/sync_status_screen.dart';
+import 'package:zafe/src/features/home/unapproved_spend.dart';
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
+import 'package:zafe/src/features/onboarding/setup_screen.dart';
+import 'package:zafe/src/features/onboarding/welcome_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
+import 'package:zafe/src/features/settings/vault_protection_screen.dart';
+import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
@@ -25,13 +36,17 @@ import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/policy_provider.dart';
+import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import '../../test/support/fakes.dart';
 import '../../test/support/payments.dart';
+import '../../test/support/setup.dart';
 
 Future<void> _loadFonts() async {
   final families = <String, List<String>>{
@@ -91,7 +106,15 @@ class _Case {
     this.over = const [],
     this.total = 142.3748,
     this.past = const [],
+    this.unapproved = const [],
+    this.vault,
+    this.keyboard = false,
+    this.quiet = false,
   });
+  final bool quiet;
+  final List<rust.UnapprovedSpendInfo> unapproved;
+  final FakeVault Function()? vault;
+  final bool keyboard;
   final List<PastChange> past;
   final members.MemberChangePreview? preview;
   final bool joined;
@@ -247,8 +270,28 @@ final _otherSent = pay(
   stage: rust.ProposalStage.sent,
   approvals: [maya, me],
   holds: 0,
+  settled: DateTime(2026, 11, 27, 9),
   payments: [rust.PaymentInfo(address: 'u1other', amountZat: zat(1), memo: '')],
 );
+
+final _paid = [
+  for (final (i, memo) in ['Payroll', 'Payroll', 'Office rent'].indexed)
+    pay(
+      'paid$i',
+      stage: rust.ProposalStage.sent,
+      approvals: [maya, me],
+      holds: 0,
+      settled: DateTime(2026, 12, 18 - 7 * i, 9),
+      payments: [
+        rust.PaymentInfo(
+          address: i < 2 ? payee : payee.replaceFirst('u1k3', 'u1q7'),
+          amountZat: zat(12),
+          memo: memo,
+        ),
+      ],
+    ),
+  _otherSent,
+];
 
 rust.ProposalInfo _audit({
   String author = me,
@@ -283,8 +326,28 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(finder.last, warnIfMissed: false);
 }
 
+Future<void> _focusOn(WidgetTester tester, String hint) async {
+  final field = find.widgetWithText(TextField, hint);
+  if (field.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      field,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.showKeyboard(field);
+}
+
 Future<void> _type(WidgetTester tester, String text) async {
-  await tester.enterText(find.byType(TextField).first, text);
+  final field = find.byType(TextField);
+  if (field.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      field,
+      60,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.enterText(field.first, text);
   await tester.pump(const Duration(milliseconds: 500));
 }
 
@@ -599,6 +662,7 @@ List<_Case> _cases() => [
         'old',
         stage: rust.ProposalStage.sent,
         approvals: [maya, me],
+        settled: DateTime(2026, 12, 18, 9),
         holds: 0,
       ),
     ],
@@ -611,6 +675,22 @@ List<_Case> _cases() => [
     items: [
       pay('a', steps: [_steps.first]),
       _otherSent,
+    ],
+  ),
+  _Case(
+    'request-batch',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay(
+        'a',
+        steps: [_steps.first],
+        payments: [
+          rust.PaymentInfo(address: payee, amountZat: zat(50), memo: 'Q1'),
+          rust.PaymentInfo(address: payee, amountZat: zat(30), memo: 'Q2'),
+        ],
+      ),
     ],
   ),
   _Case(
@@ -727,6 +807,22 @@ List<_Case> _cases() => [
   ),
   const _Case('create-off', '/create'),
   _Case(
+    'create-more',
+    '/create',
+    after: (t) async {
+      await t.scrollUntilVisible(
+        find.text('More options'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.text('More options'));
+      await t.pump();
+      await t.tap(find.text('More options'));
+      await t.pump();
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    },
+  ),
+  _Case(
     'create-on',
     '/create',
     after: (t) async {
@@ -735,6 +831,8 @@ List<_Case> _cases() => [
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await t.ensureVisible(find.byType(AppSwitch));
+      await t.pump();
       await t.tap(find.byType(AppSwitch));
     },
   ),
@@ -1283,6 +1381,138 @@ List<_Case> _cases() => [
     '/spending-policy/change/c1',
     policy: _pol(changes: [_change('c1')]),
   ),
+  _Case('welcome', '/welcome', vault: () => FakeVault(const VaultState())),
+  const _Case('restore', '/restore'),
+  _Case(
+    'restore-typing',
+    '/restore',
+    keyboard: true,
+    after: (t) => _focusOn(t, 'The 12 words, or your passphrase'),
+  ),
+  const _Case('no-backup', '/no-backup'),
+  const _Case('backup-prompt', '/backup-prompt'),
+  const _Case('export', '/export'),
+  _Case('export-check', '/export', after: (t) => _tap(t, 'I saved them')),
+  _Case(
+    'setup-invite',
+    '/create-setup',
+    vault: () => SetupVault(setupProgress()),
+  ),
+  _Case(
+    'setup-invite-joined',
+    '/create-setup',
+    vault: () => SetupVault(setupProgress(members: [me, maya])),
+  ),
+  _Case(
+    'setup-joiner',
+    '/create-setup',
+    vault: () =>
+        SetupVault(setupProgress(isCreator: false, members: [maya, me])),
+  ),
+  _Case(
+    'setup-words-wait',
+    '/create-setup',
+    vault: () => SetupVault(
+      setupProgress(members: members3, sealed: true, waitingFor: [ravi]),
+    ),
+  ),
+  _Case(
+    'setup-words',
+    '/create-setup',
+    vault: () => SetupVault(
+      setupProgress(
+        members: members3,
+        sealed: true,
+        words: 'regular fancy about business',
+      ),
+    ),
+  ),
+  _Case('send-recipient', '/send', items: _paid),
+  _Case('send-recipient-typing', '/send', items: _paid, keyboard: true),
+  _Case(
+    'compose-typing',
+    '/send?amount=0&memo=Q1 grants',
+    keyboard: true,
+    quote: quoteOf(sendsAt: heightAt(goesOut), approveBy: heightAt(approveBy)),
+    after: (t) => _type(t, '80'),
+  ),
+  const _Case('create-typing', '/create', keyboard: true),
+  const _Case('join-typing', '/join', keyboard: true),
+  _Case(
+    'policy-set-typing',
+    '/spending-policy/edit',
+    keyboard: true,
+    after: (t) => _type(t, '50'),
+  ),
+  _Case('signer-menu', '/signers', after: (t) => _tap(t, 'Ravi')),
+  const _Case('protection', '/protection'),
+  const _Case('status', '/status'),
+  const _Case('primer', '/primer'),
+  const _Case('receive', '/receive-real'),
+  _Case(
+    'home-unapproved',
+    '/home',
+    items: [_sent1],
+    unapproved: [
+      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
+    ],
+  ),
+  _Case(
+    'unapproved',
+    '/unapproved',
+    unapproved: [
+      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
+    ],
+  ),
+  const _Case('home-empty', '/home', total: 0),
+  _Case(
+    'home-moved-ready',
+    '/home',
+    items: [_sent1],
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.follow,
+        joiners: [_newcomer],
+        approvals: [me, maya],
+        canFollow: true,
+      ),
+    ],
+  ),
+  _Case(
+    'home-left-busy',
+    '/home',
+    held: 100,
+    items: [pay('a'), _waiting, _sent1],
+    late: [
+      members.LateCoinsInfo(
+        address: 't3old',
+        amountZat: zat(0.5),
+        holders: 2,
+        required_: 2,
+        isStuck: false,
+        canSign: true,
+      ),
+    ],
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        leaving: [me],
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.left,
+        joiners: [_newcomer],
+      ),
+    ],
+  ),
+  _Case(
+    'home-change-quiet',
+    '/home',
+    changes: [_approveAsk],
+    items: [_sent1],
+    quiet: true,
+  ),
 ];
 
 Map<String, Widget Function(GoRouterState)> _routes() => {
@@ -1325,6 +1555,21 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
     id: s.pathParameters['id']!,
     joiner: s.pathParameters['joiner']!,
   ),
+  '/welcome': (_) => const WelcomeScreen(),
+  '/restore': (_) => const RestoreScreen(),
+  '/no-backup': (_) => const NoBackupScreen(),
+  '/backup-prompt': (_) => const BackupPromptScreen(),
+  '/export': (_) => const ExportScreen(),
+  '/create-setup': (_) => const SetupScreen(),
+  '/protection': (_) => const VaultProtectionScreen(),
+  '/unapproved': (_) => const UnapprovedScreen(),
+  '/status': (_) => const SyncStatusScreen(),
+  '/primer': (_) => const Scaffold(
+    body: Align(
+      alignment: Alignment.bottomCenter,
+      child: NotificationPrimerSheet(),
+    ),
+  ),
   '/setup': (_) => const JoinChangeScreen(),
   '/joined': (_) => const JoinedScreen(),
   '/join-words': (_) => const JoinChangeScreen(after: true),
@@ -1338,11 +1583,13 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
 void main() {
   testWidgets('vault screens render without overflow', (tester) async {
     mockBridge();
+    emptyPreferences();
     await tester.runAsync(_loadFonts);
     final out = Directory(
       Platform.environment['VAULT_SHOTS_OUT'] ?? 'build/vault_shots',
     )..createSync(recursive: true);
     final only = Platform.environment['VAULT_SHOTS_ONLY'];
+    final tags = Platform.environment['VAULT_SHOTS_TAGS']?.split(',');
     final problems = <String>[];
     addTearDown(tester.view.reset);
     final variants = <(String, Size, double, double, AppThemeData)>[
@@ -1355,12 +1602,23 @@ void main() {
       ('390_2x', const Size(390, 844), 2, 2, AppThemeData.dark),
       ('390_2x_light', const Size(390, 844), 2, 2, AppThemeData.light),
       ('411', const Size(411, 891), 1, 2, AppThemeData.dark),
+      ('320_2x', const Size(320, 568), 2, 1, AppThemeData.dark),
+      ('344_2x', const Size(344, 882), 2, 1, AppThemeData.dark),
+      ('640x360', const Size(640, 360), 1, 1, AppThemeData.dark),
+      ('640x360_2x', const Size(640, 360), 2, 1, AppThemeData.dark),
+      ('800x1280', const Size(800, 1280), 1, 1, AppThemeData.dark),
     ];
     for (final c in _cases()) {
       if (only != null && !only.split(',').any(c.name.contains)) continue;
       for (final (tag, size, scale, ratio, theme) in variants) {
+        if (tags != null && !tags.contains(tag)) continue;
         tester.view.devicePixelRatio = ratio;
         tester.view.physicalSize = size * ratio;
+        final keyboard = !c.keyboard
+            ? 0.0
+            : size.height < 400
+            ? 160.0
+            : 260.0;
         final boundary = GlobalKey();
         final errors = <FlutterErrorDetails>[];
         final previous = FlutterError.onError;
@@ -1374,6 +1632,7 @@ void main() {
         );
         final overrides = <Override>[
           ...vaultOverrides(
+            notifier: c.vault,
             items: c.items,
             calls: [],
             changes: false,
@@ -1395,12 +1654,26 @@ void main() {
             failCancel: c.failCancel,
             clockNow: c.clockNow,
           ),
-          ...homeOverrides(),
+          ...homeOverrides(unapproved: c.unapproved),
           ...changeOverrides(
             changes: c.changes,
             late: c.late,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
             past: MemoryPastChanges(c.past),
+          ),
+          quietChangesProvider.overrideWith(
+            () => FakeQuiet({
+              if (c.quiet)
+                for (final x in c.changes)
+                  quietMoment(
+                    ChangeInput(
+                      change: x,
+                      me: me,
+                      names: names,
+                      clock: clockAt(),
+                    ),
+                  ),
+            }),
           ),
           ...seatOverrides(inEffect: c.inEffect, over: c.over),
           if (c.joinPending)
@@ -1424,9 +1697,10 @@ void main() {
                     : buildMaterialLightTheme(),
                 routerConfig: router,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                    viewInsets: EdgeInsets.only(bottom: keyboard),
+                  ),
                   child: AppTheme(data: theme, child: child!),
                 ),
               ),
@@ -1435,7 +1709,11 @@ void main() {
         );
         await settleTaps(tester);
         if (c.after case final after?) {
-          await after(tester);
+          try {
+            await after(tester);
+          } catch (e) {
+            problems.add('${c.name} $tag: $e'.split('\n').first);
+          }
           await settleTaps(tester);
         }
         final render =
@@ -1447,6 +1725,20 @@ void main() {
           return data!.buffer.asUint8List();
         });
         File('${out.path}/${c.name}_$tag.png').writeAsBytesSync(png!);
+        final window = Offset.zero & Size(size.width, size.height - keyboard);
+        for (final button in find.byType(AppButton).evaluate().toList()) {
+          if (!button.mounted) continue;
+          await Scrollable.ensureVisible(button);
+          await tester.pump();
+          if (!button.mounted) continue;
+          final box = button.renderObject! as RenderBox;
+          final r = (box.localToGlobal(Offset.zero) & box.size).deflate(1);
+          if (!window.contains(r.topLeft) || !window.contains(r.bottomRight)) {
+            problems.add(
+              '${c.name} $tag: a button can\'t be scrolled into view',
+            );
+          }
+        }
         FlutterError.onError = previous;
         for (final e in errors) {
           problems.add(

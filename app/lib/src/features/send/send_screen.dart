@@ -13,8 +13,9 @@ import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../payments/payment_page.dart' show WaitPill;
-import '../payments/payment_page_model.dart' show policyLine, zecText;
+import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
+import 'paid_before_list.dart';
 import '../signers/join_change_screen.dart' show notASignerYet;
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
@@ -469,79 +470,110 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final own = check?.valid == true && _isOwn(_address.text);
     final invalid = own || (check != null && !check.valid);
     final filled = _address.text.trim().isNotEmpty;
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
-              MobileTextField(
-                controller: _address,
-                focusNode: _addressFocus,
-                hintText: 'Zcash address',
-                onChanged: (_) => _validateAddress(),
-                restingBorderColor: invalid ? colors.border.destructive : null,
-                leading: AppIcon(
-                  AppIcons.plane,
-                  size: 20,
-                  color: filled ? colors.icon.accent : colors.icon.regular,
-                ),
-                trailing: _Pill(
-                  label: filled ? 'Clear' : 'Paste',
-                  onTap: filled
-                      ? () {
-                          _address.clear();
-                          _validateAddress();
-                        }
-                      : _paste,
-                ),
-              ),
-              if (invalid)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.xs,
-                    left: AppSpacing.xxs,
-                  ),
-                  child: Text(
-                    own
-                        ? 'This is the vault\'s own address. Enter a recipient.'
-                        : check!.reason,
-                    style: AppTypography.labelLarge.copyWith(
-                      color: colors.text.destructive,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, AppSpacing.s),
-          child: AppButton(
-            expand: true,
-            variant: AppButtonVariant.secondary,
-            leading: const AppIcon(AppIcons.qr, size: 20),
-            onPressed: _scan,
-            child: const Text('Scan QR code'),
-          ),
-        ),
-        if (_added.length < kMaxRecipients - 1)
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cramped =
+            box.maxHeight < (ZafeScreen.largeText(context) ? 420 : 320);
+        final gutter = cramped ? 0.0 : 16.0;
+        final extras = <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, AppSpacing.s),
+            padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpacing.s),
             child: AppButton(
               expand: true,
-              variant: AppButtonVariant.ghost,
-              leading: const AppIcon(AppIcons.importWallet, size: 20),
-              onPressed: _importCsv,
-              child: const Text('Import recipients from CSV'),
+              variant: AppButtonVariant.secondary,
+              leading: const AppIcon(AppIcons.qr, size: 20),
+              onPressed: _scan,
+              child: const Text('Scan QR code'),
             ),
           ),
-        _Cta(
-          label: filled ? 'Continue' : 'Enter address to continue',
-          onPressed: check?.valid == true && !own
-              ? () => setState(() => _step = _Step.amount)
-              : null,
-        ),
-      ],
+          if (_added.length < kMaxRecipients - 1)
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpacing.s),
+              child: AppButton(
+                expand: true,
+                variant: AppButtonVariant.ghost,
+                leading: const AppIcon(AppIcons.importWallet, size: 20),
+                onPressed: _importCsv,
+                child: const Text('Import recipients from CSV'),
+              ),
+            ),
+        ];
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  MobileTextField(
+                    controller: _address,
+                    focusNode: _addressFocus,
+                    hintText: 'Zcash address',
+                    onChanged: (_) => _validateAddress(),
+                    restingBorderColor: invalid
+                        ? colors.border.destructive
+                        : null,
+                    leading: AppIcon(
+                      AppIcons.plane,
+                      size: 20,
+                      color: filled ? colors.icon.accent : colors.icon.regular,
+                    ),
+                    trailing: _Pill(
+                      label: filled ? 'Clear' : 'Paste',
+                      onTap: filled
+                          ? () {
+                              _address.clear();
+                              _validateAddress();
+                            }
+                          : _paste,
+                    ),
+                  ),
+                  if (invalid)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: AppSpacing.xs,
+                        left: AppSpacing.xxs,
+                      ),
+                      child: Text(
+                        own
+                            ? 'This is the vault\'s own address. Enter a recipient.'
+                            : check!.reason,
+                        style: AppTypography.labelLarge.copyWith(
+                          color: colors.text.destructive,
+                        ),
+                      ),
+                    ),
+                  if (!filled)
+                    PaidBeforeList(
+                      known: [
+                        for (final k in paidBefore(
+                          ref.watch(proposalsProvider).items,
+                        ))
+                          if (!_isOwn(k.address) &&
+                              !_added.any((a) => a.address == k.address))
+                            k,
+                      ],
+                      onPick: (address) {
+                        _address.text = address;
+                        _validateAddress();
+                      },
+                    ),
+                  if (cramped) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    ...extras,
+                  ],
+                ],
+              ),
+            ),
+            if (!cramped) ...extras,
+            _Cta(
+              label: filled ? 'Continue' : 'Enter address to continue',
+              onPressed: check?.valid == true && !own
+                  ? () => setState(() => _step = _Step.amount)
+                  : null,
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -586,9 +618,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   ref.watch(privacyModeProvider)
-                      ? 'More is held for other payments.'
-                      : _heldLine(clock) ??
-                            '${amountWithTicker(ZecAmount.fromZatoshi(_held).balance.amountText, hide: false)} more is held for other payments.',
+                      ? kRestLocked
+                      : _heldLine(clock) ?? kRestLocked,
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -819,9 +850,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final until = at != null && !(clock?.reached(at) ?? false)
         ? at
         : p.expiryHeight;
+    if (p.holdsZat < _held) return null;
     final day = clock == null ? '' : ' until ${clock.day(until)}';
-    return 'The ${zecText(p.totalZat)} payment holds '
-        '${ZecAmount.fromZatoshi(p.holdsZat).activity.amountText}$day.';
+    return 'The rest is locked by the ${zecText(p.totalZat)} payment$day.';
   }
 
   Widget _reviewStep() {
@@ -867,13 +898,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           enabled: snap.hasData && snap.data!.cancelFirst == null,
           onPressed: _propose,
         ),
-      ),
-      const SizedBox(height: AppSpacing.s),
-      AppButton(
-        expand: true,
-        variant: AppButtonVariant.ghost,
-        onPressed: _busy ? null : () => context.go('/home'),
-        child: const Text('Cancel'),
       ),
     ];
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
@@ -980,30 +1004,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                       );
                     },
                   ),
-                  const SizedBox(height: AppSpacing.s),
-                  AppButton(
-                    expand: true,
-                    variant: AppButtonVariant.secondary,
-                    leading: const AppIcon(AppIcons.plus, size: 20),
-                    onPressed: _busy || payments.length >= kMaxRecipients
-                        ? null
-                        : _addRecipient,
-                    child: Text(
-                      payments.length >= kMaxRecipients
-                          ? '$kMaxRecipients recipients at most'
-                          : 'Add another recipient',
-                    ),
-                  ),
-                  if (payments.length < kMaxRecipients) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    AppButton(
-                      expand: true,
-                      variant: AppButtonVariant.ghost,
-                      leading: const AppIcon(AppIcons.importWallet, size: 20),
-                      onPressed: _busy ? null : _importCsv,
-                      child: const Text('Import CSV'),
-                    ),
-                  ],
                   const SizedBox(height: AppSpacing.lg),
                   MobileSurfaceCard(
                     cornerRadius: AppRadii.large,
@@ -1085,6 +1085,20 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             ),
                           )
                         : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  AppButton(
+                    expand: true,
+                    variant: AppButtonVariant.secondary,
+                    leading: const AppIcon(AppIcons.plus, size: 20),
+                    onPressed: _busy || payments.length >= kMaxRecipients
+                        ? null
+                        : _addRecipient,
+                    child: Text(
+                      payments.length >= kMaxRecipients
+                          ? '$kMaxRecipients recipients at most'
+                          : 'Add another recipient',
+                    ),
                   ),
                   if (!pinned) ...[
                     const SizedBox(height: AppSpacing.lg),
