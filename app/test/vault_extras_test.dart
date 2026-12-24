@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/notifications/vault_updates.dart';
 import 'package:zafe/src/providers/setup_step.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
@@ -316,5 +319,69 @@ void main() {
     shown = shownText(tester);
     expect(shown, contains('Not enough'));
     expect(shown, isNot(contains('Waits until')));
+  });
+
+  testWidgets('Send now: a second tap during unlock opens one send', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final hold = Completer<void>();
+    var pushes = 0;
+    await pumpRoute(
+      tester,
+      location: '/proposal/s1',
+      size: const Size(600, 2400),
+      routes: {
+        '/proposal/:id': (GoRouterState s) =>
+            ProposalScreen(id: s.pathParameters['id']!),
+        '/proposal/:id/send': (_) {
+          pushes++;
+          return const Text('SEND ROUTE');
+        },
+      },
+      overrides: vaultOverrides(
+        items: [
+          pay('s1', approvals: [maya, me], stage: rust.ProposalStage.approved),
+        ],
+        calls: calls,
+        holdUnlock: hold,
+      ),
+    );
+    await tester.tap(find.text('Send now'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Send now'), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    hold.complete();
+    await settleTaps(tester);
+    expect(calls, ['unlock']);
+    expect(pushes, 1);
+  });
+
+  testWidgets('Settings shows the policy and opens it', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpRoute(
+      tester,
+      location: '/settings',
+      size: const Size(600, 3200),
+      routes: {
+        '/settings': (_) => const SettingsScreen(),
+        '/spending-policy': (_) => const Text('POLICY ROUTE'),
+      },
+      overrides: [
+        ...vaultOverrides(
+          items: const [],
+          calls: [],
+          policy: _policy(const []),
+        ),
+        ...homeOverrides(),
+      ],
+    );
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Spending policy'));
+    expect(shown, contains('in 7 days'));
+    await tester.tap(find.text('Spending policy'));
+    await settleTaps(tester);
+    expect(find.text('POLICY ROUTE'), findsOneWidget);
   });
 }

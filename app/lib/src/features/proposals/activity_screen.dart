@@ -103,6 +103,7 @@ class ActivityScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (isDesktopPlatform) return const DeskActivity();
     final colors = context.colors;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final proposals = ref.watch(proposalsProvider);
     final received = ref.watch(receivedProvider);
     final hide = ref.watch(privacyModeProvider);
@@ -154,19 +155,34 @@ class ActivityScreen extends ConsumerWidget {
           children: [
             MobileTopNav.back(
               title: 'Activity',
-              trailing: AppButton(
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.small,
-                leading: const AppIcon(AppIcons.share, size: 16),
-                onPressed: () => exportHistory(context, ref),
-                child: const Text('Export'),
-              ),
+              trailing: large
+                  ? null
+                  : AppButton(
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.small,
+                      leading: const AppIcon(AppIcons.share, size: 16),
+                      onPressed: () => exportHistory(context, ref),
+                      child: const Text('Export'),
+                    ),
             ),
             Expanded(
               child: MobileTopScrollFade(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(4, 12, 4, 112),
                   children: [
+                    if (large) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: AppButton(
+                          expand: true,
+                          variant: AppButtonVariant.secondary,
+                          leading: const AppIcon(AppIcons.share, size: 20),
+                          onPressed: () => exportHistory(context, ref),
+                          child: const Text('Export'),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s),
+                    ],
                     const AppNoticeCards(gap: AppSpacing.s),
                     if (progress.isNotEmpty) ...[
                       InProgressCard(items: progress, hide: hide),
@@ -268,8 +284,8 @@ class _SectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 24,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 24),
             child: Text(
               title,
               style: AppTypography.labelLarge.copyWith(

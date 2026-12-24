@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/core/layout/mobile/app_mobile_tab_bar.dart';
 import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -225,7 +226,7 @@ Widget _home() => Builder(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
-                BalanceCard(
+                HomeBalanceCard(
                   totalZat: BigInt.from(4237485000),
                   fiatText: r'$5,668.30',
                   hidden: false,

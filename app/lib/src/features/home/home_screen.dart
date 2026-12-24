@@ -9,7 +9,6 @@ import '../../core/security/desktop_secrets.dart'
 import '../../desktop/desk_home.dart';
 import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
-import '../../core/formatting/zec_amount.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/theme/app_theme.dart';
@@ -44,7 +43,6 @@ import '../payments/payment_widgets.dart';
 import '../../rust/api/vault_ops.dart' show PolicyInfo;
 import 'home_model.dart';
 import 'home_parts.dart';
-import '../../core/privacy/privacy_mask.dart';
 import '../proposals/activity_feed.dart';
 import '../../providers/other_vaults_waiting_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -334,35 +332,45 @@ class HomeView extends ConsumerWidget {
                           ),
                         )
                       else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AppButton(
-                                expand: true,
-                                onPressed: offline
-                                    ? null
-                                    : () => context.push('/send'),
-                                leading: const AppIcon(
-                                  AppIcons.plane,
-                                  size: 20,
-                                ),
-                                child: const Text('New payment'),
+                        Builder(
+                          builder: (context) {
+                            final pay = AppButton(
+                              expand: true,
+                              onPressed: offline
+                                  ? null
+                                  : () => context.push('/send'),
+                              leading: const AppIcon(AppIcons.plane, size: 20),
+                              child: const Text('New payment'),
+                            );
+                            final receive = AppButton(
+                              expand: true,
+                              variant: AppButtonVariant.secondary,
+                              onPressed: () => context.push('/receive'),
+                              leading: const AppIcon(
+                                AppIcons.arrowDownCircle,
+                                size: 20,
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: AppButton(
-                                expand: true,
-                                variant: AppButtonVariant.secondary,
-                                onPressed: () => context.push('/receive'),
-                                leading: const AppIcon(
-                                  AppIcons.arrowDownCircle,
-                                  size: 20,
-                                ),
-                                child: const Text('Receive'),
-                              ),
-                            ),
-                          ],
+                              child: const Text('Receive'),
+                            );
+                            if (MediaQuery.textScalerOf(context).scale(10) >
+                                13) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  pay,
+                                  const SizedBox(height: AppSpacing.xs),
+                                  receive,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: pay),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(child: receive),
+                              ],
+                            );
+                          },
                         ),
                       const SizedBox(height: AppSpacing.md),
                       if (offline) ...[
@@ -555,183 +563,6 @@ class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
     animation: _c,
     builder: (context, _) => widget.builder(_shown(widget.value)),
   );
-}
-
-class BalanceCard extends StatelessWidget {
-  const BalanceCard({
-    super.key,
-    required this.totalZat,
-    required this.fiatText,
-    this.heldText,
-    required this.hidden,
-    required this.onToggle,
-    required this.threshold,
-    required this.members,
-  });
-
-  final String? fiatText;
-
-  final String? heldText;
-  final BigInt? totalZat;
-  final bool hidden;
-  final VoidCallback onToggle;
-  final int threshold;
-  final int members;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final total = totalZat;
-    final amount = total == null
-        ? '—'
-        : ZecAmount.fromZatoshi(total).compactBalance.amountText;
-    final card = colors.vaultCard;
-
-    final grow = (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(0, 40);
-    return Container(
-      height: 216 + grow * 4,
-      decoration: BoxDecoration(
-        color: card.background,
-        borderRadius: BorderRadius.circular(AppRadii.large),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    AppIcon(
-                      AppIcons.zcashCurrency,
-                      size: 18,
-                      color: card.textSecondary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        'Vault balance',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.labelMedium.copyWith(
-                          color: card.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    AppTappable(
-                      onTap: onToggle,
-                      semanticsLabel: hidden ? 'Show balance' : 'Hide balance',
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: card.chip,
-                          borderRadius: BorderRadius.circular(AppRadii.xSmall),
-                        ),
-                        alignment: Alignment.center,
-                        child: AppIcon(
-                          hidden ? AppIcons.eyeClosed : AppIcons.eye,
-                          size: 16,
-                          color: card.text,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: hidden ? fixedPrivacyMask() : amount,
-                          style: AppTypography.hero.copyWith(color: card.text),
-                        ),
-                        TextSpan(
-                          text: ' $kZcashDefaultCurrencyTicker',
-                          style: AppTypography.heroTicker.copyWith(
-                            color: card.ticker,
-                          ),
-                        ),
-                      ],
-                    ),
-                    maxLines: 1,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                if (fiatText case final fiat?)
-                  Text(
-                    hidden ? '\$${fixedPrivacyMask()}' : fiat,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: card.textSecondary,
-                    ),
-                  ),
-                if (heldText case final confirming?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      confirming,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: card.textSecondary,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: AppSpacing.sm),
-                _ThresholdStrip(threshold: threshold, members: members),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThresholdStrip extends StatelessWidget {
-  const _ThresholdStrip({required this.threshold, required this.members});
-  final int threshold;
-  final int members;
-
-  @override
-  Widget build(BuildContext context) {
-    final card = context.colors.vaultCard;
-    return Row(
-      children: [
-        for (var i = 0; i < members; i++)
-          Container(
-            width: 10,
-            height: 10,
-            margin: const EdgeInsets.only(right: 6),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i < threshold ? card.accent : null,
-              border: Border.all(
-                color: i < threshold ? card.accent : card.emptyDot,
-                width: 1.5,
-              ),
-            ),
-          ),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            '$threshold of $members signers to send',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.labelSmall.copyWith(color: card.textSecondary),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 const kRecentActivityLimit = 4;
@@ -936,7 +767,7 @@ class NoticeCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             title,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.labelLarge.copyWith(
                               color: colors.text.accent,

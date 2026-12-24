@@ -208,10 +208,17 @@ class AlertCard extends StatelessWidget {
   }
 }
 
-String groupedAddress(String address) => [
-  for (var i = 0; i < address.length; i += 8)
-    address.substring(i, math.min(i + 8, address.length)),
-].join(' ');
+String groupedAddress(String address) {
+  final groups = [
+    for (var i = 0; i < address.length; i += 8)
+      address.substring(i, math.min(i + 8, address.length)),
+  ];
+  if (groups.length > 1 && groups.last.length < 4) {
+    final tail = groups.removeLast();
+    groups[groups.length - 1] += tail;
+  }
+  return groups.join(' ');
+}
 
 class PayeeChip extends StatelessWidget {
   const PayeeChip({
@@ -245,8 +252,8 @@ class PayeeChip extends StatelessWidget {
           : CrossAxisAlignment.center,
       children: [
         AppTappable(
-          semanticsLabel: 'Show the full address',
-          onTap: onTap,
+          semanticsLabel: recipients == 1 ? 'Show the full address' : null,
+          onTap: recipients == 1 ? onTap : null,
           child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.s,
@@ -277,20 +284,24 @@ class PayeeChip extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xxs),
-                AppIcon(
-                  AppIcons.chevronForward,
-                  size: 14,
-                  color: colors.icon.muted,
-                ),
+                if (recipients == 1) ...[
+                  const SizedBox(width: AppSpacing.xxs),
+                  AppIcon(
+                    AppIcons.chevronForward,
+                    size: 14,
+                    color: colors.icon.muted,
+                  ),
+                ],
               ],
             ),
           ),
         ),
-        if (firstPayment && recipients == 1) ...[
+        if (firstPayment) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'First payment to this address',
+            recipients > 1
+                ? 'Includes a first payment to an address'
+                : 'First payment to this address',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],

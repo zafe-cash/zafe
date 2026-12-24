@@ -6,9 +6,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/features/home/home_parts.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
-import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/needs_you.dart';
 import 'package:zafe/src/features/onboarding/key_shards_art.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -274,7 +274,7 @@ Widget _vaultCard() => _card(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      BalanceCard(
+      HomeBalanceCard(
         totalZat: BigInt.from(4237485000),
         fiatText: null,
         hidden: false,

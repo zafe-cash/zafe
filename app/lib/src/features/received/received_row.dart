@@ -52,6 +52,11 @@ class ReceivedRow extends StatelessWidget {
         : r.blockTimeSecs > 0
         ? formatTimestamp(BigInt.from(r.blockTimeSecs))
         : 'Confirmed';
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final amount = RowAmount(
+      receivedAmountText(r, hide: hideAmount),
+      color: r.minedHeight == 0 ? colors.text.secondary : colors.text.value,
+    );
     return AppTappable(
       onTap: onTap,
       semanticsLabel: 'Received payment',
@@ -95,18 +100,16 @@ class ReceivedRow extends StatelessWidget {
                         color: colors.text.secondary,
                       ),
                     ),
+                    if (large)
+                      Align(alignment: Alignment.centerLeft, child: amount),
                   ],
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 128),
-                child: RowAmount(
-                  receivedAmountText(r, hide: hideAmount),
-                  color: r.minedHeight == 0
-                      ? colors.text.secondary
-                      : colors.text.value,
+              if (!large)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 128),
+                  child: amount,
                 ),
-              ),
             ],
           ),
         ),

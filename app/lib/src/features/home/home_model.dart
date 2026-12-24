@@ -85,7 +85,10 @@ String? heldLine(
     final end = at != null && !clock.reached(at) ? at : p.expiryHeight;
     if (end > until) until = end;
   }
-  return until == 0 ? '$lead held' : '$lead held until ${clock.day(until)}';
+  final what = holders.length == 1 ? 'a payment' : 'payments';
+  return until == 0
+      ? '$lead held for $what'
+      : '$lead held for $what until ${clock.day(until)}';
 }
 
 const _settledDepth = 30;

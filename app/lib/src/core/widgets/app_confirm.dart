@@ -97,55 +97,63 @@ class AppConfirmCard extends StatelessWidget {
           AppSpacing.sm,
           AppSpacing.sm,
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (destructive) ...[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppIcon(
-                    AppIcons.warning,
-                    size: 24,
-                    color: colors.icon.destructive,
-                    patina: colors.icon.destructive,
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (destructive) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppIcon(
+                          AppIcons.warning,
+                          size: 24,
+                          color: colors.icon.destructive,
+                          patina: colors.icon.destructive,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s),
+                    ],
+                    Text(
+                      title,
+                      style: AppTypography.bodyLarge.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.text.accent,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      body,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: colors.text.secondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.s),
-              ],
-              Text(
-                title,
-                style: AppTypography.bodyLarge.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colors.text.accent,
-                ),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                body,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: colors.text.secondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppButton(
-                expand: true,
-                variant: destructive
-                    ? AppButtonVariant.destructive
-                    : AppButtonVariant.primary,
-                onPressed: onConfirm,
-                child: Text(confirmLabel),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              AppButton(
-                expand: true,
-                variant: AppButtonVariant.ghost,
-                onPressed: onCancel,
-                child: Text(cancelLabel),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppButton(
+              expand: true,
+              variant: destructive
+                  ? AppButtonVariant.destructive
+                  : AppButtonVariant.primary,
+              onPressed: onConfirm,
+              child: Text(confirmLabel),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.ghost,
+              onPressed: onCancel,
+              child: Text(cancelLabel),
+            ),
+          ],
         ),
       ),
     );

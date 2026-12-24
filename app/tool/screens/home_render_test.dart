@@ -92,7 +92,7 @@ Widget _home() => Builder(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
-                BalanceCard(
+                HomeBalanceCard(
                   totalZat: BigInt.from(4237485000),
                   fiatText: _showFiat ? r'$5,668.30' : null,
                   hidden: false,

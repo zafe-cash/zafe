@@ -425,7 +425,16 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              MobileTopNav.back(title: _title, onBack: _busy ? null : _back),
+              MobileTopNav.back(
+                title: _title,
+                titleMaxLines: MediaQuery.textScalerOf(context).scale(10) > 13
+                    ? 2
+                    : 1,
+                height: MediaQuery.textScalerOf(context).scale(10) > 13
+                    ? kMobileTopNavHeight + 60
+                    : kMobileTopNavHeight,
+                onBack: _busy ? null : _back,
+              ),
               const PaymentsResumeLine(),
               Expanded(
                 child: switch (_step) {
@@ -864,27 +873,30 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 children: [
-                  PaymentCard(
+                  PaymentHero(
                     label: widget.prefill?.draft != null
                         ? widget.prefill!.draft!.from
                         : widget.prefill?.fromLink ?? false
                         ? (batch ? 'Batch payment request' : 'Payment request')
                         : (batch ? 'New batch payment' : 'New payment'),
                     amountText: amount.amountText,
-                    address: address,
-                    recipients: payments.length,
-                    isPublic: batch
-                        ? null
-                        : rust
-                              .checkAddress(
-                                networkName: kZafeNetwork,
-                                address: address,
-                              )
-                              .isPublic,
-                    onFullAddress: () => showMobileAddressVerifySheet(
-                      context,
-                      title: 'Full address',
+                    chip: PayeeChip(
                       address: address,
+                      recipients: payments.length,
+                      onCard: true,
+                      isPublic: batch
+                          ? null
+                          : rust
+                                .checkAddress(
+                                  networkName: kZafeNetwork,
+                                  address: address,
+                                )
+                                .isPublic,
+                      onTap: () => showMobileAddressVerifySheet(
+                        context,
+                        title: 'Full address',
+                        address: address,
+                      ),
                     ),
                   ),
                   if (batch) ...[

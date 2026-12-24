@@ -92,7 +92,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('In progress'));
     expect(shown, contains('Goes out $out'));
-    expect(shown, contains('42.3748 free · 100 held until $out'));
+    expect(shown, contains('42.3748 free · 100 held for a payment until $out'));
     expect(shown, isNot(contains('Needs you')));
     await tester.tap(find.text('Goes out ${dayOf(goesOut)}'));
     await settleTaps(tester);

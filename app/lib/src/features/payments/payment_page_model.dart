@@ -353,6 +353,12 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
               if (r != me) input.who(r), if (p.rejections.contains(me)) 'you'])}',
         nextBody: _until(input),
         icon: AppIcons.cross,
+        note: p.isMine ? _againNote(input) : null,
+        buttons: [
+          if (waits) const PageButton(PageAct.cancel, PageButtonStyle.quiet),
+          if (p.isMine)
+            const PageButton(PageAct.proposeAgain, PageButtonStyle.ghost),
+        ],
       );
     case rust.ProposalStage.notApproved:
       return PaymentPageModel(
@@ -657,9 +663,9 @@ RequestModel requestModel(
       ? 'Waits before it goes out'
       : 'Waits until $day';
   final waitLine = waits && policy != null ? policyLine(policy) : null;
-  final first =
-      p.payments.length == 1 &&
-      firstPaymentTo(p.payments.first.address, input.all);
+  final first = p.payments.any(
+    (payment) => firstPaymentTo(payment.address, input.all),
+  );
   RequestModel of(RequestKind kind, {String? pill, String? line}) =>
       RequestModel(
         kind: kind,

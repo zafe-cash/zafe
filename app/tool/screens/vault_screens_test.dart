@@ -857,6 +857,10 @@ void main() {
       ('360_1x', const Size(360, 640), 1, 2, AppThemeData.dark),
       ('360_2x', const Size(360, 640), 2, 2, AppThemeData.dark),
       ('360_2x_light', const Size(360, 640), 2, 2, AppThemeData.light),
+      ('360_1x_light', const Size(360, 640), 1, 2, AppThemeData.light),
+      ('390_2x', const Size(390, 844), 2, 2, AppThemeData.dark),
+      ('390_2x_light', const Size(390, 844), 2, 2, AppThemeData.light),
+      ('411', const Size(411, 891), 1, 2, AppThemeData.dark),
     ];
     for (final c in _cases()) {
       if (only != null && !c.name.contains(only)) continue;
