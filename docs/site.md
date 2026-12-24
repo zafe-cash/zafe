@@ -26,6 +26,16 @@ Add a section at the top of "History" when a round changes the site.
 
 ## History (newest first)
 
+### Docs for the new vaults (2026-12-24, branch `bonsai-docs`, not live)
+
+- Docs, home page words and the privacy policy say what is public: address, balance, payments, the
+  signers' keys and which of them approved.
+- New: `/docs/spending-policy`, and `/docs/old-vaults` for people on 0.1.31, whose labels are in `<b>`
+  because they come from the released app and not from `app/lib`.
+- Removed: `/docs/desktop` and `/docs/phone-and-computer` (nothing released, not built for the new
+  vaults). Both redirect to `/docs/what-is-zafe`.
+- The foot of a docs page gives the date it was checked, with no version until there is a release.
+
 ### Docs and one nav (2026-10-27)
 
 - `/docs`: 17 pages in sections (Start, Payments, Phones, Servers, Run a server, Privacy &

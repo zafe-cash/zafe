@@ -74,8 +74,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
-- [ ] Website, docs pages and store text still describe the shielded FROST vault. They change when the
-      new vault ships, not before: the live site follows `main`.
+- [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
+      (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
+      Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
+      which still shows the old headline.
+- [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
+      FROST story.
+- [ ] Create a vault offers up to 15 signers (`create_vault_screen.dart`); the core refuses more than 10.
 - [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
       vaults. The two in use that day are the user's own; the other five were last opened in October or
       November. The user should empty their own first, and release notes say how to move money out.
