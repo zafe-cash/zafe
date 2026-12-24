@@ -122,19 +122,19 @@ word on screen.
 | `pay-waiting` | `Waiting` | Waiting | Goes out Thu, Dec 24 / Any signer can cancel. | `day(sends_at_height)`; fixed | Cancel payment (quiet, pinned) |
 | `pay-cancel-confirm` | tap on Cancel payment | (dialog) | Cancel this payment? / Maya and Ravi see that you asked. It can still go out until the cancel confirms. | fixed; other signers elsewhere | Cancel payment (destructive), Keep it. Layout in 5.9 |
 | `pay-cancel-failed` | `cancel_proposal` returned an error; stage still `Waiting` | Waiting | as `pay-waiting`, plus alert: The cancel wasn't sent / No connection. It still goes out Thu, Dec 24. | the call's `ZafeError`; `day(sends_at_height)` | **Try again** |
-| `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Waiting for Maya's or Ravi's phone / It signs by itself, usually within 15 minutes. It can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Note "Tell them only if it takes longer." and Tell them (quiet, shares a line). If `is_mine`: the note adds "You can propose it again once the cancel confirms, usually within a minute or two." and Propose again, off |
-| `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none; `is_mine`: Propose again, off, with the note above |
+| `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Waiting for Maya's or Ravi's phone / It signs by itself, usually within 15 minutes. It can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Note "Tell them only if it takes longer." and Tell them (quiet, shares a line). If `is_mine`: the note adds "You can propose it again once the cancel confirms." and Propose again, off |
+| `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none; `is_mine`: Propose again, off, with "You can propose it again once the cancel confirms, usually within a minute or two." |
 | `pay-cancelled-by-me`, `pay-cancelled-by-other` | `Cancelled`, `canceller` set | Cancelled | It can't go out / Cancelled Dec 23, 14:31. | stage; `P.settled_time_secs` | Propose again (quiet): an ordinary new payment |
 | `pay-cancelled-no-name` | `Cancelled`, `nobody_asked_to_cancel` | Cancelled | same, plus alert: Not cancelled from Zafe / Ask Maya and Ravi. | `nobody_asked_to_cancel`; names elsewhere | none |
 | `pay-expired` | `Expired` | Expired | It can't go out / Expired Sat, Dec 26. | `day(expiry_height)` | Propose again (quiet) |
 | `pay-pair-lost` | `Lost`, `spender.kind` is `Payment` or `CancelOfPayment` | Not sent | It can't go out / Ravi's 15 ZEC went out instead, Dec 22, 16:05. | `spender.id` looked up in `list_proposals` for author and amount. The time: `P.settled_time_secs` | **Propose again** |
 | `pay-money-gone` | `Lost`, `spender.kind == Unknown` | Not sent | amount struck, alert: 100 ZEC left the vault outside Zafe / Dec 23, 14:31. Ask Maya and Ravi now. | `holds_zat`; the day from `unapproved_spends().mined_height` where `txid == spender.id`; names elsewhere. Opens the unapproved-spend alert | none |
-| `pay-dropped` | dropped by a signer change | Not sent | It can't go out / Dropped when the signers changed, Dec 24. | **NO SOURCE** (waits for core's signer changes) | Propose again |
+| `pay-dropped` | dropped by a signer change | Not sent | It can't go out / Dropped when the signers changed, Dec 24. | `spender.kind` is `MemberChange` | Propose again |
 | `pay-ready` | `Approved` and `sends_at_height <= B.height` | Ready to send | It hasn't gone out yet / Any signer can send it before Sat, Dec 26. | `day(expiry_height)` | **Send now** (`send_proposal`); Cancel payment (ghost) |
 | `pay-sending` | `Sending` | Sending | On its way / Sent Dec 24, 10:02. Not confirmed yet. | step `Sent`.at | none |
 | Sent | `Sent` | Sent | as shipped | `txid`, `tx_chain_facts(txid)` | as shipped |
 | `pay-sent-anyway` | `sent_anyway` | Sent anyway | alert: 80 ZEC went out / The cancel was too late, or another app sent it. Ask Maya and Ravi. | `sent_anyway`, `total_zat`; names elsewhere | none |
-| `pay-old-open` | `Open`, id in `payments_at_the_old_address` | Proposed | Can't be approved any more / The vault moved to a new address before it had its approvals. | the call | Cancel payment (quiet, when it waits) |
+| `pay-old-open` | `Open`, id in `payments_at_the_old_address` | Proposed | Can't be approved any more / The vault moved to a new address before it had its approvals. | the call | `is_mine`: **Propose again**; Cancel payment (quiet, when it waits) |
 | `pay-old-waiting`, `pay-old-cancelling` | waiting, approved or cancelling, same | as at this address | as at this address, plus "It pays from the old address." and, waiting, "Any signer from before the change can cancel." | the call | Cancel payment (quiet) |
 | `pay-again-waits` | a closed payment, `Q.cancel_first` set | its own | its own, plus which cancel it waits for and "You can propose again once that confirms." | `Q.cancel_first` looked up in `list_proposals` | Propose again, off until the quote changes (asked again on every new block and stage) |
 | `request-moving` | `Open`, a signer change holds the money | Pill "Can't be approved now" | The vault is moving to a new address. | `M.stage` | Approve off; Decline and Cancel payment as always |
@@ -505,8 +505,7 @@ Against `vault_ops.rs` at 8e3104f. Everything else in section 5 has a field.
 
 | Line on screen | Screens | What is missing |
 |---|---|---|
-| "Dropped when the signers changed, Dec 24" | `pay-dropped` | signer changes aren't in the bridge |
-| "Signers are changing / The policy can change after <date>." | policy editor | the same |
+| "Signers are changing / The policy can change after <date>." | policy editor | not built; core refuses the change meanwhile |
 | Home after a cold start with no connection ("Shown as of …") | `home-offline` | no stored overview. Built for a connection lost while the app is open. A stored copy was left out: the bridge's types have no stored form, so the app would keep a second copy of every field in step by hand. A cached overview from the bridge would fit better |
 
 Signer screens (5.6) need, when core has them: my step in a change (words with each joiner, backup,
@@ -550,5 +549,5 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
   replaces you and what stays lost.
 - **Status in sync** offers "Check now", quiet. **Receive** dims the code and quiets Share while the
   address shouldn't be given out.
-- **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
+- **Not built:** the policy editor's "Signers are changing" (signer changes);
   Home after a cold start offline (section 9); signers (step 8).

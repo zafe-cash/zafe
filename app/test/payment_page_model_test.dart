@@ -296,6 +296,10 @@ void main() {
     expect(open.nextTitle, 'Can\'t be approved any more');
     expect(open.buttons, const [PageButton(PageAct.cancel, _quiet)]);
     expect(page(pay('a', waits: false)).buttons, isEmpty);
+    expect(
+      page(pay('a', author: me, approvals: [me], waits: false)).buttons,
+      const [PageButton(PageAct.proposeAgain, _filled)],
+    );
     final waiting = page(
       pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
     );

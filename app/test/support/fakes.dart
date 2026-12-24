@@ -204,11 +204,15 @@ class RecordingProposals extends ProposalsNotifier {
       nextQuote ?? quoteOf();
 
   Completer<void>? holdPropose;
+  Object? refusePropose;
+
+  void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
   @override
   Future<String> proposePayment(List<rust.PaymentInput> payments) async {
     calls.add('propose ${payments.length}');
     await holdPropose?.future;
+    if (refusePropose case final error?) throw error;
     return 'new';
   }
 }
@@ -310,6 +314,7 @@ List<Override> vaultOverrides({
   Object? relayError,
   bool hideAmounts = false,
   bool changes = true,
+  bool realAgain = false,
   List<rust.SpendingPolicy?>? created,
   rust.PaymentQuote? again,
   Set<String> atOldAddress = const {},
@@ -338,9 +343,10 @@ List<Override> vaultOverrides({
   ),
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) async => policy),
-  proposeAgainProvider.overrideWith(
-    (ref, id) async => again ?? quoteOf(replaces: [id]),
-  ),
+  if (!realAgain)
+    proposeAgainProvider.overrideWith(
+      (ref, id) async => again ?? quoteOf(replaces: [id]),
+    ),
   if (changes) memberChangesProvider.overrideWith(() => FakeChanges([], [])),
   nowProvider.overrideWithValue(
     () => clockNow ?? (vault as FakeVaultState?)?.at ?? now,
@@ -396,6 +402,10 @@ Future<void> settleTaps(WidgetTester tester) async {
 }
 
 class FakeApi implements RustLibApi {
+  static Future<bool> Function()? seat;
+  static Future<rust.PaymentQuote> Function()? quoteNow;
+  static var proposed = 0;
+
   @override
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
@@ -474,6 +484,16 @@ class FakeApi implements RustLibApi {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName.toString();
+    if (name.contains('SeatInEffect')) {
+      if (seat case final now?) return now();
+    }
+    if (name.contains('QuotePayment')) {
+      if (quoteNow case final now?) return now();
+    }
+    if (name.contains('ProposePayment')) {
+      proposed++;
+      return Future.value('new');
+    }
     if (name.contains('WatchVault')) return const Stream<Never>.empty();
     if (name.contains('StopVaultWatch')) return null;
     if (name.contains('IdentityPublicKey')) return me;

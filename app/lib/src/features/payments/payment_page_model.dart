@@ -282,7 +282,11 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
       nextTitle: 'Can\'t be approved any more',
       nextBody: 'The vault moved to a new address before it had its approvals.',
       icon: AppIcons.warningCircle,
-      buttons: cancel,
+      buttons: [
+        if (p.isMine)
+          const PageButton(PageAct.proposeAgain, PageButtonStyle.filled),
+        ...cancel,
+      ],
     ),
     rust.ProposalStage.approved => PaymentPageModel(
       title: 'Not sent yet',

@@ -12,6 +12,7 @@ import '../notifications/notices.dart' show VaultFacts;
 import '../notifications/seen.dart';
 import 'member_changes_provider.dart';
 import '../notifications/vault_watch.dart' show reregisterPush;
+import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
@@ -104,30 +105,38 @@ class ProposalsState {
   );
 }
 
+String? oldCancelTo(
+  List<rust.PaymentInput> payments,
+  ProposalsState proposals,
+) {
+  final payees = {for (final p in payments) p.address};
+  for (final p in proposals.items) {
+    if (proposals.isOld(p.id) &&
+        p.stage == rust.ProposalStage.cancelling &&
+        p.payments.any((x) => payees.contains(x.address))) {
+      return p.id;
+    }
+  }
+  return null;
+}
+
 rust.PaymentQuote waitingForOldCancel(
   rust.PaymentQuote quote,
   List<rust.PaymentInput> payments,
   ProposalsState proposals,
 ) {
   if (quote.cancelFirst != null) return quote;
-  final payees = {for (final p in payments) p.address};
-  for (final p in proposals.items) {
-    if (!proposals.isOld(p.id) ||
-        p.stage != rust.ProposalStage.cancelling ||
-        !p.payments.any((x) => payees.contains(x.address))) {
-      continue;
-    }
-    return rust.PaymentQuote(
-      feeZat: quote.feeZat,
-      sendsAtHeight: quote.sendsAtHeight,
-      approveByHeight: quote.approveByHeight,
-      countedZat: quote.countedZat,
-      competesWith: quote.competesWith,
-      replaces: quote.replaces,
-      cancelFirst: p.id,
-    );
-  }
-  return quote;
+  final first = oldCancelTo(payments, proposals);
+  if (first == null) return quote;
+  return rust.PaymentQuote(
+    feeZat: quote.feeZat,
+    sendsAtHeight: quote.sendsAtHeight,
+    approveByHeight: quote.approveByHeight,
+    countedZat: quote.countedZat,
+    competesWith: quote.competesWith,
+    replaces: quote.replaces,
+    cancelFirst: first,
+  );
 }
 
 class ProposalsNotifier extends Notifier<ProposalsState> {
@@ -305,6 +314,13 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   Future<String> proposePayment(List<rust.PaymentInput> payments) async {
     final vault = _vault;
+    if (oldCancelTo(payments, state) case final first?) {
+      throw ZafeError(
+        kind: ZafeErrorKind.paymentRefused,
+        message: 'payment $first is being cancelled',
+        endpoint: ZafeEndpoint.none,
+      );
+    }
     final id = await rust.proposePayment(
       source: vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
