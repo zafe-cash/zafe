@@ -584,9 +584,7 @@ class SignerRow extends StatelessWidget {
     final isMe = keyHex == me;
     final hasName = name?.isNotEmpty ?? false;
     final named = isMe || hasName;
-    final title = isMe
-        ? (hasName ? 'You · $name' : 'You')
-        : (hasName ? name! : shortKey(keyHex));
+    final title = isMe ? (hasName ? 'You · $name' : 'You') : name ?? '';
     final under =
         !isDesktopPlatform && MediaQuery.textScalerOf(context).scale(10) > 13;
     final row = Padding(
@@ -599,30 +597,28 @@ class SignerRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: named
-                      ? AppTypography.labelLarge.copyWith(
-                          color: colors.text.primary,
-                          fontWeight: FontWeight.w600,
-                        )
-                      : AppTypography.mono.copyWith(color: colors.text.primary),
-                ),
                 if (named)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      shortKey(keyHex),
-                      maxLines: 1,
-                      softWrap: false,
-                      style: AppTypography.mono.copyWith(
-                        color: colors.text.muted,
-                      ),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    shortKey(keyHex),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.mono.copyWith(
+                      color: named ? colors.text.muted : colors.text.primary,
+                    ),
+                  ),
+                ),
                 ?note,
                 if (trailing != null && under)
                   Padding(

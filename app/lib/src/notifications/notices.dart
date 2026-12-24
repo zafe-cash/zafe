@@ -307,6 +307,17 @@ List<ItemNow> itemsNow(VaultFacts f) => [
 
 const _blocksInADay = 24 * 3600 ~/ kBlockSeconds;
 
+const _lastCallBlocks = 4 * 3600 ~/ kBlockSeconds;
+
+String? _lastCall(ChainClock? clock, int? height) {
+  if (clock == null || height == null || height <= 0) return null;
+  final left = height - clock.height;
+  if (left <= 0 || left > _lastCallBlocks) return null;
+  final at = clock.at(height);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(at.hour)}:${two(at.minute)}';
+}
+
 String? _dayAhead(ChainClock? clock, int? height) =>
     clock == null || height == null || clock.reached(height)
     ? null
@@ -403,17 +414,25 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         return quiet('late');
       }
       final out = _dayAhead(clock, p.sendsAtHeight);
+      final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(
         p.id,
-        const ['asks'],
+        ['asks', if (by != null) 'last'],
+        quietAfter: by == null ? const {} : const {'asks'},
+        quietWithin: const Duration(hours: 1),
         notice: same(
-          'payment needs your approval',
-          '',
+          by == null
+              ? 'payment needs your approval'
+              : 'payment needs your approval soon',
+          by == null ? '' : 'Approve before about $by.',
           [
             p.payments.isEmpty
                 ? '${f.who(p.author)} asks to move money to the vault.'
                 : '${f.who(p.author)} asks to send $object.',
-            if (out != null) 'It would wait until $out.',
+            if (by != null)
+              'Approve before about $by.'
+            else if (out != null)
+              'It would wait until $out.',
           ].join(' '),
         ),
       );

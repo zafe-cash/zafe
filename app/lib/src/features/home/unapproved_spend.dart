@@ -103,7 +103,7 @@ class UnapprovedScreen extends ConsumerWidget {
     final spends = [...ref.watch(unapprovedSpendsProvider)]
       ..sort((a, b) => b.minedHeight.compareTo(a.minedHeight));
     return ZafeScreen(
-      title: 'Left without approval',
+      title: 'Money left',
       children: [
         AlertCard(
           kUnapprovedTitle,

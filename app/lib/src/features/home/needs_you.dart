@@ -610,7 +610,7 @@ class RequestCard extends StatelessWidget {
                         ),
                       Text(
                         detail,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.bodySmall.copyWith(
                           color: colors.text.secondary,

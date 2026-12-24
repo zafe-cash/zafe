@@ -53,7 +53,7 @@ void main() {
   test('held line leads with what is free and says until when', () {
     expect(
       heldLine(_balance(), [waiting], clock: clockAt(), me: me),
-      '42.3748 free · 100 held for a payment until $out',
+      'Only 42.3748 free until $out',
     );
     expect(
       heldLine(_balance(held: 0), [waiting], clock: clockAt(), me: me),
@@ -65,7 +65,7 @@ void main() {
     final mine = pay('m', author: me, approvals: [me]);
     expect(
       heldLine(_balance(), [mine], clock: clockAt(), me: me),
-      '42.3748 free · 100 set aside for your payment',
+      'Only 42.3748 free while your payment waits',
     );
   });
 
@@ -78,11 +78,11 @@ void main() {
     );
     expect(
       heldLine(_balance(), [cancelled], clock: clockAt(), me: me),
-      '42.3748 free · 100 free in about 9 min',
+      'Only 42.3748 free for about 9 min',
     );
     expect(
       heldLine(_balance(), const [], clock: clockAt(), me: me),
-      '42.3748 free · 100 held',
+      'Only 42.3748 free',
     );
   });
 
@@ -106,7 +106,7 @@ void main() {
         clock: late,
         me: me,
       ),
-      '42.3748 free · 100 held for a payment until ${dayOf(expires)}',
+      'Only 42.3748 free until ${dayOf(expires)}',
     );
   });
 
@@ -229,7 +229,7 @@ void main() {
     expect(askWho(ready, me: me, names: names), 'Ready to send');
     expect(
       askDetail(ready, clockAt()),
-      startsWith('Send before ${dayOf(expires)}'),
+      startsWith('Any signer can send it before ${dayOf(expires)}'),
     );
   });
 

@@ -78,16 +78,17 @@ class PaymentPageBody extends ConsumerWidget {
         payment != null &&
         p.holdsZat > p.totalZat &&
         _reviewed(p) &&
-        checked != null;
+        checked != null &&
+        checked.changeZat > BigInt.zero;
     final details = <Widget>[
       if (payment != null && p.payments.length == 1 && payment.memo.isNotEmpty)
         DetailRow(label: 'Message', value: payment.memo),
       if (holds)
         DetailRow(
-          label: 'Holds',
-          value: hide
-              ? zec(p.holdsZat)
-              : '${zecText(p.holdsZat)} (${ZecAmount.fromZatoshi(p.totalZat).activity.amountText} + ${ZecAmount.fromZatoshi(checked.changeZat).activity.amountText} change)',
+          label: 'Also locked',
+          value: p.stage == rust.ProposalStage.cancelling
+              ? '${zec(checked.changeZat)}, until the cancel confirms'
+              : '${zec(checked.changeZat)}, until it\'s sent',
         ),
       if (checked != null)
         DetailRow(
@@ -106,6 +107,16 @@ class PaymentPageBody extends ConsumerWidget {
         DetailRow(label: 'Block', value: '${facts.minedHeight}'),
         DetailRow(label: 'Confirmations', value: '${facts.confirmations}'),
       ],
+      if (model.approvalsWorkUntil case final day?)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Text(
+            'Its approvals work in other wallet software until $day.',
+            style: AppTypography.bodySmall.copyWith(
+              color: context.colors.text.secondary,
+            ),
+          ),
+        ),
       if (txid != null) TxIdRow(txid: txid),
     ];
     final next = NextLine(
@@ -326,6 +337,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                           .isPublic),
             full: true,
             firstPayment: model.firstPayment,
+            paidBefore: model.paidBefore,
             onTap: () => showMobileAddressVerifySheet(
               context,
               title: 'Full address',

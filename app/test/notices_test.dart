@@ -87,6 +87,7 @@ ProposalInfo _pay({
   bool cancels = true,
   bool nobodyAsked = false,
   int expiryHeight = 0,
+  int? approveIn,
 }) => proposal(
   'p1',
   stage: stage,
@@ -97,6 +98,7 @@ ProposalInfo _pay({
   canceller: canceller,
   sentAnyway: sentAnyway,
   oneMemberCancels: cancels,
+  approveByHeight: approveIn == null ? null : tipHeight + approveIn,
   nobodyAskedToCancel: nobodyAsked,
   expiryHeight: expiryHeight,
 );
@@ -160,6 +162,37 @@ void main() {
       expect(again.post, isEmpty);
       expect(again.remove, isEmpty);
     }
+  });
+
+  test('who hasn\'t voted is reminded once in the last hours', () {
+    const hour = 3600 ~/ kBlockSeconds;
+    List<ProposalInfo> asks(int hours, {MyVote vote = MyVote.none}) => [
+      _pay(approveIn: hours * hour, vote: vote),
+    ];
+    final phone = _ready();
+    expect(phone.check(_facts(proposals: asks(20))).post, hasLength(1));
+    phone.now = _now.add(const Duration(hours: 16));
+    expect(phone.check(_facts(proposals: asks(5))).post, isEmpty);
+    phone.now = _now.add(const Duration(hours: 17));
+    final last = phone.check(_facts(proposals: asks(3))).post.single;
+    expect(last.locked.title, 'A payment needs your approval soon');
+    expect(last.locked.body, startsWith('Approve before about '));
+    expect(phone.check(_facts(proposals: asks(2))).post, isEmpty);
+
+    final late = _ready();
+    expect(late.check(_facts(proposals: asks(3))).post, hasLength(1));
+    late.now = _now.add(const Duration(hours: 2));
+    expect(late.check(_facts(proposals: asks(1))).post, isEmpty);
+
+    final voted = _ready()..check(_facts(proposals: asks(20)));
+    voted.now = _now.add(const Duration(hours: 17));
+    expect(
+      voted.check(_facts(proposals: asks(3, vote: MyVote.approved))).post,
+      isEmpty,
+    );
+    final noClock = _ready();
+    final asked = noClock.check(_facts(proposals: asks(3), hasClock: false));
+    expect(asked.post.single.locked.title, 'A payment needs your approval');
   });
 
   test('a request on the very first check is told', () {

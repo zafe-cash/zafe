@@ -237,8 +237,10 @@ class PayeeChip extends StatelessWidget {
     this.isPublic,
     this.onCard = false,
     this.firstPayment = false,
+    this.paidBefore,
     this.full = false,
   });
+  final String? paidBefore;
   final String address;
   final VoidCallback onTap;
   final int recipients;
@@ -313,6 +315,15 @@ class PayeeChip extends StatelessWidget {
                 ? 'Includes a first payment to an address'
                 : 'First payment to this address',
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
+          ),
+        ] else if (paidBefore case final text?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
           ),
         ],
       ],

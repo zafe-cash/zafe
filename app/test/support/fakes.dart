@@ -948,4 +948,5 @@ class MemoryPastChanges implements PastChangeStore {
       _changes = changes;
 }
 
-void emptyPreferences() => SharedPreferences.setMockInitialValues({});
+void emptyPreferences() =>
+    SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});

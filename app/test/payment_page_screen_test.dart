@@ -76,8 +76,8 @@ void main() {
       contains('Goes out ${dayOf(goesOut)}'.replaceAll('\u00a0', ' ')),
     );
     expect(shown, contains('Any signer can cancel.'));
-    expect(shown, contains('Approved by You'));
-    expect(shown, contains('Holds'));
+    expect(shown, contains('You approved'));
+    expect(shown, contains('Also locked'));
     expect(find.text('Cancel payment'), findsOneWidget);
     expect(find.text('Approve'), findsNothing);
   });
@@ -332,7 +332,7 @@ void main() {
       stage: rust.ProposalStage.approved,
     );
     final calls = await _open(tester, p);
-    expect(shownText(tester), contains('Send before'));
+    expect(shownText(tester), contains('Any signer can send it before'));
     await tester.tap(find.text('Send now'));
     await settleTaps(tester);
     expect(calls, ['unlock']);

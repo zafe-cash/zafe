@@ -269,8 +269,28 @@ final _otherSent = pay(
   stage: rust.ProposalStage.sent,
   approvals: [maya, me],
   holds: 0,
+  settled: DateTime(2026, 11, 27, 9),
   payments: [rust.PaymentInfo(address: 'u1other', amountZat: zat(1), memo: '')],
 );
+
+final _paid = [
+  for (final (i, memo) in ['Payroll', 'Payroll', 'Office rent'].indexed)
+    pay(
+      'paid$i',
+      stage: rust.ProposalStage.sent,
+      approvals: [maya, me],
+      holds: 0,
+      settled: DateTime(2026, 12, 18 - 7 * i, 9),
+      payments: [
+        rust.PaymentInfo(
+          address: i < 2 ? payee : payee.replaceFirst('u1k3', 'u1q7'),
+          amountZat: zat(12),
+          memo: memo,
+        ),
+      ],
+    ),
+  _otherSent,
+];
 
 rust.ProposalInfo _audit({
   String author = me,
@@ -318,7 +338,15 @@ Future<void> _focusOn(WidgetTester tester, String hint) async {
 }
 
 Future<void> _type(WidgetTester tester, String text) async {
-  await tester.enterText(find.byType(TextField).first, text);
+  final field = find.byType(TextField);
+  if (field.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      field,
+      60,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.enterText(field.first, text);
   await tester.pump(const Duration(milliseconds: 500));
 }
 
@@ -633,6 +661,7 @@ List<_Case> _cases() => [
         'old',
         stage: rust.ProposalStage.sent,
         approvals: [maya, me],
+        settled: DateTime(2026, 12, 18, 9),
         holds: 0,
       ),
     ],
@@ -1381,8 +1410,8 @@ List<_Case> _cases() => [
       ),
     ),
   ),
-  const _Case('send-recipient', '/send'),
-  const _Case('send-recipient-typing', '/send', keyboard: true),
+  _Case('send-recipient', '/send', items: _paid),
+  _Case('send-recipient-typing', '/send', items: _paid, keyboard: true),
   _Case(
     'compose-typing',
     '/send?amount=0&memo=Q1 grants',
@@ -1556,6 +1585,11 @@ void main() {
       ('390_2x', const Size(390, 844), 2, 2, AppThemeData.dark),
       ('390_2x_light', const Size(390, 844), 2, 2, AppThemeData.light),
       ('411', const Size(411, 891), 1, 2, AppThemeData.dark),
+      ('320_2x', const Size(320, 568), 2, 1, AppThemeData.dark),
+      ('344_2x', const Size(344, 882), 2, 1, AppThemeData.dark),
+      ('640x360', const Size(640, 360), 1, 1, AppThemeData.dark),
+      ('640x360_2x', const Size(640, 360), 2, 1, AppThemeData.dark),
+      ('800x1280', const Size(800, 1280), 1, 1, AppThemeData.dark),
     ];
     for (final c in _cases()) {
       if (only != null && !only.split(',').any(c.name.contains)) continue;
@@ -1643,7 +1677,13 @@ void main() {
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.linear(scale),
-                    viewInsets: EdgeInsets.only(bottom: c.keyboard ? 260 : 0),
+                    viewInsets: EdgeInsets.only(
+                      bottom: !c.keyboard
+                          ? 0
+                          : size.height < 400
+                          ? 160
+                          : 260,
+                    ),
                   ),
                   child: AppTheme(data: theme, child: child!),
                 ),

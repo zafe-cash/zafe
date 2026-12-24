@@ -94,7 +94,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('In progress'));
     expect(shown, contains('Goes out $out'));
-    expect(shown, contains('42.3748 free · 100 held for a payment until $out'));
+    expect(shown, contains('Only 42.3748 free until $out'));
     expect(shown, isNot(contains('Needs you')));
     await tester.tap(find.text('Goes out ${dayOf(goesOut)}'));
     await settleTaps(tester);
@@ -161,7 +161,7 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('Ready to send'));
-    expect(shown, contains('Send before'));
+    expect(shown, contains('Any signer can send it before'));
     expect(find.text('Send now'), findsOneWidget);
   });
 

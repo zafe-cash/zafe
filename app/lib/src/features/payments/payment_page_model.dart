@@ -67,9 +67,11 @@ class PaymentPageModel {
     this.struck = false,
     this.alert,
     this.note,
+    this.approvalsWorkUntil,
     this.buttons = const [],
   });
 
+  final String? approvalsWorkUntil;
   final String title;
   final String nextTitle;
   final String? nextBody;
@@ -82,7 +84,6 @@ class PaymentPageModel {
 }
 
 const kReplacesNote = 'Proposing again replaces this one.';
-const kOneOfTwoNote = 'Only one of the two can go out.';
 
 bool paymentWaits(rust.ProposalInfo p) => p.sendsAtHeight != null;
 
@@ -137,6 +138,9 @@ class PaymentPageInput {
 
   String whoInline(String key) => key == me ? 'you' : who(key);
 
+  String did(String key, String mine, String theirs) =>
+      key == me ? mine : '$theirs by ${who(key)}';
+
   List<String> others(Iterable<String> keys) => [
     for (final k in keys)
       if (k != me) who(k),
@@ -160,19 +164,18 @@ class PaymentPageInput {
   }
 }
 
-String _until(PaymentPageInput input) {
-  final day = input.day(input.proposal.expiryHeight);
-  return day.isEmpty
-      ? 'Other software could still send it.'
-      : 'Other software could still send it until $day.';
+const kWontSend = 'Zafe won\'t send it.';
+
+String? _approvalsWorkUntil(PaymentPageInput input) {
+  final p = input.proposal;
+  if (p.approvals.isEmpty) return null;
+  final day = input.day(p.expiryHeight);
+  return day.isEmpty ? null : day;
 }
 
-String _canStillGoOut(PaymentPageInput input, {required bool untilThen}) {
+String _canStillGoOut(PaymentPageInput input) {
   final day = input.day(input.proposal.sendsAtHeight);
-  final lead = untilThen ? 'Until then it' : 'It';
-  return day.isEmpty
-      ? '$lead can still go out.'
-      : '$lead can still go out $day.';
+  return day.isEmpty ? 'It can still go out.' : 'It can still go out $day.';
 }
 
 String? _byThenOut(PaymentPageInput input) {
@@ -244,6 +247,7 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
       ring: model.ring,
       struck: model.struck,
       note: model.note,
+      approvalsWorkUntil: model.approvalsWorkUntil,
       alert: PageAlert('The cancel wasn\'t sent', failed),
       buttons: model.buttons,
     );
@@ -257,6 +261,7 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
     ring: model.ring,
     struck: model.struck,
     note: model.note,
+    approvalsWorkUntil: model.approvalsWorkUntil,
     alert: PageAlert(
       'A cancel is waiting for approvals',
       'Until it has them, this payment can still be sent.',
@@ -325,7 +330,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           nextTitle: _needs(p),
           nextBody: pair ?? _byThenOut(input),
           ring: _approvalShare(input),
-          buttons: const [PageButton(PageAct.cancel, PageButtonStyle.ghost)],
+          buttons: const [
+            PageButton(PageAct.tellThem, PageButtonStyle.quiet),
+            PageButton(PageAct.cancel, PageButtonStyle.ghost),
+          ],
         );
       }
       final rest = input.others(undecided);
@@ -341,6 +349,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
                 : 'Goes out when ${nameSome(rest)} approves.'),
         icon: AppIcons.users,
         buttons: [
+          const PageButton(PageAct.tellThem, PageButtonStyle.quiet),
           if (p.isMine && onlyMine)
             const PageButton(PageAct.takeBack, PageButtonStyle.ghost),
         ],
@@ -348,10 +357,12 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
     case rust.ProposalStage.rejected:
       return PaymentPageModel(
         title: 'Declined',
-        nextTitle:
-            'Declined by ${joinAnd([for (final r in p.rejections)
-              if (r != me) input.who(r), if (p.rejections.contains(me)) 'you'])}',
-        nextBody: _until(input),
+        nextTitle: p.rejections.length == 1 && p.rejections.single == me
+            ? 'You declined'
+            : 'Declined by ${joinAnd([for (final r in p.rejections)
+                if (r != me) input.who(r), if (p.rejections.contains(me)) 'you'])}',
+        nextBody: kWontSend,
+        approvalsWorkUntil: _approvalsWorkUntil(input),
         icon: AppIcons.cross,
         note: p.isMine ? _againNote(input) : null,
         buttons: [
@@ -364,7 +375,8 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       return PaymentPageModel(
         title: 'Not approved',
         nextTitle: 'Not approved in time',
-        nextBody: _until(input),
+        nextBody: kWontSend,
+        approvalsWorkUntil: _approvalsWorkUntil(input),
         note: p.isMine ? _againNote(input) : null,
         buttons: [
           if (p.isMine)
@@ -379,8 +391,13 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       }
       return PaymentPageModel(
         title: 'Taken back',
-        nextTitle: 'Taken back by ${input.whoInline(taker ?? p.author)}',
-        nextBody: _until(input),
+        nextTitle: input.did(
+          taker ?? p.author,
+          'You took it back',
+          'Taken back',
+        ),
+        nextBody: kWontSend,
+        approvalsWorkUntil: _approvalsWorkUntil(input),
         icon: AppIcons.cross,
         note: p.isMine ? _againNote(input) : null,
         buttons: p.isMine ? _again(PageButtonStyle.quiet) : const [],
@@ -415,13 +432,16 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Cancelling',
           nextTitle: p.threshold - p.cancelSigners.length > 1
-              ? 'Needs ${p.threshold - p.cancelSigners.length} more signers to open Zafe'
+              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' phones'
               : rest.isEmpty || rest.length > 3
-              ? 'Needs another signer to open Zafe'
-              : 'Needs ${possessiveOr(rest)} phone to open Zafe',
-          nextBody: _canStillGoOut(input, untilThen: true),
+              ? 'Waiting for another signer\'s phone'
+              : 'Waiting for ${possessiveOr(rest)} phone',
+          nextBody:
+              '${p.threshold - p.cancelSigners.length > 1 ? 'They sign by themselves' : 'It signs by itself'}, usually within 15 minutes. ${_canStillGoOut(input)}',
           icon: AppIcons.renew,
-          note: again ? kOneOfTwoNote : null,
+          note: again
+              ? 'Tell them only if it takes longer. If you propose again, only one of the two can go out.'
+              : 'Tell them only if it takes longer.',
           buttons: [
             const PageButton(PageAct.tellThem, PageButtonStyle.quiet),
             if (again)
@@ -432,7 +452,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       return PaymentPageModel(
         title: 'Cancelling',
         nextTitle: 'Not confirmed yet',
-        nextBody: _canStillGoOut(input, untilThen: false),
+        nextBody: _canStillGoOut(input),
         icon: AppIcons.renew,
         alert: failed == null
             ? null
@@ -491,8 +511,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final day = input.day(p.expiryHeight);
       return PaymentPageModel(
         title: 'Ready to send',
-        nextTitle: day.isEmpty ? 'Ready to send' : 'Send before $day',
-        nextBody: day.isEmpty ? null : 'Expires after that.',
+        nextTitle: 'It hasn\'t gone out yet',
+        nextBody: day.isEmpty
+            ? 'Any signer can send it.'
+            : 'Any signer can send it before $day.',
         icon: AppIcons.plane,
         buttons: const [
           PageButton(PageAct.sendNow, PageButtonStyle.filled),
@@ -558,38 +580,65 @@ List<HistoryLine> paymentHistory(PaymentPageInput input) {
   final p = input.proposal;
   final lines = <HistoryLine>[
     HistoryLine(
-      'Proposed by ${input.who(p.author)}',
+      input.did(p.author, 'You proposed', 'Proposed'),
       p.createdAt > BigInt.zero ? p.createdAt : null,
     ),
   ];
   final seen = <String>{};
   for (final s in p.steps) {
-    final who = input.who(s.author);
     switch (s.step) {
       case rust.ProposalStep.approved:
         seen.add(s.author);
-        lines.add(HistoryLine('Approved by $who', s.at));
+        lines.add(
+          HistoryLine(input.did(s.author, 'You approved', 'Approved'), s.at),
+        );
       case rust.ProposalStep.declined:
         seen.add(s.author);
-        lines.add(HistoryLine('Declined by $who', s.at, failed: true));
+        lines.add(
+          HistoryLine(
+            input.did(s.author, 'You declined', 'Declined'),
+            s.at,
+            failed: true,
+          ),
+        );
       case rust.ProposalStep.cancelAsked:
-        lines.add(HistoryLine('Cancel asked by $who', s.at));
+        lines.add(
+          HistoryLine(
+            input.did(s.author, 'You asked to cancel', 'Cancel asked'),
+            s.at,
+          ),
+        );
       case rust.ProposalStep.cancelSigned:
         break;
       case rust.ProposalStep.takenBack:
-        lines.add(HistoryLine('Taken back by $who', s.at, failed: true));
+        lines.add(
+          HistoryLine(
+            input.did(s.author, 'You took it back', 'Taken back'),
+            s.at,
+            failed: true,
+          ),
+        );
       case rust.ProposalStep.sent:
         lines.add(HistoryLine('Sent', s.at));
     }
   }
   for (final a in p.approvals) {
     if (seen.add(a)) {
-      lines.insert(1, HistoryLine('Approved by ${input.who(a)}', null));
+      lines.insert(
+        1,
+        HistoryLine(input.did(a, 'You approved', 'Approved'), null),
+      );
     }
   }
   for (final r in p.rejections) {
     if (seen.add(r)) {
-      lines.add(HistoryLine('Declined by ${input.who(r)}', null, failed: true));
+      lines.add(
+        HistoryLine(
+          input.did(r, 'You declined', 'Declined'),
+          null,
+          failed: true,
+        ),
+      );
     }
   }
   final settled = p.settledTimeSecs;
@@ -619,7 +668,10 @@ class RequestModel {
     this.canCancel = false,
     this.note,
     this.firstPayment = false,
+    this.paidBefore,
   });
+
+  final String? paidBefore;
 
   final RequestKind kind;
   final String approveLabel;
@@ -642,6 +694,61 @@ bool firstPaymentTo(String address, List<rust.ProposalInfo> all) {
     if (p.payments.any((x) => x.address == address)) return false;
   }
   return sentAny;
+}
+
+class PaidBefore {
+  const PaidBefore({
+    required this.address,
+    required this.times,
+    required this.last,
+    required this.memo,
+  });
+  final String address;
+  final int times;
+  final BigInt? last;
+  final String memo;
+
+  String get line {
+    final day = last == null
+        ? ''
+        : dayOf(DateTime.fromMillisecondsSinceEpoch(last!.toInt() * 1000));
+    if (times == 1) return day.isEmpty ? 'Paid once' : 'Paid once, $day';
+    return day.isEmpty ? 'Paid $times times' : 'Paid $times times, last $day';
+  }
+}
+
+List<PaidBefore> paidBefore(List<rust.ProposalInfo> all) {
+  final found = <String, PaidBefore>{};
+  final sent = [
+    for (final p in all)
+      if (p.stage == rust.ProposalStage.sent && !p.sentAnyway) p,
+  ];
+  BigInt at(rust.ProposalInfo p) => p.settledTimeSecs ?? p.createdAt;
+  sent.sort((a, b) => at(b).compareTo(at(a)));
+  for (final p in sent) {
+    final when = at(p) > BigInt.zero ? at(p) : null;
+    for (final address in {for (final x in p.payments) x.address}) {
+      final before = found[address];
+      found[address] = PaidBefore(
+        address: address,
+        times: (before?.times ?? 0) + 1,
+        last: before == null ? when : before.last,
+        memo: before == null
+            ? p.payments.firstWhere((x) => x.address == address).memo
+            : before.memo,
+      );
+    }
+  }
+  return found.values.toList();
+}
+
+String? _paidBeforeLine(PaymentPageInput input) {
+  final payments = input.proposal.payments;
+  if (payments.length != 1) return null;
+  for (final known in paidBefore(input.all)) {
+    if (known.address == payments.single.address) return known.line;
+  }
+  return null;
 }
 
 String policyLine(SpendingPolicy policy) =>
@@ -689,6 +796,7 @@ RequestModel requestModel(
         canCancel: p.oneMemberCancels,
         note: note,
         firstPayment: first,
+        paidBefore: _paidBeforeLine(input),
       );
   if (review == null) return of(RequestKind.checking);
   if (review.verified) return of(RequestKind.fine);

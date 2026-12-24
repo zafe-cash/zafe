@@ -468,8 +468,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
-  Future<void> _tellThem() => SharePlus.instance.share(
-    ShareParams(text: 'Open Zafe: a payment is being cancelled and needs you.'),
+  Future<void> _tellThem(rust.ProposalInfo p) => SharePlus.instance.share(
+    ShareParams(
+      text: p.stage == rust.ProposalStage.open
+          ? 'Open Zafe: a payment is waiting for your approval.'
+          : 'Open Zafe: a payment is being cancelled and needs you.',
+    ),
   );
 
   Widget _button(rust.ProposalInfo p, PageButton b) {
@@ -529,7 +533,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           expand: true,
           variant: variant,
           leading: const AppIcon(AppIcons.share, size: 20),
-          onPressed: () => unawaited(_tellThem()),
+          onPressed: () => unawaited(_tellThem(p)),
           child: Text(b.label),
         );
       case PageAct.sendNow:
