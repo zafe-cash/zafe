@@ -224,9 +224,17 @@ and after that a cancel takes k approvals.
 
 ### Sending when the delay ends
 
-Every member's app keeps the finished transaction and sends it at the right block. On Android that is an
-alarm that starts an expedited job; it worked from deep sleep on an emulator. If no phone manages it,
-Home shows "Ready to send" for two days. After that the payment expires and nothing has moved.
+Every member's app keeps the finished transaction, and every sync sends what is due. A sync runs when the
+app is open, when the server pushes, and on Android in a background check every 15 minutes that needs a
+network. There is no alarm at the exact block. A sleeping phone runs the check late: by Android's
+published limits (not measured by us) about once a day at worst, for an app that is rarely opened. The
+network accepts the payment for two days and one phone is enough, so a late check costs hours, not the
+payment. An alarm would only save those hours, and it dies in the same cases the check does: an app that
+was force-stopped or put to sleep by the phone's maker. iPhones have no background check, so a vault with
+only iPhones sends when a member opens Zafe.
+
+If no phone manages it, Home shows "Ready to send" for those two days, and the proposer's phone says so if
+its own check couldn't send. After that the payment expires and nothing has moved.
 
 ### Changing the policy
 

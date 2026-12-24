@@ -122,19 +122,18 @@ Home ─ Needs you card ─ Review ─► Request (payment, policy change, signe
 
 <section id="notify">
 <h2>Notifications</h2>
-<p>System UI, so not drawn. On a locked phone they show no amount, payee, name or vault. The full line shows after unlock. Some follow the chain, so a phone checks in the background and they can arrive late. Home repeats all of it.</p>
+<p>System UI, so not drawn. A phone's notification never shows an amount, payee, name or vault, locked or not. Each is told once, and Home repeats all of it. The main ones; the full table with who gets each and why is <code>DESIGN.md</code> 5.8.</p>
 <table>
-<tr><th>When</th><th>Locked</th><th>Unlocked</th></tr>
-<tr><td>A payment is proposed</td><td>Zafe: a payment needs you</td><td>Grants: Maya asks to send 80 ZEC to u1k3v8m .... f6d8s0a. It would wait until Thu, Dec 24.</td></tr>
-<tr><td>It is approved and waits</td><td>Zafe: a payment goes out Thu, Dec 24. Any signer can cancel it.</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a goes out Thu, Dec 24.</td></tr>
-<tr><td>The day before, for longer waits</td><td>Zafe: a payment goes out tomorrow</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a goes out tomorrow.</td></tr>
-<tr><td>Ready to send</td><td>Zafe: a payment is ready to send</td><td>Grants: send 80 ZEC before Sat, Dec 26, 10:00.</td></tr>
-<tr><td>A signer asks to cancel</td><td>Zafe: a signer asked to cancel a payment</td><td>Grants: Ravi asked to cancel 80 ZEC to u1k3v8m .... f6d8s0a. Not confirmed yet.</td></tr>
-<tr><td>The cancel confirms</td><td>Zafe: a payment was cancelled</td><td>Grants: 80 ZEC to u1k3v8m .... f6d8s0a was cancelled by Ravi.</td></tr>
-<tr><td>A cancelled payment went out</td><td>Zafe: open the app</td><td>Grants: 80 ZEC went out after it was cancelled.</td></tr>
-<tr><td>A policy or signer change is proposed</td><td>Zafe: a change needs you</td><td>Grants: Maya asks to change the spending policy.</td></tr>
-<tr><td>It is approved and waits</td><td>Zafe: a change takes effect Thu, Dec 24</td><td>Grants: the policy changes Thu, Dec 24. / Grants moves to a new address Thu, Dec 24.</td></tr>
-<tr><td>The vault moved</td><td>Zafe: a vault has a new address</td><td>Grants has a new address. Give it to whoever pays you.</td></tr>
+<tr><th>When</th><th>It says</th></tr>
+<tr><td>A payment asks</td><td>A payment needs your approval</td></tr>
+<tr><td>Its wait started, and you haven't approved it</td><td>A payment goes out Thu, Dec 24. Any signer can cancel it.</td></tr>
+<tr><td>It goes out within a day</td><td>A payment goes out soon, Thu, Dec 24</td></tr>
+<tr><td>Another signer cancels it</td><td>A signer cancelled a payment. It can still go out until that confirms.</td></tr>
+<tr><td>It went out anyway</td><td>A cancelled payment went out anyway</td></tr>
+<tr><td>A policy change asks, then is approved</td><td>A policy change needs your approval / A spending policy changes Thu, Dec 24</td></tr>
+<tr><td>A signer change needs you</td><td>Compare safety words with a new signer / A signer change needs your new backup / A signer change needs your approval</td></tr>
+<tr><td>It is approved, then moved</td><td>A vault moves to a new address Thu, Dec 24 / A vault has a new address</td></tr>
+<tr><td>Money arrives</td><td>Money received</td></tr>
 </table>
 </section>
 

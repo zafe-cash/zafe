@@ -342,7 +342,7 @@ its Share button. The newcomer starts from Join a vault with the invite.
 - The switch to the new vault is a tap, offered when the bridge allows it.
 - A new signer's phone shows no working vault until its seat is in effect.
 
-**Not built.** Notifications for change steps; the invite's last day and the newcomer's own name
+**Not built.** The invite's last day and the newcomer's own name
 (`CORE-NEEDS.md`).
 
 ### 5.7 Words
@@ -357,10 +357,43 @@ to approve.
 
 ### 5.8 Notifications
 
-On a locked screen: no amount, payee, name or vault (Android public version, iOS hidden preview);
-"Hide amounts" hides amounts after unlock too. The table on the page (`index.html#notify`) is the
-spec. Some follow the chain: phones check in the background, so they can arrive late, and Home
-repeats all of it. Each opens the item's page.
+The rules are one pure function, `itemsNow` in `app/lib/src/notifications/notices.dart`; this table is
+their spec. A phone posts only the first text below, which is safe on a locked screen: no amount, payee,
+name or vault, whatever the phone's lock-screen setting. (The plugin can't give Android a separate public
+version, so there is no fuller line after unlock.) A computer shows the full line, without amounts when
+"Hide amounts" is on. Each step of an item is told once, goes away when it is over or was seen in the
+unlocked app, and opens the item's page in its vault.
+
+| What happened | Who is interrupted | Says | Why |
+|---|---|---|---|
+| A payment asks | who hasn't voted | A payment needs your approval | It waits for them |
+| Its wait started | who hasn't approved it | A payment goes out Thu, Dec 24. Any signer can cancel it. | The wait exists for them. The second sentence only where one signer can cancel |
+| It goes out within a day | the same | A payment goes out soon, Thu, Dec 24 | Last chance. Only if the first was at least a day ago or never came; otherwise it quietly replaces it |
+| Someone cancels it | everyone but the canceller; nobody if the proposer took it back | A signer cancelled a payment. It can still go out until that confirms. | Somebody saw something wrong |
+| The cancel confirms | nobody new | replaces the line above, silently | Nothing left to do |
+| Cancelled, and no signer asked | everyone | A payment was cancelled, but no signer asked for it | Keys may be in the wrong hands |
+| Sent after a cancel or decline | everyone | A cancelled payment went out anyway | Same |
+| Money left without approval | everyone, also on a first look | Money left a vault without approval | Same |
+| Sent | the proposer; a signer who hadn't approved and never heard of the wait | A payment was sent | They wait for it; the other should know it happened |
+| Approved, due, and this phone couldn't send | the proposer | A payment is approved but not sent | It expires in two days |
+| Declined, out of time, or its money was spent | the proposer | A payment was declined / ran out of time / was not sent | Only they would propose again |
+| A policy change asks | who hasn't approved it | A policy change needs your approval | It waits for them |
+| It is approved | the same | A spending policy changes Thu, Dec 24 | They may want to object. In force later: app only |
+| A signer change needs a step | that signer | Compare safety words / needs your new backup / needs your approval | It waits for them |
+| It is approved | who hasn't approved it | A vault moves to a new address Thu, Dec 24 | All the money moves. Covers the address being replaced |
+| The vault moved | each signer who can switch | A vault has a new address | The old one shouldn't be handed out |
+| A signer left | that signer | You are no longer a signer of a vault. Keep your backup. | Their backup still matters |
+| It ran out of time | the proposer | A signer change ran out of time | Only they would propose again |
+| Money at an old address | who can sign for it, if nothing moves it yet | Money arrived at an old address | It stays there until someone acts |
+| Money received | everyone | Money received | People wait for it |
+| Setup or joining | that phone | Compare safety words / Your new vault is ready | It waits for them |
+
+Only in the app: votes and the approval count, sending before it is mined, a payment or change taken
+back, a signer change called off, steps others owe, blocked changes, stuck money, a policy change coming
+into force after it was announced.
+
+Payments received, the last day of a wait, a confirmed cancel, sent and moved happen on the chain, where
+no server push follows. Phones find them in the 15-minute background check, so they can come late.
 
 ### 5.9 Motion, feedback and the cancel confirm
 
@@ -388,7 +421,7 @@ Moved to `HISTORY.md`. Review answers: `review/response-1.md`, `review/response-
 
 1. Whether someone who left can help move late money (with the owner).
 2. Whether money can be received at the new address during a signer change's wait.
-3. The reminder the day before a payment goes out needs a second local alarm per waiting payment.
+3. (Settled: the day-before notice comes from the background check, no alarm. 5.8.)
 4. A reason on cancel or decline stays cut.
 5. Ready to send shows as soon as the lock height has passed; a short grace before showing it would
    avoid a flash while a phone is already sending.
@@ -402,7 +435,7 @@ Moved to `HISTORY.md`. Review answers: `review/response-1.md`, `review/response-
 4. Compose, Review and the request (`PaymentRequestView`): 5.3.
 5. Home and Activity: 5.4.
 6. `/spending-policy` and its request, the Settings row, Create's switch, Join's rule: 5.5.
-7. Notifications with public and private text: 5.8.
+7. Notifications: built, 5.8.
 8. Signers: after core (5.6).
 
 ### 8a. Shared phone widgets (approved, built)
@@ -485,4 +518,4 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
   opens only the first address; the held line reads "100 held for a payment until <day>"; Create
   labels the expiry "Unsent payments expire after".
 - **Not built:** `pay-dropped` and the policy editor's "Signers are changing" (signer changes);
-  Home after a cold start offline (section 9); notifications (step 7); signers (step 8).
+  Home after a cold start offline (section 9); signers (step 8).

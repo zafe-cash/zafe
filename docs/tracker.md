@@ -25,6 +25,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
+- [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
+- [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
+      background check, a push in a signer change's room, taps into a second vault); a fuller line after
+      unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the
+      relay lack is `ui3/CORE-NEEDS.md` 11-14.
+- [ ] *(idea)* An alarm for due payments: decided against (`spec.md`, "Sending when the delay ends").
+      Reopen if a real phone misses the two-day window.
 - [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
       never deleted; no "decline" for a change.
