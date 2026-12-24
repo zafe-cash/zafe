@@ -194,7 +194,7 @@ class _Recipient extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          compactAddress(address),
+          rowAddress(address),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTypography.mono.copyWith(color: card.text),
@@ -214,8 +214,6 @@ class _Recipient extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(AppIcons.eye, size: 14, color: card.text),
-            const SizedBox(width: 6),
             Text(
               'Full address',
               style: AppTypography.labelSmall.copyWith(
@@ -234,22 +232,27 @@ class _Recipient extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.small),
         border: Border.all(color: card.insetBorder),
       ),
-      child: MediaQuery.textScalerOf(context).scale(10) >= 15
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                info,
-                const SizedBox(height: AppSpacing.xs),
-                button,
-              ],
-            )
-          : Row(
-              children: [
-                Expanded(child: info),
-                const SizedBox(width: AppSpacing.xs),
-                button,
-              ],
-            ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+          return box.maxWidth < 290 * scale
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    info,
+                    const SizedBox(height: AppSpacing.xs),
+                    button,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: AppSpacing.xs),
+                    button,
+                  ],
+                );
+        },
+      ),
     );
   }
 }

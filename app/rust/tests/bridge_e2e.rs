@@ -275,6 +275,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(seen.now.unwrap().limit_zat, ZEC);
     let copy = vault_ops::last_seen(b.source()).unwrap().unwrap();
     assert_eq!(copy.balance.total_zat, b.balance().total_zat);
+    assert!(copy.at_secs.is_some());
     assert_eq!(copy.policy.now.unwrap().limit_zat, ZEC);
     assert!(!copy.proposals.is_empty() && !copy.received.is_empty());
     assert_eq!(seen.changes[0].approvals.len(), 2);

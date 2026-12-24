@@ -17,6 +17,8 @@ import 'package:zafe/src/rust/frb_generated.dart';
 import 'support/fakes.dart' show FakeApi, policyOf, vaultId;
 import 'support/payments.dart';
 
+final _seenAt = DateTime(2026, 12, 21, 9);
+
 class _Api extends FakeApi {
   bool online = false;
 
@@ -32,6 +34,7 @@ class _Api extends FakeApi {
   Future<rust.LastSeen?> crateApiVaultOpsLastSeen({
     required rust.VaultSource source,
   }) async => rust.LastSeen(
+    atSecs: secs(_seenAt),
     balance: _balance(100),
     proposals: [pay('stored')],
     received: [_received('stored')],
@@ -86,7 +89,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final api = _Api();
   final support = Directory.systemTemp.createTempSync('zafe-last-seen');
-  final seenAt = DateTime(2026, 12, 21, 9);
 
   setUpAll(() {
     RustLib.initMock(api: api);
@@ -99,7 +101,7 @@ void main() {
     File('${support.path}/vaults/$vaultId/summary.json')
       ..createSync(recursive: true)
       ..writeAsStringSync(
-        jsonEncode({'syncedAt': seenAt.millisecondsSinceEpoch}),
+        jsonEncode({'syncedAt': DateTime(2026, 12, 20).millisecondsSinceEpoch}),
       );
   });
   tearDownAll(() => support.deleteSync(recursive: true));
@@ -131,7 +133,7 @@ void main() {
     final offline = container.read(vaultProvider);
     expect(offline.syncError, isNotNull);
     expect(offline.balance!.totalZat, zat(100));
-    expect(offline.syncedAt[vaultId], seenAt);
+    expect(offline.syncedAt[vaultId], _seenAt);
     expect(container.read(proposalsProvider).items.single.id, 'stored');
     expect(container.read(receivedProvider).items.single.txid, 'stored');
     expect(container.read(policyProvider).value?.now?.limitZat, zat(50));
@@ -142,7 +144,7 @@ void main() {
     final live = container.read(vaultProvider);
     expect(live.syncError, isNull);
     expect(live.balance!.totalZat, zat(70));
-    expect(live.syncedAt[vaultId]!.isAfter(seenAt), isTrue);
+    expect(live.syncedAt[vaultId]!.isAfter(_seenAt), isTrue);
     expect(container.read(receivedProvider).items.single.txid, 'live');
   });
 }

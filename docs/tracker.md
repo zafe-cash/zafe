@@ -38,6 +38,12 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       ([member-changes.md](member-changes.md) "Weaknesses that remain").
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
+- [x] Emulator run of the redesigned app on regtest (2026-12-24, two CLI members, a 2 TAZ limit): join, back up,
+      receive, approve and send, a payment over the limit, cancel it with one tap, raise the limit, and a waiting
+      payment the phone sent by itself once its two days passed. Not run: decline, propose again, turning the
+      policy off, notifications, large text.
+- [ ] A waiting payment is sent by the first phone that syncs after the delay (2 days to do so): an open app, or
+      the periodic background check (`vault_watch.dart`). The background send was not tried on a device.
 - [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the

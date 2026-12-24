@@ -4926,12 +4926,14 @@ impl SseDecode for crate::api::vault::KeysProgress {
 impl SseDecode for crate::api::vault_ops::LastSeen {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_atSecs = <Option<u64>>::sse_decode(deserializer);
         let mut var_balance = <crate::api::vault_ops::Balance>::sse_decode(deserializer);
         let mut var_proposals =
             <Vec<crate::api::vault_ops::ProposalInfo>>::sse_decode(deserializer);
         let mut var_received = <Vec<crate::api::vault_ops::ReceivedInfo>>::sse_decode(deserializer);
         let mut var_policy = <crate::api::vault_ops::PolicyInfo>::sse_decode(deserializer);
         return crate::api::vault_ops::LastSeen {
+            at_secs: var_atSecs,
             balance: var_balance,
             proposals: var_proposals,
             received: var_received,
@@ -7164,6 +7166,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::KeysProgress>
 impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::LastSeen {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.at_secs.into_into_dart().into_dart(),
             self.balance.into_into_dart().into_dart(),
             self.proposals.into_into_dart().into_dart(),
             self.received.into_into_dart().into_dart(),
@@ -8890,6 +8893,7 @@ impl SseEncode for crate::api::vault::KeysProgress {
 impl SseEncode for crate::api::vault_ops::LastSeen {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<u64>>::sse_encode(self.at_secs, serializer);
         <crate::api::vault_ops::Balance>::sse_encode(self.balance, serializer);
         <Vec<crate::api::vault_ops::ProposalInfo>>::sse_encode(self.proposals, serializer);
         <Vec<crate::api::vault_ops::ReceivedInfo>>::sse_encode(self.received, serializer);

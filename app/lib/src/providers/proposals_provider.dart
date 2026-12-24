@@ -196,6 +196,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
+      unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
     state = state.copyWith(items: items, loaded: true);
     if (vault.isLinked) return;

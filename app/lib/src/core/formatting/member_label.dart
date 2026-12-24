@@ -17,3 +17,6 @@ String compactAddress(String address) {
   if (address.length <= 18) return address;
   return '${address.substring(0, 7)} .... ${address.substring(address.length - 7)}';
 }
+
+String rowAddress(String address) =>
+    compactAddress(address).replaceAll(' .... ', '...');

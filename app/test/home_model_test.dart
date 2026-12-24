@@ -68,6 +68,23 @@ void main() {
     );
   });
 
+  test('money still settling after a cancel says when it is free', () {
+    final cancelled = pay(
+      'c',
+      approvals: [maya, me],
+      stage: rust.ProposalStage.cancelled,
+      settled: now.subtract(const Duration(seconds: 10 * kBlockSeconds)),
+    );
+    expect(
+      heldLine(_balance(), [cancelled], clock: clockAt(), me: me),
+      '42.3748 free · 100 free in about 9 min',
+    );
+    expect(
+      heldLine(_balance(), const [], clock: clockAt(), me: me),
+      '42.3748 free · 100 held',
+    );
+  });
+
   test('once the wait has passed the held line runs to the expiry', () {
     final late = clockAt(goesOut.add(const Duration(hours: 2)));
     final ready = pay(
@@ -201,7 +218,7 @@ void main() {
     expect(askWho(p, me: me, names: names), 'Maya asks to send');
     expect(
       askDetail(p, clockAt()),
-      'Waits until $out\nTo u1k3v8m\u00a0....\u00a0f6d8s0a · "Q1 grants"',
+      'Waits until $out\nTo u1k3v8m...f6d8s0a · "Q1 grants"',
     );
     final ready = pay(
       'r',
