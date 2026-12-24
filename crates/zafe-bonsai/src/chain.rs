@@ -31,6 +31,12 @@ impl Tip {
         self.time_secs.saturating_sub(earlier.time_secs) / (3600 / u64::from(BLOCKS_PER_HOUR))
     }
 
+    pub fn runs_ahead_of(&self, earlier: Tip) -> bool {
+        let due = self.due_since(earlier);
+        let allowed = due * PACE_PERCENT / 100 + PACE_BLOCKS;
+        u64::from(self.height) > u64::from(earlier.height) + due + allowed
+    }
+
     pub fn keeps_pace_with(&self, earlier: Tip) -> bool {
         let due = self.due_since(earlier);
         let allowed = due * PACE_PERCENT / 100 + PACE_BLOCKS;

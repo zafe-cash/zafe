@@ -4,6 +4,7 @@ use chacha20poly1305::{
 };
 use rand::RngCore;
 
+#[derive(Clone)]
 pub struct FileKey([u8; 32]);
 
 impl FileKey {

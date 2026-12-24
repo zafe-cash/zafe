@@ -285,11 +285,14 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
 
 **The old address** keeps working for whoever holds k of its keys, and that may stop being the current
 members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. Members who
-left never help (decided 2026-12-24). A change that cuts an address off like this is refused, when it is
-proposed and at every approval, while something worth moving is there or can still land there: a payment
-with k approvals, a cancel that was asked, change that isn't 30 blocks deep, late money at an earlier
-address. One member cancels the payment, or it is paid, or the late money is moved first. Up to 1% of
-what moves may stay, so small coins from outside don't hold a change up. So from the
+left never help (decided 2026-12-24). A change that cuts the current address off like this is refused,
+when it is proposed and at every approval, while something worth moving is there or can still land
+there: a payment with k approvals, a cancel that was asked, anything of ours that isn't 30 blocks deep.
+One member cancels the payment, or it is paid. Up to 1% of what moves may stay, so small coins from
+outside don't hold a change up. Money at an earlier address doesn't block: the signers are told the
+amount that will be out of reach, and the approval is refused if it grew since they looked (decided
+2026-12-24). After the switch the old vault stays open while a payment there can still go out, so any
+one member can still cancel it. So from the
 first change the app says "Don't use the old address" and prompts to share the new one. While enough
 current members still hold old keys it offers to move late payments across: a payment logged in the
 current vault, signed with the old keys, that can only pay the current address and never waits.

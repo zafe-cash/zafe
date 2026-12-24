@@ -82,6 +82,8 @@ pub struct MemberChangeInfo {
     pub late_coins_can_follow: bool,
     pub stuck_if_approved_zat: u64,
     pub blockers: Vec<MemberChangeBlocker>,
+    pub stuck_at_old_addresses: Vec<LateCoinsInfo>,
+    pub stuck_at_old_zat: u64,
     pub joining: u16,
     pub wait_blocks: u32,
     pub wait_secs: u64,
@@ -138,6 +140,8 @@ pub struct MemberChangePreview {
     pub wait_blocks: u32,
     pub wait_secs: u64,
     pub blockers: Vec<MemberChangeBlocker>,
+    pub stuck_at_old_addresses: Vec<LateCoinsInfo>,
+    pub stuck_at_old_zat: u64,
 }
 
 pub struct JoinInviteInfo {
@@ -223,6 +227,8 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         late_coins_can_follow: view.late_coins_can_follow,
         stuck_if_approved_zat: view.stuck_if_approved,
         blockers: blockers(view.in_the_way),
+        stuck_at_old_zat: view.stuck_at_earlier.iter().map(|late| late.amount).sum(),
+        stuck_at_old_addresses: view.stuck_at_earlier.into_iter().map(late_info).collect(),
         joining: view.joining,
         wait_blocks: view.wait_blocks,
         wait_secs: u64::from(view.wait_blocks) * BLOCK_SECS,
@@ -311,6 +317,16 @@ pub fn preview_member_change(
             wait_blocks: preview.wait_blocks,
             wait_secs: u64::from(preview.wait_blocks) * BLOCK_SECS,
             blockers: blockers(preview.in_the_way),
+            stuck_at_old_zat: preview
+                .stuck_at_earlier
+                .iter()
+                .map(|late| late.amount)
+                .sum(),
+            stuck_at_old_addresses: preview
+                .stuck_at_earlier
+                .into_iter()
+                .map(late_info)
+                .collect(),
         })
     })
 }
@@ -441,8 +457,35 @@ pub fn approve_member_change(
 ) -> Result<(), ZafeError> {
     let id = id32(&change_id)?;
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
-        desk.approve_change(&id, &mut OsRng).await?;
+        desk.approve_change_seeing(&id, 0, &mut OsRng).await?;
         Ok(())
+    })
+}
+
+pub fn approve_member_change_seeing(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+    stuck_at_old_zat: u64,
+) -> Result<(), ZafeError> {
+    let id = id32(&change_id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        desk.approve_change_seeing(&id, stuck_at_old_zat, &mut OsRng)
+            .await?;
+        Ok(())
+    })
+}
+
+pub fn payments_at_the_old_address(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<String>, ZafeError> {
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk
+            .waiting_before()
+            .iter()
+            .map(|(payment, _)| payment.live.id.to_string())
+            .collect())
     })
 }
 

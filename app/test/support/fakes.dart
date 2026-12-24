@@ -598,6 +598,8 @@ members_api.MemberChangeInfo change(
   followsAtHeight: followsAt,
   isPutAway: isPutAway,
   approveByHeight: approveBy,
+  stuckAtOldAddresses: const [],
+  stuckAtOldZat: BigInt.zero,
   canTakeBack: canTakeBack,
   action: action,
 );

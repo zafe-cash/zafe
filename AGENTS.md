@@ -180,11 +180,19 @@ either. The ones that lose money when broken:
   with k approvals is mined **or** every coin of such a set was spent by something else, 30 deep, and its date
   passed (`Facts::standing`; not when called off). **Too few stay**: one transaction (`propose_whole_move`,
   `most_coins_at_once`), checked against the chain as it is at each signature (`MoveTerms.is_whole`), and
-  **one stranding rule** at proposal and every signature, the append re-check included (`Facts::in_the_way`,
-  `Desk::in_the_way` adds earlier logs; `PayError::PaymentsInTheWay(InTheWay)` passes through the guard typed):
-  for each address the change would cut off from its k key holders, no coin worth moving 30 deep stays and no
-  payment is pending (k approvals, cancel asked, or mined or spent less than 30 deep); up to 1% of what moves
-  may stay (`check::may_stay_behind`). Members who left never help move money (user decision 2026-12-24).
+  **one stranding rule** at proposal and every signature, the append re-check included (`Facts::in_the_way`;
+  `PayError::PaymentsInTheWay(InTheWay)` passes through the guard typed), for the current address only: no
+  coin worth moving 30 deep stays (up to 1% of what moves may, `check::may_stay_behind`) and nothing may
+  still land (`Facts::may_land`, one function over log and chain: k approvals, a cancel asked, anything mined
+  or spent less than 30 deep whatever the log says, shallow coins our own transactions paid). **Money at an
+  earlier address warns and never blocks** (user decision 2026-12-24; `stuck_at_earlier`,
+  `Desk::approve_change_seeing` refuses with `StuckAtOldAddresses` when more is there than the person saw).
+  Members who left never help move money. **No payment counts as proposed again**: a cancel is completed
+  whatever came after it, and paying again waits (`CancelFirst`). **After the switch the old vault stays a
+  desk** while a payment there can still go out (`Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
+  `Overview` lists it). An app signs a set only with a quarter day of signing time left
+  (`LEAST_SIGNING_BLOCKS`, `Facts::has_time`) and, when enough old members stay, only one payment per coin
+  (`MoveTerms.one_coin_each`); the second done path needs `!ChainView.runs_ahead`.
   **A new member takes a vault only with the proposer's signature** over change, vault ID, description hash and
   log key hash (`vault::formed_message`; in `ChangeJoined`, checked in replay, forwarded unchanged in every
   `Formed` message). An address counts as ours only once its change is done (`moved-to.bin`). Signers converge
@@ -199,10 +207,11 @@ either. The ones that lose money when broken:
   its label is a hash of the new log key. What is in the way is a list of typed items (`changes::Blocker`:
   kind, payment or address, amount, state, `clear_at`), also from `Desk::preview_change` before proposing;
   `Desk::combine_coins` is the way out of too many coins. A new member's phone learns that it is a signer
-  from the chain (`Desk::is_in_effect`) and from signed room notes (`join::what_the_room_says`), never from
-  its own log. Durations for the app come from blocks and `chain::BLOCK_SECS` (25 s). `tests/members.rs`
+  from the chain (`Desk::is_in_effect`) and from signed room notes (`join::what_the_room_says`, counted only
+  from members the proposer's signed description names), never from its own log. Durations for the app come from blocks and `chain::BLOCK_SECS` (25 s). `tests/members.rs`
   has seeded runs (`seeded_runs_keep_cancels_working_and_strand_nothing`, `ZAFE_MEMBER_SEEDS`,
-  `ZAFE_MEMBER_FIRST_SEED`) whose default six fail when either decision's rule is switched off.
+  `ZAFE_MEMBER_FIRST_SEED`): seven scenarios, and the default seven seeds fail when one of their rules is
+  switched off. Add a scenario with each new rule and check that.
 - **A payment that looks over can still be mined until its expiry** (taken back, declined or
   late: `Desk::is_given_up`), because other software can add the missing signatures. A new
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a

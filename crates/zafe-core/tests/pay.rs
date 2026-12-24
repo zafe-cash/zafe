@@ -1030,12 +1030,21 @@ async fn a_new_payment_never_takes_the_money_of_a_cancel_on_its_way() {
 }
 
 #[tokio::test]
-async fn a_corrected_payment_is_not_beaten_by_the_cancel_of_the_mistake() {
+async fn paying_again_waits_for_the_cancel_of_the_mistake_and_works_once_it_is_mined() {
     let mut world = world(78, Some(policy()), &[50 * ZEC]).await;
     let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
     world.members[0].cancel(mistake).await.unwrap();
+    assert!(matches!(
+        world.members[0].pay(5 * ZEC).await,
+        Err(PayError::CancelFirst(id)) if id == mistake
+    ));
+    assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
+    assert!(matches!(
+        world.members[0].pay(5 * ZEC).await,
+        Err(PayError::CancelFirst(_))
+    ));
+    world.chain.mine(1);
     let right = world.members[0].pay(5 * ZEC).await.unwrap();
-    world.members[2].sync().await;
     world.members[1].approve(right).await.unwrap();
     world.chain.mine(1);
     assert!(matches!(
@@ -1045,26 +1054,26 @@ async fn a_corrected_payment_is_not_beaten_by_the_cancel_of_the_mistake() {
 }
 
 #[tokio::test]
-async fn a_phone_that_read_the_log_before_the_correction_never_signs_the_old_cancel() {
+async fn a_phone_completes_a_cancel_whatever_its_proposer_tried_after_it() {
     let mut world = world(80, Some(policy()), &[50 * ZEC]).await;
     let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
     world.members[0].cancel(mistake).await.unwrap();
-    let [first, second, third] = &mut world.members[..] else {
+    let [first, _, third] = &mut world.members[..] else {
         panic!("three members");
     };
-    let (right, tried) = third
+    let (again, tried) = third
         .at(async |desk| {
-            let right = first.pay(5 * ZEC).await.unwrap();
-            (right, desk.sync(&mut rng()).await.unwrap())
+            let again = first.pay(5 * ZEC).await;
+            (again, desk.sync(&mut rng()).await.unwrap())
         })
         .await
         .unwrap();
-    assert!(tried.is_empty());
-    second.approve(right).await.unwrap();
+    assert!(matches!(again, Err(PayError::CancelFirst(_))), "{again:?}");
+    assert_eq!(tried.len(), 1);
     world.chain.mine(1);
     assert!(matches!(
-        world.members[2].status(right).await,
-        PaymentStatus::Mined { .. }
+        world.members[1].status(mistake).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
     ));
 }
 

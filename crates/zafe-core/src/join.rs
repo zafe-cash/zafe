@@ -489,11 +489,39 @@ pub async fn what_the_room_says(
     invite: &JoinInvite,
 ) -> Result<RoomSays, NodeError> {
     let messages = read_room(relay, me, invite.room, &invite.change).await?;
+    let proposer = messages
+        .iter()
+        .map(|(sender, _)| sender)
+        .find(|sender| sender.sig_pk == invite.proposer);
+    let named: Vec<[u8; 32]> = messages
+        .iter()
+        .filter_map(|(_, message)| match message {
+            ChangeMessage::Formed {
+                descriptor,
+                log_key_epoch,
+                log_key,
+                vouch,
+                ..
+            } => {
+                let key = LogKey::from_bytes(*log_key_epoch, *log_key);
+                let hash = descriptor.hash().ok()?;
+                let signed = formed_message(&invite.change, &hash, &log_key_hash(&key));
+                let is_vouched = proposer?.verify(&signed, vouch).is_ok();
+                is_vouched.then(|| descriptor.member_identities())
+            }
+            _ => None,
+        })
+        .flatten()
+        .map(|member| member.sig_pk)
+        .chain([invite.proposer])
+        .filter(|member| *member != me.public().sig_pk)
+        .collect();
     let senders_of = |wanted: fn(&ChangeMessage) -> bool| {
         let mut said: Vec<[u8; 32]> = messages
             .iter()
             .filter(|(_, message)| wanted(message))
             .map(|(sender, _)| sender.sig_pk)
+            .filter(|sender| named.contains(sender))
             .collect();
         said.sort();
         said.dedup();
