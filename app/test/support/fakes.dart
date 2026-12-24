@@ -28,6 +28,9 @@ import 'package:zafe/src/providers/zec_price_provider.dart';
 import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
+import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -88,6 +91,17 @@ class FakeVaultState extends VaultState {
     heldZat: zat(held),
     totalZat: zat(total),
   );
+}
+
+class JoiningVaultState extends FakeVaultState {
+  @override
+  Uint8List? get material => null;
+
+  @override
+  String? get invite => 'zafe-join-v1:abc';
+
+  @override
+  rust.VaultSummary? get summary => null;
 }
 
 class FakeVault extends VaultNotifier {
@@ -279,6 +293,7 @@ List<Override> vaultOverrides({
   DateTime? clockNow,
   Object? relayError,
   bool hideAmounts = false,
+  bool changes = true,
   List<rust.SpendingPolicy?>? created,
 }) => [
   vaultProvider.overrideWith(
@@ -305,6 +320,7 @@ List<Override> vaultOverrides({
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) async => policy),
   proposalReplacesProvider.overrideWith((ref, id) async => true),
+  if (changes) memberChangesProvider.overrideWith(() => FakeChanges([], [])),
   nowProvider.overrideWithValue(
     () => clockNow ?? (vault as FakeVaultState?)?.at ?? now,
   ),
@@ -383,6 +399,41 @@ class FakeApi implements RustLibApi {
 
   @override
   bool crateApiLinkIsLinkCode({required String text}) => false;
+
+  @override
+  members_api.JoinInviteInfo crateApiMembersReadJoinInvite({
+    required String invite,
+  }) => const members_api.JoinInviteInfo(
+    vaultId: vaultId,
+    name: 'Grants',
+    threshold: 2,
+    members: 3,
+    proposer: me,
+    relayUrl: 'https://relay.zafe.cash',
+    network: 'main',
+  );
+
+  @override
+  Future<members_api.JoinStep> crateApiMembersJoinStep({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String confirmedWords,
+  }) async => members_api.JoinStep(
+    peers: const [
+      members_api.JoinPeer(
+        member: me,
+        isProposer: true,
+        words: 'regular fancy about business',
+      ),
+      members_api.JoinPeer(
+        member: maya,
+        isProposer: false,
+        words: 'ocean timber lamp verify',
+      ),
+    ],
+    wordsConfirmed: confirmedWords.isNotEmpty,
+  );
 
   @override
   rust.InviteInfo crateApiVaultParseInvite({required String invite}) {
@@ -477,3 +528,246 @@ const offlineError = ZafeError(
   message: 'no route',
   endpoint: ZafeEndpoint.none,
 );
+
+const nina = '0b92e4a1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c9d8c';
+
+members_api.MemberChangeInfo change(
+  String id, {
+  String proposer = me,
+  members_api.MemberChangeStage stage = members_api.MemberChangeStage.open,
+  members_api.MemberChangeAction action =
+      members_api.MemberChangeAction.nothing,
+  List<String> leaving = const [ravi],
+  List<members_api.JoinerInfo> joiners = const [],
+  List<String> ready = const [],
+  List<String> approvals = const [],
+  int? movesAt,
+  num moving = 142.3748,
+  num leftBehind = 0,
+  bool lateCanFollow = true,
+  num stuck = 0,
+  bool canTakeBack = false,
+  int newThreshold = 2,
+  int? newMembers,
+  int joining = 0,
+}) => members_api.MemberChangeInfo(
+  id: id,
+  proposer: proposer,
+  createdAt: secs(proposedAt),
+  stage: stage,
+  leaving: leaving,
+  staying: [
+    for (final m in members3)
+      if (!leaving.contains(m)) m,
+  ],
+  joiners: joiners,
+  oldThreshold: 2,
+  oldMembers: 3,
+  newThreshold: newThreshold,
+  newMembers:
+      newMembers ??
+      members3.length -
+          leaving.length +
+          (joiners.isEmpty ? joining : joiners.length),
+  everyoneMustApprove: newThreshold == (newMembers ?? 3) && newMembers != null,
+  ready: ready,
+  readyNeeded: newThreshold,
+  approvals: approvals,
+  movesAtHeight: movesAt,
+  movingZat: zat(moving),
+  leftBehindZat: zat(leftBehind),
+  lateCoinsCanFollow: lateCanFollow,
+  stuckIfApprovedZat: zat(stuck),
+  blockers: members_api.MemberChangeBlockers(
+    payments: [],
+    earlierMoney: [],
+    tooManyCoinsZat: BigInt.zero,
+  ),
+  canTakeBack: canTakeBack,
+  action: action,
+);
+
+members_api.JoinerInfo joiner({
+  String? key = nina,
+  members_api.JoinerState state = members_api.JoinerState.wordsToCompare,
+  String? words = 'regular fancy about business',
+  bool confirmed = false,
+}) => members_api.JoinerInfo(
+  member: key,
+  state: state,
+  words: words,
+  confirmedByMe: confirmed,
+);
+
+class FakeChanges extends MemberChangesNotifier {
+  FakeChanges(this.changes, this.late);
+  final List<members_api.MemberChangeInfo> changes;
+  final List<members_api.LateCoinsInfo> late;
+
+  @override
+  MemberChangesState build() =>
+      MemberChangesState(changes: changes, late: late, loaded: true);
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  void refreshSoon() {}
+}
+
+class RecordingChangeActions implements MemberChangeActions {
+  RecordingChangeActions(
+    this.calls, {
+    this.failWith,
+    this.followed = true,
+    this.failApproveOnce,
+  });
+  Object? failApproveOnce;
+  final List<String> calls;
+  final Object? failWith;
+  final bool followed;
+
+  void _maybeFail() {
+    if (failWith case final error?) throw error;
+  }
+
+  @override
+  Future<members_api.MemberChangeProposed> propose({
+    required List<String> leaving,
+    required int joining,
+    required int threshold,
+  }) async {
+    calls.add('propose leave=${leaving.length} join=$joining k=$threshold');
+    _maybeFail();
+    return members_api.MemberChangeProposed(
+      id: 'new',
+      invite: joining > 0 ? 'zafe-join-v1:abc' : null,
+    );
+  }
+
+  @override
+  Future<String?> invite(String changeId) async => 'zafe-join-v1:abc';
+
+  @override
+  Future<void> confirmWords(String id, String joiner, String words) async =>
+      calls.add('words $words');
+
+  @override
+  Future<void> dismiss(String id, String stranger) async =>
+      calls.add('dismiss');
+
+  @override
+  Future<void> saveNext(String id) async => calls.add('save next');
+
+  @override
+  Future<void> ready(String id) async => calls.add('ready');
+
+  @override
+  Future<void> approve(String id) async {
+    calls.add('approve change');
+    if (failApproveOnce case final error?) {
+      failApproveOnce = null;
+      throw error;
+    }
+    _maybeFail();
+  }
+
+  @override
+  Future<void> takeBack(String id) async {
+    calls.add('take back');
+    _maybeFail();
+  }
+
+  @override
+  Future<String> callOff(String id) async {
+    calls.add('call off');
+    return 'cancel1';
+  }
+
+  @override
+  Future<bool> follow() async {
+    calls.add('follow');
+    return followed;
+  }
+
+  @override
+  Future<List<String>> moveLate() async {
+    calls.add('move late');
+    _maybeFail();
+    return const ['p9'];
+  }
+}
+
+List<Override> changeOverrides({
+  List<members_api.MemberChangeInfo> changes = const [],
+  List<members_api.LateCoinsInfo> late = const [],
+  List<String>? calls,
+  Object? failWith,
+  bool followed = true,
+  Object? failApproveOnce,
+}) => [
+  memberChangesProvider.overrideWith(() => FakeChanges(changes, late)),
+  memberChangeActionsProvider.overrideWith(
+    (Ref ref) => RecordingChangeActions(
+      calls ?? [],
+      failWith: failWith,
+      followed: followed,
+      failApproveOnce: failApproveOnce,
+    ),
+  ),
+];
+
+const joinPeers = [
+  members_api.JoinPeer(
+    member: maya,
+    isProposer: true,
+    words: 'regular fancy about business',
+  ),
+  members_api.JoinPeer(
+    member: ravi,
+    isProposer: false,
+    words: 'ocean timber lamp verify',
+  ),
+];
+
+class FakeJoinActions implements JoinActions {
+  FakeJoinActions(this.calls, {this.peers = joinPeers, this.failWith});
+  final List<String> calls;
+  final List<members_api.JoinPeer> peers;
+  final Object? failWith;
+  String confirmed = '';
+  final sent = <String>[];
+
+  @override
+  Future<members_api.JoinStep> step(String confirmedWords) async {
+    sent.add(confirmedWords);
+    if (confirmedWords.isNotEmpty && confirmedWords != confirmed) {
+      calls.add('confirm $confirmedWords');
+      if (failWith case final error?) throw error;
+      confirmed = confirmedWords;
+    }
+    return members_api.JoinStep(
+      peers: peers,
+      wordsConfirmed: confirmedWords.isNotEmpty,
+    );
+  }
+
+  @override
+  Future<void> ready() async {
+    calls.add('ready');
+    if (failWith case final error?) throw error;
+  }
+}
+
+List<Override> joinOverrides({
+  List<String>? calls,
+  List<members_api.JoinPeer> peers = joinPeers,
+  Object? failWith,
+  String confirmed = '',
+}) => [
+  joinActionsProvider.overrideWith(
+    (Ref ref) =>
+        FakeJoinActions(calls ?? [], peers: peers, failWith: failWith)
+          ..confirmed = confirmed,
+  ),
+];

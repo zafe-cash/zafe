@@ -1,6 +1,12 @@
+import '../../core/widgets/app_menu.dart';
+import '../../core/widgets/app_tappable.dart';
+import '../../providers/member_changes_provider.dart';
+import '../payments/payment_widgets.dart';
+import 'change_model.dart';
+import 'change_screens.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
@@ -41,6 +47,14 @@ class SignersScreen extends ConsumerWidget {
     final proposals = ref.watch(proposalsProvider);
     final backedUp = proposals.loaded ? proposals.backedUp : null;
     final iNeedBackup = ref.watch(backupStatusProvider).value == false;
+    final held = ref
+        .watch(memberChangesProvider)
+        .changes
+        .any(changeHoldsPayments);
+    final live = [
+      for (final c in ref.watch(memberChangesProvider).changes)
+        if (changeLive(c)) c,
+    ];
 
     return SafeArea(
       bottom: false,
@@ -52,6 +66,17 @@ class SignersScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
                 children: [
+                  for (final change in live) ...[
+                    AppTappable(
+                      onTap: () => context.push('/signers/change/${change.id}'),
+                      child: InfoStrip(
+                        changeHeadline(changeInputOf(ref, change)),
+                        body: changePage(changeInputOf(ref, change)).stripTitle,
+                        icon: AppIcons.users,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   MobileSurfaceCard(
                     cornerRadius: AppRadii.large,
                     child: Column(
@@ -84,7 +109,7 @@ class SignersScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final m in members)
-                          SignerRow(
+                          _MenuRow(
                             keyHex: m,
                             me: me,
                             name: names.nameOf(m),
@@ -93,13 +118,54 @@ class SignersScreen extends ConsumerWidget {
                                 : BackupLabel(backedUp: backedUp.contains(m)),
                             onTap: m == me
                                 ? () => showMyNameSheet(context, ref)
-                                : () => showRenameSignerSheet(context, ref, m),
+                                : null,
+                            menu: m == me || !vault.canSign
+                                ? null
+                                : [
+                                    AppMenuItem(
+                                      label: 'Rename',
+                                      icon: AppIcons.edit,
+                                      onTap: () => showRenameSignerSheet(
+                                        context,
+                                        ref,
+                                        m,
+                                      ),
+                                    ),
+                                    if (!held) ...[
+                                      AppMenuItem(
+                                        label: 'Replace',
+                                        icon: AppIcons.renew,
+                                        onTap: () => context.push(
+                                          '/signers/change?leave=$m&join=1',
+                                        ),
+                                      ),
+                                      if (members.length > 2)
+                                        AppMenuItem(
+                                          label: 'Remove',
+                                          icon: AppIcons.cross,
+                                          destructive: true,
+                                          onTap: () => context.push(
+                                            '/signers/change?leave=$m',
+                                          ),
+                                        ),
+                                    ],
+                                  ],
                           ),
                       ],
                     ),
                   ),
-                  if (vault.canSign) ...[
+                  if (vault.canSign && !held) ...[
                     const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      expand: true,
+                      variant: AppButtonVariant.secondary,
+                      leading: const AppIcon(AppIcons.plus, size: 20),
+                      onPressed: () => context.push('/signers/change?join=1'),
+                      child: const Text('Add a signer'),
+                    ),
+                  ],
+                  if (vault.canSign) ...[
+                    const SizedBox(height: AppSpacing.xs),
                     AppButton(
                       expand: true,
                       variant: AppButtonVariant.secondary,
@@ -237,6 +303,47 @@ class BackupLabel extends StatelessWidget {
       backedUp ? 'Backed up' : 'No backup',
       style: AppTypography.bodySmall.copyWith(
         color: backedUp ? colors.text.muted : colors.text.warning,
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
+    required this.keyHex,
+    required this.me,
+    required this.name,
+    this.trailing,
+    this.onTap,
+    this.menu,
+  });
+  final String keyHex;
+  final String? me;
+  final String? name;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final List<AppMenuItem>? menu;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = menu;
+    if (items == null) {
+      return SignerRow(
+        keyHex: keyHex,
+        me: me,
+        name: name,
+        trailing: trailing,
+        onTap: onTap,
+      );
+    }
+    return AppMenu(
+      items: items,
+      builder: (context, open) => SignerRow(
+        keyHex: keyHex,
+        me: me,
+        name: name,
+        trailing: trailing,
+        onTap: open,
       ),
     );
   }

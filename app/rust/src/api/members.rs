@@ -25,6 +25,7 @@ pub enum MemberChangeStage {
     Done,
     TakenBack,
     CalledOff,
+    Lapsed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,7 +143,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         ChangeStatus::Approved { sends_at: Some(_) } => (MemberChangeStage::Waiting, None),
         ChangeStatus::Done { height } => (MemberChangeStage::Done, height),
         ChangeStatus::TakenBack => (MemberChangeStage::TakenBack, None),
-        ChangeStatus::Lapsed => (MemberChangeStage::CalledOff, None),
+        ChangeStatus::Lapsed => (MemberChangeStage::Lapsed, None),
     };
     MemberChangeInfo {
         id: hex::encode(view.id),
@@ -243,7 +244,27 @@ pub fn member_changes(
             eprintln!("tending member changes: {error}");
         }
         let views = overview::changes_of(desk).await?;
-        Ok(views.into_iter().map(member_change_info).collect())
+        let mut infos: Vec<MemberChangeInfo> = views.into_iter().map(member_change_info).collect();
+        let is_decided = infos.iter().any(|info| {
+            matches!(
+                info.stage,
+                MemberChangeStage::Approved | MemberChangeStage::Waiting | MemberChangeStage::Done
+            )
+        });
+        if is_decided {
+            for info in &mut infos {
+                let is_rival = matches!(
+                    info.stage,
+                    MemberChangeStage::WaitingForJoiners
+                        | MemberChangeStage::Open
+                        | MemberChangeStage::Lapsed
+                );
+                if is_rival {
+                    info.action = MemberChangeAction::Nothing;
+                }
+            }
+        }
+        Ok(infos)
     })
 }
 
@@ -268,6 +289,17 @@ pub fn propose_member_change(
             id: hex::encode(id),
             invite: desk.invite(&id)?.map(|invite| invite.encode()),
         })
+    })
+}
+
+pub fn member_change_invite(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<Option<String>, ZafeError> {
+    let id = id32(&change_id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.invite(&id)?.map(|invite| invite.encode()))
     })
 }
 

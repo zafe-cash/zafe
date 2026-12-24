@@ -1,3 +1,9 @@
+import '../../rust/api/members.dart' as rust_members;
+import '../../providers/member_changes_provider.dart';
+import '../signers/change_model.dart';
+import '../signers/change_screens.dart' show changeInputOf;
+import '../signers/join_change_screen.dart'
+    show JoinBackupCard, JoinWaitingStrip, joinWaitingProvider;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -208,7 +214,36 @@ class HomeView extends ConsumerWidget {
     final policy = ref.watch(policyProvider).value;
     final offline = isOffline(failure);
     final syncedAt = vault.syncedAt[vault.activeId];
-    final progress = inProgress(proposals.items, clock: clock, policy: policy);
+    final changes = ref.watch(memberChangesProvider);
+    final moving = changes.changes.any(changeHoldsPayments);
+    rust_members.MemberChangeInfo? held;
+    for (final c in changes.changes) {
+      if (changeHoldsPayments(c) &&
+          (held == null || c.stage == rust_members.MemberChangeStage.done)) {
+        held = c;
+      }
+    }
+    final holdText = held == null
+        ? ''
+        : held.stage != rust_members.MemberChangeStage.done
+        ? 'No new payments until the vault has moved'
+        : held.action == rust_members.MemberChangeAction.left
+        ? 'You are no longer a signer of this vault'
+        : 'The vault moved. Switch to keep paying.';
+    final progress = [
+      ...inProgress(proposals.items, clock: clock, policy: policy),
+      for (final c in changes.changes)
+        if (changeCard(changeInputOf(ref, c)) case final card?
+            when !card.needsMe)
+          ProgressItem(
+            key: 'change:${card.id}',
+            title: card.title,
+            detail: card.detail,
+            ring: card.ring,
+            icon: AppIcons.users,
+            route: '/signers/change/${card.id}',
+          ),
+    ];
     final notices = cancelNotices(
       proposals.items,
       me: vault.myKeyHex,
@@ -322,7 +357,9 @@ class HomeView extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.s),
-                      if (vault.balance?.totalZat == BigInt.zero)
+                      if (vault.balance?.totalZat == BigInt.zero &&
+                          held == null &&
+                          !(ref.watch(joinWaitingProvider).value ?? false))
                         AppButton(
                           expand: true,
                           onPressed: () => context.push('/receive'),
@@ -336,7 +373,7 @@ class HomeView extends ConsumerWidget {
                           builder: (context) {
                             final pay = AppButton(
                               expand: true,
-                              onPressed: offline
+                              onPressed: offline || moving
                                   ? null
                                   : () => context.push('/send'),
                               leading: const AppIcon(AppIcons.plane, size: 20),
@@ -384,6 +421,21 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      const JoinBackupCard(),
+                      const JoinWaitingStrip(),
+                      if (held case final change?) ...[
+                        AppTappable(
+                          onTap: () =>
+                              context.push('/signers/change/${change.id}'),
+                          child: InfoStrip(holdText, icon: AppIcons.users),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      for (final late in changes.late)
+                        if (late.isStuck) ...[
+                          AlertCard(lateTitle(late), body: lateBody(late)),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                       for (final notice in notices) ...[
                         AlertCard(
                           notice.title,

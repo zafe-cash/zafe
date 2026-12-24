@@ -1,3 +1,6 @@
+import '../../providers/member_changes_provider.dart';
+import '../signers/change_model.dart';
+import '../signers/change_screens.dart' show changeInputOf;
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -7,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../../rust/api/error.dart';
+import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/privacy_mask.dart';
@@ -146,6 +151,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ref.watch(activeVaultNameProvider) ??
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         '';
+    final changes = ref.watch(memberChangesProvider);
     final move = moveRequest(ref.watch(relayMoveProvider));
     final now = DateTime.now();
     final linkRecords = ref.watch(linkedComputersProvider).records;
@@ -168,7 +174,11 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           ref.watch(policyProvider).value,
           me: me,
           names: names,
-        ).length;
+        ).length +
+        changes.changes
+            .where((c) => changeCard(changeInputOf(ref, c))?.needsMe ?? false)
+            .length +
+        changes.late.where((l) => !l.isStuck).length;
     final stacks = waiting >= NeedsYou.stackFrom;
     if (!stacks && _open) _open = false;
     var first = true;
@@ -182,6 +192,9 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       };
     }
 
+    final changeCards = [
+      for (final c in changes.changes) ?changeCard(changeInputOf(ref, c)),
+    ];
     final clock = ref.watch(chainClockProvider);
     final asks = policyAsks(
       ref.watch(policyProvider).value,
@@ -275,6 +288,20 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? () => NeedsYou._send(context, ref, p.id)
                 : () => openProposal(context, p.id),
           ),
+      for (final card in changeCards)
+        if (card.needsMe)
+          RequestCard(
+            key: ValueKey('change:${card.id}'),
+            tileKey: changes.byId(card.id)!.proposer,
+            who: card.detail,
+            detail: card.title,
+            action: 'Review',
+            onTap: tap(() => context.push('/signers/change/${card.id}')),
+            onAction: () => context.push('/signers/change/${card.id}'),
+          ),
+      for (final late in changes.late)
+        if (!late.isStuck)
+          _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
         RequestCard(
           key: ValueKey('policy:${ask.change.id}'),
@@ -673,4 +700,63 @@ MoveRequest? moveRequest(RelayMoveView view) {
     members: n.members,
     moved: n.moved,
   );
+}
+
+class _LateCard extends ConsumerStatefulWidget {
+  const _LateCard({super.key, required this.late});
+  final LateCoinsInfo late;
+
+  @override
+  ConsumerState<_LateCard> createState() => _LateCardState();
+}
+
+class _LateCardState extends ConsumerState<_LateCard> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _move() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Move this money to the vault',
+        action: 'Move',
+      )) {
+        return;
+      }
+      final payments = await ref.read(memberChangeActionsProvider).moveLate();
+      if (mounted && payments.isNotEmpty) {
+        openProposal(context, payments.first);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e is ZafeError && e.kind == ZafeErrorKind.tooFewOldKeys
+              ? 'Only signers who were in the vault before the change can move this.'
+              : zafeErrorMessage(e, fallback: 'Couldn\'t move it.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final late = widget.late;
+    return RequestCard(
+      tileKey: ref.watch(vaultProvider).myKeyHex ?? '',
+      who: lateTitle(late),
+      detail: lateBody(late),
+      action: _busy ? 'Moving…' : 'Move it here',
+      onTap: () {},
+      onAction: _busy ? null : () => unawaited(_move()),
+      error: _error,
+    );
+  }
 }

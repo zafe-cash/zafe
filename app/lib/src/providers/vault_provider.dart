@@ -1,3 +1,4 @@
+import '../rust/api/members.dart' as members_api;
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -146,8 +147,12 @@ class VaultState {
   bool get isSettingUp => !hasVault && invite != null;
   bool get isAdding => returnTo != null;
 
-  rust.InviteInfo? get inviteInfo =>
-      invite == null ? null : rust.parseInvite(invite: invite!);
+  bool get isJoiningChange =>
+      invite != null && invite!.trim().startsWith('zafe-join-v');
+
+  rust.InviteInfo? get inviteInfo => invite == null || isJoiningChange
+      ? null
+      : rust.parseInvite(invite: invite!);
   rust.VaultSummary? get summary => material != null
       ? rust.vaultSummary(material: material!)
       : view != null
@@ -411,6 +416,20 @@ class VaultNotifier extends Notifier<VaultState> {
       seeds: id.seeds,
       invite: trimmed,
     );
+    await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
+    await MyName.setPending(vaultId, myName);
+    state = state.copyWith(clearReturnTo: true);
+    await _reload(activeId: vaultId);
+  }
+
+  Future<void> joinChange(String invite, {String myName = ''}) async {
+    final trimmed = invite.trim();
+    final vaultId = members_api.readJoinInvite(invite: trimmed).vaultId;
+    if (state.vaults.any((v) => v.id == vaultId)) {
+      await switchTo(vaultId);
+      return;
+    }
+    final id = rust.generateIdentity();
     await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
     await MyName.setPending(vaultId, myName);
     state = state.copyWith(clearReturnTo: true);

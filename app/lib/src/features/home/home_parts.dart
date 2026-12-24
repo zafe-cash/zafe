@@ -318,7 +318,9 @@ class InProgressCard extends StatelessWidget {
               amount: item.amountZat == null
                   ? null
                   : rowAmount(item.amountZat!, hide: hide),
-              onTap: () => item.proposalId == null
+              onTap: () => item.route != null
+                  ? context.push(item.route!)
+                  : item.proposalId == null
                   ? context.push('/spending-policy')
                   : openProposal(context, item.proposalId!),
             ),

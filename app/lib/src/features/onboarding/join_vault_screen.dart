@@ -1,3 +1,6 @@
+import '../../rust/api/members.dart' as rust_members;
+import '../../core/formatting/member_label.dart' show shortKey;
+import '../signers/join_change_screen.dart' show isJoinInvite;
 import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
 
@@ -78,6 +81,17 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     final invite = extractInvite(text);
     if (invite == null) return null;
     try {
+      if (invite.startsWith('zafe-join-v')) {
+        final info = rust_members.readJoinInvite(invite: invite);
+        return rust.InviteInfo(
+          vaultId: info.vaultId,
+          name: info.name,
+          threshold: info.threshold,
+          members: info.members,
+          creatorHex: info.proposer,
+          relayUrl: info.relayUrl,
+        );
+      }
       return rust.parseInvite(invite: invite);
     } catch (_) {
       return null;
@@ -116,12 +130,13 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
   }
 
   Future<void> _join() async {
-    await ref
-        .read(vaultProvider.notifier)
-        .joinVault(
-          extractInvite(_invite.text) ?? _invite.text,
-          myName: _myName.text,
-        );
+    final invite = extractInvite(_invite.text) ?? _invite.text;
+    final vaults = ref.read(vaultProvider.notifier);
+    if (invite.trim().startsWith('zafe-join-v')) {
+      await vaults.joinChange(invite, myName: _myName.text);
+    } else {
+      await vaults.joinVault(invite, myName: _myName.text);
+    }
     if (mounted) context.go('/setup');
   }
 
@@ -219,7 +234,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
         if (info != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Its balance and payments are public.',
+            isJoinInvite(extractInvite(_invite.text) ?? '')
+                ? 'Invited by ${shortKey(info.creatorHex)}. Its balance and payments are public.'
+                : 'Its balance and payments are public.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),

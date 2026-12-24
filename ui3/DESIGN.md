@@ -264,28 +264,82 @@ Create (`create-off`, `create-on`) has one switch, "Spending policy", off by def
 same three controls and the rule card. Join (`join`) shows the vault's name, "Maya invites you · 2
 of 3 signers" and the rule card. Both read the vault's terms, elsewhere.
 
-### 5.6 Signers (waits for core)
+### 5.6 Signers
 
-Drawn in `ui3/screens/5-signers` from `ui3_signers.dart`; not to be built yet. The rules the
-drawings follow:
+Built from `app/rust/src/api/members.rs` (`M.` = `MemberChangeInfo` from `member_changes`). The
+bridge names the one thing this phone should do next (`M.action`); the screens never work that out
+themselves. Words and buttons come from `features/signers/change_model.dart`.
 
-- Propose, the joiner joins by invite (3 days), words, new backups, approve (k). The money moves 2
-  days after the first approval, to a new address.
-- From approval: no new payments or approvals. Approved and waiting payments go out as planned.
-  Half-approved ones are dropped (`pay-dropped`). What moves and what stays are shown as two
-  numbers. A coin held by a waiting payment stays whole and its change moves later as late money
-  (my reading of `member-changes.md`; confirm).
-- The invite carries the vault's name, k of n, the policy and the proposer's name. The joiner
-  shows as "Someone joined with Nina's invite" until this phone's words matched, and on other
-  signers' phones as the name she gave with her short key on its own line.
-- The joiner confirms words with the proposer; other signers confirm on their own phones. She sees
-  only "Waiting for the signers to approve", then `nina-welcome`.
-- Stopping an approved change is "Cancel the change (2 of 3)" (`change-cancel-ask`). A change nobody
-  finished ends as `change-ended` and, for the joiner, `nina-ended`.
-- Someone who left can't help move late money in Zafe today: "Your key still opens the old
-  address. Keep your backup." Late money that can't be moved says so (`home-late-stuck`).
-- Replace opens with "Has Ravi got his backup? / He can restore it on a new phone and nothing
-  changes."
+**Rules the screens state.** A change is proposed, the newcomer joins with an invite, each signer
+compares four words with the newcomer, each staying signer saves a new backup, k of the old signers
+approve (the one who leaves is asked too), the money moves to a new address, and each phone
+switches with one tap once the move is 30 blocks deep. Signers who left never help afterwards. A
+change that keeps fewer than the old k signers is refused while something is in the way: the screen
+lists each item (`InTheWayItem`, today an approved payment), what it is and its way out. Several
+changes can be open side by side, so the Signers tab keeps Replace, Remove and Add until one is
+approved; from then until this phone has switched (or for a signer who left) they are hidden, as
+core would refuse them.
+
+**Ways in.** Signers tab ▸ a signer's row ▸ Replace / Remove; Signers tab ▸ Add a signer. Every
+later step is reached from the Home card (when it needs this signer), the Home "In progress" row
+(when it doesn't) or the Signers tab's card for the change; all open the change page. After the
+move, Home's strip ("The vault moved. Switch to keep paying." / "You are no longer a signer of this
+vault") opens it too. Receive warns that the address is being replaced. The newcomer starts from
+Join a vault with the invite.
+
+| Side | State (`M.stage`, `M.action`) | Reached from | The screen says | The one action |
+|---|---|---|---|---|
+| Proposer | planning | Signers ▸ row menu or Add a signer | who leaves and joins, the "k of n to send" stepper, new address, "moves after k of n approve", words and backups first | **Propose** / **Propose and invite** (unlock first) |
+| Proposer | refused | same screen, after the tap | one alert per item in the way beside the button (scrolled into view), linked to it | cancel or wait, then Propose again |
+| Proposer | `waitingForJoiners`, `waitForJoiners` | invite screen ▸ Done; later the change card | "Waiting for 1 to join. Send the invite only to them." | **Show invite** (kept on the phone, else rebuilt from the log); Take back |
+| Signer | `waitForJoiners`, nobody left to join | change page | "Waiting for safety words" | none |
+| Signer | `compareWords` | Home card "Someone joined" ▸ change page | the newcomer's key, tag "Not compared" | **Compare safety words** ▸ words screen: "ask for the words beside <my key>"; **They match** (unlock) / They differ |
+| Signer | They differ | words screen | proposer before the change is formed: removes the stranger; anyone else: "Don't approve. Tell <proposer>: only they can take this change back." | OK |
+| Staying signer | `saveAndBackUp` | change page | "Save your new backup. The vault gets new keys." | **Back up now** (Back up flow, then ready is signed; a failed ready doesn't ask for a second export) |
+| Signer | `waitForOthers` | change page / Home row | "Needs 1 more approval" or "Waiting for 1 more to save a backup", what moves, approve-by day | none; proposer: Take back while `M.can_take_back` |
+| Signer | `approve` | Home card ▸ change page | "Moves when k of n approve", `M.moving_zat` "after the policy's wait" / "at once", `M.left_behind_zat` "stays at the old address. What is left there later takes a tap and k approvals to move.", approve-by day; alerts: `M.stuck_if_approved_zat` can't be moved, later money can't be moved, every signer must approve | **Approve** (unlock) |
+| Leaver | `compareWords` / `approve` / `waitForOthers` | same cards | the same, headline "You leave" / "A new signer replaces you", "You would no longer be a signer", no backup step | the same action |
+| Signer | `lapsed` | Home card / Signers card | "Not finished: nothing moved. Its approval was cancelled or ran out of time." | **Approve** again when `M.action` says so; with a newcomer core gives no action (CORE-NEEDS 16) and the page says "propose it again" |
+| Signer | `approved` / `waiting` | Home row, Home strip, Signers card | "Vault moves <day>" (or "Approved" before a date), what moves, no new payments | Cancel the change (k of n): opens the cancelling payment |
+| Staying signer | `done`, `follow` | Home card and strip | "The vault moved. It has a new address and new signers." | **Switch to the new vault** (unlock; too early says "Not yet") |
+| Leaver | `done`, `left` | Home strip and row, Signers card | "You left Grants. Your key still opens the old address. Keep your backup." | Remove from this phone |
+| Signer | `takenBack` | the open page only | "Taken back. Nothing moved." | none |
+| Newcomer | invite opened | Join a vault | vault, k of n, server, "Invited by <key>" | **Join vault** |
+| Newcomer | waiting | joining screen | "Your safety words show once <key>, who invited you, has Zafe open." | Leave |
+| Newcomer | words | joining screen | the words with the inviter, large; a row per other signer with that pair's words | **They match** (kept and sent on every poll) / Leave |
+| Newcomer | confirmed | joining screen | "Waiting for the vault. <key> confirms your words on their phone. Keep Zafe open." | Leave |
+| Newcomer | material received | the joining screen goes to Home; Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
+| Newcomer | has the vault, nothing arrived yet (a stored note, cleared the first time the vault holds money) | Home strip "Waiting for the signers to approve" ▸ Safety words; Receive warns not to give out the address; no "Receive your first" button | every signer's pair of words; the phone keeps answering word checks every 5 s while Home is open | none |
+| Newcomer | ready | joined screen | "You join Grants when its signers approve" | **Open Grants** |
+| Anyone current | late money, movable | Home card | "<amount> arrived at the old address. k of the signers who stayed can move it here." | **Move it here** (unlock, working state, opens the payment made) |
+| Anyone current | late money, stuck | Home alert | "<amount> at an old address can't be moved. It needs k of its signers. Only m stayed." | none |
+
+**Changed from the drawings** (`ui3/screens/5-signers`), because core changed:
+
+- No "Name for the new signer" before proposing: there is no key to name until someone joins. The
+  newcomer shows by key; any signer can rename her afterwards.
+- Words are compared before anything is approved. They are per pair: the newcomer's screen lists
+  every signer's pair, and its one button confirms the proposer's.
+- "They differ" removes the stranger only for the proposer and only before the change is formed
+  (core's rule). Everyone else is told not to approve.
+- "2 days after the first approval" is gone, and so is every number of days before approval: the
+  date is `M.moves_at_height`, known once approved.
+- `change-ask-strands` is replaced: such a change is refused while something is in the way, and
+  otherwise states the amount that would be stuck and that later money can't be moved.
+- The signer who leaves is asked to compare words and approve like the others; "left" exists only
+  after the move.
+- A change whose approval was cancelled or expired is "Not finished" and can be approved again;
+  "Called off" is not a state core has.
+- The switch to the new vault is a tap, not automatic.
+
+**Also.** Approve refused because this phone lacks the saved new vault runs the backup step, then
+approves. Once one change is approved or done, the bridge sets every other open change's action to
+nothing. After this phone switched, the new vault's log has no changes, so its lists are empty. A
+stayer who wasn't among those ready is asked for a backup after switching. Late money this phone
+can't sign for says "Only signers who were in the vault before the change can move this."
+
+**Not built.** Ended changes in Activity; the Home badge count for change steps; notifications;
+whatever `CORE-NEEDS.md` lists.
 
 ### 5.7 Words
 

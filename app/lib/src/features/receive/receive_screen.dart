@@ -14,9 +14,14 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
+import '../payments/payment_widgets.dart' show AlertCard;
+import '../signers/change_model.dart' show changeHoldsPayments;
+import '../signers/join_change_screen.dart' show joinWaitingProvider;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -25,7 +30,8 @@ class ReceiveScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (isDesktopPlatform) return const DeskReceive();
     final colors = context.colors;
-    final summary = ref.watch(vaultProvider).summary;
+    final vault = ref.watch(vaultProvider);
+    final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
     final found = ref.watch(vaultAddressProvider);
     final address = found.value;
@@ -59,9 +65,30 @@ class ReceiveScreen extends ConsumerWidget {
     final compact =
         '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
 
+    MemberChangeInfo? held;
+    for (final c in ref.watch(memberChangesProvider).changes) {
+      if (changeHoldsPayments(c)) held = c;
+    }
+
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (ref.watch(joinWaitingProvider).value ?? false)
+          const AlertCard(
+            'The signers haven\'t approved yet',
+            body:
+                'Don\'t give out this address until the vault\'s money has arrived.',
+          ),
+        if (held case final change?)
+          AlertCard(
+            change.stage == MemberChangeStage.done
+                ? 'This is the old address'
+                : 'This address is being replaced',
+            body: change.lateCoinsCanFollow
+                ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
+                : 'Signers are changing. Money sent here after the move can\'t be moved.',
+            onTap: () => context.push('/signers/change/${change.id}'),
+          ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: ConstrainedBox(

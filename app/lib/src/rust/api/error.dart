@@ -99,4 +99,5 @@ enum ZafeErrorKind {
   wordsDiffer,
   tooFewOldKeys,
   askAMemberForVault,
+  proposeChangeAgain,
 }
