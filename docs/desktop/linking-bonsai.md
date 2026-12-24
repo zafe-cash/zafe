@@ -29,7 +29,9 @@ bridge's `linked.rs` and `linked_seat.rs` never name those types; tests read the
   phone's `LogAnchor` at linking and its own copy after that.
 - **The address:** derived from the description's keys, never taken from a field. It shows only when
   the owner has backed up this vault, the vault is in effect (a member who just joined has nothing
-  until the money moves) and it hasn't moved to new members.
+  until the money moves) and it hasn't moved to new members. While the log holds a change
+  with all its approvals, that takes a new reading of the chain: the copy on disk may be older than the
+  move. If the Zcash server doesn't answer or stands still then, there is no address.
 - **The money:** its own reading of the chain from its own Zcash server. "Sent" means mined.
 - **A new vault after a member change:** see below. The phone's word is not enough.
 
@@ -74,7 +76,9 @@ The new vault has a new address, id, log key and mailbox. The computer has none 
 2. The owner's phone follows the change. It then sends the computer the new view through the **old**
    mailbox (`LinkMessage::NextVault`), sealed to the ML-KEM key it kept from linking, and grants it on
    the new mailbox. The phone tries again until both are done. After several changes, or a change and a
-   server move, it takes each step in order.
+   server move, it takes each step in order; a server that no longer answers fails its own step only.
+   After each grant it looks for the kept key again and takes the grant back if an unlink deleted it
+   meanwhile. The app keeps the vault it moved from until the phone told of the newest one.
 3. The person taps Follow on the computer. The computer accepts the view only if **its own** old log
    has that change with exactly this description, the log key hashes to the value the old members
    signed, the mailbox is the one that key gives, the server is the one the change names, the owner
@@ -100,7 +104,8 @@ The new vault has a new address, id, log key and mailbox. The computer has none 
 
 The phone sends `Moved` through the old mailbox and grants on the new server, to the computers whose key
 it kept; it unlinks any other reader the server lists. The computer follows on a tap, after the new log
-shows the switch.
+shows the switch. The notice stays in the old mailbox, so an app closed before it saved the new view
+follows again.
 
 ## Restore, unlink, idle
 
@@ -109,8 +114,14 @@ shows the switch.
   grants: `NotLinkedHere`, and the computer keeps what it has.
 - Unlink revokes the computer in the current mailbox and in every earlier one, so it also works on a
   computer that hasn't followed yet. An earlier server that no longer answers doesn't block the unlink;
-  that mailbox then still answers the computer if it comes back. The computer can unlink itself. 90 days
-  unseen ends a grant.
+  that mailbox then still answers the computer if it comes back. The computer can unlink itself, in every
+  mailbox its server lists for it and in those it followed from. 90 days unseen ends a grant.
+- Removing the vault from the phone first unlinks the computers linked from that phone. Without a
+  connection they stay linked and read on.
+- Unlink doesn't change the log key: a computer that kept it can read what a server hands it until the
+  next change of members.
+- A link left open (the app closed before the words) ends at the next launch, also when the vault changed
+  members in between. When the vault moves servers, telling the computers unlinks it on the old one.
 
 ## Formats
 

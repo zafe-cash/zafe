@@ -312,6 +312,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   names. That kept key is the phone's own record: a member change or a server move takes along
   only computers that have one and unlinks the rest; unlink deletes it before asking the server, so a
   server that forgets an unlink can't bring a computer back. Unlink covers the earlier mailboxes too.
+  While the log holds a member change with k approvals an address needs a reading made for that question
+  (`address_by`); the chain copy never answers then. Telling tries every step and looks for the kept key again after each grant.
+  The app writes `movedFrom` before the material and clears it only for the material it told of.
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
   `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` and `linked_seat.rs` never name `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never

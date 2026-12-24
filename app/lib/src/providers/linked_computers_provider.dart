@@ -184,7 +184,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
       unawaited(
         ref
             .read(vaultProvider.notifier)
-            .retryReadersMoved(id, linked: records.any((r) => r.linked)),
+            .retryReadersMoved(id, linked: records.isNotEmpty),
       );
       rows.sort((a, b) {
         if (a.unknown != b.unknown) return a.unknown ? -1 : 1;
@@ -206,12 +206,9 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
 
   Future<void> unlink(String reader) async {
     final vault = ref.read(vaultProvider);
-    await rust_link.unlinkComputer(
-      stateDir: await (await ZafePaths.get()).stateDir(vault.activeId!),
-      seeds: vault.identity!,
-      material: vault.material!,
-      readerHex: reader,
-    );
+    await ref
+        .read(vaultProvider.notifier)
+        .unlinkComputer(vault.activeId!, reader);
     await LinkRecords.drop(vault.activeId!, reader);
     state = LinkedComputersState(
       rows: [

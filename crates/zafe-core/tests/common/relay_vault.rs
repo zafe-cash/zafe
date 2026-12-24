@@ -1,4 +1,10 @@
-use std::time::Duration;
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
@@ -17,6 +23,32 @@ pub async fn start_relay_with(relay: zafe_relay::Relay) -> RelayClient {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, relay.router()).await.unwrap() });
+    RelayClient::new(format!("http://{addr}"))
+}
+
+#[derive(Default)]
+pub struct HeldGrants {
+    pub is_on: AtomicBool,
+    pub asked: tokio::sync::Notify,
+    pub let_go: tokio::sync::Notify,
+}
+
+pub async fn start_relay_holding(relay: zafe_relay::Relay, held: Arc<HeldGrants>) -> RelayClient {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let router = relay.router().layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let held = held.clone();
+            async move {
+                if request.uri().path() == "/v1/reader/grant" && held.is_on.load(Ordering::SeqCst) {
+                    held.asked.notify_one();
+                    held.let_go.notified().await;
+                }
+                next.run(request).await
+            }
+        },
+    ));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     RelayClient::new(format!("http://{addr}"))
 }
 

@@ -155,22 +155,44 @@ impl Computer<'_> {
         }))
     }
 
-    pub async fn address(&self) -> Result<String, PayError> {
+    pub async fn known_address(&self) -> Result<Option<String>, PayError> {
         let (_, state) = Box::pin(load_view(self.relay, self.me, self.view)).await?;
         self.still_current()?;
-        let not_read = || NodeError::NotReady("the vault's money hasn't been read yet".into());
         let address = address_for(&state, &self.view.owner.sig_pk)?;
-        let asks_the_chain = !state.changes.is_empty() || self.joined_with_this_vault()?;
-        if asks_the_chain {
-            let reading = self.seen_in_copy(state)?.ok_or_else(not_read)?;
-            if reading.has_moved().is_some() {
-                return Err(NodeError::Link(LinkError::NewMembers).into());
-            }
-            if self.joined_with_this_vault()? && !reading.is_in_effect() {
-                return Err(NodeError::NotReady("the vault isn't in use yet".into()).into());
-            }
+        let required = state.vault.required();
+        let may_have_moved = state
+            .changes
+            .iter()
+            .any(|change| change.approved(required).is_some());
+        if may_have_moved {
+            return Ok(None);
         }
-        Ok(address)
+        let has_changes = !state.changes.is_empty();
+        let has_joined = self.joined_with_this_vault()?;
+        if !has_changes && !has_joined {
+            return Ok(Some(address));
+        }
+        let Some(reading) = self.seen_in_copy(state)? else {
+            return Ok((!has_joined).then_some(address));
+        };
+        if reading.has_moved().is_some() {
+            return Err(NodeError::Link(LinkError::NewMembers).into());
+        }
+        Ok((!has_joined || reading.is_in_effect()).then_some(address))
+    }
+
+    pub fn address_by(&self, reading: &Reading) -> Result<String, PayError> {
+        self.still_current()?;
+        if reading.chain().is_off_the_clock {
+            return Err(PayError::OffTheClock);
+        }
+        if reading.has_moved().is_some() {
+            return Err(NodeError::Link(LinkError::NewMembers).into());
+        }
+        if self.joined_with_this_vault()? && !reading.is_in_effect() {
+            return Err(NodeError::NotReady("the vault isn't in use yet".into()).into());
+        }
+        address_for(&reading.state, &self.view.owner.sig_pk)
     }
 
     fn still_current(&self) -> Result<(), PayError> {

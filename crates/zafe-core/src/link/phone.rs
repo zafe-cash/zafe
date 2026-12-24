@@ -128,7 +128,7 @@ pub fn pending_grants(
         let bytes = fs::read(entry.path()).map_err(io)?;
         let plain = key.open(&name, &bytes).ok_or_else(unreadable)?;
         let record: PendingGrant = version::decode(Format::LinkPending, &plain)?;
-        if record.label != material.label() || hex::encode(record.reader.sig_pk) != name {
+        if hex::encode(record.reader.sig_pk) != name {
             return Err(unreadable());
         }
         out.push(record.reader);
@@ -153,28 +153,46 @@ pub async fn settle_pending(
     dir: &Path,
     linked: &[[u8; 32]],
 ) -> Result<usize, NodeError> {
-    let pending = pending_grants(dir, me, material)?;
-    if pending.is_empty() {
-        return Ok(0);
-    }
-    let listed = relay.readers(me, material.label()).await?;
-    for reader in &pending {
-        if linked.contains(&reader.sig_pk) {
-            forget_pending(dir, material, &reader.sig_pk)?;
-            continue;
+    let mut settled = 0;
+    let mut first_error = None;
+    for vault in [material].into_iter().chain(material.earlier()) {
+        let pending = match pending_grants(dir, me, vault) {
+            Ok(pending) => pending,
+            Err(error) => {
+                first_error.get_or_insert(error);
+                continue;
+            }
+        };
+        for reader in pending {
+            let is_linked = linked.contains(&reader.sig_pk);
+            let ended = match is_linked {
+                true => Ok(()),
+                false => end_pending(relay, me, material, &reader.sig_pk, dir).await,
+            };
+            match ended.and_then(|()| forget_pending(dir, vault, &reader.sig_pk)) {
+                Ok(()) => settled += 1,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
         }
-        if listed
-            .iter()
-            .any(|r| r.reader.sig_pk == reader.sig_pk && !r.revoked)
-        {
-            forget_reader_key(dir, &reader.sig_pk)?;
-            relay
-                .revoke_reader(me, material.label(), reader.sig_pk)
-                .await?;
-        }
-        forget_pending(dir, material, &reader.sig_pk)?;
     }
-    Ok(pending.len())
+    first_error.map_or(Ok(settled), Err)
+}
+
+async fn end_pending(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    reader: &[u8; 32],
+    dir: &Path,
+) -> Result<(), NodeError> {
+    match unlink(relay, me, material, reader, dir).await {
+        Err(NodeError::Relay(
+            RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. },
+        )) => Ok(()),
+        other => other,
+    }
 }
 
 pub async fn grant(
@@ -325,7 +343,7 @@ pub async fn unlink(
     reader: &[u8; 32],
     dir: &Path,
 ) -> Result<(), NodeError> {
-    forget_reader_key(dir, reader)?;
+    let was_ours = forget_reader_key(dir, reader)?;
     let revoked = relay.revoke_reader(me, material.label(), *reader).await;
     let mut was_known_before = false;
     for before in material.earlier() {
@@ -336,7 +354,7 @@ pub async fn unlink(
         }
     }
     match revoked {
-        Err(RelayClientError::Status { status: 403, .. }) if was_known_before => Ok(()),
+        Err(RelayClientError::Status { status: 403, .. }) if was_ours || was_known_before => Ok(()),
         other => Ok(other?),
     }
 }
@@ -362,26 +380,12 @@ fn keep_reader_key(
     crate::durable::write(&path, &reader_file_key(me).seal(&name, &plain)).map_err(io)
 }
 
-fn forget_reader_key(dir: &Path, reader: &[u8; 32]) -> Result<(), NodeError> {
+fn forget_reader_key(dir: &Path, reader: &[u8; 32]) -> Result<bool, NodeError> {
     match crate::durable::remove(&reader_file(dir, reader).0) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        other => other.map_err(io),
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(io(e)),
     }
-}
-
-async fn known_reader(
-    relay: &RelayClient,
-    me: &Identity,
-    label: MailboxId,
-    reader: &IdentityPublic,
-    dir: &Path,
-) -> Result<Option<PqPublic>, NodeError> {
-    let key = reader_key(dir, me, reader);
-    if key.is_none() {
-        tracing::warn!("unlinking a computer this phone has no key of");
-        relay.revoke_reader(me, label, reader.sig_pk).await?;
-    }
-    Ok(key)
 }
 
 fn reader_key(dir: &Path, me: &Identity, reader: &IdentityPublic) -> Option<PqPublic> {
@@ -394,86 +398,111 @@ fn reader_key(dir: &Path, me: &Identity, reader: &IdentityPublic) -> Option<PqPu
         .flatten()
 }
 
-async fn not_told(
-    old: &RelayClient,
-    new: &RelayClient,
-    me: &Identity,
+struct Step<'a> {
+    me: &'a Identity,
+    dir: &'a Path,
+    old: &'a RelayClient,
     from: MailboxId,
-    to: MailboxId,
-) -> Result<Vec<IdentityPublic>, NodeError> {
-    let here = old.readers(me, from).await?;
-    let there = new.readers(me, to).await?;
-    Ok(here
-        .into_iter()
-        .filter(|r| !r.revoked)
-        .map(|r| r.reader)
-        .filter(|reader| there.iter().all(|t| t.reader.sig_pk != reader.sig_pk))
-        .collect())
+    new: &'a RelayClient,
+    to: VaultIds,
 }
 
-async fn tell_of_a_server_move(
-    old: &RelayClient,
-    new: &RelayClient,
-    me: &Identity,
-    from: MailboxId,
-    to: &VaultMaterial,
-    dir: &Path,
-) -> Result<usize, NodeError> {
-    let mut told = 0;
-    let notice = LinkMessage::Moved {
-        to: new.base_url().to_owned(),
-        label: to.label(),
-    };
-    for reader in not_told(old, new, me, from, to.label()).await? {
-        if known_reader(old, me, from, &reader, dir).await?.is_none() {
-            continue;
+#[derive(Default)]
+struct Telling {
+    told: usize,
+    first_error: Option<NodeError>,
+}
+
+impl Telling {
+    fn note(&mut self, told: Result<bool, NodeError>) {
+        match told {
+            Ok(told) => self.told += usize::from(told),
+            Err(error) => {
+                tracing::warn!("telling a linked computer: {error}");
+                self.first_error.get_or_insert(error);
+            }
         }
-        send(old, me, &reader, from, &notice).await?;
-        new.grant_reader(me, to.label(), to.descriptor.vault_id, reader)
-            .await?;
-        told += 1;
     }
-    Ok(told)
 }
 
-async fn tell_of_new_members(
-    relay: &RelayClient,
-    me: &Identity,
-    old: VaultIds,
-    url: &str,
-    next: &VaultMaterial,
-    dir: &Path,
-) -> Result<usize, NodeError> {
-    let mut view = view_of(next, url, me.public());
-    view.relay.label = next_label(&next.log_key());
-    let plain = zeroize::Zeroizing::new(view.to_bytes()?);
-    let mut told = 0;
-    for reader in not_told(relay, relay, me, old.label, view.label()).await? {
-        let Some(key) = known_reader(relay, me, old.label, &reader, dir).await? else {
-            continue;
+impl Step<'_> {
+    async fn revoke(
+        &self,
+        relay: &RelayClient,
+        label: MailboxId,
+        reader: &IdentityPublic,
+    ) -> Result<(), NodeError> {
+        match relay.revoke_reader(self.me, label, reader.sig_pk).await {
+            Ok(()) | Err(RelayClientError::ReaderRevoked) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    async fn tell(
+        &self,
+        telling: &mut Telling,
+        notice: impl Fn(&IdentityPublic, &PqPublic) -> LinkMessage,
+    ) {
+        let listed = tokio::try_join!(
+            self.old.readers(self.me, self.from),
+            self.new.readers(self.me, self.to.label)
+        );
+        let (here, there) = match listed {
+            Ok(listed) => listed,
+            Err(error) => return telling.note(Err(error.into())),
         };
-        let context = next_context(&reader, me.public(), old);
-        let sealed = key.seal(&context, &plain, &mut rand::rngs::OsRng);
-        send(
-            relay,
-            me,
-            &reader,
-            old.label,
-            &LinkMessage::NextVault { sealed },
-        )
-        .await?;
-        let vault = next.descriptor.vault_id;
-        match relay.grant_reader(me, view.label(), vault, reader).await {
-            Err(RelayClientError::TooManyReaders) => {
-                relay.revoke_reader(me, old.label, reader.sig_pk).await?;
+        for known in here {
+            let seen_there = there
+                .iter()
+                .find(|r| r.reader.sig_pk == known.reader.sig_pk);
+            telling.note(self.tell_one(&known, seen_there, &notice).await);
+        }
+    }
+
+    async fn tell_one(
+        &self,
+        known: &ReaderInfo,
+        seen_there: Option<&ReaderInfo>,
+        notice: impl Fn(&IdentityPublic, &PqPublic) -> LinkMessage,
+    ) -> Result<bool, NodeError> {
+        let reader = &known.reader;
+        let key = reader_key(self.dir, self.me, reader);
+        match (key, seen_there) {
+            (None, Some(there)) if !there.revoked => {
+                self.revoke(self.new, self.to.label, reader).await?;
+                self.revoke(self.old, self.from, reader).await?;
+                Ok(false)
             }
-            other => {
-                other?;
-                told += 1;
+            _ if known.revoked || seen_there.is_some() => Ok(false),
+            (None, _) => {
+                tracing::warn!("unlinking a computer this phone has no key of");
+                self.revoke(self.old, self.from, reader).await?;
+                Ok(false)
+            }
+            (Some(key), _) => {
+                let message = notice(reader, &key);
+                send(self.old, self.me, reader, self.from, &message).await?;
+                let is_admitted = self.admit(reader).await?;
+                if !is_admitted {
+                    self.revoke(self.old, self.from, reader).await?;
+                }
+                Ok(is_admitted)
             }
         }
     }
-    Ok(told)
+
+    async fn admit(&self, reader: &IdentityPublic) -> Result<bool, NodeError> {
+        let (me, to) = (self.me, self.to);
+        match self.new.grant_reader(me, to.label, to.vault, *reader).await {
+            Err(RelayClientError::TooManyReaders) => return Ok(false),
+            other => other?,
+        }
+        let is_still_linked = reader_key(self.dir, me, reader).is_some();
+        if !is_still_linked {
+            self.revoke(self.new, to.label, reader).await?;
+        }
+        Ok(is_still_linked)
+    }
 }
 
 pub async fn notify_readers_moved(
@@ -494,15 +523,28 @@ pub async fn notify_readers_moved(
     let mut here = old.clone();
     let mut url = from.relay.url.clone();
     let mut old = from.ids();
-    let mut told = 0;
+    let mut telling = Telling::default();
     for (position, material) in steps.iter().enumerate().skip(known) {
         let vault = material.descriptor.vault_id;
         if vault != old.vault {
-            told += tell_of_new_members(&here, me, old, &url, material, dir).await?;
-            old = VaultIds {
-                vault,
-                label: next_label(&material.log_key()),
+            let mut view = view_of(material, &url, me.public());
+            view.relay.label = next_label(&material.log_key());
+            let plain = zeroize::Zeroizing::new(view.to_bytes()?);
+            let step = Step {
+                me,
+                dir,
+                old: &here,
+                from: old.label,
+                new: &here,
+                to: view.ids(),
             };
+            step.tell(&mut telling, |reader, key| {
+                let context = next_context(reader, me.public(), old);
+                let sealed = key.seal(&context, &plain, &mut rand::rngs::OsRng);
+                LinkMessage::NextVault { sealed }
+            })
+            .await;
+            old = view.ids();
         }
         let is_last = position + 1 == steps.len();
         let there = match is_last {
@@ -510,13 +552,25 @@ pub async fn notify_readers_moved(
             false => here.at(&material.relay.url),
         };
         if old.label != material.label() || !super::same_relay(&url, &material.relay.url) {
-            told += tell_of_a_server_move(&here, &there, me, old.label, material, dir).await?;
+            let step = Step {
+                me,
+                dir,
+                old: &here,
+                from: old.label,
+                new: &there,
+                to: material.ids(),
+            };
+            step.tell(&mut telling, |_, _| LinkMessage::Moved {
+                to: there.base_url().to_owned(),
+                label: material.label(),
+            })
+            .await;
         }
         here = there;
         url = material.relay.url.clone();
         old = material.ids();
     }
-    Ok(told)
+    telling.first_error.map_or(Ok(telling.told), Err)
 }
 
 pub async fn linked(

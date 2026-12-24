@@ -4,6 +4,7 @@ use zafe_core::{
     chain_access::{ChainServer, Lightwalletd, VaultFiles},
     file_key::FileKey,
     link::watch::Computer,
+    node::NodeError,
     overview::Overview,
     payments::PayError,
     reading::Reading,
@@ -110,9 +111,11 @@ impl LinkedSeat {
     }
 
     pub fn address(&self) -> Result<String, ZafeError> {
-        runtime()
-            .block_on(Box::pin(self.computer().address()))
-            .map_err(watching)
+        let known = runtime()
+            .block_on(Box::pin(self.computer().known_address()))
+            .map_err(watching)?;
+        let not_read = || NodeError::NotReady("the vault's money hasn't been read yet".into());
+        Ok(known.ok_or_else(not_read)?)
     }
 
     pub fn send_draft(&self, uri: &str) -> Result<(), ZafeError> {

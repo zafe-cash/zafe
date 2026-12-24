@@ -1,11 +1,14 @@
 pub mod common;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    sync::{atomic::Ordering, Arc},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use common::{
     chain::{TestChain, NOW, ZEC},
     regtest_terms,
-    relay_vault::{start_relay_with, vault_with},
+    relay_vault::{start_relay_holding, start_relay_with, vault_with, HeldGrants},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::rules::{Delay, Period, Rules};
@@ -199,8 +202,13 @@ impl Watcher {
     }
 
     async fn address(&self) -> Result<String, PayError> {
-        self.with(async |computer, _| computer.address().await)
-            .await
+        self.with(
+            async |computer, mut chain| match computer.known_address().await? {
+                Some(address) => Ok(address),
+                None => computer.address_by(&computer.read(&mut chain, NOW).await?),
+            },
+        )
+        .await
     }
 
     async fn draft(&self) -> Result<(), PayError> {
@@ -227,9 +235,22 @@ struct World {
 }
 
 async fn world(seed: u64, size: (u16, u16), policy: Option<PolicyTerms>) -> World {
+    world_with(seed, size, policy, None).await
+}
+
+async fn world_with(
+    seed: u64,
+    size: (u16, u16),
+    policy: Option<PolicyTerms>,
+    held: Option<Arc<HeldGrants>>,
+) -> World {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");
-    let relay = start_relay_with(zafe_relay::Relay::open(&db).unwrap()).await;
+    let store = zafe_relay::Relay::open(&db).unwrap();
+    let relay = match held {
+        Some(held) => start_relay_holding(store, held).await,
+        None => start_relay_with(store).await,
+    };
     let mut terms = regtest_terms();
     terms.policy = policy;
     let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
@@ -871,4 +892,172 @@ async fn a_second_computer_with_the_code_gets_nothing() {
     let sent =
         phone::send_material(&phone.relay, &phone.id, &phone.material, &altered, state).await;
     assert!(matches!(sent, Err(NodeError::Link(LinkError::WrongKey))));
+}
+
+#[tokio::test]
+async fn an_address_asked_for_before_a_new_reading_isnt_the_retired_one() {
+    let mut world = world(301, (2, 3), None).await;
+    let computer = world.link(0).await;
+    world.phones[0].back_up().await;
+    computer.overview().await.unwrap();
+    assert_eq!(computer.address().await.unwrap(), world.old_address);
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let shown = computer.address().await;
+    assert!(
+        shown.is_err(),
+        "the vault moved 30 blocks ago and the computer still gives out {shown:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_dead_earlier_server_doesnt_leave_a_newer_computer_behind() {
+    let mut world = world(302, (2, 3), None).await;
+    let mut computer = world.link(0).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let phone = &mut world.phones[0];
+    let before_the_server_move = VaultMaterial {
+        relay: zafe_core::node::VaultRelay {
+            url: "http://127.0.0.1:9".into(),
+            label: [6; 16],
+            create_token: None,
+        },
+        ..phone.material.clone()
+    };
+    phone.material = phone
+        .at(async |desk| desk.follow().await)
+        .await
+        .unwrap()
+        .unwrap();
+    let dead = phone.relay.at("http://127.0.0.1:9");
+    let told = phone::notify_readers_moved(
+        &dead,
+        &phone.relay,
+        &phone.id,
+        &before_the_server_move,
+        &phone.material,
+        phone.dir.path(),
+    )
+    .await;
+    let next = computer.next().await;
+    assert!(
+        next.is_ok(),
+        "linked on the live server, never told: phone {:?}, computer {:?}",
+        told.map_err(|error| error.to_string()),
+        next.map(|_| ()).map_err(|error| error.to_string()),
+    );
+    computer.view = next.unwrap();
+    computer.overview().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unlink_while_the_phone_tells_its_computers_holds() {
+    let held = Arc::new(HeldGrants::default());
+    let mut world = world_with(303, (2, 3), None, Some(held.clone())).await;
+    let computer = world.link(0).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let old = world.phones[0].material.clone();
+    let phone = &mut world.phones[0];
+    phone.material = phone
+        .at(async |desk| desk.follow().await)
+        .await
+        .unwrap()
+        .unwrap();
+    let phone = &world.phones[0];
+    held.is_on.store(true, Ordering::SeqCst);
+    let unlinked_meanwhile = async {
+        held.asked.notified().await;
+        let inbox = zafe_core::link::read(
+            &computer.relay,
+            computer.me(),
+            old.label(),
+            phone.id.public(),
+        )
+        .await
+        .unwrap();
+        let context = next_context(computer.me().public(), phone.id.public(), old.ids());
+        let taken = inbox.messages.iter().find_map(|r| match &r.message {
+            LinkMessage::NextVault { sealed } => PqKeys::derive(computer.me().seeds())
+                .open(&context, sealed)
+                .ok(),
+            _ => None,
+        });
+        phone.unlink(&computer).await;
+        held.let_go.notify_one();
+        ViewMaterial::from_bytes(&taken.expect("the view waits")).unwrap()
+    };
+    let (_, view) = tokio::join!(phone.tell(&old), unlinked_meanwhile);
+    let linked = phone::linked(&phone.relay, &phone.id, &phone.material)
+        .await
+        .unwrap();
+    let read = computer::load_view(&computer.relay, computer.me(), &view).await;
+    assert!(
+        read.is_err(),
+        "unlinked, and reading the new vault: {} of the phone's computers are active there",
+        linked.iter().filter(|r| !r.revoked).count(),
+    );
+}
+
+#[tokio::test]
+async fn unlinking_on_the_computer_ends_it_in_every_mailbox() {
+    let mut world = world(304, (2, 3), None).await;
+    let computer = world.link(0).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let (_, told) = world.phones[0].follow().await;
+    assert_eq!(told, 1);
+    computer::unlink(&computer.relay, computer.me(), &computer.view)
+        .await
+        .unwrap();
+    let phone = &world.phones[0];
+    let linked = phone::linked(&phone.relay, &phone.id, &phone.material)
+        .await
+        .unwrap();
+    assert_eq!(linked.len(), 1);
+    assert!(
+        linked[0].revoked,
+        "unlinked, and still one of the phone's computers in the new vault"
+    );
+    computer::unlink(&computer.relay, computer.me(), &computer.view)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_link_left_open_before_the_members_changed_ends_at_the_next_sweep() {
+    let mut world = world(305, (2, 3), None).await;
+    let phone = &world.phones[0];
+    let left = PendingLink::new(phone.relay.base_url(), clock(), &mut rng()).unwrap();
+    let state = phone.dir.path();
+    phone::grant(
+        &phone.relay,
+        &phone.id,
+        &phone.material,
+        left.code(),
+        state,
+        clock(),
+    )
+    .await
+    .unwrap();
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let phone = &mut world.phones[0];
+    let old = phone.material.clone();
+    phone.material = phone
+        .at(async |desk| desk.follow().await)
+        .await
+        .unwrap()
+        .unwrap();
+    let state = phone.dir.path();
+    let settled = phone::settle_pending(&phone.relay, &phone.id, &phone.material, state, &[])
+        .await
+        .unwrap();
+    assert_eq!(settled, 1);
+    assert!(phone::pending_grants(state, &phone.id, &old)
+        .unwrap()
+        .is_empty());
+    let there = phone::linked(&phone.relay, &phone.id, &old).await.unwrap();
+    assert!(there.iter().all(|reader| reader.revoked));
 }

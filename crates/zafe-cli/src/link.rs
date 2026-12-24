@@ -126,8 +126,10 @@ async fn watch(cmd: &LinkCmd, home: &Home, relay: &RelayClient, server: &str) ->
         files: &files,
     };
     if matches!(cmd, LinkCmd::Address) {
-        println!("{}", Box::pin(computer.address()).await?);
-        return Ok(());
+        if let Some(address) = Box::pin(computer.known_address()).await? {
+            println!("{address}");
+            return Ok(());
+        }
     }
     if let LinkCmd::Draft { address, amount } = cmd {
         let uri = format!("zcash:{address}?amount={}", pay::zec(*amount));
@@ -146,6 +148,7 @@ async fn watch(cmd: &LinkCmd, home: &Home, relay: &RelayClient, server: &str) ->
     }
     let reading = Box::pin(computer.read(&mut lightwalletd, now)).await?;
     match cmd {
+        LinkCmd::Address => println!("{}", computer.address_by(&reading)?),
         LinkCmd::Balance => pay::print_balance(&reading)?,
         LinkCmd::Payments => pay::print_payments(&reading),
         LinkCmd::Changes => {

@@ -316,7 +316,6 @@ pub(super) fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), 
 }
 
 pub(super) struct MovedNotice {
-    cursor: u64,
     url: String,
     label: MailboxId,
 }
@@ -327,7 +326,6 @@ fn moved_notice(inbox: &Inbox, view: &ViewMaterial) -> Option<MovedNotice> {
             let url = crate::moves::normalize_relay_url(to)?;
             let here = crate::moves::normalize_relay_url(&view.relay.url);
             (here.as_deref() != Some(url.as_str()) || *label != view.label()).then(|| MovedNotice {
-                cursor: r.cursor,
                 url: url.trim_end_matches('/').to_owned(),
                 label: *label,
             })
@@ -375,7 +373,6 @@ pub async fn follow_moved(
         ));
     }
     check_view(&next, &state)?;
-    ack(relay, me, view.label(), &[notice.cursor]).await?;
     Ok(next)
 }
 
@@ -405,7 +402,39 @@ pub async fn unlink(
     me: &Identity,
     view: &ViewMaterial,
 ) -> Result<(), NodeError> {
-    Ok(relay
-        .revoke_reader(me, view.label(), me.public().sig_pk)
-        .await?)
+    let mut first_error = let_go(relay, me, view.label()).await.err();
+    match relay.mailboxes(me).await {
+        Ok(labels) => {
+            for label in labels {
+                if let Err(error) = let_go(relay, me, label).await {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        Err(error) => {
+            first_error.get_or_insert(error);
+        }
+    }
+    let is_elsewhere =
+        |before: &&ViewMaterial| !super::same_relay(&before.relay.url, relay.base_url());
+    for before in view.earlier().into_iter().filter(is_elsewhere) {
+        let there = relay.at(&before.relay.url);
+        if let Err(error) = let_go(&there, me, before.label()).await {
+            tracing::debug!("unlinking in an earlier mailbox: {error}");
+        }
+    }
+    first_error.map_or(Ok(()), |error| Err(error.into()))
+}
+
+async fn let_go(
+    relay: &RelayClient,
+    me: &Identity,
+    label: MailboxId,
+) -> Result<(), RelayClientError> {
+    match relay.revoke_reader(me, label, me.public().sig_pk).await {
+        Err(RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. }) => {
+            Ok(())
+        }
+        other => other,
+    }
 }
