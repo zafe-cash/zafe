@@ -46,6 +46,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   final _nameFocus = FocusNode();
   final _myName = TextEditingController();
   final _myNameFocus = FocusNode();
+  late final _sizes = rust_vault.vaultSizes();
   int _members = 3;
   int _threshold = 2;
   bool _busy = false;
@@ -246,8 +247,8 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               _Stepper(
                 label: 'Signers',
                 value: _members,
-                min: 2,
-                max: 15,
+                min: _sizes.fewestMembers,
+                max: _sizes.mostMembers,
                 onChanged: (v) => setState(() {
                   _members = v;
                   if (_threshold > v) _threshold = v;

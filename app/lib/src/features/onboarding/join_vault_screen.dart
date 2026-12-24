@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout/mobile/zafe_screen.dart';
+import '../../core/storage/old_vault.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
@@ -227,7 +228,8 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           Text(
             rust_link.isLinkCode(text: _invite.text)
                 ? kLinkCodeElsewhere
-                : 'This doesn\'t look like a Zafe invite.',
+                : oldCodeMessage(_invite.text) ??
+                      'This doesn\'t look like a Zafe invite.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.destructive,
             ),

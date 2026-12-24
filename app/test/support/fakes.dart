@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -442,6 +443,14 @@ class FakeApi implements RustLibApi {
     ],
     wordsConfirmed: confirmedWords.isNotEmpty,
   );
+
+  @override
+  rust.VaultSizes crateApiVaultVaultSizes() =>
+      const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
+
+  @override
+  bool crateApiOldVaultIsOldBackup({required List<int> data}) =>
+      utf8.decode(data).startsWith('zafe-backup-v1:WkFGRUJBSw');
 
   @override
   rust.InviteInfo crateApiVaultParseInvite({required String invite}) {

@@ -14,6 +14,7 @@ class ZafeScreen extends StatefulWidget {
     this.bottom,
     this.onBack,
     this.showBack = true,
+    this.nav,
   });
 
   final String title;
@@ -21,6 +22,7 @@ class ZafeScreen extends StatefulWidget {
   final Widget? bottom;
   final VoidCallback? onBack;
   final bool showBack;
+  final Widget? nav;
 
   static const double pinBottomHeight = 360;
   static const double largeTextScale = 1.3;
@@ -65,14 +67,17 @@ class _ZafeScreenState extends State<ZafeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            MobileTopNav.back(
-              title: widget.title,
-              titleMaxLines: large ? 2 : 1,
-              height: large ? kMobileTopNavHeight + 60 : kMobileTopNavHeight,
-              onBack: widget.showBack
-                  ? (widget.onBack ?? () => context.pop())
-                  : null,
-            ),
+            widget.nav ??
+                MobileTopNav.back(
+                  title: widget.title,
+                  titleMaxLines: large ? 2 : 1,
+                  height: large
+                      ? kMobileTopNavHeight + 60
+                      : kMobileTopNavHeight,
+                  onBack: widget.showBack
+                      ? (widget.onBack ?? () => context.pop())
+                      : null,
+                ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {

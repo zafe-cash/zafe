@@ -49,7 +49,9 @@ import 'providers/theme_mode_provider.dart';
 import 'notifications/vault_updates.dart'
     show kReceivedPrefix, kUnapprovedPrefix;
 import 'notifications/vault_watch.dart';
+import 'core/storage/old_vault.dart' show kLastOldVersion;
 import 'features/vaults/manage_vaults_screen.dart';
+import 'features/vaults/old_vault_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
 import 'features/settings/computer_password_screen.dart';
@@ -66,12 +68,7 @@ import 'features/link/link_records.dart'
 import 'features/link/link_screens.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
-  final vault = ref.read(vaultProvider);
-  final initial = vault.hasVault
-      ? '/home'
-      : vault.isSettingUp
-      ? '/setup'
-      : '/welcome';
+  final initial = ref.read(vaultProvider).landing;
 
   Page<void> page(Widget child, {bool desk = false}) => isDesktopPlatform
       ? DeskRoutePage(child: desk ? child : DeskLegacyPage(child: child))
@@ -85,11 +82,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
     notificationTaps.value = null;
     final (vaultId, proposalId) = ids;
     final vaults = ref.read(vaultProvider);
+    if (vaults.vaults.any((v) => v.id == vaultId && v.old != null)) {
+      await ref.read(vaultProvider.notifier).showVault(vaultId);
+      router.go('/old-vault');
+      return;
+    }
     if (proposalId == kSetupPayload) {
       if (!vaults.vaults.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
-      final settingUp = ref.read(vaultProvider).isSettingUp;
-      router.go(settingUp ? '/setup' : '/home');
+      router.go(ref.read(vaultProvider).landing);
       return;
     }
     if (!vaults.vaults.any((v) => v.id == vaultId && v.ready)) return;
@@ -157,13 +158,17 @@ final _routerProvider = Provider<GoRouter>((ref) {
     } catch (_) {}
     final target = vaults.vaults.where((v) => v.id == vaultId && v.ready);
     if (target.isEmpty) {
+      final old = vaults.vaults.any((v) => v.id == vaultId && v.old != null);
       ref
           .read(appNoticesProvider.notifier)
           .show(
             AppNotice(
               id: 'move-link',
               title: 'Move link',
-              body: 'This link is for a vault that isn\'t on $thisDevice.',
+              body: old
+                  ? 'This link is for a vault made with an earlier Zafe. '
+                        'Open it in Zafe $kLastOldVersion.'
+                  : 'This link is for a vault that isn\'t on $thisDevice.',
             ),
           );
       return;
@@ -451,6 +456,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ],
     ),
     GoRoute(
+      path: '/old-vault',
+      pageBuilder: (_, _) => page(const OldVaultScreen()),
+    ),
+    GoRoute(
       path: '/vaults',
       pageBuilder: (_, _) => page(const ManageVaultsScreen()),
     ),
@@ -548,10 +557,16 @@ final _routerProvider = Provider<GoRouter>((ref) {
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
         return null;
       }
-      if (vault.hasVault && !inVault) return '/home';
-      if (!vault.hasVault && inVault) {
-        return vault.isSettingUp ? '/setup' : '/welcome';
+      if (vault.old != null) {
+        final here =
+            loc == '/old-vault' ||
+            loc == '/vaults' ||
+            (loc == '/export' && vault.old!.canBackUp);
+        return here ? null : '/old-vault';
       }
+      if (loc == '/old-vault') return vault.landing;
+      if (vault.hasVault && !inVault) return '/home';
+      if (!vault.hasVault && inVault) return vault.landing;
       return null;
     },
     routes: isDesktopPlatform ? desktopRoutes(routes) : routes,

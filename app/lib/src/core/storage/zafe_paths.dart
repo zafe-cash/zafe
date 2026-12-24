@@ -55,4 +55,27 @@ class ZafePaths {
     final log = File('$logDir/$vaultId.log');
     if (await log.exists()) await log.delete();
   }
+
+  Future<void> deleteOldVault(String vaultId) async {
+    await deleteVault(vaultId);
+    await _deleteNamed(dbDir, 'vault-$vaultId.sqlite');
+    await _deleteNamed(logDir, '$vaultId.');
+  }
+
+  Future<void> deleteOldRecovery() async {
+    final dir = Directory('$_support/recovery');
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
+  static Future<void> _deleteNamed(String dir, String prefix) async {
+    if (!await Directory(dir).exists()) return;
+    final found = [
+      await for (final entry in Directory(dir).list())
+        if (entry.path.split(Platform.pathSeparator).last.startsWith(prefix))
+          entry,
+    ];
+    for (final entry in found) {
+      await entry.delete(recursive: true);
+    }
+  }
 }

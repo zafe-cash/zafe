@@ -221,6 +221,10 @@ class FakeApi implements RustLibApi {
   int crateApiPaymentsMemoLength({required String memo}) => memo.length;
 
   @override
+  rust.VaultSizes crateApiVaultVaultSizes() =>
+      const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName.toString();
     if (name.contains('WatchVault')) return const Stream<Never>.empty();
