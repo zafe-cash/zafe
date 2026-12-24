@@ -147,6 +147,14 @@ they do, anything left at O's address can be moved later ("late money"). If they
   moved.
 - An approval signs every payment of the set, also one whose coin is already spent; the signature is then
   simply never used. So **a set stays signable after it lost a coin** and still reaches k.
+- An app signs only a set that is one payment per coin (`MoveTerms.one_coin_each`), whoever built it. A
+  set that merges coins would lose them all to one cancel.
+- An app signs a set only while at least a quarter of a day of signing time is left
+  (`LEAST_SIGNING_BLOCKS`, 864 blocks, six hours): before the set expires, or with a policy before the
+  last block that leaves the full delay. A set built by an app has a day, so it is signed in its first
+  18 hours. A member who logs sets that are about to run out gets no signature on them. What one member
+  can still cost: the taps made on a set of theirs that had six hours or more left and that the others
+  didn't finish in that time.
 - A set is judged as of its place in the log: a payment logged after it counts against it only with k
   approvals, and a cancel asked after it doesn't count. A coin that arrived after the set was built, or
   after this phone first saw it, may stay out. An app signs an existing set that passes before it builds
@@ -155,7 +163,8 @@ they do, anything left at O's address can be moved later ("late money"). If they
   same transaction, and a signature given through one set counts for the other.
 - The change is **done** when a payment of a set with k approvals is mined. It is also done when every
   coin of such a set was spent by something else, 30 blocks deep, and the set's date has passed (at once
-  without a policy): the k members approved the change, and the coins that were taken away follow as late
+  without a policy), as long as the server's height hasn't run ahead of its clock since this phone last
+  read it (`ChainView.runs_ahead`; nothing mined proves the date in this case): the k members approved the change, and the coins that were taken away follow as late
   money. It is not done that way if k members called it off.
 
 **Fewer than k of O's members stay.**
@@ -174,7 +183,9 @@ policy every payment of a move waits the full delay.
 
 **Any one member can cancel a payment that can still go out, always.** Apps sign a cancel when a member
 taps it, and complete every cancel someone asked for, whatever a change says and whoever asked. There is
-no case in which an app refuses.
+no case in which an app refuses, and none in which it holds back: a payment its proposer made afterwards
+doesn't count as a correction that makes the cancel unnecessary. Paying again waits for the cancel
+instead (`PayError::CancelFirst`, which names the payment), and works from the block that mines it.
 
 A cancel spends the largest coin of the payment and returns it as one coin, so it takes that coin away
 from a move:
@@ -191,23 +202,35 @@ The owner decided (2026-12-24): members who left never help to move money, and a
 money doesn't start.
 
 One rule, checked when a change is proposed and at every signature of it (again if the log moved on
-before the signature got in), from the chain and the logs, for the current address and every earlier
-one. An address counts when the change is what cuts it off: at least its k key holders are members now,
-fewer than its k would be afterwards. For such an address:
+before the signature got in), from the chain and the log, for **the current address** when the change
+cuts it off: fewer than its k members would stay.
 
-1. **Nothing worth moving stays.** The current address: the move must take every coin worth moving that
-   is 30 blocks deep. An earlier address: its late money has to be moved first.
-2. **Nothing can still land there.** No payment may be pending: one with k approvals that can still go
-   out, one whose cancel was asked and isn't settled, or one that is mined or spent but not yet 30 blocks
-   deep (its change, or the cancel's coin, is ours and shallow). In the earlier address's own log too.
+1. **Nothing worth moving stays.** The move must take every coin worth moving that is 30 blocks deep.
+2. **Nothing can still land there.** One function lists it (`Facts::may_land`), from the log and from
+   the chain: a payment with k approvals that can still go out; a payment whose cancel was asked; any
+   payment that is mined, or whose coins were spent by anything, less than 30 blocks ago, whatever the
+   log says about it (a cancel or a payment finished in secret shows only on the chain); and any coin at
+   the address less than 30 blocks deep that one of our own transactions paid.
 
 What isn't counted, so that nobody can hold a change up for good:
 
 - A payment with fewer than k approvals and no cancel asked. The move takes its coins.
-- Coins less than 30 blocks deep that are nobody's change. Someone outside can send one at any moment.
-- Small money: what would stay may be up to **1% of what moves** (for an earlier address, 1% of the
-  current balance). To hold a change up from outside, someone has to give the vault more than 1% of its
-  balance, and it then moves with the rest.
+- Coins less than 30 blocks deep that came from outside. Someone can send one at any moment.
+- Small money: what would stay may be up to **1% of what moves**. To hold a change up from outside,
+  someone has to give the vault more than 1% of its balance, and it then moves with the rest.
+
+**Money at an earlier address warns and doesn't block** (the owner's decision, 2026-12-24: "warn, then
+allow"). The example put to the owner: 100 ZEC in the vault, 2 ZEC later sent to its first address,
+Ravi's signature needed to move it, and Ravi is the one being removed. If that blocked, Ravi could block
+his own removal for good. So the change goes ahead and every signer is told first: the preview and the
+change list each earlier address this change cuts off, with the amount there (`stuck_at_earlier`; the
+bridge's `stuck_at_old_addresses` and `stuck_at_old_zat`), apart from what would be stuck at the current
+address. The approval carries the amount its person saw (`Desk::approve_change_seeing`, bridge
+`approve_member_change_seeing`); if more is there now, it is refused with the new amount
+(`PayError::StuckAtOldAddresses`, `ZafeErrorKind::StuckAmountChanged`) and the person looks again. A
+payment still waiting in an earlier vault's log is treated the same way and doesn't block: a member who
+is leaving could log one there again and again, so blocking on it would not be bounded. Its coins are in
+the amount shown.
 
 When the rule fails the app refuses with what is in the way (`PayError::PaymentsInTheWay(InTheWay)`), a
 list of items, each with a kind, the payment or address, an amount, a state and, when waiting is all that
@@ -218,7 +241,6 @@ is left, the block from which it no longer counts:
 | `Payment` | `CanGoOut`: it has k approvals | cancel it (any one member), or wait until it is paid |
 | `Payment` | `BeingCancelled`: its cancel was asked | wait; apps complete the cancel |
 | `Payment` | `Settling`: mined or spent, not yet 30 blocks deep | wait until `clear_at` |
-| `EarlierMoney` | `MoveItFirst`: money at an earlier address | move the late money |
 | `TooManyCoins` | `CombineCoins`: more than fits one transaction | combine coins, then wait 30 blocks |
 
 The bridge gives the same list before proposing (`preview_member_change`, with `everyone_must_approve`,
@@ -235,8 +257,9 @@ is pending for 30 blocks like any payment. One round turns c coins into c divide
 up: 64 coins take one round for a 2 of 3 (18 at a time) or a 3 of 5 (12), three for a 10 of 10 (3 at a
 time); 200 coins take one, two and four rounds.
 
-What still can't be moved, and is reported and not prevented: money sent to an old address after the
-change by someone outside, and coins under the 1% bound. `ChangeView.late_coins_can_follow` and
+What still can't be moved, and is reported and not prevented: money at an earlier address that the
+change cuts off, money sent to an old address after the change by someone outside, and coins under the
+1% bound. `ChangeView.late_coins_can_follow` and
 `stuck_if_approved` say it before, `Overview.stuck` and `LateCoinsInfo.is_stuck` after.
 
 ## A new member before the change is done
@@ -245,19 +268,43 @@ A new member's phone holds the new vault from the moment it is formed, days befo
 not a member of the old vault and can't read its log, so it learns the rest in two ways:
 
 - **From the chain** (`Desk::is_in_effect`, bridge `seat_in_effect`): the new address holds a coin that a
-  transaction spending an old address paid. That takes k signatures of old keys, so nobody fewer can fake
-  it. Until then the phone should show "not a signer yet" and not offer the address.
+  transaction spending an old address paid (that takes k signatures of old keys), or any coin that is 30
+  blocks deep. The second is for a vault that changed members while empty: there is no move to see, and
+  once money sits at the new address there is nothing left to protect by hiding it. Until then the phone
+  should show "not a signer yet" and not offer the address. A phone that switched from the old vault
+  itself is always in effect.
 - **From the room** (`join::what_the_room_says`, bridge `join_room_says`): each old member's app posts one
   signed note when it sees the change done, or over (taken back, or the vault changed members another
-  way). The phone gets who said which, and `is_done` once as many old members as the new k said done
-  (all of them, if the new vault needs every member).
+  way). Only notes from members of the new vault as the proposer signed it count, the proposer's too;
+  anyone else in the room is ignored. The phone gets who said which, and `is_done` once as many of them
+  as the new k said done (all the others, if the new vault needs every member). For an empty vault this
+  is the sign to wait for.
 
 What can be faked: the server can withhold room notes, so the phone goes on waiting; it can't forge them.
 One dishonest old member can say "over" for a change that goes ahead, or "done" for one that doesn't; the
-phone shows who said it, and "done" counts only with enough of them. A change that is done without any
+phone shows who said it, and "done" counts only with enough of them. One dishonest member, or anyone
+else, can send a coin to the new address before the change is approved; 30 blocks later the phone shows
+the vault as in effect, with that coin in it. A change that is done without any
 coin moving (an empty vault, or every coin taken by cancels) shows on the chain only when the first money
 arrives; the room is the only earlier sign. A lapsed change says nothing, because it can still be approved
 again.
+
+## After the switch: the old vault stays open
+
+A payment of the old vault can still be waiting when the phones switch: one that held its coin out of the
+move, or one proposed after the move was built, whose date is then later than the move's. So the switch
+doesn't close the old vault:
+
+- Every sync of the new vault opens the old one too while any payment there can still go out
+  (`Desk::resend_earlier`): it completes cancels, sends what is due and sends a move again after a
+  reorganisation.
+- Any one member who holds a key there cancels such a payment from the new vault's desk (`Desk::cancel`
+  with the old payment's ID), and the others' apps complete it. Members who left keep their old desk and
+  do the same.
+- The overview lists these payments with the new vault's (`PaymentView.is_at_an_earlier_address`; the
+  bridge gives their IDs through `payments_at_the_old_address`), with their date and their cancel.
+
+Only the vault just before the current one is kept open like this.
 
 ## What stops, and when
 
@@ -265,7 +312,8 @@ again.
 - Approved and able to be mined, or approved and waiting for its date: apps refuse new payments,
   approvals of payments, policy changes and other member changes. They still sign cancels, and a payment
   back to O that replaces the move (calling it off takes k; with one payment per coin that is one payment
-  back per `most_coins_at_once` coins, all signed in one tap).
+  back per `most_coins_at_once` coins, all signed in one tap, against the approved set that can still
+  move, also after a lapse and a second approval).
 - Done: apps refuse everything on O except cancelling a payment that still waits.
 
 One member can never cancel a change. Before others sign, the proposer takes it back. After that it takes
@@ -403,10 +451,10 @@ Every step reads the log, the room and files on the phone, and can be repeated.
 `left_behind` (everything else at the old address), and `late_coins_can_follow`. Tested with a vault of
 142.3748 ZEC and a waiting payment of 80 ZEC from a 100 ZEC coin (`tests/members.rs`):
 
-- **The payment has k approvals.** 42.3748 ZEC moves, 100 ZEC stays. The payment goes out on its own date,
-  which is never after the move's (the move was built later and waits as long), so the phones are still on
-  the old vault and whichever opens first
-  sends it, a leaver's too. Its change, just under 20 ZEC, lands at the old address as late coins. It is
+- **The payment has k approvals.** 42.3748 ZEC moves, 100 ZEC stays. The payment goes out on its own date.
+  That is before the move's when the payment was proposed first, and after it when the payment was
+  proposed after the move was built; then the phones have switched, and they send it, or cancel it, from
+  the old vault they keep open ("After the switch: the old vault stays open"). A leaver's app sends it too. Its change, just under 20 ZEC, lands at the old address as late coins. It is
   not moved by itself: a current member taps, and k of the old members among the current ones sign.
   If one member cancels the payment instead, the whole 100 ZEC comes back to the old address the same way.
   All of this is for a change that keeps at least the old k members.
@@ -515,9 +563,15 @@ alert for spends from before the first coin reached N.
   alone ("What members who are leaving can still do").
 - A payment's change comes back as up to four coins, and a cancel built by other software may split its
   coin in four as well, so a vault's coins multiply with use.
-- A payment with fewer than k approvals in the log, one of them an honest member's, that k − 1 members
-  complete in secret: when too few old members stay and it is mined before the move, the move fails; if
-  it was mined before the set was built its change is counted (shallow change of our own blocks).
+- Money at an earlier address that a change cuts off is stuck after it; the signers are warned with the
+  amount and the change goes ahead (decided 2026-12-24).
+- Only the vault just before the current one stays open after a switch. A payment still waiting two
+  vaults back isn't synced or cancellable from the app.
+- A new member's phone takes any coin 30 blocks deep at the new address as the sign that the vault is in
+  effect, and anyone can send one.
+- The second way a change is done rests on the server's height when nothing is mined. A server that lies
+  about the height and the time together, on a network where the app checks the clock, is caught by that
+  check; on regtest only the pace check applies.
 - A change done because every coin of its approved set was taken moves no coin by itself: the members
   move the late money afterwards, with k taps and no delay.
 - One member proposes at most 20 changes in one vault, for good. A vault whose members each used theirs

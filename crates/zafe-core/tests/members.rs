@@ -5733,6 +5733,61 @@ async fn a_cancel_finished_in_secret(seed: u64, dice: &mut StdRng) {
     );
 }
 
+async fn their_short_set(member: &mut Member, change: [u8; 32], life: u32) {
+    let state = member.state().await;
+    let formed = state.change(&change).unwrap().formed.clone().unwrap();
+    let bench = Bench::of(member, None, life).await;
+    let timing = Timing {
+        tip: bench.tip,
+        window: life,
+        delay: None,
+    };
+    let to = formed.next.vault();
+    let proposals = zafe_bonsai::payment::propose_move(
+        &bench.chain,
+        &bench.vault,
+        to,
+        &bench.coins,
+        &timing,
+        &mut zrng(),
+    )
+    .unwrap();
+    let seed = member_seed(&member.id);
+    let ids: Vec<TxId> = proposals.iter().map(|proposal| proposal.id).collect();
+    let pczts: Vec<Vec<u8>> = proposals
+        .into_iter()
+        .map(|proposal| proposal.pczt)
+        .collect();
+    let approvals = zafe_bonsai::approve::approve_move(
+        &bench.view(),
+        &pczts,
+        &formed.next,
+        &[],
+        bench.tip.height,
+        &seed,
+    )
+    .unwrap();
+    let statement = zafe_bonsai::members::sign_members(
+        &seed,
+        &bench.vault,
+        &state.vault_hash,
+        &formed.vault_hash,
+        &ids,
+    )
+    .unwrap();
+    let event = VaultEvent::ChangeMove {
+        change,
+        pczts,
+        replaces: Vec::new(),
+        approval: ChangeSigned {
+            statement: statement.signature,
+            payments: approvals.iter().map(|approval| approval.encode()).collect(),
+        },
+        at: NOW,
+    };
+    member.log(&event).await.unwrap();
+}
+
 async fn sets_that_run_out(seed: u64, dice: &mut StdRng) {
     let mut world = world((3, 5), 2000 + seed, None, &[30 * ZEC, 20 * ZEC]).await;
     world.chain.mine(31);
@@ -5742,7 +5797,7 @@ async fn sets_that_run_out(seed: u64, dice: &mut StdRng) {
     let (life, apart) = (dice.gen_range(15..200), dice.gen_range(20..60));
     let mut taps = 0;
     for tap in 0..8 {
-        log_a_set(&mut world.members[4], change, life, &[]).await;
+        their_short_set(&mut world.members[4], change, life).await;
         let tapped = world.members[tap % 4].approve_change(change).await;
         taps += usize::from(tapped.is_ok());
         let status = world.members[0].change(change).await;
