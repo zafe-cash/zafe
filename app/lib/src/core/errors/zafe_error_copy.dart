@@ -124,6 +124,8 @@ String zafeErrorMessage(
     ZafeErrorKind.notEnoughFunds =>
       'Not enough available for this payment and its fee.',
     ZafeErrorKind.paymentOver => _sentence(error.message),
+    ZafeErrorKind.paymentsInTheWay =>
+      'Cancel or wait for the waiting payment first.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||
@@ -135,6 +137,11 @@ String zafeErrorMessage(
     ZafeErrorKind.other => fallback,
   };
 }
+
+List<String> paymentsInTheWay(ZafeError error) =>
+    error.kind == ZafeErrorKind.paymentsInTheWay
+    ? error.message.split(' ').where((id) => id.isNotEmpty).toList()
+    : const [];
 
 String _host(String url) => Uri.tryParse(url)?.authority ?? url;
 

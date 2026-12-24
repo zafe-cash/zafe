@@ -9,7 +9,7 @@ use zafe_bonsai::{
 
 use crate::{
     chain_access::{ChainServer, ChainView},
-    changes::{Candidate, ChangeStatus},
+    changes::{Candidate, ChangeStatus, LateCoins},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -112,6 +112,7 @@ pub struct Overview {
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
     pub unapproved: Vec<(TxId, u32)>,
+    pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
 }
@@ -412,6 +413,11 @@ impl Overview {
                 .collect(),
             received,
             unapproved,
+            stuck: desk
+                .late_coins()?
+                .into_iter()
+                .filter(|late| late.holders < usize::from(late.required))
+                .collect(),
             on_chain,
             rows,
         })
@@ -472,6 +478,7 @@ pub struct ChangeView {
     pub moving: u64,
     pub left_behind: u64,
     pub late_coins_can_follow: bool,
+    pub stuck_if_approved: u64,
     pub can_take_back: bool,
     pub action: ChangeAction,
 }
@@ -658,6 +665,10 @@ fn change_view<S: ChainServer>(
         moving,
         left_behind,
         late_coins_can_follow: staying.len() >= usize::from(old.threshold),
+        stuck_if_approved: match staying.len() >= usize::from(old.threshold) {
+            true => 0,
+            false => left_behind,
+        },
         can_take_back: change.author == me
             && !change.taken_back
             && matches!(status, ChangeStatus::Gathering | ChangeStatus::Formed)

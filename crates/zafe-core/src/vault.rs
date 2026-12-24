@@ -58,6 +58,30 @@ pub fn next_label(key: &LogKey) -> zafe_proto::MailboxId {
     hash[..16].try_into().expect("16 bytes")
 }
 
+const FORMED_DOMAIN: &[u8] = b"Zafe change of members: formed v1";
+pub const MOST_PROPOSALS_EACH: u32 = zafe_bonsai::keys::SETS_AHEAD;
+
+pub fn formed_message(
+    change: &[u8; 32],
+    next_vault_hash: &[u8; 32],
+    log_key_hash: &[u8; 32],
+) -> Vec<u8> {
+    [
+        FORMED_DOMAIN,
+        change.as_slice(),
+        &next_vault_id(change),
+        next_vault_hash,
+        log_key_hash,
+    ]
+    .concat()
+}
+
+struct SealedKeys {
+    log_key_hash: [u8; 32],
+    keys: Vec<([u8; 32], Vec<u8>)>,
+    vouch: Vec<u8>,
+}
+
 pub fn moves_id(change: &[u8; 32], payments: &[TxId]) -> [u8; 32] {
     let mut parts: Vec<&[u8]> = vec![change];
     parts.extend(payments.iter().map(|payment| payment.as_ref().as_slice()));
@@ -146,6 +170,7 @@ pub struct VaultDescriptor {
     pub previous: Option<[u8; 32]>,
     pub earlier: Vec<Vec<u8>>,
     pub sets_used: u32,
+    pub sets_limit: u32,
 }
 
 impl VaultDescriptor {
@@ -172,6 +197,7 @@ impl VaultDescriptor {
             previous: None,
             earlier: Vec::new(),
             sets_used: FIRST_SET,
+            sets_limit: FIRST_SET,
         };
         descriptor.policy_hash = descriptor.build_vault()?.policy_hash();
         Ok(descriptor)
@@ -230,7 +256,10 @@ impl VaultDescriptor {
             .map(|policy| Vault::from_policy_bytes(network, policy).map_err(|error| bad(&error)))
             .collect::<Result<Vec<_>, _>>()?;
         let sets: Vec<u32> = vaults.iter().map(Vault::set).chain([self.set]).collect();
-        if !sets.windows(2).all(|pair| pair[0] < pair[1]) || self.sets_used < self.set {
+        if !sets.windows(2).all(|pair| pair[0] < pair[1])
+            || self.sets_used < self.set
+            || self.sets_limit < self.sets_used
+        {
             return Err(bad(&"the earlier member sets are out of order"));
         }
         if self.previous.is_some() == vaults.is_empty() {
@@ -325,6 +354,7 @@ pub enum VaultEvent {
         joiners: Vec<Joiner>,
         log_key_hash: [u8; 32],
         keys: Vec<([u8; 32], Vec<u8>)>,
+        vouch: Vec<u8>,
         at: u64,
     },
     ChangeReady {
@@ -407,6 +437,7 @@ pub struct Formed {
     pub joiners: Vec<Joiner>,
     pub log_key_hash: [u8; 32],
     pub keys: Vec<([u8; 32], Vec<u8>)>,
+    pub vouch: Vec<u8>,
     pub sent_again: Vec<KeySentAgain>,
     pub ready: Vec<MemberId>,
 }
@@ -585,6 +616,7 @@ pub struct LoggedPayment {
     pub steps: Vec<Step>,
     pub live: Live,
     pub vault: Arc<Vault>,
+    pub held_at: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -605,12 +637,24 @@ pub struct Step {
 }
 
 impl LoggedPayment {
-    fn note_cancel(&mut self) {
+    fn note_hold(&mut self, index: u64) {
         let required = usize::from(self.vault.required());
         let signed_by_another = self.live.approved_by_another();
-        self.live.cancel_under_way = self.cancel.as_ref().is_some_and(|cancel| {
+        let is_held = self.cancel.as_ref().is_some_and(|cancel| {
             cancel.signatures.len() >= required || (cancel.asked_by.is_some() && signed_by_another)
         });
+        if is_held {
+            self.held_at.get_or_insert(index);
+        }
+        self.live.stays_out_of_moves = self.held_at.is_some();
+    }
+
+    pub fn is_fully_approved(&self) -> bool {
+        self.live.approvers.len() >= usize::from(self.vault.required())
+    }
+
+    pub fn held_before(&self, index: u64) -> bool {
+        self.is_fully_approved() || self.held_at.is_some_and(|held| held < index)
     }
 
     fn note(&mut self, kind: StepKind, author: [u8; 32], at: u64) {
@@ -912,7 +956,7 @@ impl VaultState {
                 };
                 cancel.asked_by.get_or_insert(author);
                 payment.note(kind, author, at);
-                payment.note_cancel();
+                payment.note_hold(index);
             }
             VaultEvent::Decline { payment, at } => {
                 let signer = self.signer_of(index, &author, &payment)?;
@@ -1010,8 +1054,16 @@ impl VaultState {
                 joiners,
                 log_key_hash,
                 keys,
+                vouch,
                 ..
-            } => self.form_change(index, &author, &change, joiners, log_key_hash, keys)?,
+            } => {
+                let sealed = SealedKeys {
+                    log_key_hash,
+                    keys,
+                    vouch,
+                };
+                self.form_change(index, &author, &change, joiners, sealed)?;
+            }
             VaultEvent::ChangeReady {
                 change,
                 member,
@@ -1059,8 +1111,7 @@ impl VaultState {
                 ..
             } => self.approve_change(index, &own_key, &change, &moves, &approval)?,
             VaultEvent::SetsUsed { up_to } => {
-                let most = self.sets_used.saturating_add(zafe_bonsai::keys::SETS_AHEAD);
-                if up_to <= self.sets_used || up_to > most {
+                if up_to <= self.sets_used || up_to > self.descriptor.sets_limit {
                     return Err(VaultError::BadChange(index, "the set numbers used".into()));
                 }
                 self.sets_used = up_to;
@@ -1080,12 +1131,26 @@ impl VaultState {
                     ));
                 }
                 let formed = self.formed_mut(index, &change)?;
+                let mut is_new = false;
                 for (to, sealed) in keys {
-                    formed.sent_again.push(KeySentAgain {
-                        from: author,
-                        to,
-                        sealed,
-                    });
+                    let is_known = formed
+                        .sent_again
+                        .iter()
+                        .any(|sent| sent.from == author && sent.to == to);
+                    if !is_known {
+                        is_new = true;
+                        formed.sent_again.push(KeySentAgain {
+                            from: author,
+                            to,
+                            sealed,
+                        });
+                    }
+                }
+                if !is_new {
+                    return Err(VaultError::BadChange(
+                        index,
+                        "this member sent these members the log key before".into(),
+                    ));
                 }
             }
             VaultEvent::ChangeTakeBack { change, .. } => {
@@ -1202,6 +1267,14 @@ impl VaultState {
         if self.sets_used.checked_add(1) != Some(terms.set) {
             return Err(bad("the set number"));
         }
+        let proposed = self
+            .changes
+            .iter()
+            .filter(|change| change.author == author)
+            .count();
+        if u32::try_from(proposed).map_or(true, |proposed| proposed >= MOST_PROPOSALS_EACH) {
+            return Err(bad("this member proposed too many changes of this vault"));
+        }
         if terms.room.is_some() != (terms.joining > 0) {
             return Err(bad("the room"));
         }
@@ -1235,14 +1308,68 @@ impl VaultState {
         author: &[u8; 32],
         id: &[u8; 32],
         joiners: Vec<Joiner>,
-        log_key_hash: [u8; 32],
-        keys: Vec<([u8; 32], Vec<u8>)>,
+        sealed: SealedKeys,
     ) -> Result<(), VaultError> {
+        let bad = |why: &dyn core::fmt::Display| VaultError::BadChange(index, why.to_string());
+        let SealedKeys {
+            log_key_hash,
+            keys,
+            vouch,
+        } = sealed;
+        let position = self.change_position(index, id)?;
+        let change = &self.changes[position];
+        if change.author != *author {
+            return Err(bad(&"not the proposer's to form"));
+        }
+        let (descriptor, vault_hash, next) = self.next_vault(index, id, &joiners)?;
+        let mut sealed_to: Vec<[u8; 32]> = keys.iter().map(|(pk, _)| *pk).collect();
+        sealed_to.sort();
+        let mut staying: Vec<[u8; 32]> = self
+            .descriptor
+            .members
+            .iter()
+            .map(|member| member.identity.sig_pk)
+            .filter(|pk| change.stays(pk))
+            .collect();
+        staying.sort();
+        if sealed_to != staying {
+            return Err(bad(
+                &"the log key isn't sealed to exactly the staying members",
+            ));
+        }
+        let message = formed_message(id, &vault_hash, &log_key_hash);
+        let is_vouched = self
+            .descriptor
+            .member(author)
+            .is_some_and(|proposer| proposer.identity.verify(&message, &vouch).is_ok());
+        if !is_vouched {
+            return Err(bad(&"the proposer didn't sign the new vault"));
+        }
+        self.changes[position].formed = Some(Formed {
+            descriptor,
+            vault_hash,
+            next,
+            joiners,
+            log_key_hash,
+            keys,
+            vouch,
+            sent_again: Vec::new(),
+            ready: Vec::new(),
+        });
+        Ok(())
+    }
+
+    pub fn next_vault(
+        &self,
+        index: u64,
+        id: &[u8; 32],
+        joiners: &[Joiner],
+    ) -> Result<(VaultDescriptor, [u8; 32], NextSet), VaultError> {
         let bad = |why: &dyn core::fmt::Display| VaultError::BadChange(index, why.to_string());
         let position = self.change_position(index, id)?;
         let change = &self.changes[position];
-        if change.author != *author || change.formed.is_some() || change.taken_back {
-            return Err(bad(&"not the proposer's to form"));
+        if change.formed.is_some() || change.taken_back {
+            return Err(bad(&"not open to form"));
         }
         let terms = &change.terms;
         if joiners.len() != usize::from(terms.joining) {
@@ -1279,17 +1406,7 @@ impl VaultState {
                 pq_key: member.pq_key.clone(),
             });
         }
-        let stayers: Vec<[u8; 32]> = members.iter().map(|m| m.identity.sig_pk).collect();
-        let mut sealed_to: Vec<[u8; 32]> = keys.iter().map(|(pk, _)| *pk).collect();
-        sealed_to.sort();
-        let mut expected = stayers.clone();
-        expected.sort();
-        if sealed_to != expected {
-            return Err(bad(
-                &"the log key isn't sealed to exactly the staying members",
-            ));
-        }
-        for joiner in &joiners {
+        for joiner in joiners {
             let pk = joiner.identity.sig_pk;
             let known = members.iter().any(|m| m.identity.sig_pk == pk)
                 || self.descriptor.member(&pk).is_some();
@@ -1332,23 +1449,21 @@ impl VaultState {
             previous: Some(self.vault_hash),
             earlier,
             sets_used: self.sets_used,
+            sets_limit: self.sets_limit(),
         };
         let vault = descriptor.build_vault().map_err(|error| bad(&error))?;
         descriptor.policy_hash = vault.policy_hash();
         let next = NextSet::review(&self.vault, vault, &self.keys_ahead, self.descriptor.set)
             .map_err(|error| bad(&error))?;
         let vault_hash = descriptor.hash()?;
-        self.changes[position].formed = Some(Formed {
-            descriptor,
-            vault_hash,
-            next,
-            joiners,
-            log_key_hash,
-            keys,
-            sent_again: Vec::new(),
-            ready: Vec::new(),
-        });
-        Ok(())
+        Ok((descriptor, vault_hash, next))
+    }
+
+    pub fn sets_limit(&self) -> u32 {
+        let members = u32::try_from(self.descriptor.members.len()).unwrap_or(u32::MAX);
+        self.descriptor
+            .sets_limit
+            .saturating_add(members.saturating_mul(MOST_PROPOSALS_EACH))
     }
 
     fn read_signed(
@@ -1480,6 +1595,7 @@ impl VaultState {
                 steps: Vec::new(),
                 live,
                 vault: self.vault.clone(),
+                held_at: None,
             });
         }
         let moved: Vec<CoinId> = payments
@@ -1653,6 +1769,7 @@ impl VaultState {
                 steps: Vec::new(),
                 live,
                 vault,
+                held_at: None,
             }),
         );
         Ok(())
@@ -1702,7 +1819,7 @@ impl VaultState {
         if let (Some(known), Some(signature)) = (&mut payment.cancel, cancel) {
             known.add(signature);
         }
-        payment.note_cancel();
+        payment.note_hold(index);
         payment.declined.retain(|declined| declined != author);
         payment
             .steps

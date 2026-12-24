@@ -23,7 +23,9 @@ use crate::{
     pq::{PqKeys, PqPublic},
     relay_client::RelayClient,
     sas, state_dir,
-    vault::{log_key_hash, next_label, next_vault_id, ChangeTerms, VaultDescriptor},
+    vault::{
+        formed_message, log_key_hash, next_label, next_vault_id, ChangeTerms, VaultDescriptor,
+    },
 };
 
 pub const ROOM_PLACES: u16 = 64;
@@ -90,6 +92,7 @@ pub(crate) enum ChangeMessage {
         log_key_epoch: u32,
         log_key: [u8; 32],
         create_token: Option<String>,
+        vouch: Vec<u8>,
     },
     Ready {
         signature: Vec<u8>,
@@ -346,22 +349,31 @@ pub async fn join_step<R: RngCore + CryptoRng>(
                 log_key_epoch,
                 log_key,
                 create_token,
+                vouch,
             } => Some((
                 sender.sig_pk,
                 terms,
                 *descriptor,
                 LogKey::from_bytes(log_key_epoch, log_key),
                 create_token,
+                vouch,
             )),
             _ => None,
+        })
+        .filter(|(_, _, descriptor, log_key, _, vouch)| {
+            descriptor.hash().is_ok_and(|hash| {
+                let message = formed_message(&invite.change, &hash, &log_key_hash(log_key));
+                proposer.identity.verify(&message, vouch).is_ok()
+            })
         })
         .collect();
     offers.sort_by_key(|(sender, ..)| *sender != invite.proposer);
     let mut opened = None;
-    for (_, terms, descriptor, log_key, create_token) in offers {
+    for (sender, terms, descriptor, log_key, create_token, _) in offers {
         if check_formed(me, invite, &record, &terms, &descriptor).is_err() {
             continue;
         }
+        let create_token = create_token.filter(|_| sender == invite.proposer);
         let next_relay = relay.at(&terms.relay_url);
         match Box::pin(read_next_log(&next_relay, me, &descriptor, &log_key)).await {
             Ok(_) => {

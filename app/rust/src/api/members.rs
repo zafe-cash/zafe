@@ -78,6 +78,7 @@ pub struct MemberChangeInfo {
     pub moving_zat: u64,
     pub left_behind_zat: u64,
     pub late_coins_can_follow: bool,
+    pub stuck_if_approved_zat: u64,
     pub can_take_back: bool,
     pub action: MemberChangeAction,
 }
@@ -92,6 +93,7 @@ pub struct LateCoinsInfo {
     pub amount_zat: u64,
     pub holders: u16,
     pub required: u16,
+    pub is_stuck: bool,
 }
 
 pub struct JoinInviteInfo {
@@ -173,6 +175,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         moving_zat: view.moving,
         left_behind_zat: view.left_behind,
         late_coins_can_follow: view.late_coins_can_follow,
+        stuck_if_approved_zat: view.stuck_if_approved,
         can_take_back: view.can_take_back,
         action: match view.action {
             ChangeAction::Nothing => MemberChangeAction::Nothing,
@@ -339,6 +342,7 @@ pub fn late_coins(
                 amount_zat: late.amount,
                 holders: late.holders as u16,
                 required: u16::from(late.required),
+                is_stuck: late.holders < usize::from(late.required),
             })
             .collect())
     })

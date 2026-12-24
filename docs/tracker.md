@@ -28,8 +28,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
       never deleted; no "decline" for a change.
-- [ ] Decide: late coins need k of the old members among the current ones. Should members who left be able
-      to help move them (their apps refuse everything on the old vault today)?
+- [x] Decided 2026-12-24: members who left don't help move late coins. A change that keeps fewer than the
+      old k members is refused while a payment with k approvals could still go out
+      ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money
+      (`ChangeView.stuck_if_approved`, `Overview.stuck`, `LateCoinsInfo.is_stuck`). No screen shows the
+      error `PaymentsInTheWay` or these fields yet.
+- [ ] Decide (k of 3 or more): two members who approved each other's payment before a move was built
+      take the move down with a cancel, which apps complete by rule, and can repeat it
+      ([member-changes.md](member-changes.md) "Weaknesses that remain").
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
 - [x] Emulator run of the redesigned app on regtest (2026-12-24, two CLI members, a 2 TAZ limit): join, back up,

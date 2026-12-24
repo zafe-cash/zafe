@@ -101,6 +101,8 @@ pub enum PayError {
     PolicyChanged,
     #[error("the vault is changing members: wait until that is done or called off")]
     MembersChanging,
+    #[error("payments that can still go out would leave money the remaining members can't move")]
+    PaymentsInTheWay(Vec<TxId>),
     #[error("the vault moved to its new members")]
     Moved,
     #[error("this payment is part of a change of members")]
@@ -397,11 +399,30 @@ impl Facts {
         ignored: &[TxId],
         act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
+        self.view_as_of(state, seed, spends, ignored, None, act)
+    }
+
+    pub(crate) fn view_as_of<T>(
+        &self,
+        state: &VaultState,
+        seed: &MemberSeed,
+        spends: usize,
+        ignored: &[TxId],
+        logged_at: Option<u64>,
+        act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
+    ) -> Result<T, PayError> {
         if self.view.is_off_the_clock {
             return Err(PayError::OffTheClock);
         }
         let mut live = self.live(state);
         live.retain(|payment| !ignored.contains(&payment.id));
+        if let Some(index) = logged_at {
+            live.retain(|payment| {
+                state
+                    .payment(&payment.id)
+                    .is_none_or(|logged| logged.index < index || logged.is_fully_approved())
+            });
+        }
         let coins = self.view.history.coins_of(spends);
         let left = self.view.history.left();
         let nullifiers = self.view.history.nullifiers();
@@ -1397,6 +1418,13 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             | PaymentStatus::Approved => {}
             over => return Err(PayError::Over(over)),
         }
+        let me = self.me.public().sig_pk;
+        if self
+            .facts
+            .is_taken_by_a_move(&self.state, self.find(id)?, Some(&me))
+        {
+            return Err(PayError::MembersChanging);
+        }
         if let Some(asked) = self.stop(id, rng).await? {
             return Ok(asked);
         }
@@ -1446,6 +1474,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
                     && !yields_to_a_correction(&self.facts, &self.state, payment)
+                    && !self.facts.is_taken_by_a_move(&self.state, payment, None)
                     && self.facts.is_live(&payment.live)
                     && self.facts.tip() < payment.live.expiry
             })
