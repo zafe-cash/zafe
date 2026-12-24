@@ -186,7 +186,9 @@ void main() {
       'if 2 other signers still have',
       'Nothing on this phone was deleted',
     ]) {
-      expect(find.textContaining(line), findsOneWidget, reason: line);
+      final text = find.textContaining(line);
+      if (text.evaluate().isEmpty) await t.scrollUntilVisible(text, 200);
+      expect(text, findsOneWidget, reason: line);
     }
   });
 

@@ -145,6 +145,9 @@ class OldPhoneApi extends FakeApi {
   }) async => const [];
 
   @override
+  String crateApiVaultIdentityPublicKey({required List<int> seeds}) => 'me';
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     calls.add('${invocation.memberName}');
     return super.noSuchMethod(invocation);
