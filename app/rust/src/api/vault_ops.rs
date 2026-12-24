@@ -327,7 +327,6 @@ fn info_of_spender(spender: Spender) -> SpenderInfo {
 
 fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
     let me = seat.me.public().sig_pk;
-    let descriptor = &seat.material.descriptor;
     let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
     let stage = match payment.stage {
         Stage::Open => ProposalStage::Open,
@@ -367,8 +366,8 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
         } else {
             MyVote::None
         },
-        threshold: descriptor.threshold,
-        rejection_threshold: descriptor.members.len() as u16 + 1 - descriptor.threshold,
+        threshold: u16::from(payment.approvals_needed),
+        rejection_threshold: payment.declines_needed as u16,
         created_at: payment.at,
         txid: matches!(stage, ProposalStage::Sending | ProposalStage::Sent).then(|| id.clone()),
         expiry_height: payment.expiry,

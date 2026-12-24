@@ -187,6 +187,10 @@ async fn receiving_and_paying_read_as_they_happened() {
     assert_eq!(payment.payees, [payee(3 * ZEC)]);
 
     world.members[1].approve(id).await;
+    assert_eq!(world.members[2].stage(id).await, Stage::Approved);
+    world.members[2]
+        .at(async |desk| desk.sync(&mut rng()).await.unwrap())
+        .await;
     assert_eq!(world.members[2].stage(id).await, Stage::Sending);
     world.chain.mine(1);
     let seen = world.members[2].overview().await;
@@ -476,6 +480,10 @@ async fn a_proposed_payment_is_never_reported_as_failed() {
     assert_eq!((payment.stage, payment.approvers.len()), (Stage::Open, 0));
     world.members[0].approve(id).await;
     world.members[1].approve(id).await;
+    assert_eq!(world.members[2].stage(id).await, Stage::Approved);
+    world.members[2]
+        .at(async |desk| desk.sync(&mut rng()).await.unwrap())
+        .await;
     assert_eq!(world.members[2].stage(id).await, Stage::Sending);
 }
 

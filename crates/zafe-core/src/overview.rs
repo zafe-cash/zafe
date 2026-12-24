@@ -57,6 +57,8 @@ pub struct PaymentView {
     pub canceller: Option<[u8; 32]>,
     pub competes_with: Vec<TxId>,
     pub spender: Option<Spender>,
+    pub approvals_needed: u8,
+    pub declines_needed: usize,
     pub settled: Option<ChainFacts>,
     pub sends_at: Option<u32>,
     pub holds: u64,
@@ -114,7 +116,12 @@ pub struct Overview {
     pub rows: Vec<HistoryRow>,
 }
 
-pub fn stage(payment: &LoggedPayment, status: PaymentStatus, spender: Option<Spender>) -> Stage {
+pub fn stage(
+    payment: &LoggedPayment,
+    status: PaymentStatus,
+    spender: Option<Spender>,
+    sent_from_here: bool,
+) -> Stage {
     match status {
         PaymentStatus::Declined => Stage::Declined,
         PaymentStatus::Open => Stage::Open,
@@ -133,7 +140,7 @@ pub fn stage(payment: &LoggedPayment, status: PaymentStatus, spender: Option<Spe
             Stage::Cancelled
         }
         PaymentStatus::Waiting { sends_at } => Stage::Waiting { sends_at },
-        PaymentStatus::Approved if payment.sent.is_some() => Stage::Sending,
+        PaymentStatus::Approved if sent_from_here => Stage::Sending,
         PaymentStatus::Approved => Stage::Approved,
         PaymentStatus::Mined { .. } => Stage::Sent,
         PaymentStatus::NotApprovedInTime => Stage::NotApproved,
@@ -258,8 +265,11 @@ fn view_of<S: ChainServer>(
         author: payment.author,
         at: payment.at,
         payees: payees_of(payment),
-        stage: stage(payment, status, spender),
+        stage: stage(payment, status, spender, desk.sent_from_here(&id)),
         spender,
+        approvals_needed: payment.vault.required(),
+        declines_needed: desk.key_holders(&payment.vault) + 1
+            - usize::from(payment.vault.required()).min(desk.key_holders(&payment.vault)),
         settled: match status {
             PaymentStatus::Mined { height } | PaymentStatus::CoinsSpentElsewhere { height } => {
                 Some(facts_at(desk.chain(), height))
@@ -289,6 +299,11 @@ fn view_of<S: ChainServer>(
                 .competing(&payment.live.coins)
                 .into_iter()
                 .filter(|other| *other != id)
+                .filter(|other| {
+                    state
+                        .payment(other)
+                        .is_some_and(|other| !matches!(other.purpose, Purpose::Move { .. }))
+                })
                 .collect(),
             _ => Vec::new(),
         },
@@ -343,7 +358,10 @@ impl Overview {
                 continue;
             }
             let left = movement.spent.saturating_sub(movement.received);
-            if let Some(cancelled) = state.payment_cancelled_by(&movement.id) {
+            let cancelled = std::iter::once(state)
+                .chain(desk.earlier_states())
+                .find_map(|known| known.payment_cancelled_by(&movement.id));
+            if let Some(cancelled) = cancelled {
                 let mut returned = row(Direction::Sent, 0);
                 returned.proposal = cancelled.live.id.to_string();
                 returned.proposer = cancelled.cancel.as_ref().and_then(|cancel| cancel.asked_by);
@@ -355,7 +373,8 @@ impl Overview {
                 .chain(desk.earlier_states())
                 .find_map(|known| Some((known, known.payment(&movement.id)?)));
             let Some((state, payment)) = logged else {
-                if !desk.predates_this_phone(movement.height) {
+                let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
+                if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
                     unapproved.push((movement.id, movement.height));
                 }
                 rows.push(row(Direction::Sent, left));
@@ -525,28 +544,56 @@ fn change_view<S: ChainServer>(
         .filter(|pk| change.stays(pk))
         .collect();
     let new_members = staying.len() as u16 + change.terms.joining;
-    let required = state.vault.required();
-    let approved = change.approved(required);
+    let settled = desk.settled_set(change);
     let most_signed = change
         .moves
         .iter()
         .rev()
         .max_by_key(|moves| moves.approvers.len());
-    let moves = approved.or(most_signed);
+    let moves = settled.or(most_signed);
     let payments: Vec<&LoggedPayment> = moves
         .iter()
         .flat_map(|moves| &moves.payments)
         .filter_map(|id| state.payment(id))
         .map(|payment| payment.as_ref())
         .collect();
-    let total: u64 = desk.balance()?.total;
-    let moving: u64 = match approved {
-        Some(_) => payments
-            .iter()
-            .flat_map(|payment| &payment.live.values)
-            .sum(),
-        None => desk.would_move()?,
+    let now = desk.coins_now();
+    let is_open = matches!(status, ChangeStatus::Formed | ChangeStatus::Lapsed);
+    let tap = match is_open && !change.taken_back {
+        true => desk.tap(&change.id).ok(),
+        false => None,
     };
+    let (moving, chosen): (u64, Vec<_>) = match (settled, &tap) {
+        (Some(_), _) if !matches!(status, ChangeStatus::Lapsed) => (
+            payments
+                .iter()
+                .flat_map(|payment| &payment.live.values)
+                .sum(),
+            payments
+                .iter()
+                .flat_map(|payment| payment.live.coins.clone())
+                .collect(),
+        ),
+        (_, Some(tap)) => (
+            now.iter()
+                .filter(|coin| tap.coins.contains(&coin.id))
+                .map(|coin| coin.value)
+                .sum(),
+            tap.coins.clone(),
+        ),
+        _ => {
+            let coins = desk.would_move()?;
+            (
+                coins.iter().map(|coin| coin.value).sum(),
+                coins.iter().map(|coin| coin.id).collect(),
+            )
+        }
+    };
+    let left_behind: u64 = now
+        .iter()
+        .filter(|coin| !chosen.contains(&coin.id))
+        .map(|coin| coin.value)
+        .sum();
     let ready: Vec<[u8; 32]> = change
         .formed
         .iter()
@@ -570,29 +617,21 @@ fn change_view<S: ChainServer>(
     let all_joined = joiners
         .iter()
         .all(|joiner| joiner.stage == JoinerStage::Ready);
+    let wants_words = joiners
+        .iter()
+        .any(|joiner| joiner.words.is_some() && !joiner.confirmed_by_me);
+    let is_short = !all_joined || ready.len() < usize::from(change.terms.threshold);
+    let is_signed = tap.as_ref().is_some_and(|tap| tap.is_signed_already);
     let action = match status {
         ChangeStatus::Done { .. } if i_stay => ChangeAction::Follow,
         ChangeStatus::Done { .. } => ChangeAction::Left,
-        ChangeStatus::Approved { .. } | ChangeStatus::TakenBack | ChangeStatus::Lapsed => {
-            ChangeAction::Nothing
-        }
-        ChangeStatus::Gathering | ChangeStatus::Formed
-            if joiners
-                .iter()
-                .any(|joiner| joiner.words.is_some() && !joiner.confirmed_by_me) =>
-        {
-            ChangeAction::CompareWords
-        }
+        ChangeStatus::Approved { .. } | ChangeStatus::TakenBack => ChangeAction::Nothing,
+        _ if wants_words => ChangeAction::CompareWords,
         ChangeStatus::Gathering => ChangeAction::WaitForJoiners,
-        ChangeStatus::Formed if words_open => ChangeAction::WaitForJoiners,
-        ChangeStatus::Formed if i_stay && !ready.contains(&me) => ChangeAction::SaveAndBackUp,
-        ChangeStatus::Formed
-            if !all_joined || ready.len() < usize::from(change.terms.threshold) =>
-        {
-            ChangeAction::WaitForOthers
-        }
-        ChangeStatus::Formed if approvers.contains(&me) => ChangeAction::WaitForOthers,
-        ChangeStatus::Formed => ChangeAction::Approve,
+        _ if words_open => ChangeAction::WaitForJoiners,
+        _ if i_stay && !ready.contains(&me) => ChangeAction::SaveAndBackUp,
+        _ if is_short || is_signed => ChangeAction::WaitForOthers,
+        _ => ChangeAction::Approve,
     };
     let my_key = old.member(&me).map(|member| member.keys.key.0);
     Ok(ChangeView {
@@ -617,7 +656,7 @@ fn change_view<S: ChainServer>(
             _ => None,
         },
         moving,
-        left_behind: total.saturating_sub(moving),
+        left_behind,
         late_coins_can_follow: staying.len() >= usize::from(old.threshold),
         can_take_back: change.author == me
             && !change.taken_back

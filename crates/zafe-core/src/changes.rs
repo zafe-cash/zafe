@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use rand::{CryptoRng, RngCore};
 use zafe_bonsai::{
     approve::{approve_move, Approval},
-    check::plan_move,
-    keys::{MemberId, SETS_AHEAD},
+    check::{check_move, plan_move, CheckedMove},
+    keys::SETS_AHEAD,
     members::{sign_keys_ahead, sign_members, sign_ready},
     payment::{self, Coin, PaymentError, Timing},
     rules::{APPROVAL_BLOCKS, SEND_BLOCKS},
-    spending::Holds,
+    spending::{CoinId, Holds},
     vault::Vault,
     TxId,
 };
@@ -34,8 +34,8 @@ use crate::{
     relay_client::RelayClient,
     sas, state_dir,
     vault::{
-        log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange, MoveSet,
-        Purpose, Room, VaultEvent, VaultState,
+        log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange, LoggedPayment,
+        MoveSet, Purpose, Room, VaultEvent, VaultState,
     },
     zrng::zrng,
 };
@@ -80,6 +80,26 @@ pub enum ChangeStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moving {
+    pub change: [u8; 32],
+    pub pczts: Vec<Vec<u8>>,
+    pub replaces: Vec<TxId>,
+    pub seen_at: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tap {
+    pub coins: Vec<CoinId>,
+    pub is_signed_already: bool,
+}
+
+struct Picked {
+    moving: Moving,
+    set: Option<[u8; 32]>,
+    tap: Tap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeRequest {
     pub leaving: Vec<[u8; 32]>,
     pub joining: u16,
@@ -118,50 +138,110 @@ fn node_error(error: impl core::fmt::Display) -> PayError {
 }
 
 impl Facts {
-    pub(crate) fn change_status(&self, state: &VaultState, change: &LoggedChange) -> ChangeStatus {
-        let history = &self.view.history;
+    fn approved_sets<'a>(&self, state: &VaultState, change: &'a LoggedChange) -> Vec<&'a MoveSet> {
         let required = usize::from(state.vault.required());
-        let approved = || {
-            change
-                .moves
-                .iter()
-                .filter(move |moves| moves.approvers.len() >= required)
-        };
-        let mined = approved()
-            .flat_map(|moves| &moves.payments)
-            .filter_map(|id| history.mined_at(id))
+        change
+            .moves
+            .iter()
+            .filter(|moves| moves.approvers.len() >= required)
+            .collect()
+    }
+
+    fn is_mined(&self, moves: &MoveSet) -> Option<u32> {
+        moves
+            .payments
+            .iter()
+            .filter_map(|id| self.view.history.mined_at(id))
+            .min()
+    }
+
+    fn can_still_move<'a>(
+        &self,
+        state: &'a VaultState,
+        moves: &MoveSet,
+    ) -> Option<&'a LoggedPayment> {
+        moves
+            .payments
+            .iter()
+            .filter_map(|id| state.payment(id))
+            .map(|payment| payment.as_ref())
+            .find(|payment| self.is_live(&payment.live) && self.tip() < payment.live.expiry)
+    }
+
+    pub(crate) fn settled_set<'a>(
+        &self,
+        state: &VaultState,
+        change: &'a LoggedChange,
+    ) -> Option<&'a MoveSet> {
+        let approved = self.approved_sets(state, change);
+        let mined = approved.iter().find(|moves| self.is_mined(moves).is_some());
+        let empty = approved.iter().find(|moves| moves.payments.is_empty());
+        let live = approved
+            .iter()
+            .find(|moves| self.can_still_move(state, moves).is_some());
+        mined.or(empty).or(live).or(approved.last()).copied()
+    }
+
+    pub(crate) fn change_status(&self, state: &VaultState, change: &LoggedChange) -> ChangeStatus {
+        let approved = self.approved_sets(state, change);
+        let mined = approved
+            .iter()
+            .filter_map(|moves| self.is_mined(moves))
             .min();
         if let Some(height) = mined {
             return ChangeStatus::Done {
                 height: Some(height),
             };
         }
-        if let Some(moves) = approved().next() {
-            if moves.payments.is_empty() {
-                return ChangeStatus::Done { height: None };
-            }
-            let still_possible = moves
-                .payments
-                .iter()
-                .filter_map(|id| state.payment(id))
-                .find(|payment| self.is_live(&payment.live) && self.tip() < payment.live.expiry);
-            return match still_possible {
-                None => ChangeStatus::Lapsed,
-                Some(payment) => ChangeStatus::Approved {
-                    sends_at: payment
-                        .live
-                        .waits
-                        .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
-                },
+        if approved.iter().any(|moves| moves.payments.is_empty()) {
+            return ChangeStatus::Done { height: None };
+        }
+        let waiting = approved
+            .iter()
+            .find_map(|moves| self.can_still_move(state, moves));
+        if let Some(payment) = waiting {
+            return ChangeStatus::Approved {
+                sends_at: payment
+                    .live
+                    .waits
+                    .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
             };
         }
-        if change.taken_back {
+        if !approved.is_empty() {
+            ChangeStatus::Lapsed
+        } else if change.taken_back {
             ChangeStatus::TakenBack
         } else if change.formed.is_some() {
             ChangeStatus::Formed
         } else {
             ChangeStatus::Gathering
         }
+    }
+
+    pub(crate) fn checked_moves(
+        &self,
+        state: &VaultState,
+        seed: &zafe_bonsai::keys::MemberSeed,
+        moving: &Moving,
+    ) -> Result<CheckedMove, PayError> {
+        let change = state
+            .change(&moving.change)
+            .ok_or(PayError::UnknownChange)?;
+        let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
+        let replaces = self.still_replaced(state, &moving.replaces);
+        let seen_at = match moving.pczts.is_empty() {
+            true => self.tip(),
+            false => moving.seen_at,
+        };
+        let other_sets: Vec<TxId> = change
+            .moves
+            .iter()
+            .flat_map(|moves| moves.payments.clone())
+            .collect();
+        self.view_without(state, seed, self.current, &other_sets, |view| {
+            check_move(view, &moving.pczts, &formed.next, &replaces, seen_at)
+                .map_err(PayError::Refused)
+        })
     }
 
     pub(crate) fn busy<'a>(
@@ -504,6 +584,7 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<[u8; 32], PayError> {
         self.facts.may_change_policy(&self.state)?;
+        Box::pin(self.catch_up_sets(rng)).await?;
         let (book, tip) = (self.rule_book(), self.facts.tip());
         if book.next_start(tip).is_some() {
             return Err(PayError::PolicyChanged);
@@ -1026,6 +1107,9 @@ impl<S: ChainServer> Desk<'_, S> {
             .map(|change| (change.id, change.formed.is_some()))
             .collect();
         self.keep_rooms().await;
+        if let Err(error) = Box::pin(self.catch_up_sets(rng)).await {
+            tracing::warn!("noting the set numbers an earlier vault used: {error}");
+        }
         for (id, is_formed) in open {
             if is_formed {
                 if let Err(error) = Box::pin(self.send_keys_again(&id, rng)).await {
@@ -1054,26 +1138,27 @@ impl<S: ChainServer> Desk<'_, S> {
             .unwrap_or(self.facts.tip())
     }
 
-    fn sign_moves(
-        &self,
-        change: &LoggedChange,
-        pczts: &[Vec<u8>],
-        replaces: &[TxId],
-        seen_at: u32,
-    ) -> Result<ChangeSigned, PayError> {
+    fn sign_moves(&self, change: &LoggedChange, moving: &Moving) -> Result<ChangeSigned, PayError> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
-        let replaces = &self.facts.still_replaced(&self.state, replaces);
-        let seen_at = match pczts.is_empty() {
+        let replaces = &self.facts.still_replaced(&self.state, &moving.replaces);
+        let seen_at = match moving.pczts.is_empty() {
             true => self.facts.tip(),
-            false => seen_at,
+            false => moving.seen_at,
         };
         let other_sets = self.other_sets_of(change);
         let current = self.facts.current;
         let approvals: Vec<Approval> =
             self.facts
                 .view_without(&self.state, &self.seed, current, &other_sets, |view| {
-                    approve_move(view, pczts, &formed.next, replaces, seen_at, &self.seed)
-                        .map_err(refused)
+                    approve_move(
+                        view,
+                        &moving.pczts,
+                        &formed.next,
+                        replaces,
+                        seen_at,
+                        &self.seed,
+                    )
+                    .map_err(refused)
                 })?;
         let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
         let statement = sign_members(
@@ -1095,6 +1180,101 @@ impl<S: ChainServer> Desk<'_, S> {
             .iter()
             .flat_map(|moves| moves.payments.clone())
             .collect()
+    }
+
+    fn pick(&self, change: &LoggedChange) -> Result<Picked, PayError> {
+        let me = self.my_id()?;
+        let coins_of = |checked: &CheckedMove| -> Vec<CoinId> {
+            checked
+                .payments
+                .iter()
+                .flat_map(|payment| payment.coins.clone())
+                .collect()
+        };
+        let mut sets: Vec<&MoveSet> = change.moves.iter().collect();
+        sets.sort_by_key(|moves| (std::cmp::Reverse(moves.approvers.len()), moves.index));
+        for moves in sets {
+            let moving = Moving {
+                change: change.id,
+                pczts: self.pczts_of(moves),
+                replaces: moves.replaces.clone(),
+                seen_at: self.seen_at(&moves.id),
+            };
+            if let Ok(checked) = self.facts.checked_moves(&self.state, &self.seed, &moving) {
+                return Ok(Picked {
+                    moving,
+                    set: Some(moves.id),
+                    tap: Tap {
+                        coins: coins_of(&checked),
+                        is_signed_already: moves.approvers.contains(&me),
+                    },
+                });
+            }
+        }
+        let (pczts, replaces) = self.build_moves(change)?;
+        let moving = Moving {
+            change: change.id,
+            pczts,
+            replaces,
+            seen_at: self.facts.tip(),
+        };
+        let checked = self.facts.checked_moves(&self.state, &self.seed, &moving)?;
+        Ok(Picked {
+            moving,
+            set: None,
+            tap: Tap {
+                coins: coins_of(&checked),
+                is_signed_already: false,
+            },
+        })
+    }
+
+    pub fn tap(&self, id: &[u8; 32]) -> Result<Tap, PayError> {
+        Ok(self.pick(self.found(id)?)?.tap)
+    }
+
+    pub fn settled_set(&self, change: &LoggedChange) -> Option<&MoveSet> {
+        let settled = self.facts.settled_set(&self.state, change)?;
+        self.state
+            .change(&change.id)?
+            .moves
+            .iter()
+            .find(|moves| moves.id == settled.id)
+    }
+
+    pub fn coins_now(&self) -> Vec<Coin> {
+        self.facts.coins()
+    }
+
+    pub fn sent_from_here(&self, payment: &TxId) -> bool {
+        let holds_it = self.files.ready(payment).is_ok_and(|kept| kept.is_some());
+        let is_noted = self
+            .state
+            .payment(payment)
+            .is_some_and(|logged| logged.sent.is_some());
+        self.files.was_sent(payment) || (holds_it && is_noted)
+    }
+
+    pub fn lacks_earlier_logs(&self) -> bool {
+        self.earlier.len() < self.state.earlier.len()
+    }
+
+    fn sets_used_before(&self) -> u32 {
+        self.earlier
+            .iter()
+            .map(|earlier| earlier.sets_used)
+            .max()
+            .unwrap_or(0)
+    }
+
+    async fn catch_up_sets<R: RngCore + CryptoRng>(&mut self, rng: &mut R) -> Result<(), PayError> {
+        let floor = self.sets_used_before();
+        while self.state.sets_used < floor {
+            let up_to = floor.min(self.state.sets_used.saturating_add(SETS_AHEAD));
+            let event = VaultEvent::SetsUsed { up_to };
+            self.append(&event, StillFine::Always, rng).await?;
+        }
+        Ok(())
     }
 
     fn build_moves(&self, change: &LoggedChange) -> Result<(Vec<Vec<u8>>, Vec<TxId>), PayError> {
@@ -1147,7 +1327,7 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok((pczts, replaces))
     }
 
-    pub fn would_move(&self) -> Result<u64, PayError> {
+    pub fn would_move(&self) -> Result<Vec<Coin>, PayError> {
         let (coins, _) =
             self.facts
                 .view_at(&self.state, &self.seed, self.facts.current, |view| {
@@ -1158,7 +1338,7 @@ impl<S: ChainServer> Desk<'_, S> {
         let mut worth = payment::worth_moving(chain, self.facts.vault(), &coins, height)?;
         worth.sort_by_key(|coin| std::cmp::Reverse(coin.value));
         worth.truncate(payment::MOST_MOVED_COINS);
-        Ok(worth.iter().map(|coin| coin.value).sum())
+        Ok(worth)
     }
 
     pub async fn approve_change<R: RngCore + CryptoRng>(
@@ -1167,53 +1347,50 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<Vec<Tried>, PayError> {
         let me = self.my_pk();
-        let my_key = self.my_id()?;
         self.facts.may_change(&self.state, &me, self.material, id)?;
         let change = self.found(id)?.clone();
         if change.terms.joining > 0 {
             let candidates = Box::pin(self.candidates(id)).await?;
             self.compared_with_all(&change, &candidates)?;
         }
-        let event = self.approval_of(&change, &my_key)?;
+        if change.terms.set <= self.sets_used_before() {
+            return Err(node_error(
+                "its set number was used in an earlier vault: propose the change again",
+            ));
+        }
+        let picked = self.pick(&change)?;
+        if picked.tap.is_signed_already {
+            return Err(PayError::AlreadyApproved);
+        }
+        let approval = self.sign_moves(&change, &picked.moving)?;
+        let at = self.facts.now_secs;
+        let event = match picked.set {
+            Some(moves) => VaultEvent::ChangeApproval {
+                change: change.id,
+                moves,
+                approval,
+                at,
+            },
+            None => VaultEvent::ChangeMove {
+                change: change.id,
+                pczts: picked.moving.pczts.clone(),
+                replaces: picked
+                    .moving
+                    .replaces
+                    .iter()
+                    .map(|id| *id.as_ref())
+                    .collect(),
+                approval,
+                at,
+            },
+        };
         if event.to_bytes().map_err(node_error)?.len() > MAX_ENTRY_BYTES - 1024 {
             return Err(PayError::TooManyCoins);
         }
-        Box::pin(self.append(&event, StillFine::Changing(id), rng)).await?;
+        let still_fine = StillFine::Moving(&picked.moving);
+        Box::pin(self.append(&event, still_fine, rng)).await?;
         note_changes(&mut self.facts, &self.state, self.files)?;
         Box::pin(self.sync(rng)).await
-    }
-
-    fn approval_of(
-        &self,
-        change: &LoggedChange,
-        my_key: &MemberId,
-    ) -> Result<VaultEvent, PayError> {
-        let at = self.facts.now_secs;
-        for moves in change.moves.iter().rev() {
-            let pczts = self.pczts_of(moves);
-            let seen_at = self.seen_at(&moves.id);
-            let Ok(approval) = self.sign_moves(change, &pczts, &moves.replaces, seen_at) else {
-                continue;
-            };
-            if moves.approvers.contains(my_key) {
-                return Err(PayError::AlreadyApproved);
-            }
-            return Ok(VaultEvent::ChangeApproval {
-                change: change.id,
-                moves: moves.id,
-                approval,
-                at,
-            });
-        }
-        let (pczts, replaces) = self.build_moves(change)?;
-        let approval = self.sign_moves(change, &pczts, &replaces, self.facts.tip())?;
-        Ok(VaultEvent::ChangeMove {
-            change: change.id,
-            pczts,
-            replaces: replaces.iter().map(|id| *id.as_ref()).collect(),
-            approval,
-            at,
-        })
     }
 
     fn pczts_of(&self, moves: &MoveSet) -> Vec<Vec<u8>> {
@@ -1249,9 +1426,17 @@ impl<S: ChainServer> Desk<'_, S> {
             _ => None,
         };
         let moves = moves.ok_or_else(|| node_error("only an approved change is called off"))?;
+        let theirs: Vec<CoinId> = moves
+            .payments
+            .iter()
+            .filter_map(|id| self.state.payment(id))
+            .flat_map(|payment| payment.live.coins.clone())
+            .collect();
         let known = self.state.payments.values().find(|other| {
             other.purpose == Purpose::ToOurselves
+                && other.replaces.len() == moves.payments.len()
                 && moves.payments.iter().all(|id| other.replaces.contains(id))
+                && other.live.coins.iter().all(|coin| theirs.contains(coin))
                 && self.status(other) == PaymentStatus::Open
         });
         if let Some(known) = known.map(|known| known.live.id) {
@@ -1304,7 +1489,7 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(with_next.switched())
     }
 
-    fn old_key_holders(&self, old: &Vault) -> usize {
+    pub fn key_holders(&self, old: &Vault) -> usize {
         self.state
             .descriptor
             .members
@@ -1320,6 +1505,10 @@ impl<S: ChainServer> Desk<'_, S> {
     pub fn late_coins(&self) -> Result<Vec<LateCoins>, PayError> {
         let height = self.facts.tip().saturating_add(1);
         let mut out = Vec::new();
+        let history = &self.facts.view.history;
+        if self.lacks_earlier_logs() && history.first_received_by(self.facts.current).is_none() {
+            return Ok(out);
+        }
         for (position, old) in self.facts.vaults[..self.facts.current].iter().enumerate() {
             let coins = self.facts.view.history.coins_of(position);
             let worth = payment::worth_moving(&self.facts.view.chain, old, &coins, height)?;
@@ -1328,7 +1517,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     set: old.set(),
                     address: old.address(),
                     amount: worth.iter().map(|coin| coin.value).sum(),
-                    holders: self.old_key_holders(old),
+                    holders: self.key_holders(old),
                     required: old.required(),
                 });
             }
@@ -1383,7 +1572,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 Err(PaymentError::NoCoins) => continue,
                 Err(error) => return Err(error.into()),
             };
-            if own.is_err() || self.old_key_holders(old) < usize::from(old.required()) {
+            if own.is_err() || self.key_holders(old) < usize::from(old.required()) {
                 return Err(PayError::TooFewOldKeys);
             }
             drafts.extend(

@@ -960,11 +960,12 @@ async fn a_stayer_who_was_away_follows_from_the_old_log() {
         ..contents
     };
     assert_eq!(after.validate().unwrap().before, away.material.before);
+    assert!(world.members[0].follow().await.unwrap());
+    let away = &mut world.members[2];
     let payment = away.pay(ZEC).await.unwrap();
     let mut dana = joiner.settle(material, &world.chain);
     dana.approve(payment).await.unwrap();
     world.chain.mine(1);
-    assert!(matches!(world.members[0].follow().await, Ok(true)));
     assert!(matches!(
         world.members[0].payment(payment).await,
         PaymentStatus::Mined { .. }
@@ -1777,7 +1778,7 @@ async fn a_cancel_others_signed_for_keeps_its_coin_out_of_the_move_and_still_fin
 }
 
 #[tokio::test]
-async fn cancels_are_backed_against_a_half_signed_move_and_not_against_an_approved_one() {
+async fn a_cancel_is_backed_whatever_a_move_says_about_the_payment() {
     let mut world = world((3, 4), 51, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
     let payment = world.members[3].pay(25 * ZEC).await.unwrap();
     world.members[2].approve(payment).await.unwrap();
@@ -1819,13 +1820,7 @@ async fn cancels_are_backed_against_a_half_signed_move_and_not_against_an_approv
     assert!(!approved.replaces.contains(&payment));
     world.members[3].log(&ask(other)).await.unwrap();
     world.members[1].sync().await;
-    world.members[0].sync().await;
-    assert_eq!(cancel_signatures(&mut world.members[1], other).await, 2);
-    let tapped = world.members[1]
-        .at(async |desk| desk.cancel(&other, &mut rng()).await)
-        .await
-        .unwrap();
-    assert!(matches!(tapped, Err(PayError::MembersChanging)));
+    assert_eq!(cancel_signatures(&mut world.members[1], other).await, 3);
 }
 
 #[tokio::test]
@@ -2123,4 +2118,755 @@ async fn getting_ready_for_a_second_change_costs_no_seat_in_the_first() {
         restored.payment(payment).await,
         PaymentStatus::Mined { .. }
     ));
+}
+
+async fn approve_dishonestly(member: &mut Member, id: TxId) -> VaultEvent {
+    let logged = member.state().await.payment(&id).unwrap().clone();
+    let coins = member
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = zafe_bonsai::chain::Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let vault = member.material.descriptor.vault().unwrap();
+    let seed = member_seed(&member.id);
+    let book = zafe_bonsai::rules::RuleBook::new([1; 32], None);
+    let view = zafe_bonsai::check::View {
+        chain: &chain,
+        tip: zafe_bonsai::chain::Tip {
+            height: member.chain.height(),
+            time_secs: NOW,
+        },
+        now_secs: NOW,
+        vault: &vault,
+        current: &vault,
+        past: &[],
+        me: vault.own_key(&seed).unwrap(),
+        coins: &coins,
+        received: &coins,
+        nullifiers: &[],
+        rules: &book,
+        left: &[],
+        live: &[],
+        window: 7 * DAY,
+    };
+    let Purpose::Pay(payees) = &logged.purpose else {
+        panic!("a payment");
+    };
+    let payees: Vec<_> = payees
+        .iter()
+        .map(|payee| zafe_bonsai::payment::Payee {
+            address: payee.address.clone(),
+            amount: payee.amount,
+            memo: None,
+        })
+        .collect();
+    let theirs = zafe_bonsai::approve::approve(
+        &view,
+        &logged.pczt,
+        zafe_bonsai::check::Intent::Pay(&payees),
+        &[],
+        &seed,
+    )
+    .unwrap();
+    VaultEvent::Approval {
+        approval: theirs.encode(),
+        cancel: None,
+        at: NOW,
+    }
+}
+
+#[tokio::test]
+async fn a_payment_taken_back_stays_closed_whoever_approves_afterwards() {
+    let mut world = world((3, 5), 71, None, &[30 * ZEC]).await;
+    let payment = world.members[0].pay(ZEC).await.unwrap();
+    let taken = world.members[0]
+        .at(async |desk| desk.cancel(&payment, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(taken, zafe_core::payments::Cancelled::TakenBack);
+    assert_eq!(
+        world.members[2].payment(payment).await,
+        PaymentStatus::TakenBack
+    );
+    assert!(matches!(
+        world.members[2].approve(payment).await,
+        Err(PayError::TakenBack)
+    ));
+    let event = approve_dishonestly(&mut world.members[1], payment).await;
+    let logged = world.members[1].log(&event).await;
+    let status = world.members[2].payment(payment).await;
+    let honest = world.members[2].approve(payment).await;
+    world.chain.mine(1);
+    let after = world.members[3].payment(payment).await;
+    assert!(
+        status == PaymentStatus::TakenBack && honest.is_err(),
+        "the late approval was logged: {logged:?}; then the payment was {status:?}, an honest \
+         member's approval gave {honest:?}, and the payment ended {after:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_payment_to_a_rival_changes_address_still_counts_toward_the_limit() {
+    let mut world = world((3, 5), 72, Some(policy()), &[20 * ZEC; 4]).await;
+    let honest = [0, 1, 2].map(|member| world.members[member].pk());
+    let rival = world.members[3].propose(&honest, 0, 2).await.unwrap();
+    world.members[3].sync().await;
+    let state = world.members[3].state().await;
+    let formed = state.change(&rival).unwrap().formed.clone().unwrap();
+    let theirs = PayeeTerms {
+        address: formed.next.vault().address(),
+        amount: 9 * ZEC,
+        memo: Vec::new(),
+    };
+    let first = world.members[3]
+        .at(async |desk| desk.pay(vec![theirs], &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap()
+        .0;
+    world.members[4].approve(first).await.unwrap();
+    world.members[0].approve(first).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(first).await,
+        PaymentStatus::Mined { .. }
+    ));
+    let counted = async |member: &mut Member| {
+        member
+            .at(async |desk| desk.counted())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let before = counted(&mut world.members[1]).await;
+    assert!(before >= 9 * ZEC, "{before}");
+    world.members[3].ready(rival).await.unwrap();
+    world.members[4].ready(rival).await.unwrap();
+    world.members[3].approve_change(rival).await.unwrap();
+    assert_eq!(world.members[1].change(rival).await, ChangeStatus::Formed);
+    let after = counted(&mut world.members[1]).await;
+    let second = world.members[4].pay(9 * ZEC).await.unwrap();
+    let waits = world.members[1]
+        .state()
+        .await
+        .payment(&second)
+        .unwrap()
+        .live
+        .waits;
+    let approvals = [
+        world.members[1].approve(second).await,
+        world.members[2].approve(second).await,
+    ];
+    world.chain.mine(1);
+    let ended = world.members[0].payment(second).await;
+    assert!(
+        after == before && waits,
+        "{before} zatoshis counted toward the limit of 10 ZEC before a member logged a move for \
+         the rival change and {after} after; the next payment of 9 ZEC waits: {waits}; two honest \
+         approvals gave {approvals:?} and it ended {ended:?}"
+    );
+}
+
+#[tokio::test]
+async fn one_member_cancels_a_waiting_payment_even_after_the_vault_changed_members() {
+    let mut world = world((2, 3), 73, Some(policy()), &[100 * ZEC]).await;
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    assert!(matches!(
+        world.members[2].payment(payment).await,
+        PaymentStatus::Waiting { .. }
+    ));
+    world.chain.mine(1);
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    let shown = amounts(&mut world.members[1], change).await;
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let status = world.members[2].change(change).await;
+    let still = world.members[2].payment(payment).await;
+    let cancelled = world.members[2]
+        .at(async |desk| desk.cancel(&payment, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(
+        cancelled.is_ok(),
+        "the screen said {shown:?} (moving, left behind, late coins can follow); the change is \
+         {status:?} while the payment is {still:?}, and one member's cancel gave {cancelled:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_amount_shown_as_moving_is_the_amount_an_approval_signs() {
+    let mut world = world((2, 3), 74, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].sync().await;
+    world.chain.fund(&world.address, &[5 * ZEC]);
+    let shown = amounts(&mut world.members[1], change).await;
+    world.members[1].approve_change(change).await.unwrap();
+    let signed = amounts(&mut world.members[1], change).await;
+    assert_eq!(
+        (shown.0, shown.1),
+        (signed.0, signed.1),
+        "(moving, left behind) shown before the tap, and what the tap approved"
+    );
+}
+
+#[tokio::test]
+async fn a_change_approved_again_after_its_first_move_lapsed_is_approved() {
+    let mut world = world((2, 3), 75, Some(policy()), &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let ChangeStatus::Approved {
+        sends_at: Some(sends_at),
+    } = world.members[2].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(sends_at + 2 * DAY + 31);
+    assert_eq!(world.members[2].change(change).await, ChangeStatus::Lapsed);
+    let again = [
+        world.members[0].approve_change(change).await,
+        world.members[1].approve_change(change).await,
+    ];
+    let state = world.members[2].state().await;
+    let sets: Vec<usize> = state
+        .change(&change)
+        .unwrap()
+        .moves
+        .iter()
+        .map(|moves| moves.approvers.len())
+        .collect();
+    let status = world.members[2].change(change).await;
+    let pays = world.members[2].pay(ZEC).await;
+    assert!(
+        again.iter().any(Result::is_err)
+            || (matches!(status, ChangeStatus::Approved { .. })
+                && matches!(pays, Err(PayError::MembersChanging))),
+        "approving again gave {again:?}; the sets have {sets:?} approvals, the change shows as \
+         {status:?} and a new payment gave {pays:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_cancel_from_before_the_change_is_no_unapproved_spend_afterwards() {
+    let mut world = world((2, 3), 76, Some(policy()), &[100 * ZEC, 40 * ZEC]).await;
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    world.members[2]
+        .at(async |desk| desk.cancel(&payment, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].payment(payment).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+    let alerts = async |member: &mut Member| {
+        member
+            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .await
+            .unwrap()
+            .unwrap()
+            .unapproved
+    };
+    assert_eq!(alerts(&mut world.members[0]).await, []);
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[2].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[1].sync().await;
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert_eq!(
+        alerts(&mut world.members[0]).await,
+        [],
+        "spends reported as never approved, on the phone of a member who stayed"
+    );
+}
+
+async fn another_set(member: &mut Member, change: [u8; 32]) -> VaultEvent {
+    let state = member.state().await;
+    let formed = state.change(&change).unwrap().formed.clone().unwrap();
+    let vault = member.material.descriptor.vault().unwrap();
+    let coins = member
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = zafe_bonsai::chain::Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let tip = zafe_bonsai::chain::Tip {
+        height: member.chain.height(),
+        time_secs: NOW,
+    };
+    let timing = Timing {
+        tip,
+        window: DAY,
+        delay: None,
+    };
+    let proposals = zafe_bonsai::payment::propose_move(
+        &chain,
+        &vault,
+        formed.next.vault(),
+        &coins,
+        &timing,
+        &mut zrng(),
+    )
+    .unwrap();
+    let pczts: Vec<Vec<u8>> = proposals
+        .iter()
+        .map(|proposal| proposal.pczt.clone())
+        .collect();
+    let seed = member_seed(&member.id);
+    let book = zafe_bonsai::rules::RuleBook::new([1; 32], None);
+    let view = zafe_bonsai::check::View {
+        chain: &chain,
+        tip,
+        now_secs: NOW,
+        vault: &vault,
+        current: &vault,
+        past: &[],
+        me: vault.own_key(&seed).unwrap(),
+        coins: &coins,
+        received: &coins,
+        nullifiers: &[],
+        rules: &book,
+        left: &[],
+        live: &[],
+        window: 7 * DAY,
+    };
+    let approvals =
+        zafe_bonsai::approve::approve_move(&view, &pczts, &formed.next, &[], tip.height, &seed)
+            .unwrap();
+    let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
+    let statement = zafe_bonsai::members::sign_members(
+        &seed,
+        &vault,
+        &state.vault_hash,
+        &formed.vault_hash,
+        &ids,
+    )
+    .unwrap();
+    VaultEvent::ChangeMove {
+        change,
+        pczts,
+        replaces: Vec::new(),
+        approval: ChangeSigned {
+            statement: statement.signature,
+            payments: approvals.iter().map(|approval| approval.encode()).collect(),
+        },
+        at: NOW,
+    }
+}
+
+#[tokio::test]
+async fn approvals_converge_on_one_set_whatever_sets_one_member_logs() {
+    let mut world = world((3, 5), 77, None, &[30 * ZEC]).await;
+    let removed = world.members[4].pk();
+    let change = world.members[0].propose(&[removed], 0, 3).await.unwrap();
+    world.members[0].sync().await;
+    for member in 0..4 {
+        world.members[member].ready(change).await.unwrap();
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let mut approved = Vec::new();
+    for member in [2, 3] {
+        if world.members[0].change(change).await != ChangeStatus::Formed {
+            break;
+        }
+        world.chain.mine(1);
+        let event = another_set(&mut world.members[4], change).await;
+        world.members[4].log(&event).await.unwrap();
+        approved.push(world.members[member].approve_change(change).await);
+    }
+    let state = world.members[0].state().await;
+    let sets: Vec<usize> = state
+        .change(&change)
+        .unwrap()
+        .moves
+        .iter()
+        .map(|moves| moves.approvers.len())
+        .collect();
+    let status = world.members[0].change(change).await;
+    let views = world.members[0]
+        .at(async |desk| zafe_core::overview::changes_of(desk).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let action = views[0].action;
+    assert!(
+        !matches!(status, ChangeStatus::Formed),
+        "all four staying members approved ({approved:?}) in a 3 of 5; the sets have {sets:?} \
+         approvals, the change is still {status:?} and the first approver's screen offers \
+         {action:?}"
+    );
+}
+
+#[tokio::test]
+async fn what_is_left_behind_is_still_true_once_the_move_is_mined() {
+    let mut world = world((2, 3), 78, Some(policy()), &[100 * ZEC, 40 * ZEC, SMALL]).await;
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    world.chain.mine(1);
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let before = amounts(&mut world.members[2], change).await;
+    assert_eq!((before.0, before.1), (VAULT_TOTAL - 100 * ZEC, 100 * ZEC));
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[2].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].change(change).await,
+        ChangeStatus::Done { .. }
+    ));
+    let at_the_old_address = world.members[2].total().await;
+    let after = amounts(&mut world.members[2], change).await;
+    assert_eq!(
+        (after.0, after.1),
+        (before.0, at_the_old_address),
+        "(moving, left behind) on the leaver's screen once the move is mined, against what moved \
+         and what is at the old address"
+    );
+}
+
+#[tokio::test]
+async fn a_set_number_a_rival_proposal_used_is_never_used_again() {
+    let mut world = world((2, 4), 79, None, &[30 * ZEC]).await;
+    let (third, fourth) = (world.members[2].pk(), world.members[3].pk());
+    let change = world.members[0].propose(&[fourth], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    let rival = world.members[1]
+        .propose(&[third, fourth], 0, 2)
+        .await
+        .unwrap();
+    world.members[1].sync().await;
+    let state = world.members[1].state().await;
+    let rivals = state.change(&rival).unwrap().formed.clone().unwrap();
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    let third_now = world.members[2].pk();
+    let later = world.members[0].propose(&[third_now], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    let state = world.members[0].state().await;
+    let formed = state.change(&later).unwrap().formed.clone().unwrap();
+    assert!(
+        formed.next.vault().set() != rivals.next.vault().set(),
+        "the next change of the new vault uses set {} again; the rival proposal's address was \
+         {} and the new one is {}",
+        formed.next.vault().set(),
+        rivals.next.vault().address(),
+        formed.next.vault().address()
+    );
+}
+#[tokio::test]
+async fn a_payment_from_the_old_address_needs_the_old_vaults_approvals() {
+    let mut world = world((2, 3), 80, None, &[30 * ZEC]).await;
+    let change = world.members[0].propose(&[], 0, 3).await.unwrap();
+    for member in [0, 1, 2] {
+        world.members[member].ready(change).await.unwrap();
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    for member in [0, 1, 2] {
+        assert!(world.members[member].follow().await.unwrap());
+    }
+    world.chain.fund(&world.address, &[4 * ZEC]);
+    let moved = world.members[0]
+        .at(async |desk| desk.move_late_coins(&mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let needed = async |member: &mut Member| {
+        let overview = member
+            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .await
+            .unwrap()
+            .unwrap();
+        let view = overview.payment(&moved[0]).unwrap();
+        (view.approvals_needed, view.declines_needed)
+    };
+    assert_eq!(needed(&mut world.members[2]).await, (2, 2));
+    world.members[1]
+        .at(async |desk| desk.move_late_coins(&mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].payment(moved[0]).await,
+        PaymentStatus::Mined { .. }
+    ));
+    let own = world.members[0].pay(ZEC).await.unwrap();
+    let overview = world.members[1]
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    let view = overview.payment(&own).unwrap();
+    assert_eq!((view.approvals_needed, view.declines_needed), (3, 1));
+}
+
+#[tokio::test]
+async fn a_backup_holding_only_the_second_change_still_follows_the_first() {
+    let mut world = world((2, 3), 80, Some(policy()), &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let first = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(first).await.unwrap();
+    world.members[1].ready(first).await.unwrap();
+    world.members[0].approve_change(first).await.unwrap();
+    let second = world.members[1].propose(&[], 0, 3).await.unwrap();
+    world.members[1].sync().await;
+    world.members[0].ready(second).await.unwrap();
+    let saved = world.members[0].material.next.clone().unwrap();
+    let second_vault = world.members[0]
+        .state()
+        .await
+        .change(&second)
+        .unwrap()
+        .formed
+        .clone()
+        .unwrap();
+    assert_eq!(saved.descriptor, second_vault.descriptor);
+    world.members[1].approve_change(first).await.unwrap();
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[2].change(first).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    let (relay, chain) = (world.relay.clone(), world.chain.clone());
+    let id = Identity::from_seeds(world.members[0].id.seeds().clone());
+    let backup = world.members[0].material.clone();
+    let mut restored = Member::new(&relay, id, backup, &chain);
+    assert!(restored.follow().await.unwrap());
+    assert!(world.members[0].follow().await.unwrap());
+    for member in [&mut restored, &mut world.members[0]] {
+        assert_eq!(member.material.descriptor.threshold, 2);
+        assert_eq!(member.material.descriptor.members.len(), 2);
+        assert!(member.total().await > 29 * ZEC);
+    }
+}
+
+#[tokio::test]
+async fn a_move_reorganised_away_before_it_is_deep_is_sent_again() {
+    let mut world = world((2, 3), 81, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].change(change).await,
+        ChangeStatus::Done { height: Some(_) }
+    ));
+    let early = world.members[0]
+        .at(async |desk| desk.follow().await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(early.is_none());
+    world.chain.set(|node| {
+        node.mined.pop();
+    });
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].change(change).await,
+        ChangeStatus::Approved { .. }
+    ));
+    assert_eq!(world.members[1].sync().await, [SendResult::Accepted]);
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert!(world.members[0].total().await > 29 * ZEC);
+}
+
+#[tokio::test]
+async fn cancelling_one_payment_never_signs_away_another() {
+    let mut world = world((3, 5), 82, None, &[10 * ZEC, 10 * ZEC, 10 * ZEC]).await;
+    let mine = world.members[0].pay(ZEC).await.unwrap();
+    world.members[1].approve(mine).await.unwrap();
+    let theirs = world.members[2].pay(2 * ZEC).await.unwrap();
+    world.members[3].approve(theirs).await.unwrap();
+    let state = world.members[4].state().await;
+    let spent = |id: &TxId| state.payment(id).unwrap().live.coins[0];
+    let all = world.members[4]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let coins: Vec<_> = all
+        .into_iter()
+        .filter(|coin| [spent(&mine), spent(&theirs)].contains(&coin.id))
+        .collect();
+    assert_eq!(coins.len(), 2);
+    let chain = zafe_bonsai::chain::Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let timing = Timing {
+        tip: zafe_bonsai::chain::Tip {
+            height: world.chain.height(),
+            time_secs: NOW,
+        },
+        window: DAY,
+        delay: None,
+    };
+    let vault = world.members[4].material.descriptor.vault().unwrap();
+    let both = propose_transfer(&chain, &vault, &vault, &coins, &timing, &mut zrng()).unwrap();
+    let planted = VaultEvent::Payment {
+        pczt: both.pczt,
+        purpose: Purpose::ToOurselves,
+        replaces: vec![*mine.as_ref(), *theirs.as_ref()],
+        cancel: None,
+        at: NOW,
+    };
+    world.members[4].log(&planted).await.unwrap();
+    let cancelled = world.members[0]
+        .at(async |desk| desk.cancel(&mine, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let zafe_core::payments::Cancelled::Replaced(by) = cancelled else {
+        panic!("{cancelled:?}");
+    };
+    let state = world.members[0].state().await;
+    let signed = state.payment(&by).unwrap();
+    assert_eq!(
+        (signed.author, signed.replaces.clone()),
+        (world.members[0].pk(), vec![mine]),
+        "who wrote the payment that the tap on Cancel approved, and what it replaces; the other \
+         payment is {theirs}"
+    );
+}
+
+#[tokio::test]
+async fn a_new_member_cant_claim_the_seed_of_someone_who_was_a_member() {
+    let mut world = world((2, 3), 90, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let state = world.members[0].state().await;
+    let theirs = state.descriptor.member(&leaver).unwrap().keys.clone();
+    let impostor = Identity::generate(&mut StdRng::seed_from_u64(730));
+    let honest = zafe_core::member_keys::KeyRecord::of(&impostor, NetworkType::Regtest, 1).unwrap();
+    let joined = |keys: zafe_core::member_keys::KeyRecord| VaultEvent::ChangeJoined {
+        change,
+        joiners: vec![zafe_core::vault::Joiner {
+            identity: *impostor.public(),
+            pq_key: zafe_core::pq::PqKeys::derive(impostor.seeds())
+                .public()
+                .to_bytes(),
+            keys,
+        }],
+        log_key_hash: [7; 32],
+        keys: vec![
+            (world.members[0].pk(), vec![1]),
+            (world.members[1].pk(), vec![1]),
+        ],
+        at: NOW,
+    };
+    let mut claiming = honest.clone();
+    claiming.seed_fingerprint = theirs.seed_fingerprint;
+    assert!(matches!(
+        world.members[0].log(&joined(claiming)).await,
+        Err(NodeError::Invalid(_))
+    ));
+    assert!(world.members[0].log(&joined(honest)).await.is_ok());
+}
+
+#[tokio::test]
+async fn the_same_payments_logged_again_count_as_an_approval_of_the_same_set() {
+    let mut world = world((2, 3), 91, None, &[30 * ZEC, 20 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    world.members[0].ready(change).await.unwrap();
+    world.members[1].ready(change).await.unwrap();
+    let first = move_of_the_smallest_coins(&mut world.members[0], change, 2).await;
+    world.members[0].log(&first).await.unwrap();
+    let again = move_of_the_smallest_coins(&mut world.members[1], change, 2).await;
+    world.members[1].log(&again).await.unwrap();
+    let state = world.members[2].state().await;
+    let moves = &state.change(&change).unwrap().moves;
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].approvers.len(), 2);
+    assert!(state.ignored.is_empty());
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].change(change).await,
+        ChangeStatus::Done { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_new_members_phone_shows_no_late_coins_or_alerts_for_the_move_itself() {
+    let coins = [ZEC; 24];
+    let mut world = world((2, 3), 92, None, &coins).await;
+    let open = world.members[1].pay(ZEC / 2).await.unwrap();
+    let (change, joiner, material) = world.replace_the_third(740).await;
+    let mut dana = joiner.settle(material, &world.chain);
+    assert_eq!(late(&mut dana).await, []);
+    world.members[0].approve_change(change).await.unwrap();
+    let overview = world.members[1]
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    let listed: Vec<TxId> = overview.payments.iter().map(|payment| payment.id).collect();
+    let rivals = &overview.payment(&open).unwrap().competes_with;
+    assert!(rivals.iter().all(|id| listed.contains(id)), "{rivals:?}");
+    world.members[1].approve_change(change).await.unwrap();
+    let state = world.members[0].state().await;
+    assert!(state.change(&change).unwrap().moves[0].payments.len() >= 2);
+    world.chain.mine(1);
+    assert!(dana.total().await > 23 * ZEC);
+    assert_eq!(late(&mut dana).await, []);
+    let alerts = dana
+        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap()
+        .unapproved;
+    assert_eq!(alerts, []);
 }

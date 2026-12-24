@@ -26,6 +26,7 @@ use crate::{
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
     relay_client::RelayClient,
+    state_dir,
     vault::{
         LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, VaultEvent, VaultState,
     },
@@ -163,7 +164,7 @@ pub(crate) enum StillFine<'a> {
     Approving(&'a TxId),
     Cancelling(&'a TxId),
     New(&'a VaultEvent),
-    Changing(&'a [u8; 32]),
+    Moving(&'a crate::changes::Moving),
     Forming(&'a VaultEvent, &'a [u8; 32]),
 }
 
@@ -673,14 +674,32 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
         let (log, state) = Box::pin(node::load_state(relay, me, material)).await?;
-        let next = state
+        let moved_to = |ids: &[[u8; 32]]| -> Vec<Vault> {
+            state
+                .changes
+                .iter()
+                .filter(|change| ids.contains(&change.id))
+                .filter_map(|change| change.formed.as_ref())
+                .map(|formed| formed.next.vault().clone())
+                .collect()
+        };
+        let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
+        let mut facts = read_facts(server, material, moved_to(&known), files, now_secs).await?;
+        let done: Vec<[u8; 32]> = state
             .changes
             .iter()
-            .filter(|change| !change.moves.is_empty())
-            .filter_map(|change| change.formed.as_ref())
-            .map(|formed| formed.next.vault().clone())
+            .filter(|change| {
+                matches!(
+                    facts.change_status(&state, change),
+                    ChangeStatus::Done { .. }
+                )
+            })
+            .map(|change| change.id)
             .collect();
-        let mut facts = read_facts(server, material, next, files, now_secs).await?;
+        if done != known {
+            files.keep_record(state_dir::MOVED_TO, &done)?;
+            facts = read_facts(server, material, moved_to(&done), files, now_secs).await?;
+        }
         note_changes(&mut facts, &state, files)?;
         let earlier = material
             .earlier()
@@ -1219,7 +1238,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                         .map(drop)
                 }
                 StillFine::New(_) => return Ok(()),
-                StillFine::Changing(id) => facts.may_change(state, &me, material, id),
+                StillFine::Moving(moving) => facts
+                    .may_change(state, &me, material, &moving.change)
+                    .and_then(|()| facts.checked_moves(state, seed, moving).map(drop)),
                 StillFine::Forming(event, formed) => {
                     let mut ahead = state.clone();
                     let applied = ahead.apply(ahead.applied, me, event.clone());
@@ -1294,12 +1315,12 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         if matches!(payment.purpose, Purpose::Move { .. }) {
             return Err(PayError::PartOfAChange);
         }
-        match self.facts.busy(&self.state) {
-            Some((_, ChangeStatus::Done { .. })) => return Err(PayError::Moved),
-            Some(_) if self.state.is_replaced_by_an_approved_move(id) => {
-                return Err(PayError::MembersChanging)
-            }
-            _ => {}
+        let has_moved = matches!(
+            self.facts.busy(&self.state),
+            Some((_, ChangeStatus::Done { .. }))
+        );
+        if has_moved && payment.cancel.is_none() {
+            return Err(PayError::Moved);
         }
         let status = self.status(payment);
         let is_mine = payment.author == self.me.public().sig_pk;
@@ -1325,9 +1346,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         if let Some(asked) = self.stop(id, rng).await? {
             return Ok(asked);
         }
+        let coins = &self.find(id)?.live.coins;
         let known = self.state.payments.values().find(|other| {
             other.purpose == Purpose::ToOurselves
-                && other.replaces.contains(id)
+                && other.replaces == [*id]
+                && other.live.coins.iter().all(|coin| coins.contains(coin))
                 && self.facts.is_live(&other.live)
         });
         if let Some(known) = known.map(|known| known.live.id) {
@@ -1367,7 +1390,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .values()
             .filter(|payment| {
                 payment.is_cancelled()
-                    && !self.state.is_replaced_by_an_approved_move(&payment.live.id)
                     && !self.state.can_send_cancel(payment)
                     && !yields_to_a_correction(&self.facts, &self.state, payment)
                     && self.facts.is_live(&payment.live)

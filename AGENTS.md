@@ -172,7 +172,9 @@ either. The ones that lose money when broken:
   another signature**; `Approval`/`Decline`/`TakeBack`/`Cancel` on a move payment are refused in replay
   (`PartOfAChange`). A move leaves out only coins of payments whose payment or cancel has k signatures
   (`Live::outruns_a_move`, also a cancel asked for a payment someone besides its proposer approved) and coins
-  beyond the 64 largest; `back_cancels` stops only for a payment a move **with k approvals** replaces. A change
+  beyond the 64 largest; **no move ever stops a cancel of a waiting payment** (`Desk::cancel`, `back_cancels`). An
+  address counts as ours only once its change is done (`moved-to.bin`). Signers converge on the passing set with
+  the most approvals (`Desk::pick`), and screens show that same set (`Desk::tap`). A change
   is done only through a set with k approvals in the log; replay takes a move only if every output pays the
   new vault and every payment it names shares a coin with it. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
   with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
@@ -214,6 +216,8 @@ shows is decided in `zafe_core::overview`, not in the bridge or Dart. State file
   `JOIN_INVITE` (1) and the envelope kind `Change` (appended, no `ENVELOPE` bump). Older vault files don't load.
   `ChangeKey` (a staying member sends the new log key again) was appended under the same `VAULT_EVENT` 15,
   which never left this branch; from the first build testers get, a new entry kind needs a bump and a gate.
+  The same holds for `SetsUsed` and the replay rules changed on 2026-12-24 (approvals after a take-back ignored,
+  a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.

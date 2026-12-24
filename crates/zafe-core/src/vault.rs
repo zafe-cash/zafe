@@ -117,6 +117,8 @@ pub enum VaultError {
     PartOfAChange(u64),
     #[error("entry {0}: only its proposer can take a change back, before anyone else approves")]
     CannotTakeChangeBack(u64),
+    #[error("entry {0}: the payment was taken back")]
+    TakenBack(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,6 +352,9 @@ pub enum VaultEvent {
     ChangeKey {
         change: [u8; 32],
         keys: Vec<([u8; 32], Vec<u8>)>,
+    },
+    SetsUsed {
+        up_to: u32,
     },
 }
 
@@ -1053,6 +1058,13 @@ impl VaultState {
                 approval,
                 ..
             } => self.approve_change(index, &own_key, &change, &moves, &approval)?,
+            VaultEvent::SetsUsed { up_to } => {
+                let most = self.sets_used.saturating_add(zafe_bonsai::keys::SETS_AHEAD);
+                if up_to <= self.sets_used || up_to > most {
+                    return Err(VaultError::BadChange(index, "the set numbers used".into()));
+                }
+                self.sets_used = up_to;
+            }
             VaultEvent::ChangeKey { change, keys } => {
                 let position = self.change_position(index, &change)?;
                 let stays = |pk: &[u8; 32]| {
@@ -1146,15 +1158,6 @@ impl VaultState {
             .formed
             .as_mut()
             .ok_or_else(|| VaultError::BadChange(index, "nobody has joined yet".into()))
-    }
-
-    pub fn is_replaced_by_an_approved_move(&self, payment: &TxId) -> bool {
-        let required = usize::from(self.vault.required());
-        self.changes
-            .iter()
-            .flat_map(|change| &change.moves)
-            .filter(|moves| moves.approvers.len() >= required)
-            .any(|moves| moves.replaces.contains(payment))
     }
 
     pub fn change(&self, id: &[u8; 32]) -> Option<&LoggedChange> {
@@ -1290,7 +1293,15 @@ impl VaultState {
             let pk = joiner.identity.sig_pk;
             let known = members.iter().any(|m| m.identity.sig_pk == pk)
                 || self.descriptor.member(&pk).is_some();
+            let fingerprint = joiner.keys.seed_fingerprint;
+            let was_a_member = self
+                .earlier
+                .iter()
+                .chain([&self.vault])
+                .flat_map(|vault| vault.members())
+                .any(|member| member.seed_fingerprint == fingerprint);
             if known
+                || was_a_member
                 || joiner.keys.set != terms.set
                 || crate::pq::PqPublic::from_bytes(&joiner.pq_key).is_err()
             {
@@ -1405,6 +1416,37 @@ impl VaultState {
             || ids.iter().any(|id| self.payments.contains_key(id.as_ref()));
         let set = moves_id(&change, &ids);
         let position = self.change_position(index, &change)?;
+        let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
+        let known = self.changes[position]
+            .moves
+            .iter()
+            .position(|moves| moves.id == set);
+        if let Some(known) = known {
+            let moved: Vec<CoinId> = ids
+                .iter()
+                .filter_map(|id| self.payments.get(id.as_ref()))
+                .flat_map(|payment| payment.live.coins.clone())
+                .collect();
+            let shares_a_coin = |id: &TxId| {
+                self.payments
+                    .get(id.as_ref())
+                    .is_some_and(|payment| payment.live.shares_a_coin(&moved))
+            };
+            if !replaces.iter().all(shares_a_coin) {
+                return Err(bad("a payment it names as replaced shares no coin with it"));
+            }
+            let moves = &mut self.changes[position].moves[known];
+            let is_new = !moves.approvers.contains(&own_key.public_key);
+            for id in replaces {
+                if !moves.replaces.contains(&id) {
+                    moves.replaces.push(id);
+                }
+            }
+            return match is_new {
+                true => self.approve_change(index, own_key, &change, &set, signed),
+                false => Ok(()),
+            };
+        }
         if repeats
             || self.changes[position]
                 .moves
@@ -1413,7 +1455,6 @@ impl VaultState {
         {
             return Err(VaultError::RepeatedPayment(index));
         }
-        let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
         let mut payments = Vec::new();
         for (pczt, approval) in pczts.into_iter().zip(approvals) {
             let live = self.read_move(
@@ -1627,6 +1668,9 @@ impl VaultState {
         let current = self.vault.clone();
         let payment = self.payment_mut(index, approval.payment.as_ref())?;
         let vault = payment.vault.clone();
+        if payment.taken_back {
+            return Err(VaultError::TakenBack(index));
+        }
         if payment.live.approvers.contains(&approval.member) {
             return Err(VaultError::AlreadyApproved(index));
         }

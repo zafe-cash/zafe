@@ -5,6 +5,7 @@ pub const CHAIN_COPY: &str = "chain.bin";
 pub const CHANGES_SEEN: &str = "policy-changes-seen.bin";
 pub const READY_PAYMENTS: &str = "ready-payments";
 pub const MOVES_SEEN: &str = "moves-seen.bin";
+pub const MOVED_TO: &str = "moved-to.bin";
 pub const CHANGES: &str = "changes";
 pub const NEXT_LOG_KEY: &str = "log.key";
 pub const WORDS_CONFIRMED: &str = "words.bin";

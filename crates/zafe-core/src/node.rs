@@ -1611,10 +1611,10 @@ async fn append_on<R: RngCore + CryptoRng>(
     let bytes = event.to_bytes().map_err(proto)?;
     let key = material.log_key();
     for _ in 0..10 {
+        guard(state)?;
         state
             .check(me.public().sig_pk, event)
             .map_err(NodeError::Invalid)?;
-        guard(state)?;
         let entry = LogEntry::create(me, &key, ids.vault, chain.len(), chain.head(), &bytes, rng)
             .map_err(proto)?;
         match append_entry(relay, me, ids, &entry).await? {
