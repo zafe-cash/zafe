@@ -124,6 +124,12 @@ class ZafeSecureStore {
   Future<void> writeLinks(String id, String json) =>
       _storage.write(key: _key(id, 'links'), value: json);
 
+  Future<String?> readNote(String key) => _storage.read(key: key);
+
+  Future<void> writeNote(String key, String? value) => value == null
+      ? _storage.delete(key: key)
+      : _storage.write(key: key, value: value);
+
   static const _pendingLinkKey = 'zafe_pending_link';
 
   Future<String?> readPendingLink() => _storage.read(key: _pendingLinkKey);
