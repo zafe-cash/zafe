@@ -3,6 +3,7 @@ import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_model.dart';
 import 'package:zafe/src/features/policy/policy_words.dart';
+import 'package:zafe/src/notifications/actionable.dart';
 import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -49,6 +50,42 @@ void main() {
     approvals: [maya, me],
     stage: rust.ProposalStage.waiting,
   );
+
+  test('payments at the old address are in progress and never ask', () {
+    final open = pay('a');
+    final waits = pay(
+      'b',
+      approvals: [maya, me],
+      stage: rust.ProposalStage.waiting,
+    );
+    final ready = pay(
+      'c',
+      approvals: [maya, me],
+      stage: rust.ProposalStage.approved,
+    );
+    final old = {'a', 'b', 'c'};
+    final items = inProgress(
+      [open, waits, ready],
+      clock: clockAt(),
+      atOldAddress: old,
+    );
+    expect(items.map((i) => i.proposalId), ['a', 'b', 'c']);
+    for (final item in items) {
+      expect(item.detail, contains(kFromOldAddress));
+    }
+    expect(actionableCount([open, ready]), 2);
+    expect(actionableCount([open, ready], atOldAddress: old), 0);
+    expect(
+      heldLine(
+        _balance(),
+        [waits],
+        clock: clockAt(),
+        me: me,
+        atOldAddress: old,
+      ),
+      isNot(contains('until')),
+    );
+  });
 
   test('held line leads with what is free and says until when', () {
     expect(

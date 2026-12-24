@@ -21,6 +21,7 @@ import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
+import 'vault_reads.dart';
 
 class SendState {
   const SendState({this.txid, this.error});
@@ -43,6 +44,7 @@ class ProposalsState {
     this.sharedNames = const {},
     this.backedUp = const {},
     this.relayMoves = const [],
+    this.atOldAddress = const {},
   });
 
   final List<rust.ProposalInfo> items;
@@ -62,6 +64,13 @@ class ProposalsState {
 
   final List<rust_log.RelayMoveRecord> relayMoves;
 
+  final Set<String> atOldAddress;
+
+  bool isOld(String id) => atOldAddress.contains(id);
+
+  String get stages =>
+      [for (final p in items) '${p.id}:${p.stage.name}'].join(',');
+
   rust.ProposalInfo? byId(String id) {
     for (final p in items) {
       if (p.id == id) return p;
@@ -80,6 +89,7 @@ class ProposalsState {
     Map<String, String>? sharedNames,
     Set<String>? backedUp,
     List<rust_log.RelayMoveRecord>? relayMoves,
+    Set<String>? atOldAddress,
   }) => ProposalsState(
     items: items ?? this.items,
     loaded: loaded ?? this.loaded,
@@ -90,7 +100,34 @@ class ProposalsState {
     sharedNames: sharedNames ?? this.sharedNames,
     backedUp: backedUp ?? this.backedUp,
     relayMoves: relayMoves ?? this.relayMoves,
+    atOldAddress: atOldAddress ?? this.atOldAddress,
   );
+}
+
+rust.PaymentQuote waitingForOldCancel(
+  rust.PaymentQuote quote,
+  List<rust.PaymentInput> payments,
+  ProposalsState proposals,
+) {
+  if (quote.cancelFirst != null) return quote;
+  final payees = {for (final p in payments) p.address};
+  for (final p in proposals.items) {
+    if (!proposals.isOld(p.id) ||
+        p.stage != rust.ProposalStage.cancelling ||
+        !p.payments.any((x) => payees.contains(x.address))) {
+      continue;
+    }
+    return rust.PaymentQuote(
+      feeZat: quote.feeZat,
+      sendsAtHeight: quote.sendsAtHeight,
+      approveByHeight: quote.approveByHeight,
+      countedZat: quote.countedZat,
+      competesWith: quote.competesWith,
+      replaces: quote.replaces,
+      cancelFirst: p.id,
+    );
+  }
+  return quote;
 }
 
 class ProposalsNotifier extends Notifier<ProposalsState> {
@@ -200,12 +237,24 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       source: vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
     );
+    var old = state.atOldAddress;
+    try {
+      if (!vault.isLinked) {
+        old = await readOldAddressPayments(
+          vault.source!,
+          _lightwalletdUrl,
+          items,
+        );
+      }
+    } catch (e) {
+      debugPrint('old address payments failed: ${describeError(e)}');
+    }
     if (_vault.activeId != vault.activeId) return;
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
-    state = state.copyWith(items: items, loaded: true);
+    state = state.copyWith(items: items, loaded: true, atOldAddress: old);
     if (vault.isLinked) return;
     final id = vault.activeId!;
     recordInView();
@@ -226,6 +275,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         id,
         actionable: actionableCount(
           items,
+          atOldAddress: state.atOldAddress,
           height: _height,
           policy: policy,
           changes: ref.read(memberChangesProvider).changes,
@@ -245,6 +295,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       id,
       VaultFacts(
         proposals: state.items,
+        atOldAddress: state.atOldAddress,
         policy: _policy,
         clock: ChainClock.of(vault.balance),
         me: vault.myKeyHex,
@@ -264,11 +315,15 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     return id;
   }
 
-  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) =>
-      rust.quotePayment(
-        source: _vault.source!,
-        lightwalletdUrl: _lightwalletdUrl,
-        payments: payments,
+  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) async =>
+      waitingForOldCancel(
+        await rust.quotePayment(
+          source: _vault.source!,
+          lightwalletdUrl: _lightwalletdUrl,
+          payments: payments,
+        ),
+        payments,
+        state,
       );
 
   Future<rust.ReviewInfo> review(String id) => rust.reviewProposal(

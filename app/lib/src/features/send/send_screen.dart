@@ -16,7 +16,7 @@ import '../payments/payment_page.dart' show WaitPill;
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
-import '../signers/join_change_screen.dart' show notASignerYet;
+import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -44,6 +44,7 @@ import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
 import '../../rust/api/payments.dart' as rust;
+import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
 import 'recipients_csv.dart';
@@ -147,6 +148,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   void dispose() {
     _quoteSoon?.cancel();
+    _cancelSoon?.cancel();
     _address.dispose();
     _addressFocus.dispose();
     _amount.dispose();
@@ -370,6 +372,25 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
   }
 
+  Future<String> _proposeOrWait() async {
+    final proposals = ref.read(proposalsProvider.notifier);
+    final payments = _payments;
+    try {
+      return await proposals.proposePayment(payments);
+    } on ZafeError catch (e) {
+      if (e.kind != ZafeErrorKind.paymentRefused) rethrow;
+      final rust.PaymentQuote now;
+      try {
+        now = await proposals.quote(payments);
+      } catch (_) {
+        throw e;
+      }
+      if (now.cancelFirst == null) rethrow;
+      _quoteFor = null;
+      throw const ActionCancelled();
+    }
+  }
+
   Future<void> _proposeOnce() async {
     if (_payments.any((p) => _isOwn(p.address))) {
       throw const UserFacingError(
@@ -389,9 +410,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
     setState(() => _busy = true);
     try {
-      final id = await ref
-          .read(proposalsProvider.notifier)
-          .proposePayment(_payments);
+      final id = await _proposeOrWait();
       if (widget.prefill?.draft case final draft?) {
         unawaited(
           ref
@@ -411,15 +430,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return _desk();
     if (notASignerYet(ref)) {
-      return const ZafeScreen(
+      return const NotASignerYet(
         title: 'New payment',
-        children: [
-          InfoStrip(
-            'Not a signer yet',
-            body: 'You can pay once the change of signers is done.',
-            icon: AppIcons.users,
-          ),
-        ],
+        body: 'You can pay once the change of signers is done.',
       );
     }
     final colors = context.colors;
@@ -784,10 +797,38 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         .join(';');
     if (key != _quoteFor || _quote == null) {
       _quoteFor = key;
-      _quote = ref.read(proposalsProvider.notifier).quote(payments);
+      final asked = ref.read(proposalsProvider.notifier).quote(payments);
+      _quote = asked;
+      _watchCancel(asked);
     }
     return _quote!;
   }
+
+  static const _cancelCheck = Duration(seconds: 10);
+  Timer? _cancelSoon;
+
+  void _watchCancel(Future<rust.PaymentQuote> asked) {
+    _cancelSoon?.cancel();
+    void later() => _cancelSoon = Timer(_cancelCheck, () {
+      if (mounted) setState(() => _quoteFor = null);
+    });
+    unawaited(
+      asked.then(
+        (quote) {
+          if (!mounted || !identical(asked, _quote)) return;
+          _isWaitingForCancel = quote.cancelFirst != null;
+          if (_isWaitingForCancel) later();
+        },
+        onError: (Object _) {
+          if (mounted && identical(asked, _quote) && _isWaitingForCancel) {
+            later();
+          }
+        },
+      ),
+    );
+  }
+
+  bool _isWaitingForCancel = false;
 
   Future<BigInt> _feeOf(List<rust.PaymentInput> payments) =>
       _quoteOf(payments).then((quote) => quote.feeZat);
@@ -828,7 +869,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   rust.ProposalInfo? get _holder {
     rust.ProposalInfo? found;
-    for (final p in ref.read(proposalsProvider).items) {
+    final proposals = ref.read(proposalsProvider);
+    for (final p in proposals.items) {
+      if (proposals.isOld(p.id)) continue;
       final live =
           p.stage == rust.ProposalStage.open ||
           p.stage == rust.ProposalStage.waiting ||
@@ -957,16 +1000,22 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                               (x) =>
                                   payments.any((y) => y.address == x.address),
                             );
-                        final at = blocking?.sendsAtHeight;
-                        final until = clock == null || at == null
-                            ? ''
-                            : ' ${clock.day(at)}';
+                        final needsPhone =
+                            blocking != null &&
+                            blocking.cancelSigners.length < blocking.threshold;
                         return Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.s),
                           child: AlertCard(
-                            'Finish cancelling the last payment first',
-                            body:
-                                '${same ? 'It pays the same address' : 'It holds this money'} and can still go out$until.',
+                            'Waiting for a cancel to confirm',
+                            body: [
+                              same
+                                  ? 'The payment being cancelled pays the same address.'
+                                  : 'The payment being cancelled holds this money.',
+                              needsPhone
+                                  ? 'It needs another signer\'s phone first.'
+                                  : 'That usually takes a minute or two.',
+                              'You can propose this right after.',
+                            ].join(' '),
                             onTap: blocking == null
                                 ? null
                                 : () => context.push('/proposal/$first'),

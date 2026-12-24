@@ -19,9 +19,9 @@ import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
-import '../payments/payment_widgets.dart' show AlertCard, InfoStrip;
+import '../payments/payment_widgets.dart' show AlertCard;
 import '../signers/change_model.dart' show changeHoldsPayments;
-import '../signers/join_change_screen.dart' show notASignerYet, seatUnconfirmed;
+import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -34,15 +34,9 @@ class ReceiveScreen extends ConsumerWidget {
     final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
     if (notASignerYet(ref)) {
-      return const ZafeScreen(
+      return const NotASignerYet(
         title: 'Receive',
-        children: [
-          InfoStrip(
-            'Not a signer yet',
-            body: 'The address shows once the change of signers is done.',
-            icon: AppIcons.users,
-          ),
-        ],
+        body: 'The address shows once the change of signers is done.',
       );
     }
     final found = ref.watch(vaultAddressProvider);
@@ -82,17 +76,11 @@ class ReceiveScreen extends ConsumerWidget {
       if (changeHoldsPayments(c)) held = c;
     }
 
-    final unconfirmed = seatUnconfirmed(ref);
-    final warned = unconfirmed || held != null;
+    final warned = held != null;
 
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (unconfirmed)
-          const AlertCard(
-            'The change of signers isn\'t done yet',
-            body: 'Don\'t give out this address until it is.',
-          ),
         if (held case final change?)
           AlertCard(
             change.stage == MemberChangeStage.done

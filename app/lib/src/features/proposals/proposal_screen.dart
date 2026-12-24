@@ -14,6 +14,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
@@ -33,6 +34,7 @@ import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import '../signers/change_model.dart' show changeHoldsPayments;
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_home.dart' show linkedAside;
@@ -256,7 +258,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
     final names = ref.watch(signerNamesProvider);
-    PaymentPageInput input({bool? replacesOld}) => PaymentPageInput(
+    final isOld = proposals.isOld(p.id);
+    PaymentPageInput input({rust.PaymentQuote? quote}) => PaymentPageInput(
       proposal: p,
       me: me,
       members: vault.summary!.members,
@@ -265,7 +268,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       all: proposals.items,
       hideAmounts: ref.watch(privacyModeProvider),
       cancelFailed: _cancelFailed,
-      replacesOld: replacesOld,
+      replacesOld: quote?.replaces.contains(p.id),
+      cancelFirst: quote?.cancelFirst,
+      atOldAddress: isOld,
     );
 
     final request =
@@ -274,6 +279,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
             !p.isMine &&
+            !isOld &&
             !pastExpiry(p, clock);
     if (request) {
       final review = ref.watch(proposalReviewProvider(p.id));
@@ -281,6 +287,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         input(),
         review: review.value,
         policy: ref.watch(policyProvider).value?.now,
+        isMoving:
+            !_holdRequest &&
+            ref.watch(
+              memberChangesProvider.select(
+                (c) => c.changes.any(changeHoldsPayments),
+              ),
+            ),
       );
       final large = ZafeScreen.largeText(context);
       final decline = ActionButton(
@@ -355,9 +368,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final first = paymentPage(input());
     final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
     final model = again && p.stage != rust.ProposalStage.cancelling
-        ? paymentPage(
-            input(replacesOld: ref.watch(proposalReplacesProvider(p.id)).value),
-          )
+        ? paymentPage(input(quote: ref.watch(proposeAgainProvider(p.id)).value))
         : first;
     final actions = _actions(p, model, send: send);
     return PopScope(
@@ -393,9 +404,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final vault = ref.read(vaultProvider);
     final p = ref.read(proposalsProvider).byId(widget.id);
     final alone = p == null || p.oneMemberCancels;
+    final isOld = ref.read(proposalsProvider).isOld(widget.id);
     final rest = [
       for (final m in vault.summary!.members)
-        if (m != vault.myKeyHex)
+        if (m != vault.myKeyHex && !isOld)
           memberLabel(
             m,
             me: vault.myKeyHex,
@@ -525,7 +537,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         return AppButton(
           expand: true,
           variant: variant,
-          onPressed: () => _proposeAgain(p),
+          onPressed: b.enabled ? () => _proposeAgain(p) : null,
           child: Text(b.label),
         );
       case PageAct.tellThem:

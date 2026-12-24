@@ -21,7 +21,13 @@ enum PageAct {
 enum PageButtonStyle { filled, quiet, ghost }
 
 class PageButton {
-  const PageButton(this.act, this.style, {this.sends = false});
+  const PageButton(
+    this.act,
+    this.style, {
+    this.sends = false,
+    this.enabled = true,
+  });
+  final bool enabled;
   final PageAct act;
   final PageButtonStyle style;
   final bool sends;
@@ -41,13 +47,16 @@ class PageButton {
 
   @override
   bool operator ==(Object other) =>
-      other is PageButton && other.act == act && other.style == style;
+      other is PageButton &&
+      other.act == act &&
+      other.style == style &&
+      other.enabled == enabled;
 
   @override
-  int get hashCode => Object.hash(act, style);
+  int get hashCode => Object.hash(act, style, enabled);
 
   @override
-  String toString() => '${style.name} ${act.name}';
+  String toString() => '${style.name} ${act.name}${enabled ? '' : ' (off)'}';
 }
 
 class PageAlert {
@@ -81,9 +90,31 @@ class PaymentPageModel {
   final PageAlert? alert;
   final String? note;
   final List<PageButton> buttons;
+
+  PaymentPageModel copyWith({
+    String? nextTitle,
+    String? nextBody,
+    PageAlert? alert,
+    String? note,
+    List<PageButton>? buttons,
+  }) => PaymentPageModel(
+    title: title,
+    nextTitle: nextTitle ?? this.nextTitle,
+    nextBody: nextBody ?? this.nextBody,
+    icon: icon,
+    ring: ring,
+    struck: struck,
+    approvalsWorkUntil: approvalsWorkUntil,
+    alert: alert ?? this.alert,
+    note: note ?? this.note,
+    buttons: buttons ?? this.buttons,
+  );
 }
 
 const kReplacesNote = 'Proposing again replaces this one.';
+const kAgainAfterCancel =
+    'You can propose it again once the cancel confirms, usually within a minute or two.';
+const kPaysFromOldAddress = 'It pays from the old address.';
 
 bool paymentWaits(rust.ProposalInfo p) => p.sendsAtHeight != null;
 
@@ -118,6 +149,8 @@ class PaymentPageInput {
     this.all = const [],
     this.cancelFailed,
     this.replacesOld,
+    this.cancelFirst,
+    this.atOldAddress = false,
     this.hideAmounts = false,
   });
 
@@ -129,6 +162,8 @@ class PaymentPageInput {
   final List<rust.ProposalInfo> all;
   final String? cancelFailed;
   final bool? replacesOld;
+  final String? cancelFirst;
+  final bool atOldAddress;
   final bool hideAmounts;
 
   String amount(BigInt zat) =>
@@ -210,6 +245,12 @@ String _needs(rust.ProposalInfo p) {
   return 'Needs $missing more approval${missing == 1 ? '' : 's'}';
 }
 
+const _againLater = PageButton(
+  PageAct.proposeAgain,
+  PageButtonStyle.ghost,
+  enabled: false,
+);
+
 List<PageButton> _again(PageButtonStyle style) => [
   PageButton(PageAct.proposeAgain, style),
 ];
@@ -221,6 +262,47 @@ String? _againNote(PaymentPageInput input) => switch (input.replacesOld) {
   _ => null,
 };
 
+String _againAfter(PaymentPageInput input, String cancelling) {
+  final other = input.find(cancelling);
+  final needsPhone =
+      other != null && other.cancelSigners.length < other.threshold;
+  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s phone' : ''}. You can propose again once that confirms.';
+}
+
+PaymentPageModel _atOldAddress(PaymentPageInput input) {
+  final p = input.proposal;
+  final cancel = [
+    if (p.oneMemberCancels)
+      const PageButton(PageAct.cancel, PageButtonStyle.quiet),
+  ];
+  final model = _pageOf(input);
+  return switch (p.stage) {
+    rust.ProposalStage.open => PaymentPageModel(
+      title: 'Proposed',
+      nextTitle: 'Can\'t be approved any more',
+      nextBody: 'The vault moved to a new address before it had its approvals.',
+      icon: AppIcons.warningCircle,
+      buttons: cancel,
+    ),
+    rust.ProposalStage.approved => PaymentPageModel(
+      title: 'Not sent yet',
+      nextTitle: 'It hasn\'t gone out yet',
+      nextBody:
+          '$kPaysFromOldAddress Zafe sends it by itself while it is open.',
+      icon: AppIcons.plane,
+      buttons: cancel,
+    ),
+    rust.ProposalStage.waiting => model.copyWith(
+      nextBody:
+          '$kPaysFromOldAddress Any signer from before the change can cancel.',
+    ),
+    rust.ProposalStage.cancelling => model.copyWith(
+      nextBody: '${model.nextBody} $kPaysFromOldAddress',
+    ),
+    _ => model,
+  };
+}
+
 bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     (p.stage == rust.ProposalStage.open ||
         p.stage == rust.ProposalStage.approved) &&
@@ -229,7 +311,23 @@ bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     clock.height >= p.expiryHeight;
 
 PaymentPageModel paymentPage(PaymentPageInput input) {
-  final model = _pageOf(input);
+  final own = input.atOldAddress && !pastExpiry(input.proposal, input.clock)
+      ? _atOldAddress(input)
+      : _pageOf(input);
+  final first = input.cancelFirst;
+  final model =
+      first == null ||
+          !own.buttons.any((b) => b.act == PageAct.proposeAgain && b.enabled)
+      ? own
+      : own.copyWith(
+          note: _againAfter(input, first),
+          buttons: [
+            for (final b in own.buttons)
+              b.act == PageAct.proposeAgain
+                  ? PageButton(b.act, b.style, enabled: false)
+                  : b,
+          ],
+        );
   final cancel = input.proposal.replacedBy;
   final live = switch (input.proposal.stage) {
     rust.ProposalStage.open ||
@@ -239,29 +337,10 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
   };
   final failed = input.cancelFailed;
   if (failed != null && model.alert == null) {
-    return PaymentPageModel(
-      title: model.title,
-      nextTitle: model.nextTitle,
-      nextBody: model.nextBody,
-      icon: model.icon,
-      ring: model.ring,
-      struck: model.struck,
-      note: model.note,
-      approvalsWorkUntil: model.approvalsWorkUntil,
-      alert: PageAlert('The cancel wasn\'t sent', failed),
-      buttons: model.buttons,
-    );
+    return model.copyWith(alert: PageAlert('The cancel wasn\'t sent', failed));
   }
   if (cancel == null || !live || model.alert != null) return model;
-  return PaymentPageModel(
-    title: model.title,
-    nextTitle: model.nextTitle,
-    nextBody: model.nextBody,
-    icon: model.icon,
-    ring: model.ring,
-    struck: model.struck,
-    note: model.note,
-    approvalsWorkUntil: model.approvalsWorkUntil,
+  return model.copyWith(
     alert: PageAlert(
       'A cancel is waiting for approvals',
       'Until it has them, this payment can still be sent.',
@@ -425,10 +504,11 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
     case rust.ProposalStage.cancelling:
       final failed = input.cancelFailed;
       if (p.cancelSigners.length < p.threshold) {
-        final rest = input.others(
-          input.members.where((m) => !p.cancelSigners.contains(m)),
-        );
-        final again = p.isMine && onlyMine;
+        final rest = input.atOldAddress
+            ? const <String>[]
+            : input.others(
+                input.members.where((m) => !p.cancelSigners.contains(m)),
+              );
         return PaymentPageModel(
           title: 'Cancelling',
           nextTitle: p.threshold - p.cancelSigners.length > 1
@@ -439,13 +519,12 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           nextBody:
               '${p.threshold - p.cancelSigners.length > 1 ? 'They sign by themselves' : 'It signs by itself'}, usually within 15 minutes. ${_canStillGoOut(input)}',
           icon: AppIcons.renew,
-          note: again
-              ? 'Tell them only if it takes longer. If you propose again, only one of the two can go out.'
+          note: p.isMine
+              ? 'Tell them only if it takes longer. You can propose it again once the cancel confirms.'
               : 'Tell them only if it takes longer.',
           buttons: [
             const PageButton(PageAct.tellThem, PageButtonStyle.quiet),
-            if (again)
-              const PageButton(PageAct.proposeAgain, PageButtonStyle.ghost),
+            if (p.isMine) _againLater,
           ],
         );
       }
@@ -457,9 +536,12 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         alert: failed == null
             ? null
             : PageAlert('The cancel wasn\'t sent', failed),
+        note: p.isMine && failed == null ? kAgainAfterCancel : null,
         buttons: [
           if (failed != null)
-            const PageButton(PageAct.retryCancel, PageButtonStyle.filled),
+            const PageButton(PageAct.retryCancel, PageButtonStyle.filled)
+          else if (p.isMine)
+            _againLater,
         ],
       );
     case rust.ProposalStage.cancelled:
@@ -760,6 +842,7 @@ RequestModel requestModel(
   PaymentPageInput input, {
   required rust.ReviewInfo? review,
   SpendingPolicy? policy,
+  bool isMoving = false,
 }) {
   final p = input.proposal;
   final waits = paymentWaits(p) || (review?.waits ?? false);
@@ -798,6 +881,13 @@ RequestModel requestModel(
         firstPayment: first,
         paidBefore: _paidBeforeLine(input),
       );
+  if (isMoving) {
+    return of(
+      RequestKind.over,
+      pill: 'Can\'t be approved now',
+      line: 'The vault is moving to a new address.',
+    );
+  }
   if (review == null) return of(RequestKind.checking);
   if (review.verified) return of(RequestKind.fine);
   final again = p.author == input.me

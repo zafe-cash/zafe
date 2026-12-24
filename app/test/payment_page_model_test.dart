@@ -207,10 +207,10 @@ void main() {
       'It signs by itself, usually within 15 minutes. It can still go out $out.',
     );
     expect(mine.note, startsWith('Tell them only if it takes longer.'));
-    expect(mine.note, contains('only one of the two can go out'));
+    expect(mine.note, isNot(contains('only one of the two')));
     expect(mine.buttons, const [
       PageButton(PageAct.tellThem, _quiet),
-      PageButton(PageAct.proposeAgain, _ghost),
+      PageButton(PageAct.proposeAgain, _ghost, enabled: false),
     ]);
     final approvedByOthers = paymentPage(
       inputOf(
@@ -223,9 +223,7 @@ void main() {
         ),
       ),
     );
-    expect(approvedByOthers.buttons, const [
-      PageButton(PageAct.tellThem, _quiet),
-    ]);
+    expect(approvedByOthers.buttons, mine.buttons);
   });
 
   test('cancelling with enough signatures offers nothing', () {
@@ -243,6 +241,81 @@ void main() {
     expect(m.nextBody, 'It can still go out $out.');
     expect(m.buttons, isEmpty);
     expect(m.struck, isFalse);
+  });
+
+  test('my cancelled payment is proposed again once the cancel confirms', () {
+    PaymentPageModel page(List<String> signers) => paymentPage(
+      inputOf(
+        pay(
+          'a',
+          author: me,
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: signers,
+        ),
+      ),
+    );
+    const later = PageButton(PageAct.proposeAgain, _ghost, enabled: false);
+    expect(page([me, maya]).note, kAgainAfterCancel);
+    expect(page([me, maya]).buttons, const [later]);
+    expect(page([me]).buttons.last, later);
+    expect(page([me]).note, contains('once the cancel confirms'));
+  });
+
+  test('propose again waits while another cancel is on its way', () {
+    final blocker = pay(
+      'b',
+      amount: 15,
+      author: ravi,
+      stage: rust.ProposalStage.cancelling,
+      cancelSigners: [me],
+    );
+    final mine = pay(
+      'a',
+      author: me,
+      approvals: [me],
+      waits: false,
+      stage: rust.ProposalStage.notApproved,
+    );
+    final m = paymentPage(
+      inputOf(mine, all: [mine, blocker], cancelFirst: 'b'),
+    );
+    expect(m.buttons, const [
+      PageButton(PageAct.proposeAgain, _filled, enabled: false),
+    ]);
+    expect(m.note, contains('15'));
+    expect(m.note, contains('needs another signer\'s phone'));
+    expect(m.note, contains('You can propose again once that confirms.'));
+    expect(paymentPage(inputOf(mine)).buttons.single.enabled, isTrue);
+  });
+
+  test('a payment at the old address: no approval, its cancel stays', () {
+    PaymentPageModel page(rust.ProposalInfo p) =>
+        paymentPage(inputOf(p, atOldAddress: true));
+    final open = page(pay('a'));
+    expect(open.nextTitle, 'Can\'t be approved any more');
+    expect(open.buttons, const [PageButton(PageAct.cancel, _quiet)]);
+    expect(page(pay('a', waits: false)).buttons, isEmpty);
+    final waiting = page(
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+    );
+    expect(waiting.nextTitle, 'Goes out $out');
+    expect(waiting.nextBody, startsWith(kPaysFromOldAddress));
+    expect(waiting.buttons, const [PageButton(PageAct.cancel, _quiet)]);
+    final ready = page(
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.approved),
+    );
+    expect(ready.buttons, const [PageButton(PageAct.cancel, _quiet)]);
+    final cancelling = page(
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me],
+      ),
+    );
+    expect(cancelling.nextTitle, 'Waiting for another signer\'s phone');
+    expect(cancelling.nextBody, endsWith(kPaysFromOldAddress));
   });
 
   test('cancelled says so only with the confirmed time', () {

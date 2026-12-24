@@ -30,15 +30,17 @@ import Doc from '../../layouts/Doc.astro';
     <li>Open the invite and tap <strong>Join vault</strong>.</li>
     <li>Read your safety words to the signer who invited you. If theirs are the same, tap <strong>They match</strong>. The other signers ask for the words beside their keys.</li>
     <li>On Home, under <strong>Save your backup to finish joining</strong>, tap <strong>Back up now</strong>.</li>
-    <li>Home says <strong>The change of signers isn’t done yet</strong> until the signers have approved and the money has moved. Keep Zafe open while they compare words.</li>
+    <li>Home says <strong>The change of signers isn’t done yet</strong> until the signers have approved and the money has moved. You can’t pay or see the address before that; then Zafe tells you. Keep Zafe open while they compare words.</li>
   </ol>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>The words differ</dt><dd>Tap <strong>They differ</strong> and don’t approve: someone else may hold the invite. On the phone of the signer who proposed, that removes them and the invite still works for the right person. If the change already names them, that signer taps <strong>Take back</strong> and proposes again.</dd></div>
-    <div><dt><strong>Can’t be approved yet</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, move money from an earlier address, or tap <strong>Combine coins</strong>.</dd></div>
+    <div><dt><strong>Can’t be approved yet</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, or tap <strong>Combine coins</strong>.</dd></div>
     <div><dt>A signer who is leaving keeps holding it up</dt><dd>Remove that signer alone first, then make the change you wanted.</dd></div>
     <div><dt>It was approved by mistake</dt><dd>Tap <b>Cancel the change</b> on the page before the move. It takes as many signers as a payment.</dd></div>
+    <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. You can still approve without it: that money then can’t be moved.</dd></div>
+    <div><dt>A payment was still open when the vault moved</dt><dd>It is marked “from the old address”. If it had its approvals, it still goes out by itself; <strong>Cancel payment</strong> works as before. If not, nobody can approve it any more: propose it again.</dd></div>
     <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, it can’t be moved.</dd></div>
     <div><dt>You were removed</dt><dd>Keep your backup while money is at the old address. Then tap <strong>Remove from this phone</strong>.</dd></div>
   </dl>

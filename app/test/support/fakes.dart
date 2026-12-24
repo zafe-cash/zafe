@@ -147,16 +147,22 @@ class RecordingProposals extends ProposalsNotifier {
     this.failCancel,
     this.after,
     this.error,
+    this.atOldAddress = const {},
   });
   final Object? error;
+  final Set<String> atOldAddress;
   final List<rust.ProposalInfo> items;
   final List<String> calls;
   final Object? failCancel;
   final List<rust.ProposalInfo> Function(String call)? after;
 
   @override
-  ProposalsState build() =>
-      ProposalsState(items: items, loaded: true, error: error);
+  ProposalsState build() => ProposalsState(
+    items: items,
+    loaded: true,
+    error: error,
+    atOldAddress: atOldAddress,
+  );
 
   @override
   Future<void> refresh() async {}
@@ -305,6 +311,8 @@ List<Override> vaultOverrides({
   bool hideAmounts = false,
   bool changes = true,
   List<rust.SpendingPolicy?>? created,
+  rust.PaymentQuote? again,
+  Set<String> atOldAddress = const {},
 }) => [
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
@@ -317,6 +325,7 @@ List<Override> vaultOverrides({
             failCancel: failCancel,
             after: after,
             error: relayError,
+            atOldAddress: atOldAddress,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,
@@ -329,7 +338,9 @@ List<Override> vaultOverrides({
   ),
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) async => policy),
-  proposalReplacesProvider.overrideWith((ref, id) async => true),
+  proposeAgainProvider.overrideWith(
+    (ref, id) async => again ?? quoteOf(replaces: [id]),
+  ),
   if (changes) memberChangesProvider.overrideWith(() => FakeChanges([], [])),
   nowProvider.overrideWithValue(
     () => clockNow ?? (vault as FakeVaultState?)?.at ?? now,
@@ -585,6 +596,7 @@ members_api.MemberChangeInfo change(
   int? followsAt,
   bool isPutAway = false,
   int? approveBy,
+  List<members_api.LateCoinsInfo> stuckAtOld = const [],
 }) => members_api.MemberChangeInfo(
   id: id,
   proposer: proposer,
@@ -619,8 +631,8 @@ members_api.MemberChangeInfo change(
   followsAtHeight: followsAt,
   isPutAway: isPutAway,
   approveByHeight: approveBy,
-  stuckAtOldAddresses: const [],
-  stuckAtOldZat: BigInt.zero,
+  stuckAtOldAddresses: stuckAtOld,
+  stuckAtOldZat: _sumOf(stuckAtOld),
   canTakeBack: canTakeBack,
   action: action,
 );
@@ -638,7 +650,8 @@ members_api.JoinerInfo joiner({
 );
 
 class FakeChanges extends MemberChangesNotifier {
-  FakeChanges(this.changes, this.late);
+  FakeChanges(this.changes, this.late, {this.next});
+  final List<members_api.MemberChangeInfo>? next;
   final List<members_api.MemberChangeInfo> changes;
   final List<members_api.LateCoinsInfo> late;
 
@@ -647,7 +660,11 @@ class FakeChanges extends MemberChangesNotifier {
       MemberChangesState(changes: changes, late: late, loaded: true);
 
   @override
-  Future<void> refresh() async {}
+  Future<void> refresh() async {
+    if (next case final now?) {
+      state = MemberChangesState(changes: now, late: late, loaded: true);
+    }
+  }
 
   @override
   void refreshSoon() {}
@@ -657,6 +674,7 @@ class RecordingChangeActions implements MemberChangeActions {
   RecordingChangeActions(
     this.calls, {
     this.failWith,
+    this.failsOnce = false,
     this.followed = true,
     this.previewOf,
     this.isBackedUp = true,
@@ -674,9 +692,13 @@ class RecordingChangeActions implements MemberChangeActions {
   final bool isBackedUp;
   final List<String> calls;
   final Object? failWith;
+  final bool failsOnce;
+  var _failed = false;
   final bool followed;
 
   void _maybeFail() {
+    if (failsOnce && _failed) return;
+    _failed = true;
     if (failWith case final error?) throw error;
   }
 
@@ -712,8 +734,12 @@ class RecordingChangeActions implements MemberChangeActions {
   Future<void> ready(String id) async => calls.add('ready');
 
   @override
-  Future<void> approve(String id) async {
-    calls.add('approve change');
+  Future<void> approve(String id, {required BigInt stuckSeen}) async {
+    calls.add(
+      stuckSeen == BigInt.zero
+          ? 'approve change'
+          : 'approve change seeing $stuckSeen',
+    );
     _maybeFail();
   }
 
@@ -802,12 +828,16 @@ List<Override> changeOverrides({
   members_api.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
   PastChangeStore? past,
+  List<members_api.MemberChangeInfo>? next,
 }) => [
-  memberChangesProvider.overrideWith(() => FakeChanges(changes, late)),
+  memberChangesProvider.overrideWith(
+    () => FakeChanges(changes, late, next: next),
+  ),
   memberChangeActionsProvider.overrideWith(
     (Ref ref) => RecordingChangeActions(
       calls ?? [],
       failWith: failWith,
+      failsOnce: next != null,
       followed: followed,
       previewOf: previewOf,
       isBackedUp: isBackedUp,
@@ -915,15 +945,43 @@ members_api.MemberChangeBlocker blocker({
   clearAtHeight: clearAt,
 );
 
+const oldAddress =
+    'u1old8r3k2mxq7v5c9t4w6y8z2a4s6d8f0g2h4j6k8l0q2w4e6r8t0y2u4i6o8p0a2s4d6f8g0h2j4k';
+
+members_api.LateCoinsInfo lateAt({
+  String address = oldAddress,
+  num amount = 2,
+  int holders = 2,
+  bool canSign = true,
+  String? move,
+}) => members_api.LateCoinsInfo(
+  address: address,
+  amountZat: zat(amount),
+  holders: holders,
+  required_: 2,
+  isStuck: holders < 2,
+  canSign: canSign,
+  movePayment: move,
+);
+
+members_api.LateCoinsInfo stuckAfter({
+  String address = oldAddress,
+  num amount = 2,
+}) => lateAt(address: address, amount: amount, holders: 1, canSign: false);
+
+BigInt _sumOf(List<members_api.LateCoinsInfo> coins) =>
+    coins.fold(BigInt.zero, (sum, c) => sum + c.amountZat);
+
 members_api.MemberChangePreview previewWith({
   bool everyone = false,
   bool lateCanFollow = true,
   num stuck = 0,
   int waitSecs = 0,
   List<members_api.MemberChangeBlocker> blockers = const [],
+  List<members_api.LateCoinsInfo> stuckAtOld = const [],
 }) => members_api.MemberChangePreview(
-  stuckAtOldAddresses: const [],
-  stuckAtOldZat: BigInt.zero,
+  stuckAtOldAddresses: stuckAtOld,
+  stuckAtOldZat: _sumOf(stuckAtOld),
   everyoneMustApprove: everyone,
   lateCoinsCanFollow: lateCanFollow,
   stuckIfApprovedZat: zat(stuck),
@@ -935,9 +993,11 @@ members_api.MemberChangePreview previewWith({
 List<Override> seatOverrides({
   bool inEffect = true,
   List<String> over = const [],
+  bool fails = false,
 }) => [
   seatProvider.overrideWith(
-    (ref) async => SeatState(inEffect: inEffect, over: over),
+    (ref) async =>
+        fails ? throw offlineError : SeatState(inEffect: inEffect, over: over),
   ),
 ];
 

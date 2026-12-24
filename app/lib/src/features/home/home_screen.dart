@@ -4,7 +4,7 @@ import '../signers/change_model.dart';
 import '../signers/change_screens.dart'
     show ChangeWatch, LeftCard, MovedCard, SwitchedCard, changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip, notASignerYet, seatUnconfirmed;
+    show JoinBackupCard, JoinWaitingStrip, notASignerYet;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -233,7 +233,12 @@ class HomeView extends ConsumerWidget {
         : null;
     final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
-      ...inProgress(proposals.items, clock: clock, policy: policy),
+      ...inProgress(
+        proposals.items,
+        clock: clock,
+        policy: policy,
+        atOldAddress: proposals.atOldAddress,
+      ),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
             when !asksNow(card, quietChanges) &&
@@ -359,6 +364,7 @@ class HomeView extends ConsumerWidget {
                               proposals.items,
                               clock: clock,
                               me: vault.myKeyHex,
+                              atOldAddress: proposals.atOldAddress,
                             ),
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,
@@ -373,8 +379,7 @@ class HomeView extends ConsumerWidget {
                         if (notASignerYet(ref))
                           const SizedBox.shrink()
                         else if (vault.balance?.totalZat == BigInt.zero &&
-                            held == null &&
-                            !seatUnconfirmed(ref))
+                            held == null)
                           AppButton(
                             expand: true,
                             onPressed: () => context.push('/receive'),
@@ -580,7 +585,7 @@ class HomeView extends ConsumerWidget {
                         policy: policy,
                         funded: funded,
                         changes: changes.changes,
-                        quiet: held != null || seatUnconfirmed(ref),
+                        quiet: held != null || notASignerYet(ref),
                         past: ref.watch(pastChangesProvider).value ?? const [],
                       ),
                     ],
