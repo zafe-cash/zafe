@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_switch.dart';
 import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
@@ -806,6 +807,22 @@ List<_Case> _cases() => [
   ),
   const _Case('create-off', '/create'),
   _Case(
+    'create-more',
+    '/create',
+    after: (t) async {
+      await t.scrollUntilVisible(
+        find.text('More options'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.text('More options'));
+      await t.pump();
+      await t.tap(find.text('More options'));
+      await t.pump();
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    },
+  ),
+  _Case(
     'create-on',
     '/create',
     after: (t) async {
@@ -1597,6 +1614,11 @@ void main() {
         if (tags != null && !tags.contains(tag)) continue;
         tester.view.devicePixelRatio = ratio;
         tester.view.physicalSize = size * ratio;
+        final keyboard = !c.keyboard
+            ? 0.0
+            : size.height < 400
+            ? 160.0
+            : 260.0;
         final boundary = GlobalKey();
         final errors = <FlutterErrorDetails>[];
         final previous = FlutterError.onError;
@@ -1677,13 +1699,7 @@ void main() {
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.linear(scale),
-                    viewInsets: EdgeInsets.only(
-                      bottom: !c.keyboard
-                          ? 0
-                          : size.height < 400
-                          ? 160
-                          : 260,
-                    ),
+                    viewInsets: EdgeInsets.only(bottom: keyboard),
                   ),
                   child: AppTheme(data: theme, child: child!),
                 ),
@@ -1709,6 +1725,20 @@ void main() {
           return data!.buffer.asUint8List();
         });
         File('${out.path}/${c.name}_$tag.png').writeAsBytesSync(png!);
+        final window = Offset.zero & Size(size.width, size.height - keyboard);
+        for (final button in find.byType(AppButton).evaluate().toList()) {
+          if (!button.mounted) continue;
+          await Scrollable.ensureVisible(button);
+          await tester.pump();
+          if (!button.mounted) continue;
+          final box = button.renderObject! as RenderBox;
+          final r = (box.localToGlobal(Offset.zero) & box.size).deflate(1);
+          if (!window.contains(r.topLeft) || !window.contains(r.bottomRight)) {
+            problems.add(
+              '${c.name} $tag: a button can\'t be scrolled into view',
+            );
+          }
+        }
         FlutterError.onError = previous;
         for (final e in errors) {
           problems.add(

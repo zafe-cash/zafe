@@ -781,7 +781,7 @@ RequestModel requestModel(
   ]);
   final myDeclineCloses = p.rejections.length + 1 >= p.rejectionThreshold;
   final note = p.oneMemberCancels
-      ? 'Decline is only your vote. Cancel stops it for everyone.'
+      ? 'Decline is only your vote. A confirmed cancel stops it for everyone.'
       : undecided.isEmpty || myDeclineCloses
       ? null
       : 'If you decline, ${joinOr(undecided)} can still approve it.';

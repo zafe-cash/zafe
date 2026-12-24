@@ -176,7 +176,12 @@ void main() {
     phone.now = _now.add(const Duration(hours: 17));
     final last = phone.check(_facts(proposals: asks(3))).post.single;
     expect(last.locked.title, 'A payment needs your approval soon');
-    expect(last.locked.body, startsWith('Approve before about '));
+    expect(
+      last.locked.body,
+      matches(
+        RegExp(r'^Time to approve ends (today|tomorrow), around\s\d\d:00\.$'),
+      ),
+    );
     expect(phone.check(_facts(proposals: asks(2))).post, isEmpty);
 
     final late = _ready();
@@ -568,6 +573,12 @@ void main() {
         oldAddressItem('uold1'),
       });
       expect(_once(_facts(late: [_late(canSign: false)])).post, isEmpty);
+      final moved = [change('m1', stage: MemberChangeStage.done)];
+      final told = _once(_facts(changes: moved, late: [_late()])).post;
+      expect(
+        told.where((n) => n.locked.title.contains('old address')),
+        isEmpty,
+      );
     });
   });
 

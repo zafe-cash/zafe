@@ -612,7 +612,7 @@ void main() {
   test('any signer can cancel a waiting payment from the request', () {
     final model = requestModel(inputOf(pay('a')), review: reviewOk());
     expect(model.canCancel, isTrue);
-    expect(model.note, contains('Cancel stops it for everyone'));
+    expect(model.note, contains('A confirmed cancel stops it for everyone'));
   });
 
   test('a payment that does not wait has no lone cancel', () {

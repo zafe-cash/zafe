@@ -188,7 +188,7 @@ Details.
 | Button **Approve and send** | mine would be the k-th and `!R.waits` |
 | **Decline** (quiet) | `reject_proposal`, then the payment's page (`pay-declined-by-me`), not Home |
 | **Cancel payment** (ghost), only when it waits; also on a refused request | `P.one_member_cancels`; the same confirm as on its page. The network cancel works before k approvals |
-| Note "Decline is only your vote. Cancel stops it for everyone.", or without a cancel "If you decline, Ravi can still approve it." | `P.one_member_cancels`; who hasn't voted. No note when my decline closes it |
+| Note "Decline is only your vote. A confirmed cancel stops it for everyone.", or without a cancel "If you decline, Ravi can still approve it." | `P.one_member_cancels`; who hasn't voted. No note when my decline closes it |
 
 The address is always whole on a request, at every text size: lookalike addresses match the first and
 last groups. At large text Approve and Decline stay pinned below it, so the decision is in view.
@@ -269,7 +269,7 @@ A policy change can't be started while a signer change is under way, and the rev
 (`replace-blocked`): the editor shows the alert "Signers are changing / The policy can change after
 <date>." and a disabled button. From: NO SOURCE until signer changes are in the bridge.
 
-Create says why its button is off ("Name the vault first."), puts how long an unfinished payment is kept
+Create says why its button is off ("Name the vault first."), puts "Unsent payments expire after"
 under More options with "A payment nobody finishes is dropped after this. This can't be changed later.",
 and shows "Anyone with the address can see the balance and payments." before the policy. Create (`create-off`, `create-on`) has one switch, "Spending policy", off by default, opening the
 same three controls and the rule card. Join (`join`) shows the vault's name, "Maya invites you · 2
@@ -314,7 +314,7 @@ its Share button. The newcomer starts from Join a vault with the invite.
 | Signer | `lapsed` / `calledOff` | Home card or row, Signers card | "Not finished: nothing moved. Its approval ran out of time." / "Cancelled: nothing moved. The signers cancelled it." | **Hide**; Approve again (quiet) when `M.action` says so |
 | Signer | `approved` / `waiting` | Home row, Home strip, Signers card | "Vault moves <day>" (or "Approved"), what moves, no new payments | Cancel the change (k of n): opens the cancelling payment |
 | Staying signer | `done`, `follow` | Home card and strip | "The vault moved to a new address. You can pay again from <`M.follows_at_height`>." until `M.can_follow`, then "Switch to pay again." New payment is off | **Switch to the new address** (unlock) |
-| Leaver | `done`, `left` | Home, in place of the balance and its buttons; Signers card | "You left Grants. Your key still opens the old address. Keep your backup." | Remove from this phone (quiet; the dialog says it deletes the key). Home keeps every task still theirs: requests, old money they can sign for, waiting payments |
+| Leaver | `done`, `left` | Home, in place of the balance and its buttons; Signers card | "You left Grants. Your key still opens the old address. Keep your backup." | Remove from this phone (quiet; the dialog says it deletes the key). Home keeps the tasks still theirs, such as payments. Money at an earlier address is not shown once the vault moved: core refuses the move there, and signers who stay see it after they switch |
 | Signer | `takenBack` | Activity row | "Taken back. Nothing moved." | Hide |
 | Newcomer | invite opened | Join a vault | vault, k of n, server, "Invited by <key>", the spending policy | **Join vault** |
 | Newcomer | waiting | joining screen | "Your safety words show once <key>, who invited you, has Zafe open." | Leave |
@@ -385,7 +385,7 @@ unlocked app, and opens the item's page in its vault.
 | What happened | Who is interrupted | Says | Why |
 |---|---|---|---|
 | A payment asks | who hasn't voted | A payment needs your approval | It waits for them |
-| Less than 4 hours are left to approve it | who hasn't voted | A payment needs your approval soon. Approve before about 10:20. | Once. Quietly replaces the first if that came within the hour |
+| Less than 4 hours are left to approve it | who hasn't voted | A payment needs your approval soon. Time to approve ends today, around 10:00. | Once. Quietly replaces the first if that came within the hour |
 | Its wait started | who hasn't approved it | A payment goes out Thu, Dec 24. Any signer can cancel it. | The wait exists for them. The second sentence only where one signer can cancel |
 | It goes out within a day | the same | A payment goes out soon, Thu, Dec 24 | Last chance. Only if the first was at least a day ago or never came; otherwise it quietly replaces it |
 | Someone cancels it | everyone but the canceller; nobody if the proposer took it back | A signer cancelled a payment. It can still go out until that confirms. | Somebody saw something wrong |

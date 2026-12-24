@@ -313,9 +313,7 @@ String? _lastCall(ChainClock? clock, int? height) {
   if (clock == null || height == null || height <= 0) return null;
   final left = height - clock.height;
   if (left <= 0 || left > _lastCallBlocks) return null;
-  final at = clock.at(height);
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(at.hour)}:${two(at.minute)}';
+  return clock.day(height);
 }
 
 String? _dayAhead(ChainClock? clock, int? height) =>
@@ -424,13 +422,13 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
           by == null
               ? 'payment needs your approval'
               : 'payment needs your approval soon',
-          by == null ? '' : 'Approve before about $by.',
+          by == null ? '' : 'Time to approve ends $by.',
           [
             p.payments.isEmpty
                 ? '${f.who(p.author)} asks to move money to the vault.'
                 : '${f.who(p.author)} asks to send $object.',
             if (by != null)
-              'Approve before about $by.'
+              'Time to approve ends $by.'
             else if (out != null)
               'It would wait until $out.',
           ].join(' '),
@@ -695,7 +693,10 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
 
 ItemNow _oldAddress(VaultFacts f, rust_members.LateCoinsInfo l) {
   final item = oldAddressItem(l.address);
-  if (l.isStuck || !l.canSign || l.movePayment != null) {
+  final hasMoved = (f.changes ?? const <rust_members.MemberChangeInfo>[]).any(
+    (c) => c.stage == rust_members.MemberChangeStage.done,
+  );
+  if (hasMoved || l.isStuck || !l.canSign || l.movePayment != null) {
     return ItemNow(item, const ['waits']);
   }
   return ItemNow(

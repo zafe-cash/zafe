@@ -183,7 +183,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             .map((c) => changeCard(changeInputOf(ref, c)))
             .where((card) => card != null && asksNow(card, quiet))
             .length +
-        changes.late
+        changes.lateHere
             .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
             .length;
     final stacks = waiting >= NeedsYou.stackFrom;
@@ -306,7 +306,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
-      for (final late in changes.late)
+      for (final late in changes.lateHere)
         if (!late.isStuck && (late.canSign || late.movePayment != null))
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)

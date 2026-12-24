@@ -456,7 +456,7 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      for (final late in changes.late)
+                      for (final late in changes.lateHere)
                         if (late.isStuck) ...[
                           AlertCard(lateTitle(late), body: lateBody(late)),
                           const SizedBox(height: AppSpacing.md),
