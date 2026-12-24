@@ -33,9 +33,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money
       (`ChangeView.stuck_if_approved`, `Overview.stuck`, `LateCoinsInfo.is_stuck`). No screen shows the
       error `PaymentsInTheWay` or these fields yet.
-- [ ] Decide (k of 3 or more): two members who approved each other's payment before a move was built
-      take the move down with a cancel, which apps complete by rule, and can repeat it
-      ([member-changes.md](member-changes.md) "Weaknesses that remain").
+- [ ] Decide: when fewer than the old k members stay, one member who is leaving can hold the change up
+      with a payment and its cancel, again and again; nothing is stranded
+      ([member-changes.md](member-changes.md) "What members who are leaving can still do").
+- [ ] No way to merge coins: a change that keeps too few old members is refused when the coins don't fit
+      one transaction. No screen shows `MemberChangeBlockers` or `TooManyProposals` yet.
+- [ ] A new member's phone trusts the proposer alone for the new vault's address (a second word check
+      would cost a confirmation and a change to the join call).
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
 - [x] Emulator run of the redesigned app on regtest (2026-12-24, two CLI members, a 2 TAZ limit): join, back up,

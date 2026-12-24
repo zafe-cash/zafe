@@ -274,3 +274,45 @@ proptest! {
         prop_assert!(split.iter().max().unwrap() - split.iter().min().unwrap() <= 1);
     }
 }
+
+#[test]
+fn a_move_of_64_coins_is_one_payment_a_coin_and_fits_a_log_entry() {
+    use crate::{
+        keys::SIGNATURE_BYTES,
+        payment::{most_coins_at_once, propose_in_batches, MOST_MOVED_COINS},
+    };
+    let largest_entry = 1024 * 1024 - 64 * 1024;
+    let everyone: Vec<u8> = (1..=10).collect();
+    for (required, members, fits) in [(2, &everyone[..3], 18), (10, &everyone[..], 3)] {
+        let from = vault(0, required, members);
+        let to = vault(1, required, members);
+        let coins: Vec<Coin> = (0..MOST_MOVED_COINS as u8)
+            .map(|number| coin(number, ZEC + u64::from(number)))
+            .collect();
+        let world = World::new();
+        let one_each =
+            propose_move(&world.chain, &from, &to, &coins, &timing(None), &mut rng(1)).unwrap();
+        let batched =
+            propose_in_batches(&world.chain, &from, &to, &coins, &timing(None), &mut rng(1))
+                .unwrap();
+        assert_eq!(one_each.len(), MOST_MOVED_COINS);
+        assert!(one_each
+            .iter()
+            .all(|payment| payment.coins.len() == 1 && payment.change.len() == 1));
+        assert_eq!(most_coins_at_once(&from).unwrap(), fits);
+        let unsigned: usize = one_each.iter().map(|payment| payment.pczt.len()).sum();
+        let entry = unsigned + (MOST_MOVED_COINS + 1) * SIGNATURE_BYTES;
+        assert!(entry < largest_entry, "{entry}");
+        let fee = |payments: &[Proposal]| payments.iter().map(|payment| payment.fee).sum::<u64>();
+        let (apart, together) = (fee(&one_each), fee(&batched));
+        assert!(
+            apart >= together && apart * 100 <= together * 102,
+            "{apart} {together}"
+        );
+        eprintln!(
+            "{required} of {}: entry {entry} bytes, fees {apart} apart and {together} in {} payments",
+            members.len(),
+            batched.len()
+        );
+    }
+}

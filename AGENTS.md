@@ -170,29 +170,34 @@ either. The ones that lose money when broken:
   its own next material saved (`VaultMaterial.next`), the policy unchanged, and `check_move`. Approval is one
   entry: a `ZafeMembers1` statement plus every payment's signatures. **No one-member cancel, no take-back after
   another signature**; `Approval`/`Decline`/`TakeBack`/`Cancel` on a move payment are refused in replay
-  (`PartOfAChange`). A move leaves out only coins of payments whose payment or cancel has k signatures
-  (`Live::outruns_a_move`, also a cancel asked for a payment someone besides its proposer approved) and coins
-  beyond the 64 largest; **no move ever stops a cancel of a payment with k approvals or one others approved
-  before the move was built** (`Desk::cancel`, `back_cancels`). Apps sign no cancel while a move in the log takes
-  the payment's coins and either nobody but its proposer approved it or wants it cancelled (another member's
-  tap signs it), or it was logged after a move that has k
-  approvals and isn't late (`Facts::is_taken_by_a_move`; reasons in the doc's "Cancels during a change"). A
-  logged set is checked as of its own log position (`Moving.logged_at`): payments logged later count only with
-  k approvals. **A change that keeps fewer than the old k members is refused, at proposal and at every
-  approval, while a payment with k approvals could still go out** (`Facts::in_the_way`,
-  `PayError::PaymentsInTheWay`; user decision 2026-12-24: members who left never help move money). **A new member takes a vault only with
-  the proposer's signature** over change, vault ID, description hash and log key hash (`vault::formed_message`;
-  in `ChangeJoined`, checked in replay, forwarded unchanged in every `Formed` message). An
-  address counts as ours only once its change is done (`moved-to.bin`). Signers converge on the passing set with
-  the most approvals, a set they signed already last (`Desk::pick`), and screens show that same set
-  (`Desk::tap`). Replay bounds: 20 proposals a member per vault (`MOST_PROPOSALS_EACH`), `SetsUsed` up to
-  `descriptor.sets_limit` (the old vault's limit + 20 × its members), one `ChangeKey` blob per sender and
-  receiver; keys ahead go 20 to an entry. A change
-  is done only through a set with k approvals in the log; replay takes a move only if every output pays the
-  new vault and every payment it names shares a coin with it. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
-  with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
-  (`Desk::move_late_coins`). The new mailbox is made with the relay's reseed call and its label is a hash of
-  the new log key.
+  (`PartOfAChange`). **Every cancel is signed and completed, always** (user decision: any one member cancels a
+  payment that can still go out); never add a case that refuses one (`Desk::cancel`, `back_cancels`). The move's
+  shape makes a cancel harmless instead (`Facts::is_risky`: do fewer than the old k members stay?). **Enough
+  stay**: one payment per coin (`propose_move`, up to 64, one output each), approvals sign every payment also
+  when its coin is already spent (`check_move_on` reads spent coins from `received`), a set is checked as of
+  its log position (`Moving.logged_at`, `payments::AsOf`: later payments count only with k approvals, later
+  cancels not at all), sets of one change may share payments, and the change is done when a payment of a set
+  with k approvals is mined **or** every coin of such a set was spent by something else, 30 deep, and its date
+  passed (`Facts::standing`; not when called off). **Too few stay**: one transaction (`propose_whole_move`,
+  `most_coins_at_once`), checked against the chain as it is at each signature (`MoveTerms.is_whole`), and
+  **one stranding rule** at proposal and every signature, the append re-check included (`Facts::in_the_way`,
+  `Desk::in_the_way` adds earlier logs; `PayError::PaymentsInTheWay(InTheWay)` passes through the guard typed):
+  for each address the change would cut off from its k key holders, no coin worth moving 30 deep stays and no
+  payment is pending (k approvals, cancel asked, or mined or spent less than 30 deep); up to 1% of what moves
+  may stay (`check::may_stay_behind`). Members who left never help move money (user decision 2026-12-24).
+  **A new member takes a vault only with the proposer's signature** over change, vault ID, description hash and
+  log key hash (`vault::formed_message`; in `ChangeJoined`, checked in replay, forwarded unchanged in every
+  `Formed` message). An address counts as ours only once its change is done (`moved-to.bin`). Signers converge
+  on the passing set with the most approvals, one they signed already last (`Desk::pick`); screens show that
+  set (`Desk::tap`). Replay bounds: 20 proposals a member per vault (`MOST_PROPOSALS_EACH`,
+  `PayError::TooManyProposals` before a room is made), `SetsUsed` up to `descriptor.sets_limit`, one
+  `ChangeKey` blob per sender and receiver; keys ahead go 20 to an entry. Replay takes a move only if every
+  output pays the new vault and every payment it names shares a coin with it. Phones switch from the chain
+  (`Desk::follow`), never from the log alone, except an approved move with no payments. Late money:
+  `Purpose::FromOld` in the current log, old keys, old k, in batches (`Desk::move_late_coins`). Calling off is
+  one payment back per `most_coins_at_once` coins. The new mailbox is made with the relay's reseed call and
+  its label is a hash of the new log key. `tests/members.rs` has a seeded random run
+  (`ZAFE_MEMBER_SEEDS`, `ZAFE_MEMBER_FIRST_SEED`) that asserts both decisions.
 - **A payment that looks over can still be mined until its expiry** (taken back, declined or
   late: `Desk::is_given_up`), because other software can add the missing signatures. A new
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a

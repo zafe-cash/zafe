@@ -407,14 +407,17 @@ impl Facts {
                 .cancel
                 .as_ref()
                 .is_some_and(|cancel| cancel.asked_by.is_some());
+        if matches!(payment.purpose, Purpose::Move { .. }) {
+            return false;
+        }
         let is_open = match history.mined_at(&live.id) {
-            Some(height) => !self.is_deep(height),
+            Some(height) => return !self.is_deep(height),
             None => match history.spent_elsewhere(&live.id, &live.coins) {
                 Some(at) => !self.is_deep(at),
                 None => live.can_be_mined(self.tip()),
             },
         };
-        is_wanted && is_open && !matches!(payment.purpose, Purpose::Move { .. })
+        is_wanted && is_open
     }
 
     fn deep_money(&self, vault: usize) -> Result<Vec<Coin>, PayError> {

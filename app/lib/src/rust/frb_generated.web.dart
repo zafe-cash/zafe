@@ -243,6 +243,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MemberChangeAction dco_decode_member_change_action(dynamic raw);
 
   @protected
+  MemberChangeBlockers dco_decode_member_change_blockers(dynamic raw);
+
+  @protected
   MemberChangeInfo dco_decode_member_change_info(dynamic raw);
 
   @protected
@@ -697,6 +700,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MemberChangeAction sse_decode_member_change_action(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeBlockers sse_decode_member_change_blockers(
     SseDeserializer deserializer,
   );
 
@@ -1260,6 +1268,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_member_change_action(
     MemberChangeAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_blockers(
+    MemberChangeBlockers self,
     SseSerializer serializer,
   );
 

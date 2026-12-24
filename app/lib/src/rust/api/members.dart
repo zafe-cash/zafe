@@ -8,9 +8,19 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault_ops.dart';
 
-// These functions are ignored because they are not marked as `pub`: `id32`, `seat`
+// These functions are ignored because they are not marked as `pub`: `blockers`, `id32`, `late_info`, `seat`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `member_change_info`
+
+Future<MemberChangeBlockers> memberChangeBlockers({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required List<String> leaving,
+}) => RustLib.instance.api.crateApiMembersMemberChangeBlockers(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  leaving: leaving,
+);
 
 Future<List<MemberChangeInfo>> memberChanges({
   required VaultSource source,
@@ -339,6 +349,31 @@ enum MemberChangeAction {
   left,
 }
 
+class MemberChangeBlockers {
+  final List<String> payments;
+  final List<LateCoinsInfo> earlierMoney;
+  final BigInt tooManyCoinsZat;
+
+  const MemberChangeBlockers({
+    required this.payments,
+    required this.earlierMoney,
+    required this.tooManyCoinsZat,
+  });
+
+  @override
+  int get hashCode =>
+      payments.hashCode ^ earlierMoney.hashCode ^ tooManyCoinsZat.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemberChangeBlockers &&
+          runtimeType == other.runtimeType &&
+          payments == other.payments &&
+          earlierMoney == other.earlierMoney &&
+          tooManyCoinsZat == other.tooManyCoinsZat;
+}
+
 class MemberChangeInfo {
   final String id;
   final String proposer;
@@ -362,6 +397,7 @@ class MemberChangeInfo {
   final BigInt leftBehindZat;
   final bool lateCoinsCanFollow;
   final BigInt stuckIfApprovedZat;
+  final MemberChangeBlockers blockers;
   final bool canTakeBack;
   final MemberChangeAction action;
 
@@ -388,6 +424,7 @@ class MemberChangeInfo {
     required this.leftBehindZat,
     required this.lateCoinsCanFollow,
     required this.stuckIfApprovedZat,
+    required this.blockers,
     required this.canTakeBack,
     required this.action,
   });
@@ -416,6 +453,7 @@ class MemberChangeInfo {
       leftBehindZat.hashCode ^
       lateCoinsCanFollow.hashCode ^
       stuckIfApprovedZat.hashCode ^
+      blockers.hashCode ^
       canTakeBack.hashCode ^
       action.hashCode;
 
@@ -446,6 +484,7 @@ class MemberChangeInfo {
           leftBehindZat == other.leftBehindZat &&
           lateCoinsCanFollow == other.lateCoinsCanFollow &&
           stuckIfApprovedZat == other.stuckIfApprovedZat &&
+          blockers == other.blockers &&
           canTakeBack == other.canTakeBack &&
           action == other.action;
 }

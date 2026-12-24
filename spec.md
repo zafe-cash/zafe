@@ -266,26 +266,30 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
    and have the new vault saved and backed up: each signs a `ready` statement with that key. A staying
    member who approves must be among them.
 5. k members approve. That signs a statement naming the new vault, and the payments that move the coins to
-   the new address, all in one approval: every coin worth its fee, at most the 64 largest. Left out are
-   coins of a payment that already has k signatures, or whose cancel has. An app refuses if the move
-   leaves behind another coin worth moving that was mined before this phone first saw the move. With a
+   the new address, all in one approval: every coin worth its fee, at most the 64 largest, one payment
+   per coin. Left out are coins of a payment that already has k signatures, or whose cancel has. An app
+   refuses if the move leaves behind another coin worth moving that was there when the move was built.
+   When fewer than the old k members stay, the move is one transaction instead and must take everything
+   (see "The old address"). With a
    policy set the payments always wait for the delay; without one they go out at once. A vault with no
    coins changes members by the statement alone.
 6. From the k-th approval until the move is mined or can no longer be, the vault pays nobody, changes no
    policy and approves no other change. One member can't cancel it. Before anyone else approved, the
    proposer takes it back; after that k members call it off by sending a coin of each payment back to the
-   vault. A cancel of a payment that k members approved, or that others approved before the move was
-   built, is still completed. Apps don't sign a cancel while a move takes the payment's coins and either
-   only its proposer approved it and wants it cancelled, or it was logged after an approved move that
-   isn't late.
+   vault. Every cancel of a payment is still signed and completed. It takes one coin out of the move;
+   the change is done through the other coins, or at its date when cancels took them all, and that coin
+   follows later.
 7. The new members get a new mailbox and log key. Someone removed can't read what comes after. The old log
    holds the new log key sealed to each member who stays, so a member who was away, or restores an older
    backup, follows from there. The app shows it as the same vault, with the old history.
 
 **The old address** keeps working for whoever holds k of its keys, and that may stop being the current
 members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. Members who
-left never help (decided 2026-12-24). Such a change is refused while a payment with k approvals could
-still go out, since its change or its cancel would land there; one member cancels it first, or it is paid. So from the
+left never help (decided 2026-12-24). A change that cuts an address off like this is refused, when it is
+proposed and at every approval, while something worth moving is there or can still land there: a payment
+with k approvals, a cancel that was asked, change that isn't 30 blocks deep, late money at an earlier
+address. One member cancels the payment, or it is paid, or the late money is moved first. Up to 1% of
+what moves may stay, so small coins from outside don't hold a change up. So from the
 first change the app says "Don't use the old address" and prompts to share the new one. While enough
 current members still hold old keys it offers to move late payments across: a payment logged in the
 current vault, signed with the old keys, that can only pay the current address and never waits.

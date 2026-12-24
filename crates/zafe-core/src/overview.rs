@@ -9,7 +9,7 @@ use zafe_bonsai::{
 
 use crate::{
     chain_access::{ChainServer, ChainView},
-    changes::{Candidate, ChangeStatus, LateCoins},
+    changes::{Candidate, ChangeStatus, InTheWay, LateCoins},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -479,6 +479,7 @@ pub struct ChangeView {
     pub left_behind: u64,
     pub late_coins_can_follow: bool,
     pub stuck_if_approved: u64,
+    pub in_the_way: InTheWay,
     pub can_take_back: bool,
     pub action: ChangeAction,
 }
@@ -668,6 +669,12 @@ fn change_view<S: ChainServer>(
         stuck_if_approved: match staying.len() >= usize::from(old.threshold) {
             true => 0,
             false => left_behind,
+        },
+        in_the_way: match status {
+            ChangeStatus::Gathering | ChangeStatus::Formed | ChangeStatus::Lapsed => {
+                desk.in_the_way(&change.terms.leaving)?
+            }
+            _ => InTheWay::default(),
         },
         can_take_back: change.author == me
             && !change.taken_back

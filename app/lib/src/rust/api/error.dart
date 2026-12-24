@@ -91,6 +91,7 @@ enum ZafeErrorKind {
   badChainData,
   membersChanging,
   paymentsInTheWay,
+  tooManyProposals,
   movedToNewMembers,
   memberChangeNotReady,
   saveNextVaultFirst,

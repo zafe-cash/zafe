@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use rand::rngs::OsRng;
 use zafe_core::{
-    changes::{ChangeRequest, ChangeStatus},
+    changes::{ChangeRequest, ChangeStatus, InTheWay, LateCoins},
     file_key::FileKey,
     join::{self, JoinInvite, JoinProgress},
     overview::{self, ChangeAction, ChangeView, JoinerStage},
@@ -79,6 +79,7 @@ pub struct MemberChangeInfo {
     pub left_behind_zat: u64,
     pub late_coins_can_follow: bool,
     pub stuck_if_approved_zat: u64,
+    pub blockers: MemberChangeBlockers,
     pub can_take_back: bool,
     pub action: MemberChangeAction,
 }
@@ -94,6 +95,12 @@ pub struct LateCoinsInfo {
     pub holders: u16,
     pub required: u16,
     pub is_stuck: bool,
+}
+
+pub struct MemberChangeBlockers {
+    pub payments: Vec<String>,
+    pub earlier_money: Vec<LateCoinsInfo>,
+    pub too_many_coins_zat: u64,
 }
 
 pub struct JoinInviteInfo {
@@ -176,6 +183,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         left_behind_zat: view.left_behind,
         late_coins_can_follow: view.late_coins_can_follow,
         stuck_if_approved_zat: view.stuck_if_approved,
+        blockers: blockers(view.in_the_way),
         can_take_back: view.can_take_back,
         action: match view.action {
             ChangeAction::Nothing => MemberChangeAction::Nothing,
@@ -192,6 +200,38 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
 
 fn seat(source: &VaultSource) -> Result<Seat, ZafeError> {
     source.member_seat()
+}
+
+fn late_info(late: LateCoins) -> LateCoinsInfo {
+    LateCoinsInfo {
+        address: late.address,
+        amount_zat: late.amount,
+        holders: late.holders as u16,
+        required: u16::from(late.required),
+        is_stuck: late.holders < usize::from(late.required),
+    }
+}
+
+fn blockers(found: InTheWay) -> MemberChangeBlockers {
+    MemberChangeBlockers {
+        payments: found.payments.iter().map(ToString::to_string).collect(),
+        earlier_money: found.earlier.into_iter().map(late_info).collect(),
+        too_many_coins_zat: found.too_many_coins,
+    }
+}
+
+pub fn member_change_blockers(
+    source: VaultSource,
+    lightwalletd_url: String,
+    leaving: Vec<String>,
+) -> Result<MemberChangeBlockers, ZafeError> {
+    let leaving: Vec<[u8; 32]> = leaving
+        .iter()
+        .map(|member| id32(member))
+        .collect::<Result<_, _>>()?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(blockers(desk.in_the_way(&leaving)?))
+    })
 }
 
 pub fn member_changes(
@@ -334,17 +374,7 @@ pub fn late_coins(
     lightwalletd_url: String,
 ) -> Result<Vec<LateCoinsInfo>, ZafeError> {
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
-        Ok(desk
-            .late_coins()?
-            .into_iter()
-            .map(|late| LateCoinsInfo {
-                address: late.address,
-                amount_zat: late.amount,
-                holders: late.holders as u16,
-                required: u16::from(late.required),
-                is_stuck: late.holders < usize::from(late.required),
-            })
-            .collect())
+        Ok(desk.late_coins()?.into_iter().map(late_info).collect())
     })
 }
 

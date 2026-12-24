@@ -115,6 +115,11 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         left_behind: 10_000_000_000,
         late_coins_can_follow: false,
         stuck_if_approved: 10_000_000_000,
+        in_the_way: zafe_core::changes::InTheWay {
+            payments: vec![zafe_bonsai::TxId::from_bytes([9; 32])],
+            earlier: Vec::new(),
+            too_many_coins: 7,
+        },
         can_take_back: false,
         action: ChangeAction::Nothing,
     };
@@ -123,6 +128,8 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
     assert_eq!(info.left_behind_zat, 10_000_000_000);
     assert!(!info.late_coins_can_follow);
     assert_eq!(info.stuck_if_approved_zat, 10_000_000_000);
+    assert_eq!(info.blockers.payments.len(), 1);
+    assert_eq!(info.blockers.too_many_coins_zat, 7);
     assert_eq!(info.moves_at_height, Some(700));
     assert_eq!((info.new_threshold, info.new_members), (2, 2));
     assert!(info.everyone_must_approve);

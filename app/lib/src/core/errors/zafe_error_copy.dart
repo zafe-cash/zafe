@@ -126,6 +126,7 @@ String zafeErrorMessage(
     ZafeErrorKind.paymentOver => _sentence(error.message),
     ZafeErrorKind.paymentsInTheWay =>
       'Cancel or wait for the waiting payment first.',
+    ZafeErrorKind.tooManyProposals => _sentence(error.message),
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||
