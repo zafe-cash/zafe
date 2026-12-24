@@ -168,6 +168,13 @@ export const sections: DocSection[] = [
     title: 'Help',
     pages: [
       {
+        slug: 'old-vaults',
+        title: 'Move money out of a retiring vault',
+        label: 'Retiring vaults',
+        summary: 'Why this kind of vault is ending, and how a group takes its money out.',
+        related: ['send', 'backups', 'updates'],
+      },
+      {
         slug: 'updates',
         title: 'Update Zafe',
         label: 'Updates',

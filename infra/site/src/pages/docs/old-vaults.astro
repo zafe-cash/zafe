@@ -1,0 +1,33 @@
+---
+import Doc from '../../layouts/Doc.astro';
+---
+
+<Doc slug="old-vaults">
+  <p>
+    Every vault you can make in Zafe today splits one key between its members, a method called FROST that
+    Zcash is leaving behind. Your money is safe now and payments work. Money left in such a vault could be
+    lost in a later Zcash upgrade, so plan to move it out. There is no date yet.
+  </p>
+
+  <h2>Until then</h2>
+  <ul>
+    <li><b>Don’t uninstall Zafe.</b> That deletes your part of the key.</li>
+    <li><b>Keep a backup.</b> Every member should have <a href="/docs/backups">one</a>, with its 12 words kept elsewhere.</li>
+    <li><b>Read this page before a big update.</b> The new kind of vault isn’t out yet. When it is, this page says what to do first.</li>
+  </ul>
+
+  <h2>Move the money out</h2>
+  <ol class="doc-steps">
+    <li>Agree on where it goes: a wallet with a shielded address that starts with <code>u1</code>. Whoever holds that wallet controls the money. To avoid trusting one person with all of it, pay each member a part.</li>
+    <li>Send 0.01 ZEC first. Tap <strong>New payment</strong>, enter the address, check the review and tap <strong>Propose payment</strong>. The others approve it.</li>
+    <li>When it arrives, send the rest. There is no button for the full balance: enter the available amount less the fee. Leaving 0.0001 ZEC covers most vaults.</li>
+    <li>Check that the balance is 0 or too small to matter, and that nothing is still confirming.</li>
+    <li>Keep your backup, in case someone pays the old address later.</li>
+  </ol>
+
+  <h2>What the new vaults change</h2>
+  <p>
+    They aren’t released. They won’t be shielded: anyone will be able to see their balance and payments. A
+    vault you have today can’t pay one directly, so the money goes through a wallet in between.
+  </p>
+</Doc>

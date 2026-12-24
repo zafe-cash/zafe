@@ -222,6 +222,11 @@ Done:
 - [x] Cancel a vault setup (2026-10-12): the creator deletes the mailbox; joiners leave.
 - [x] Mainnet beta: a "beta" label, no vault or fund cap (decided 2026-10-07).
 
+- [ ] **(you)** Retiring the FROST vaults: decide [old-vaults-plan.md](old-vaults-plan.md) (separate
+      app, second server name, date). The notice is a draft on `old-vault-notice` (2026-12-25): Home
+      card per vault, page `/old-vault`, Settings row, line on the create screens, docs page. The
+      date goes in `kOldVaultsEnd` (`old_vault_words.dart`). Not run on a phone.
+
 ## App
 
 - [ ] **Faster sync (0.1.32)** (2026-12-21): `sync::run` waits on every request in turn:
