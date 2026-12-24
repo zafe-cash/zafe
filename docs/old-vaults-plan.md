@@ -112,7 +112,7 @@ plan one more old release.
 It is `null`. Text such as `'1 March 2099'` fills in the card, the page and Settings, and brings back
 dismissed cards. Also change "There is no date yet" in `infra/site/src/pages/docs/old-vaults.astro`.
 
-**What must change on `bonsai`** (branch `bonsai-oldvault`, read before it was committed):
+**What must change on `bonsai`** (branch `bonsai-oldvault`, read at `46dbab54`):
 - It names 0.1.31 as the last old version (`kLastOldVersion`, its docs page). Make that 0.1.32.
 - Both branches add `/docs/old-vaults`, its menu entry, `kDocsOldVaultsUrl` and the route `/old-vault`.
   Both apps open the same page, so it must serve both. At the merge keep the `bonsai` text, which has
