@@ -32,6 +32,12 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       to help move them (their apps refuse everything on the old vault today)?
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
+- [x] Emulator run of the redesigned app on regtest (2026-12-24, two CLI members, a 2 TAZ limit): join, back up,
+      receive, approve and send, a payment over the limit, cancel it with one tap, raise the limit, and a waiting
+      payment the phone sent by itself once its two days passed. Not run: decline, propose again, turning the
+      policy off, notifications, large text.
+- [ ] A waiting payment is sent by the first signer whose app opens after the delay (2 days to do so). Nothing wakes
+      a phone at that time.
 - [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
