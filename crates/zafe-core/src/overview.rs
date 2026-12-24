@@ -480,6 +480,12 @@ pub struct ChangeView {
     pub late_coins_can_follow: bool,
     pub stuck_if_approved: u64,
     pub in_the_way: InTheWay,
+    pub joining: u16,
+    pub wait_blocks: u32,
+    pub can_follow: bool,
+    pub follows_at: Option<u32>,
+    pub was_called_off: bool,
+    pub is_put_away: bool,
     pub can_take_back: bool,
     pub action: ChangeAction,
 }
@@ -634,10 +640,13 @@ fn change_view<S: ChainServer>(
         ChangeStatus::Done { .. } if i_stay => ChangeAction::Follow,
         ChangeStatus::Done { .. } => ChangeAction::Left,
         ChangeStatus::Approved { .. } | ChangeStatus::TakenBack => ChangeAction::Nothing,
+        _ if desk.is_decided_elsewhere(change) => ChangeAction::Nothing,
         _ if wants_words => ChangeAction::CompareWords,
         ChangeStatus::Gathering => ChangeAction::WaitForJoiners,
         _ if words_open => ChangeAction::WaitForJoiners,
-        _ if i_stay && !ready.contains(&me) => ChangeAction::SaveAndBackUp,
+        _ if i_stay && (!ready.contains(&me) || !desk.has_saved(change)) => {
+            ChangeAction::SaveAndBackUp
+        }
         _ if is_short || is_signed => ChangeAction::WaitForOthers,
         _ => ChangeAction::Approve,
     };
@@ -676,6 +685,15 @@ fn change_view<S: ChainServer>(
             }
             _ => InTheWay::default(),
         },
+        joining: change.terms.joining,
+        wait_blocks: desk.wait_blocks(),
+        can_follow: i_stay
+            && desk
+                .follows_at(change)
+                .is_some_and(|at| at <= desk.chain().tip.height),
+        follows_at: desk.follows_at(change),
+        was_called_off: desk.was_called_off(change),
+        is_put_away: desk.is_put_away(&change.id),
         can_take_back: change.author == me
             && !change.taken_back
             && matches!(status, ChangeStatus::Gathering | ChangeStatus::Formed)
@@ -691,7 +709,7 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
     for change in &desk.state().changes {
         let is_open = matches!(
             desk.change_status(change),
-            ChangeStatus::Gathering | ChangeStatus::Formed
+            ChangeStatus::Gathering | ChangeStatus::Formed | ChangeStatus::Lapsed
         );
         let candidates = match is_open && change.terms.joining > 0 {
             true => Box::pin(desk.candidates(&change.id))

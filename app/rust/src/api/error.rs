@@ -73,6 +73,7 @@ pub enum ZafeErrorKind {
     MemberChangeNotReady,
     SaveNextVaultFirst,
     WordsNotConfirmed,
+    PolicyChangePending,
     WordsDiffer,
     TooFewOldKeys,
     AskAMemberForVault,
@@ -319,9 +320,10 @@ impl From<PayError> for ZafeError {
                 (ZafeErrorKind::MemberChangeNotReady, None)
             }
             PayError::SaveFirst => (ZafeErrorKind::SaveNextVaultFirst, None),
-            PayError::WordsNotConfirmed(_) | PayError::NotThePersonCompared(_) => {
-                (ZafeErrorKind::WordsNotConfirmed, None)
+            PayError::WordsNotConfirmed(member) | PayError::NotThePersonCompared(member) => {
+                return Self::new(ZafeErrorKind::WordsNotConfirmed, hex::encode(member));
             }
+            PayError::PolicyChangePending => (ZafeErrorKind::PolicyChangePending, None),
             PayError::WordsDiffer => (ZafeErrorKind::WordsDiffer, None),
             PayError::TooFewOldKeys => (ZafeErrorKind::TooFewOldKeys, None),
             PayError::AskAMember => (ZafeErrorKind::AskAMemberForVault, None),
@@ -332,7 +334,7 @@ impl From<PayError> for ZafeError {
             _ => (ZafeErrorKind::Other, None),
         };
         if let PayError::PaymentsInTheWay(found) = &e {
-            let ids: Vec<String> = found.payments.iter().map(ToString::to_string).collect();
+            let ids: Vec<String> = found.payments().iter().map(ToString::to_string).collect();
             return Self::new(kind, ids.join(" "));
         }
         Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))

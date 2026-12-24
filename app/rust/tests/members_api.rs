@@ -116,10 +116,21 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         late_coins_can_follow: false,
         stuck_if_approved: 10_000_000_000,
         in_the_way: zafe_core::changes::InTheWay {
-            payments: vec![zafe_bonsai::TxId::from_bytes([9; 32])],
-            earlier: Vec::new(),
-            too_many_coins: 7,
+            items: vec![zafe_core::changes::Blocker {
+                kind: zafe_core::changes::BlockerKind::Payment,
+                payment: Some(zafe_bonsai::TxId::from_bytes([9; 32])),
+                address: None,
+                amount: 7,
+                state: zafe_core::changes::BlockerState::Settling,
+                clear_at: Some(730),
+            }],
         },
+        joining: 0,
+        wait_blocks: 6912,
+        can_follow: false,
+        follows_at: None,
+        was_called_off: false,
+        is_put_away: false,
         can_take_back: false,
         action: ChangeAction::Nothing,
     };
@@ -128,8 +139,15 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
     assert_eq!(info.left_behind_zat, 10_000_000_000);
     assert!(!info.late_coins_can_follow);
     assert_eq!(info.stuck_if_approved_zat, 10_000_000_000);
-    assert_eq!(info.blockers.payments.len(), 1);
-    assert_eq!(info.blockers.too_many_coins_zat, 7);
+    assert_eq!(info.blockers.len(), 1);
+    assert_eq!(
+        (
+            info.blockers[0].amount_zat,
+            info.blockers[0].clear_at_height
+        ),
+        (7, Some(730))
+    );
+    assert_eq!(info.wait_secs, 6912 * 25);
     assert_eq!(info.moves_at_height, Some(700));
     assert_eq!((info.new_threshold, info.new_members), (2, 2));
     assert!(info.everyone_must_approve);

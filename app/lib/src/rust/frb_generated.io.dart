@@ -196,6 +196,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LinkedComputer> dco_decode_list_linked_computer(dynamic raw);
 
   @protected
+  List<MemberChangeBlocker> dco_decode_list_member_change_blocker(dynamic raw);
+
+  @protected
   List<MemberChangeInfo> dco_decode_list_member_change_info(dynamic raw);
 
   @protected
@@ -241,10 +244,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MemberChangeAction dco_decode_member_change_action(dynamic raw);
 
   @protected
-  MemberChangeBlockers dco_decode_member_change_blockers(dynamic raw);
+  MemberChangeBlocker dco_decode_member_change_blocker(dynamic raw);
+
+  @protected
+  MemberChangeBlockerKind dco_decode_member_change_blocker_kind(dynamic raw);
+
+  @protected
+  MemberChangeBlockerState dco_decode_member_change_blocker_state(dynamic raw);
 
   @protected
   MemberChangeInfo dco_decode_member_change_info(dynamic raw);
+
+  @protected
+  MemberChangePreview dco_decode_member_change_preview(dynamic raw);
 
   @protected
   MemberChangeProposed dco_decode_member_change_proposed(dynamic raw);
@@ -635,6 +647,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<MemberChangeBlocker> sse_decode_list_member_change_blocker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MemberChangeInfo> sse_decode_list_member_change_info(
     SseDeserializer deserializer,
   );
@@ -702,12 +719,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  MemberChangeBlockers sse_decode_member_change_blockers(
+  MemberChangeBlocker sse_decode_member_change_blocker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeBlockerKind sse_decode_member_change_blocker_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberChangeBlockerState sse_decode_member_change_blocker_state(
     SseDeserializer deserializer,
   );
 
   @protected
   MemberChangeInfo sse_decode_member_change_info(SseDeserializer deserializer);
+
+  @protected
+  MemberChangePreview sse_decode_member_change_preview(
+    SseDeserializer deserializer,
+  );
 
   @protected
   MemberChangeProposed sse_decode_member_change_proposed(
@@ -1183,6 +1215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_member_change_blocker(
+    List<MemberChangeBlocker> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_member_change_info(
     List<MemberChangeInfo> self,
     SseSerializer serializer,
@@ -1270,14 +1308,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_member_change_blockers(
-    MemberChangeBlockers self,
+  void sse_encode_member_change_blocker(
+    MemberChangeBlocker self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_blocker_kind(
+    MemberChangeBlockerKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_blocker_state(
+    MemberChangeBlockerState self,
     SseSerializer serializer,
   );
 
   @protected
   void sse_encode_member_change_info(
     MemberChangeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_change_preview(
+    MemberChangePreview self,
     SseSerializer serializer,
   );
 

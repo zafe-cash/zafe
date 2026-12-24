@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use rand::{CryptoRng, RngCore};
 use zafe_bonsai::{
     approve::{approve_move_on, Approval},
-    check::{check_move_on, may_stay_behind, plan_move, CheckedMove, MoveTerms},
+    check::{check_move_on, may_stay_behind, plan_move, CheckedMove, MoveTerms, DEEP_BLOCKS},
     keys::SETS_AHEAD,
     members::{sign_keys_ahead, sign_members, sign_ready},
     payment::{self, Coin, PaymentError, Timing},
@@ -42,6 +42,7 @@ use crate::{
 };
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
+const PUT_AWAY: &str = "put-away";
 const LOG_OPENED: &str = "log";
 const KEYS_AGAIN: &str = "keys-again";
 
@@ -130,17 +131,70 @@ enum Standing {
     Over,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockerKind {
+    Payment,
+    EarlierMoney,
+    TooManyCoins,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockerState {
+    CanGoOut,
+    BeingCancelled,
+    Settling,
+    MoveItFirst,
+    CombineCoins,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocker {
+    pub kind: BlockerKind,
+    pub payment: Option<TxId>,
+    pub address: Option<String>,
+    pub amount: u64,
+    pub state: BlockerState,
+    pub clear_at: Option<u32>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InTheWay {
-    pub payments: Vec<TxId>,
-    pub earlier: Vec<LateCoins>,
-    pub too_many_coins: u64,
+    pub items: Vec<Blocker>,
 }
 
 impl InTheWay {
     pub fn is_empty(&self) -> bool {
-        self.payments.is_empty() && self.earlier.is_empty() && self.too_many_coins == 0
+        self.items.is_empty()
     }
+
+    pub fn payments(&self) -> Vec<TxId> {
+        self.items.iter().filter_map(|item| item.payment).collect()
+    }
+
+    pub fn too_many_coins(&self) -> u64 {
+        self.items
+            .iter()
+            .filter(|item| item.kind == BlockerKind::TooManyCoins)
+            .map(|item| item.amount)
+            .sum()
+    }
+
+    pub fn earlier_money(&self) -> u64 {
+        self.items
+            .iter()
+            .filter(|item| item.kind == BlockerKind::EarlierMoney)
+            .map(|item| item.amount)
+            .sum()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangePreview {
+    pub everyone_must_approve: bool,
+    pub late_coins_can_follow: bool,
+    pub stuck_if_approved: u64,
+    pub wait_blocks: u32,
+    pub in_the_way: InTheWay,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +204,8 @@ pub struct LateCoins {
     pub amount: u64,
     pub holders: usize,
     pub required: u8,
+    pub can_sign: bool,
+    pub move_payment: Option<TxId>,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -253,6 +309,26 @@ impl Facts {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
         }
+    }
+
+    pub(crate) fn was_called_off(&self, state: &VaultState, change: &LoggedChange) -> bool {
+        self.approved_sets(state, change).iter().any(|moves| {
+            moves
+                .payments
+                .iter()
+                .filter_map(|id| state.payment(id))
+                .any(|payment| {
+                    let live = &payment.live;
+                    self.view
+                        .history
+                        .spender_of(&live.id, &live.coins)
+                        .and_then(|(spender, _)| state.payment(&spender))
+                        .is_some_and(|other| {
+                            other.purpose == Purpose::ToOurselves
+                                && other.replaces.contains(&live.id)
+                        })
+                })
+        })
     }
 
     pub(crate) fn settled_set<'a>(
@@ -423,6 +499,36 @@ impl Facts {
         is_wanted && is_open
     }
 
+    pub(crate) fn blocker_of(&self, payment: &LoggedPayment) -> Blocker {
+        let live = &payment.live;
+        let history = &self.view.history;
+        let settles = history
+            .mined_at(&live.id)
+            .or_else(|| history.spent_elsewhere(&live.id, &live.coins));
+        let is_asked = payment
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.asked_by.is_some());
+        Blocker {
+            kind: BlockerKind::Payment,
+            payment: Some(live.id),
+            address: None,
+            amount: live.values.iter().sum(),
+            state: match (settles, is_asked) {
+                (Some(_), _) => BlockerState::Settling,
+                (None, true) => BlockerState::BeingCancelled,
+                (None, false) => BlockerState::CanGoOut,
+            },
+            clear_at: settles.map(|at| at.saturating_add(DEEP_BLOCKS)),
+        }
+    }
+
+    pub(crate) fn wait_blocks(&self, state: &VaultState) -> u32 {
+        self.policy(state)
+            .in_force(self.tip())
+            .map_or(0, |rules| APPROVAL_BLOCKS + rules.delay.blocks())
+    }
+
     fn deep_money(&self, vault: usize) -> Result<Vec<Coin>, PayError> {
         let height = self.tip().saturating_add(1);
         let coins = self.view.history.coins_of(vault);
@@ -461,28 +567,36 @@ impl Facts {
             }
             let amount = sum(&self.deep_money(position)?);
             if amount > 0 && !may_stay_behind(amount, sum(&here)) {
-                found.earlier.push(LateCoins {
-                    set: old.set(),
-                    address: old.address(),
+                found.items.push(Blocker {
+                    kind: BlockerKind::EarlierMoney,
+                    payment: None,
+                    address: Some(old.address()),
                     amount,
-                    holders: holders(old, &everyone),
-                    required: old.required(),
+                    state: BlockerState::MoveItFirst,
+                    clear_at: None,
                 });
             }
         }
         if Self::is_risky(state, leaving) {
-            found.payments = state
+            let pending = state
                 .payments
                 .values()
                 .filter(|payment| self.may_still_land(payment))
-                .map(|payment| payment.live.id)
-                .collect();
+                .map(|payment| self.blocker_of(payment));
+            found.items.extend(pending);
             let mut largest = here;
             largest.sort_by_key(|coin| (std::cmp::Reverse(coin.value), coin.id));
             let fits = payment::most_coins_at_once(self.vault())?.min(largest.len());
             let (moved, left) = largest.split_at(fits);
             if !may_stay_behind(sum(left), sum(moved)) {
-                found.too_many_coins = sum(left);
+                found.items.push(Blocker {
+                    kind: BlockerKind::TooManyCoins,
+                    payment: None,
+                    address: None,
+                    amount: sum(left),
+                    state: BlockerState::CombineCoins,
+                    clear_at: None,
+                });
             }
         }
         Ok(found)
@@ -562,7 +676,10 @@ impl Facts {
         self.nothing_in_the_way(state, &change.terms.leaving)?;
         let (book, tip) = (self.policy(state), self.tip());
         let in_force = book.in_force(tip).map(PolicyTerms::from);
-        if in_force != change.terms.policy || book.next_start(tip).is_some() {
+        if book.next_start(tip).is_some() {
+            return Err(PayError::PolicyChangePending);
+        }
+        if in_force != change.terms.policy {
             return Err(PayError::PolicyChanged);
         }
         let next = formed.next.vault();
@@ -854,7 +971,7 @@ impl<S: ChainServer> Desk<'_, S> {
         Box::pin(self.catch_up_sets(rng)).await?;
         let (book, tip) = (self.rule_book(), self.facts.tip());
         if book.next_start(tip).is_some() {
-            return Err(PayError::PolicyChanged);
+            return Err(PayError::PolicyChangePending);
         }
         let relay_url = normalize_relay_url(&self.material.relay.url)
             .ok_or_else(|| node_error("the vault's server has no usable address"))?;
@@ -1641,7 +1758,11 @@ impl<S: ChainServer> Desk<'_, S> {
 
     pub fn in_the_way(&self, leaving: &[[u8; 32]]) -> Result<InTheWay, PayError> {
         let mut found = self.facts.in_the_way(&self.state, leaving)?;
-        let blocked: Vec<u32> = found.earlier.iter().map(|late| late.set).collect();
+        let blocked: Vec<String> = found
+            .items
+            .iter()
+            .filter_map(|item| item.address.clone())
+            .collect();
         let staying = Facts::staying(&self.state, leaving);
         for (old, earlier) in self.facts.vaults[..self.facts.current]
             .iter()
@@ -1662,17 +1783,86 @@ impl<S: ChainServer> Desk<'_, S> {
                 .filter(|member| holds(member))
                 .count();
             let strands = after < needed && now >= needed;
-            if !strands && !blocked.contains(&old.set()) {
+            if !strands && !blocked.contains(&old.address()) {
                 continue;
             }
             for payment in earlier.payments.values() {
                 let id = payment.live.id;
-                if self.facts.may_still_land(payment) && !found.payments.contains(&id) {
-                    found.payments.push(id);
+                if self.facts.may_still_land(payment) && !found.payments().contains(&id) {
+                    found.items.push(self.facts.blocker_of(payment));
                 }
             }
         }
         Ok(found)
+    }
+
+    pub fn preview_change(&self, request: &ChangeRequest) -> Result<ChangePreview, PayError> {
+        let old = &self.state.descriptor;
+        let staying = Facts::staying(&self.state, &request.leaving).len();
+        let size = staying + usize::from(request.joining);
+        let can_follow = !Facts::is_risky(&self.state, &request.leaving);
+        let stuck = match can_follow {
+            true => 0,
+            false => {
+                let all: u64 = self.coins_now().iter().map(|coin| coin.value).sum();
+                let mut moved: Vec<u64> =
+                    self.would_move()?.iter().map(|coin| coin.value).collect();
+                moved.truncate(payment::most_coins_at_once(self.facts.vault())?);
+                all.saturating_sub(moved.iter().sum())
+            }
+        };
+        Ok(ChangePreview {
+            everyone_must_approve: usize::from(request.threshold) == size
+                && usize::from(old.threshold) != old.members.len(),
+            late_coins_can_follow: can_follow,
+            stuck_if_approved: stuck,
+            wait_blocks: self.facts.wait_blocks(&self.state),
+            in_the_way: self.in_the_way(&request.leaving)?,
+        })
+    }
+
+    pub fn put_away(&self, id: &[u8; 32]) -> Result<(), PayError> {
+        let change = self.found(id)?;
+        let status = self.change_status(change);
+        if !matches!(status, ChangeStatus::Lapsed | ChangeStatus::TakenBack) {
+            return Err(node_error("only a change that is over is put away"));
+        }
+        let name = format!("{}/{}", change_dir(id), PUT_AWAY);
+        Ok(self.files.keep_record(&name, &true)?)
+    }
+
+    pub fn is_put_away(&self, id: &[u8; 32]) -> bool {
+        let name = format!("{}/{}", change_dir(id), PUT_AWAY);
+        matches!(self.files.record::<bool>(&name), Ok(Some(true)))
+    }
+
+    pub fn was_called_off(&self, change: &LoggedChange) -> bool {
+        self.facts.was_called_off(&self.state, change)
+    }
+
+    pub fn follows_at(&self, change: &LoggedChange) -> Option<u32> {
+        match self.change_status(change) {
+            ChangeStatus::Done { height } => Some(height.map_or(self.facts.tip(), |height| {
+                height.saturating_add(DEEP_BLOCKS)
+            })),
+            _ => None,
+        }
+    }
+
+    pub fn has_saved(&self, change: &LoggedChange) -> bool {
+        let formed = change.formed.as_ref();
+        let next = self.material.next.as_ref();
+        formed.is_some_and(|formed| next.is_some_and(|next| next.descriptor == formed.descriptor))
+    }
+
+    pub fn is_decided_elsewhere(&self, change: &LoggedChange) -> bool {
+        self.facts
+            .busy(&self.state)
+            .is_some_and(|(other, _)| other.id != change.id)
+    }
+
+    pub fn wait_blocks(&self) -> u32 {
+        self.facts.wait_blocks(&self.state)
     }
 
     fn nothing_in_the_way(&self, leaving: &[[u8; 32]]) -> Result<(), PayError> {
@@ -1921,6 +2111,17 @@ impl<S: ChainServer> Desk<'_, S> {
                     amount: worth.iter().map(|coin| coin.value).sum(),
                     holders: self.key_holders(old),
                     required: old.required(),
+                    can_sign: old.own_key(&self.seed).is_ok(),
+                    move_payment: self
+                        .state
+                        .payments
+                        .values()
+                        .filter(|payment| payment.purpose == Purpose::FromOld { set: old.set() })
+                        .find(|payment| {
+                            self.facts.is_live(&payment.live)
+                                && self.facts.tip() < payment.live.expiry
+                        })
+                        .map(|payment| payment.live.id),
                 });
             }
         }

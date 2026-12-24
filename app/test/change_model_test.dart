@@ -334,6 +334,7 @@ void main() {
       holders: 2,
       required_: 2,
       isStuck: false,
+      canSign: true,
     );
     expect(lateTitle(movable), endsWith('arrived at the old address'));
     final stuck = rust.LateCoinsInfo(
@@ -342,6 +343,7 @@ void main() {
       holders: 1,
       required_: 2,
       isStuck: true,
+      canSign: true,
     );
     expect(lateTitle(stuck), endsWith('at an old address can\'t be moved'));
     expect(lateBody(stuck), 'It needs 2 of its signers. Only 1 stayed.');

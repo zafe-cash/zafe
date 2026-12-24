@@ -266,6 +266,7 @@ void main() {
           holders: 2,
           required_: 2,
           isStuck: false,
+          canSign: true,
         ),
       ],
       failWith: const ZafeError(
@@ -366,6 +367,7 @@ void main() {
           holders: 2,
           required_: 2,
           isStuck: false,
+          canSign: true,
         ),
         rust.LateCoinsInfo(
           address: 't3older',
@@ -373,6 +375,7 @@ void main() {
           holders: 1,
           required_: 2,
           isStuck: true,
+          canSign: true,
         ),
       ],
     );

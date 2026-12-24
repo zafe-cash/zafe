@@ -99,6 +99,8 @@ pub enum PayError {
     NotStaying,
     #[error("the spending policy changed or is about to: propose the change of members again")]
     PolicyChanged,
+    #[error("a change of the spending policy is on its way: wait until it is in force")]
+    PolicyChangePending,
     #[error("the vault is changing members: wait until that is done or called off")]
     MembersChanging,
     #[error("payments that can still go out would leave money the remaining members can't move")]

@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
 use rand::rngs::OsRng;
+use zafe_bonsai::chain::BLOCK_SECS;
 use zafe_core::{
-    changes::{ChangeRequest, ChangeStatus, InTheWay, LateCoins},
+    changes::{BlockerKind, BlockerState, ChangeRequest, ChangeStatus, InTheWay, LateCoins},
     file_key::FileKey,
     join::{self, JoinInvite, JoinProgress},
     overview::{self, ChangeAction, ChangeView, JoinerStage},
@@ -80,7 +81,13 @@ pub struct MemberChangeInfo {
     pub left_behind_zat: u64,
     pub late_coins_can_follow: bool,
     pub stuck_if_approved_zat: u64,
-    pub blockers: MemberChangeBlockers,
+    pub blockers: Vec<MemberChangeBlocker>,
+    pub joining: u16,
+    pub wait_blocks: u32,
+    pub wait_secs: u64,
+    pub can_follow: bool,
+    pub follows_at_height: Option<u32>,
+    pub is_put_away: bool,
     pub can_take_back: bool,
     pub action: MemberChangeAction,
 }
@@ -96,12 +103,41 @@ pub struct LateCoinsInfo {
     pub holders: u16,
     pub required: u16,
     pub is_stuck: bool,
+    pub can_sign: bool,
+    pub move_payment: Option<String>,
 }
 
-pub struct MemberChangeBlockers {
-    pub payments: Vec<String>,
-    pub earlier_money: Vec<LateCoinsInfo>,
-    pub too_many_coins_zat: u64,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberChangeBlockerKind {
+    Payment,
+    EarlierMoney,
+    TooManyCoins,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberChangeBlockerState {
+    CanGoOut,
+    BeingCancelled,
+    Settling,
+    MoveItFirst,
+    CombineCoins,
+}
+
+pub struct MemberChangeBlocker {
+    pub kind: MemberChangeBlockerKind,
+    pub id: String,
+    pub amount_zat: u64,
+    pub state: MemberChangeBlockerState,
+    pub clear_at_height: Option<u32>,
+}
+
+pub struct MemberChangePreview {
+    pub everyone_must_approve: bool,
+    pub late_coins_can_follow: bool,
+    pub stuck_if_approved_zat: u64,
+    pub wait_blocks: u32,
+    pub wait_secs: u64,
+    pub blockers: Vec<MemberChangeBlocker>,
 }
 
 pub struct JoinInviteInfo {
@@ -143,6 +179,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         ChangeStatus::Approved { sends_at: Some(_) } => (MemberChangeStage::Waiting, None),
         ChangeStatus::Done { height } => (MemberChangeStage::Done, height),
         ChangeStatus::TakenBack => (MemberChangeStage::TakenBack, None),
+        ChangeStatus::Lapsed if view.was_called_off => (MemberChangeStage::CalledOff, None),
         ChangeStatus::Lapsed => (MemberChangeStage::Lapsed, None),
     };
     MemberChangeInfo {
@@ -185,6 +222,12 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         late_coins_can_follow: view.late_coins_can_follow,
         stuck_if_approved_zat: view.stuck_if_approved,
         blockers: blockers(view.in_the_way),
+        joining: view.joining,
+        wait_blocks: view.wait_blocks,
+        wait_secs: u64::from(view.wait_blocks) * BLOCK_SECS,
+        can_follow: view.can_follow,
+        follows_at_height: view.follows_at,
+        is_put_away: view.is_put_away,
         can_take_back: view.can_take_back,
         action: match view.action {
             ChangeAction::Nothing => MemberChangeAction::Nothing,
@@ -210,28 +253,83 @@ fn late_info(late: LateCoins) -> LateCoinsInfo {
         holders: late.holders as u16,
         required: u16::from(late.required),
         is_stuck: late.holders < usize::from(late.required),
+        can_sign: late.can_sign,
+        move_payment: late.move_payment.map(|id| id.to_string()),
     }
 }
 
-fn blockers(found: InTheWay) -> MemberChangeBlockers {
-    MemberChangeBlockers {
-        payments: found.payments.iter().map(ToString::to_string).collect(),
-        earlier_money: found.earlier.into_iter().map(late_info).collect(),
-        too_many_coins_zat: found.too_many_coins,
-    }
+fn blockers(found: InTheWay) -> Vec<MemberChangeBlocker> {
+    found
+        .items
+        .into_iter()
+        .map(|item| MemberChangeBlocker {
+            kind: match item.kind {
+                BlockerKind::Payment => MemberChangeBlockerKind::Payment,
+                BlockerKind::EarlierMoney => MemberChangeBlockerKind::EarlierMoney,
+                BlockerKind::TooManyCoins => MemberChangeBlockerKind::TooManyCoins,
+            },
+            id: match (item.payment, item.address) {
+                (Some(payment), _) => payment.to_string(),
+                (None, Some(address)) => address,
+                (None, None) => String::new(),
+            },
+            amount_zat: item.amount,
+            state: match item.state {
+                BlockerState::CanGoOut => MemberChangeBlockerState::CanGoOut,
+                BlockerState::BeingCancelled => MemberChangeBlockerState::BeingCancelled,
+                BlockerState::Settling => MemberChangeBlockerState::Settling,
+                BlockerState::MoveItFirst => MemberChangeBlockerState::MoveItFirst,
+                BlockerState::CombineCoins => MemberChangeBlockerState::CombineCoins,
+            },
+            clear_at_height: item.clear_at,
+        })
+        .collect()
 }
 
-pub fn member_change_blockers(
+pub fn preview_member_change(
     source: VaultSource,
     lightwalletd_url: String,
     leaving: Vec<String>,
-) -> Result<MemberChangeBlockers, ZafeError> {
-    let leaving: Vec<[u8; 32]> = leaving
-        .iter()
-        .map(|member| id32(member))
-        .collect::<Result<_, _>>()?;
+    joining: u16,
+    threshold: u16,
+) -> Result<MemberChangePreview, ZafeError> {
+    let request = ChangeRequest {
+        leaving: leaving
+            .iter()
+            .map(|member| id32(member))
+            .collect::<Result<_, _>>()?,
+        joining,
+        threshold,
+    };
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
-        Ok(blockers(desk.in_the_way(&leaving)?))
+        let preview = desk.preview_change(&request)?;
+        Ok(MemberChangePreview {
+            everyone_must_approve: preview.everyone_must_approve,
+            late_coins_can_follow: preview.late_coins_can_follow,
+            stuck_if_approved_zat: preview.stuck_if_approved,
+            wait_blocks: preview.wait_blocks,
+            wait_secs: u64::from(preview.wait_blocks) * BLOCK_SECS,
+            blockers: blockers(preview.in_the_way),
+        })
+    })
+}
+
+pub fn put_member_change_away(
+    source: VaultSource,
+    lightwalletd_url: String,
+    id: String,
+) -> Result<(), ZafeError> {
+    let id = id32(&id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| Ok(desk.put_away(&id)?))
+}
+
+pub fn combine_coins(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<String>, ZafeError> {
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        let combined = desk.combine_coins(&mut OsRng).await?;
+        Ok(combined.iter().map(ToString::to_string).collect())
     })
 }
 

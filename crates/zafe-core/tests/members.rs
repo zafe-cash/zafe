@@ -2908,12 +2908,12 @@ async fn a_waiting_payment_blocks_a_change_that_would_strand_its_money_until_it_
         PaymentStatus::Waiting { .. }
     ));
     let in_the_way = |tried: Result<[u8; 32], PayError>| match tried {
-        Err(PayError::PaymentsInTheWay(found)) => found.payments,
+        Err(PayError::PaymentsInTheWay(found)) => found.payments(),
         other => panic!("{other:?}"),
     };
     let approved = world.members[0].approve_change(early).await;
     assert!(
-        matches!(&approved, Err(PayError::PaymentsInTheWay(found)) if found.payments == [payment]),
+        matches!(&approved, Err(PayError::PaymentsInTheWay(found)) if found.payments() == [payment]),
         "{approved:?}"
     );
     let proposed = world.members[1].propose(&leaving, 0, 2).await;
@@ -4159,7 +4159,7 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
         world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
         let held_up = world.members[0].approve_change(change).await;
         assert!(
-            matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments == [theirs]),
+            matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments() == [theirs]),
             "round {round}: {held_up:?}"
         );
         for member in 0..3 {
@@ -4291,9 +4291,9 @@ async fn too_many_coins_are_combined_and_then_the_change_goes_ahead() {
     };
     assert_eq!(
         (
-            found.payments.len(),
-            found.earlier.len(),
-            found.too_many_coins
+            found.payments().len(),
+            found.earlier_money(),
+            found.too_many_coins()
         ),
         (0, 0, 28 * ZEC)
     );
@@ -4311,7 +4311,7 @@ async fn too_many_coins_are_combined_and_then_the_change_goes_ahead() {
     world.chain.mine(1);
     let held_up = world.members[0].propose(&leaving, 0, 2).await;
     assert!(
-        matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments.len() == 4),
+        matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments().len() == 4),
         "{held_up:?}"
     );
     world.chain.mine(30);

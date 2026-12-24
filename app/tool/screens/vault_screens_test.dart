@@ -931,6 +931,7 @@ List<_Case> _cases() => [
         holders: 2,
         required_: 2,
         isStuck: false,
+        canSign: true,
       ),
       members.LateCoinsInfo(
         address: 't3older',
@@ -938,6 +939,7 @@ List<_Case> _cases() => [
         holders: 1,
         required_: 2,
         isStuck: true,
+        canSign: true,
       ),
     ],
   ),

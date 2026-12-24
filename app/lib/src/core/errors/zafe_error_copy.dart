@@ -127,13 +127,16 @@ String zafeErrorMessage(
     ZafeErrorKind.paymentsInTheWay =>
       'Something is in the way of this change. Clear it first.',
     ZafeErrorKind.tooManyProposals => _sentence(error.message),
+    ZafeErrorKind.wordsNotConfirmed =>
+      'Compare the safety words with the new signer first.',
+    ZafeErrorKind.policyChangePending =>
+      'A change of the spending rules is on its way. Try again once it is in force.',
     ZafeErrorKind.proposeChangeAgain =>
       'The vault changed since this was proposed. Propose the change again.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||
     ZafeErrorKind.saveNextVaultFirst ||
-    ZafeErrorKind.wordsNotConfirmed ||
     ZafeErrorKind.wordsDiffer ||
     ZafeErrorKind.tooFewOldKeys ||
     ZafeErrorKind.askAMemberForVault => _sentence(error.message),

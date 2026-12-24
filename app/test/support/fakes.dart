@@ -578,11 +578,12 @@ members_api.MemberChangeInfo change(
   leftBehindZat: zat(leftBehind),
   lateCoinsCanFollow: lateCanFollow,
   stuckIfApprovedZat: zat(stuck),
-  blockers: members_api.MemberChangeBlockers(
-    payments: [],
-    earlierMoney: [],
-    tooManyCoinsZat: BigInt.zero,
-  ),
+  blockers: const [],
+  joining: joining,
+  waitBlocks: 0,
+  waitSecs: BigInt.zero,
+  canFollow: false,
+  isPutAway: false,
   canTakeBack: canTakeBack,
   action: action,
 );

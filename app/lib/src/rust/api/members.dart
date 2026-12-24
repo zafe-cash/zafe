@@ -9,17 +9,39 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault_ops.dart';
 
 // These functions are ignored because they are not marked as `pub`: `blockers`, `id32`, `late_info`, `seat`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `member_change_info`
 
-Future<MemberChangeBlockers> memberChangeBlockers({
+Future<MemberChangePreview> previewMemberChange({
   required VaultSource source,
   required String lightwalletdUrl,
   required List<String> leaving,
-}) => RustLib.instance.api.crateApiMembersMemberChangeBlockers(
+  required int joining,
+  required int threshold,
+}) => RustLib.instance.api.crateApiMembersPreviewMemberChange(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
   leaving: leaving,
+  joining: joining,
+  threshold: threshold,
+);
+
+Future<void> putMemberChangeAway({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String id,
+}) => RustLib.instance.api.crateApiMembersPutMemberChangeAway(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  id: id,
+);
+
+Future<List<String>> combineCoins({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiMembersCombineCoins(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
 );
 
 Future<List<MemberChangeInfo>> memberChanges({
@@ -319,6 +341,8 @@ class LateCoinsInfo {
   final int holders;
   final int required_;
   final bool isStuck;
+  final bool canSign;
+  final String? movePayment;
 
   const LateCoinsInfo({
     required this.address,
@@ -326,6 +350,8 @@ class LateCoinsInfo {
     required this.holders,
     required this.required_,
     required this.isStuck,
+    required this.canSign,
+    this.movePayment,
   });
 
   @override
@@ -334,7 +360,9 @@ class LateCoinsInfo {
       amountZat.hashCode ^
       holders.hashCode ^
       required_.hashCode ^
-      isStuck.hashCode;
+      isStuck.hashCode ^
+      canSign.hashCode ^
+      movePayment.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -345,7 +373,9 @@ class LateCoinsInfo {
           amountZat == other.amountZat &&
           holders == other.holders &&
           required_ == other.required_ &&
-          isStuck == other.isStuck;
+          isStuck == other.isStuck &&
+          canSign == other.canSign &&
+          movePayment == other.movePayment;
 }
 
 enum MemberChangeAction {
@@ -359,29 +389,49 @@ enum MemberChangeAction {
   left,
 }
 
-class MemberChangeBlockers {
-  final List<String> payments;
-  final List<LateCoinsInfo> earlierMoney;
-  final BigInt tooManyCoinsZat;
+class MemberChangeBlocker {
+  final MemberChangeBlockerKind kind;
+  final String id;
+  final BigInt amountZat;
+  final MemberChangeBlockerState state;
+  final int? clearAtHeight;
 
-  const MemberChangeBlockers({
-    required this.payments,
-    required this.earlierMoney,
-    required this.tooManyCoinsZat,
+  const MemberChangeBlocker({
+    required this.kind,
+    required this.id,
+    required this.amountZat,
+    required this.state,
+    this.clearAtHeight,
   });
 
   @override
   int get hashCode =>
-      payments.hashCode ^ earlierMoney.hashCode ^ tooManyCoinsZat.hashCode;
+      kind.hashCode ^
+      id.hashCode ^
+      amountZat.hashCode ^
+      state.hashCode ^
+      clearAtHeight.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is MemberChangeBlockers &&
+      other is MemberChangeBlocker &&
           runtimeType == other.runtimeType &&
-          payments == other.payments &&
-          earlierMoney == other.earlierMoney &&
-          tooManyCoinsZat == other.tooManyCoinsZat;
+          kind == other.kind &&
+          id == other.id &&
+          amountZat == other.amountZat &&
+          state == other.state &&
+          clearAtHeight == other.clearAtHeight;
+}
+
+enum MemberChangeBlockerKind { payment, earlierMoney, tooManyCoins }
+
+enum MemberChangeBlockerState {
+  canGoOut,
+  beingCancelled,
+  settling,
+  moveItFirst,
+  combineCoins,
 }
 
 class MemberChangeInfo {
@@ -407,7 +457,13 @@ class MemberChangeInfo {
   final BigInt leftBehindZat;
   final bool lateCoinsCanFollow;
   final BigInt stuckIfApprovedZat;
-  final MemberChangeBlockers blockers;
+  final List<MemberChangeBlocker> blockers;
+  final int joining;
+  final int waitBlocks;
+  final BigInt waitSecs;
+  final bool canFollow;
+  final int? followsAtHeight;
+  final bool isPutAway;
   final bool canTakeBack;
   final MemberChangeAction action;
 
@@ -435,6 +491,12 @@ class MemberChangeInfo {
     required this.lateCoinsCanFollow,
     required this.stuckIfApprovedZat,
     required this.blockers,
+    required this.joining,
+    required this.waitBlocks,
+    required this.waitSecs,
+    required this.canFollow,
+    this.followsAtHeight,
+    required this.isPutAway,
     required this.canTakeBack,
     required this.action,
   });
@@ -464,6 +526,12 @@ class MemberChangeInfo {
       lateCoinsCanFollow.hashCode ^
       stuckIfApprovedZat.hashCode ^
       blockers.hashCode ^
+      joining.hashCode ^
+      waitBlocks.hashCode ^
+      waitSecs.hashCode ^
+      canFollow.hashCode ^
+      followsAtHeight.hashCode ^
+      isPutAway.hashCode ^
       canTakeBack.hashCode ^
       action.hashCode;
 
@@ -495,8 +563,53 @@ class MemberChangeInfo {
           lateCoinsCanFollow == other.lateCoinsCanFollow &&
           stuckIfApprovedZat == other.stuckIfApprovedZat &&
           blockers == other.blockers &&
+          joining == other.joining &&
+          waitBlocks == other.waitBlocks &&
+          waitSecs == other.waitSecs &&
+          canFollow == other.canFollow &&
+          followsAtHeight == other.followsAtHeight &&
+          isPutAway == other.isPutAway &&
           canTakeBack == other.canTakeBack &&
           action == other.action;
+}
+
+class MemberChangePreview {
+  final bool everyoneMustApprove;
+  final bool lateCoinsCanFollow;
+  final BigInt stuckIfApprovedZat;
+  final int waitBlocks;
+  final BigInt waitSecs;
+  final List<MemberChangeBlocker> blockers;
+
+  const MemberChangePreview({
+    required this.everyoneMustApprove,
+    required this.lateCoinsCanFollow,
+    required this.stuckIfApprovedZat,
+    required this.waitBlocks,
+    required this.waitSecs,
+    required this.blockers,
+  });
+
+  @override
+  int get hashCode =>
+      everyoneMustApprove.hashCode ^
+      lateCoinsCanFollow.hashCode ^
+      stuckIfApprovedZat.hashCode ^
+      waitBlocks.hashCode ^
+      waitSecs.hashCode ^
+      blockers.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemberChangePreview &&
+          runtimeType == other.runtimeType &&
+          everyoneMustApprove == other.everyoneMustApprove &&
+          lateCoinsCanFollow == other.lateCoinsCanFollow &&
+          stuckIfApprovedZat == other.stuckIfApprovedZat &&
+          waitBlocks == other.waitBlocks &&
+          waitSecs == other.waitSecs &&
+          blockers == other.blockers;
 }
 
 class MemberChangeProposed {
