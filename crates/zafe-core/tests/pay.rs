@@ -1970,6 +1970,16 @@ async fn one_member_cant_stop_every_payment_with_a_cancel_nobody_can_sign() {
     assert!(paid.is_ok(), "{paid:?}");
 }
 
+#[tokio::test]
+async fn a_members_first_false_cancel_of_the_day_holds_nothing_either() {
+    for (seed, kind) in (90..).zip(FALSE_CANCELS) {
+        let mut world = world(seed, Some(policy()), &[50 * ZEC]).await;
+        hold_with(&mut world, kind).await;
+        let paid = world.members[1].pay(2 * ZEC).await;
+        assert!(paid.is_ok(), "{kind:?}: {paid:?}");
+    }
+}
+
 fn elsewhere(amount: u64) -> PayeeTerms {
     PayeeTerms {
         address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [8; 20]).encode(),
@@ -2102,6 +2112,27 @@ async fn a_deposit_hidden_by_one_server_is_found_by_the_next() {
     honest.mine(1000);
     let opened = world.members[1].at(async |_| ()).await;
     assert!(opened.is_ok(), "{opened:?}");
+}
+
+#[tokio::test]
+async fn a_deposit_a_server_hid_at_first_is_found_once_its_coin_is_spent() {
+    let mut world = world(93, None, &[5 * ZEC]).await;
+    let chain = world.chain.clone();
+    chain.fund(&world.address, &[50 * ZEC]);
+    chain.set(|node| node.hides = vec![1]);
+    assert_eq!(world.members[1].balance().await.0, 5 * ZEC);
+    chain.mine(500);
+    assert_eq!(world.members[1].balance().await.0, 5 * ZEC);
+    chain.set(|node| node.hides = Vec::new());
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[2].approve(id).await.unwrap();
+    chain.mine(1);
+    let opened = world.members[1].at(async |desk| desk.balance()).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    assert!(matches!(
+        world.members[1].status(id).await,
+        PaymentStatus::Mined { .. }
+    ));
 }
 
 #[tokio::test]
