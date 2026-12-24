@@ -815,9 +815,11 @@ class NoticeCard extends StatelessWidget {
     required this.body,
     this.onTap,
     this.warning = true,
+    this.whole = false,
   });
   final String title;
   final String body;
+  final bool whole;
   final VoidCallback? onTap;
 
   final bool warning;
@@ -825,7 +827,6 @@ class NoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return AppTappable(
       onTap: onTap,
       semanticsLabel: title,
@@ -875,8 +876,8 @@ class NoticeCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             title,
-                            maxLines: large ? null : 2,
-                            overflow: large ? null : TextOverflow.ellipsis,
+                            maxLines: whole ? null : 1,
+                            overflow: whole ? null : TextOverflow.ellipsis,
                             style: AppTypography.labelLarge.copyWith(
                               color: colors.text.accent,
                             ),
@@ -893,7 +894,7 @@ class NoticeCard extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       body,
-                      maxLines: large ? null : 3,
+                      maxLines: whole ? null : 3,
                       style: AppTypography.bodyMedium.copyWith(
                         color: colors.text.secondary,
                         height: 17 / 16,

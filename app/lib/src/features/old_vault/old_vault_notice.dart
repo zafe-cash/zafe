@@ -54,7 +54,9 @@ final oldVaultSeenProvider = FutureProvider.autoDispose<bool>((ref) async {
 });
 
 class OldVaultCard extends ConsumerWidget {
-  const OldVaultCard({super.key});
+  const OldVaultCard({super.key, this.end = kOldVaultsEnd});
+
+  final String? end;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,7 +67,8 @@ class OldVaultCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: NoticeCard(
         title: kOldVaultTitle,
-        body: oldVaultCardBody(kOldVaultsEnd),
+        body: oldVaultCardBody(end),
+        whole: true,
         onTap: () => context.push(kOldVaultPath),
       ),
     );
@@ -137,7 +140,7 @@ class OldVaultNoticeBody extends StatelessWidget {
           kOldVaultTitle,
           style: AppTypography.title.copyWith(color: colors.text.accent),
         ),
-        const SizedBox(height: AppSpacing.xs),
+        const SizedBox(height: AppSpacing.s),
         Text(
           kOldVaultWhy,
           style: AppTypography.bodyMedium.copyWith(
@@ -178,6 +181,9 @@ class OldVaultCreateNote extends StatelessWidget {
   const OldVaultCreateNote({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const NoticeCard(title: 'Not for savings', body: kOldVaultCreateNote);
+  Widget build(BuildContext context) => const NoticeCard(
+    title: 'Not for savings',
+    body: kOldVaultCreateNote,
+    whole: true,
+  );
 }

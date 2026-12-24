@@ -5,12 +5,11 @@ const kOldVaultTitle = 'This vault is being retired';
 const kOldVaultRow = 'Being retired';
 
 const kOldVaultWhy =
-    'Zcash is moving away from the way this vault signs. Money left here could '
-    'be lost in a later Zcash upgrade.';
+    'Zcash is dropping the way this vault signs. A later Zcash upgrade could '
+    'lose money left here.';
 
 const kOldVaultNewKind =
-    'They aren\'t out yet. Unlike here, anyone will be able to see their '
-    'balance and payments.';
+    'They aren\'t out yet. Anyone will see their balance and payments.';
 
 const kOldVaultCreateNote =
     'This kind of vault is being retired. Create one only for money you can '

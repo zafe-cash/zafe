@@ -64,6 +64,14 @@ void main() {
           children: [OldVaultCard()],
         ),
       ),
+      (
+        'card_dated',
+        const ZafeScreen(
+          title: 'Ops fund',
+          showBack: false,
+          children: [OldVaultCard(end: '1 March 2099')],
+        ),
+      ),
       ('page', const OldVaultNoticeScreen()),
       (
         'page_dated',
@@ -76,6 +84,8 @@ void main() {
     ];
     for (final (size, scale, tag) in [
       (const Size(390, 844), 1.0, '390'),
+      (const Size(360, 640), 1.0, '360'),
+      (const Size(360, 640), 1.3, '360x1.3'),
       (const Size(360, 640), 2.0, '360x2'),
     ]) {
       tester.view.devicePixelRatio = 2;
