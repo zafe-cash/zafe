@@ -84,7 +84,6 @@ class _Case {
     this.late = const [],
     this.joining = false,
     this.peers = joinPeers,
-    this.joinConfirmed = '',
     this.changeFail,
     this.joinPending = false,
   });
@@ -93,7 +92,6 @@ class _Case {
   final List<members.LateCoinsInfo> late;
   final bool joining;
   final List<members.JoinPeer> peers;
-  final String joinConfirmed;
   final Object? changeFail;
   final bool joinPending;
   final String name;
@@ -925,11 +923,11 @@ List<_Case> _cases() => [
   ),
   const _Case('joining-wait', '/setup', joining: true, peers: []),
   const _Case('joining-words', '/setup', joining: true),
-  const _Case(
+  _Case(
     'joining-confirmed',
     '/setup',
     joining: true,
-    joinConfirmed: 'regular fancy about business',
+    after: (t) => _tap(t, 'They match'),
   ),
   const _Case('joined', '/joined'),
   _Case(
@@ -1189,8 +1187,10 @@ void main() {
           ),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
-          ...joinOverrides(peers: c.peers, confirmed: c.joinConfirmed),
-          vaultAddressProvider.overrideWith((ref) async => 't3own'),
+          ...joinOverrides(peers: c.peers),
+          vaultAddressProvider.overrideWith(
+            (ref) async => 't3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu',
+          ),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
         ];
         await tester.pumpWidget(
