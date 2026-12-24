@@ -8,15 +8,16 @@ use zafe_proto::{
 };
 
 use super::{
-    ack, hello_mac, material_context, read, send, words, LinkCode, LinkError, LinkMessage,
-    MaterialBody, CODE_CLOCK_SKEW_SECS,
+    ack, hello_mac, material_context, next_context, read, send, words, LinkCode, LinkError,
+    LinkMessage, MaterialBody, CODE_CLOCK_SKEW_SECS,
 };
 use crate::{
     file_key::FileKey,
-    node::{load_state, LogAnchor, NodeError, VaultMaterial},
+    node::{load_state, LogAnchor, NodeError, VaultIds, VaultMaterial},
     pq::PqPublic,
     relay_client::{RelayClient, RelayClientError},
     state_dir,
+    vault::next_label,
     view::{ViewMaterial, ViewRelay},
 };
 
@@ -30,6 +31,7 @@ pub fn view_of(material: &VaultMaterial, relay_url: &str, owner: &IdentityPublic
             label: material.label(),
         },
         owner: *owner,
+        before: None,
     }
 }
 
@@ -286,6 +288,7 @@ pub async fn send_material(
     let body = zeroize::Zeroizing::new(postcard::to_allocvec(&body).expect("encodable"));
     let context = material_context(&code.reader, me.public(), material.ids());
     let sealed = key.seal(&context, &body, &mut rand::rngs::OsRng);
+    keep_reader_key(dir, me, &code.reader, &key)?;
     send(
         relay,
         me,
@@ -320,7 +323,129 @@ pub async fn unlink(
     material: &VaultMaterial,
     reader: &[u8; 32],
 ) -> Result<(), NodeError> {
-    Ok(relay.revoke_reader(me, material.label(), *reader).await?)
+    let revoked = relay.revoke_reader(me, material.label(), *reader).await;
+    let mut was_known_before = false;
+    for before in material.earlier() {
+        let there = relay.at(&before.relay.url);
+        match there.revoke_reader(me, before.label(), *reader).await {
+            Ok(()) | Err(RelayClientError::ReaderRevoked) => was_known_before = true,
+            Err(e) => tracing::debug!("unlinking in an earlier mailbox: {e}"),
+        }
+    }
+    match revoked {
+        Err(RelayClientError::Status { status: 403, .. }) if was_known_before => Ok(()),
+        other => Ok(other?),
+    }
+}
+
+fn reader_file(dir: &Path, reader: &[u8; 32]) -> (std::path::PathBuf, String) {
+    let name = hex::encode(reader);
+    (dir.join(state_dir::LINK_READERS).join(&name), name)
+}
+
+fn reader_file_key(me: &Identity) -> FileKey {
+    FileKey::derive(&me.seeds().to_bytes(), state_dir::LINK_READERS.as_bytes())
+}
+
+fn keep_reader_key(
+    dir: &Path,
+    me: &Identity,
+    reader: &IdentityPublic,
+    key: &PqPublic,
+) -> Result<(), NodeError> {
+    let (path, name) = reader_file(dir, &reader.sig_pk);
+    let plain = version::encode(Format::LinkReader, &(reader, key.to_bytes()))?;
+    fs::create_dir_all(dir.join(state_dir::LINK_READERS)).map_err(io)?;
+    crate::durable::write(&path, &reader_file_key(me).seal(&name, &plain)).map_err(io)
+}
+
+fn reader_key(dir: &Path, me: &Identity, reader: &IdentityPublic) -> Option<PqPublic> {
+    let (path, name) = reader_file(dir, &reader.sig_pk);
+    let plain = reader_file_key(me).open(&name, &fs::read(path).ok()?)?;
+    let (kept, key): (IdentityPublic, Vec<u8>) =
+        version::decode(Format::LinkReader, &plain).ok()?;
+    (kept == *reader)
+        .then(|| PqPublic::from_bytes(&key).ok())
+        .flatten()
+}
+
+async fn not_told(
+    old: &RelayClient,
+    new: &RelayClient,
+    me: &Identity,
+    from: MailboxId,
+    to: MailboxId,
+) -> Result<Vec<IdentityPublic>, NodeError> {
+    let here = old.readers(me, from).await?;
+    let there = new.readers(me, to).await?;
+    Ok(here
+        .into_iter()
+        .filter(|r| !r.revoked)
+        .map(|r| r.reader)
+        .filter(|reader| there.iter().all(|t| t.reader.sig_pk != reader.sig_pk))
+        .collect())
+}
+
+async fn tell_of_a_server_move(
+    old: &RelayClient,
+    new: &RelayClient,
+    me: &Identity,
+    from: MailboxId,
+    to: &VaultMaterial,
+) -> Result<usize, NodeError> {
+    let readers = not_told(old, new, me, from, to.label()).await?;
+    let notice = LinkMessage::Moved {
+        to: new.base_url().to_owned(),
+        label: to.label(),
+    };
+    for reader in &readers {
+        send(old, me, reader, from, &notice).await?;
+        new.grant_reader(me, to.label(), to.descriptor.vault_id, *reader)
+            .await?;
+    }
+    Ok(readers.len())
+}
+
+async fn tell_of_new_members(
+    relay: &RelayClient,
+    me: &Identity,
+    old: VaultIds,
+    url: &str,
+    next: &VaultMaterial,
+    dir: &Path,
+) -> Result<usize, NodeError> {
+    let mut view = view_of(next, url, me.public());
+    view.relay.label = next_label(&next.log_key());
+    let plain = zeroize::Zeroizing::new(view.to_bytes()?);
+    let mut told = 0;
+    for reader in not_told(relay, relay, me, old.label, view.label()).await? {
+        let Some(key) = reader_key(dir, me, &reader) else {
+            tracing::warn!("unlinking a computer whose key this phone doesn't have");
+            relay.revoke_reader(me, old.label, reader.sig_pk).await?;
+            continue;
+        };
+        let context = next_context(&reader, me.public(), old);
+        let sealed = key.seal(&context, &plain, &mut rand::rngs::OsRng);
+        send(
+            relay,
+            me,
+            &reader,
+            old.label,
+            &LinkMessage::NextVault { sealed },
+        )
+        .await?;
+        let vault = next.descriptor.vault_id;
+        match relay.grant_reader(me, view.label(), vault, reader).await {
+            Err(RelayClientError::TooManyReaders) => {
+                relay.revoke_reader(me, old.label, reader.sig_pk).await?;
+            }
+            other => {
+                other?;
+                told += 1;
+            }
+        }
+    }
+    Ok(told)
 }
 
 pub async fn notify_readers_moved(
@@ -329,29 +454,41 @@ pub async fn notify_readers_moved(
     me: &Identity,
     from: &VaultMaterial,
     to: &VaultMaterial,
+    dir: &Path,
 ) -> Result<usize, NodeError> {
-    let same_url = crate::moves::normalize_relay_url(old.base_url())
-        == crate::moves::normalize_relay_url(new.base_url());
-    if from.label() == to.label() && same_url {
-        return Ok(0);
-    }
-    let here = old.readers(me, from.label()).await?;
-    let there = new.readers(me, to.label()).await?;
-    let notice = LinkMessage::Moved {
-        to: new.base_url().to_owned(),
-        label: to.label(),
-    };
-    let mut moved = 0;
-    for r in here.iter().filter(|r| !r.revoked) {
-        if there.iter().any(|t| t.reader.sig_pk == r.reader.sig_pk) {
-            continue;
+    let mut steps = to.earlier();
+    steps.reverse();
+    steps.push(to);
+    let known = steps
+        .iter()
+        .position(|material| material.descriptor.vault_id == from.descriptor.vault_id)
+        .ok_or_else(|| NodeError::Protocol("the new vault doesn't come from the old one".into()))?;
+    let mut here = old.clone();
+    let mut url = from.relay.url.clone();
+    let mut old = from.ids();
+    let mut told = 0;
+    for (position, material) in steps.iter().enumerate().skip(known) {
+        let vault = material.descriptor.vault_id;
+        if vault != old.vault {
+            told += tell_of_new_members(&here, me, old, &url, material, dir).await?;
+            old = VaultIds {
+                vault,
+                label: next_label(&material.log_key()),
+            };
         }
-        send(old, me, &r.reader, from.label(), &notice).await?;
-        new.grant_reader(me, to.label(), to.descriptor.vault_id, r.reader)
-            .await?;
-        moved += 1;
+        let is_last = position + 1 == steps.len();
+        let there = match is_last {
+            true => new.clone(),
+            false => here.at(&material.relay.url),
+        };
+        if old.label != material.label() || !super::same_relay(&url, &material.relay.url) {
+            told += tell_of_a_server_move(&here, &there, me, old.label, material).await?;
+        }
+        here = there;
+        url = material.relay.url.clone();
+        old = material.ids();
     }
-    Ok(moved)
+    Ok(told)
 }
 
 pub async fn linked(

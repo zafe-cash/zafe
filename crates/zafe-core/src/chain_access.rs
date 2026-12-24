@@ -330,38 +330,6 @@ pub struct ChainView {
     pub runs_ahead: bool,
 }
 
-pub struct NoServer;
-
-fn no_server() -> ServerError {
-    ServerError::Remote {
-        failure: crate::net::NetFailure::Unreachable,
-        message: "this is the phone's own copy".into(),
-    }
-}
-
-impl ChainServer for NoServer {
-    async fn tip(&mut self) -> Result<ServerTip, ServerError> {
-        Err(no_server())
-    }
-
-    async fn transactions(
-        &mut self,
-        _: &str,
-        _: u32,
-        _: u32,
-    ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
-        Err(no_server())
-    }
-
-    async fn block_time(&mut self, _: u32) -> Result<u64, ServerError> {
-        Err(no_server())
-    }
-
-    async fn send(&mut self, _: &[u8]) -> Result<(), SendError> {
-        Err(no_server().into())
-    }
-}
-
 pub fn chain_from_copy(
     network: ZafeNetwork,
     vaults: &[&Vault],

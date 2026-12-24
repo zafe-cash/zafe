@@ -1112,6 +1112,14 @@ pub(crate) fn log_from_copy(
     copy_in(cache, material.descriptor.vault_id, &material.log_key())
 }
 
+pub(crate) fn state_in_copy(
+    relay: &RelayClient,
+    vault_id: MailboxId,
+    key: &LogKey,
+) -> Result<Option<VaultState>, NodeError> {
+    Ok(load_copy(relay, vault_id, key)?.map(|(_, state)| state))
+}
+
 pub fn state_from_copy(
     relay: &RelayClient,
     material: &VaultMaterial,

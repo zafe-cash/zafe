@@ -1,0 +1,752 @@
+pub mod common;
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use common::{
+    chain::{TestChain, NOW, ZEC},
+    regtest_terms,
+    relay_vault::{start_relay_with, vault_with},
+};
+use rand::{rngs::StdRng, SeedableRng};
+use zafe_bonsai::rules::{Delay, Period, Rules};
+use zafe_core::{
+    chain_access::VaultFiles,
+    changes::{ChangeRequest, ChangeStatus},
+    file_key::FileKey,
+    link::{
+        computer::{self, PendingLink},
+        next_context, phone,
+        watch::Computer,
+        LinkError, LinkMessage,
+    },
+    log_cache::LogCache,
+    member_keys::PolicyTerms,
+    node::{append_event, load_state, NodeError, SeqCounter, VaultMaterial},
+    overview::{changes_watched, ChangeAction, Overview, Stage},
+    payments::{Desk, PayError},
+    pq::PqKeys,
+    relay_client::{RelayClient, RelayClientError},
+    vault::{PayeeTerms, VaultEvent},
+    view::ViewMaterial,
+};
+use zafe_proto::{Envelope, Identity, MailboxId};
+use zcash_address::{ToAddress, ZcashAddress};
+use zcash_protocol::consensus::NetworkType;
+
+const DEEP: u32 = 30;
+
+fn rng() -> StdRng {
+    StdRng::from_entropy()
+}
+
+fn clock() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+fn payee(amount: u64) -> PayeeTerms {
+    PayeeTerms {
+        address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [7; 20]).encode(),
+        amount,
+        memo: Vec::new(),
+    }
+}
+
+fn files_in(dir: &tempfile::TempDir, id: &Identity, vault_id: MailboxId) -> VaultFiles {
+    let key = FileKey::derive(&id.public().sig_pk, &vault_id);
+    VaultFiles::new(dir.path().join(hex::encode(vault_id)), key)
+}
+
+fn own_log(relay: &RelayClient, dir: &tempfile::TempDir) -> RelayClient {
+    relay
+        .clone()
+        .with_log_cache(Some(LogCache::in_dir(dir.path().join("log"))))
+}
+
+struct Phone {
+    id: Identity,
+    relay: RelayClient,
+    material: VaultMaterial,
+    chain: TestChain,
+    dir: tempfile::TempDir,
+}
+
+impl Phone {
+    async fn at<T>(
+        &mut self,
+        act: impl AsyncFnOnce(&mut Desk<'_, TestChain>) -> Result<T, PayError>,
+    ) -> Result<T, PayError> {
+        let files = files_in(&self.dir, &self.id, self.material.descriptor.vault_id);
+        let mut desk = Desk::open(
+            &self.relay,
+            &self.id,
+            &self.material,
+            &mut self.chain,
+            &files,
+            NOW,
+        )
+        .await?;
+        act(&mut desk).await
+    }
+
+    fn pk(&self) -> [u8; 32] {
+        self.id.public().sig_pk
+    }
+
+    async fn sync(&mut self) {
+        self.at(async |desk| desk.sync(&mut rng()).await)
+            .await
+            .unwrap();
+    }
+
+    async fn back_up(&self) {
+        let (mut chain, mut state) = load_state(&self.relay, &self.id, &self.material)
+            .await
+            .unwrap();
+        let event = VaultEvent::BackupVerified {
+            epoch: self.material.descriptor.epoch,
+            at: NOW,
+        };
+        append_event(
+            &self.relay,
+            &self.id,
+            &self.material,
+            &mut chain,
+            &mut state,
+            &event,
+            &mut rng(),
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn ready(&mut self, change: [u8; 32]) {
+        self.material = self
+            .at(async |desk| desk.next_material(&change).await)
+            .await
+            .unwrap();
+        self.at(async |desk| desk.ready(&change, NOW, &mut rng()).await)
+            .await
+            .unwrap();
+    }
+
+    async fn follow(&mut self) -> (VaultMaterial, usize) {
+        let old = self.material.clone();
+        let next = self.at(async |desk| desk.follow().await).await.unwrap();
+        self.material = next.expect("the change is done");
+        let told = self.tell(&old).await.unwrap();
+        (old, told)
+    }
+
+    async fn tell(&self, old: &VaultMaterial) -> Result<usize, NodeError> {
+        phone::notify_readers_moved(
+            &self.relay,
+            &self.relay,
+            &self.id,
+            old,
+            &self.material,
+            self.dir.path(),
+        )
+        .await
+    }
+
+    async fn unlink(&self, desk: &Watcher) {
+        phone::unlink(&self.relay, &self.id, &self.material, &desk.pk())
+            .await
+            .unwrap();
+    }
+}
+
+struct Watcher {
+    pending: PendingLink,
+    relay: RelayClient,
+    view: ViewMaterial,
+    chain: TestChain,
+    dir: tempfile::TempDir,
+}
+
+impl Watcher {
+    fn me(&self) -> &Identity {
+        self.pending.identity()
+    }
+
+    fn pk(&self) -> [u8; 32] {
+        self.me().public().sig_pk
+    }
+
+    async fn with<T>(&self, act: impl AsyncFnOnce(Computer<'_>, TestChain) -> T) -> T {
+        let files = files_in(&self.dir, self.me(), self.view.descriptor.vault_id);
+        let computer = Computer {
+            relay: &self.relay,
+            me: self.me(),
+            view: &self.view,
+            files: &files,
+        };
+        act(computer, self.chain.clone()).await
+    }
+
+    async fn overview(&self) -> Result<Overview, PayError> {
+        self.with(async |computer, mut chain| Overview::of(&computer.read(&mut chain, NOW).await?))
+            .await
+    }
+
+    async fn address(&self) -> Result<String, PayError> {
+        self.with(async |computer, _| computer.address().await)
+            .await
+    }
+
+    async fn draft(&self) -> Result<(), PayError> {
+        self.with(async |computer, _| computer.send_draft("zcash:u1x?amount=1", clock()).await)
+            .await
+    }
+
+    async fn next(&self) -> Result<ViewMaterial, PayError> {
+        self.with(async |computer, mut chain| computer.follow(&mut chain, NOW).await)
+            .await
+    }
+
+    async fn follow(&mut self) {
+        self.view = self.next().await.unwrap();
+    }
+}
+
+struct World {
+    db: std::path::PathBuf,
+    _dir: tempfile::TempDir,
+    chain: TestChain,
+    phones: Vec<Phone>,
+    old_address: String,
+}
+
+async fn world(seed: u64, size: (u16, u16), policy: Option<PolicyTerms>) -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("relay.db");
+    let relay = start_relay_with(zafe_relay::Relay::open(&db).unwrap()).await;
+    let mut terms = regtest_terms();
+    terms.policy = policy;
+    let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
+    let chain = TestChain::new();
+    let old_address = materials[0].descriptor.vault().unwrap().address();
+    chain.fund(&old_address, &[30 * ZEC, 20 * ZEC]);
+    let phones = ids
+        .into_iter()
+        .zip(materials)
+        .map(|(id, material)| {
+            let dir = tempfile::tempdir().unwrap();
+            Phone {
+                relay: own_log(&relay, &dir),
+                chain: chain.clone(),
+                id,
+                material,
+                dir,
+            }
+        })
+        .collect();
+    World {
+        db,
+        _dir: dir,
+        chain,
+        phones,
+        old_address,
+    }
+}
+
+impl World {
+    fn tell_addresses_apart(&self) {
+        let vault = self.phones[0].material.descriptor.vault().unwrap();
+        self.chain.set(|node| node.told_apart.push(vault));
+    }
+
+    async fn link(&self, phone: usize) -> Watcher {
+        let phone = &self.phones[phone];
+        let dir = tempfile::tempdir().unwrap();
+        let relay = own_log(&phone.relay, &dir);
+        let pending = PendingLink::new(relay.base_url(), clock(), &mut rng()).unwrap();
+        let (me, material, code) = (&phone.id, &phone.material, pending.code().clone());
+        phone::grant(&phone.relay, me, material, &code, phone.dir.path(), clock())
+            .await
+            .unwrap();
+        let pinned = computer::await_hello(&relay, &pending, clock())
+            .await
+            .unwrap()
+            .expect("the hello waits");
+        let words = phone::await_words(&phone.relay, me, material, &code)
+            .await
+            .unwrap();
+        assert_eq!(words.as_ref(), Some(&pinned.words));
+        assert!(
+            phone::send_material(&phone.relay, me, material, &code, phone.dir.path())
+                .await
+                .unwrap()
+        );
+        let view = computer::await_material(&relay, &pending, &pinned.words_match())
+            .await
+            .unwrap()
+            .expect("the view waits");
+        Watcher {
+            pending,
+            relay,
+            view,
+            chain: self.chain.clone(),
+            dir,
+        }
+    }
+
+    async fn remove(&mut self, leaver: usize, stay: &[usize], threshold: u16) -> [u8; 32] {
+        let request = ChangeRequest {
+            leaving: vec![self.phones[leaver].pk()],
+            joining: 0,
+            threshold,
+        };
+        let first = stay[0];
+        let change = self.phones[first]
+            .at(async |desk| desk.propose_change(request, &mut rng()).await)
+            .await
+            .unwrap();
+        self.phones[first].sync().await;
+        for phone in stay {
+            self.phones[*phone].ready(change).await;
+        }
+        for phone in stay {
+            self.phones[*phone]
+                .at(async |desk| desk.approve_change(&change, &mut rng()).await)
+                .await
+                .unwrap();
+        }
+        self.phones[first].sync().await;
+        change
+    }
+
+    fn deliver_again(&self, label: MailboxId, to: [u8; 32], from: [u8; 32], envelope: &[u8]) {
+        let relay = rusqlite::Connection::open(&self.db).unwrap();
+        let cursor: i64 = relay
+            .query_row(
+                "SELECT next_cursor FROM mailboxes WHERE id = ?1",
+                [&label[..]],
+                |row| row.get(0),
+            )
+            .unwrap();
+        relay
+            .execute(
+                "INSERT INTO deliveries (mailbox, cursor, recipient, envelope, created_at, sender)
+                 VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+                rusqlite::params![&label[..], cursor, &to[..], envelope, &from[..]],
+            )
+            .unwrap();
+        relay
+            .execute(
+                "UPDATE mailboxes SET next_cursor = next_cursor + 1 WHERE id = ?1",
+                [&label[..]],
+            )
+            .unwrap();
+    }
+
+    fn sent(&self, to: [u8; 32], from: [u8; 32]) -> Vec<Vec<u8>> {
+        let relay = rusqlite::Connection::open(&self.db).unwrap();
+        let mut rows = relay
+            .prepare(
+                "SELECT envelope FROM deliveries WHERE recipient = ?1 AND sender = ?2
+                 ORDER BY cursor",
+            )
+            .unwrap();
+        let found = rows
+            .query_map([&to[..], &from[..]], |row| row.get(0))
+            .unwrap();
+        found.map(Result::unwrap).collect()
+    }
+}
+
+fn link_error<T: std::fmt::Debug>(result: Result<T, PayError>) -> LinkError {
+    match result {
+        Err(PayError::Node(NodeError::Link(error))) => error,
+        other => panic!("expected a link error, got {other:?}"),
+    }
+}
+
+async fn send_next(phone: &Phone, old: &VaultMaterial, to: &Watcher, next: &ViewMaterial) {
+    let reader = *to.me().public();
+    let sealed = PqKeys::derive(to.me().seeds()).public().seal(
+        &next_context(&reader, phone.id.public(), old.ids()),
+        &next.to_bytes().unwrap(),
+        &mut rand::rngs::OsRng,
+    );
+    let message = LinkMessage::NextVault { sealed };
+    let envelope = Envelope::sealed(
+        &phone.id,
+        &reader,
+        old.label(),
+        SeqCounter::default().next_seq(),
+        message.kind(),
+        &message.to_padded(),
+        &mut rand::rngs::OsRng,
+    )
+    .unwrap();
+    phone.relay.send(&phone.id, &envelope).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_computer_sees_what_its_phone_sees_and_sends_nothing() {
+    let mut world = world(201, (2, 3), None).await;
+    let computer = world.link(0).await;
+    assert!(matches!(
+        computer.address().await,
+        Err(PayError::BackupFirst)
+    ));
+    world.phones[0].back_up().await;
+    assert_eq!(computer.address().await.unwrap(), world.old_address);
+    let id = world.phones[0]
+        .at(async |desk| desk.pay(vec![payee(ZEC)], &mut rng()).await)
+        .await
+        .unwrap()
+        .0;
+    let seen = computer.overview().await.unwrap();
+    assert_eq!(seen.balance.total, 50 * ZEC);
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Open);
+    let (checked, change) = computer
+        .with(async |computer, mut chain| {
+            let reading = computer.read(&mut chain, NOW).await.unwrap();
+            let checked = reading.review_watched(&id).unwrap();
+            (checked.payees.len(), checked.change)
+        })
+        .await;
+    assert_eq!(checked, 1);
+    assert!(change > 0);
+
+    world.phones[1].chain.set(|node| node.swallows = true);
+    world.phones[1]
+        .at(async |desk| desk.approve(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    let offered = world.chain.offered();
+    let seen = computer.overview().await.unwrap();
+    assert_eq!(seen.payment(&id).unwrap().approvers.len(), 2);
+    assert_eq!(
+        world.chain.offered(),
+        offered,
+        "a computer never sends a payment"
+    );
+    let copied = computer
+        .with(async |computer, _| {
+            computer
+                .last_seen()
+                .unwrap()
+                .map(|r| Overview::of(&r).unwrap())
+        })
+        .await
+        .expect("its own copies are enough to show the vault again");
+    assert_eq!(copied.balance.total, seen.balance.total);
+}
+
+#[tokio::test]
+async fn a_computer_retires_the_old_address_without_its_phone_then_follows() {
+    let mut world = world(202, (2, 3), None).await;
+    let mut computer = world.link(0).await;
+    let leavers = world.link(2).await;
+    world.phones[0].back_up().await;
+    world.phones[2].back_up().await;
+    assert_eq!(computer.address().await.unwrap(), world.old_address);
+    let change = world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1);
+
+    let views = computer
+        .with(async |computer, mut chain| {
+            changes_watched(&computer.read(&mut chain, NOW).await.unwrap()).unwrap()
+        })
+        .await;
+    assert_eq!(views[0].id, change);
+    assert!(matches!(views[0].status, ChangeStatus::Done { .. }));
+    assert_eq!(views[0].action, ChangeAction::Nothing);
+    assert!(!views[0].can_follow && !views[0].can_take_back);
+    assert!(matches!(
+        link_error(computer.address().await),
+        LinkError::NewMembers
+    ));
+    assert!(matches!(
+        link_error(computer.draft().await),
+        LinkError::NewMembers
+    ));
+
+    world.chain.mine(DEEP);
+    assert!(matches!(
+        link_error(computer.overview().await),
+        LinkError::NewMembers
+    ));
+    assert!(matches!(
+        link_error(leavers.overview().await),
+        LinkError::OwnerLeft
+    ));
+    assert!(matches!(
+        link_error(computer.next().await),
+        LinkError::NothingToFollow
+    ));
+
+    let (_, told) = world.phones[0].follow().await;
+    assert_eq!(told, 1);
+    computer.follow().await;
+    assert!(computer.view.before.is_some());
+    let phones = world.phones[0].material.clone();
+    assert_eq!(computer.view.ids(), phones.ids());
+    let new = phones.descriptor.vault().unwrap().address();
+    assert_ne!(new, world.old_address);
+    computer.overview().await.unwrap();
+    assert_eq!(computer.address().await.unwrap(), new);
+    computer.draft().await.unwrap();
+    assert_eq!(
+        world.phones[0].tell(&phones).await.unwrap(),
+        0,
+        "telling again tells nobody twice"
+    );
+    assert!(leavers.next().await.is_err());
+
+    world.phones[0].unlink(&computer).await;
+    assert!(matches!(
+        computer.overview().await,
+        Err(PayError::Node(NodeError::Relay(
+            RelayClientError::ReaderRevoked
+        )))
+    ));
+}
+
+#[tokio::test]
+async fn a_computer_that_was_off_follows_two_changes_one_after_the_other() {
+    let mut world = world(203, (2, 4), None).await;
+    let mut computer = world.link(0).await;
+    let first = world.sent(computer.pk(), world.phones[0].pk());
+    world.remove(3, &[0, 1, 2], 2).await;
+    world.chain.mine(1 + DEEP);
+    let before = world.phones[0].material.clone();
+    world.tell_addresses_apart();
+    world.phones[0].follow().await;
+    for phone in [1, 2] {
+        world.phones[phone].follow().await;
+    }
+    let next = world.sent(computer.pk(), world.phones[0].pk());
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    world.phones[0].follow().await;
+    world.tell_addresses_apart();
+
+    computer.follow().await;
+    assert!(matches!(
+        link_error(computer.overview().await),
+        LinkError::NewMembers
+    ));
+    let middle = computer.view.clone();
+    computer.follow().await;
+    assert_eq!(computer.view.ids(), world.phones[0].material.ids());
+    assert_eq!(computer.view.earlier().len(), 2);
+    assert_eq!(computer.view.earlier()[0].ids(), middle.ids());
+    let seen = computer.overview().await.unwrap();
+    assert!(seen.balance.total > 49 * ZEC);
+
+    let phone = world.phones[0].pk();
+    for envelope in first.iter().chain(&next) {
+        world.deliver_again(computer.view.label(), computer.pk(), phone, envelope);
+    }
+    computer.overview().await.unwrap();
+    assert!(
+        matches!(
+            link_error(computer.next().await),
+            LinkError::NothingToFollow
+        ),
+        "an earlier vault's messages put back by the server change nothing"
+    );
+    assert_ne!(before.ids(), computer.view.ids());
+}
+
+#[tokio::test]
+async fn a_computer_follows_only_to_the_vault_its_own_log_names() {
+    let mut world = world(204, (2, 3), None).await;
+    let mut computer = world.link(0).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let old = world.phones[0].material.clone();
+    let phone = &mut world.phones[0];
+    phone.material = phone
+        .at(async |desk| desk.follow().await)
+        .await
+        .unwrap()
+        .unwrap();
+    let phone = &world.phones[0];
+    let honest = {
+        let mut view = phone::view_of(&phone.material, phone.relay.base_url(), phone.id.public());
+        view.relay.label = phone.material.label();
+        view
+    };
+    let mut other_vault = honest.clone();
+    other_vault.descriptor.vault_id = [9; 16];
+    let mut other_key = honest.clone();
+    other_key.log_key = [7; 32];
+    let mut other_owner = honest.clone();
+    other_owner.owner = *world.phones[1].id.public();
+    let mut other_server = honest.clone();
+    other_server.relay.url = "http://127.0.0.1:9".into();
+    let mut other_mailbox = honest.clone();
+    other_mailbox.relay.label = [5; 16];
+    let mut with_a_past = honest.clone();
+    with_a_past.before = Some(Box::new(honest.clone()));
+    for forged in [
+        other_vault,
+        other_key,
+        other_owner,
+        other_server,
+        other_mailbox,
+        with_a_past,
+    ] {
+        send_next(phone, &old, &computer, &forged).await;
+        assert!(matches!(
+            link_error(computer.next().await),
+            LinkError::BadMaterial(_)
+        ));
+    }
+
+    let (reader, stranger) = (*computer.me().public(), &world.phones[1]);
+    let message = LinkMessage::NextVault { sealed: vec![1] };
+    let forged = Envelope::sealed(
+        &stranger.id,
+        &reader,
+        old.label(),
+        u64::MAX / 4,
+        message.kind(),
+        &message.to_padded(),
+        &mut rand::rngs::OsRng,
+    )
+    .unwrap();
+    world.deliver_again(
+        old.label(),
+        reader.sig_pk,
+        stranger.pk(),
+        &forged.to_bytes().unwrap(),
+    );
+    assert_eq!(world.phones[0].tell(&old).await.unwrap(), 1);
+    computer.follow().await;
+    assert_eq!(computer.view.ids(), world.phones[0].material.ids());
+}
+
+#[tokio::test]
+async fn a_view_sent_before_the_money_moved_is_not_followed() {
+    let mut world = world(205, (2, 3), None).await;
+    let computer = world.link(0).await;
+    let old = world.phones[0].material.clone();
+    world.remove(2, &[0, 1], 2).await;
+    let next = world.phones[0].material.clone();
+    let material = next.next.as_deref().unwrap_or(&next).clone();
+    let phone = &world.phones[0];
+    let view = phone::view_of(&material, phone.relay.base_url(), phone.id.public());
+    send_next(phone, &old, &computer, &view).await;
+    assert!(matches!(
+        computer.next().await,
+        Err(PayError::Node(NodeError::NotReady(_)))
+    ));
+}
+
+#[tokio::test]
+async fn a_computer_whose_key_the_phone_lost_is_unlinked_at_the_change() {
+    let mut world = world(206, (2, 3), None).await;
+    let computer = world.link(0).await;
+    std::fs::remove_dir_all(world.phones[0].dir.path().join("link-readers")).unwrap();
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let (_, told) = world.phones[0].follow().await;
+    assert_eq!(told, 0);
+    assert!(matches!(
+        computer.next().await,
+        Err(PayError::Node(NodeError::Relay(
+            RelayClientError::ReaderRevoked
+        )))
+    ));
+    let linked = phone::linked(
+        &world.phones[0].relay,
+        &world.phones[0].id,
+        &world.phones[0].material,
+    )
+    .await
+    .unwrap();
+    assert!(linked.is_empty(), "it was never let into the new vault");
+}
+
+#[tokio::test]
+async fn an_unlinked_computer_isnt_taken_along() {
+    let mut world = world(207, (2, 3), None).await;
+    let gone = world.link(0).await;
+    let kept = world.link(0).await;
+    world.phones[0].unlink(&gone).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    let (_, told) = world.phones[0].follow().await;
+    assert_eq!(told, 1);
+    kept.next().await.unwrap();
+    assert!(gone.next().await.is_err());
+}
+
+#[tokio::test]
+async fn unlinking_before_the_computer_followed_ends_it_in_both_vaults() {
+    let mut world = world(208, (2, 3), None).await;
+    let computer = world.link(0).await;
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    world.phones[0].follow().await;
+    world.phones[0].unlink(&computer).await;
+    assert!(matches!(
+        computer.next().await,
+        Err(PayError::Node(NodeError::Relay(
+            RelayClientError::ReaderRevoked
+        )))
+    ));
+}
+
+#[tokio::test]
+async fn a_waiting_payment_shows_its_send_height_and_stays_unsent() {
+    let policy = PolicyTerms::from(Rules {
+        limit: ZEC,
+        period: Period::SevenDays,
+        delay: Delay::OneDay,
+    });
+    let mut world = world(209, (2, 3), Some(policy)).await;
+    let computer = world.link(0).await;
+    let id = world.phones[0]
+        .at(async |desk| desk.pay(vec![payee(5 * ZEC)], &mut rng()).await)
+        .await
+        .unwrap()
+        .0;
+    world.phones[1]
+        .at(async |desk| desk.approve(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    let seen = computer.overview().await.unwrap();
+    let payment = seen.payment(&id).unwrap();
+    assert!(matches!(payment.stage, Stage::Waiting { .. }));
+    let sends_at = payment.sends_at.unwrap();
+    assert!(seen.policy.now.is_some());
+    world.chain.mine_to(sends_at + 1);
+    let offered = world.chain.offered();
+    computer.overview().await.unwrap();
+    assert_eq!(world.chain.offered(), offered);
+}
+
+#[tokio::test]
+async fn a_server_that_drops_the_newest_entry_is_caught() {
+    let world = world(210, (2, 3), None).await;
+    let computer = world.link(0).await;
+    world.phones[0].back_up().await;
+    computer.address().await.unwrap();
+    computer.overview().await.unwrap();
+    let relay = rusqlite::Connection::open(&world.db).unwrap();
+    relay
+        .execute(
+            "DELETE FROM log_entries WHERE mailbox = ?1 AND idx =
+             (SELECT MAX(idx) FROM log_entries WHERE mailbox = ?1)",
+            [&computer.view.label()[..]],
+        )
+        .unwrap();
+    assert!(matches!(
+        computer.overview().await,
+        Err(PayError::Node(NodeError::RelayRolledBack { .. }))
+    ));
+    assert!(matches!(
+        computer.address().await,
+        Err(PayError::Node(NodeError::RelayRolledBack { .. }))
+    ));
+}

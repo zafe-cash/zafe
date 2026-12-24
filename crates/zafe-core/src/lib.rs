@@ -17,6 +17,7 @@ pub mod overview;
 pub mod payments;
 pub mod pq;
 pub mod price;
+pub mod reading;
 pub mod relay_client;
 pub mod sas;
 pub mod state_dir;
