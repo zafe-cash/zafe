@@ -291,8 +291,8 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           RequestCard(
             key: ValueKey('change:${card.id}'),
             tileKey: changes.byId(card.id)!.proposer,
-            who: card.title,
-            detail: card.detail,
+            who: card.detail,
+            detail: card.title,
             action: 'Review',
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
