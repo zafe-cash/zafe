@@ -276,13 +276,16 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
    proposer takes it back; after that k members call it off by sending a coin of each payment back to the
    vault. A cancel of a payment that k members approved, or that others approved before the move was
    built, is still completed. Apps don't sign a cancel while a move takes the payment's coins and either
-   only its proposer approved it or it was logged after an approved move that isn't late.
+   only its proposer approved it and wants it cancelled, or it was logged after an approved move that
+   isn't late.
 7. The new members get a new mailbox and log key. Someone removed can't read what comes after. The old log
    holds the new log key sealed to each member who stays, so a member who was away, or restores an older
    backup, follows from there. The app shows it as the same vault, with the old history.
 
 **The old address** keeps working for whoever holds k of its keys, and that may stop being the current
-members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. So from the
+members: replace three people in a 3 of 5 and the two who stay can't move what arrives there. Members who
+left never help (decided 2026-12-24). Such a change is refused while a payment with k approvals could
+still go out, since its change or its cancel would land there; one member cancels it first, or it is paid. So from the
 first change the app says "Don't use the old address" and prompts to share the new one. While enough
 current members still hold old keys it offers to move late payments across: a payment logged in the
 current vault, signed with the old keys, that can only pay the current address and never waits.

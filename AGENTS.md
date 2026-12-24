@@ -174,10 +174,13 @@ either. The ones that lose money when broken:
   (`Live::outruns_a_move`, also a cancel asked for a payment someone besides its proposer approved) and coins
   beyond the 64 largest; **no move ever stops a cancel of a payment with k approvals or one others approved
   before the move was built** (`Desk::cancel`, `back_cancels`). Apps sign no cancel while a move in the log takes
-  the payment's coins and either nobody but its proposer approved it, or it was logged after a move that has k
+  the payment's coins and either nobody but its proposer approved it or wants it cancelled (another member's
+  tap signs it), or it was logged after a move that has k
   approvals and isn't late (`Facts::is_taken_by_a_move`; reasons in the doc's "Cancels during a change"). A
-  logged set is checked as of its own log position (`payments::AsOf`): payments logged later count only with k
-  approvals, later cancels only when fewer than the old k members stay. **A new member takes a vault only with
+  logged set is checked as of its own log position (`Moving.logged_at`): payments logged later count only with
+  k approvals. **A change that keeps fewer than the old k members is refused, at proposal and at every
+  approval, while a payment with k approvals could still go out** (`Facts::in_the_way`,
+  `PayError::PaymentsInTheWay`; user decision 2026-12-24: members who left never help move money). **A new member takes a vault only with
   the proposer's signature** over change, vault ID, description hash and log key hash (`vault::formed_message`;
   in `ChangeJoined`, checked in replay, forwarded unchanged in every `Formed` message). An
   address counts as ours only once its change is done (`moved-to.bin`). Signers converge on the passing set with
