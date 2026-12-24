@@ -196,8 +196,13 @@ either. The ones that lose money when broken:
   (`Desk::follow`), never from the log alone, except an approved move with no payments. Late money:
   `Purpose::FromOld` in the current log, old keys, old k, in batches (`Desk::move_late_coins`). Calling off is
   one payment back per `most_coins_at_once` coins. The new mailbox is made with the relay's reseed call and
-  its label is a hash of the new log key. `tests/members.rs` has a seeded random run
-  (`ZAFE_MEMBER_SEEDS`, `ZAFE_MEMBER_FIRST_SEED`) that asserts both decisions.
+  its label is a hash of the new log key. What is in the way is a list of typed items (`changes::Blocker`:
+  kind, payment or address, amount, state, `clear_at`), also from `Desk::preview_change` before proposing;
+  `Desk::combine_coins` is the way out of too many coins. A new member's phone learns that it is a signer
+  from the chain (`Desk::is_in_effect`) and from signed room notes (`join::what_the_room_says`), never from
+  its own log. Durations for the app come from blocks and `chain::BLOCK_SECS` (25 s). `tests/members.rs`
+  has seeded runs (`seeded_runs_keep_cancels_working_and_strand_nothing`, `ZAFE_MEMBER_SEEDS`,
+  `ZAFE_MEMBER_FIRST_SEED`) whose default six fail when either decision's rule is switched off.
 - **A payment that looks over can still be mined until its expiry** (taken back, declined or
   late: `Desk::is_given_up`), because other software can add the missing signatures. A new
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
@@ -238,7 +243,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   which never left this branch; from the first build testers get, a new entry kind needs a bump and a gate.
   The same holds for `SetsUsed` and the replay rules changed on 2026-12-24 (approvals after a take-back ignored,
   a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them. Changed in
-  place the same day, still unreleased: `ChangeJoined.vouch` and the `Formed` message's `vouch`
+  place the same day, still unreleased: `JoinInvite.policy` (`JOIN_INVITE` 1), the room notes
+  `ChangeMessage::{Over, Done}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted

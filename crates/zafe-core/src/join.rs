@@ -14,7 +14,7 @@ use zcash_protocol::consensus::Parameters;
 
 use crate::{
     file_key::FileKey,
-    member_keys::{member_seed, KeyRecord},
+    member_keys::{member_seed, KeyRecord, PolicyTerms},
     network::ZafeNetwork,
     node::{
         attest_backup, read_inbox, read_next_log, safety_circle, send_fresh, Circle, NodeError,
@@ -47,6 +47,7 @@ pub struct JoinInvite {
     pub threshold: u16,
     pub members: u16,
     pub set: u32,
+    pub policy: Option<PolicyTerms>,
 }
 
 impl JoinInvite {
@@ -97,6 +98,8 @@ pub(crate) enum ChangeMessage {
     Ready {
         signature: Vec<u8>,
     },
+    Over,
+    Done,
 }
 
 fn context(change: &[u8; 32], from: &[u8; 32], to: &[u8; 32]) -> Vec<u8> {
@@ -430,6 +433,7 @@ fn check_formed(
     let same_terms = descriptor.threshold == terms.threshold
         && descriptor.set == terms.set
         && descriptor.policy == terms.policy
+        && descriptor.policy == invite.policy
         && descriptor.network == invite.network
         && invite.threshold == terms.threshold
         && invite.set == terms.set
@@ -456,6 +460,54 @@ fn check_formed(
         .own_key(&member_seed(me))
         .map_err(|error| NodeError::Verification(error.to_string()))?;
     Ok(())
+}
+
+pub(crate) async fn tell_the_room(
+    relay: &RelayClient,
+    me: &Identity,
+    room: MailboxId,
+    message: &ChangeMessage,
+) -> Result<(), NodeError> {
+    let plain = version::encode(Format::ChangeMessage, message)?;
+    send_fresh(relay, me, &mut SeqCounter::default(), |seq| {
+        Envelope::public(me, room, seq, Kind::Change, &plain)
+            .map_err(|error| NodeError::Protocol(format!("{error:?}")))
+    })
+    .await
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoomSays {
+    pub over: Vec<[u8; 32]>,
+    pub done: Vec<[u8; 32]>,
+    pub is_done: bool,
+}
+
+pub async fn what_the_room_says(
+    relay: &RelayClient,
+    me: &Identity,
+    invite: &JoinInvite,
+) -> Result<RoomSays, NodeError> {
+    let messages = read_room(relay, me, invite.room, &invite.change).await?;
+    let senders_of = |wanted: fn(&ChangeMessage) -> bool| {
+        let mut said: Vec<[u8; 32]> = messages
+            .iter()
+            .filter(|(_, message)| wanted(message))
+            .map(|(sender, _)| sender.sig_pk)
+            .collect();
+        said.sort();
+        said.dedup();
+        said.sort_by_key(|sender| *sender != invite.proposer);
+        said
+    };
+    let over = senders_of(|message| matches!(message, ChangeMessage::Over));
+    let done = senders_of(|message| matches!(message, ChangeMessage::Done));
+    let enough = usize::from(invite.threshold.min(invite.members.saturating_sub(1)));
+    Ok(RoomSays {
+        is_done: done.len() >= enough,
+        over,
+        done,
+    })
 }
 
 pub async fn join_ready<R: RngCore + CryptoRng>(

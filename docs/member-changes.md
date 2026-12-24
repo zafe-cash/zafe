@@ -209,18 +209,22 @@ What isn't counted, so that nobody can hold a change up for good:
   current balance). To hold a change up from outside, someone has to give the vault more than 1% of its
   balance, and it then moves with the rest.
 
-When the rule fails the app refuses with what is in the way (`PayError::PaymentsInTheWay(InTheWay)`):
+When the rule fails the app refuses with what is in the way (`PayError::PaymentsInTheWay(InTheWay)`), a
+list of items, each with a kind, the payment or address, an amount, a state and, when waiting is all that
+is left, the block from which it no longer counts:
 
-| Field | Meaning | Way out |
+| Kind | State | Way out |
 |---|---|---|
-| `payments` | payment IDs | cancel it (any one member), or wait until it is paid, either way 30 blocks deep |
-| `earlier` | address, amount, holders and k of an earlier address | move the late money first |
-| `too_many_coins` | amount that doesn't fit the one transaction | combine coins (`Desk::combine_coins`), then wait 30 blocks |
+| `Payment` | `CanGoOut`: it has k approvals | cancel it (any one member), or wait until it is paid |
+| `Payment` | `BeingCancelled`: its cancel was asked | wait; apps complete the cancel |
+| `Payment` | `Settling`: mined or spent, not yet 30 blocks deep | wait until `clear_at` |
+| `EarlierMoney` | `MoveItFirst`: money at an earlier address | move the late money |
+| `TooManyCoins` | `CombineCoins`: more than fits one transaction | combine coins, then wait 30 blocks |
 
-The bridge carries the same as data: `member_change_blockers(source, server, leaving)` before proposing,
-`MemberChangeInfo.blockers` for a change that exists, both a `MemberChangeBlockers { payments,
-earlier_money, too_many_coins_zat }`. The error is `ZafeErrorKind::PaymentsInTheWay`; its message is the
-payment IDs separated by spaces.
+The bridge gives the same list before proposing (`preview_member_change`, with `everyone_must_approve`,
+`late_coins_can_follow`, `stuck_if_approved_zat` and the wait) and on every open change
+(`MemberChangeInfo.blockers`). The error is `ZafeErrorKind::PaymentsInTheWay`; its message is the payment
+IDs separated by spaces. Waits are given in blocks and in seconds at 25 seconds a block (`BLOCK_SECS`).
 
 **Combining coins.** `Desk::combine_coins` proposes payments from the vault to its own address, each
 taking as many free coins as fit one transaction and returning one coin. They are ordinary payments to
@@ -234,6 +238,26 @@ time); 200 coins take one, two and four rounds.
 What still can't be moved, and is reported and not prevented: money sent to an old address after the
 change by someone outside, and coins under the 1% bound. `ChangeView.late_coins_can_follow` and
 `stuck_if_approved` say it before, `Overview.stuck` and `LateCoinsInfo.is_stuck` after.
+
+## A new member before the change is done
+
+A new member's phone holds the new vault from the moment it is formed, days before anyone approves. It is
+not a member of the old vault and can't read its log, so it learns the rest in two ways:
+
+- **From the chain** (`Desk::is_in_effect`, bridge `seat_in_effect`): the new address holds a coin that a
+  transaction spending an old address paid. That takes k signatures of old keys, so nobody fewer can fake
+  it. Until then the phone should show "not a signer yet" and not offer the address.
+- **From the room** (`join::what_the_room_says`, bridge `join_room_says`): each old member's app posts one
+  signed note when it sees the change done, or over (taken back, or the vault changed members another
+  way). The phone gets who said which, and `is_done` once as many old members as the new k said done
+  (all of them, if the new vault needs every member).
+
+What can be faked: the server can withhold room notes, so the phone goes on waiting; it can't forge them.
+One dishonest old member can say "over" for a change that goes ahead, or "done" for one that doesn't; the
+phone shows who said it, and "done" counts only with enough of them. A change that is done without any
+coin moving (an empty vault, or every coin taken by cancels) shows on the chain only when the first money
+arrives; the room is the only earlier sign. A lapsed change says nothing, because it can still be approved
+again.
 
 ## What stops, and when
 
@@ -359,6 +383,17 @@ Every step reads the log, the room and files on the phone, and can be repeated.
   and ignore a logged payment whose expiry is further away than any rule allows (`Live::is_possible`).
   Replay knows no block height, so it can't refuse such an entry; it holds nothing and stops nothing.
 - **"Sending"** is shown only on the phone that handed the payment to the network.
+- **What a screen is told about a change** (`overview::ChangeView`): how many join, the wait in blocks,
+  whether the switch is possible yet and from which block (`can_follow`, `follows_at`), whether a lapsed
+  change was called off, whether this phone put it away (`Desk::put_away`, a note on this phone only), and
+  an action that is what the app will really do: nothing for a rival once another change is approved or
+  done, save and back up while this phone lacks the new vault, approve again for a lapsed change whose new
+  member's words this phone confirmed. A new member's `join_step` may be called at any time, also after
+  the vault formed, so that a signer who compares late still can.
+- **Refusals name their reason**: `PolicyChanged` (proposed under another policy) is separate from
+  `PolicyChangePending` (a policy change is scheduled); `WordsNotConfirmed` carries the member's key.
+- **Late money** says whether this phone holds a key of the old address (`can_sign`) and the payment
+  already asked to move it (`move_payment`).
 - **A new member's phone** shows nothing as late money before the first coin reached the new address, and
   treats a spend of the old address that pays only the vault's own addresses as part of the move.
 
@@ -488,12 +523,16 @@ alert for spends from before the first coin reached N.
 - One member proposes at most 20 changes in one vault, for good. A vault whose members each used theirs
   up can't change members any more. `SetsUsed` is bounded by what the old log could have used, not by
   what it did use, and one entry may jump to the bound.
-- A new member's phone takes the vault on the proposer's word alone: a dishonest proposer can hand it a
-  vault of its own. Its `ready` then signs another vault than the one in the log and never counts, so no
+- **Everything a new member's phone believes before the change is done rests on the proposer alone:**
+  the invite (name, size, policy, who the proposer is), the one pair of words its person confirms (the
+  other pairs are shown but not asked for), and the new vault and its address. A dishonest proposer can
+  hand it a vault of its own. Its `ready` then signs another vault than the one in the log and never counts, so no
   money moves there, but the phone shows that address until the person notices. Holding the address back
   until a second old member's words are confirmed would close it; it adds a confirmation on the new
   member's phone and a change to the join call and its screen, so it isn't built.
 - In a new member's phone the server's create token comes only from the proposer.
+- Not given to the app: the last day of a room invite, and a name the new member chose for itself (the
+  others see a short key until they label it).
 - Late coins need k of the old vault's members among the current ones. Replace three of a 3 of 5 and what
   arrives at the old address later can't be moved by the app.
 - If k members sign a move without logging their approvals and send it themselves, the money is at the new

@@ -21,8 +21,8 @@ use zafe_proto::{
 use crate::{
     chain_access::ChainServer,
     join::{
-        compare_with, open_from, read_room, seal_to, send_sealed, ChangeMessage, Compared,
-        JoinInvite, MOST_PEERS, ROOM_PLACES,
+        compare_with, open_from, read_room, seal_to, send_sealed, tell_the_room, ChangeMessage,
+        Compared, JoinInvite, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
@@ -43,6 +43,7 @@ use crate::{
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const PUT_AWAY: &str = "put-away";
+const TOLD_OVER: &str = "told-over";
 const LOG_OPENED: &str = "log";
 const KEYS_AGAIN: &str = "keys-again";
 
@@ -1028,6 +1029,7 @@ impl<S: ChainServer> Desk<'_, S> {
             threshold: change.terms.threshold,
             members: members as u16,
             set: change.terms.set,
+            policy: change.terms.policy,
         }))
     }
 
@@ -1507,6 +1509,9 @@ impl<S: ChainServer> Desk<'_, S> {
             .map(|change| (change.id, change.formed.is_some()))
             .collect();
         self.keep_rooms().await;
+        if let Err(error) = Box::pin(self.tell_rooms_what_is_over()).await {
+            tracing::warn!("telling a new member that a change is over: {error}");
+        }
         if let Err(error) = Box::pin(self.catch_up_sets(rng)).await {
             tracing::warn!("noting the set numbers an earlier vault used: {error}");
         }
@@ -1819,6 +1824,58 @@ impl<S: ChainServer> Desk<'_, S> {
             wait_blocks: self.facts.wait_blocks(&self.state),
             in_the_way: self.in_the_way(&request.leaving)?,
         })
+    }
+
+    async fn tell_rooms_what_is_over(&self) -> Result<(), PayError> {
+        let ended: Vec<(LoggedChange, ChangeMessage)> = self
+            .state
+            .changes
+            .iter()
+            .filter(|change| change.terms.room.is_some())
+            .filter_map(|change| {
+                let is_done = matches!(self.change_status(change), ChangeStatus::Done { .. });
+                let is_over = change.taken_back || self.has_moved().is_some();
+                match (is_done, is_over) {
+                    (true, _) => Some((change.clone(), ChangeMessage::Done)),
+                    (false, true) => Some((change.clone(), ChangeMessage::Over)),
+                    (false, false) => None,
+                }
+            })
+            .collect();
+        for (change, message) in ended {
+            let marker = self.sent_marker(&change.id, TOLD_OVER);
+            let Some(room) = &change.terms.room else {
+                continue;
+            };
+            if self.files.record::<bool>(&marker)?.is_some() {
+                continue;
+            }
+            let relay = self.relay_of(&change)?;
+            relay
+                .join(self.me, room.label, room.join_token)
+                .await
+                .map_err(NodeError::from)?;
+            tell_the_room(&relay, self.me, room.label, &message).await?;
+            self.files.keep_record(&marker, &true)?;
+        }
+        Ok(())
+    }
+
+    pub fn is_in_effect(&self) -> bool {
+        if self.state.descriptor.previous.is_none() {
+            return true;
+        }
+        let history = &self.facts.view.history;
+        history
+            .coins
+            .iter()
+            .filter(|(owner, _)| *owner == self.facts.current)
+            .any(|(_, coin)| {
+                history
+                    .movements
+                    .iter()
+                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0)
+            })
     }
 
     pub fn put_away(&self, id: &[u8; 32]) -> Result<(), PayError> {

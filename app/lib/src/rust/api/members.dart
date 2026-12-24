@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'vault.dart';
 import 'vault_ops.dart';
 
 // These functions are ignored because they are not marked as `pub`: `blockers`, `id32`, `late_info`, `seat`
@@ -178,6 +179,22 @@ Future<List<String>> moveLateCoins({
   lightwalletdUrl: lightwalletdUrl,
 );
 
+Future<bool> seatInEffect({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiMembersSeatInEffect(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
+Future<JoinRoomSays> joinRoomSays({
+  required List<int> seeds,
+  required String invite,
+}) => RustLib.instance.api.crateApiMembersJoinRoomSays(
+  seeds: seeds,
+  invite: invite,
+);
+
 JoinInviteInfo readJoinInvite({required String invite}) =>
     RustLib.instance.api.crateApiMembersReadJoinInvite(invite: invite);
 
@@ -215,6 +232,7 @@ class JoinInviteInfo {
   final String proposer;
   final String relayUrl;
   final String network;
+  final SpendingPolicy? policy;
 
   const JoinInviteInfo({
     required this.vaultId,
@@ -224,6 +242,7 @@ class JoinInviteInfo {
     required this.proposer,
     required this.relayUrl,
     required this.network,
+    this.policy,
   });
 
   @override
@@ -234,7 +253,8 @@ class JoinInviteInfo {
       members.hashCode ^
       proposer.hashCode ^
       relayUrl.hashCode ^
-      network.hashCode;
+      network.hashCode ^
+      policy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -247,7 +267,8 @@ class JoinInviteInfo {
           members == other.members &&
           proposer == other.proposer &&
           relayUrl == other.relayUrl &&
-          network == other.network;
+          network == other.network &&
+          policy == other.policy;
 }
 
 class JoinPeer {
@@ -268,6 +289,30 @@ class JoinPeer {
           member == other.member &&
           isProposer == other.isProposer &&
           words == other.words;
+}
+
+class JoinRoomSays {
+  final List<String> over;
+  final List<String> done;
+  final bool isDone;
+
+  const JoinRoomSays({
+    required this.over,
+    required this.done,
+    required this.isDone,
+  });
+
+  @override
+  int get hashCode => over.hashCode ^ done.hashCode ^ isDone.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is JoinRoomSays &&
+          runtimeType == other.runtimeType &&
+          over == other.over &&
+          done == other.done &&
+          isDone == other.isDone;
 }
 
 class JoinStep {

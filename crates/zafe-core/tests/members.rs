@@ -4478,9 +4478,17 @@ async fn late_money_says_who_can_sign_and_which_payment_moves_it() {
     }
     world.chain.mine(1);
     for member in 0..2 {
+        world.members[member].sync().await;
+    }
+    for member in 0..2 {
         assert!(world.members[member].follow().await.unwrap());
     }
+    let says = zafe_core::join::what_the_room_says(&joiner.relay, &joiner.id, &joiner.invite)
+        .await
+        .unwrap();
+    assert!(says.is_done && says.over.is_empty() && says.done.len() == 2);
     let mut dana = joiner.settle(material, &world.chain);
+    assert!(dana.at(async |desk| desk.is_in_effect()).await.unwrap());
     world.chain.fund(&world.address, &[5 * ZEC]);
     let facts = async |member: &mut Member| {
         let late = member
@@ -4581,6 +4589,44 @@ async fn a_signer_compares_words_after_the_new_vault_was_formed() {
         world.members[0].change(change).await,
         ChangeStatus::Done { .. }
     ));
+}
+
+#[tokio::test]
+async fn a_new_members_phone_knows_it_isnt_a_signer_yet_and_when_the_change_is_over() {
+    let mut world = world((2, 3), 224, Some(policy()), &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    assert_eq!(invite.policy, Some(policy()));
+    let joiner = Newcomer::new(&world.relay, &invite, 746);
+    world.compare(change, &[0, 1], &joiner).await;
+    let material = world.admit(0, &joiner).await;
+    let said = async |joiner: &Newcomer| {
+        zafe_core::join::what_the_room_says(&joiner.relay, &joiner.id, &joiner.invite)
+            .await
+            .unwrap()
+            .over
+    };
+    assert_eq!(said(&joiner).await, Vec::<[u8; 32]>::new());
+    world.members[0]
+        .at(async |desk| desk.take_back_change(&change, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.members[0].sync().await;
+    world.members[1].sync().await;
+    assert_eq!(
+        said(&joiner).await,
+        [world.members[0].pk(), world.members[1].pk()]
+    );
+    let mut dana = joiner.settle(material, &world.chain);
+    let in_effect = dana.at(async |desk| desk.is_in_effect()).await.unwrap();
+    assert!(!in_effect);
+    let old = world.members[0]
+        .at(async |desk| desk.is_in_effect())
+        .await
+        .unwrap();
+    assert!(old);
 }
 
 async fn their_payment(member: &mut Member, amount: u64, coin: usize) -> Option<TxId> {

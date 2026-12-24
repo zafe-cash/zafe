@@ -141,6 +141,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JoinPeer dco_decode_join_peer(dynamic raw);
 
   @protected
+  JoinRoomSays dco_decode_join_room_says(dynamic raw);
+
+  @protected
   JoinStep dco_decode_join_step(dynamic raw);
 
   @protected
@@ -584,6 +587,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   JoinPeer sse_decode_join_peer(SseDeserializer deserializer);
+
+  @protected
+  JoinRoomSays sse_decode_join_room_says(SseDeserializer deserializer);
 
   @protected
   JoinStep sse_decode_join_step(SseDeserializer deserializer);
@@ -1137,6 +1143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_join_peer(JoinPeer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_join_room_says(JoinRoomSays self, SseSerializer serializer);
 
   @protected
   void sse_encode_join_step(JoinStep self, SseSerializer serializer);

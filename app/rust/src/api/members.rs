@@ -12,7 +12,7 @@ use zafe_core::{
 
 use super::{
     error::ZafeError,
-    vault::{identity, material, runtime},
+    vault::{identity, material, runtime, SpendingPolicy},
     vault_ops::VaultSource,
 };
 use crate::desk::Seat;
@@ -148,6 +148,7 @@ pub struct JoinInviteInfo {
     pub proposer: String,
     pub relay_url: String,
     pub network: String,
+    pub policy: Option<SpendingPolicy>,
 }
 
 pub struct JoinPeer {
@@ -518,6 +519,28 @@ pub fn move_late_coins(
     })
 }
 
+pub fn seat_in_effect(source: VaultSource, lightwalletd_url: String) -> Result<bool, ZafeError> {
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| Ok(desk.is_in_effect()))
+}
+
+pub struct JoinRoomSays {
+    pub over: Vec<String>,
+    pub done: Vec<String>,
+    pub is_done: bool,
+}
+
+pub fn join_room_says(seeds: Vec<u8>, invite: String) -> Result<JoinRoomSays, ZafeError> {
+    let me = identity(&seeds)?;
+    let invite = JoinInvite::decode(&invite)?;
+    let relay = RelayClient::pooled(invite.relay_url.as_str());
+    let says = runtime().block_on(Box::pin(join::what_the_room_says(&relay, &me, &invite)))?;
+    Ok(JoinRoomSays {
+        over: says.over.iter().map(hex::encode).collect(),
+        done: says.done.iter().map(hex::encode).collect(),
+        is_done: says.is_done,
+    })
+}
+
 #[flutter_rust_bridge::frb(sync)]
 pub fn read_join_invite(invite: String) -> Result<JoinInviteInfo, ZafeError> {
     let invite = JoinInvite::decode(&invite)?;
@@ -529,6 +552,11 @@ pub fn read_join_invite(invite: String) -> Result<JoinInviteInfo, ZafeError> {
         proposer: hex::encode(invite.proposer),
         relay_url: invite.relay_url,
         network: invite.network,
+        policy: invite.policy.map(|policy| SpendingPolicy {
+            limit_zat: policy.limit,
+            period_days: policy.period_days,
+            delay_days: policy.delay_days,
+        }),
     })
 }
 
