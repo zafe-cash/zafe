@@ -1,7 +1,7 @@
 {
   "name": "Zafe",
   "short_name": "Zafe",
-  "description": "The multisig nobody can see.",
+  "description": "The Zcash multisig for your group.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#F1F5F5",

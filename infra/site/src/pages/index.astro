@@ -11,16 +11,17 @@ import BrandIcon from '../components/BrandIcon.astro';
 import { downloadUrl, playUrl, sourceUrl, specUrl } from '../config';
 
 const faq = [
-  { q: 'Is it safe to use?', a: 'It’s a beta, so start small. The key is split across your phones and never put together, and the app, the server and the spec are open source.' },
-  { q: 'Has it been audited?', a: 'Not yet. An external audit of the key, signing and checking code is planned, and its scope is public in the repository. Where Zafe differs from the Zcash drafts, the Zcash Foundation has confirmed the approach. Until the audit, keep amounts small.' },
-  { q: 'Is it really a multisig?', a: 'Yes. Each phone holds a share of the key (FROST), and enough of them sign together. The chain sees one ordinary signature.' },
-  { q: 'What if someone loses their phone?', a: 'They restore their backup, or the others move their seat to a new phone. Lose more phones than your rule allows, with no backups, and the funds are gone.' },
-  { q: 'Will I need to update?', a: 'Yes, for Zcash’s NU8 upgrade on December 17. Update together.' },
+  { q: 'Is it safe to use?', a: 'It’s a beta, so start small. Each phone keeps its own key, no single phone can spend, and the app, the server and the spec are open source.' },
+  { q: 'Has it been audited?', a: 'Not yet, and the audit of the Zcash keys it uses, called Bonsai, isn’t published yet either. Until then, keep amounts small.' },
+  { q: 'Is it private?', a: 'No. Anyone who has the vault’s address, or gets paid from it, can see its balance and payments. The chain also shows which keys approved each payment. Messages to shielded addresses stay encrypted.' },
+  { q: 'Is it really a multisig?', a: 'Yes. Each signer has their own key, and the Zcash network checks that enough of them signed.' },
+  { q: 'What if someone loses their phone?', a: 'They restore their backup, or the others replace them with their new phone. Lose more phones than your rule allows, with no backups, and the money is gone.' },
+  { q: 'Will I need to update?', a: 'Yes, and together. If your vault is from Zafe 0.1.31 or earlier, move its money out before you update: see “Move money out of an old vault” in the docs.' },
   { q: 'iPhone?', a: 'Coming. Tap the Apple icon under “Get Zafe” to join the waitlist, and we’ll send one email when it’s out.' },
 ];
 
 const description =
-  'A private multisig wallet for Zcash. Nothing moves until enough of you approve, and on-chain it looks like any payment.';
+  'A multisig wallet for Zcash. One vault for your group, and nothing moves until enough of you approve.';
 const home = Astro.site!.href;
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -66,8 +67,8 @@ const jsonLd = {
 ---
 
 <Base
-  title="Zafe: private multisig wallet for Zcash"
-  socialTitle="Zafe: the multisig nobody can see"
+  title="Zafe: multisig wallet for Zcash"
+  socialTitle="Zafe: the Zcash multisig for your group"
   description={description}
   jsonLd={jsonLd}
   bodyClass="home landing"
@@ -84,8 +85,8 @@ const jsonLd = {
   <main>
     <section class="hc-hero">
       <PlayButton id="play-badge" class="hc-badge"><BrandIcon name="googleplay" /><span>Beta</span>Now on Google Play</PlayButton>
-      <h1>The Zcash multisig nobody can see</h1>
-      <p class="hc-sub">One shielded vault for your group. Nothing moves until enough of you approve.</p>
+      <h1>The Zcash multisig for your group</h1>
+      <p class="hc-sub">One vault, a key on each phone. Nothing moves until enough of you approve.</p>
       <div class="hx-actions">
         <a class="hx-play hx-get-zafe" href="/download">Get Zafe</a>
       </div>
@@ -110,23 +111,23 @@ const jsonLd = {
 
     <section class="hc-step" aria-labelledby="sent-title">
       <h2 id="sent-title">Two of three approve. It&rsquo;s sent.</h2>
-      <p>No one gathers signatures. The chain sees an ordinary payment, not who approved it.</p>
+      <p>One tap each, whenever it suits them. The last approval sends the payment.</p>
       <Loop
         name="sent"
         alt="“Sent!” beside a brass pneumatic tube that has just taken the sealed payment"
-        text={['Two of three approve, and the payment is sent.', 'The chain sees an ordinary payment: recipient and amount encrypted, approvers hidden.']}
+        text={['Two of three approve, and the payment is sent.', 'The last approval sends it. The vault’s payments are public on the chain.']}
       >
-        <figcaption>Sample data. <a href="https://testnet.zecblock.com/tx/e6ccd6b707e8ee7ed8b261855272dba317495afa6659e393d3f1691e9eef0237" target="_blank" rel="noopener noreferrer">See a real Zafe payment on the chain</a></figcaption>
+        <figcaption>Sample data.</figcaption>
       </Loop>
     </section>
 
     <section id="setup" class="hc-step" aria-labelledby="setup-title">
-      <h2 id="setup-title">One key, never in one place</h2>
-      <p>You set up the vault on your phones together. Each keeps a share; no one ever holds all of it.</p>
+      <h2 id="setup-title">A key on every phone</h2>
+      <p>You set up the vault on your phones together. Each makes its own key, and no single key can spend.</p>
       <Loop
         name="setup"
         alt="Three keys turned in a strongbox on a round table, beside “Vault keys ready”"
-        text={['You create the vault and share the invite with your co-signers.', 'Everyone sees the same four safety words and compares them.', 'The phones make the key together. Each keeps one share; nobody holds all of it.']}
+        text={['You create the vault and share the invite with your co-signers.', 'Everyone sees the same four safety words and compares them.', 'Each phone keeps its own key. No single key can spend.']}
       />
     </section>
 
@@ -142,9 +143,9 @@ const jsonLd = {
       <ul>
         <li><Icon name="wallet" />Several vaults on one phone</li>
         <li><Icon name="history" />History export for your books</li>
-        <li><Icon name="eye" />A viewing key for your accountant</li>
+        <li><Icon name="eye" />A wait on large payments</li>
         <li><Icon name="lock" />Encrypted backups</li>
-        <li><Icon name="users" />Move a lost phone&rsquo;s seat</li>
+        <li><Icon name="users" />Replace a lost phone</li>
         <li><Icon name="tor" />Tor for every connection</li>
       </ul>
       </div>
