@@ -15,8 +15,11 @@ import 'package:zafe/src/core/storage/zafe_paths.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/app.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
+import 'package:zafe/src/rust/api/link.dart';
 import 'package:zafe/src/rust/api/old_vault.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
+import 'package:zafe/src/rust/api/vault_log.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'fakes.dart';
@@ -41,6 +44,7 @@ final newMaterial = [4, 0, for (var i = 0; i < 30; i++) i];
 class OldPhoneApi extends FakeApi {
   final Map<String, String> store = {};
   final List<String> calls = [];
+  final List<List<int>> checked = [];
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;
@@ -112,9 +116,37 @@ class OldPhoneApi extends FakeApi {
   }
 
   @override
+  Future<VaultLog> crateApiVaultLogLoadVaultLog({
+    required List<int> seeds,
+    required List<int> material,
+  }) async {
+    checked.add(material);
+    return const VaultLog(
+      newerVersionEntries: 0,
+      sharedNames: [],
+      backedUp: [],
+      moves: [],
+    );
+  }
+
+  @override
+  Future<List<ops.ProposalInfo>> crateApiVaultOpsListProposals({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    checked.add(source.bytes);
+    return const [];
+  }
+
+  @override
+  Future<List<LinkedComputer>> crateApiLinkLinkedComputers({
+    required List<int> seeds,
+    required List<int> material,
+  }) async => const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
-    final args = invocation.namedArguments.values;
-    calls.add('${invocation.memberName} ${args.length}');
+    calls.add('${invocation.memberName}');
     return super.noSuchMethod(invocation);
   }
 }

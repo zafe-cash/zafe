@@ -173,10 +173,12 @@ void main() {
             .where((s) => s.position.maxScrollExtent > 0)
             .toList();
         if (long.isNotEmpty) {
-          for (final s in long) {
-            s.position.jumpTo(s.position.maxScrollExtent);
+          for (var i = 0; i < 5; i++) {
+            for (final s in long) {
+              s.position.jumpTo(s.position.maxScrollExtent);
+            }
+            await tester.pump(const Duration(milliseconds: 200));
           }
-          await tester.pump(const Duration(milliseconds: 200));
           await save('_end');
         }
         FlutterError.onError = previous;

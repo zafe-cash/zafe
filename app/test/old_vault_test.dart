@@ -82,6 +82,7 @@ void main() {
         await container.read(vaultProvider.notifier).abandonSetup();
         await container.read(vaultProvider.notifier).cancelSetup();
         await checkVaultAndNotify();
+        await checkVaultAndNotify();
         expect(await phone.kept(), before);
       });
       expect(phone.notified, isEmpty);
@@ -143,7 +144,9 @@ void main() {
     await phone.updatedFrom0131(vaults: _started, alsoNew: true);
     final before = await phone.kept();
     phone.api.calls.clear();
+    phone.api.checked.clear();
     await checkVaultAndNotify();
+    expect(phone.api.checked, [newMaterial, newMaterial]);
     expect(
       phone.api.calls.where((c) => c.contains('VaultBalance')),
       hasLength(1),
@@ -151,6 +154,7 @@ void main() {
     expect(phone.api.calls.where((c) => c.contains('SetupStep')), isEmpty);
     expect(await phone.kept(), before);
     expect(phone.notified, isEmpty);
+    expect(phone.diagnostics(), isEmpty);
   }, skip: bridgeLibrary != null);
 
   test('removing an old vault takes only what belongs to it', () async {
