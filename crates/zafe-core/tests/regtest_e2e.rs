@@ -479,7 +479,6 @@ fn tempdir() -> PathBuf {
 #[ignore = "needs ths; starts its own chain"]
 async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     const NOTES: usize = 30;
-    const DUST_ZAT: u64 = 900;
     const NOTE_ZAT: u64 = 1_000_000;
     let network = regtest_network();
     let mut rng = StdRng::seed_from_u64(7);
@@ -498,7 +497,7 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     };
     let vault_ua = encode(&vault_fvk);
 
-    let chain = Regtest::start("zafe-empty", 30500);
+    let chain = Regtest::start("zafe-empty", 30900);
     for _ in 0..NOTES {
         chain.send_note(&vault_ua, "0.01");
     }
@@ -509,9 +508,11 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     wait_for_lightwalletd_height(&mut client, funded).await;
 
     let dir = tempdir();
+    let path = dir.join("empty.sqlite");
+    let key = WalletKey::random();
     let mut wallet = VaultWallet::create(
-        &dir.join("empty.sqlite"),
-        &WalletKey::random(),
+        &path,
+        &key,
         network,
         "vault",
         &members[0].1.vault_keys.ufvk().unwrap(),
@@ -523,7 +524,8 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     wallet.sync(&mut client).await.unwrap();
     let before = wallet.balance().unwrap();
     assert_eq!(before.ironwood_spendable, NOTES as u64 * NOTE_ZAT);
-    assert_eq!(before.total, NOTES as u64 * NOTE_ZAT + DUST_ZAT);
+    assert_eq!(before.total, NOTES as u64 * NOTE_ZAT);
+    assert_eq!(wallet.unspent_note_count().unwrap(), NOTES + 1);
 
     let recipient_fvk = FullViewingKey::from(&SpendingKey::from_bytes([78; 32]).unwrap());
     let recipient = recipient_fvk.address_at(0u32, Scope::External);
@@ -548,17 +550,28 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
         (NOTES as u64 - 1) * (NOTE_ZAT - marginal),
         "a waiting payment keeps its note out of reach"
     );
-    wallet.reserve(&[]).unwrap();
+    drop(wallet);
+    let mut wallet = VaultWallet::open(&path, &key, network).unwrap();
+    let rest = wallet.largest_payment(&[], &recipient_ua).unwrap();
+    assert_eq!(rest, (NOTES as u64 - 1) * (NOTE_ZAT - marginal));
+    let held = tx::spent_nullifiers(&waiting).unwrap();
+    let forced = wallet
+        .propose(&[pay(rest)], 8064, std::slice::from_ref(&held))
+        .expect("a cancelled payment that may still be sent doesn't block it");
+    assert!(tx::spent_nullifiers(&forced)
+        .unwrap()
+        .iter()
+        .any(|n| held.contains(n)));
 
-    let split = wallet
-        .largest_payment(&[pay(10 * NOTE_ZAT)], &recipient_ua)
+    let kept = tx::spent_nullifiers(&wallet.propose(&[pay(rest)], 8064, &[]).unwrap()).unwrap();
+    wallet
+        .reserve(&[NoteHold {
+            owner: [3; 32],
+            nullifiers: kept,
+            expiry_height: *waiting.global().expiry_height(),
+        }])
         .unwrap();
-    let all = wallet.largest_payment(&[], &recipient_ua).unwrap();
-    assert_eq!(all, NOTES as u64 * (NOTE_ZAT - marginal));
-    assert_eq!(split, all - 10 * NOTE_ZAT);
-
-    let shares = [pay(10 * NOTE_ZAT), pay(split)];
-    let splits = wallet.propose(&shares, 8064, &[]).unwrap();
+    assert_eq!(wallet.balance().unwrap().ironwood_spendable, NOTE_ZAT);
     let to_vault = |pczt: &pczt::Pczt| {
         pczt.ironwood()
             .actions()
@@ -573,12 +586,35 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
             .filter_map(|a| *a.output().value())
             .sum::<u64>()
     };
+    let two = [pay(NOTE_ZAT / 4), pay(NOTE_ZAT / 4)];
+    let last = wallet.largest_payment(&two, &recipient_ua).unwrap();
+    assert_eq!(
+        last,
+        NOTE_ZAT / 2 - 4 * marginal,
+        "three payees and an empty change output"
+    );
+    let one_note = wallet
+        .propose(&[two[0].clone(), two[1].clone(), pay(last)], 8064, &[])
+        .unwrap();
+    assert_eq!(one_note.ironwood().actions().len(), 4);
+    assert_eq!(to_vault(&one_note), 0);
+    wallet.reserve(&[]).unwrap();
+
+    let split = wallet
+        .largest_payment(&[pay(10 * NOTE_ZAT)], &recipient_ua)
+        .unwrap();
+    let all = wallet.largest_payment(&[], &recipient_ua).unwrap();
+    assert_eq!(all, NOTES as u64 * (NOTE_ZAT - marginal));
+    assert_eq!(split, all - 10 * NOTE_ZAT);
+
+    let shares = [pay(10 * NOTE_ZAT), pay(split)];
+    let splits = wallet.propose(&shares, 8064, &[]).unwrap();
     assert_eq!(to_vault(&splits), 0, "a split leaves no change");
 
     let pczt = wallet.propose(&[pay(all)], 8064, &[]).unwrap();
     println!(
         "{NOTES} spends: a proposal of {} bytes",
-        pczt.serialize().unwrap().len()
+        pczt.clone().serialize().unwrap().len()
     );
     let tip = wallet.chain_height().unwrap().unwrap();
     let expected = Expectations {
@@ -654,6 +690,11 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     let after = wallet.balance().unwrap();
     println!("after: {after:?}");
     assert_eq!(after.ironwood_spendable, 0);
-    assert_eq!(after.total, DUST_ZAT, "only the note below the fee stays");
+    assert_eq!(after.total, 0);
+    assert_eq!(
+        wallet.unspent_note_count().unwrap(),
+        1,
+        "only the note below the fee stays"
+    );
     assert!(wallet.largest_payment(&[], &recipient_ua).is_err());
 }

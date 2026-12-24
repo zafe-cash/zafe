@@ -927,7 +927,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   from 0.4.x, `THS_SKIP_IMAGE_PULL=1 ths update 0.5.1` (else it pulls Docker images).
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
-  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 30500. `down.sh` stops it.
+  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 30900. `down.sh` stops it.
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
   proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.

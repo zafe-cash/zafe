@@ -62,8 +62,11 @@ who has finished. Ask the groups we know.
 
 ## What stays behind
 
-- A single received payment of 0.00001 ZEC or less costs more to send than it is worth.
+- A single received payment of 0.00001 ZEC or less costs more to send than it is worth. The balance
+  leaves it out.
 - Money in a waiting payment, or still confirming, needs a second Send all.
+- Send all was tested with 30 received payments in one go (67 KB). Above roughly 400, one payment may
+  be too large for the server: send part of the balance first.
 - A vault without enough reachable members can't pay. Restoring backups and moving seats still work,
   so start there.
 
