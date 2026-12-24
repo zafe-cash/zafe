@@ -257,7 +257,61 @@ List<String> changeWarnings(ChangeInput input) {
   );
 }
 
-enum BlockerAct { openPayment, moveLate, combine, wait }
+enum StuckOffer { move, openMove, none }
+
+class StuckLine {
+  const StuckLine({
+    required this.address,
+    required this.title,
+    required this.body,
+    this.offer = StuckOffer.none,
+    this.movePayment,
+  });
+  final String address;
+  final String title;
+  final String body;
+  final StuckOffer offer;
+  final String? movePayment;
+}
+
+String stuckAgain(BigInt amountZat) =>
+    'The amount changed: ${zecText(amountZat)} gets stuck. Approve again if that is all right.';
+
+List<StuckLine> stuckLines(
+  List<rust.LateCoinsInfo> stuck, {
+  required List<rust.LateCoinsInfo> late,
+  required bool canMove,
+}) => [
+  for (final old in stuck)
+    () {
+      final now = late.where((l) => l.address == old.address).firstOrNull;
+      final asked = now?.movePayment;
+      final offer = !canMove || now == null || now.isStuck
+          ? StuckOffer.none
+          : asked != null
+          ? StuckOffer.openMove
+          : now.canSign
+          ? StuckOffer.move
+          : StuckOffer.none;
+      final needs =
+          'It needs ${old.required_} of its signers and ${old.holders == 0 ? 'none stays' : 'only ${old.holders} ${old.holders == 1 ? 'stays' : 'stay'}'}.';
+      return StuckLine(
+        address: old.address,
+        title: '${zecText(old.amountZat)} at an old address gets stuck',
+        body: switch (offer) {
+          StuckOffer.move =>
+            '$needs Move it first, or nobody can move it after this change.',
+          StuckOffer.openMove =>
+            '$needs Its move is waiting for approvals. After this change nobody can move it.',
+          StuckOffer.none => '$needs After this change nobody can move it.',
+        },
+        offer: offer,
+        movePayment: asked,
+      );
+    }(),
+];
+
+enum BlockerAct { openPayment, combine, wait }
 
 class BlockerLine {
   const BlockerLine(this.title, this.body, this.act);
@@ -291,12 +345,7 @@ BlockerLine blockerLine(
       'Nothing to do but wait.$clear',
       BlockerAct.wait,
     ),
-    rust.MemberChangeBlockerState.moveItFirst => BlockerLine(
-      '$amount is still at an earlier address',
-      'Move it here first.',
-      BlockerAct.moveLate,
-    ),
-    rust.MemberChangeBlockerState.combineCoins => BlockerLine(
+    _ => BlockerLine(
       'Too many coins to move at once',
       'Combine them first: $approvals approvals, no wait.',
       BlockerAct.combine,

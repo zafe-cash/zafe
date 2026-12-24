@@ -66,11 +66,15 @@ String? heldLine(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
   required String? me,
+  Set<String> atOldAddress = const {},
 }) {
   if (balance == null || balance.heldZat <= BigInt.zero) return null;
   String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
   final lead = 'Only ${zec(balance.spendableZat)} free';
-  final holders = proposals.where(_holds).toList();
+  final holders = [
+    for (final p in proposals)
+      if (_holds(p) && !atOldAddress.contains(p.id)) p,
+  ];
   if (clock == null) return lead;
   if (holders.isEmpty) return '$lead${_freeing(proposals, clock)}';
   final mineOnly = holders.every(
@@ -164,15 +168,43 @@ String askDetail(rust.ProposalInfo p, ChainClock? clock) {
   return lines.join('\n');
 }
 
+ProgressItem? _oldProgress(rust.ProposalInfo p) {
+  final (title, icon) = switch (p.stage) {
+    rust.ProposalStage.open => ('Can\'t be approved any more', AppIcons.time),
+    rust.ProposalStage.approved => ('Not sent yet', AppIcons.plane),
+    _ => (null, ''),
+  };
+  return title == null
+      ? null
+      : ProgressItem(
+          key: 'p:${p.id}',
+          title: title,
+          detail: '${rowLabel(p)} · $kFromOldAddress',
+          icon: icon,
+          amountZat: p.payments.isEmpty ? null : p.totalZat,
+          proposalId: p.id,
+        );
+}
+
+const kFromOldAddress = 'from the old address';
+
 List<ProgressItem> inProgress(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
+  Set<String> atOldAddress = const {},
   rust.PolicyInfo? policy,
 }) {
   final items = <ProgressItem>[];
   for (final p in proposals) {
     if (pastExpiry(p, clock)) continue;
-    final label = rowLabel(p);
+    final isOld = atOldAddress.contains(p.id);
+    if (isOld) {
+      if (_oldProgress(p) case final item?) {
+        items.add(item);
+        continue;
+      }
+    }
+    final label = isOld ? '${rowLabel(p)} · $kFromOldAddress' : rowLabel(p);
     final out = clock == null || p.sendsAtHeight == null
         ? ''
         : clock.day(p.sendsAtHeight!);

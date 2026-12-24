@@ -5,6 +5,16 @@ const kJoinInvitePrefix = 'zafe-join-v';
 bool isJoinInvite(String? invite) =>
     invite != null && invite.trim().startsWith(kJoinInvitePrefix);
 
+class SeatInEffect {
+  static String _key(String vaultId) => 'zafe_join_${vaultId}_in_effect';
+
+  static Future<bool> read(String vaultId) async =>
+      await ZafeSecureStore.instance.readNote(_key(vaultId)) != null;
+
+  static Future<void> write(String vaultId) =>
+      ZafeSecureStore.instance.writeNote(_key(vaultId), '1');
+}
+
 class JoinWords {
   static String _key(String vaultId) => 'zafe_join_${vaultId}_words';
 

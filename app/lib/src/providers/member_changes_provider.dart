@@ -276,11 +276,12 @@ class MemberChangeActions {
     await _changed();
   }
 
-  Future<void> approve(String changeId) async {
-    await rust.approveMemberChange(
+  Future<void> approve(String changeId, {required BigInt stuckSeen}) async {
+    await rust.approveMemberChangeSeeing(
       source: _source,
       lightwalletdUrl: _url,
       changeId: changeId,
+      stuckAtOldZat: stuckSeen,
     );
     await _changed();
   }

@@ -31,6 +31,7 @@ import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart' show daysText, joinAnd;
+import '../signers/join_change_screen.dart' show notASignerYet;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import 'policy_words.dart';
@@ -250,7 +251,8 @@ class SpendingPolicyScreen extends ConsumerWidget {
         ],
       );
     }
-    final busy = open != null || nextHeight != null;
+    final notYet = notASignerYet(ref);
+    final busy = open != null || nextHeight != null || notYet;
     if (now == null) {
       return ZafeScreen(
         title: 'Spending policy',
@@ -311,7 +313,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
                 await ref.read(policyActionsProvider).propose(now);
               },
             )
-          : open != null
+          : open != null || notYet
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,

@@ -28,10 +28,17 @@ class _FilterNotifier extends Notifier<DeskFilter> {
   void set(DeskFilter f) => state = f;
 }
 
-bool _keep(ActivityItem item, DeskFilter f, int? height) => switch (f) {
+bool _keep(
+  ActivityItem item,
+  DeskFilter f,
+  int? height,
+  Set<String> atOldAddress,
+) => switch (f) {
   DeskFilter.all => true,
   DeskFilter.needsYou =>
-    item is ProposalActivity && needsMyAction(item.proposal, height: height),
+    item is ProposalActivity &&
+        !atOldAddress.contains(item.proposal.id) &&
+        needsMyAction(item.proposal, height: height),
   DeskFilter.sent => item is ProposalActivity && proposalSent(item.proposal),
   DeskFilter.received => item is ReceivedActivity,
 };
@@ -62,7 +69,7 @@ class DeskActivity extends ConsumerWidget {
     );
     final shown = [
       for (final i in all)
-        if (_keep(i, filter, height)) i,
+        if (_keep(i, filter, height, proposals.atOldAddress)) i,
     ];
     final days = deskDays(shown);
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;

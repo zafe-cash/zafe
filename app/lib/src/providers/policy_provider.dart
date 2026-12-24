@@ -27,11 +27,13 @@ final policyProvider = FutureProvider.autoDispose<rust.PolicyInfo?>((
   }
 });
 
-final proposalReplacesProvider = FutureProvider.autoDispose
-    .family<bool?, String>((ref, id) async {
+final proposeAgainProvider = FutureProvider.autoDispose
+    .family<rust.PaymentQuote?, String>((ref, id) async {
+      ref.watch(proposalsProvider.select((p) => p.stages));
+      ref.watch(vaultProvider.select((v) => v.balance?.height));
       final p = ref.read(proposalsProvider).byId(id);
       if (p == null || p.payments.isEmpty) return null;
-      final quote = await ref.read(proposalsProvider.notifier).quote([
+      return ref.read(proposalsProvider.notifier).quote([
         for (final x in p.payments)
           rust.PaymentInput(
             address: x.address,
@@ -39,7 +41,6 @@ final proposalReplacesProvider = FutureProvider.autoDispose
             memo: x.memo,
           ),
       ]);
-      return quote.replaces.contains(id);
     });
 
 class PolicyActions {
