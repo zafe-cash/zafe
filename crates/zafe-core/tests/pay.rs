@@ -2557,16 +2557,17 @@ async fn a_vault_among_liars(seed: u64) {
             let is_due = honest.height() >= sends_at;
             let cancelled = world.members[who].cancel(id).await;
             if !is_due {
-                assert!(
-                    matches!(
-                        cancelled,
-                        Ok(Cancelled::Asked {
-                            missing: 0,
-                            refused: None
-                        })
-                    ),
-                    "seed {seed} step {step}: {cancelled:?}"
-                );
+                let Ok(Cancelled::Asked {
+                    missing: 0,
+                    refused,
+                }) = &cancelled
+                else {
+                    panic!("seed {seed} step {step}: {cancelled:?}");
+                };
+                let is_stopped_already = refused
+                    .as_ref()
+                    .is_none_or(|why| why.contains("already spent"));
+                assert!(is_stopped_already, "seed {seed} step {step}: {refused:?}");
                 honest.mine(1);
                 let member = &world.members[who];
                 world.members[who].relay = relay.clone().with_log_cache(Some(cache(member)));
@@ -2603,7 +2604,11 @@ async fn seeded_runs_among_liars_keep_paying_and_cancelling() {
         .ok()
         .and_then(|text| text.parse().ok())
         .unwrap_or(4);
-    for seed in 0..seeds {
+    let first = std::env::var("ZAFE_PAY_FIRST_SEED")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0);
+    for seed in first..first + seeds {
         a_vault_among_liars(9_000 + seed).await;
     }
 }

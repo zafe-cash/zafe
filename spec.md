@@ -241,6 +241,9 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
   is one the app would sign (right coin, value, expiry and destination). A payment only its author signed
   holds others only if it is that author's first cancelled one in a day. So one member can hold payments
   for as long as one honest cancel takes, once a day, however much they log.
+- A completed cancel spends a coin, so a payment that is still being approved and shares that coin has to be
+  proposed again. A member can cause that as often as they log a waiting payment and cancel it. A payment
+  within the limit is safe once its last approval is in, since it goes out at once.
 - One exception, for correcting a mistake: while nobody else has approved the payment, its proposer can propose
   again at once. The new payment spends one of its coins, so it does the cancel's work, and phones don't sign
   the cancel while the new payment is open. If anyone else approved, the cancel always goes first, or a

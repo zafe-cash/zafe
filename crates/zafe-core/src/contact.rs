@@ -99,7 +99,7 @@ pub(crate) async fn keep_in_touch(
 ) -> Result<(), NodeError> {
     let own = |error: ChainError| NodeError::Protocol(error.to_string());
     let mut contact = Contact::kept(files).map_err(own)?.unwrap_or_default();
-    if contact.since == 0 {
+    if contact.since == 0 || contact.since > now_secs {
         contact.since = now_secs;
     }
     let is_read = now_secs.abs_diff(contact.read_at) < READ_EVERY_SECS;
@@ -133,7 +133,10 @@ pub(crate) async fn keep_in_touch(
             let note = told.iter().find(|note| note.member == member);
             Heard {
                 member,
-                at: note.map(|note| note.at).max(contact.last_heard(&member)),
+                at: note
+                    .map(|note| note.at)
+                    .max(contact.last_heard(&member))
+                    .map(|at| at.min(now_secs)),
                 knows_other_entries: note.is_some_and(|note| note.anchor.check(log).is_err()),
             }
         })
