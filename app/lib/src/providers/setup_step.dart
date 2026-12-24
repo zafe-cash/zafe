@@ -12,3 +12,5 @@ Future<rust.SetupProgress> stepSetup({
   invite: invite,
   stateDir: await (await ZafePaths.get()).stateDir(vaultId),
 );
+
+String seenCancelsKey(String vaultId) => 'zafe_vault_${vaultId}_seenCancels';

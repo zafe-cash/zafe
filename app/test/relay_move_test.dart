@@ -31,11 +31,11 @@ void main() {
     );
     expect(
       paymentsResumeText(1, 'relay.dao.org'),
-      'Payments resume when 1 more member moves to relay.dao.org.',
+      'Payments resume when 1 more signer moves to relay.dao.org.',
     );
     expect(
       paymentsResumeText(2, 'relay.dao.org'),
-      'Payments resume when 2 more members move to relay.dao.org.',
+      'Payments resume when 2 more signers move to relay.dao.org.',
     );
     expect(
       movedToText('Grants', 'relay.dao.org'),

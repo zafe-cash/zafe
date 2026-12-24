@@ -275,11 +275,11 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ),
           if (model.canCancel) ...[
             const SizedBox(height: AppSpacing.xs),
-            ActionButton(
+            AskThenActButton(
               label: 'Cancel payment',
-              variant: AppButtonVariant.secondary,
               doneLabel: 'Cancel asked',
-              onPressed: () => _cancelPayment(p),
+              ask: _askCancel,
+              act: () => _cancelPayment('Cancel'),
             ),
           ],
           const SizedBox(height: AppSpacing.xs),
@@ -342,35 +342,48 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   String? _cancelFailed;
 
-  Future<void> _cancelPayment(rust.ProposalInfo p, {bool ask = true}) async {
-    if (ask) {
-      final rest = [
-        for (final m in ref.read(vaultProvider).summary!.members)
-          if (m != ref.read(vaultProvider).myKeyHex)
-            memberLabel(
-              m,
-              me: ref.read(vaultProvider).myKeyHex,
-              names: ref.read(signerNamesProvider),
-            ),
-      ];
-      final yes = await showCancelConfirm(
-        context,
-        body: [
-          if (rest.isNotEmpty) '${joinAnd(rest)} see that you asked.',
-          'It can still go out until the cancel confirms.',
-        ].join(' '),
-      );
-      if (!yes || !mounted) throw const ActionCancelled();
-    }
-    if (!await confirmUnlock(
+  Future<bool> _askCancel() {
+    final vault = ref.read(vaultProvider);
+    final rest = [
+      for (final m in vault.summary!.members)
+        if (m != vault.myKeyHex)
+          memberLabel(
+            m,
+            me: vault.myKeyHex,
+            names: ref.read(signerNamesProvider),
+          ),
+    ];
+    return showCancelConfirm(
       context,
-      ref,
-      reason: 'Cancel this payment',
-      action: 'Cancel payment',
-    )) {
-      throw const ActionCancelled();
-    }
+      body: [
+        if (rest.isNotEmpty) '${joinAnd(rest)} see that you asked.',
+        'It can still go out until the cancel confirms.',
+      ].join(' '),
+    );
+  }
+
+  Future<bool> _askTakeBack() => showCancelConfirm(
+    context,
+    title: 'Take back this payment?',
+    body: 'Its money is free for other payments.',
+    confirmLabel: 'Take back',
+  );
+
+  bool _cancelling = false;
+
+  Future<void> _cancelPayment(String action) async {
+    if (_cancelling) return;
+    _cancelling = true;
     try {
+      if (!mounted ||
+          !await confirmUnlock(
+            context,
+            ref,
+            reason: '$action this payment',
+            action: action,
+          )) {
+        return;
+      }
       final result = await ref
           .read(proposalsProvider.notifier)
           .cancelPayment(widget.id);
@@ -396,26 +409,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         );
       }
       rethrow;
+    } finally {
+      _cancelling = false;
     }
-  }
-
-  Future<void> _takeBack(rust.ProposalInfo p) async {
-    final yes = await showCancelConfirm(
-      context,
-      title: 'Take back this payment?',
-      body: 'Its money is free for other payments.',
-      confirmLabel: 'Take back',
-    );
-    if (!yes || !mounted) throw const ActionCancelled();
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Take back this payment',
-      action: 'Take back',
-    )) {
-      throw const ActionCancelled();
-    }
-    await ref.read(proposalsProvider.notifier).cancelPayment(widget.id);
   }
 
   Future<void> _tellThem() => SharePlus.instance.share(
@@ -444,28 +440,28 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           },
         );
       case PageAct.cancel:
-        return ActionButton(
+        return AskThenActButton(
           label: b.label,
           variant: variant,
           doneLabel: 'Cancel asked',
-          resetAfterDone: true,
-          onPressed: () => _cancelPayment(p),
+          ask: _askCancel,
+          act: () => _cancelPayment('Cancel'),
         );
       case PageAct.retryCancel:
-        return ActionButton(
+        return AskThenActButton(
           label: b.label,
           variant: variant,
           doneLabel: 'Cancel asked',
-          resetAfterDone: true,
-          onPressed: () => _cancelPayment(p, ask: false),
+          ask: () async => true,
+          act: () => _cancelPayment('Cancel'),
         );
       case PageAct.takeBack:
-        return ActionButton(
+        return AskThenActButton(
           label: b.label,
           variant: variant,
           doneLabel: 'Taken back',
-          resetAfterDone: true,
-          onPressed: () => _takeBack(p),
+          ask: _askTakeBack,
+          act: () => _cancelPayment('Take back'),
         );
       case PageAct.proposeAgain:
         return AppButton(

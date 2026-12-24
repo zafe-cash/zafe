@@ -81,8 +81,7 @@ class PaymentPageModel {
 const kReplacesNote = 'Proposing again replaces this one.';
 const kOneOfTwoNote = 'Only one of the two can go out.';
 
-bool paymentWaits(rust.ProposalInfo p) =>
-    p.oneMemberCancels || p.sendsAtHeight != null;
+bool paymentWaits(rust.ProposalInfo p) => p.sendsAtHeight != null;
 
 String zecText(BigInt zat) =>
     '${ZecAmount.fromZatoshi(zat).activity.amountText} $kZcashDefaultCurrencyTicker';
@@ -339,7 +338,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       }
       return PaymentPageModel(
         title: 'Taken back',
-        nextTitle: 'Taken back by ${input.who(taker ?? p.author)}',
+        nextTitle: 'Taken back by ${input.whoInline(taker ?? p.author)}',
         nextBody: _until(input),
         icon: AppIcons.cross,
         note: p.isMine ? _againNote(input) : null,

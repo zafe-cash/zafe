@@ -232,7 +232,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         MobileTextField(
           controller: _myName,
           focusNode: _myNameFocus,
-          hintText: 'Shown to the other members',
+          hintText: 'Shown to the other signers',
           inputFormatters: [
             MemberNames.ownName,
             LengthLimitingTextInputFormatter(MemberNames.maxLength),
@@ -244,7 +244,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
           child: Column(
             children: [
               _Stepper(
-                label: 'Members',
+                label: 'Signers',
                 value: _members,
                 min: 2,
                 max: 15,
@@ -267,10 +267,10 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         const SizedBox(height: AppSpacing.sm),
         Text(
           _threshold == _members
-              ? 'Payments need every member to sign. If any member loses their key, the funds '
+              ? 'Payments need every signer. If any signer loses their key, the funds '
                     'can\'t be recovered.'
-              : 'Payments need $_threshold of $_members members to sign. If more than '
-                    '${_members - _threshold} member${_members - _threshold == 1 ? '' : 's'} lose '
+              : 'Payments need $_threshold of $_members signers. If more than '
+                    '${_members - _threshold} signer${_members - _threshold == 1 ? '' : 's'} lose '
                     'their keys, the funds can\'t be recovered.',
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),

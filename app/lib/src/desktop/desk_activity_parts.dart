@@ -179,6 +179,11 @@ class DeskActivityRow extends StatelessWidget {
         icon = DeskIcons.server;
         title = moved.label;
         line = 'Your funds didn\'t move';
+      case PolicyLapsedActivity():
+        icon = DeskIcons.clock;
+        title = 'Policy change not approved';
+        line = 'Nothing changed';
+        faded = true;
     }
     final when = deskWhen(
       item is ReceivedActivity && (item as ReceivedActivity).pending

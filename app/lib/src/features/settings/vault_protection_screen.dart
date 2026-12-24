@@ -52,6 +52,11 @@ class VaultProtectionBody extends StatelessWidget {
               'Each signer approves on their own device with their own key, so no single signer, and not Zafe, can move funds.',
         ),
         const PointRow(
+          icon: AppIcons.globe,
+          title: 'The balance and payments are public',
+          body: 'Anyone with the vault\'s address can see them.',
+        ),
+        const PointRow(
           icon: AppIcons.eye,
           title: 'Every signer sees everything',
           body:

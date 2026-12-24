@@ -131,16 +131,19 @@ class ActivityScreen extends ConsumerWidget {
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         'The vault';
     final sections = activitySections(
-      mergeActivity(
-        [
-          for (final p in proposals.items)
-            if (inRecent(p, clock)) p,
-        ],
-        received.items,
-        moves: [
-          for (final m in proposals.relayMoves)
-            RelayMovedActivity(vaultName: vaultName, record: m),
-        ],
+      withLapsed(
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (inRecent(p, clock)) p,
+          ],
+          received.items,
+          moves: [
+            for (final m in proposals.relayMoves)
+              RelayMovedActivity(vaultName: vaultName, record: m),
+          ],
+        ),
+        ref.watch(policyProvider).value,
       ),
     );
     return Scaffold(
@@ -166,10 +169,7 @@ class ActivityScreen extends ConsumerWidget {
                   children: [
                     const AppNoticeCards(gap: AppSpacing.s),
                     if (progress.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: InProgressCard(items: progress, hide: hide),
-                      ),
+                      InProgressCard(items: progress, hide: hide),
                       const SizedBox(height: AppSpacing.md),
                     ],
                     if (sections.isEmpty && progress.isNotEmpty)

@@ -176,7 +176,7 @@ void main() {
       );
     }
     expect(followRelayWarning, contains('lost'));
-    expect(followRelayWarning, contains('other members'));
+    expect(followRelayWarning, contains('other signers'));
     expect(followRelayWarning.toLowerCase(), contains('funds are not touched'));
     expect(followRelayDone(0), isNot(contains('dropped')));
     expect(followRelayDone(3), contains('3 entries'));

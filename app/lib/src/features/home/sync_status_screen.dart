@@ -390,7 +390,7 @@ class MoveSuggestion extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Still down after ${kSuggestMoveAfter.inHours} hours. Your funds are '
-            'safe, and payments go on once enough members move.',
+            'safe, and payments go on once enough signers move.',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),

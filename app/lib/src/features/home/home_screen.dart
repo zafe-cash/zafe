@@ -41,6 +41,7 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/seen_cancels_provider.dart';
 import '../payments/payment_widgets.dart';
+import '../../rust/api/vault_ops.dart' show PolicyInfo;
 import 'home_model.dart';
 import 'home_parts.dart';
 import '../../core/privacy/privacy_mask.dart';
@@ -415,8 +416,11 @@ class HomeView extends ConsumerWidget {
                         child: progress.isEmpty
                             ? const SizedBox(width: double.infinity)
                             : Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: AppSpacing.md,
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.xs,
+                                  0,
+                                  AppSpacing.xs,
+                                  AppSpacing.md,
                                 ),
                                 child: InProgressCard(
                                   items: progress,
@@ -445,7 +449,7 @@ class HomeView extends ConsumerWidget {
                         const NoticeCard(
                           title: 'Update Zafe',
                           body:
-                              'Other members use a newer version. Some vault activity '
+                              'Other signers use a newer version. Some vault activity '
                               'only shows after you update.',
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -488,6 +492,7 @@ class HomeView extends ConsumerWidget {
                         received: ref.watch(receivedProvider),
                         hideAmounts: hide,
                         clock: clock,
+                        policy: policy,
                         funded: funded,
                       ),
                     ],
@@ -737,8 +742,10 @@ class _Payments extends StatelessWidget {
     required this.received,
     required this.hideAmounts,
     this.clock,
+    this.policy,
     this.funded = false,
   });
+  final PolicyInfo? policy;
   final ProposalsState proposals;
   final ReceivedState received;
   final bool hideAmounts;
@@ -749,10 +756,13 @@ class _Payments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final items = mergeActivity([
-      for (final p in proposals.items)
-        if (inRecent(p, clock)) p,
-    ], received.items).take(kRecentActivityLimit).toList();
+    final items = withLapsed(
+      mergeActivity([
+        for (final p in proposals.items)
+          if (inRecent(p, clock)) p,
+      ], received.items),
+      policy,
+    ).take(kRecentActivityLimit).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.xs,

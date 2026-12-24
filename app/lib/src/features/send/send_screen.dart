@@ -21,6 +21,7 @@ import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
+import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
@@ -830,217 +831,252 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final amount = ZecAmount.fromZatoshi(total).receipt;
     final address = payments.first.address;
     final batch = payments.length > 1;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      children: [
-        PaymentCard(
-          label: widget.prefill?.draft != null
-              ? widget.prefill!.draft!.from
-              : widget.prefill?.fromLink ?? false
-              ? (batch ? 'Batch payment request' : 'Payment request')
-              : (batch ? 'New batch payment' : 'New payment'),
-          amountText: amount.amountText,
-          address: address,
-          recipients: payments.length,
-          isPublic: batch
-              ? null
-              : rust
-                    .checkAddress(networkName: kZafeNetwork, address: address)
-                    .isPublic,
-          onFullAddress: () => showMobileAddressVerifySheet(
-            context,
-            title: 'Full address',
-            address: address,
-          ),
+    final buttons = <Widget>[
+      FutureBuilder<rust.PaymentQuote>(
+        future: quoting,
+        builder: (context, snap) => ActionButton(
+          label: 'Propose and approve',
+          busyLabel: 'Building transaction...',
+          icon: AppIcons.plane,
+          errorFallback: 'Couldn\'t create the proposal. Try again.',
+          enabled: snap.data?.cancelFirst == null,
+          onPressed: _propose,
         ),
-        if (batch) ...[
-          const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromInputs(
-            payments,
-            onRemove: _busy ? null : _removeRecipient,
-          ),
-        ],
-        FutureBuilder<rust.PaymentQuote>(
-          future: quoting,
-          builder: (context, snap) {
-            final quote = snap.data;
-            if (quote == null) return const SizedBox.shrink();
-            final first = quote.cancelFirst;
-            if (first != null) {
-              final blocking = known(first);
-              final same =
-                  blocking != null &&
-                  blocking.payments.any(
-                    (x) => payments.any((y) => y.address == x.address),
-                  );
-              final at = blocking?.sendsAtHeight;
-              final until = clock == null || at == null
-                  ? ''
-                  : ' ${clock.day(at)}';
-              return Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.s),
-                child: AlertCard(
-                  'Finish cancelling the last payment first',
-                  body:
-                      '${same ? 'It pays the same address' : 'It holds this money'} and can still go out$until.',
-                  onTap: blocking == null
-                      ? null
-                      : () => context.push('/proposal/$first'),
+      ),
+      const SizedBox(height: AppSpacing.s),
+      AppButton(
+        expand: true,
+        variant: AppButtonVariant.ghost,
+        onPressed: _busy ? null : () => context.go('/home'),
+        child: const Text('Cancel'),
+      ),
+    ];
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final pinned = !large && box.maxHeight >= ZafeScreen.pinBottomHeight;
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                children: [
+                  PaymentCard(
+                    label: widget.prefill?.draft != null
+                        ? widget.prefill!.draft!.from
+                        : widget.prefill?.fromLink ?? false
+                        ? (batch ? 'Batch payment request' : 'Payment request')
+                        : (batch ? 'New batch payment' : 'New payment'),
+                    amountText: amount.amountText,
+                    address: address,
+                    recipients: payments.length,
+                    isPublic: batch
+                        ? null
+                        : rust
+                              .checkAddress(
+                                networkName: kZafeNetwork,
+                                address: address,
+                              )
+                              .isPublic,
+                    onFullAddress: () => showMobileAddressVerifySheet(
+                      context,
+                      title: 'Full address',
+                      address: address,
+                    ),
+                  ),
+                  if (batch) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    RecipientsCard.fromInputs(
+                      payments,
+                      onRemove: _busy ? null : _removeRecipient,
+                    ),
+                  ],
+                  FutureBuilder<rust.PaymentQuote>(
+                    future: quoting,
+                    builder: (context, snap) {
+                      final quote = snap.data;
+                      if (quote == null) return const SizedBox.shrink();
+                      final first = quote.cancelFirst;
+                      if (first != null) {
+                        final blocking = known(first);
+                        final same =
+                            blocking != null &&
+                            blocking.payments.any(
+                              (x) =>
+                                  payments.any((y) => y.address == x.address),
+                            );
+                        final at = blocking?.sendsAtHeight;
+                        final until = clock == null || at == null
+                            ? ''
+                            : ' ${clock.day(at)}';
+                        return Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.s),
+                          child: AlertCard(
+                            'Finish cancelling the last payment first',
+                            body:
+                                '${same ? 'It pays the same address' : 'It holds this money'} and can still go out$until.',
+                            onTap: blocking == null
+                                ? null
+                                : () => context.push('/proposal/$first'),
+                          ),
+                        );
+                      }
+                      final at = quote.sendsAtHeight;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (at != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.s),
+                              child: InfoStrip(
+                                clock == null
+                                    ? 'Waits before it goes out'
+                                    : 'Waits until ${clock.day(at)}',
+                                body: [
+                                  if (policy != null) policyLine(policy),
+                                  'Any signer can cancel.',
+                                ].join(' '),
+                              ),
+                            ),
+                          if (quote.competesWith.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.s),
+                              child: InfoStrip(
+                                'Only one can go out',
+                                body:
+                                    'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
+                                icon: AppIcons.warningCircle,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  AppButton(
+                    expand: true,
+                    variant: AppButtonVariant.secondary,
+                    leading: const AppIcon(AppIcons.plus, size: 20),
+                    onPressed: _busy || payments.length >= kMaxRecipients
+                        ? null
+                        : _addRecipient,
+                    child: Text(
+                      payments.length >= kMaxRecipients
+                          ? '$kMaxRecipients recipients at most'
+                          : 'Add another recipient',
+                    ),
+                  ),
+                  if (payments.length < kMaxRecipients) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    AppButton(
+                      expand: true,
+                      variant: AppButtonVariant.ghost,
+                      leading: const AppIcon(AppIcons.importWallet, size: 20),
+                      onPressed: _busy ? null : _importCsv,
+                      child: const Text('Import CSV'),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  MobileSurfaceCard(
+                    cornerRadius: AppRadii.large,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Column(
+                      children: [
+                        if (!batch && _sentMemo.isNotEmpty) ...[
+                          DetailRow(label: 'Message', value: _sentMemo),
+                          const DetailDivider(),
+                        ],
+                        FutureBuilder<rust.PaymentQuote>(
+                          future: quoting,
+                          builder: (context, snap) {
+                            final by = snap.data?.approveByHeight;
+                            if (by == null || clock == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              children: [
+                                DetailRow(
+                                  label: 'Approve by',
+                                  value: clock.day(by),
+                                ),
+                                const DetailDivider(),
+                              ],
+                            );
+                          },
+                        ),
+                        DetailRow(
+                          label: 'Approvals',
+                          value:
+                              '${summary.threshold} of ${summary.members.length} signers',
+                        ),
+                        const DetailDivider(),
+                        FutureBuilder<BigInt>(
+                          future: fee,
+                          builder: (context, snap) => DetailRow(
+                            label: 'Network fee',
+                            value: snap.hasData
+                                ? amountWithTicker(
+                                    ZecAmount.fromZatoshi(
+                                      snap.data!,
+                                    ).fee.amountText,
+                                    hide: false,
+                                  )
+                                : snap.hasError
+                                ? 'Unavailable'
+                                : '…',
+                            trailing: AppTappable(
+                              onTap: () => showMobileTxFeeInfoSheet(context),
+                              semanticsLabel: 'About the network fee',
+                              child: AppIcon(
+                                AppIcons.help,
+                                size: 20,
+                                color: colors.icon.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FutureBuilder<BigInt>(
+                    future: fee,
+                    builder: (context, snap) => snap.hasError
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: Text(
+                              zafeErrorMessage(
+                                snap.error!,
+                                fallback: 'Couldn\'t work out the fee.',
+                              ),
+                              style: AppTypography.bodySmall.copyWith(
+                                color: colors.text.warning,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (!pinned) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    ...buttons,
+                  ],
+                ],
+              ),
+            ),
+            if (pinned)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: buttons,
                 ),
-              );
-            }
-            final at = quote.sendsAtHeight;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (at != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s),
-                    child: InfoStrip(
-                      clock == null
-                          ? 'Waits before it goes out'
-                          : 'Waits until ${clock.day(at)}',
-                      body: [
-                        if (policy != null) policyLine(policy),
-                        'Any signer can cancel.',
-                      ].join(' '),
-                    ),
-                  ),
-                if (quote.competesWith.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s),
-                    child: InfoStrip(
-                      'Only one can go out',
-                      body:
-                          'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
-                      icon: AppIcons.warningCircle,
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: AppSpacing.s),
-        AppButton(
-          expand: true,
-          variant: AppButtonVariant.secondary,
-          leading: const AppIcon(AppIcons.plus, size: 20),
-          onPressed: _busy || payments.length >= kMaxRecipients
-              ? null
-              : _addRecipient,
-          child: Text(
-            payments.length >= kMaxRecipients
-                ? '$kMaxRecipients recipients at most'
-                : 'Add another recipient',
-          ),
-        ),
-        if (payments.length < kMaxRecipients) ...[
-          const SizedBox(height: AppSpacing.xs),
-          AppButton(
-            expand: true,
-            variant: AppButtonVariant.ghost,
-            leading: const AppIcon(AppIcons.importWallet, size: 20),
-            onPressed: _busy ? null : _importCsv,
-            child: const Text('Import CSV'),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.md,
-          ),
-          child: Column(
-            children: [
-              if (!batch && _sentMemo.isNotEmpty) ...[
-                DetailRow(label: 'Message', value: _sentMemo),
-                const DetailDivider(),
-              ],
-              FutureBuilder<rust.PaymentQuote>(
-                future: quoting,
-                builder: (context, snap) {
-                  final by = snap.data?.approveByHeight;
-                  if (by == null || clock == null) {
-                    return const SizedBox.shrink();
-                  }
-                  return Column(
-                    children: [
-                      DetailRow(label: 'Approve by', value: clock.day(by)),
-                      const DetailDivider(),
-                    ],
-                  );
-                },
               ),
-              DetailRow(
-                label: 'Approvals',
-                value:
-                    '${summary.threshold} of ${summary.members.length} signers',
-              ),
-              const DetailDivider(),
-              FutureBuilder<BigInt>(
-                future: fee,
-                builder: (context, snap) => DetailRow(
-                  label: 'Network fee',
-                  value: snap.hasData
-                      ? amountWithTicker(
-                          ZecAmount.fromZatoshi(snap.data!).fee.amountText,
-                          hide: false,
-                        )
-                      : snap.hasError
-                      ? 'Unavailable'
-                      : '…',
-                  trailing: AppTappable(
-                    onTap: () => showMobileTxFeeInfoSheet(context),
-                    semanticsLabel: 'About the network fee',
-                    child: AppIcon(
-                      AppIcons.help,
-                      size: 20,
-                      color: colors.icon.muted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        FutureBuilder<BigInt>(
-          future: fee,
-          builder: (context, snap) => snap.hasError
-              ? Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Text(
-                    zafeErrorMessage(
-                      snap.error!,
-                      fallback: 'Couldn\'t work out the fee.',
-                    ),
-                    style: AppTypography.bodySmall.copyWith(
-                      color: colors.text.warning,
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        FutureBuilder<rust.PaymentQuote>(
-          future: quoting,
-          builder: (context, snap) => ActionButton(
-            label: 'Propose and approve',
-            busyLabel: 'Building transaction...',
-            icon: AppIcons.plane,
-            errorFallback: 'Couldn\'t create the proposal. Try again.',
-            enabled: snap.data?.cancelFirst == null,
-            onPressed: _propose,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s),
-        AppButton(
-          expand: true,
-          variant: AppButtonVariant.ghost,
-          onPressed: _busy ? null : () => context.go('/home'),
-          child: const Text('Cancel'),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

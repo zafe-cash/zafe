@@ -7,6 +7,7 @@ import '../../core/formatting/member_label.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 
 class WaitRing extends StatelessWidget {
@@ -501,6 +502,75 @@ class CancelConfirmCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class AskThenActButton extends StatefulWidget {
+  const AskThenActButton({
+    super.key,
+    required this.label,
+    required this.ask,
+    required this.act,
+    this.variant = AppButtonVariant.secondary,
+    this.doneLabel,
+  });
+
+  final String label;
+  final Future<bool> Function() ask;
+  final Future<void> Function() act;
+  final AppButtonVariant variant;
+  final String? doneLabel;
+
+  @override
+  State<AskThenActButton> createState() => _AskThenActButtonState();
+}
+
+enum _AskPhase { idle, asking, busy, done }
+
+class _AskThenActButtonState extends State<AskThenActButton> {
+  _AskPhase _phase = _AskPhase.idle;
+
+  Future<void> _run() async {
+    if (_phase != _AskPhase.idle) return;
+    _phase = _AskPhase.asking;
+    final yes = await widget.ask();
+    if (!mounted) return;
+    if (!yes) {
+      _phase = _AskPhase.idle;
+      return;
+    }
+    setState(() => _phase = _AskPhase.busy);
+    var ok = true;
+    try {
+      await widget.act();
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (!ok || widget.doneLabel == null) {
+      setState(() => _phase = _AskPhase.idle);
+      return;
+    }
+    setState(() => _phase = _AskPhase.done);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (mounted) setState(() => _phase = _AskPhase.idle);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _phase == _AskPhase.busy;
+    final done = _phase == _AskPhase.done;
+    return AppButton(
+      expand: true,
+      variant: widget.variant,
+      leading: busy
+          ? AppLoadingIcon(size: 20, color: context.colors.icon.muted)
+          : done
+          ? const AppIcon(AppIcons.check, size: 20)
+          : null,
+      onPressed: _run,
+      child: Text(done ? widget.doneLabel! : widget.label),
     );
   }
 }

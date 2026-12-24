@@ -46,16 +46,16 @@ String zafeErrorMessage(
     ZafeErrorKind.relayFull =>
       'This server is full. Ask whoever runs it to free up space.',
     ZafeErrorKind.relayRolledBack =>
-      'The server lost part of this vault\'s history, so Zafe ignores it. A member with the full history can restore it from the sync status on Home.',
+      'The server lost part of this vault\'s history, so Zafe ignores it. A signer with the full history can restore it from the sync status on Home.',
     ZafeErrorKind.relayLostVault =>
-      'The server no longer has this vault. A member can restore it from the sync '
+      'The server no longer has this vault. A signer can restore it from the sync '
           'status on Home.',
     ZafeErrorKind.relayForked =>
-      'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other members first.',
+      'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other signers first.',
     ZafeErrorKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Check with the other members, then follow the server.',
+      '$thisDeviceTitle\'s saved history is damaged. Check with the other signers, then follow the server.',
     ZafeErrorKind.relayMembership =>
-      'The server\'s members or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
+      'The server\'s signers or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
     ZafeErrorKind.tls =>
       'Couldn\'t connect securely to the ${_server(error.endpoint)}. '
           'Check its address in Settings.',
@@ -78,7 +78,7 @@ String zafeErrorMessage(
     ZafeErrorKind.moveInProgress =>
       'You\'re already moving this vault. Cancel that move first.',
     ZafeErrorKind.moveNotFound =>
-      'No member has moved to that server with this link. Ask for a new one.',
+      'No signer has moved to that server with this link. Ask for a new one.',
     ZafeErrorKind.moveExpired => 'This move expired. Ask for a new link.',
     ZafeErrorKind.moveStale =>
       'This link is from an earlier move. Ask for a new one.',
@@ -99,7 +99,7 @@ String zafeErrorMessage(
     ZafeErrorKind.linkContested =>
       'More than one phone answered this code. Show a new one and scan again.',
     ZafeErrorKind.linkTaken =>
-      'Another member\'s phone already linked this computer. Show a new code.',
+      'Another signer\'s phone already linked this computer. Show a new code.',
     ZafeErrorKind.linkBadMaterial =>
       'The link didn\'t check out, so nothing was saved. Show a new code and scan again.',
     ZafeErrorKind.tooManyReaders =>

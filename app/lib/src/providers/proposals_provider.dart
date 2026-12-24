@@ -194,10 +194,19 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       unawaited(recordSeen(id, items));
     }
+    rust.PolicyInfo? policy;
+    try {
+      policy = await rust.vaultPolicy(
+        source: vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+    } catch (e) {
+      debugPrint('policy read failed: ${describeError(e)}');
+    }
     unawaited(
       VaultSummaries.write(
         id,
-        actionable: actionableCount(items, height: _height),
+        actionable: actionableCount(items, height: _height, policy: policy),
       ),
     );
   }

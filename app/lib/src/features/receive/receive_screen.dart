@@ -107,7 +107,12 @@ class ReceiveScreen extends ConsumerWidget {
             ),
           ),
         ),
-
+        const SizedBox(height: AppSpacing.s),
+        Text(
+          'Anyone with this address can see the vault\'s balance and payments.',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
+        ),
         const SizedBox(height: AppSpacing.base),
         AppButton(
           expand: true,

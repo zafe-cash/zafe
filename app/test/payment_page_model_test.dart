@@ -148,7 +148,7 @@ void main() {
       ),
     );
     expect(m.title, 'Taken back');
-    expect(m.nextTitle, 'Taken back by You');
+    expect(m.nextTitle, 'Taken back by you');
     expect(m.struck, isFalse);
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
   });

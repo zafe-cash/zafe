@@ -343,7 +343,7 @@ class _InviteCard extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'Invite members',
+            'Invite signers',
             style: AppTypography.bodyLarge.copyWith(
               color: colors.text.accent,
               fontWeight: FontWeight.w600,
@@ -437,7 +437,7 @@ class _MembersCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Members',
+                  'Signers',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                     fontWeight: FontWeight.w600,
@@ -535,7 +535,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
     required this.words,
     required this.waiting,
     this.note =
-        'Compare them with every member on a call, in person or in a chat you trust. If anyone sees different words, stop.',
+        'Compare them with every signer on a call, in person or in a chat you trust. If anyone sees different words, stop.',
     this.waitingText,
   });
 
@@ -587,8 +587,8 @@ class SetupSafetyWordsCard extends StatelessWidget {
             Text(
               waitingText ??
                   (waiting == 1
-                      ? 'Waiting for 1 member.'
-                      : 'Waiting for $waiting members.'),
+                      ? 'Waiting for 1 signer.'
+                      : 'Waiting for $waiting signers.'),
               textAlign: TextAlign.center,
               style: muted,
             ),

@@ -88,7 +88,7 @@ class SyncFailure {
     SyncFailureKind.relayForked => 'The server shows another history',
     SyncFailureKind.logCopyInvalid =>
       '$thisDeviceTitle\'s saved history is damaged',
-    SyncFailureKind.relayMembership => 'The server lists other members',
+    SyncFailureKind.relayMembership => 'The server lists other signers',
     SyncFailureKind.torConnecting => 'Connecting to Tor',
     SyncFailureKind.torFailed => 'Tor couldn\'t connect',
     SyncFailureKind.other => 'Sync failed',
@@ -114,20 +114,20 @@ class SyncFailure {
     SyncFailureKind.notAvailableYet =>
       'This version of Zafe can\'t show the vault\'s balance and payments yet.',
     SyncFailureKind.updateRequired =>
-      'The server or another member uses a newer version of Zafe. Update the app.',
+      'The server or another signer uses a newer version of Zafe. Update the app.',
     SyncFailureKind.relayOutdated =>
       'The server runs an older version of Zafe than this app. Ask whoever runs it '
           'to update it.',
     SyncFailureKind.relayRolledBack =>
-      'The server lost part of the vault\'s history, so Zafe ignores it. A member with the full history can restore it.',
+      'The server lost part of the vault\'s history, so Zafe ignores it. A signer with the full history can restore it.',
     SyncFailureKind.relayLostVault =>
-      'The server lost this vault. Your funds are safe: any member can restore it from their device.',
+      'The server lost this vault. Your funds are safe: any signer can restore it from their device.',
     SyncFailureKind.relayForked =>
-      'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other members. If they agree the server is right, you can follow it.',
+      'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other signers. If they agree the server is right, you can follow it.',
     SyncFailureKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Your funds are safe. If another member\'s app works normally, follow the server to replace it.',
+      '$thisDeviceTitle\'s saved history is damaged. Your funds are safe. If another signer\'s app works normally, follow the server to replace it.',
     SyncFailureKind.relayMembership =>
-      'The server\'s members or approval rule don\'t match this vault, so Zafe won\'t use it. Your funds are safe. Agree on a new server with the other members.',
+      'The server\'s signers or approval rule don\'t match this vault, so Zafe won\'t use it. Your funds are safe. Agree on a new server with the other signers.',
     SyncFailureKind.torConnecting =>
       'Connecting to Tor. Nothing is sent until it connects.',
     SyncFailureKind.torFailed =>
@@ -286,7 +286,7 @@ DateTime? fromUnixSeconds(BigInt? secs) => secs == null
 const followRelayTitle = 'Follow the server\'s history?';
 
 String get followRelayWarning =>
-    '$thisDeviceTitle replaces its saved history with the server\'s. Anything only $thisDevice saw is lost. Your keys and funds are not touched. Do it only once the other members confirm the server is right.';
+    '$thisDeviceTitle replaces its saved history with the server\'s. Anything only $thisDevice saw is lost. Your keys and funds are not touched. Do it only once the other signers confirm the server is right.';
 
 String followRelayDone(int dropped) => dropped == 0
     ? '$thisDeviceTitle now follows the server.'

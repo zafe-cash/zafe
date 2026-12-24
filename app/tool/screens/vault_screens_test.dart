@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/theme/material_theme.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
@@ -853,6 +854,9 @@ void main() {
               key: boundary,
               child: MaterialApp.router(
                 debugShowCheckedModeBanner: false,
+                theme: theme == AppThemeData.dark
+                    ? buildMaterialDarkTheme()
+                    : buildMaterialLightTheme(),
                 routerConfig: router,
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(
