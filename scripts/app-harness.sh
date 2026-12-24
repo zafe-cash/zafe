@@ -9,6 +9,10 @@ ZAFE="$BIN/zafe"
 member() { local who=$1; shift; "$ZAFE" --home "$WORK/$who" "$@"; }
 others() { cat "$WORK/others"; }
 
+build() {
+  [[ -n "${ZAFE_E2E_SKIP_BUILD:-}" ]] || cargo build -q -p zafe-cli -p zafe-relay
+}
+
 relay_up() {
   ZAFE_RELAY_LISTEN=127.0.0.1:8787 ZAFE_RELAY_DB="$WORK/relay.sqlite" \
     nohup "$BIN/zafe-relay" >> "$WORK/relay.log" 2>&1 &
@@ -20,7 +24,7 @@ relay_up() {
 case "${1:-}" in
   start)
     mkdir -p "$WORK"
-    cargo build -q -p zafe-cli -p zafe-relay
+    build
     relay_up
     T=${ZAFE_THRESHOLD:-2} N=${ZAFE_MEMBERS:-3}
     echo C D E F G H I J K | tr ' ' '\n' | head -n $((N - 2)) > "$WORK/others"
@@ -39,7 +43,7 @@ case "${1:-}" in
     sed -n '/^safety words: /p' "$WORK/mB"
     ;;
   resume)
-    cargo build -q -p zafe-cli -p zafe-relay
+    build
     relay_up
     echo "resumed (state in $WORK)"
     ;;
