@@ -66,11 +66,15 @@ Still open:
 19. **A cancel at the old address isn't seen by the quote.** `cancelling()` looks at the current
     vault's log only. After a switch, a payment being cancelled at the old address and a new one to
     the same payee can both go out. The app holds the new one back itself (`waitingForOldCancel` in
-    `proposals_provider.dart`), another client wouldn't; core should refuse it.
+    `proposals_provider.dart`), from the stages of its last refresh, so a cancel
+    asked since then is missed; core should refuse it.
 20. **Dead variants.** `MemberChangeBlockerKind::EarlierMoney` and `MemberChangeBlockerState::MoveItFirst`
     are never produced. The app has no copy for them; they can go at the next bridge change.
 21. **`spec.md` still allows proposing again at once** when nobody else approved the waiting payment.
     Core refuses until the cancel confirms, and the screens follow core.
+
+22. **Details of a payment at the old address.** `review_proposal` looks in the current vault only, so
+    that page shows no fee and no locked money.
 
 Being built (bonsai-fix5): 2, 11, 15 and 16.
 

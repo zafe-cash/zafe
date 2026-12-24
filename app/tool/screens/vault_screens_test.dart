@@ -952,7 +952,18 @@ List<_Case> _cases() => [
       message: '${zat(3.5)}',
       endpoint: ZafeEndpoint.none,
     ),
-    after: (t) => _tap(t, 'Approve'),
+    after: (t) async {
+      final button = find.widgetWithText(AppButton, 'Approve');
+      if (button.evaluate().isEmpty) {
+        await t.scrollUntilVisible(
+          button,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
+      await t.ensureVisible(button);
+      await t.tap(button);
+    },
   ),
   _Case(
     'plan-old-stuck',
