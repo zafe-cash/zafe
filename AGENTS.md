@@ -172,9 +172,19 @@ either. The ones that lose money when broken:
   another signature**; `Approval`/`Decline`/`TakeBack`/`Cancel` on a move payment are refused in replay
   (`PartOfAChange`). A move leaves out only coins of payments whose payment or cancel has k signatures
   (`Live::outruns_a_move`, also a cancel asked for a payment someone besides its proposer approved) and coins
-  beyond the 64 largest; **no move ever stops a cancel of a waiting payment** (`Desk::cancel`, `back_cancels`). An
+  beyond the 64 largest; **no move ever stops a cancel of a payment with k approvals or one others approved
+  before the move was built** (`Desk::cancel`, `back_cancels`). Apps sign no cancel while a move in the log takes
+  the payment's coins and either nobody but its proposer approved it, or it was logged after a move that has k
+  approvals and isn't late (`Facts::is_taken_by_a_move`; reasons in the doc's "Cancels during a change"). A
+  logged set is checked as of its own log position (`payments::AsOf`): payments logged later count only with k
+  approvals, later cancels only when fewer than the old k members stay. **A new member takes a vault only with
+  the proposer's signature** over change, vault ID, description hash and log key hash (`vault::formed_message`;
+  in `ChangeJoined`, checked in replay, forwarded unchanged in every `Formed` message). An
   address counts as ours only once its change is done (`moved-to.bin`). Signers converge on the passing set with
-  the most approvals (`Desk::pick`), and screens show that same set (`Desk::tap`). A change
+  the most approvals, a set they signed already last (`Desk::pick`), and screens show that same set
+  (`Desk::tap`). Replay bounds: 20 proposals a member per vault (`MOST_PROPOSALS_EACH`), `SetsUsed` up to
+  `descriptor.sets_limit` (the old vault's limit + 20 × its members), one `ChangeKey` blob per sender and
+  receiver; keys ahead go 20 to an entry. A change
   is done only through a set with k approvals in the log; replay takes a move only if every output pays the
   new vault and every payment it names shares a coin with it. Phones switch from the chain (`Desk::follow`), never from the log alone, except an approved move
   with no payments. Late coins: `Purpose::FromOld` in the current log, old keys, old k
@@ -219,7 +229,10 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `ChangeKey` (a staying member sends the new log key again) was appended under the same `VAULT_EVENT` 15,
   which never left this branch; from the first build testers get, a new entry kind needs a bump and a gate.
   The same holds for `SetsUsed` and the replay rules changed on 2026-12-24 (approvals after a take-back ignored,
-  a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them.
+  a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them. Changed in
+  place the same day, still unreleased: `ChangeJoined.vouch` and the `Formed` message's `vouch`
+  (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
+  the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.

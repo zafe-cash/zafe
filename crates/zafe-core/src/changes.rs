@@ -8,7 +8,7 @@ use zafe_bonsai::{
     members::{sign_keys_ahead, sign_members, sign_ready},
     payment::{self, Coin, PaymentError, Timing},
     rules::{APPROVAL_BLOCKS, SEND_BLOCKS},
-    spending::{CoinId, Holds},
+    spending::{CoinId, Holds, REORG_MARGIN_BLOCKS},
     vault::Vault,
     TxId,
 };
@@ -28,14 +28,15 @@ use crate::{
     moves::normalize_relay_url,
     node::{self, NodeError, VaultMaterial, VaultRelay},
     payments::{
-        note_changes, own_key, refused, Desk, Facts, PayError, PaymentStatus, StillFine, Tried,
+        note_changes, own_key, refused, AsOf, Desk, Facts, PayError, PaymentStatus, StillFine,
+        Tried,
     },
     pq::PqPublic,
     relay_client::RelayClient,
     sas, state_dir,
     vault::{
-        log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange, LoggedPayment,
-        MoveSet, Purpose, Room, VaultEvent, VaultState,
+        formed_message, log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange,
+        LoggedPayment, MoveSet, Purpose, Room, VaultEvent, VaultState,
     },
     zrng::zrng,
 };
@@ -85,6 +86,7 @@ pub struct Moving {
     pub pczts: Vec<Vec<u8>>,
     pub replaces: Vec<TxId>,
     pub seen_at: u32,
+    pub logged_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,10 +240,67 @@ impl Facts {
             .iter()
             .flat_map(|moves| moves.payments.clone())
             .collect();
-        self.view_without(state, seed, self.current, &other_sets, |view| {
+        let as_of = self.as_of(state, change, moving);
+        self.view_as_of(state, seed, self.current, &other_sets, as_of, |view| {
             check_move(view, &moving.pczts, &formed.next, &replaces, seen_at)
                 .map_err(PayError::Refused)
         })
+    }
+
+    pub(crate) fn late_coins_can_follow(state: &VaultState, change: &LoggedChange) -> bool {
+        let staying = state
+            .descriptor
+            .members
+            .iter()
+            .filter(|member| change.stays(&member.identity.sig_pk))
+            .count();
+        staying >= usize::from(state.descriptor.threshold)
+    }
+
+    pub(crate) fn as_of(
+        &self,
+        state: &VaultState,
+        change: &LoggedChange,
+        moving: &Moving,
+    ) -> Option<AsOf> {
+        moving.logged_at.map(|index| AsOf {
+            index,
+            forgets_later_holds: Self::late_coins_can_follow(state, change),
+        })
+    }
+
+    fn is_late(&self, state: &VaultState, moves: &MoveSet) -> bool {
+        moves
+            .payments
+            .iter()
+            .filter_map(|id| state.payment(id))
+            .filter(|payment| payment.live.waits)
+            .any(|payment| {
+                let sends_at = payment.live.expiry.saturating_sub(SEND_BLOCKS);
+                self.tip() >= sends_at.saturating_add(REORG_MARGIN_BLOCKS)
+            })
+    }
+
+    pub(crate) fn is_taken_by_a_move(&self, state: &VaultState, payment: &LoggedPayment) -> bool {
+        let takes = |moves: &MoveSet| {
+            let shares_a_coin = moves
+                .payments
+                .iter()
+                .filter_map(|id| state.payment(id))
+                .any(|moved| payment.live.shares_a_coin(&moved.live.coins));
+            let came_later = payment.index > moves.index && !self.is_late(state, moves);
+            let is_approved = moves.approvers.len() >= usize::from(state.vault.required());
+            shares_a_coin
+                && !moves.payments.contains(&payment.live.id)
+                && !payment.held_before(moves.index)
+                && ((came_later && is_approved) || !payment.live.approved_by_another())
+                && self.can_still_move(state, moves).is_some()
+        };
+        state
+            .changes
+            .iter()
+            .filter(|change| !change.taken_back)
+            .any(|change| change.moves.iter().any(takes))
     }
 
     pub(crate) fn busy<'a>(
@@ -687,11 +746,19 @@ impl<S: ChainServer> Desk<'_, S> {
                 keys.push((pk, self.seal_key(id, member, &next_key, rng)?));
             }
         }
+        let index = self.state.applied;
+        let (_, next_hash, _) = self
+            .state
+            .next_vault(index, id, &joiners)
+            .map_err(|error| PayError::Node(NodeError::Invalid(error)))?;
+        let key_hash = log_key_hash(key);
+        let vouch = self.me.sign(&formed_message(id, &next_hash, &key_hash));
         Ok(VaultEvent::ChangeJoined {
             change: *id,
             joiners,
-            log_key_hash: log_key_hash(key),
+            log_key_hash: key_hash,
             keys,
+            vouch: vouch.to_vec(),
             at: self.facts.now_secs,
         })
     }
@@ -900,6 +967,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 log_key_epoch: next_key.epoch,
                 log_key: next_key.key,
                 create_token: next_key.create_token.clone(),
+                vouch: formed.vouch.clone(),
             };
             let to = (&joiner.identity, &pq_key);
             send_sealed(&relay, self.me, room.label, id, to, &message, rng).await?;
@@ -1020,6 +1088,7 @@ impl<S: ChainServer> Desk<'_, S> {
                             false => next_key.key,
                         },
                         create_token: next_key.create_token.clone(),
+                        vouch: formed.vouch.clone(),
                     };
                     let to = (&joiner.identity, &pq_key);
                     send_sealed(&relay, self.me, room.label, id, to, &message, rng).await?;
@@ -1072,22 +1141,28 @@ impl<S: ChainServer> Desk<'_, S> {
         if reaches >= wanted || self.has_moved().is_some() {
             return Ok(());
         }
-        let keys = (reaches + 1..=wanted)
-            .map(|set| self.seed.member_key(vault.network(), set))
-            .collect::<Result<Vec<_>, _>>()?;
-        let signature = sign_keys_ahead(
-            &self.seed,
-            vault.network(),
-            vault.set(),
-            &self.state.vault_hash,
-            &keys,
-        )?;
-        let event = VaultEvent::KeysAhead {
-            first_set: reaches + 1,
-            keys: keys.iter().map(|key| WireKey(key.public_key)).collect(),
-            signature: signature.signature,
-        };
-        self.append(&event, StillFine::Always, rng).await
+        let mut first_set = reaches.saturating_add(1);
+        while first_set <= wanted {
+            let last = wanted.min(first_set.saturating_add(SETS_AHEAD - 1));
+            let keys = (first_set..=last)
+                .map(|set| self.seed.member_key(vault.network(), set))
+                .collect::<Result<Vec<_>, _>>()?;
+            let signature = sign_keys_ahead(
+                &self.seed,
+                vault.network(),
+                vault.set(),
+                &self.state.vault_hash,
+                &keys,
+            )?;
+            let event = VaultEvent::KeysAhead {
+                first_set,
+                keys: keys.iter().map(|key| WireKey(key.public_key)).collect(),
+                signature: signature.signature,
+            };
+            self.append(&event, StillFine::Always, rng).await?;
+            first_set = last.saturating_add(1);
+        }
+        Ok(())
     }
 
     pub(crate) async fn tend_changes<R: RngCore + CryptoRng>(
@@ -1147,19 +1222,25 @@ impl<S: ChainServer> Desk<'_, S> {
         };
         let other_sets = self.other_sets_of(change);
         let current = self.facts.current;
-        let approvals: Vec<Approval> =
-            self.facts
-                .view_without(&self.state, &self.seed, current, &other_sets, |view| {
-                    approve_move(
-                        view,
-                        &moving.pczts,
-                        &formed.next,
-                        replaces,
-                        seen_at,
-                        &self.seed,
-                    )
-                    .map_err(refused)
-                })?;
+        let as_of = self.facts.as_of(&self.state, change, moving);
+        let approvals: Vec<Approval> = self.facts.view_as_of(
+            &self.state,
+            &self.seed,
+            current,
+            &other_sets,
+            as_of,
+            |view| {
+                approve_move(
+                    view,
+                    &moving.pczts,
+                    &formed.next,
+                    replaces,
+                    seen_at,
+                    &self.seed,
+                )
+                .map_err(refused)
+            },
+        )?;
         let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
         let statement = sign_members(
             &self.seed,
@@ -1182,6 +1263,15 @@ impl<S: ChainServer> Desk<'_, S> {
             .collect()
     }
 
+    fn is_being_cancelled(&self, moves: &MoveSet, coin: &CoinId) -> bool {
+        self.state.payments.values().any(|payment| {
+            payment.live.stays_out_of_moves
+                && payment.live.coins.contains(coin)
+                && !moves.payments.contains(&payment.live.id)
+                && self.facts.is_live(&payment.live)
+        })
+    }
+
     fn pick(&self, change: &LoggedChange) -> Result<Picked, PayError> {
         let me = self.my_id()?;
         let coins_of = |checked: &CheckedMove| -> Vec<CoinId> {
@@ -1193,23 +1283,36 @@ impl<S: ChainServer> Desk<'_, S> {
         };
         let mut sets: Vec<&MoveSet> = change.moves.iter().collect();
         sets.sort_by_key(|moves| (std::cmp::Reverse(moves.approvers.len()), moves.index));
+        let mut signed = None;
         for moves in sets {
             let moving = Moving {
                 change: change.id,
                 pczts: self.pczts_of(moves),
                 replaces: moves.replaces.clone(),
                 seen_at: self.seen_at(&moves.id),
+                logged_at: Some(moves.index),
             };
-            if let Ok(checked) = self.facts.checked_moves(&self.state, &self.seed, &moving) {
-                return Ok(Picked {
-                    moving,
-                    set: Some(moves.id),
-                    tap: Tap {
-                        coins: coins_of(&checked),
-                        is_signed_already: moves.approvers.contains(&me),
-                    },
-                });
+            let Ok(checked) = self.facts.checked_moves(&self.state, &self.seed, &moving) else {
+                continue;
+            };
+            let is_signed_already = moves.approvers.contains(&me);
+            let mut coins = coins_of(&checked);
+            coins.retain(|coin| !self.is_being_cancelled(moves, coin));
+            let picked = Picked {
+                moving,
+                set: Some(moves.id),
+                tap: Tap {
+                    coins,
+                    is_signed_already,
+                },
+            };
+            if !is_signed_already {
+                return Ok(picked);
             }
+            signed.get_or_insert(picked);
+        }
+        if let Some(picked) = signed {
+            return Ok(picked);
         }
         let (pczts, replaces) = self.build_moves(change)?;
         let moving = Moving {
@@ -1217,6 +1320,7 @@ impl<S: ChainServer> Desk<'_, S> {
             pczts,
             replaces,
             seen_at: self.facts.tip(),
+            logged_at: None,
         };
         let checked = self.facts.checked_moves(&self.state, &self.seed, &moving)?;
         Ok(Picked {
@@ -1268,9 +1372,10 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     async fn catch_up_sets<R: RngCore + CryptoRng>(&mut self, rng: &mut R) -> Result<(), PayError> {
-        let floor = self.sets_used_before();
-        while self.state.sets_used < floor {
-            let up_to = floor.min(self.state.sets_used.saturating_add(SETS_AHEAD));
+        let up_to = self
+            .sets_used_before()
+            .min(self.state.descriptor.sets_limit);
+        if self.state.sets_used < up_to {
             let event = VaultEvent::SetsUsed { up_to };
             self.append(&event, StillFine::Always, rng).await?;
         }

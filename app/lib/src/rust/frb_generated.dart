@@ -5318,13 +5318,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LateCoinsInfo dco_decode_late_coins_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return LateCoinsInfo(
       address: dco_decode_String(arr[0]),
       amountZat: dco_decode_u_64(arr[1]),
       holders: dco_decode_u_16(arr[2]),
       required_: dco_decode_u_16(arr[3]),
+      isStuck: dco_decode_bool(arr[4]),
     );
   }
 
@@ -5541,8 +5542,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MemberChangeInfo dco_decode_member_change_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 23)
-      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return MemberChangeInfo(
       id: dco_decode_String(arr[0]),
       proposer: dco_decode_String(arr[1]),
@@ -5565,8 +5566,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       movingZat: dco_decode_u_64(arr[18]),
       leftBehindZat: dco_decode_u_64(arr[19]),
       lateCoinsCanFollow: dco_decode_bool(arr[20]),
-      canTakeBack: dco_decode_bool(arr[21]),
-      action: dco_decode_member_change_action(arr[22]),
+      stuckIfApprovedZat: dco_decode_u_64(arr[21]),
+      canTakeBack: dco_decode_bool(arr[22]),
+      action: dco_decode_member_change_action(arr[23]),
     );
   }
 
@@ -6707,11 +6709,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_amountZat = sse_decode_u_64(deserializer);
     var var_holders = sse_decode_u_16(deserializer);
     var var_required_ = sse_decode_u_16(deserializer);
+    var var_isStuck = sse_decode_bool(deserializer);
     return LateCoinsInfo(
       address: var_address,
       amountZat: var_amountZat,
       holders: var_holders,
       required_: var_required_,
+      isStuck: var_isStuck,
     );
   }
 
@@ -7096,6 +7100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_movingZat = sse_decode_u_64(deserializer);
     var var_leftBehindZat = sse_decode_u_64(deserializer);
     var var_lateCoinsCanFollow = sse_decode_bool(deserializer);
+    var var_stuckIfApprovedZat = sse_decode_u_64(deserializer);
     var var_canTakeBack = sse_decode_bool(deserializer);
     var var_action = sse_decode_member_change_action(deserializer);
     return MemberChangeInfo(
@@ -7120,6 +7125,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       movingZat: var_movingZat,
       leftBehindZat: var_leftBehindZat,
       lateCoinsCanFollow: var_lateCoinsCanFollow,
+      stuckIfApprovedZat: var_stuckIfApprovedZat,
       canTakeBack: var_canTakeBack,
       action: var_action,
     );
@@ -8393,6 +8399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.amountZat, serializer);
     sse_encode_u_16(self.holders, serializer);
     sse_encode_u_16(self.required_, serializer);
+    sse_encode_bool(self.isStuck, serializer);
   }
 
   @protected
@@ -8734,6 +8741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.movingZat, serializer);
     sse_encode_u_64(self.leftBehindZat, serializer);
     sse_encode_bool(self.lateCoinsCanFollow, serializer);
+    sse_encode_u_64(self.stuckIfApprovedZat, serializer);
     sse_encode_bool(self.canTakeBack, serializer);
     sse_encode_member_change_action(self.action, serializer);
   }

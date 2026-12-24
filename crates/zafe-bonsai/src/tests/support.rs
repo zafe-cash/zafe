@@ -346,7 +346,7 @@ pub fn live(number: u8, coins: &[u8], outflow: u64, proposer: u8, approvers: &[u
         expiry: TIP + WINDOW,
         proposer: person(proposer),
         approvers: approvers.iter().map(|number| person(*number)).collect(),
-        cancel_under_way: false,
+        stays_out_of_moves: false,
     }
 }
 

@@ -29,7 +29,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
       never deleted; no "decline" for a change.
 - [ ] Decide: late coins need k of the old members among the current ones. Should members who left be able
-      to help move them (their apps refuse everything on the old vault today)?
+      to help move them (their apps refuse everything on the old vault today)? Until then the core only
+      reports it: `ChangeView.stuck_if_approved` before approving, `Overview.stuck` and
+      `LateCoinsInfo.is_stuck` after. No screen shows them yet.
+- [ ] Decide (same question, k of 3 or more): two members who approved each other's payments before a
+      move was built can take those coins out of it with cancels, which apps complete by rule. With fewer
+      than the old k members staying that means signing a new set each time
+      ([member-changes.md](member-changes.md) "Weaknesses that remain").
 - [x] Bridge and app on `payments::Desk` (2026-12-23): create, join, make keys, receive, pay, approve,
       decline, cancel, a delayed payment, history. `tests/overview.rs`, `scripts/bridge-e2e.sh`.
 - [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time

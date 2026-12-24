@@ -93,12 +93,13 @@ key for N and said their material is saved**, as judged by every honest signer.
 | Entry | Author | Holds | Counts when |
 |---|---|---|---|
 | `ChangeProposed` | a stayer | leavers, number of joiners, k', `s'`, N's server, room, policy | `s'` is higher than any set proposed before; the result is a valid vault size |
-| `ChangeJoined` | the proposer | joiners (identity, ML-KEM key, keys), log key hash, sealed log key per stayer | number of joiners matches; `NextSet::review` passes; once per change |
+| `ChangeJoined` | the proposer | joiners (identity, ML-KEM key, keys), log key hash, sealed log key per stayer, the proposer's signature over the change, N's description hash and the log key hash | number of joiners matches; `NextSet::review` passes; the signature checks; once per change |
 | `ChangeReady` | any member | member key, signature | signature verifies under that member's `s'` key over the hash of N's description and the log key hash |
 | `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid |
 | `ChangeApproval` | any member | which payments, statement signature, payment signatures | statement and every payment signature verify; one per member per set of payments |
 | `ChangeTakeBack` | the proposer | change | nobody else has signed a move |
-| `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed |
+| `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed; one sealed key per sender and receiver (the first counts, an entry that adds none is ignored) |
+| `SetsUsed` | any member | a set number | higher than the numbers used so far and no higher than the description's `sets_limit` |
 
 Signatures on payments are ordinary ZIP 48 signatures (context `ZcashT`) by O's keys. Two statements are
 new: `ready` (`ZafeReady1`, by keys of N) and the approval (`ZafeMembers1`, by keys of O). Neither context
@@ -151,17 +152,20 @@ members, or it lapses when its payments expire.
   and takes the coins. They can finish such a payment only with k signatures, which they don't have unless
   honest members signed it earlier; then that one payment can be mined first, the one move payment that
   shares its coins fails, and those coins are late coins. Nothing else fails.
-- *Their own waiting payment, cancelled by themselves.* Nobody else signed it, so it can't be mined and
-  its coins move. Apps still complete its cancel, as for any payment; once that cancel has k signatures
-  its one coin stays out until the cancel is mined, a block later.
-- *Waiting payments and their cancels.* A cancel needs k signatures like everything else. Signatures given
-  with approvals count, so two members who approved a waiting payment can ask for its cancel and honest
-  apps complete it, also while a half-signed move names that payment: otherwise one member could switch
-  off everyone's right to cancel by logging a move. If that cancel is mined, the one move payment that
-  shares its coin fails and its coins are late coins. That holds once the move has k approvals too. A cancel asked for a payment others approved keeps that
-  payment's coins out of any move built afterwards.
-- *Signing twice.* A member who signed one set of a change's payments can sign a newer set of the same
-  change: both pay the same new address.
+- *Their own payment, cancelled by themselves.* Nobody else signed it, so it can't be mined and its coins
+  move. While a move in the log takes its coins, apps don't sign its cancel (see "Cancels during a
+  change"), so the cancel never gets k signatures and the move goes out.
+- *A payment logged after the move.* It isn't counted against that move, and once the move has k approvals
+  apps don't sign its cancel until the move is late.
+- *Payments two of them approved before the move was built, and their cancels.* Signatures given with
+  approvals count, so they can ask for such a cancel and honest apps complete it: the log can't tell
+  their payment from one an honest member approved, and that one could still go out. If the cancel is
+  mined, the one move payment that shares its coin fails and its coins are late coins. Members who had
+  not approved yet still sign the same set when the staying members can move late coins; otherwise they
+  build a set without that coin, and those who signed before sign again. **This is the lever that is
+  left** (see "Weaknesses").
+- *Signing twice.* A member who signed one set of a change's payments signs another set that passes its
+  checks: both pay the same new address.
 - *Approved.* Calling off takes k signatures on a payment back to O. Fewer than k can propose it and nothing
   happens.
 - *The spending policy.* A policy change takes k. Fewer than k can't make one, so they can't make approvers
@@ -172,7 +176,9 @@ members, or it lapses when its payments expire.
   and it never stops a change: another move replaces theirs.
 - *Many small coins.* Anyone can send coins to the public address. Beyond 64 the move takes the largest
   and leaves the rest as late coins; it is never refused for their number.
-- *Proposals in bulk.* See set numbers above: they hold up only changes that keep a member who is away.
+- *Proposals in bulk.* Replay takes 20 proposals from one member in one vault and ignores the rest. So a
+  vault of n members uses at most 20 × n set numbers, and every app logs its keys for them in entries of
+  20 keys.
 
 What remains for them is delay, not a veto: they can leave late coins behind, which the current members
 move afterwards if k of the old members are still current.
@@ -232,9 +238,13 @@ Nothing released reads these logs, so the rules were changed in place, without a
 - **One member cancels a waiting payment for as long as it waits**, whatever a change says: also when the
   change is approved or done, and whether or not a move names the payment. Apps complete such a cancel as
   for any payment. If it is mined it takes one move payment down with it, and those coins are late coins.
+  The next section lists the two cases where apps don't sign a cancel.
 - **One set.** An app signs the set of payments that passes its checks and has the most approvals, the
   earliest in the log among equals, and builds a new one only if none passes. So a member who logs sets
-  of their own doesn't split the others. The amount a screen shows as moving is computed by the same rule
+  of their own doesn't split the others. A set it signed already is its last choice: if another set
+  passes, it signs that one too. Signatures are never withdrawn, so each tap adds one approval to some set
+  and a set reaches k after at most k taps on it; two sets with k approvals pay the same address and at
+  most one of them spends a given coin. The amount a screen shows as moving is computed by the same rule
   (`Desk::tap`), and what is left behind is what sits at the old address outside those coins, before and
   after the move is mined.
 - **Approved again.** A change whose approved payments lapsed is approved again once a later set has k
@@ -242,8 +252,10 @@ Nothing released reads these logs, so the rules were changed in place, without a
 - **The same payments, logged again.** A `ChangeMove` with the payments of a known set adds its author's
   approval and the payments it names as replaced to that set, instead of being refused.
 - **Set numbers across vaults.** A staying member's app logs `SetsUsed` in the new vault when the old log
-  used higher numbers than the new vault knows (at most 20 per entry, as with proposals), before it
-  proposes, and refuses to approve a change whose number the old log already used.
+  used higher numbers than the new vault knows, before it proposes, and refuses to approve a change whose
+  number the old log already used. Replay takes `SetsUsed` only up to the description's `sets_limit`: the
+  old vault's own limit plus 20 for each of its members, which is the most the old log could have used
+  (20 proposals a member). The first vault's limit is its own set number, so nothing raises it there.
 - **Who is a new member.** A new member's seed fingerprint may not be that of anyone in this or an earlier
   member set; otherwise it could count as holding an old key.
 - **Whose replacement.** Cancelling approves an existing payment back to the vault only if it replaces
@@ -254,6 +266,61 @@ Nothing released reads these logs, so the rules were changed in place, without a
   log stays a note.
 - **A new member's phone** shows nothing as late coins before the first coin reached the new address, and
   treats a spend of the old address that pays only the vault's own addresses as part of the move.
+
+## Rules changed after the third review (2026-12-24)
+
+Also changed in place (`VAULT_EVENT` 15, `DESCRIPTOR` 3 and `CHANGE_MESSAGE` 1 never left this branch):
+
+- **A new member takes the vault only from the proposer.** The proposer signs, with its identity key,
+  the change ID, N's vault ID, the hash of N's description and the hash of N's log key
+  (`vault::formed_message`). The signature is in `ChangeJoined` (replay refuses the entry without it) and
+  in every `Formed` message. A new member's phone checks it against the proposer whose words its person
+  confirmed, and ignores a `Formed` message that fails, whoever sent it. A staying member who sends the
+  vault again forwards the same signature, so it can pass on only what the proposer described and the
+  real log key. The server's create token isn't signed: the phone keeps it only from the proposer's own
+  message, and otherwise has none (it then can't open a mailbox on a server that asks for one). Before this, any old member the phone had compared words with could hand it a vault of
+  their own. Nothing else a new member takes comes from another member: `Keys` and `Ready` are its own
+  messages, the words are per pair, and N's log is checked against the description.
+- **Cancels during a change.** See the next section.
+- **A set is judged as of its place in the log.** A payment logged after a set doesn't count against that
+  set unless it has k approvals, so two members can't make later signers refuse a set by approving a new
+  payment of their own. When the staying members can move late coins (at least the old k of them stay),
+  a cancel that came after the set doesn't count against it either; the coin it takes back follows as a
+  late coin. The amount a screen shows as moving leaves such a coin out.
+- **Proposals and set numbers are bounded** (the table above): 20 proposals a member, `SetsUsed` up to
+  `sets_limit`, keys ahead logged 20 to an entry, one `ChangeKey` blob per sender and receiver.
+- **Money that would be stuck is said.** `ChangeView.stuck_if_approved` is what stays at the old address
+  when fewer than the old k members stay (0 otherwise), and `Overview.stuck` lists what sits at an
+  earlier address that the current members can't move. Who may help with it is not decided.
+
+## Cancels during a change
+
+The rule stays: one member cancels a payment that can still go out, and apps complete that cancel. A
+cancel is a transaction that spends the payment's coins, so it also takes down a move payment that spends
+them. Apps (`Facts::is_taken_by_a_move`) therefore don't sign a cancel, by tap or in the background, in
+two cases, both only while a move in the log takes the payment's coins and can still be mined:
+
+1. **Nobody but its proposer approved the payment.** It can't reach k signatures unless the proposer is
+   honest and k − 1 others sign it in secret; then what goes out is the payment that proposer asked for.
+   A dishonest proposer plus every other dishonest member is at most k − 1. Honest approvals are always in
+   the log, so "nobody else approved" is a fact about honest members.
+2. **The payment was logged after the move, the move has k approvals and isn't late.** Both wait the same
+   time from when they were built, so the move can be mined first, and it spends the coins. Once the
+   move has k approvals, apps approve no payment. Late means 30 blocks past the move's date without it
+   being mined; then apps sign the cancel again.
+
+A payment with k approvals in the log is never in either case: its cancel is always signed. So is the
+cancel of a payment that others approved before the move was built.
+
+What this costs: in case 1 an honest proposer can't stop their own unapproved payment while a move takes
+its coins; in case 2 a payment an honest member approved after a move was logged can't be cancelled
+between the move's approval and its date. In both, the payment goes out only if k − 1 members sign it in
+secret, and the move usually spends the coins first.
+
+Tested for 2 of 3 and 3 of 5 (`the_member_being_removed_cant_break_the_approved_move_with_one_cancel`,
+`two_members_being_removed_cant_break_the_approved_move_with_cancels`,
+`a_payment_logged_after_the_move_is_cancelled_again_once_the_move_is_late`,
+`a_payment_that_can_go_out_is_cancelled_by_one_member_while_members_change`).
 
 ## Amounts a screen may state
 
@@ -362,8 +429,21 @@ alert for spends from before the first coin reached N.
 - A change needs the proposer's phone until N is formed.
 - A server working with one dishonest member can show different logs to different members and get two
   changes approved; coins can then end up split between both new addresses.
-- A set number is used by every proposal. A member who proposes changes in bulk can use up the keys a
-  member who is away logged ahead; changes that keep that member wait until their app is opened.
+- A set number is used by every proposal. A member who proposes 20 changes uses up the keys a member who
+  is away logged ahead; changes that keep that member wait until their app is opened.
+- **With k of 3 or more, two members who approved each other's payments before a move was built can take
+  those coins out of it** by asking for the cancels, which honest apps complete: the log can't tell their
+  payment from one an honest member approved, and the rule is that such a cancel is always completed.
+  When at least the old k members stay, the others still sign the same move and the coins follow as late
+  coins. When fewer stay, each such cancel makes the members build and sign a new set, and the two can
+  repeat it with new payments; with a policy every round also waits the delay again. Closing this means
+  either not completing a cancel that only a payment's own signers back while a move takes its coins
+  (weakens the cancel rule), or letting the change finish with coins left at the old address (they are
+  stuck when fewer than k old members stay). The owner decides, together with who may help with stuck
+  coins.
+- While a move in the log takes its coins, a payment only its proposer approved can't be cancelled (see
+  "Cancels during a change"). A member can use a move of their own, which needs no other signature, to
+  switch that off for such payments; the payment still needs k signatures to go out.
 - Late coins need k of the old vault's members among the current ones. Replace three of a 3 of 5 and what
   arrives at the old address later can't be moved by the app.
 - If k members sign a move without logging their approvals and send it themselves, the money is at the new

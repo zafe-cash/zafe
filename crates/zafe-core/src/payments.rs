@@ -397,11 +397,37 @@ impl Facts {
         ignored: &[TxId],
         act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
+        self.view_as_of(state, seed, spends, ignored, None, act)
+    }
+
+    pub(crate) fn view_as_of<T>(
+        &self,
+        state: &VaultState,
+        seed: &MemberSeed,
+        spends: usize,
+        ignored: &[TxId],
+        as_of: Option<AsOf>,
+        act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
+    ) -> Result<T, PayError> {
         if self.view.is_off_the_clock {
             return Err(PayError::OffTheClock);
         }
         let mut live = self.live(state);
         live.retain(|payment| !ignored.contains(&payment.id));
+        if let Some(as_of) = as_of {
+            let index = as_of.index;
+            live.retain(|payment| {
+                state
+                    .payment(&payment.id)
+                    .is_none_or(|logged| logged.index < index || logged.is_fully_approved())
+            });
+            for payment in &mut live {
+                let held = state
+                    .payment(&payment.id)
+                    .is_some_and(|logged| logged.held_before(index));
+                payment.stays_out_of_moves &= held || !as_of.forgets_later_holds;
+            }
+        }
         let coins = self.view.history.coins_of(spends);
         let left = self.view.history.left();
         let nullifiers = self.view.history.nullifiers();
@@ -425,6 +451,12 @@ impl Facts {
         };
         act(&view)
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AsOf {
+    pub index: u64,
+    pub forgets_later_holds: bool,
 }
 
 fn cancels(payment: &Live) -> Cancels<'_> {
@@ -1397,6 +1429,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             | PaymentStatus::Approved => {}
             over => return Err(PayError::Over(over)),
         }
+        if self.facts.is_taken_by_a_move(&self.state, self.find(id)?) {
+            return Err(PayError::MembersChanging);
+        }
         if let Some(asked) = self.stop(id, rng).await? {
             return Ok(asked);
         }
@@ -1446,6 +1481,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
                     && !yields_to_a_correction(&self.facts, &self.state, payment)
+                    && !self.facts.is_taken_by_a_move(&self.state, payment)
                     && self.facts.is_live(&payment.live)
                     && self.facts.tip() < payment.live.expiry
             })
@@ -1471,6 +1507,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         let Some(cancel) = &payment.cancel else {
             return Ok(());
         };
+        if self.facts.is_taken_by_a_move(&self.state, payment) {
+            return Err(PayError::MembersChanging);
+        }
         let signature = self
             .facts
             .approve_cancel(&self.state, &self.seed, payment, cancel)?;

@@ -4947,11 +4947,13 @@ impl SseDecode for crate::api::members::LateCoinsInfo {
         let mut var_amountZat = <u64>::sse_decode(deserializer);
         let mut var_holders = <u16>::sse_decode(deserializer);
         let mut var_required_ = <u16>::sse_decode(deserializer);
+        let mut var_isStuck = <bool>::sse_decode(deserializer);
         return crate::api::members::LateCoinsInfo {
             address: var_address,
             amount_zat: var_amountZat,
             holders: var_holders,
             required: var_required_,
+            is_stuck: var_isStuck,
         };
     }
 }
@@ -5356,6 +5358,7 @@ impl SseDecode for crate::api::members::MemberChangeInfo {
         let mut var_movingZat = <u64>::sse_decode(deserializer);
         let mut var_leftBehindZat = <u64>::sse_decode(deserializer);
         let mut var_lateCoinsCanFollow = <bool>::sse_decode(deserializer);
+        let mut var_stuckIfApprovedZat = <u64>::sse_decode(deserializer);
         let mut var_canTakeBack = <bool>::sse_decode(deserializer);
         let mut var_action = <crate::api::members::MemberChangeAction>::sse_decode(deserializer);
         return crate::api::members::MemberChangeInfo {
@@ -5380,6 +5383,7 @@ impl SseDecode for crate::api::members::MemberChangeInfo {
             moving_zat: var_movingZat,
             left_behind_zat: var_leftBehindZat,
             late_coins_can_follow: var_lateCoinsCanFollow,
+            stuck_if_approved_zat: var_stuckIfApprovedZat,
             can_take_back: var_canTakeBack,
             action: var_action,
         };
@@ -7186,6 +7190,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::members::LateCoinsInfo {
             self.amount_zat.into_into_dart().into_dart(),
             self.holders.into_into_dart().into_dart(),
             self.required.into_into_dart().into_dart(),
+            self.is_stuck.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7381,6 +7386,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::members::MemberChangeInfo {
             self.moving_zat.into_into_dart().into_dart(),
             self.left_behind_zat.into_into_dart().into_dart(),
             self.late_coins_can_follow.into_into_dart().into_dart(),
+            self.stuck_if_approved_zat.into_into_dart().into_dart(),
             self.can_take_back.into_into_dart().into_dart(),
             self.action.into_into_dart().into_dart(),
         ]
@@ -8896,6 +8902,7 @@ impl SseEncode for crate::api::members::LateCoinsInfo {
         <u64>::sse_encode(self.amount_zat, serializer);
         <u16>::sse_encode(self.holders, serializer);
         <u16>::sse_encode(self.required, serializer);
+        <bool>::sse_encode(self.is_stuck, serializer);
     }
 }
 
@@ -9212,6 +9219,7 @@ impl SseEncode for crate::api::members::MemberChangeInfo {
         <u64>::sse_encode(self.moving_zat, serializer);
         <u64>::sse_encode(self.left_behind_zat, serializer);
         <bool>::sse_encode(self.late_coins_can_follow, serializer);
+        <u64>::sse_encode(self.stuck_if_approved_zat, serializer);
         <bool>::sse_encode(self.can_take_back, serializer);
         <crate::api::members::MemberChangeAction>::sse_encode(self.action, serializer);
     }

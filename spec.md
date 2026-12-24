@@ -259,7 +259,9 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
    pair at a time; the words cover the new member's keys.
 3. Every app derives the new vault itself: each staying member's key is the one logged ahead of time (§2),
    new members are the ones named by the proposer, and an app approves only if those are the people it
-   compared words with. A new member's key can't be one a member announced.
+   compared words with. A new member's key can't be one a member announced. A new member's phone takes
+   the new vault only with the signature of the proposer whose words its person confirmed, whoever
+   delivers it.
 4. Every new member, and at least k' members of the new vault in all, first prove they hold their new key
    and have the new vault saved and backed up: each signs a `ready` statement with that key. A staying
    member who approves must be among them.
@@ -272,7 +274,9 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
 6. From the k-th approval until the move is mined or can no longer be, the vault pays nobody, changes no
    policy and approves no other change. One member can't cancel it. Before anyone else approved, the
    proposer takes it back; after that k members call it off by sending a coin of each payment back to the
-   vault.
+   vault. A cancel of a payment that k members approved, or that others approved before the move was
+   built, is still completed. Apps don't sign a cancel while a move takes the payment's coins and either
+   only its proposer approved it or it was logged after an approved move that isn't late.
 7. The new members get a new mailbox and log key. Someone removed can't read what comes after. The old log
    holds the new log key sealed to each member who stays, so a member who was away, or restores an older
    backup, follows from there. The app shows it as the same vault, with the old history.

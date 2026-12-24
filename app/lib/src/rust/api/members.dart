@@ -298,12 +298,14 @@ class LateCoinsInfo {
   final BigInt amountZat;
   final int holders;
   final int required_;
+  final bool isStuck;
 
   const LateCoinsInfo({
     required this.address,
     required this.amountZat,
     required this.holders,
     required this.required_,
+    required this.isStuck,
   });
 
   @override
@@ -311,7 +313,8 @@ class LateCoinsInfo {
       address.hashCode ^
       amountZat.hashCode ^
       holders.hashCode ^
-      required_.hashCode;
+      required_.hashCode ^
+      isStuck.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -321,7 +324,8 @@ class LateCoinsInfo {
           address == other.address &&
           amountZat == other.amountZat &&
           holders == other.holders &&
-          required_ == other.required_;
+          required_ == other.required_ &&
+          isStuck == other.isStuck;
 }
 
 enum MemberChangeAction {
@@ -357,6 +361,7 @@ class MemberChangeInfo {
   final BigInt movingZat;
   final BigInt leftBehindZat;
   final bool lateCoinsCanFollow;
+  final BigInt stuckIfApprovedZat;
   final bool canTakeBack;
   final MemberChangeAction action;
 
@@ -382,6 +387,7 @@ class MemberChangeInfo {
     required this.movingZat,
     required this.leftBehindZat,
     required this.lateCoinsCanFollow,
+    required this.stuckIfApprovedZat,
     required this.canTakeBack,
     required this.action,
   });
@@ -409,6 +415,7 @@ class MemberChangeInfo {
       movingZat.hashCode ^
       leftBehindZat.hashCode ^
       lateCoinsCanFollow.hashCode ^
+      stuckIfApprovedZat.hashCode ^
       canTakeBack.hashCode ^
       action.hashCode;
 
@@ -438,6 +445,7 @@ class MemberChangeInfo {
           movingZat == other.movingZat &&
           leftBehindZat == other.leftBehindZat &&
           lateCoinsCanFollow == other.lateCoinsCanFollow &&
+          stuckIfApprovedZat == other.stuckIfApprovedZat &&
           canTakeBack == other.canTakeBack &&
           action == other.action;
 }
