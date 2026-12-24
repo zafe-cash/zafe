@@ -18,7 +18,9 @@ import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../core/storage/old_vault.dart';
 import '../../rust/api/backup.dart' as rust;
+import '../../rust/api/old_vault.dart' as old_rust;
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
 
@@ -136,18 +138,24 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     }
   }
 
+  bool get _old {
+    final data = _data;
+    return data != null && old_rust.isOldBackup(data: data);
+  }
+
   void _deskRefresh() => setState(() {});
 
   @override
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return _desk();
     final colors = context.colors;
+    final old = _old;
     return ZafeScreen(
       title: 'Restore vault',
       bottom: ActionButton(
         label: 'Restore vault',
         busyLabel: 'Decrypting...',
-        enabled: _data != null && _pass.text.isNotEmpty,
+        enabled: _data != null && !old && _pass.text.isNotEmpty,
         onPressed: _restore,
       ),
       children: [
@@ -220,6 +228,15 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
                 ),
               ),
             ),
+        ],
+        if (old) ...[
+          const SizedBox(height: AppSpacing.s),
+          Text(
+            kOldBackupMessage,
+            style: AppTypography.bodyMedium.copyWith(
+              color: colors.text.destructive,
+            ),
+          ),
         ],
         const SizedBox(height: AppSpacing.md),
         Text(

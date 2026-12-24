@@ -110,6 +110,19 @@ pub fn parse_invite(invite: String) -> Result<InviteInfo, ZafeError> {
     })
 }
 
+pub struct VaultSizes {
+    pub fewest_members: u16,
+    pub most_members: u16,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn vault_sizes() -> VaultSizes {
+    VaultSizes {
+        fewest_members: node::MIN_MEMBERS,
+        most_members: node::MAX_MEMBERS,
+    }
+}
+
 pub struct SpendingPolicy {
     pub limit_zat: u64,
     pub period_days: u8,

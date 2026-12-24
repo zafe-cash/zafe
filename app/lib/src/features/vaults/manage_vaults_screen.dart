@@ -54,7 +54,7 @@ class ManageVaultsScreen extends ConsumerWidget {
         if (v.id != state.activeId) {
           await ref.read(vaultProvider.notifier).switchTo(v.id);
         }
-        if (context.mounted) context.go(v.ready ? '/home' : '/setup');
+        if (context.mounted) context.go(ref.read(vaultProvider).landing);
       },
       trailing: VaultActionsMenu(vaultId: v.id),
     );

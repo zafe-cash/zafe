@@ -16,6 +16,7 @@ import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
+import '../core/storage/old_vault.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/zafe_secure_store.dart';
@@ -149,6 +150,16 @@ class VaultState {
 
   bool get hasVault => material != null || view != null;
   bool get isSettingUp => !hasVault && invite != null;
+  OldVault? get old => active?.old;
+
+  String get landing => hasVault
+      ? '/home'
+      : old != null
+      ? '/old-vault'
+      : isSettingUp
+      ? '/setup'
+      : '/welcome';
+
   bool get isAdding => returnTo != null;
 
   bool get isJoiningChange =>
@@ -532,7 +543,23 @@ class VaultNotifier extends Notifier<VaultState> {
     unawaited(sync());
   }
 
+  Future<void> removeOldVault(String id) async {
+    final old = state.vaults.where((v) => v.id == id).firstOrNull?.old;
+    if (old == null) return;
+    final paths = await ZafePaths.get();
+    if (old.kind == OldVaultKind.recovery) {
+      await _store.removeOldRecovery();
+      await paths.deleteOldRecovery();
+    } else {
+      await _store.remove(id);
+      await forgetVaultPrefs(id);
+      await paths.deleteOldVault(id);
+    }
+    await _afterRemoval(id);
+  }
+
   Future<void> removeVault(String id) async {
+    if (state.vaults.any((v) => v.id == id && v.old != null)) return;
     final linkedVault = state.vaults
         .where((v) => v.id == id && v.linked)
         .firstOrNull;
@@ -560,6 +587,10 @@ class VaultNotifier extends Notifier<VaultState> {
     ref.read(lastSeenProvider.notifier).forget(id);
     await forgetVaultPrefs(id);
     await (await ZafePaths.get()).deleteVault(id);
+    await _afterRemoval(id);
+  }
+
+  Future<void> _afterRemoval(String id) async {
     final rest = state.vaults.where((v) => v.id != id).toList();
     final next = state.activeId == id
         ? (rest.where((v) => v.usable).firstOrNull ?? rest.firstOrNull)?.id

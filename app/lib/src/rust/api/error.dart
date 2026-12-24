@@ -104,4 +104,7 @@ enum ZafeErrorKind {
   tooFewOldKeys,
   askAMemberForVault,
   proposeChangeAgain,
+  oldBackup,
+  oldInvite,
+  oldVaultUnreadable,
 }

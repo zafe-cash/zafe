@@ -7,6 +7,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../rust/api/desktop_store.dart'
     show desktopStoreDelete, desktopStoreRead, desktopStoreWrite;
 import '../security/desktop_secrets.dart' show usesSealedStore;
+import 'old_vault.dart';
+
+const kOldRecoveryId = 'old-recovery';
 
 class StoredVault {
   const StoredVault({
@@ -15,6 +18,7 @@ class StoredVault {
     this.invite,
     this.material,
     this.view,
+    this.old,
   });
 
   final String id;
@@ -24,6 +28,8 @@ class StoredVault {
   final Uint8List? material;
 
   final Uint8List? view;
+
+  final OldVault? old;
 
   bool get ready => material != null;
 
@@ -70,17 +76,49 @@ class ZafeSecureStore {
   Future<void> _writeIds(List<String> ids) =>
       _storage.write(key: _registryKey, value: jsonEncode(ids));
 
-  Future<StoredVault> read(String id) async => StoredVault(
-    id: id,
-    identity: await _readBytes(_key(id, 'identity')),
-    invite: await _storage.read(key: _key(id, 'invite')),
-    material: await _readBytes(_key(id, 'material')),
-    view: await _readBytes(_key(id, 'view')),
-  );
+  Future<StoredVault> read(String id) async {
+    final identity = await _readBytes(_key(id, 'identity'));
+    final invite = await _storage.read(key: _key(id, 'invite'));
+    final material = await _readBytes(_key(id, 'material'));
+    final old = OldVault.of(
+      identity: identity,
+      material: material,
+      invite: invite,
+    );
+    if (old != null) return StoredVault(id: id, old: old);
+    return StoredVault(
+      id: id,
+      identity: identity,
+      invite: invite,
+      material: material,
+      view: await _readBytes(_key(id, 'view')),
+    );
+  }
 
   Future<List<StoredVault>> readAll() async => [
     for (final id in await vaultIds()) await read(id),
+    if (await _hasOldRecovery())
+      const StoredVault(id: kOldRecoveryId, old: OldVault.recovery),
   ];
+
+  static const _oldRecoveryFields = [
+    'zafe_recovery_seat_link',
+    'zafe_recovery_confirmed',
+    'zafe_recovery_identity',
+  ];
+
+  Future<bool> _hasOldRecovery() async {
+    for (final key in _oldRecoveryFields.take(2)) {
+      if ((await _storage.read(key: key) ?? '').isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  Future<void> removeOldRecovery() async {
+    for (final key in _oldRecoveryFields) {
+      await _storage.delete(key: key);
+    }
+  }
 
   Future<void> add({
     required String id,
@@ -162,6 +200,7 @@ class ZafeSecureStore {
       'view',
       'links',
       'movedFrom',
+      'walletKey',
     ]) {
       await _storage.delete(key: _key(id, field));
     }

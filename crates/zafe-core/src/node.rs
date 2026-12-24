@@ -376,8 +376,8 @@ pub use setup::*;
 
 pub(crate) const FIRST_SET: u32 = 0;
 
-pub const MIN_MEMBERS: u16 = 2;
-pub const MAX_MEMBERS: u16 = 10;
+pub const MIN_MEMBERS: u16 = zafe_bonsai::vault::MIN_MEMBERS as u16;
+pub const MAX_MEMBERS: u16 = zafe_bonsai::vault::MAX_MEMBERS as u16;
 pub const MIN_THRESHOLD: u16 = 2;
 
 pub fn check_size(threshold: u16, members: u16) -> Result<(), NodeError> {

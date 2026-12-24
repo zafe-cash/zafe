@@ -686,6 +686,14 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   code is in the tag `mainnet-v0.1.31`, which is also what still opens an old vault: never ship a build
   that replaces it without notice to the vaults left (spec.md §9). Don't bring back DKG, nonces, signing
   rounds, one-tap pools or seat repair.
+- **Old vaults on an updated phone** (`core/storage/old_vault.dart`, `zafe_core::old_vault`): the store
+  sorts by version tag (material ≤ 2, invite ≤ v3, a recovery's keys) and returns them with `material`,
+  `invite`, `identity` and `view` null and the raw values in `StoredVault.old`, so no sync, check or setup
+  path can touch them. `removeVault` refuses them; only `removeOldVault`, behind its confirm, deletes.
+  They open `/old-vault` (`VaultState.landing`). `old_vault::export` writes a version 3 backup from the
+  stored bytes, which 0.1.31 restores; the old formats in that file are frozen. Fixture written by 0.1.31:
+  `tests/data/old_phone_0131.json` (test keys only). `ZAFE_BRIDGE_LIB=<librust_lib_zafe.so> flutter test
+  test/old_vault_test.dart` runs the app on it with the real bridge; without it a fake one.
 - **Bonsai multisig** (ZIP 48 rev 1, draft): the released crates have the policy, its PCZT check, signing
   and finalizing. The audit and zips#1590 are open.
 

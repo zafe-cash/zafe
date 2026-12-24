@@ -30,6 +30,10 @@ const _txid =
 
 class _Api implements RustLibApi {
   @override
+  rust.VaultSizes crateApiVaultVaultSizes() =>
+      const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
+
+  @override
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
   @override

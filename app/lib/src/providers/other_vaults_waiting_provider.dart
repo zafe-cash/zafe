@@ -10,7 +10,7 @@ final otherVaultsWaitingProvider = FutureProvider.autoDispose<bool>((
     vaultProvider.select(
       (v) => [
         for (final x in v.vaults)
-          if (x.id != v.activeId) x.id,
+          if (x.id != v.activeId && x.old == null) x.id,
       ].join(','),
     ),
   );

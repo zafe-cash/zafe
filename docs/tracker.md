@@ -99,10 +99,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       which still shows the old headline.
 - [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
       FROST story.
-- [ ] Create a vault offers up to 15 signers (`create_vault_screen.dart`); the core refuses more than 10.
 - [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
       vaults. The two in use that day are the user's own; the other five were last opened in October or
       November. The user should empty their own first, and release notes say how to move money out.
+      An updated phone keeps the old vault, shows it on its own page and can write a backup that 0.1.31
+      and 0.1.32 restore (2026-12-25). App and docs name 0.1.32 as the last old version (branch
+      `old-vault-notice`): release it first, then point README's old-version link at its tag.
+      Still open: a server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so a restored vault can't pay once
+      that server is promoted. Keep the old server running until the old vaults are empty.
 - [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
       ths#479.
 - [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
