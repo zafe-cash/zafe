@@ -11,7 +11,7 @@ use zafe_bonsai::{
     chain::{Tip, BLOCKS_PER_DAY, BLOCKS_PER_HOUR},
     check::{check, check_cancel, Cancels, Checked, Intent, Refusal, View},
     keys::{KeyError, MemberSeed},
-    payment::{self, Balance, Coin, Payee, PaymentError, Proposal, Timing},
+    payment::{self, paid_as, Balance, Coin, PaidAs, Payee, PaymentError, Proposal, Timing},
     rules::{Delay, PolicyChange, PolicyRefusal, RuleBook, Rules, TimeError, SEND_BLOCKS},
     spending::{period_total, CoinId, Holds, Live, ThisPayment, REORG_MARGIN_BLOCKS},
     vault::Vault,
@@ -166,6 +166,15 @@ pub struct Tried {
     pub result: SendResult,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TermsBefore {
+    pub fee: u64,
+    pub change: u64,
+    pub is_public: bool,
+    pub waits: bool,
+    pub is_approved: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub fee: u64,
@@ -292,11 +301,19 @@ impl Facts {
     }
 
     fn would_sign_cancel(&self, payment: &LoggedPayment, cancel: &ReadyCancel) -> bool {
-        let vault = self.vault();
+        let vault = payment.vault.as_ref();
+        let Some(position) = self.vaults.iter().position(|known| known == vault) else {
+            return false;
+        };
         let Some(me) = vault.members().first() else {
             return false;
         };
-        let past = self.past();
+        let past: Vec<Vault> = self
+            .vaults
+            .iter()
+            .filter(|known| *known != vault)
+            .cloned()
+            .collect();
         let view = View {
             chain: &self.view.chain,
             tip: self.view.tip,
@@ -306,7 +323,7 @@ impl Facts {
             current: vault,
             past: &past,
             me: *me,
-            coins: &self.coins(),
+            coins: &self.view.history.coins_of(position),
             received: &self.view.history.received,
             nullifiers: &self.view.history.nullifiers(),
             rules: &RuleBook::new([0; 32], None),
@@ -314,8 +331,7 @@ impl Facts {
             live: &[],
             window: self.window,
         };
-        payment.vault.as_ref() == vault
-            && check_cancel(&view, &cancel.pczt, cancels(&payment.live)).is_ok()
+        check_cancel(&view, &cancel.pczt, cancels(&payment.live)).is_ok()
     }
 
     pub(crate) fn still_replaced(&self, state: &VaultState, replaces: &[TxId]) -> Vec<TxId> {
@@ -1036,15 +1052,14 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     pub async fn resend_earlier(&mut self, earlier: &VaultFiles) -> Result<Vec<Tried>, PayError> {
-        self.earlier_files = Some(earlier.clone());
+        self.keep_earlier(earlier);
         let Some(before) = self.material.before.as_deref() else {
             return Ok(Vec::new());
         };
+        let now = self.facts.now_secs;
         if self.waiting_before().is_empty() {
-            let now = self.facts.now_secs;
             return resend_earlier(self.server, self.material, earlier, now).await;
         }
-        let now = self.facts.now_secs;
         let mut old = Box::pin(Desk::open_with_or_without_the_relay(
             self.relay,
             self.me,
@@ -1055,6 +1070,83 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         ))
         .await?;
         Box::pin(old.sync(&mut rand::rngs::OsRng)).await
+    }
+
+    pub fn keep_earlier(&mut self, earlier: &VaultFiles) {
+        self.earlier_files = Some(earlier.clone());
+    }
+
+    pub async fn read_log_before(&mut self) {
+        let Some(before) = self.material.before.as_deref() else {
+            return;
+        };
+        if self.waiting_before().is_empty() {
+            return;
+        }
+        match Box::pin(node::load_state(self.relay, self.me, before)).await {
+            Ok((_, newer)) => {
+                let is_same = |state: &&mut VaultState| {
+                    state.descriptor.vault_id == newer.descriptor.vault_id
+                };
+                if let Some(state) = self.earlier.iter_mut().find(is_same) {
+                    *state = newer;
+                }
+            }
+            Err(error) => tracing::warn!("reading the earlier vault's log: {error}"),
+        }
+    }
+
+    fn is_only_before(&self, id: &TxId) -> bool {
+        self.state.payment(id).is_none()
+            && self
+                .state_before()
+                .is_some_and(|state| state.payment(id).is_some())
+    }
+
+    async fn desk_before(&mut self) -> Result<Option<Desk<'_, S>>, PayError> {
+        let Some((before, files)) = self
+            .material
+            .before
+            .as_deref()
+            .zip(self.earlier_files.as_ref())
+        else {
+            return Ok(None);
+        };
+        let now = self.facts.now_secs;
+        Box::pin(Desk::open_to_cancel(
+            self.relay,
+            self.me,
+            before,
+            &mut *self.server,
+            files,
+            now,
+        ))
+        .await
+        .map(Some)
+    }
+
+    pub fn terms_before(&self, id: &TxId) -> Option<TermsBefore> {
+        if !self.is_only_before(id) {
+            return None;
+        }
+        let payment = self.state_before()?.payment(id)?;
+        let Purpose::Pay(payees) = &payment.purpose else {
+            return None;
+        };
+        let pczt = Pczt::parse(&payment.pczt).ok()?;
+        let fee = u64::from(pczt.global().fee()?);
+        let paid: u64 = payees.iter().map(|payee| payee.amount).sum();
+        let spent: u64 = payment.live.values.iter().sum();
+        let public = |payee: &PayeeTerms| {
+            paid_as(&self.facts.network, &payee.address) != Some(PaidAs::Shielded)
+        };
+        Some(TermsBefore {
+            fee,
+            change: spent.checked_sub(paid)?.checked_sub(fee)?,
+            is_public: payees.iter().any(public),
+            waits: payment.live.waits,
+            is_approved: payment.is_fully_approved(),
+        })
     }
 
     pub fn state_before(&self) -> Option<&VaultState> {
@@ -1189,6 +1281,27 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .values()
             .map(AsRef::as_ref)
             .filter(|payment| self.is_worth_waiting_for(payment))
+    }
+
+    fn cancelling_before(&self) -> impl Iterator<Item = &LoggedPayment> {
+        self.earlier.iter().flat_map(|state| {
+            let is_running = |payment: &&LoggedPayment| {
+                self.facts.status(state, payment) == PaymentStatus::Cancelled
+                    && self.facts.is_possible(&payment.live)
+                    && self.facts.can_be_cancelled(payment)
+            };
+            let is_signed = |payment: &&LoggedPayment| {
+                payment.is_fully_approved()
+                    || own_key(&payment.vault, &self.seed)
+                        .is_ok_and(|me| payment.live.approvers.contains(&me.public_key))
+            };
+            state
+                .payments
+                .values()
+                .map(AsRef::as_ref)
+                .filter(is_running)
+                .filter(is_signed)
+        })
     }
 
     fn is_worth_waiting_for(&self, payment: &LoggedPayment) -> bool {
@@ -1456,6 +1569,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<Plan, PayError> {
         let same_payee = self
             .cancelling()
+            .chain(self.cancelling_before())
             .find(|payment| pays_one_of(payment, &payees));
         if let Some(blocking) = same_payee {
             return Err(PayError::CancelFirst(blocking.live.id));
@@ -1556,6 +1670,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         shown: Option<&Shown>,
         rng: &mut R,
     ) -> Result<(TxId, Vec<Tried>), PayError> {
+        self.read_log_before().await;
         for _ in 1..PLANS {
             let (pczt, purpose, replaces) = self.plan_as_shown(payees.clone(), shown)?;
             match self.propose(pczt, purpose, replaces, rng).await {
@@ -1732,26 +1847,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         id: &TxId,
         rng: &mut R,
     ) -> Result<Cancelled, PayError> {
-        let is_before = self.state.payment(id).is_none()
-            && self
-                .state_before()
-                .is_some_and(|state| state.payment(id).is_some());
-        if let (true, Some(before), Some(files)) = (
-            is_before,
-            self.material.before.as_deref(),
-            self.earlier_files.clone(),
-        ) {
-            let now = self.facts.now_secs;
-            let mut old = Box::pin(Desk::open_with_or_without_the_relay(
-                self.relay,
-                self.me,
-                before,
-                &mut *self.server,
-                &files,
-                now,
-            ))
-            .await?;
-            return Box::pin(old.cancel(id, rng)).await;
+        if self.is_only_before(id) {
+            if let Some(mut old) = self.desk_before().await? {
+                return Box::pin(old.cancel(id, rng)).await;
+            }
         }
         let payment = self.find(id)?;
         if matches!(payment.purpose, Purpose::Move { .. }) {

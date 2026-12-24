@@ -149,7 +149,6 @@ enum Standing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockerKind {
     Payment,
-    EarlierMoney,
     TooManyCoins,
 }
 
@@ -158,7 +157,6 @@ pub enum BlockerState {
     CanGoOut,
     BeingCancelled,
     Settling,
-    MoveItFirst,
     CombineCoins,
 }
 
@@ -190,14 +188,6 @@ impl InTheWay {
         self.items
             .iter()
             .filter(|item| item.kind == BlockerKind::TooManyCoins)
-            .map(|item| item.amount)
-            .sum()
-    }
-
-    pub fn earlier_money(&self) -> u64 {
-        self.items
-            .iter()
-            .filter(|item| item.kind == BlockerKind::EarlierMoney)
             .map(|item| item.amount)
             .sum()
     }

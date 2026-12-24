@@ -6,9 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'vault.dart';
 import 'vault_ops.dart';
 
@@ -512,13 +510,12 @@ class MemberChangeBlocker {
           clearAtHeight == other.clearAtHeight;
 }
 
-enum MemberChangeBlockerKind { payment, earlierMoney, tooManyCoins }
+enum MemberChangeBlockerKind { payment, tooManyCoins }
 
 enum MemberChangeBlockerState {
   canGoOut,
   beingCancelled,
   settling,
-  moveItFirst,
   combineCoins,
 }
 

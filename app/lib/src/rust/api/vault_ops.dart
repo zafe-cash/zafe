@@ -6,9 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `balance_in`, `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `seat`, `secs`, `starts_at`, `strongest`
@@ -736,6 +734,7 @@ class ProposalInfo {
   final List<String> competesWith;
   final int? approveByHeight;
   final bool nobodyAskedToCancel;
+  final bool isAtTheOldAddress;
 
   const ProposalInfo({
     required this.id,
@@ -766,6 +765,7 @@ class ProposalInfo {
     required this.competesWith,
     this.approveByHeight,
     required this.nobodyAskedToCancel,
+    this.isAtTheOldAddress = false,
   });
 
   @override
@@ -797,7 +797,8 @@ class ProposalInfo {
       replacedBy.hashCode ^
       competesWith.hashCode ^
       approveByHeight.hashCode ^
-      nobodyAskedToCancel.hashCode;
+      nobodyAskedToCancel.hashCode ^
+      isAtTheOldAddress.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -831,7 +832,8 @@ class ProposalInfo {
           replacedBy == other.replacedBy &&
           competesWith == other.competesWith &&
           approveByHeight == other.approveByHeight &&
-          nobodyAskedToCancel == other.nobodyAskedToCancel;
+          nobodyAskedToCancel == other.nobodyAskedToCancel &&
+          isAtTheOldAddress == other.isAtTheOldAddress;
 }
 
 enum ProposalStage {

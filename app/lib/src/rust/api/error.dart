@@ -4,7 +4,6 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at`, `invalid`, `net_kind`, `new`, `payment_kind`, `version_kind`
@@ -16,15 +15,21 @@ class ZafeError implements FrbException {
   final ZafeErrorKind kind;
   final String message;
   final ZafeEndpoint endpoint;
+  final String? blockingPayment;
 
   const ZafeError({
     required this.kind,
     required this.message,
     required this.endpoint,
+    this.blockingPayment,
   });
 
   @override
-  int get hashCode => kind.hashCode ^ message.hashCode ^ endpoint.hashCode;
+  int get hashCode =>
+      kind.hashCode ^
+      message.hashCode ^
+      endpoint.hashCode ^
+      blockingPayment.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -33,7 +38,8 @@ class ZafeError implements FrbException {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           message == other.message &&
-          endpoint == other.endpoint;
+          endpoint == other.endpoint &&
+          blockingPayment == other.blockingPayment;
 }
 
 enum ZafeErrorKind {

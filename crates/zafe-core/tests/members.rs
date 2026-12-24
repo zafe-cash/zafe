@@ -4456,12 +4456,8 @@ async fn too_many_coins_are_combined_and_then_the_change_goes_ahead() {
         panic!("{refused:?}");
     };
     assert_eq!(
-        (
-            found.payments().len(),
-            found.earlier_money(),
-            found.too_many_coins()
-        ),
-        (0, 0, 28 * ZEC)
+        (found.payments().len(), found.too_many_coins()),
+        (0, 28 * ZEC)
     );
     let combined = world.members[0]
         .at(async |desk| desk.combine_coins(&mut rng()).await)
@@ -5290,6 +5286,102 @@ async fn review4_a_payment_dated_after_the_move_is_cancelled_after_the_switch() 
         "{left} blocks before the payment's date both stayers tapped cancel: {taps}; the \
          payment: {after:?}"
     );
+}
+
+#[tokio::test]
+async fn a_cancel_still_running_at_the_old_address_holds_back_the_same_payee() {
+    let mut world = world((2, 3), 413, Some(policy()), &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].sync().await;
+    world.chain.mine(2000);
+    world.chain.fund(&world.address, &[100 * ZEC]);
+    let payment = world.members[0].pay(80 * ZEC).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[0].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    for member in 0..2 {
+        assert!(world.members[member].follow().await.unwrap());
+    }
+    let looked = world.members[0]
+        .at(async |desk| {
+            let old = is_listed_as_old(desk, payment);
+            assert!(old, "the old payment is listed");
+            desk.quote(vec![payee(ZEC)]).map(drop)
+        })
+        .await
+        .unwrap();
+    assert!(looked.is_ok(), "{looked:?}");
+
+    world.chain.set(|node| node.swallows = true);
+    let old_files = files_in(
+        &world.members[1].dir,
+        &world.members[1].id,
+        world.members[1].material.before.as_ref().unwrap(),
+    );
+    let (terms, asked) = world.members[1]
+        .at(async |desk| {
+            desk.keep_earlier(&old_files);
+            let terms = desk.terms_before(&payment).unwrap();
+            (terms, desk.cancel(&payment, &mut rng()).await)
+        })
+        .await
+        .unwrap();
+    assert!(terms.fee > 0 && terms.is_public && terms.waits && terms.is_approved);
+    assert!(terms.change > 0);
+    assert!(
+        matches!(asked, Ok(Cancelled::Asked { missing: 0, .. })),
+        "{asked:?}"
+    );
+    world.chain.mine(1);
+    for member in 0..2 {
+        let quoted = world.members[member]
+            .at(async |desk| {
+                desk.read_log_before().await;
+                desk.quote(vec![payee(ZEC)]).map(drop)
+            })
+            .await
+            .unwrap();
+        assert!(
+            matches!(quoted, Err(PayError::CancelFirst(id)) if id == payment),
+            "member {member}: {quoted:?}"
+        );
+        let paid = world.members[member].pay(ZEC).await;
+        assert!(
+            matches!(paid, Err(PayError::CancelFirst(id)) if id == payment),
+            "member {member}: {paid:?}"
+        );
+    }
+    let another = PayeeTerms {
+        address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [8; 20]).encode(),
+        ..payee(ZEC)
+    };
+    let elsewhere = world.members[0]
+        .at(async |desk| desk.quote(vec![another]).map(drop))
+        .await
+        .unwrap();
+    assert!(elsewhere.is_ok(), "{elsewhere:?}");
+
+    world.chain.set(|node| node.swallows = false);
+    cancel_after_the_switch(&mut world, payment, &[1]).await;
+    world.chain.mine(1);
+    world.members[0].pay(ZEC).await.unwrap();
+}
+
+fn is_listed_as_old(desk: &Desk<'_, TestChain>, payment: TxId) -> bool {
+    desk.waiting_before()
+        .iter()
+        .any(|(found, _)| found.live.id == payment)
 }
 
 async fn their_waiting_set(member: &mut Member, change: [u8; 32], lead: u32) -> TxId {

@@ -95,6 +95,7 @@ pub struct ZafeError {
     pub kind: ZafeErrorKind,
     pub message: String,
     pub endpoint: ZafeEndpoint,
+    pub blocking_payment: Option<String>,
 }
 
 impl ZafeError {
@@ -103,6 +104,7 @@ impl ZafeError {
             kind,
             message: message.into(),
             endpoint: ZafeEndpoint::None,
+            blocking_payment: None,
         }
     }
 
@@ -351,7 +353,14 @@ impl From<PayError> for ZafeError {
             let ids: Vec<String> = found.payments().iter().map(ToString::to_string).collect();
             return Self::new(kind, ids.join(" "));
         }
-        Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))
+        let error = Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned));
+        match e {
+            PayError::CancelFirst(id) => Self {
+                blocking_payment: Some(id.to_string()),
+                ..error
+            },
+            _ => error,
+        }
     }
 }
 

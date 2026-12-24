@@ -115,7 +115,6 @@ pub struct LateCoinsInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberChangeBlockerKind {
     Payment,
-    EarlierMoney,
     TooManyCoins,
 }
 
@@ -124,7 +123,6 @@ pub enum MemberChangeBlockerState {
     CanGoOut,
     BeingCancelled,
     Settling,
-    MoveItFirst,
     CombineCoins,
 }
 
@@ -275,7 +273,6 @@ fn blockers(found: InTheWay) -> Vec<MemberChangeBlocker> {
         .map(|item| MemberChangeBlocker {
             kind: match item.kind {
                 BlockerKind::Payment => MemberChangeBlockerKind::Payment,
-                BlockerKind::EarlierMoney => MemberChangeBlockerKind::EarlierMoney,
                 BlockerKind::TooManyCoins => MemberChangeBlockerKind::TooManyCoins,
             },
             id: match (item.payment, item.address) {
@@ -288,7 +285,6 @@ fn blockers(found: InTheWay) -> Vec<MemberChangeBlocker> {
                 BlockerState::CanGoOut => MemberChangeBlockerState::CanGoOut,
                 BlockerState::BeingCancelled => MemberChangeBlockerState::BeingCancelled,
                 BlockerState::Settling => MemberChangeBlockerState::Settling,
-                BlockerState::MoveItFirst => MemberChangeBlockerState::MoveItFirst,
                 BlockerState::CombineCoins => MemberChangeBlockerState::CombineCoins,
             },
             clear_at_height: item.clear_at,

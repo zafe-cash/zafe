@@ -42,7 +42,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
       (`say_my_name`, `joiner_names`), the start of a seat (`seat_since_height`), what an unapproved spend
       took (`unapproved_spend_details`), payments from before a member change
-      (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false).
+      (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false). And 17-19, 22:
+      `is_at_the_old_address`, `blocking_payment`, the old payment's review; `waitingForOldCancel` can go.
 - [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
       background check, a push in a signer change's room, taps into a second vault); a fuller line after
       unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the

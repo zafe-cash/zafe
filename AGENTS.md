@@ -201,10 +201,11 @@ either. The ones that lose money when broken:
   `Desk::approve_change_seeing` refuses with `StuckAtOldAddresses` when more is there than the person saw).
   Members who left never help move money. **No payment counts as proposed again**: a cancel is completed
   whatever came after it, and paying again waits (`CancelFirst`). **After the switch the old vault stays a
-  desk** while a payment there can still go out (`Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
+  desk** while a payment there can still go out (a cancel running there also holds the same payee back in the new
+  vault: `read_log_before`, `cancelling_before`; `Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
   `Overview` lists it). An app signs a set only with a quarter day of signing time left
   (`LEAST_SIGNING_BLOCKS`, `Facts::has_time`) and, when enough old members stay, only one payment per coin
-  (`MoveTerms.one_coin_each`); the second done path needs `!ChainView.runs_ahead`.
+  (`MoveTerms.one_coin_each`); the second done path needs `Clock::is_sure`.
   **A new member takes a vault only with the proposer's signature** over change, vault ID, description hash and
   log key hash (`vault::formed_message`; in `ChangeJoined`, checked in replay, forwarded unchanged in every
   `Formed` message). An address counts as ours only once its change is done (`moved-to.bin`). Signers converge

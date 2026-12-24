@@ -23,14 +23,11 @@ import 'api/vault.dart';
 import 'api/vault_log.dart';
 import 'api/vault_ops.dart';
 import 'api/watch.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -6750,8 +6747,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProposalInfo dco_decode_proposal_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 28)
-      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
+    if (arr.length != 29)
+      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
     return ProposalInfo(
       id: dco_decode_String(arr[0]),
       author: dco_decode_String(arr[1]),
@@ -6781,6 +6778,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       competesWith: dco_decode_list_String(arr[25]),
       approveByHeight: dco_decode_opt_box_autoadd_u_32(arr[26]),
       nobodyAskedToCancel: dco_decode_bool(arr[27]),
+      isAtTheOldAddress: dco_decode_bool(arr[28]),
     );
   }
 
@@ -7272,12 +7270,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ZafeError dco_decode_zafe_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return ZafeError(
       kind: dco_decode_zafe_error_kind(arr[0]),
       message: dco_decode_String(arr[1]),
       endpoint: dco_decode_zafe_endpoint(arr[2]),
+      blockingPayment: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -8728,6 +8727,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_competesWith = sse_decode_list_String(deserializer);
     var var_approveByHeight = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_nobodyAskedToCancel = sse_decode_bool(deserializer);
+    var var_isAtTheOldAddress = sse_decode_bool(deserializer);
     return ProposalInfo(
       id: var_id,
       author: var_author,
@@ -8757,6 +8757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       competesWith: var_competesWith,
       approveByHeight: var_approveByHeight,
       nobodyAskedToCancel: var_nobodyAskedToCancel,
+      isAtTheOldAddress: var_isAtTheOldAddress,
     );
   }
 
@@ -9287,10 +9288,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_zafe_error_kind(deserializer);
     var var_message = sse_decode_String(deserializer);
     var var_endpoint = sse_decode_zafe_endpoint(deserializer);
+    var var_blockingPayment = sse_decode_opt_String(deserializer);
     return ZafeError(
       kind: var_kind,
       message: var_message,
       endpoint: var_endpoint,
+      blockingPayment: var_blockingPayment,
     );
   }
 
@@ -10541,6 +10544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.competesWith, serializer);
     sse_encode_opt_box_autoadd_u_32(self.approveByHeight, serializer);
     sse_encode_bool(self.nobodyAskedToCancel, serializer);
+    sse_encode_bool(self.isAtTheOldAddress, serializer);
   }
 
   @protected
@@ -10939,6 +10943,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_zafe_error_kind(self.kind, serializer);
     sse_encode_String(self.message, serializer);
     sse_encode_zafe_endpoint(self.endpoint, serializer);
+    sse_encode_opt_String(self.blockingPayment, serializer);
   }
 
   @protected

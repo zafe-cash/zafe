@@ -1,3 +1,4 @@
+use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
 use zafe_bonsai::{
     check::{Refusal, RefusalKind},
@@ -144,6 +145,7 @@ pub struct PaymentInfo {
     pub memo: String,
 }
 
+#[frb]
 pub struct ProposalInfo {
     pub id: String,
     pub author: String,
@@ -173,6 +175,8 @@ pub struct ProposalInfo {
     pub competes_with: Vec<String>,
     pub approve_by_height: Option<u32>,
     pub nobody_asked_to_cancel: bool,
+    #[frb(default = false)]
+    pub is_at_the_old_address: bool,
 }
 
 pub struct ReviewInfo {
@@ -404,6 +408,7 @@ fn info_of(payment: &PaymentView, seat: &Seat) -> ProposalInfo {
             .collect(),
         approve_by_height: payment.approve_by,
         nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
+        is_at_the_old_address: payment.is_at_an_earlier_address,
         id,
     }
 }
@@ -611,6 +616,7 @@ pub fn quote_payment(
     let seat = source.seat()?;
     let payees = payees(&seat.material.descriptor.network, payments)?;
     seat.at_desk(&lightwalletd_url, async |desk| {
+        desk.read_log_before().await;
         let (quote, replaces) = match desk.quote(payees) {
             Err(PayError::CancelFirst(blocking)) => {
                 return Ok(PaymentQuote {
@@ -874,9 +880,21 @@ pub fn review_proposal(
     proposal_id: String,
 ) -> Result<ReviewInfo, ZafeError> {
     let id = read_id(&proposal_id)?;
-    source
-        .seat()?
-        .at_desk(&lightwalletd_url, async |desk| match desk.review(&id) {
+    source.seat()?.at_desk(&lightwalletd_url, async |desk| {
+        if let Some(old) = desk.terms_before(&id) {
+            return Ok(ReviewInfo {
+                verified: old.is_approved,
+                problem: String::new(),
+                refusal: None,
+                detail: None,
+                rival: None,
+                fee_zat: old.fee,
+                change_zat: old.change,
+                is_public: old.is_public,
+                waits: old.waits,
+            });
+        }
+        match desk.review(&id) {
             Ok(checked) => Ok(ReviewInfo {
                 verified: true,
                 problem: String::new(),
@@ -918,7 +936,8 @@ pub fn review_proposal(
                 waits: false,
             }),
             Err(error) => Err(error.into()),
-        })
+        }
+    })
 }
 
 fn strongest(refusals: &[Refusal]) -> Option<&Refusal> {

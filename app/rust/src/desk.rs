@@ -199,6 +199,9 @@ impl Seat {
                     .await?
                 }
             };
+            if let Some(earlier) = &self.earlier {
+                desk.keep_earlier(earlier);
+            }
             Box::pin(act(&mut desk)).await
         })
     }

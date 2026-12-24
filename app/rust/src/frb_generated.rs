@@ -6174,8 +6174,7 @@ impl SseDecode for crate::api::members::MemberChangeBlockerKind {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
             0 => crate::api::members::MemberChangeBlockerKind::Payment,
-            1 => crate::api::members::MemberChangeBlockerKind::EarlierMoney,
-            2 => crate::api::members::MemberChangeBlockerKind::TooManyCoins,
+            1 => crate::api::members::MemberChangeBlockerKind::TooManyCoins,
             _ => unreachable!("Invalid variant for MemberChangeBlockerKind: {}", inner),
         };
     }
@@ -6189,8 +6188,7 @@ impl SseDecode for crate::api::members::MemberChangeBlockerState {
             0 => crate::api::members::MemberChangeBlockerState::CanGoOut,
             1 => crate::api::members::MemberChangeBlockerState::BeingCancelled,
             2 => crate::api::members::MemberChangeBlockerState::Settling,
-            3 => crate::api::members::MemberChangeBlockerState::MoveItFirst,
-            4 => crate::api::members::MemberChangeBlockerState::CombineCoins,
+            3 => crate::api::members::MemberChangeBlockerState::CombineCoins,
             _ => unreachable!("Invalid variant for MemberChangeBlockerState: {}", inner),
         };
     }
@@ -6721,6 +6719,7 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
         let mut var_competesWith = <Vec<String>>::sse_decode(deserializer);
         let mut var_approveByHeight = <Option<u32>>::sse_decode(deserializer);
         let mut var_nobodyAskedToCancel = <bool>::sse_decode(deserializer);
+        let mut var_isAtTheOldAddress = <bool>::sse_decode(deserializer);
         return crate::api::vault_ops::ProposalInfo {
             id: var_id,
             author: var_author,
@@ -6750,6 +6749,7 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
             competes_with: var_competesWith,
             approve_by_height: var_approveByHeight,
             nobody_asked_to_cancel: var_nobodyAskedToCancel,
+            is_at_the_old_address: var_isAtTheOldAddress,
         };
     }
 }
@@ -7411,10 +7411,12 @@ impl SseDecode for crate::api::error::ZafeError {
         let mut var_kind = <crate::api::error::ZafeErrorKind>::sse_decode(deserializer);
         let mut var_message = <String>::sse_decode(deserializer);
         let mut var_endpoint = <crate::api::error::ZafeEndpoint>::sse_decode(deserializer);
+        let mut var_blockingPayment = <Option<String>>::sse_decode(deserializer);
         return crate::api::error::ZafeError {
             kind: var_kind,
             message: var_message,
             endpoint: var_endpoint,
+            blocking_payment: var_blockingPayment,
         };
     }
 }
@@ -8565,8 +8567,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::members::MemberChangeBlockerK
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             Self::Payment => 0.into_dart(),
-            Self::EarlierMoney => 1.into_dart(),
-            Self::TooManyCoins => 2.into_dart(),
+            Self::TooManyCoins => 1.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -8589,8 +8590,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::members::MemberChangeBlockerS
             Self::CanGoOut => 0.into_dart(),
             Self::BeingCancelled => 1.into_dart(),
             Self::Settling => 2.into_dart(),
-            Self::MoveItFirst => 3.into_dart(),
-            Self::CombineCoins => 4.into_dart(),
+            Self::CombineCoins => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -9017,6 +9017,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalInfo {
             self.competes_with.into_into_dart().into_dart(),
             self.approve_by_height.into_into_dart().into_dart(),
             self.nobody_asked_to_cancel.into_into_dart().into_dart(),
+            self.is_at_the_old_address.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9906,6 +9907,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeError {
             self.kind.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
             self.endpoint.into_into_dart().into_dart(),
+            self.blocking_payment.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -10675,8 +10677,7 @@ impl SseEncode for crate::api::members::MemberChangeBlockerKind {
         <i32>::sse_encode(
             match self {
                 crate::api::members::MemberChangeBlockerKind::Payment => 0,
-                crate::api::members::MemberChangeBlockerKind::EarlierMoney => 1,
-                crate::api::members::MemberChangeBlockerKind::TooManyCoins => 2,
+                crate::api::members::MemberChangeBlockerKind::TooManyCoins => 1,
                 _ => {
                     unimplemented!("");
                 }
@@ -10694,8 +10695,7 @@ impl SseEncode for crate::api::members::MemberChangeBlockerState {
                 crate::api::members::MemberChangeBlockerState::CanGoOut => 0,
                 crate::api::members::MemberChangeBlockerState::BeingCancelled => 1,
                 crate::api::members::MemberChangeBlockerState::Settling => 2,
-                crate::api::members::MemberChangeBlockerState::MoveItFirst => 3,
-                crate::api::members::MemberChangeBlockerState::CombineCoins => 4,
+                crate::api::members::MemberChangeBlockerState::CombineCoins => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -11095,6 +11095,7 @@ impl SseEncode for crate::api::vault_ops::ProposalInfo {
         <Vec<String>>::sse_encode(self.competes_with, serializer);
         <Option<u32>>::sse_encode(self.approve_by_height, serializer);
         <bool>::sse_encode(self.nobody_asked_to_cancel, serializer);
+        <bool>::sse_encode(self.is_at_the_old_address, serializer);
     }
 }
 
@@ -11614,6 +11615,7 @@ impl SseEncode for crate::api::error::ZafeError {
         <crate::api::error::ZafeErrorKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.message, serializer);
         <crate::api::error::ZafeEndpoint>::sse_encode(self.endpoint, serializer);
+        <Option<String>>::sse_encode(self.blocking_payment, serializer);
     }
 }
 

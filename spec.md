@@ -244,10 +244,11 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
 - A completed cancel spends a coin, so a payment that is still being approved and shares that coin has to be
   proposed again. A member can cause that as often as they log a waiting payment and cancel it. A payment
   within the limit is safe once its last approval is in, since it goes out at once.
-- One exception, for correcting a mistake: while nobody else has approved the payment, its proposer can propose
-  again at once. The new payment spends one of its coins, so it does the cancel's work, and phones don't sign
-  the cancel while the new payment is open. If anyone else approved, the cancel always goes first, or a
-  dishonest proposer could hold it back.
+- There is no exception for the payment's own proposer: they wait for the cancel too, even when nobody else
+  approved. (An earlier version let them propose again at once; the first payment could then still go out.)
+- The hold also covers the address before a change of members. A payment still being cancelled there keeps
+  the new vault from paying the same address until the cancel is in a block, if k members approved it or
+  this phone did. The app reads the old log again before it quotes or proposes.
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified
