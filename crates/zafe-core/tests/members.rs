@@ -5029,17 +5029,21 @@ async fn seeded_runs_keep_cancels_working_and_strand_nothing() {
     let seeds: u64 = std::env::var("ZAFE_MEMBER_SEEDS")
         .ok()
         .and_then(|seeds| seeds.parse().ok())
-        .unwrap_or(6);
+        .unwrap_or(7);
     let first: u64 = std::env::var("ZAFE_MEMBER_FIRST_SEED")
         .ok()
         .and_then(|seed| seed.parse().ok())
         .unwrap_or(0);
     for seed in first..first + seeds {
         let mut dice = StdRng::seed_from_u64(seed);
-        match seed % 3 {
+        match seed % 7 {
             0 => a_cancel_at_the_worst_moment(seed, &mut dice).await,
             1 => a_coin_between_approvals(seed, &mut dice).await,
-            _ => change_of_our_own_and_a_leavers_set(seed, &mut dice).await,
+            2 => change_of_our_own_and_a_leavers_set(seed, &mut dice).await,
+            3 => a_cancel_after_the_switch(seed, &mut dice).await,
+            4 => paying_again_after_a_cancel(seed, &mut dice).await,
+            5 => a_cancel_finished_in_secret(seed, &mut dice).await,
+            _ => sets_that_run_out(seed, &mut dice).await,
         }
     }
 }
@@ -5545,4 +5549,208 @@ async fn review4_a_seat_is_in_effect_once_money_reached_a_vault_that_changed_whi
         new_one && stayer,
         "5 ZEC at the new address for 100 blocks: new member {new_one}, staying member {stayer}"
     );
+}
+
+async fn finished_by_anyone(member: &mut Member, id: TxId) -> Option<Vec<u8>> {
+    let logged = member.state().await.payment(&id)?.clone();
+    let vault = member.material.descriptor.vault().ok()?;
+    let pczt = zafe_bonsai::Pczt::parse(&logged.pczt).ok()?;
+    zafe_bonsai::approve::finish(&pczt, &vault, &logged.approvals, None, &mut zrng())
+        .ok()
+        .map(|finished| finished.bytes)
+}
+
+async fn a_cancel_after_the_switch(seed: u64, dice: &mut StdRng) {
+    let extra = dice.gen_range(0..2) * 40 * ZEC;
+    let coins: Vec<u64> = [100 * ZEC, extra]
+        .into_iter()
+        .filter(|coin| *coin > 0)
+        .collect();
+    let mut world = world((2, 3), 2000 + seed, Some(policy()), &coins).await;
+    let amount = dice.gen_range(70..95) * ZEC;
+    let payment = world.members[0].pay(amount).await.unwrap();
+    world.members[1].approve(payment).await.unwrap();
+    let in_secret = finished_by_anyone(&mut world.members[2], payment).await;
+    let PaymentStatus::Waiting { sends_at } = world.members[0].payment(payment).await else {
+        panic!("the payment waits");
+    };
+    world.chain.mine(dice.gen_range(1..300));
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    for member in 0..2 {
+        world.members[member].approve_change(change).await.unwrap();
+    }
+    if let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[0].change(change).await
+    {
+        if moves_at < sends_at {
+            world.chain.mine_to(moves_at);
+            world.members[0].sync().await;
+            world.chain.mine(1);
+        }
+    }
+    let followed = [
+        world.members[0].follow().await,
+        world.members[1].follow().await,
+    ];
+    if !matches!(followed, [Ok(true), Ok(true)]) {
+        let tapped = world.members[1]
+            .at(async |desk| desk.cancel(&payment, &mut rng()).await)
+            .await
+            .unwrap();
+        assert!(tapped.is_ok(), "seed {seed}: {tapped:?}");
+        world.members[0].sync().await;
+    } else {
+        let overview = world.members[0]
+            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .await
+            .unwrap()
+            .unwrap();
+        let shown = overview
+            .payment(&payment)
+            .map(|shown| shown.is_at_an_earlier_address);
+        assert_eq!(
+            shown,
+            Some(true),
+            "seed {seed}: the old vault's payment isn't shown"
+        );
+        let by = [vec![0, 1], vec![1, 0]][dice.gen_range(0..2)].clone();
+        let taps = cancel_after_the_switch(&mut world, payment, &by).await;
+        assert!(!taps.contains("Err"), "seed {seed}: {taps}");
+    }
+    world.chain.mine_to(sends_at.max(world.chain.height()));
+    let sent = match in_secret {
+        Some(bytes) => send_bytes(&world.chain, &bytes).await,
+        None => false,
+    };
+    world.chain.mine(1);
+    let paid = world.members[2]
+        .at(async |desk| desk.chain().history.mined_at(&payment))
+        .await
+        .unwrap();
+    assert!(
+        paid.is_none(),
+        "seed {seed}: cancelled after the switch and paid anyway (sent: {sent})"
+    );
+}
+
+async fn paying_again_after_a_cancel(seed: u64, dice: &mut StdRng) {
+    let coin = dice.gen_range(30..60) * ZEC;
+    let mut world = world((2, 3), 2000 + seed, Some(policy()), &[coin]).await;
+    let amount = dice.gen_range(11..20) * ZEC;
+    let wrong = world.members[0].pay(amount).await.unwrap();
+    let in_secret = sign_in_secret(&mut world.members[1], wrong, amount).await;
+    world.chain.mine(dice.gen_range(0..40));
+    let tapped = world.members[0]
+        .at(async |desk| desk.cancel(&wrong, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(tapped.is_ok(), "seed {seed}: {tapped:?}");
+    let again = world.members[0].pay(amount + ZEC).await;
+    assert!(
+        matches!(again, Err(PayError::CancelFirst(id)) if id == wrong),
+        "seed {seed}: paid again before the cancel was through: {again:?}"
+    );
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    let right = world.members[0].pay(amount + ZEC).await;
+    assert!(right.is_ok(), "seed {seed}: {right:?}");
+    let state = world.members[0].state().await;
+    let pays_at = state.payment(&wrong).unwrap().live.expiry - zafe_bonsai::rules::SEND_BLOCKS;
+    world.chain.mine_to(pays_at + dice.gen_range(0..3));
+    let sent = send_bytes(&world.chain, &in_secret).await;
+    world.chain.mine(1);
+    let paid = world.members[0]
+        .at(async |desk| desk.chain().history.mined_at(&wrong))
+        .await
+        .unwrap();
+    assert!(
+        paid.is_none(),
+        "seed {seed}: the mistake was paid (sent: {sent})"
+    );
+}
+
+async fn a_cancel_finished_in_secret(seed: u64, dice: &mut StdRng) {
+    let coins = [dice.gen_range(80..120) * ZEC, dice.gen_range(20..50) * ZEC];
+    let mut world = world((3, 4), 2000 + seed, Some(policy()), &coins).await;
+    world.chain.mine(31);
+    let amount = dice.gen_range(60..75) * ZEC;
+    let payment = world.members[0].pay(amount).await.unwrap();
+    world.members[2].approve(payment).await.unwrap();
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    let logged = world.members[3]
+        .state()
+        .await
+        .payment(&payment)
+        .unwrap()
+        .clone();
+    let cancel = logged.cancel.clone().unwrap();
+    let bench = Bench::of(&mut world.members[3], Some(policy()), 7 * DAY).await;
+    let both = zafe_bonsai::approve::approve_with_cancel(
+        &bench.view(),
+        &logged.pczt,
+        zafe_bonsai::check::Intent::Pay(&[paid(amount)]),
+        &[],
+        &cancel.pczt,
+        &member_seed(&world.members[3].id),
+    )
+    .unwrap();
+    let mut signatures = cancel.signatures.clone();
+    signatures.push(both.cancel);
+    let pczt = zafe_bonsai::Pczt::parse(&cancel.pczt).unwrap();
+    let bytes = zafe_bonsai::approve::finish(&pczt, &bench.vault, &signatures, None, &mut zrng())
+        .unwrap()
+        .bytes;
+    assert!(send_bytes(&world.chain, &bytes).await);
+    world.chain.mine(1 + dice.gen_range(0..20));
+    their_waiting_set(
+        &mut world.members[2],
+        change,
+        zafe_bonsai::rules::APPROVAL_BLOCKS,
+    )
+    .await;
+    for member in 0..2 {
+        let early = world.members[member].approve_change(change).await;
+        assert!(
+            matches!(early, Err(PayError::PaymentsInTheWay(_))),
+            "seed {seed}: {member} signed while the cancelled coin was shallow: {early:?}"
+        );
+    }
+    world.chain.mine(31);
+    assert!(
+        until_done(&mut world, change, &[0, 1, 2]).await,
+        "seed {seed}: the change didn't happen"
+    );
+    let left = left_at_old_addresses(&mut world, &[0, 1]).await;
+    let arrived = world.members[0].total().await;
+    assert!(
+        left <= arrived / 100,
+        "seed {seed}: {left} is stuck at the old address, {arrived} arrived"
+    );
+}
+
+async fn sets_that_run_out(seed: u64, dice: &mut StdRng) {
+    let mut world = world((3, 5), 2000 + seed, None, &[30 * ZEC, 20 * ZEC]).await;
+    world.chain.mine(31);
+    let removed = world.members[4].pk();
+    let change = world.members[0].propose(&[removed], 0, 3).await.unwrap();
+    agree(&mut world, change, &[0, 1, 2, 3]).await;
+    let (life, apart) = (dice.gen_range(15..200), dice.gen_range(20..60));
+    let mut taps = 0;
+    for tap in 0..8 {
+        log_a_set(&mut world.members[4], change, life, &[]).await;
+        let tapped = world.members[tap % 4].approve_change(change).await;
+        taps += usize::from(tapped.is_ok());
+        let status = world.members[0].change(change).await;
+        if !matches!(status, ChangeStatus::Formed) {
+            assert_eq!(taps, 3, "seed {seed}");
+            return;
+        }
+        world.chain.mine(apart);
+    }
+    panic!("seed {seed}: sets living {life} blocks kept the change from 3 approvals, taps {apart} apart");
 }

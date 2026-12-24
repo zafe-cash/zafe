@@ -826,7 +826,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         Box::pin(old.sync(&mut rand::rngs::OsRng)).await
     }
 
-    fn state_before(&self) -> Option<&VaultState> {
+    pub fn state_before(&self) -> Option<&VaultState> {
         let before = self.material.before.as_deref()?;
         self.earlier
             .iter()

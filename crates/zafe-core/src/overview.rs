@@ -43,6 +43,7 @@ pub enum Spender {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaymentView {
     pub id: TxId,
+    pub is_at_an_earlier_address: bool,
     pub author: [u8; 32],
     pub at: u64,
     pub payees: Vec<PayeeTerms>,
@@ -251,7 +252,15 @@ fn view_of<S: ChainServer>(
     payment: &LoggedPayment,
     status: PaymentStatus,
 ) -> PaymentView {
-    let state = desk.state();
+    view_in(desk, desk.state(), payment, status)
+}
+
+fn view_in<S: ChainServer>(
+    desk: &Desk<'_, S>,
+    state: &VaultState,
+    payment: &LoggedPayment,
+    status: PaymentStatus,
+) -> PaymentView {
     let id = payment.live.id;
     let spender = spender_of(desk, payment, status);
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
@@ -263,6 +272,7 @@ fn view_of<S: ChainServer>(
     let taken_back_by = payment.is_taken_back().then_some(payment.author);
     PaymentView {
         id,
+        is_at_an_earlier_address: !std::ptr::eq(state, desk.state()),
         author: payment.author,
         at: payment.at,
         payees: payees_of(payment),
@@ -410,6 +420,11 @@ impl Overview {
                 .into_iter()
                 .filter(|(payment, _)| !matches!(payment.purpose, Purpose::Move { .. }))
                 .map(|(payment, status)| view_of(desk, payment, status))
+                .chain(desk.state_before().into_iter().flat_map(|before| {
+                    desk.waiting_before()
+                        .into_iter()
+                        .map(move |(payment, status)| view_in(desk, before, payment, status))
+                }))
                 .collect(),
             received,
             unapproved,

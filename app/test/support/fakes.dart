@@ -579,6 +579,8 @@ members_api.MemberChangeInfo change(
   lateCoinsCanFollow: lateCanFollow,
   stuckIfApprovedZat: zat(stuck),
   blockers: const [],
+  stuckAtOldAddresses: const [],
+  stuckAtOldZat: BigInt.zero,
   joining: joining,
   waitBlocks: 0,
   waitSecs: BigInt.zero,
