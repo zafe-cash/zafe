@@ -48,6 +48,81 @@ ChangeInput changeInputOf(WidgetRef ref, rust.MemberChangeInfo change) {
   );
 }
 
+class ChangeWatch extends ConsumerStatefulWidget {
+  const ChangeWatch({super.key});
+
+  @override
+  ConsumerState<ChangeWatch> createState() => _ChangeWatchState();
+}
+
+class _ChangeWatchState extends ConsumerState<ChangeWatch> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (ref.read(memberChangesProvider).changes.any(changeWaitsForPhones)) {
+        ref.read(memberChangesProvider.notifier).refreshSoon();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+class SwitchedCard extends ConsumerWidget {
+  const SwitchedCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final past = ref.watch(pastChangesProvider).value ?? const <PastChange>[];
+    final latest = past.where((c) => !c.seen).firstOrNull;
+    if (latest == null) return const SizedBox.shrink();
+    final actions = ref.read(memberChangeActionsProvider);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: MobileSurfaceCard(
+        cornerRadius: AppRadii.large,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InfoStrip(
+              'Signers changed',
+              body:
+                  '${latest.text.isEmpty ? '' : '${latest.text}. '}The vault has a new address. Give it to whoever pays you.',
+              icon: AppIcons.checkCircle,
+            ),
+            const SizedBox(height: AppSpacing.s),
+            AppButton(
+              expand: true,
+              onPressed: () {
+                unawaited(actions.seenSwitch());
+                context.push('/receive');
+              },
+              child: const Text('Show the new address'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            AppButton(
+              expand: true,
+              variant: AppButtonVariant.ghost,
+              onPressed: () => unawaited(actions.seenSwitch()),
+              child: const Text('Got it'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class Blockers extends ConsumerWidget {
   const Blockers({super.key, required this.items, required this.approvals});
   final List<rust.MemberChangeBlocker> items;
@@ -480,6 +555,7 @@ class ChangeWordsScreen extends ConsumerWidget {
       return ZafeScreen(
         title: 'Safety words',
         children: [
+          const ChangeWatch(),
           InfoStrip(
             info?.confirmedByMe ?? false
                 ? 'You confirmed these words'
@@ -645,12 +721,24 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     if (!await _unlock('Switch to the new vault', 'Switch')) {
       throw const ActionCancelled();
     }
-    if (!await _actions.follow()) {
+    final c = ref.read(memberChangesProvider).byId(widget.id);
+    final summary = c == null
+        ? ''
+        : changeHeadline(
+            ChangeInput(
+              change: c,
+              me: ref.read(vaultProvider).myKeyHex,
+              names: ref.read(signerNamesProvider),
+              clock: null,
+            ),
+          );
+    if (!await _actions.follow(summary: summary)) {
       if (mounted) {
         setState(() => _note = 'Not yet. Try again in a few minutes.');
       }
       throw const ActionCancelled();
     }
+    if (mounted) context.go('/home');
   }
 
   Widget _primary(rust.MemberChangeInfo c, ChangeButton b) {
@@ -829,6 +917,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
               ],
             ),
       children: [
+        const ChangeWatch(),
         const SizedBox(height: AppSpacing.s),
         Text(
           c.proposer == me

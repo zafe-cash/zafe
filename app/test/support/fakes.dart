@@ -637,7 +637,11 @@ class RecordingChangeActions implements MemberChangeActions {
     this.followed = true,
     this.previewOf,
     this.isBackedUp = true,
-  });
+    PastChangeStore? past,
+    this.ref,
+  }) : past = past ?? MemoryPastChanges();
+  final Ref? ref;
+  final PastChangeStore past;
   final members_api.MemberChangePreview Function(
     List<String> leaving,
     int joining,
@@ -703,9 +707,25 @@ class RecordingChangeActions implements MemberChangeActions {
   }
 
   @override
-  Future<bool> follow() async {
+  Future<bool> follow({String summary = ''}) async {
     calls.add('follow');
+    if (followed) {
+      await past.write(vaultId, [
+        PastChange(at: now, text: summary),
+        ...await past.read(vaultId),
+      ]);
+    }
     return followed;
+  }
+
+  @override
+  Future<void> seenSwitch() async {
+    calls.add('seen switch');
+    await past.write(vaultId, [
+      for (final c in await past.read(vaultId))
+        PastChange(at: c.at, text: c.text, seen: true),
+    ]);
+    ref?.invalidate(pastChangesProvider);
   }
 
   @override
@@ -756,6 +776,7 @@ List<Override> changeOverrides({
   bool followed = true,
   members_api.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
+  PastChangeStore? past,
 }) => [
   memberChangesProvider.overrideWith(() => FakeChanges(changes, late)),
   memberChangeActionsProvider.overrideWith(
@@ -765,8 +786,11 @@ List<Override> changeOverrides({
       followed: followed,
       previewOf: previewOf,
       isBackedUp: isBackedUp,
+      past: past,
+      ref: ref,
     ),
   ),
+  if (past != null) pastChangeStoreProvider.overrideWith((ref) => past),
 ];
 
 const joinPeers = [
@@ -876,3 +900,16 @@ List<Override> seatOverrides({
     (ref) async => SeatState(inEffect: inEffect, over: over),
   ),
 ];
+
+class MemoryPastChanges implements PastChangeStore {
+  MemoryPastChanges([List<PastChange> initial = const []])
+    : _changes = [...initial];
+  List<PastChange> _changes;
+
+  @override
+  Future<List<PastChange>> read(String vaultId) async => _changes;
+
+  @override
+  Future<void> write(String vaultId, List<PastChange> changes) async =>
+      _changes = changes;
+}

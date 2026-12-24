@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile/mobile_list_row.dart';
+import '../../providers/member_changes_provider.dart' show PastChange;
 import '../../rust/api/members.dart' as rust_members;
 import '../../rust/api/vault_log.dart' as rust;
 import '../signers/change_model.dart' show changeEnded, endedTitle;
@@ -74,11 +75,25 @@ class SignerChangeActivity extends ActivityItem {
       : DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000);
 }
 
+class PastChangeActivity extends ActivityItem {
+  const PastChangeActivity(this.change);
+  final PastChange change;
+
+  @override
+  DateTime? get time => change.at;
+}
+
 List<ActivityItem> withChanges(
   List<ActivityItem> items,
-  List<rust_members.MemberChangeInfo> changes,
-) {
+  List<rust_members.MemberChangeInfo> changes, {
+  List<PastChange> past = const [],
+}) {
   final out = [...items];
+  for (final change in past) {
+    final row = PastChangeActivity(change);
+    final at = out.indexWhere((x) => _key(x) < _key(row));
+    at < 0 ? out.add(row) : out.insert(at, row);
+  }
   for (final change in changes) {
     final ended =
         changeEnded(change) ||
@@ -170,6 +185,14 @@ class ActivityRow extends StatelessWidget {
           ? AppIcons.users
           : AppIcons.cross,
       onTap: () => context.push('/signers/change/${change.id}'),
+    ),
+    PastChangeActivity(:final change) => StatusRow(
+      title: 'Signers changed',
+      detail: change.text.isEmpty
+          ? momentOf(change.at)
+          : '${change.text} · ${momentOf(change.at)}',
+      icon: AppIcons.users,
+      onTap: () => context.push('/signers'),
     ),
     final RelayMovedActivity moved => MobileListRow(
       leading: const AppIcon(AppIcons.endpoint, size: 20),

@@ -34,6 +34,15 @@ Still open:
    the vault as working at once. A flag in the material ("joined by a change, not yet in effect"),
    or `seat_in_effect` being right for every vault, would close it.
 
+9. **The amount at the new address between the move and the switch.** Home shows the done change's
+   `moving_zat` as "At the new address" (the coins the move took, before its fee). The exact
+   balance of the new address, read before this phone switches, would be better.
+10. **A record of the change in the new vault.** After the switch the new vault's log has no
+    changes, so Activity and the "Signers changed" card on Home come from a note this phone writes
+    when it switches (`PastChange`, secure store). The newcomer's phone and a restored phone have
+    none. The new vault's description knows its previous one: a bridge call giving who left, who
+    joined and when would let every phone show the row.
+
 Coming from core (announced, not in this branch yet), and where each lands in the app:
 
 - **Money at an old address no longer blocks; it warns with its amount, and approving asks again if

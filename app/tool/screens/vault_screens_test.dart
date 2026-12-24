@@ -18,6 +18,7 @@ import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
@@ -89,7 +90,9 @@ class _Case {
     this.inEffect = true,
     this.over = const [],
     this.total = 142.3748,
+    this.past = const [],
   });
+  final List<PastChange> past;
   final members.MemberChangePreview? preview;
   final bool joined;
   final bool inEffect;
@@ -1007,6 +1010,44 @@ List<_Case> _cases() => [
   _Case('home-change-ask', '/home', changes: [_approveAsk], items: [_sent1]),
   _Case('home-change-moving', '/home', changes: [_moving], items: [_sent1]),
   _Case(
+    'home-change-moving-due',
+    '/home',
+    items: [_sent1],
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.waiting,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        approvals: [me, maya],
+        movesAt: tipHeight - 2,
+        waitSecs: _twoDays,
+      ),
+    ],
+  ),
+  _Case(
+    'home-moved',
+    '/home',
+    total: 0,
+    items: [_sent1],
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.done,
+        action: members.MemberChangeAction.follow,
+        joiners: [_newcomer],
+        approvals: [me, maya],
+        followsAt: tipHeight + 20,
+      ),
+    ],
+  ),
+  _Case(
+    'home-switched',
+    '/home',
+    items: [_sent1],
+    past: [PastChange(at: now, text: 'A new signer replaces Ravi')],
+  ),
+  _Case(
     'home-change-ended',
     '/home',
     items: [_sent1],
@@ -1359,6 +1400,7 @@ void main() {
             changes: c.changes,
             late: c.late,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
+            past: MemoryPastChanges(c.past),
           ),
           ...seatOverrides(inEffect: c.inEffect, over: c.over),
           if (c.joinPending)

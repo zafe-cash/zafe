@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/formatting/chain_day.dart';
+import '../../providers/chain_clock_provider.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/security/unlock_gate.dart';
@@ -209,6 +211,8 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     if (longOutage && vaultRelay != null) _suggest(vaultRelay);
     final suggested = longOutage ? _suggested : null;
 
+    final clock = ref.watch(chainClockProvider);
+    final behind = clock != null && clock.behind;
     final body = <Widget>[];
     body.add(
       Text(
@@ -217,6 +221,8 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                 ? 'First sync'
                 : syncing
                 ? 'Syncing'
+                : behind
+                ? 'Server behind'
                 : 'Vault in sync'),
         style: AppTypography.headlineSmall.copyWith(color: colors.text.accent),
       ),
@@ -230,6 +236,8 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                         'going if you leave this screen.'
                   : syncing
                   ? 'Checking for new activity...'
+                  : behind
+                  ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
                   : 'Everything is up to date. Pull down on Home to check again.'
             : failure.explanation,
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),

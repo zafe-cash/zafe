@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,6 +103,61 @@ final memberChangesProvider =
     NotifierProvider<MemberChangesNotifier, MemberChangesState>(
       MemberChangesNotifier.new,
     );
+
+String _pastKey(String vaultId) => 'zafe_vault_${vaultId}_changes';
+
+class PastChange {
+  const PastChange({required this.at, required this.text, this.seen = false});
+  final DateTime at;
+  final String text;
+  final bool seen;
+
+  Map<String, Object> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'text': text,
+    'seen': seen,
+  };
+
+  static PastChange? of(Object? j) => j is Map && j['at'] is int
+      ? PastChange(
+          at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+          text: (j['text'] as String?) ?? '',
+          seen: (j['seen'] as bool?) ?? false,
+        )
+      : null;
+}
+
+class PastChangeStore {
+  const PastChangeStore();
+
+  Future<List<PastChange>> read(String vaultId) async {
+    try {
+      final raw = await ZafeSecureStore.instance.readNote(_pastKey(vaultId));
+      if (raw == null) return const [];
+      return [for (final j in jsonDecode(raw) as List) ?PastChange.of(j)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> write(String vaultId, List<PastChange> changes) =>
+      ZafeSecureStore.instance.writeNote(
+        _pastKey(vaultId),
+        jsonEncode([for (final c in changes) c.toJson()]),
+      );
+}
+
+final pastChangeStoreProvider = Provider<PastChangeStore>(
+  (ref) => const PastChangeStore(),
+);
+
+final pastChangesProvider = FutureProvider.autoDispose<List<PastChange>>((
+  ref,
+) async {
+  final id = ref.watch(vaultProvider.select((v) => v.activeId));
+  if (id == null) return const [];
+  return ref.read(pastChangeStoreProvider).read(id);
+});
 
 String _inviteKey(String changeId) => 'zafe_change_${changeId}_invite';
 
@@ -222,7 +278,18 @@ class MemberChangeActions {
     return payment;
   }
 
-  Future<bool> follow() async {
+  Future<void> seenSwitch() async {
+    final id = _ref.read(vaultProvider).activeId;
+    if (id == null) return;
+    final store = _ref.read(pastChangeStoreProvider);
+    await store.write(id, [
+      for (final c in await store.read(id))
+        PastChange(at: c.at, text: c.text, seen: true),
+    ]);
+    _ref.invalidate(pastChangesProvider);
+  }
+
+  Future<bool> follow({String summary = ''}) async {
     final id = _ref.read(vaultProvider).activeId!;
     final next = await rust.followMemberChange(
       source: _source,
@@ -237,6 +304,12 @@ class MemberChangeActions {
           (c) => c.stage == rust.MemberChangeStage.done && c.ready.contains(me),
         );
     await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
+    final store = _ref.read(pastChangeStoreProvider);
+    await store.write(id, [
+      PastChange(at: DateTime.now(), text: summary),
+      ...await store.read(id),
+    ]);
+    _ref.invalidate(pastChangesProvider);
     if (!saved) await VaultSummaries.write(id, backedUp: false);
     await _changed();
     unawaited(_ref.read(vaultProvider.notifier).sync());

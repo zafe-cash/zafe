@@ -149,6 +149,7 @@ class ActivityScreen extends ConsumerWidget {
           ref.watch(policyProvider).value,
         ),
         ref.watch(memberChangesProvider).changes,
+        past: ref.watch(pastChangesProvider).value ?? const [],
       ),
     );
     return Scaffold(

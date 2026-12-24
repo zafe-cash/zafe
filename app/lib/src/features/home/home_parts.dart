@@ -29,7 +29,10 @@ class HomeBalanceCard extends StatelessWidget {
     required this.onToggle,
     required this.threshold,
     required this.members,
+    this.label = 'Vault balance',
   });
+
+  final String label;
 
   final BigInt? totalZat;
   final String? fiatText;
@@ -66,7 +69,7 @@ class HomeBalanceCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
-                  'Vault balance',
+                  label,
                   style: AppTypography.labelMedium.copyWith(
                     color: card.textSecondary,
                     fontWeight: FontWeight.w500,

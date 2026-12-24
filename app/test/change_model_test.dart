@@ -229,6 +229,39 @@ void main() {
     );
   });
 
+  test('once the move is due it says moving, not a later day', () {
+    final c = change(
+      'a',
+      stage: rust.MemberChangeStage.waiting,
+      joining: 1,
+      approvals: [me, maya],
+      movesAt: tipHeight - 2,
+    );
+    expect(changePage(_in(c)).stripTitle, 'The vault is moving');
+    expect(changeCard(_in(c))!.title, 'The vault is moving');
+  });
+
+  test('polling runs only while phones are awaited', () {
+    expect(
+      changeWaitsForPhones(
+        change('a', action: rust.MemberChangeAction.waitForJoiners),
+      ),
+      isTrue,
+    );
+    expect(
+      changeWaitsForPhones(
+        change('a', action: rust.MemberChangeAction.compareWords),
+      ),
+      isTrue,
+    );
+    expect(
+      changeWaitsForPhones(
+        change('a', action: rust.MemberChangeAction.approve),
+      ),
+      isFalse,
+    );
+  });
+
   test('done: the switch only when the bridge says it can', () {
     final early = change(
       'a',

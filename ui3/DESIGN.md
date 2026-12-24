@@ -315,6 +315,20 @@ its Share button. The newcomer starts from Join a vault with the invite.
 | Anyone current | late money, not `L.can_sign` | Home strip | "Signers who were in the vault before the change can move it here." | none |
 | Anyone current | late money, stuck | Home alert | "<amount> at an old address can't be moved. It needs k of its signers. Only m stayed." | none |
 
+**From the first run on a device (2026-12-24).**
+
+- While a change waits for someone to join or for words, Home, the change page and the words page
+  ask again every 4 seconds (`ChangeWatch`); nothing else polls.
+- "Waiting for the new signer's phone" replaces "Waiting for safety words": it is shown when the
+  newcomer joined but this phone has no words for them yet.
+- Once the move's date has passed and it isn't mined, the page and Home say "The vault is moving".
+- Between the move and the switch Home's headline is the amount "At the new address"
+  (`M.moving_zat`), with "<amount> moved to the new address. This phone can switch <time>."
+- The switch ends on Home of the new vault with a card "Signers changed: <who>. The vault has a new
+  address. Give it to whoever pays you." (**Show the new address** / Got it), and Activity keeps a
+  "Signers changed" row.
+- Status says "Server behind" whenever Home does, with the newest block's time.
+
 **Changed from the drawings** (`ui3/screens/5-signers`), because core differs:
 
 - No "Name for the new signer" before proposing: there is no key to name until someone joins.

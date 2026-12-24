@@ -97,6 +97,24 @@ bool changeHoldsPayments(rust.MemberChangeInfo c) =>
     c.stage == rust.MemberChangeStage.waiting ||
     c.stage == rust.MemberChangeStage.done;
 
+bool changeWaitsForPhones(rust.MemberChangeInfo c) =>
+    !c.isPutAway &&
+    (c.action == rust.MemberChangeAction.waitForJoiners ||
+        c.action == rust.MemberChangeAction.compareWords);
+
+String movedLine(ChangeInput input) {
+  final c = input.change;
+  final where = c.movingZat == BigInt.zero
+      ? 'The vault moved to its new address.'
+      : '${zecText(c.movingZat)} moved to the new address.';
+  if (c.action == rust.MemberChangeAction.left) return where;
+  if (c.canFollow) return '$where Switch to keep paying.';
+  final at = c.followsAtHeight == null || input.clock == null
+      ? 'in a few minutes'
+      : input.clock!.day(c.followsAtHeight!);
+  return '$where This phone can switch $at.';
+}
+
 bool changeOpen(rust.MemberChangeInfo c) =>
     c.stage == rust.MemberChangeStage.waitingForJoiners ||
     c.stage == rust.MemberChangeStage.open ||
@@ -336,7 +354,11 @@ ChangePageModel changePage(ChangeInput input) {
       return ChangePageModel(
         headline: headline,
         sub: sub,
-        stripTitle: day == null ? 'Approved' : 'Vault moves $day',
+        stripTitle: day == null
+            ? 'Approved'
+            : input.clock!.reached(c.movesAtHeight!)
+            ? 'The vault is moving'
+            : 'Vault moves $day',
         stripBody: iLeave
             ? 'After that you are no longer a signer.'
             : '${c.movingZat == BigInt.zero ? 'No money moves.' : '${zecText(c.movingZat)} moves.'} No new payments until it has.',
@@ -366,9 +388,9 @@ ChangePageModel changePage(ChangeInput input) {
     case rust.MemberChangeAction.waitForJoiners:
       title = waiting > 0
           ? 'Waiting for $waiting to join'
-          : 'Waiting for safety words';
+          : 'Waiting for the new signer\'s phone';
       body = waiting == 0
-          ? 'Every signer compares words with whoever joined. The new signer keeps Zafe open.'
+          ? 'Safety words show here once it is open in Zafe.'
           : c.proposer == me
           ? 'Send the invite only to them.'
           : '${input.who(c.proposer)} has the invite.';

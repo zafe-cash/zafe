@@ -6,6 +6,7 @@ import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 
@@ -40,6 +41,7 @@ Future<List<String>> _open(
   bool isBackedUp = true,
   bool inEffect = true,
   List<String> over = const [],
+  PastChangeStore? past,
   Map<String, Widget Function(GoRouterState)> more = const {},
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -65,6 +67,7 @@ Future<List<String>> _open(
         followed: followed,
         previewOf: previewOf,
         isBackedUp: isBackedUp,
+        past: past,
       ),
       ...seatOverrides(inEffect: inEffect, over: over),
     ],
@@ -453,7 +456,7 @@ void main() {
     expect(shownText(tester), contains('This phone can switch'));
   });
 
-  testWidgets('after the move: the switch asks to unlock, then switches', (
+  testWidgets('the switch ends on Home, which says what changed', (
     tester,
   ) async {
     final c = change(
@@ -463,10 +466,67 @@ void main() {
       joining: 1,
       canFollow: true,
     );
-    final calls = await _open(tester, '/signers/change/c1', changes: [c]);
+    final past = MemoryPastChanges();
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [c],
+      past: past,
+    );
     await tester.tap(find.text('Switch to the new vault'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
+    final shown = shownText(tester);
+    expect(shown, contains('Signers changed'));
+    expect(shown, contains('A new signer replaces Ravi.'));
+    expect(shown, contains('The vault has a new address.'));
+    await tester.tap(find.text('Got it'));
+    await settleTaps(tester);
+    expect(find.text('Show the new address'), findsNothing);
+    expect((await past.read(vaultId)).single.seen, isTrue);
+  });
+
+  testWidgets('Home between the move and the switch says where the money is', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/home',
+      changes: [
+        change(
+          'c1',
+          stage: rust.MemberChangeStage.done,
+          action: rust.MemberChangeAction.follow,
+          joining: 1,
+          followsAt: heightAt(goesOut),
+        ),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('At the new address'));
+    expect(shown, isNot(contains('Vault balance')));
+    expect(shown, contains('moved to the new address.'));
+    expect(shown, contains('This phone can switch'));
+  });
+
+  testWidgets('Activity keeps one row for a switch this phone made', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/home',
+      past: MemoryPastChanges([
+        PastChange(
+          at: proposedAt,
+          text: 'A new signer replaces Ravi',
+          seen: true,
+        ),
+      ]),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Signers changed'));
+    expect(shown, contains('A new signer replaces Ravi ·'));
+    expect(find.text('Show the new address'), findsNothing);
   });
 
   testWidgets('Home: a step that needs me is a card; moving stops payments', (

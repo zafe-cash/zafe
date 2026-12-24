@@ -1,7 +1,8 @@
 import '../../rust/api/members.dart' as rust_members;
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
-import '../signers/change_screens.dart' show changeInputOf;
+import '../signers/change_screens.dart'
+    show ChangeWatch, SwitchedCard, changeInputOf;
 import '../signers/join_change_screen.dart'
     show JoinBackupCard, JoinWaitingStrip, notASignerYet, seatUnconfirmed;
 import 'dart:async';
@@ -229,12 +230,19 @@ class HomeView extends ConsumerWidget {
         ? 'No new payments until the vault has moved'
         : held.action == rust_members.MemberChangeAction.left
         ? 'You are no longer a signer of this vault'
-        : 'The vault moved. Switch to keep paying.';
+        : movedLine(changeInputOf(ref, held));
+    final movedZat =
+        held != null &&
+            held.stage == rust_members.MemberChangeStage.done &&
+            held.movingZat > BigInt.zero
+        ? held.movingZat
+        : null;
     final progress = [
       ...inProgress(proposals.items, clock: clock, policy: policy),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
-            when !card.needsMe)
+            when !card.needsMe &&
+                c.stage != rust_members.MemberChangeStage.done)
           ProgressItem(
             key: 'change:${card.id}',
             title: card.title,
@@ -331,13 +339,16 @@ class HomeView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
                       CountUp(
-                        value: vault.balance?.totalZat,
+                        value: movedZat ?? vault.balance?.totalZat,
                         builder: (shown) => HomeBalanceCard(
                           totalZat: shown,
+                          label: movedZat == null
+                              ? 'Vault balance'
+                              : 'At the new address',
                           fiatText: vault.balance == null
                               ? null
                               : fiatText(
-                                  vault.balance!.totalZat,
+                                  movedZat ?? vault.balance!.totalZat,
                                   ref.watch(zecPriceProvider),
                                 ),
                           heldText: heldLine(
@@ -422,6 +433,8 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      const ChangeWatch(),
+                      const SwitchedCard(),
                       const JoinBackupCard(),
                       const JoinWaitingStrip(),
                       if (held case final change?) ...[
@@ -565,6 +578,7 @@ class HomeView extends ConsumerWidget {
                         funded: funded,
                         changes: changes.changes,
                         quiet: held != null || seatUnconfirmed(ref),
+                        past: ref.watch(pastChangesProvider).value ?? const [],
                       ),
                     ],
                   ),
@@ -640,7 +654,9 @@ class _Payments extends StatelessWidget {
     this.funded = false,
     this.changes = const [],
     this.quiet = false,
+    this.past = const [],
   });
+  final List<PastChange> past;
   final bool quiet;
   final List<rust_members.MemberChangeInfo> changes;
   final PolicyInfo? policy;
@@ -655,6 +671,7 @@ class _Payments extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final items = withChanges(
+      past: past,
       withLapsed(
         mergeActivity([
           for (final p in proposals.items)
