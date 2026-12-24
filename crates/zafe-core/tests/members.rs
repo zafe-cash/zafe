@@ -4330,6 +4330,7 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
     world.chain.mine_to(moves_at);
     world.members[0].sync().await;
     world.chain.mine(31);
+    world.chain.set(|node| node.later_secs = 60 * 86_400);
     assert!(matches!(
         world.members[0].change(alone).await,
         ChangeStatus::Done { .. }
@@ -5418,7 +5419,6 @@ async fn review4_a_change_approved_again_is_called_off_by_k_members() {
 #[tokio::test]
 async fn review4_strangers_in_the_room_dont_make_a_change_look_done() {
     #[derive(serde::Serialize)]
-    #[allow(dead_code)]
     enum Said {
         Keys(zafe_core::member_keys::KeyRecord),
         Formed(u8),
@@ -5426,11 +5426,24 @@ async fn review4_strangers_in_the_room_dont_make_a_change_look_done() {
         Over,
         Done,
     }
+    let unused = |keys| {
+        (
+            Said::Keys(keys),
+            Said::Formed(0),
+            Said::Ready {
+                signature: Vec::new(),
+            },
+            Said::Over,
+        )
+    };
     let mut world = world((2, 3), 409, Some(policy()), &[30 * ZEC]).await;
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
     let invite = world.members[0].invite(change).await;
     let joiner = Newcomer::new(&world.relay, &invite, 747);
+    drop(unused(
+        zafe_core::member_keys::KeyRecord::of(&joiner.id, NetworkType::Regtest, 1).unwrap(),
+    ));
     joiner.step("").await.unwrap();
     for seed in [748, 749] {
         let stranger = Newcomer::new(&world.relay, &invite, seed);
