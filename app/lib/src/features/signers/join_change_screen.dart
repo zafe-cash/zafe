@@ -16,6 +16,7 @@ import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
+import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' as rust;
@@ -75,7 +76,8 @@ class JoinActions {
 final joinActionsProvider = Provider<JoinActions>(JoinActions.new);
 
 class JoinChangeScreen extends ConsumerStatefulWidget {
-  const JoinChangeScreen({super.key});
+  const JoinChangeScreen({super.key, this.after = false});
+  final bool after;
 
   @override
   ConsumerState<JoinChangeScreen> createState() => _JoinChangeState();
@@ -118,7 +120,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     try {
       final step = await ref.read(joinActionsProvider).step(_confirmed);
       if (!mounted) return;
-      if (step.material != null) {
+      if (step.material != null && !widget.after) {
         _poll?.cancel();
         context.go('/home');
         return;
@@ -166,8 +168,29 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     final confirmed = _confirmed.isNotEmpty;
     final others = [
       for (final p in _step?.peers ?? const <rust.JoinPeer>[])
-        if (!p.isProposer) p,
+        if (!p.isProposer || widget.after) p,
     ];
+    if (widget.after) {
+      return ZafeScreen(
+        title: 'Safety words',
+        children: [
+          const InfoStrip(
+            'Not a signer yet',
+            body:
+                'The signers approve first. One who hasn\'t compared yet asks you for the words beside their key.',
+            icon: AppIcons.users,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_step == null && _error == null)
+            Center(child: AppLoadingIcon(size: 24, color: colors.icon.muted)),
+          if (others.isNotEmpty) _PeerWords(others),
+          if (_error case final error?) ...[
+            const SizedBox(height: AppSpacing.s),
+            PageNote(error, warning: true),
+          ],
+        ],
+      );
+    }
     final leave = AppButton(
       expand: true,
       variant: AppButtonVariant.ghost,
@@ -259,38 +282,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
             'Each other signer asks you for the words beside their key.',
           ),
           const SizedBox(height: AppSpacing.xs),
-          MobileSurfaceCard(
-            cornerRadius: AppRadii.large,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final p in others)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          shortKey(p.member),
-                          style: AppTypography.mono.copyWith(
-                            color: colors.text.secondary,
-                          ),
-                        ),
-                        Text(
-                          p.words ?? 'Their phone isn\'t open yet',
-                          style: AppTypography.labelLarge.copyWith(
-                            color: p.words == null
-                                ? colors.text.muted
-                                : colors.text.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          _PeerWords(others),
         ],
         if (_step == null && _error == null) ...[
           const SizedBox(height: AppSpacing.md),
@@ -301,6 +293,107 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           PageNote(error, warning: true),
         ],
       ],
+    );
+  }
+}
+
+class _PeerWords extends StatelessWidget {
+  const _PeerWords(this.others);
+  final List<rust.JoinPeer> others;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MobileSurfaceCard(
+      cornerRadius: AppRadii.large,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final p in others)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    shortKey(p.member),
+                    style: AppTypography.mono.copyWith(
+                      color: colors.text.secondary,
+                    ),
+                  ),
+                  Text(
+                    p.words ?? 'Their phone isn\'t open yet',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: p.words == null
+                          ? colors.text.muted
+                          : colors.text.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class JoinWaitingStrip extends ConsumerStatefulWidget {
+  const JoinWaitingStrip({super.key});
+
+  @override
+  ConsumerState<JoinWaitingStrip> createState() => _JoinWaitingStripState();
+}
+
+class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _answer());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  bool get _waiting {
+    final vault = ref.read(vaultProvider);
+    return vault.isJoiningChange &&
+        vault.material != null &&
+        vault.balance?.totalZat == BigInt.zero;
+  }
+
+  Future<void> _answer() async {
+    if (!_waiting) return;
+    try {
+      await ref.read(joinActionsProvider).step('');
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = ref.watch(vaultProvider);
+    if (!(vault.isJoiningChange &&
+        vault.material != null &&
+        vault.balance?.totalZat == BigInt.zero)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppTappable(
+        onTap: () => context.push('/join-words'),
+        child: const InfoStrip(
+          'Not a signer yet',
+          body:
+              'Waiting for the signers to approve. Your safety words are here.',
+          icon: AppIcons.users,
+        ),
+      ),
     );
   }
 }

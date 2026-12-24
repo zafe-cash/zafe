@@ -276,7 +276,9 @@ approve (the one who leaves is asked too), the money moves to a new address, and
 switches with one tap once the move is 30 blocks deep. Signers who left never help afterwards. A
 change that keeps fewer than the old k signers is refused while something is in the way: the screen
 lists each item (`InTheWayItem`, today an approved payment), what it is and its way out. Several
-changes can be open side by side, so the Signers tab never hides Replace, Remove or Add.
+changes can be open side by side, so the Signers tab keeps Replace, Remove and Add until one is
+approved; from then until this phone has switched (or for a signer who left) they are hidden, as
+core would refuse them.
 
 **Ways in.** Signers tab ▸ a signer's row ▸ Replace / Remove; Signers tab ▸ Add a signer. Every
 later step is reached from the Home card (when it needs this signer), the Home "In progress" row
@@ -288,16 +290,16 @@ Join a vault with the invite.
 | Side | State (`M.stage`, `M.action`) | Reached from | The screen says | The one action |
 |---|---|---|---|---|
 | Proposer | planning | Signers ▸ row menu or Add a signer | who leaves and joins, the "k of n to send" stepper, new address, "moves after k of n approve", words and backups first | **Propose** / **Propose and invite** (unlock first) |
-| Proposer | refused | same screen, after the tap | one alert per item in the way, linked to it | cancel or wait, then Propose again |
+| Proposer | refused | same screen, after the tap | one alert per item in the way beside the button (scrolled into view), linked to it | cancel or wait, then Propose again |
 | Proposer | `waitingForJoiners`, `waitForJoiners` | invite screen ▸ Done; later the change card | "Waiting for 1 to join. Send the invite only to them." | **Show invite** (kept on the phone, else rebuilt from the log); Take back |
 | Signer | `waitForJoiners`, nobody left to join | change page | "Waiting for safety words" | none |
 | Signer | `compareWords` | Home card "Someone joined" ▸ change page | the newcomer's key, tag "Not compared" | **Compare safety words** ▸ words screen: "ask for the words beside <my key>"; **They match** (unlock) / They differ |
 | Signer | They differ | words screen | proposer before the change is formed: removes the stranger; anyone else: "Don't approve. Tell <proposer>: only they can take this change back." | OK |
 | Staying signer | `saveAndBackUp` | change page | "Save your new backup. The vault gets new keys." | **Back up now** (Back up flow, then ready is signed; a failed ready doesn't ask for a second export) |
 | Signer | `waitForOthers` | change page / Home row | "Needs 1 more approval" or "Waiting for 1 more to save a backup", what moves, approve-by day | none; proposer: Take back while `M.can_take_back` |
-| Signer | `approve` | Home card ▸ change page | "Moves when k of n approve", `M.moving_zat` "after the policy's wait" / "at once", `M.left_behind_zat` "stays at the old address for now", approve-by day; alerts: `M.stuck_if_approved_zat` can't be moved, later money can't be moved, every signer must approve | **Approve** (unlock) |
+| Signer | `approve` | Home card ▸ change page | "Moves when k of n approve", `M.moving_zat` "after the policy's wait" / "at once", `M.left_behind_zat` "stays at the old address. What is left there later takes a tap and k approvals to move.", approve-by day; alerts: `M.stuck_if_approved_zat` can't be moved, later money can't be moved, every signer must approve | **Approve** (unlock) |
 | Leaver | `compareWords` / `approve` / `waitForOthers` | same cards | the same, headline "You leave" / "A new signer replaces you", "You would no longer be a signer", no backup step | the same action |
-| Signer | `lapsed` | Home card / Signers card | "Not finished: nothing moved. Its approval was cancelled or ran out of time." | whatever `M.action` says, usually **Approve** again |
+| Signer | `lapsed` | Home card / Signers card | "Not finished: nothing moved. Its approval was cancelled or ran out of time." | **Approve** again when `M.action` says so; with a newcomer core gives no action (CORE-NEEDS 16) and the page says "propose it again" |
 | Signer | `approved` / `waiting` | Home row, Home strip, Signers card | "Vault moves <day>" (or "Approved" before a date), what moves, no new payments | Cancel the change (k of n): opens the cancelling payment |
 | Staying signer | `done`, `follow` | Home card and strip | "The vault moved. It has a new address and new signers." | **Switch to the new vault** (unlock; too early says "Not yet") |
 | Leaver | `done`, `left` | Home strip and row, Signers card | "You left Grants. Your key still opens the old address. Keep your backup." | Remove from this phone |
@@ -306,7 +308,8 @@ Join a vault with the invite.
 | Newcomer | waiting | joining screen | "Your safety words show once <key>, who invited you, has Zafe open." | Leave |
 | Newcomer | words | joining screen | the words with the inviter, large; a row per other signer with that pair's words | **They match** (kept and sent on every poll) / Leave |
 | Newcomer | confirmed | joining screen | "Waiting for the vault. <key> confirms your words on their phone. Keep Zafe open." | Leave |
-| Newcomer | material received | Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
+| Newcomer | material received | the joining screen goes to Home; Home card | "Save your backup to finish joining" | **Back up now**, then ready is sent |
+| Newcomer | has the vault, nothing arrived yet | Home strip "Not a signer yet" ▸ Safety words | every signer's pair of words; the phone keeps answering word checks every 5 s while Home is open | none |
 | Newcomer | ready | joined screen | "You join Grants when its signers approve" | **Open Grants** |
 | Anyone current | late money, movable | Home card | "<amount> arrived at the old address. k of the signers who stayed can move it here." | **Move it here** (unlock, working state, opens the payment made) |
 | Anyone current | late money, stuck | Home alert | "<amount> at an old address can't be moved. It needs k of its signers. Only m stayed." | none |

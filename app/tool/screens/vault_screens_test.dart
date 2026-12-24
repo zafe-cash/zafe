@@ -950,6 +950,7 @@ List<_Case> _cases() => [
     after: (t) => _tap(t, 'They match'),
   ),
   const _Case('joined', '/joined'),
+  const _Case('joining-after', '/join-words', joining: true),
   _Case(
     'home-collecting',
     '/home',
@@ -1135,6 +1136,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   ),
   '/setup': (_) => const JoinChangeScreen(),
   '/joined': (_) => const JoinedScreen(),
+  '/join-words': (_) => const JoinChangeScreen(after: true),
   '/spending-policy': (_) => const SpendingPolicyScreen(),
   '/spending-policy/edit': (s) =>
       PolicyEditorScreen(turnOff: s.uri.queryParameters['off'] == '1'),

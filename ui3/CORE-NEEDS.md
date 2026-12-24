@@ -51,14 +51,12 @@ line it replaces is given.
 14. **Which words the newcomer confirms.** `join_step` checks only the proposer's pair. The
     newcomer's screen shows every signer's pair so each can compare, but its one button confirms
     the proposer's only.
-15. **Words after the vault has formed (blocks a change).** The newcomer's half of each pair runs
-    only inside `join_step`, which the app calls while the joining screen is open. Once the proposer
-    confirms, the newcomer gets the vault and leaves that screen; a signer who had not compared by
-    then sees "Waiting for safety words" for good, and with too few compared the change can't reach
-    k. Needed: either the newcomer's phone keeps answering after it has the vault (a call that is
-    safe to repeat, and its words list), or core tells the proposer who has not compared yet so the
-    screen can say "confirm last". Not built in the app: it is unclear whether `join_step` may be
-    called again after `Formed`.
+15. **Words after the vault has formed.** The newcomer's half of each pair runs only inside
+    `join_step`. The app now keeps calling it (empty words) from Home every 5 s while the new vault
+    holds nothing, and shows the pairs on a "Safety words" screen, so a signer who compares late
+    still can while the newcomer's app is open. Unverified on a device. Core could say who has not
+    compared yet (for the proposer's and the newcomer's screens) and whether calling `join_step`
+    after `Formed` is meant to be supported.
 16. **A lapsed change with a newcomer can't be approved again.** `changes_of` reads room candidates
     only while gathering or formed, so in `Lapsed` every joiner reads `confirmed_by_me = false` and
     the action is `WaitForJoiners`. The page then says "To go ahead, propose it again."

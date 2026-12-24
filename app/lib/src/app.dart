@@ -340,6 +340,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(path: '/joined', pageBuilder: (_, _) => page(const JoinedScreen())),
     GoRoute(
+      path: '/join-words',
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: JoinChangeScreen(after: true))),
+    ),
+    GoRoute(
       path: '/signers/change',
       pageBuilder: (_, state) => page(
         ChangePlanScreen(
@@ -515,6 +520,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/vault-protection',
         '/spending-policy',
         '/joined',
+        '/join-words',
         '/vaults',
         '/export',
         '/activity',

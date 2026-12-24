@@ -2,7 +2,8 @@ import '../../rust/api/members.dart' as rust_members;
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
-import '../signers/join_change_screen.dart' show JoinBackupCard;
+import '../signers/join_change_screen.dart'
+    show JoinBackupCard, JoinWaitingStrip;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -419,6 +420,7 @@ class HomeView extends ConsumerWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
                       const JoinBackupCard(),
+                      const JoinWaitingStrip(),
                       if (held case final change?) ...[
                         AppTappable(
                           onTap: () =>

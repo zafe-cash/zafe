@@ -220,7 +220,15 @@ class MemberChangeActions {
       lightwalletdUrl: _url,
     );
     if (next == null) return false;
+    final me = _ref.read(vaultProvider).myKeyHex;
+    final saved = _ref
+        .read(memberChangesProvider)
+        .changes
+        .any(
+          (c) => c.stage == rust.MemberChangeStage.done && c.ready.contains(me),
+        );
     await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
+    if (!saved) await VaultSummaries.write(id, backedUp: false);
     await _changed();
     unawaited(_ref.read(vaultProvider.notifier).sync());
     return true;

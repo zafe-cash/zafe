@@ -212,8 +212,13 @@ ChangePageModel changePage(ChangeInput input) {
       ),
     ChangeStep(
       'Approve',
-      detail: '${c.approvals.length} of $k approved',
-      done: me != null && c.approvals.contains(me),
+      detail: c.stage == rust.MemberChangeStage.lapsed
+          ? null
+          : '${c.approvals.length} of $k approved',
+      done:
+          c.stage != rust.MemberChangeStage.lapsed &&
+          me != null &&
+          c.approvals.contains(me),
     ),
   ];
   final callOff = ChangeButton(

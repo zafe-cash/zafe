@@ -114,6 +114,35 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('newcomer: with the vault it still shows every pair of words', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpRoute(
+      tester,
+      location: '/join-words',
+      routes: {'/join-words': (_) => const JoinChangeScreen(after: true)},
+      size: const Size(600, 2800),
+      overrides: [
+        ...vaultOverrides(
+          items: const [],
+          calls: [],
+          changes: false,
+          vault: JoiningVaultState(),
+        ),
+        ...homeOverrides(),
+        ...joinOverrides(),
+      ],
+    );
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Not a signer yet'));
+    expect(shown, contains('regular fancy about business'));
+    expect(shown, contains('ocean timber lamp verify'));
+    expect(find.text('They match'), findsNothing);
+    await _close(tester);
+  });
+
   testWidgets('leaver: asked to approve like the others, told they leave', (
     tester,
   ) async {
