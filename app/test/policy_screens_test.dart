@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -302,4 +304,54 @@ void main() {
     await settleTaps(tester);
     expect(calls, isEmpty);
   });
+
+  testWidgets('an older quote that answers late never replaces the newer', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    final slow = _SlowQuotes();
+    await pumpRoute(
+      tester,
+      location: '/spending-policy/edit',
+      size: const Size(600, 2600),
+      routes: {
+        '/spending-policy/edit': (_) => const PolicyEditorScreen(),
+        '/spending-policy': (_) => const Text('POLICY ROUTE'),
+      },
+      overrides: [
+        ...vaultOverrides(items: const [], calls: calls, policy: _info()),
+        policyActionsProvider.overrideWith((Ref ref) => slow),
+      ],
+    );
+    await settleTaps(tester);
+    await tester.enterText(find.byType(TextField), '200');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.enterText(find.byType(TextField), '20');
+    await tester.pump(const Duration(milliseconds: 400));
+    slow.answer('20/7/1', null);
+    await settleTaps(tester);
+    slow.answer('200/7/1', heightAt(goesOut));
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Applies when 2 of 3 approve'));
+    expect(shown, isNot(contains('Looser')));
+  });
+}
+
+class _SlowQuotes implements PolicyActions {
+  final _waiting = <String, Completer<rust.PolicyChangeQuote>>{};
+
+  void answer(String name, int? startsAt) => _waiting[name]!.complete(
+    rust.PolicyChangeQuote(startsAtHeight: startsAt, approveByHeight: startsAt),
+  );
+
+  @override
+  Future<rust.PolicyChangeQuote> quote(SpendingPolicy? policy) =>
+      (_waiting[_Actions._name(policy)] = Completer()).future;
+
+  @override
+  Future<String> propose(SpendingPolicy? policy) async => 'new';
+
+  @override
+  Future<void> approve(String changeId) async {}
 }

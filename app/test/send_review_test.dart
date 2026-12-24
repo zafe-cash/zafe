@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,5 +127,37 @@ void main() {
     await tester.tap(find.text('Finish cancelling the last payment first'));
     await settleTaps(tester);
     expect(find.text('PAYMENT c1'), findsOneWidget);
+  });
+
+  testWidgets('a second tap while proposing proposes nothing more', (
+    tester,
+  ) async {
+    final hold = Completer<void>();
+    final calls = <String>[];
+    await pumpRoute(
+      tester,
+      location: '/send',
+      routes: _routes(12.5),
+      size: const Size(600, 2400),
+      overrides: [
+        ...vaultOverrides(
+          items: const [],
+          calls: calls,
+          quote: quoteOf(),
+          holdPropose: hold,
+        ),
+        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+      ],
+    );
+    await settleTaps(tester);
+    await tester.tap(find.text('Propose and approve'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.textContaining('Building'), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(calls, ['unlock', 'propose 1']);
+    hold.complete();
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 1']);
+    expect(find.text('PAYMENT new'), findsOneWidget);
   });
 }

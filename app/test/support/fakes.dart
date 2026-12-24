@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +27,7 @@ import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/zec_price_provider.dart';
 import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -37,8 +39,20 @@ const vaultId =
     '7b2e9c41d0a8f3e6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2';
 
 class FakeVaultState extends VaultState {
-  FakeVaultState({this.total = 142.3748, this.held = 0, DateTime? at})
-    : at = at ?? now;
+  FakeVaultState({
+    this.total = 142.3748,
+    this.held = 0,
+    DateTime? at,
+    this.error,
+  }) : at = at ?? now;
+
+  final Object? error;
+
+  @override
+  Object? get syncError => error;
+
+  @override
+  Map<String, DateTime> get syncedAt => {vaultId: at};
 
   final num total;
   final num held;
@@ -77,8 +91,21 @@ class FakeVaultState extends VaultState {
 }
 
 class FakeVault extends VaultNotifier {
-  FakeVault(this.fake);
+  FakeVault(this.fake, {this.created});
   final VaultState fake;
+  final List<rust.SpendingPolicy?>? created;
+
+  @override
+  Future<void> createVault({
+    required String name,
+    required int threshold,
+    required int members,
+    int expiryDays = 7,
+    String myName = '',
+    String? relayUrl,
+    String? createToken,
+    rust.SpendingPolicy? policy,
+  }) async => created?.add(policy);
 
   @override
   VaultState build() => fake;
@@ -91,14 +118,22 @@ class FakeVault extends VaultNotifier {
 }
 
 class RecordingProposals extends ProposalsNotifier {
-  RecordingProposals(this.items, this.calls, {this.failCancel, this.after});
+  RecordingProposals(
+    this.items,
+    this.calls, {
+    this.failCancel,
+    this.after,
+    this.error,
+  });
+  final Object? error;
   final List<rust.ProposalInfo> items;
   final List<String> calls;
   final Object? failCancel;
   final List<rust.ProposalInfo> Function(String call)? after;
 
   @override
-  ProposalsState build() => ProposalsState(items: items, loaded: true);
+  ProposalsState build() =>
+      ProposalsState(items: items, loaded: true, error: error);
 
   @override
   Future<void> refresh() async {}
@@ -140,8 +175,12 @@ class RecordingProposals extends ProposalsNotifier {
       nextQuote ?? quoteOf();
 
   @override
+  Completer<void>? holdPropose;
+
+  @override
   Future<String> proposePayment(List<rust.PaymentInput> payments) async {
     calls.add('propose ${payments.length}');
+    await holdPropose?.future;
     return 'new';
   }
 }
@@ -231,13 +270,25 @@ List<Override> vaultOverrides({
   bool allowUnlock = true,
   List<rust.ProposalInfo> Function(String call)? after,
   rust.PaymentQuote? quote,
+  Completer<void>? holdPropose,
   DateTime? clockNow,
+  Object? relayError,
+  List<rust.SpendingPolicy?>? created,
 }) => [
-  vaultProvider.overrideWith(() => FakeVault(vault ?? FakeVaultState())),
+  vaultProvider.overrideWith(
+    () => FakeVault(vault ?? FakeVaultState(), created: created),
+  ),
   proposalsProvider.overrideWith(
     () =>
-        RecordingProposals(items, calls, failCancel: failCancel, after: after)
-          ..nextQuote = quote,
+        RecordingProposals(
+            items,
+            calls,
+            failCancel: failCancel,
+            after: after,
+            error: relayError,
+          )
+          ..nextQuote = quote
+          ..holdPropose = holdPropose,
   ),
   privacyModeProvider.overrideWith(FakePrivacy.new),
   signerNamesProvider.overrideWithValue(names),
@@ -325,6 +376,23 @@ class FakeApi implements RustLibApi {
   );
 
   @override
+  bool crateApiLinkIsLinkCode({required String text}) => false;
+
+  @override
+  rust.InviteInfo crateApiVaultParseInvite({required String invite}) {
+    if (!invite.startsWith('zafe')) throw StateError('not an invite');
+    return rust.InviteInfo(
+      vaultId: vaultId,
+      name: 'Grants',
+      threshold: 2,
+      members: 3,
+      creatorHex: maya,
+      relayUrl: 'https://relay.zafe.cash',
+      policy: policy50,
+    );
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName.toString();
     if (name.contains('WatchVault')) return const Stream<Never>.empty();
@@ -397,3 +465,9 @@ List<Override> homeOverrides() => [
   notificationsEnabledProvider.overrideWith((ref) async => true),
   hasScreenLockProvider.overrideWith((ref) async => true),
 ];
+
+const offlineError = ZafeError(
+  kind: ZafeErrorKind.network,
+  message: 'no route',
+  endpoint: ZafeEndpoint.none,
+);
