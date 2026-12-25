@@ -46,11 +46,12 @@ Today's flow: create, invite, join, compare four words, done. What differs:
   differ, before any key is used.
 - The creator picks the network, the first block, how long payments stay open and the policy; the invite
   carries them. A joiner refuses a first block more than 100 blocks above the tip.
-- Every member signs one description of the vault: members, keys, k, policy hash, spending policy and the
-  other settings. Its hash is the vault ID that policy changes and later keys are signed for. The creator
+- Every member signs one description of the vault: members, keys, k, the ZIP 48 policy identifier, the
+  address commitment, spending policy and the other settings. Its hash is the vault ID that policy changes and later keys are signed for. The creator
   writes it as the first log entry, and only then sends the log key.
-- Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares the full policy
-  hash with the others.
+- Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares two full 32-byte
+  values with the others: the policy identifier, which covers k, n, the network and each member's seed
+  fingerprint, account and place but no key, and the address commitment, which covers k and every key.
 - ZIP 48 doesn't allow showing the address until the member has confirmed k and n and has a backup of the
   policy. So "Back up" comes before Receive, on that member's phone only. Nobody waits for anyone else's
   backup.
@@ -451,10 +452,10 @@ builds PQ inputs as final, so setting `lock_time` alone gives a payment that can
 error. The app replaces each input with a non-final one (`pq_inputs_mut`, `PqInput::parse`) before the
 PCZT is created; signers and the final transaction are both checked for it. Tested offline on the released
 crates. Reported as librustzcash#3825. Useful but not needed:
-librustzcash#3777, #3783.
+librustzcash#3783. Zafe writes ZIP 48's policy encoding and identifier (zips#1590, merged 2026-12-22) itself
+until a `zcash_keys` release has both (librustzcash#3777, #3852).
 
-**Before mainnet:** the Bonsai audit is published, ZIP 48's open change (zips#1590) is settled, and a
-vault has been opened from its backup file without Zafe's server.
+**Before mainnet:** the Bonsai audit is published and a vault has been opened from its backup file without Zafe's server.
 
 ## 11. Messages, log and server
 

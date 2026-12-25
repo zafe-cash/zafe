@@ -125,7 +125,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       that server is promoted. Keep the old server running until the old vaults are empty.
 - [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
       ths#479.
-- [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
+- [ ] Waits on others: the Bonsai audit. Useful: librustzcash#3783, and a `zcash_keys` release with #3777 (merged) and
+      #3852 (open), which replaces our own ZIP 48 policy encoding and identifier (`zafe-bonsai/src/vault.rs`). Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
 
 ## Now: relay moves (merged 2026-10-27)
 

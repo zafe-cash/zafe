@@ -262,8 +262,7 @@ PCZT is created; signers and the final transaction are both checked for it. Test
 crates. Reported as librustzcash#3825. Useful but not needed:
 librustzcash#3777, #3783.
 
-**Before mainnet:** the Bonsai audit is published, ZIP 48's open change (zips#1590) is settled, and a
-vault has been opened from its backup file without Zafe's server.
+**Before mainnet:** the Bonsai audit is published and a vault has been opened from its backup file without Zafe's server.
 
 ## 11. Left out, and why
 

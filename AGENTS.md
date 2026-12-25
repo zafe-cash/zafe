@@ -21,6 +21,10 @@ cargo fmt --all && cargo clippy --workspace --all-targets     # must be clean
 CARGO_TARGET_DIR=target/stable-check cargo +stable clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
+# Bonsai keys, addresses and payments rebuilt in Python from the ZIPs (stdlib only, under a minute).
+# After a change to what vaults or payments look like: `--write`, then read the diff of the vectors
+python3 scripts/check_bonsai_vectors.py
+
 # Three `zafe` processes, a relay and NU8 regtest (offset 30500). Needs the NU8 build of `ths`: `THS`,
 # `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only
 scripts/vault-e2e.sh
@@ -288,6 +292,9 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `ChangeMessage::{Over, Done, Name}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
+  2026-12-25, ZIP 48's `start` and policy identifier (`VaultDescriptor.policy_id` and `commitment` replace
+  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 3, `SETUP_MESSAGE` 2 and
+  `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them apart.
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
@@ -720,7 +727,11 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `tests/data/old_phone_0131.json` (test keys only). `ZAFE_BRIDGE_LIB=<librust_lib_zafe.so> flutter test
   test/old_vault_test.dart` runs the app on it with the real bridge; without it a fake one.
 - **Bonsai multisig** (ZIP 48 rev 1, draft): the released crates have the policy, its PCZT check, signing
-  and finalizing. The audit and zips#1590 are open.
+  and finalizing. The audit is open. ZIP 48's policy encoding and identifier (zips#1590, merged 2026-12-22) are
+  ours, in `zafe-bonsai/src/vault.rs`: drop them once a `zcash_keys` release has `PqWalletPolicy::identifier`
+  (librustzcash#3777, merged) and `PolicyExport` (#3852, open); `check_bonsai_vectors.py` must still pass.
+- **The policy identifier covers no keys**: never look a vault up, compare or sign by it alone. What binds
+  the keys is `VaultDescriptor.commitment` and the descriptor's hash (every `KeyRecord`, keys ahead too).
 
 - **NU7**: active on testnet since 4,465,026 (branch id `0x77190AD9`); mainnet at
   3,543,405.
