@@ -38,18 +38,32 @@ abstract class NoticeBoard {
 }
 
 class SystemNoticeBoard implements NoticeBoard {
-  const SystemNoticeBoard({this.isLocked = _never});
+  const SystemNoticeBoard({this.isLocked = _never, bool? isWindows})
+    : _saysWindows = isWindows;
 
   final bool Function() isLocked;
+  final bool? _saysWindows;
+
+  static final _upOnWindows = <int>{};
+
+  bool get _isWindows => _saysWindows ?? Platform.isWindows;
 
   static bool _never() => false;
 
   static bool get _isPhone => Platform.isAndroid || Platform.isIOS;
 
   @override
-  Future<void> show(String vaultId, Notice notice, {bool isSilent = false}) {
+  Future<void> show(
+    String vaultId,
+    Notice notice, {
+    bool isSilent = false,
+  }) async {
+    if (_isWindows) {
+      if (isSilent) return;
+      _upOnWindows.add(noticeId(vaultId, notice.item));
+    }
     final text = shownText(notice, onLockedScreen: _isPhone || isLocked());
-    return localNotifications.show(
+    await localNotifications.show(
       id: noticeId(vaultId, notice.item),
       title: text.title,
       body: text.body.isEmpty ? null : text.body,
@@ -71,6 +85,16 @@ class SystemNoticeBoard implements NoticeBoard {
           presentSound: !isSilent,
           interruptionLevel: isSilent ? InterruptionLevel.passive : null,
         ),
+        macOS: DarwinNotificationDetails(
+          presentSound: !isSilent,
+          interruptionLevel: isSilent ? InterruptionLevel.passive : null,
+        ),
+        linux: LinuxNotificationDetails(
+          suppressSound: isSilent,
+          urgency: isSilent
+              ? LinuxNotificationUrgency.low
+              : LinuxNotificationUrgency.normal,
+        ),
       ),
       payload: notificationPayload(vaultId, notice.item),
     );
@@ -78,8 +102,18 @@ class SystemNoticeBoard implements NoticeBoard {
 
   @override
   Future<Set<int>> showing() async {
-    if (!_isPhone) return const {};
+    if (_isWindows) return {..._upOnWindows};
     try {
+      if (Platform.isLinux) {
+        return {
+          ...?(await localNotifications
+                  .resolvePlatformSpecificImplementation<
+                    LinuxFlutterLocalNotificationsPlugin
+                  >()
+                  ?.getSystemIdMap())
+              ?.keys,
+        };
+      }
       return {
         for (final n in await localNotifications.getActiveNotifications())
           ?n.id,
@@ -90,7 +124,11 @@ class SystemNoticeBoard implements NoticeBoard {
   }
 
   @override
-  Future<void> remove(int id) => localNotifications.cancel(id: id);
+  Future<void> remove(int id) async {
+    if (!_isWindows) return localNotifications.cancel(id: id);
+    _upOnWindows.remove(id);
+    if (_upOnWindows.isEmpty) await localNotifications.cancelAll();
+  }
 }
 
 NoticeBoard noticeBoard = const SystemNoticeBoard();

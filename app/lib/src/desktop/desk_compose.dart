@@ -321,11 +321,12 @@ extension _DeskCompose on _SendScreenState {
         later: 'Cancel',
       );
       if (skips == null || !mounted) return;
-      if (skips)
+      if (skips) {
         take = [
           for (final p in payments)
             if (!isHere(p)) p,
         ];
+      }
     }
     final room = kMaxRecipients - here.length;
     if (take.length > room) {

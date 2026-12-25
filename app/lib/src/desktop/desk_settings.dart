@@ -122,6 +122,16 @@ class _DeskSettings extends ConsumerWidget {
                   onTap: open,
                 ),
               ),
+              if (appLock != AppLockDelay.off || usesSealedStore)
+                _DeskRow(
+                  label: kLockHintLabel,
+                  trailing: DeskSwitch(
+                    value: ref.watch(lockHintProvider).value ?? true,
+                    label: kLockHintLabel,
+                    onChanged: (v) =>
+                        ref.read(lockHintProvider.notifier).set(v),
+                  ),
+                ),
               if (hasDesktopTray)
                 _DeskRow(
                   label: 'Keep running when closed',

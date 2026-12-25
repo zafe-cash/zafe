@@ -1,7 +1,8 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/notifications/notice_board.dart';
 import 'package:zafe/src/notifications/notice_route.dart';
@@ -33,6 +34,7 @@ VaultFacts _facts({
   bool hide = false,
   bool hasClock = true,
   int? seatSince,
+  bool isLinked = false,
 }) => VaultFacts(
   proposals: proposals,
   policy: policy == null
@@ -48,7 +50,16 @@ VaultFacts _facts({
   vaultName: 'Grants',
   hideAmounts: hide,
   seatSince: seatSince,
+  isLinked: isLinked,
 );
+
+class _Windows extends FlutterLocalNotificationsPlatform {
+  _Windows(this.calls);
+  final List<String> calls;
+
+  @override
+  Future<void> cancelAll() async => calls.add('cancelAll');
+}
 
 class _Phone {
   Told? told;
@@ -822,5 +833,78 @@ void main() {
     for (final item in ['linked-computers', 'linked-computers:own']) {
       expect(routeOfNotice(item), (tab: '/signers', page: '/linked-computers'));
     }
+  });
+
+  group('a linked computer', () {
+    Notice says(VaultFacts facts) => itemsNow(facts).single.notice!;
+
+    test('says who asks and to approve on the phone', () {
+      final n = says(
+        _facts(proposals: [proposal('p', author: maya)], isLinked: true),
+      );
+      expect(
+        n.full.body,
+        '${memberLabel(maya, me: me, names: _names)} asks to send 1.5 TAZ '
+        'to $_short. Approve on your phone.',
+      );
+      expect(n.locked.body, 'Approve on your phone.');
+    });
+
+    test('never says it can send, cancel or approve here', () {
+      final facts = [
+        _facts(
+          proposals: [
+            proposal(
+              'p',
+              stage: ProposalStage.waiting,
+              sendsAtHeight: tipHeight + 3 * _day,
+              oneMemberCancels: true,
+            ),
+          ],
+          isLinked: true,
+        ),
+        _facts(
+          proposals: [
+            proposal('p', stage: ProposalStage.approved, isMine: true),
+          ],
+          isLinked: true,
+        ),
+      ];
+      expect(says(facts.first).locked.body, 'You can cancel it on your phone.');
+      expect(says(facts.last).locked.body, 'Send it on your phone.');
+    });
+
+    test('a change of signers waits on the phone until approved there', () {
+      final open = change('c');
+      final n = says(_facts(changes: [open], isLinked: true));
+      expect(n.locked.title, 'A signer change needs you');
+      expect(n.locked.body, 'Open Zafe on your phone.');
+      expect(
+        itemsNow(_facts(changes: [open])).single.notice,
+        isNull,
+        reason: 'the phone\'s own rules stay as they are',
+      );
+    });
+  });
+
+  test('on Windows the notices go away once the last one is settled', () async {
+    final calls = <String>[];
+    FlutterLocalNotificationsPlatform.instance = _Windows(calls);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const board = SystemNoticeBoard(isWindows: true);
+    Notice n(String item) => Notice(
+      item,
+      locked: const NoticeText('A'),
+      full: const NoticeText('B'),
+    );
+    await board.show('v', n('a'));
+    await board.show('v', n('b'));
+    await board.show('v', n('b'), isSilent: true);
+    expect(await board.showing(), hasLength(2));
+    await board.remove(noticeId('v', 'a'));
+    expect(calls, isEmpty);
+    await board.remove(noticeId('v', 'b'));
+    expect(calls, ['cancelAll']);
   });
 }

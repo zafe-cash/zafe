@@ -119,10 +119,33 @@ void main() {
     }
     await _emit('icon_legacy', 256, 'linux/runner/resources/app_icon.png');
     await _emit('icon_legacy', 64, 'assets/tray/tray_icon.png');
+    await _write(await _withDot(64), 'assets/tray/tray_icon_dot.png');
+    for (final px in [16, 24, 32, 48, 64]) {
+      await _write(await _withDot(px), 'build/brand_desktop/icon_dot_$px.png');
+    }
 
     await _write(await _sheet(), 'build/brand_preview/brand_sheet.png');
     stdout.writeln('Preview: build/brand_preview/brand_sheet.png');
   });
+}
+
+Future<ui.Image> _withDot(int px) async {
+  final info = await _load('icon_legacy');
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final box = Offset.zero & Size.square(px.toDouble());
+  canvas
+    ..saveLayer(box, Paint())
+    ..save()
+    ..scale(px / info.size.width)
+    ..drawPicture(info.picture)
+    ..restore();
+  final at = Offset(px * 0.76, px * 0.24);
+  canvas
+    ..drawCircle(at, px * 0.25, Paint()..blendMode = BlendMode.clear)
+    ..drawCircle(at, px * 0.18, Paint()..color = const Color(0xFF2FC4B5))
+    ..restore();
+  return recorder.endRecording().toImageSync(px, px);
 }
 
 Future<ui.Image> _sheet() async {

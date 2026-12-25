@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/app.dart';
 import 'package:zafe/src/core/platform/desktop_window.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
 import 'package:zafe/src/core/storage/zafe_paths.dart';
 import 'package:zafe/src/notifications/notice_board.dart';
 import 'package:zafe/src/notifications/notices.dart';
@@ -16,6 +17,9 @@ import 'package:zafe/src/notifications/told_store.dart';
 import 'package:zafe/src/notifications/vault_watch.dart' show notificationTaps;
 import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart' show kActiveVaultKey;
+import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' show MyVote, ProposalStage;
 
 import 'support/old_phone.dart';
 import 'support/proposals.dart';
@@ -37,7 +41,18 @@ class _Shown extends LinuxFlutterLocalNotificationsPlugin {
     String? body,
     LinuxNotificationDetails? notificationDetails,
     String? payload,
-  }) async => titles.add('$title $body');
+  }) async {
+    titles.add('$title $body');
+    up[id] = id;
+  }
+
+  final up = <int, int>{};
+
+  @override
+  Future<void> cancel({required int id}) async => up.remove(id);
+
+  @override
+  Future<Map<int, int>> getSystemIdMap() async => up;
 }
 
 const _tray = 'hidden to the tray';
@@ -67,11 +82,15 @@ void main() {
   late OldPhone computer;
   var isFocused = true;
   final windowCalls = <String>[];
+  final trayIcons = <String>[];
+  late final _Shown shown;
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
     computer = await OldPhone.start();
-    FlutterLocalNotificationsPlatform.instance = _Shown(computer.notified);
+    FlutterLocalNotificationsPlatform.instance = shown = _Shown(
+      computer.notified,
+    );
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('window_manager'),
       (call) async {
@@ -85,7 +104,12 @@ void main() {
     );
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('tray_manager'),
-      (_) async => null,
+      (call) async {
+        if (call.method == 'setIcon') {
+          trayIcons.add('${(call.arguments as Map)['iconPath']}');
+        }
+        return null;
+      },
     );
   });
   tearDownAll(() => computer.dispose());
@@ -126,7 +150,10 @@ void main() {
     ], focused: true);
   }
 
-  Future<ProviderContainer> open(WidgetTester tester) async {
+  Future<ProviderContainer> open(
+    WidgetTester tester, {
+    bool isLinked = false,
+  }) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
@@ -139,7 +166,11 @@ void main() {
         vaults: [],
         active: 'new',
         alsoNew: true,
-        prefs: {kKeepRunningKey: true},
+        alsoLinked: isLinked,
+        prefs: {
+          kKeepRunningKey: true,
+          if (isLinked) kActiveVaultKey: linkedVaultId,
+        },
       );
       return computer.launch();
     }))!;
@@ -235,6 +266,86 @@ void main() {
     await settle(tester);
     await leave(tester, 'behind another window');
     expect(await check(tester), isEmpty);
+    await close(tester, container);
+  });
+
+  testWidgets('a linked computer tells of a request and where to approve it', (
+    tester,
+  ) async {
+    final container = await open(tester, isLinked: true);
+    await leave(tester, 'behind another window');
+    computer.api.proposals = [proposal('p1')];
+    final told = await check(tester);
+    expect(
+      told.where((t) => t.startsWith('Linked fund: ')).single,
+      endsWith('Approve on your phone.'),
+    );
+    expect(told.where((t) => t.startsWith('New fund: ')), hasLength(1));
+    await close(tester, container);
+  });
+
+  testWidgets('locked, a linked computer names no vault and no amount', (
+    tester,
+  ) async {
+    final container = await open(tester, isLinked: true);
+    container.read(appLockedProvider.notifier).lock();
+    computer.api.proposals = [proposal('p1')];
+    final told = await check(tester);
+    expect(
+      told,
+      contains('A payment needs your approval Approve on your phone.'),
+    );
+    for (final text in told) {
+      expect(text, isNot(anyOf(contains('fund'), contains('1.5'))));
+    }
+    await close(tester, container);
+  });
+
+  testWidgets('a settled notice is taken away, and the dot with it', (
+    tester,
+  ) async {
+    final container = await open(tester);
+    await tester.runAsync(DesktopWindow.instance.start);
+    await leave(tester, 'behind another window');
+    shown.up.clear();
+    computer.api.proposals = [proposal('p1'), proposal('p2')];
+    await check(tester);
+    expect(shown.up, hasLength(2));
+    expect(trayIcons.last, contains('tray_icon_dot.'));
+    computer.api.proposals = [
+      proposal('p1', myVote: MyVote.approved),
+      proposal('p2'),
+    ];
+    await check(tester);
+    expect(shown.up.keys, [noticeId(newVaultId, 'p2')]);
+    expect(trayIcons.last, contains('tray_icon_dot.'));
+    computer.api.proposals = [
+      proposal('p1', stage: ProposalStage.cancelled, canceller: 'aa'),
+      proposal('p2', myVote: MyVote.approved),
+    ];
+    await check(tester);
+    expect(shown.up, isEmpty);
+    expect(trayIcons.last, contains('tray_icon.'));
+    await close(tester, container);
+  });
+
+  testWidgets('once unlinked, nothing waits here and nothing is told', (
+    tester,
+  ) async {
+    final container = await open(tester, isLinked: true);
+    await leave(tester, 'behind another window');
+    computer.api.linkedFails = const ZafeError(
+      kind: ZafeErrorKind.unlinked,
+      message: '',
+      endpoint: ZafeEndpoint.relay,
+    );
+    addTearDown(() => computer.api.linkedFails = null);
+    computer.api.proposals = [proposal('p1', myVote: MyVote.approved)];
+    expect(await check(tester), isEmpty);
+    expect(
+      (await tester.runAsync(() => VaultSummaries.anyWaiting([linkedVaultId]))),
+      isFalse,
+    );
     await close(tester, container);
   });
 

@@ -25,6 +25,7 @@ import '../providers/vault_provider.dart' show kActiveVaultKey;
 import '../core/config/endpoints.dart';
 import '../rust/api/app.dart' show initStorage;
 import '../rust/api/link.dart' as rust_link;
+import '../rust/api/linked.dart' as rust_linked;
 import '../rust/api/members.dart' as rust_members;
 import '../features/link/link_records.dart';
 import '../rust/api/tor.dart';
@@ -104,6 +105,7 @@ Future<void> initVaultNotifications() async {
   if (launch?.didNotificationLaunchApp ?? false) {
     notificationTaps.value = launch!.notificationResponse?.payload;
   }
+  if (Platform.isWindows) await localNotifications.cancelAll();
 }
 
 Future<bool> notificationsEnabled() async =>
@@ -125,6 +127,13 @@ Future<bool> requestNotifications() async {
 
 Future<void> startVaultWatch({bool askPermission = true}) async {
   if (askPermission) await requestNotifications();
+  if (Platform.isMacOS) {
+    await localNotifications
+        .resolvePlatformSpecificImplementation<
+          MacOSFlutterLocalNotificationsPlugin
+        >()
+        ?.requestPermissions(alert: true, badge: true, sound: true);
+  }
   if (Platform.isAndroid) {
     await Workmanager().initialize(workmanagerDispatcher);
     await Workmanager().registerPeriodicTask(
@@ -435,6 +444,10 @@ Future<void> _logBackgroundError(
         ZafeErrorKind.network,
         ZafeErrorKind.networkTimeout,
         ZafeErrorKind.torConnecting,
+        ZafeErrorKind.unlinked,
+        ZafeErrorKind.notLinkedHere,
+        ZafeErrorKind.linkedVaultMoved,
+        ZafeErrorKind.linkedVaultChanged,
       }.contains(error.kind)) {
     return;
   }
@@ -466,7 +479,7 @@ Future<void> _check(String? skipVaultId) async {
   final hideAmounts = prefs.getBool(kPrivacyModeKey) ?? false;
   for (final v in vaults) {
     if (v.id == skipVaultId) continue;
-    if (v.ready) {
+    if (v.ready || v.linked) {
       await _checkVault(v, hideAmounts, prefs);
     } else if (v.identity != null && v.invite != null) {
       await (isJoinInvite(v.invite) ? _checkJoin : _checkSetup)(v);
@@ -548,14 +561,19 @@ Future<void> _checkVault(
 ) async {
   try {
     final seeds = v.identity!;
-    final material = v.material!;
+    final material = v.material;
+    final view = v.linked ? v.view : null;
     final source = rust.VaultSource(
-      kind: rust.VaultSourceKind.member,
+      kind: view == null
+          ? rust.VaultSourceKind.member
+          : rust.VaultSourceKind.linked,
       seeds: seeds,
-      bytes: material,
+      bytes: view ?? material!,
     );
     final lightwalletdUrl = ZafeEndpoints.fromPrefs(prefs).lightwalletdUrl;
-    final summary = rust_vault.vaultSummary(material: material);
+    final summary = view == null
+        ? rust_vault.vaultSummary(material: material!)
+        : rust_linked.linkedVaultSummary(view: view);
     debugPrint('vault check: ${summary.name}');
 
     rust.Balance? balance;
@@ -606,8 +624,10 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
-    final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
-    if (log.updatedMaterial case final updated?) {
+    final log = view == null
+        ? await rust_log.loadVaultLog(seeds: seeds, material: material!)
+        : await rust_linked.loadLinkedVaultLog(seeds: seeds, view: view);
+    if (log.updatedMaterial case final updated? when view == null) {
       await ZafeSecureStore.instance.writeMaterial(v.id, updated);
     }
     List<rust.ProposalInfo> proposals;
@@ -622,6 +642,7 @@ Future<void> _checkVault(
         VaultFacts(
           vaultName: vaultName,
           hideAmounts: hideAmounts,
+          isLinked: view != null,
           unapproved: unapproved,
         ),
       );
@@ -645,6 +666,9 @@ Future<void> _checkVault(
     } catch (e) {
       debugPrint('member changes read failed: ${describeError(e)}');
     }
+    final me = view == null
+        ? rust_vault.identityPublicKey(seeds: seeds)
+        : rust_linked.linkedVaultInfo(view: view).ownerHex;
     await VaultSummaries.write(
       v.id,
       actionable: actionableCount(
@@ -652,6 +676,7 @@ Future<void> _checkVault(
         height: balance?.height,
         policy: policy,
         changes: changes ?? const [],
+        phoneOf: view == null ? null : me,
       ),
     );
 
@@ -659,7 +684,6 @@ Future<void> _checkVault(
       shared: {for (final n in log.sharedNames) n.keyHex: n.name},
       local: await MemberNames.read(v.id),
     );
-    final me = rust_vault.identityPublicKey(seeds: seeds);
     final clock = ChainClock.of(balance);
     await tellVault(
       v.id,
@@ -675,6 +699,7 @@ Future<void> _checkVault(
         vaultName: vaultName,
         hideAmounts: hideAmounts,
         seatSince: seatSince,
+        isLinked: view != null,
       ),
     );
     try {
@@ -687,11 +712,13 @@ Future<void> _checkVault(
           ),
           vaultName: vaultName,
           hideAmounts: hideAmounts,
+          isLinked: view != null,
         ),
       );
     } catch (e) {
       debugPrint('late coins read failed: ${describeError(e)}');
     }
+    if (view != null) return;
     try {
       await registerChangeRooms(
         v.id,
@@ -709,6 +736,9 @@ Future<void> _checkVault(
       debugPrint('link check failed for ${v.id}: ${describeError(e)}');
     }
   } catch (e, st) {
+    if (e is ZafeError && e.kind == ZafeErrorKind.unlinked) {
+      await VaultSummaries.write(v.id, actionable: 0);
+    }
     debugPrint('vault check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('vault', e, st);
   }

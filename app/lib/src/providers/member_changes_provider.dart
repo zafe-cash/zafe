@@ -71,6 +71,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
         late: state.late,
         clock: ChainClock.of(vault.balance),
         me: vault.myKeyHex,
+        isLinked: vault.isLinked,
       ),
     );
   }

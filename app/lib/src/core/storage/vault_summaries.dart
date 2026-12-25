@@ -31,6 +31,15 @@ class VaultSummaries {
     return false;
   }
 
+  static Future<bool> anyWaitingHere() async {
+    final dir = Directory((await ZafePaths.get()).vaultsDir);
+    if (!await dir.exists()) return false;
+    return anyWaiting([
+      await for (final entry in dir.list())
+        if (entry is Directory) entry.path.split(Platform.pathSeparator).last,
+    ]);
+  }
+
   static Future<File> _file(String vaultId) async =>
       File('${(await ZafePaths.get()).vaultDir(vaultId)}/summary.json');
 

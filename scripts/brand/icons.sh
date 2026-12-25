@@ -19,6 +19,8 @@ if command -v convert >/dev/null; then
     $d/icon_128.png $d/icon_256.png windows/runner/resources/app_icon.ico
   convert $d/icon_16.png $d/icon_24.png $d/icon_32.png $d/icon_48.png $d/icon_64.png \
     assets/tray/tray_icon.ico
+  convert $d/icon_dot_16.png $d/icon_dot_24.png $d/icon_dot_32.png $d/icon_dot_48.png \
+    $d/icon_dot_64.png assets/tray/tray_icon_dot.ico
 else
   echo "warning: ImageMagick not found; Windows icons not written" >&2
 fi

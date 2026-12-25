@@ -295,7 +295,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
     state = state.copyWith(items: items, loaded: true, payees: payees);
-    if (vault.isLinked) return _loadFacts(vault);
     final id = vault.activeId!;
     recordInView();
     await _loadFacts(vault);
@@ -320,6 +319,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
           height: _height,
           policy: policy,
           changes: ref.read(memberChangesProvider).changes,
+          phoneOf: vault.isLinked ? vault.myKeyHex : null,
         ),
       ),
     );
@@ -371,7 +371,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   void recordInView() {
     final vault = _vault;
     final id = vault.activeId;
-    if (id == null || vault.isLinked || !state.loaded) return;
+    if (id == null || !state.loaded) return;
     markSeen(
       ref,
       id,
@@ -380,6 +380,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         policy: _policy,
         clock: ChainClock.of(vault.balance),
         me: vault.myKeyHex,
+        isLinked: vault.isLinked,
       ),
     );
   }

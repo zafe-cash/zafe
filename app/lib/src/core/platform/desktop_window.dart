@@ -13,15 +13,26 @@ import '../../notifications/seen.dart' show isLookingProvider;
 import '../../notifications/vault_watch.dart'
     show checkVaultAndNotify, notificationTaps;
 import '../../providers/device_lock_provider.dart' show appLockedProvider;
-import '../../providers/vault_provider.dart' show kActiveVaultKey;
+import '../../providers/vault_provider.dart'
+    show kActiveVaultKey, vaultProvider;
 import '../config/network_config.dart';
+import '../../desktop/desktop_lock.dart' show kNeedsYouNow;
+import '../storage/vault_summaries.dart';
 import '../security/desktop_secrets.dart' show isDesktopOs, rootNavigatorKey;
 import '../widgets/app_confirm.dart';
 
+const kDockDot = '\u2022';
 const kKeepRunningKey = 'zafe_keep_running';
 
 bool get hasDesktopTray => !kIsWeb && (Platform.isWindows || Platform.isLinux);
 const kDesktopCheckEvery = Duration(minutes: 2);
+
+String quitBody({required bool canSign}) => canSign
+    ? 'If you quit, this computer won\'t tell you about payments, and won\'t '
+          'help send or cancel them until you open it. Running, it stays in '
+          'the tray.'
+    : 'If you quit, this computer won\'t tell you about payments until you '
+          'open it. Your phone still can. Running, it stays in the tray.';
 
 enum CloseChoice { hide, quit, ask }
 
@@ -45,6 +56,7 @@ class DesktopWindow with WindowListener, TrayListener {
   bool _started = false;
   bool _quitting = false;
   Timer? _checks;
+  bool? _dot;
 
   static bool get _hasTray => hasDesktopTray;
 
@@ -57,17 +69,14 @@ class DesktopWindow with WindowListener, TrayListener {
     windowManager.addListener(this);
     notificationTaps.addListener(_onNotificationTap);
     if (_hasTray) await _startTray();
+    VaultSummaries.changes.addListener(_onSummaries);
+    unawaited(_showDot());
     _checks = Timer.periodic(kDesktopCheckEvery, (_) => unawaited(check()));
   }
 
   Future<void> _startTray() async {
     try {
-      await trayManager.setIcon(
-        Platform.isWindows
-            ? 'assets/tray/tray_icon.ico'
-            : 'assets/tray/tray_icon.png',
-      );
-      if (Platform.isWindows) await trayManager.setToolTip(kDesktopAppName);
+      await _setTrayIcon(false);
       await trayManager.setContextMenu(
         Menu(
           items: [
@@ -80,6 +89,34 @@ class DesktopWindow with WindowListener, TrayListener {
       trayManager.addListener(this);
     } catch (e) {
       debugPrint('tray: unavailable: $e');
+    }
+  }
+
+  Future<void> _setTrayIcon(bool withDot) async {
+    final name = withDot ? 'tray_icon_dot' : 'tray_icon';
+    await trayManager.setIcon(
+      'assets/tray/$name.${Platform.isWindows ? 'ico' : 'png'}',
+    );
+    if (Platform.isWindows) {
+      await trayManager.setToolTip(
+        withDot ? '$kDesktopAppName: $kNeedsYouNow' : kDesktopAppName,
+      );
+    }
+  }
+
+  void _onSummaries() => unawaited(_showDot());
+
+  Future<void> _showDot() async {
+    try {
+      final needsYou = await VaultSummaries.anyWaitingHere();
+      if (_quitting || needsYou == _dot) return;
+      _dot = needsYou;
+      if (_hasTray) await _setTrayIcon(needsYou);
+      if (Platform.isMacOS) {
+        await windowManager.setBadgeLabel(needsYou ? kDockDot : '');
+      }
+    } catch (e) {
+      debugPrint('dot: not shown: $e');
     }
   }
 
@@ -108,6 +145,7 @@ class DesktopWindow with WindowListener, TrayListener {
     await checkVaultAndNotify(
       skipVaultId: await _isLooking() ? prefs.getString(kActiveVaultKey) : null,
     );
+    await _showDot();
   }
 
   void _onNotificationTap() {
@@ -123,6 +161,7 @@ class DesktopWindow with WindowListener, TrayListener {
     if (_quitting) return;
     _quitting = true;
     _checks?.cancel();
+    VaultSummaries.changes.removeListener(_onSummaries);
     if (_hasTray) {
       try {
         await trayManager.destroy();
@@ -150,9 +189,10 @@ class DesktopWindow with WindowListener, TrayListener {
       final keep = await showAppConfirm(
         context,
         title: 'Keep $kDesktopAppName running?',
-        body:
-            'It keeps checking for payments that need you and notifies you. '
-            'Open it again from the tray or the app menu.',
+        body: quitBody(
+          canSign:
+              _app?.read(vaultProvider).vaults.any((v) => !v.linked) ?? true,
+        ),
         confirmLabel: 'Keep running',
         cancelLabel: 'Quit',
         destructive: false,

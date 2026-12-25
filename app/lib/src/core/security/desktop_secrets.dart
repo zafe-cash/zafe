@@ -260,6 +260,7 @@ class UnlockComputerScreen extends StatefulWidget {
 class _UnlockComputerScreenState extends State<UnlockComputerScreen> {
   @override
   Widget build(BuildContext context) => DeskLockScreen(
+    hint: kNeededYouThen,
     check: (password) async {
       try {
         await rust.desktopStoreUnlock(path: widget.path, password: password);

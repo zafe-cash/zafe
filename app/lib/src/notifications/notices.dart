@@ -4,6 +4,7 @@ import '../core/formatting/member_label.dart';
 import '../core/storage/member_names.dart';
 import '../features/link/link_records.dart'
     show kDraftPrefix, kLinkedComputersPayload;
+import '../features/link/on_the_phone.dart' show changeWaitsOnPhone;
 import '../features/payments/payment_page_model.dart' show zecText;
 import '../features/signers/change_model.dart'
     show ChangeInput, changeHeadline, joinersToCompare, leftKeyNote;
@@ -83,6 +84,7 @@ class VaultFacts {
     this.vaultName = '',
     this.hideAmounts = false,
     this.seatSince,
+    this.isLinked = false,
     this.others = const {},
   }) : names = names ?? SignerNames.none;
 
@@ -98,6 +100,8 @@ class VaultFacts {
   final String vaultName;
   final bool hideAmounts;
   final int? seatSince;
+
+  final bool isLinked;
 
   final Map<NoticeKind, List<ItemNow>> others;
 
@@ -301,6 +305,8 @@ List<ItemNow> itemsNow(VaultFacts f) => [
   for (final items in f.others.values) ...items,
 ];
 
+const _approveOnPhone = 'Approve on your phone.';
+
 const _blocksInADay = 24 * 3600 ~/ kBlockSeconds;
 
 const _lastCallBlocks = 4 * 3600 ~/ kBlockSeconds;
@@ -402,7 +408,11 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
     notice: p.isMine ? same(subject, body) : null,
   );
 
-  final cancelNote = p.oneMemberCancels ? 'Any signer can cancel it.' : '';
+  final cancelNote = !p.oneMemberCancels
+      ? ''
+      : f.isLinked
+      ? 'You can cancel it on your phone.'
+      : 'Any signer can cancel it.';
 
   switch (p.stage) {
     case rust.ProposalStage.open:
@@ -422,7 +432,10 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
           by == null
               ? 'payment needs your approval'
               : 'payment needs your approval soon',
-          by == null ? '' : 'Time to approve ends $by.',
+          [
+            if (by != null) 'Time to approve ends $by.',
+            if (f.isLinked) _approveOnPhone,
+          ].join(' '),
           [
             p.payments.isEmpty
                 ? '${f.who(p.author)} asks to move money to the vault.'
@@ -431,6 +444,7 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
               'Time to approve ends $by.'
             else if (out != null)
               'It would wait until $out.',
+            if (f.isLinked) _approveOnPhone,
           ].join(' '),
         ),
       );
@@ -463,7 +477,10 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         p.id,
         const ['ready'],
         notice: p.isMine
-            ? same('payment is approved but not sent', 'Open Zafe to send it.')
+            ? same(
+                'payment is approved but not sent',
+                f.isLinked ? 'Send it on your phone.' : 'Open Zafe to send it.',
+              )
             : null,
       );
     case rust.ProposalStage.sending:
@@ -584,10 +601,15 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
     notice: _notice(
       f,
       item,
-      locked: const NoticeText('A limit change needs your approval'),
+      locked: NoticeText(
+        'A limit change needs your approval',
+        f.isLinked ? _approveOnPhone : '',
+      ),
       title: 'limit change needs your approval',
-      body:
-          '${f.who(c.author)} asks to ${c.policy == null ? 'turn off' : 'change'} the spending limit.',
+      body: [
+        '${f.who(c.author)} asks to ${c.policy == null ? 'turn off' : 'change'} the spending limit.',
+        if (f.isLinked) _approveOnPhone,
+      ].join(' '),
     ),
   );
 }
@@ -657,7 +679,9 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
           const ['left'],
           isPast: true,
           locked: 'You are no longer a signer of a vault',
-          lockedBody: 'Open Zafe to see what is left to do.',
+          lockedBody: f.isLinked
+              ? 'Open Zafe on your phone.'
+              : 'Open Zafe to see what is left to do.',
           title: 'you are no longer a signer',
           body: leftKeyNote(c),
         );
@@ -693,6 +717,14 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
         const ['approve'],
         locked: 'A signer change needs your approval',
         title: 'signer change needs your approval',
+      );
+    case _ when f.isLinked && changeWaitsOnPhone(c, f.me):
+      return step(
+        const ['phone'],
+        locked: 'A signer change needs you',
+        lockedBody: 'Open Zafe on your phone.',
+        title: 'signer change needs you',
+        body: '$headline. Open Zafe on your phone.',
       );
     default:
       return ItemNow(item, const ['waits']);

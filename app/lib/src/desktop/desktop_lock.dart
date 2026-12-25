@@ -4,10 +4,15 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/security/desktop_secrets.dart' show PasswordWaits;
+import '../core/storage/vault_summaries.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/lock_hint_provider.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
+
+const kNeedsYouNow = 'Something needs you';
+const kNeededYouThen = 'Something was waiting for you';
 
 enum UnlockResult { ok, wrong, other }
 
@@ -19,6 +24,7 @@ class DeskLockScreen extends StatefulWidget {
     this.busy = false,
     this.message,
     this.title = 'Zafe is locked',
+    this.hint = kNeedsYouNow,
   });
 
   final Future<(UnlockResult, String?)> Function(String password)? check;
@@ -26,9 +32,61 @@ class DeskLockScreen extends StatefulWidget {
   final bool busy;
   final String? message;
   final String title;
+  final String hint;
 
   @override
   State<DeskLockScreen> createState() => _DeskLockScreenState();
+}
+
+class _LockHint extends StatefulWidget {
+  const _LockHint(this.text);
+
+  final String text;
+
+  @override
+  State<_LockHint> createState() => _LockHintState();
+}
+
+class _LockHintState extends State<_LockHint> {
+  bool _isWaiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    VaultSummaries.changes.addListener(_look);
+    _look();
+  }
+
+  @override
+  void dispose() {
+    VaultSummaries.changes.removeListener(_look);
+    super.dispose();
+  }
+
+  void _look() => unawaited(_read());
+
+  Future<void> _read() async {
+    try {
+      final isWaiting = await shouldHintOnLock();
+      if (mounted && isWaiting != _isWaiting) {
+        setState(() => _isWaiting = isWaiting);
+      }
+    } catch (e) {
+      debugPrint('lock hint not read: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => !_isWaiting
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            widget.text,
+            textAlign: TextAlign.center,
+            style: DesktopType.body.copyWith(color: context.desk.muted),
+          ),
+        );
 }
 
 class _Flyer {
@@ -287,6 +345,7 @@ class _DeskLockScreenState extends State<DeskLockScreen>
                                     ),
                                   ),
                                 ),
+                                _LockHint(widget.hint),
                                 const SizedBox(height: 22),
                                 if (withPassword) ...[
                                   AnimatedBuilder(

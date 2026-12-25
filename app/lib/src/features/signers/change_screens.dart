@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide StepState;
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../link/on_the_phone.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/errors/sync_failure.dart'
     show kServerBusyBody, kServerBusyTitle;

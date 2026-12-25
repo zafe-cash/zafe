@@ -542,6 +542,12 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   no handler. It leaves the store while a proposal is being made (coming back can't propose twice) and
   returns if that fails. A provider nobody watches is paused in Riverpod 3, its `ref.listen` too:
   `DesktopFrame` listens so a draft sent to the phone is dropped once proposed.
+- **Something waits** (dot, lock screen): both read `VaultSummaries.anyWaitingHere`, the plain
+  `summary.json` of each vault folder, so they work before the sealed store opens. Anything new that
+  needs the person must reach `actionableCount`. For a linked vault pass `phoneOf` (its owner's key):
+  its changes carry no action, so `features/link/on_the_phone.dart` derives the step. `VaultFacts.isLinked`
+  picks the notice text. `flutter_local_notifications` on Windows can't cancel one toast of an
+  unpackaged app (only `cancelAll`), and macOS shows none until `requestPermissions`.
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

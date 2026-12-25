@@ -14,6 +14,7 @@ import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/security/app_lock.dart';
 import '../../core/security/unlock_gate.dart';
+import '../../providers/lock_hint_provider.dart';
 import '../../providers/device_lock_provider.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/payment_sounds_provider.dart';

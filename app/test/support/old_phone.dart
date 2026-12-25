@@ -16,6 +16,7 @@ import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/app.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/link.dart';
+import 'package:zafe/src/rust/api/linked.dart';
 import 'package:zafe/src/rust/api/old_vault.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/api/vault_log.dart';
@@ -38,6 +39,7 @@ final oldBackupText = base64Url.encode([
   ...List.filled(76, 0),
 ]);
 
+const linkedVaultId = 'bb11bb22cc33dd44ee55ff6600778899';
 const newVaultId = 'aa11bb22cc33dd44ee55ff6600778899';
 final newMaterial = [4, 0, for (var i = 0; i < 30; i++) i];
 
@@ -140,6 +142,42 @@ class OldPhoneApi extends FakeApi {
   }
 
   @override
+  rust.VaultSummary crateApiLinkedLinkedVaultSummary({
+    required List<int> view,
+  }) => const rust.VaultSummary(
+    name: 'Linked fund',
+    vaultId: linkedVaultId,
+    threshold: 2,
+    members: [],
+    network: 'main',
+    birthdayHeight: 2,
+  );
+
+  @override
+  LinkedVaultInfo crateApiLinkedLinkedVaultInfo({required List<int> view}) =>
+      const LinkedVaultInfo(
+        ownerHex: 'me',
+        relayUrl: 'https://relay.example',
+        labelHex: 'aa',
+      );
+
+  Object? linkedFails;
+
+  @override
+  Future<VaultLog> crateApiLinkedLoadLinkedVaultLog({
+    required List<int> seeds,
+    required List<int> view,
+  }) async {
+    if (linkedFails case final e?) throw e;
+    return const VaultLog(
+      newerVersionEntries: 0,
+      sharedNames: [],
+      backedUp: [],
+      moves: [],
+    );
+  }
+
+  @override
   void crateApiTorTorSetDormant({required bool dormant}) {}
 
   @override
@@ -210,6 +248,7 @@ class OldPhone {
     String? active,
     bool recovering = false,
     bool alsoNew = false,
+    bool alsoLinked = false,
     Map<String, Object> prefs = const {},
   }) async {
     for (final f in support.listSync()) {
@@ -255,9 +294,21 @@ class OldPhone {
         value: base64Encode(newMaterial),
       );
     }
+    if (alsoLinked) {
+      for (final field in ['identity', 'view']) {
+        await desktopStoreWrite(
+          key: 'zafe_vault_${linkedVaultId}_$field',
+          value: base64Encode(List.filled(96, 6)),
+        );
+      }
+    }
     await desktopStoreWrite(
       key: 'zafe_vaults',
-      value: jsonEncode([...ids, if (alsoNew) newVaultId]),
+      value: jsonEncode([
+        ...ids,
+        if (alsoNew) newVaultId,
+        if (alsoLinked) linkedVaultId,
+      ]),
     );
   }
 

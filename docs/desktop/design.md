@@ -86,6 +86,12 @@ ours:
   "Relaunch to update", dimmed with what it waits for while something is under way. No Home
   card, toast, notification or badge. Bottom: sync state ("Synced", or "Server not answering" in gold) and
   a lock button. No counts.
+- **While away**: the check runs for every vault, linked ones too, and a linked computer's notice says
+  what to do on the phone. A settled notice is taken away (Linux and macOS one by one; Windows only
+  once none is left, since an app without a package identity can't remove one). While something needs
+  the person the tray icon (Windows, Linux) and the dock icon (macOS) carry a plain dot. The lock
+  screen adds "Something needs you" and nothing more, with a switch in Settings; at launch, before
+  the store opens, it says "Something was waiting for you".
 - **New payment**: a floating button bottom right (52 high, radius 18, brand, shadow), "New
   payment" + Ctrl N, on Home, Activity and Signers. Content fades out under it.
 - **Pushed screens** (review, composer, receive): a back chip + title at the top left of the

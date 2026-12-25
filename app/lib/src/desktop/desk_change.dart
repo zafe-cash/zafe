@@ -470,24 +470,8 @@ extension _DeskChange on _ChangeScreenState {
 
 const kChangeOver = 'This change is over';
 
-String? _onThePhone(ChangeInput input) {
-  final c = input.change;
-  final stays = c.staying.contains(input.me);
-  if (c.stage == rust.MemberChangeStage.done) {
-    return stays ? 'Switch on your phone' : null;
-  }
-  if (changeHoldsPayments(c)) return 'Cancel on your phone';
-  if (changeEnded(c) || c.approvals.contains(input.me)) return null;
-  if (c.stage == rust.MemberChangeStage.waitingForJoiners) {
-    return c.proposer == input.me
-        ? 'Invite and compare words on your phone'
-        : 'Compare words on your phone';
-  }
-  if (c.blockers.isNotEmpty) return null;
-  return stays && !c.ready.contains(input.me)
-      ? 'Back up on your phone'
-      : 'Approve on your phone';
-}
+String? _onThePhone(ChangeInput input) =>
+    changeStepOnPhone(input.change, input.me)?.label;
 
 ({List<DeskSeat> staying, List<DeskSeat> leaving, List<DeskSeat> joining})
 _seatsOf(ChangeInput input) {
