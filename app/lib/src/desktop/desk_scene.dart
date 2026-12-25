@@ -188,7 +188,7 @@ class DeskArtScene extends StatelessWidget {
               false when dense || large => 0.34,
               false => 0.44,
             };
-        return SingleChildScrollView(
+        final page = SingleChildScrollView(
           primary: true,
           child: Stack(
             children: [
@@ -255,7 +255,50 @@ class DeskArtScene extends StatelessWidget {
             ],
           ),
         );
+        return crumb
+            ? _CrumbShade(from: artHeight - _overlap - 48, child: page)
+            : page;
       },
     );
   }
+}
+
+class _CrumbShade extends StatefulWidget {
+  const _CrumbShade({required this.from, required this.child});
+
+  final double from;
+  final Widget child;
+
+  @override
+  State<_CrumbShade> createState() => _CrumbShadeState();
+}
+
+class _CrumbShadeState extends State<_CrumbShade> {
+  bool _under = false;
+
+  bool _onScroll(ScrollMetrics metrics) {
+    final under = metrics.pixels > widget.from;
+    if (under != _under) setState(() => _under = under);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => _onScroll(n.metrics),
+          child: widget.child,
+        ),
+      ),
+      if (_under)
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 48,
+          child: IgnorePointer(child: ColoredBox(color: context.desk.window)),
+        ),
+    ],
+  );
 }
