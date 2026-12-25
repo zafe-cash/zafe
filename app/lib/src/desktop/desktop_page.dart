@@ -125,8 +125,10 @@ class DeskPushedPage extends StatelessWidget {
     this.barWidth = 720,
     this.onBack,
     this.showBack = true,
+    this.titleFocus = false,
   });
 
+  final bool titleFocus;
   final String title;
   final Widget child;
   final Widget? bar;
@@ -139,8 +141,9 @@ class DeskPushedPage extends StatelessWidget {
     final d = context.desk;
     final back = onBack ?? () => deskBack(context);
     return Focus(
-      autofocus: true,
+      autofocus: !titleFocus,
       skipTraversal: true,
+      canRequestFocus: !titleFocus,
       onKeyEvent: (_, event) {
         if (showBack &&
             event is KeyDownEvent &&

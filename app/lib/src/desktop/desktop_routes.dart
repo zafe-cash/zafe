@@ -11,6 +11,8 @@ const _framed = [
   '/left',
   '/unapproved',
   '/send',
+  '/spending-policy',
+  '/signers/change',
   '/proposal',
   '/payment-request',
   '/replace-signer',

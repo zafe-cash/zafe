@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/security/unlock_act.dart';
 import '../core/theme/app_theme.dart';
 import 'desktop_kit.dart';
 
@@ -14,6 +15,7 @@ Future<T?> showDeskDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool dismissible = true,
+  bool readable = false,
 }) {
   final theme = context.appTheme;
   ProviderContainer? container;
@@ -38,10 +40,12 @@ Future<T?> showDeskDialog<T>(
           children: [
             Positioned.fill(
               child: IgnorePointer(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                  child: ColoredBox(color: d.scrim),
-                ),
+                child: readable
+                    ? ColoredBox(color: d.scrim)
+                    : BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                        child: ColoredBox(color: d.scrim),
+                      ),
               ),
             ),
             Center(
@@ -263,6 +267,7 @@ Future<bool> showDeskConfirm(
 }) async {
   final ok = await showDeskDialog<bool>(
     context,
+    readable: destructive,
     builder: (dialog) => DeskConfirm(
       title: title,
       body: body,
@@ -333,8 +338,10 @@ class DeskPasswordDialog extends StatefulWidget {
     required this.reason,
     required this.check,
     this.action = 'Confirm',
+    this.act,
   });
 
+  final UnlockAct? act;
   final String reason;
   final String action;
   final Future<bool> Function(String password) check;
@@ -385,8 +392,9 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final act = widget.act;
     return DeskDialog(
-      title: widget.reason,
+      title: act?.title ?? widget.reason,
       grabFocus: false,
       onEscape: _cancel,
       onEnter: () => unawaited(_confirm()),
@@ -395,6 +403,10 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (act != null) ...[
+              _ActFacts(act: act),
+              const SizedBox(height: 18),
+            ],
             DeskPasswordField(
               controller: _password,
               focusNode: _focus,
@@ -418,7 +430,7 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
       ),
       actions: [
         DeskButton(
-          label: 'Cancel',
+          label: act == null ? 'Cancel' : 'Not now',
           kind: DeskButtonKind.secondary,
           keycap: 'Esc',
           onPressed: _busy ? null : _cancel,
@@ -432,6 +444,66 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
               : () => unawaited(_confirm()),
         ),
       ],
+    );
+  }
+}
+
+class _ActFacts extends StatelessWidget {
+  const _ActFacts({required this.act});
+
+  final UnlockAct act;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final muted = DesktopType.body.copyWith(color: d.muted);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: d.window,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (act.amount case final amount?)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Zec(
+                amount: amount,
+                style: DesktopType.askAmount,
+                tickerStyle: DesktopType.askTicker,
+              ),
+            ),
+          if (act.address case final address?)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('To', style: muted),
+                GroupedAddress(address: address),
+              ],
+            ),
+          for (final (label, value) in act.facts)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: muted),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                  ),
+                ),
+              ],
+            ),
+          if (act.line case final line?)
+            Text(line, style: DesktopType.body.copyWith(color: d.inkSecondary)),
+        ],
+      ),
     );
   }
 }

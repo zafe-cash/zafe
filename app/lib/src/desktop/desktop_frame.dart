@@ -40,7 +40,15 @@ const deskPlaces = [
   DeskPlace('/settings', 'Settings', DeskIcons.settings),
 ];
 
-const _withNewPayment = ['/home', '/activity', '/signers'];
+const _withNewPayment = ['/activity', '/signers'];
+const _scenes = ['/home'];
+
+final _placeKeys = {
+  LogicalKeyboardKey.digit1: deskPlaces[0],
+  LogicalKeyboardKey.digit2: deskPlaces[1],
+  LogicalKeyboardKey.digit3: deskPlaces[2],
+  LogicalKeyboardKey.digit4: deskPlaces[3],
+};
 
 class DeskLocation extends InheritedWidget {
   const DeskLocation({
@@ -117,15 +125,20 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
 
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;
-    final keys = HardwareKeyboard.instance;
-    final mod = keys.isControlPressed || keys.isMetaPressed;
-    if (!mod || keys.isAltPressed || keys.isShiftPressed) return false;
+    if (!deskCommandPressed()) return false;
     final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.keyN && key != LogicalKeyboardKey.keyL) {
+    final place = _placeKeys[key];
+    if (place == null &&
+        key != LogicalKeyboardKey.keyN &&
+        key != LogicalKeyboardKey.keyL) {
       return false;
     }
     if (ref.read(appLockedProvider)) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (place != null) {
+      context.go(place.path);
+      return true;
+    }
     if (key == LogicalKeyboardKey.keyN) {
       final vault = ref.read(vaultProvider);
       if (vault.isLinked &&
@@ -174,8 +187,10 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                     Expanded(
                       child: Stack(
                         children: [
-                          Positioned.fill(child: widget.child),
-                          if (onPlace)
+                          Positioned.fill(
+                            child: FocusTraversalGroup(child: widget.child),
+                          ),
+                          if (onPlace && !_scenes.contains(_path))
                             Positioned(
                               left: 0,
                               right: 0,
@@ -208,7 +223,7 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                 top: kSidebarInset,
                 bottom: kSidebarInset,
                 width: kSidebarWidth,
-                child: _Sidebar(place: _place),
+                child: FocusTraversalGroup(child: _Sidebar(place: _place)),
               ),
               if (fab)
                 Positioned(
@@ -252,6 +267,7 @@ class NewPaymentButton extends StatelessWidget {
     return DeskHover(
       semanticsLabel: label,
       onTap: onPressed,
+      radius: 18,
       builder: (context, hover) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -285,7 +301,7 @@ class NewPaymentButton extends StatelessWidget {
               style: DesktopType.buttonLarge.copyWith(color: d.primary.label),
             ),
             const SizedBox(width: 10),
-            const Keycap('Ctrl N', onFill: true),
+            Keycap(deskKeys('N'), onFill: true),
           ],
         ),
       ),
@@ -549,7 +565,7 @@ class _SidebarFootState extends ConsumerState<_SidebarFoot> {
             ),
           ),
           Tooltip(
-            message: 'Lock (Ctrl L)',
+            message: 'Lock (${deskKeys('L')})',
             child: DeskHover(
               semanticsLabel: 'Lock',
               onTap: () {
