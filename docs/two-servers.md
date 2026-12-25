@@ -80,8 +80,9 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
 10. **Agent: try a testnet build** against the new testnet: create, join, receive, pay, restore. Leave it a
     day.
 11. **Owner: promote to mainnet** (Actions > Bonsai server mainnet, with the digest testnet runs), and approve
-    it. *Live users: nothing; no released app knows the name.* Then restore the replica once on another
-    machine before real money depends on it.
+    it. *Live users: nothing; no released app knows the name.* Before real money depends on
+    it, copy the replica once to another machine with `litestream restore` and check that the file opens in
+    `sqlite3` (`PRAGMA integrity_check`).
     Rollback: `sudo zafe-bonsai mainnet rollback`, or `stop` for the first one.
 12. **Owner: release the new app.** *Live users: new vaults go to the new server. A phone that updates can't
     pay from an old vault any more; it keeps the vault and can write a backup that 0.1.32 opens.* Rollback:
@@ -136,5 +137,6 @@ the containers, the image and how full its disk is. Nothing sends an alert yet, 
 
 One machine, one Docker, one Caddy, one network connection. An attack that fills the connection, or a
 broken disk, takes both down. A deploy of the new server can't touch the old one, but someone who breaks out
-of a container to the machine reaches everything on it. A second machine is the only full answer; the
-new server moves there by running steps 5 to 8 against it.
+of a container to the machine reaches everything on it. A second machine is the only full answer.
+Moving the new server there isn't built yet: its wrapper expects the Caddy from `/opt/zafe-relay` beside it,
+and mainnet accepts only an image that testnet on the same machine runs.
