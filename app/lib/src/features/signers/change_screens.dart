@@ -37,6 +37,7 @@ import '../../providers/words_differ_provider.dart';
 import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' as rust;
 import '../../rust/api/vault.dart' show VaultSummary;
+import '../payments/payment_acts.dart' show kApprovalStands, kNoUndo;
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';

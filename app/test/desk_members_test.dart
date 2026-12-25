@@ -197,6 +197,11 @@ void main() {
     expect(find.text('A new signer replaces Ravi'), findsWidgets);
     expect(find.text('Still 2 of 3'), findsWidgets);
     expect(find.textContaining('142.3748'), findsWidgets);
+    expect(
+      find.textContaining('You can\'t take your approval back.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('undone'), findsNothing);
   });
 
   desk('a vault of nine names everyone who will control the money', (
@@ -311,7 +316,13 @@ void main() {
     for (final (c, path, opens, title) in [
       (changeInvited, _change, 'Take back', 'Take back this change?'),
       (
-        change('c1', action: changeWords.action, joiners: changeWords.joiners),
+        change(
+          'c1',
+          stage: changeWords.stage,
+          action: changeWords.action,
+          joiners: changeWords.joiners,
+          canTakeBack: true,
+        ),
         _words,
         'They don\'t match',
         'The words don\'t match?',
@@ -399,13 +410,42 @@ void main() {
       for (final path in [_change, '/signers']) {
         await pumpDesk(
           tester,
-          overrides: signersWith(vault: LinkedVaultState(), changes: [c]),
+          overrides: signersWith(
+            vault: LinkedVaultState(),
+            changes: [watched(c)],
+          ),
           path: path,
         );
         for (final label in never) {
           expect(find.text(label), findsNothing, reason: '$path $label');
         }
       }
+    }
+  });
+
+  desk('a linked computer says what to do on the phone', (tester) async {
+    for (final (c, line) in [
+      (changeInvited, 'Invite and compare words on your phone'),
+      (changeWords, 'Compare words on your phone'),
+      (changeBackup, 'Back up on your phone'),
+      (changeApprove, 'Approve on your phone'),
+      (inTheWay, null),
+      (changeMoving, 'Cancel on your phone'),
+      (changeMoved, 'Switch on your phone'),
+      (changeLeft, null),
+    ]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(
+          vault: LinkedVaultState(),
+          changes: [watched(c)],
+        ),
+        path: _change,
+      );
+      final said = find.textContaining('on your phone');
+      expect(said, line == null ? findsNothing : findsOneWidget);
+      if (line != null) expect(find.text(line), findsOneWidget);
+      expect(find.textContaining('Safety words show here'), findsNothing);
     }
   });
 

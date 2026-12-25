@@ -377,12 +377,13 @@ void main() {
       ),
       DeskShot(
         '02-signers-changing',
-        () => signersWith(vault: linked, changes: [changeMoving]),
+        () => signersWith(vault: linked, changes: [watched(changeMoving)]),
         path: '/signers',
       ),
       for (final (name, c) in [
         ('03-waiting-to-join', changeInvited),
         ('04-words', changeWords),
+        ('04b-backup', changeBackup),
         ('05-approve', changeApprove),
         ('06-blocked', inTheWay),
         ('07-moving', changeMoving),
@@ -394,7 +395,7 @@ void main() {
           name,
           () => signersWith(
             vault: linked,
-            changes: [c],
+            changes: [watched(c)],
             items: [if (c == inTheWay) waiting],
           ),
           path: '/signers/change/c1',
@@ -406,7 +407,7 @@ void main() {
       ),
       DeskShot(
         '12-receive-replaced',
-        () => signersWith(vault: linked, changes: [changeMoving]),
+        () => signersWith(vault: linked, changes: [watched(changeMoving)]),
         path: '/receive',
       ),
       DeskShot(

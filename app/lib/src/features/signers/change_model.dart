@@ -640,7 +640,9 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
           ? 'Waiting for $waiting to join'
           : 'Waiting for the new signer\'s $aDevice';
       body = waiting == 0
-          ? 'Safety words show here once it is open in Zafe.'
+          ? input.isWatching
+                ? 'Safety words show on your phone.'
+                : 'Safety words show here once it is open in Zafe.'
           : c.proposer == me
           ? 'Send the invite only to them.'
           : '${input.who(c.proposer)} has the invite.';

@@ -24,7 +24,8 @@ UnlockAct? _approveAct(ChangeInput? input) {
       if (c.stuckAtOldZat > BigInt.zero)
         ('Gets stuck', zecText(c.stuckAtOldZat)),
     ],
-    line: '${handover(input, isAsked: true)} It can\'t be undone.',
+    line:
+        '${handover(input, isAsked: true)} ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
   );
 }
 
@@ -326,7 +327,7 @@ extension _DeskChange on _ChangeScreenState {
                 c.action != rust.MemberChangeAction.nothing
             ? howToSayNo(input)
             : null) ??
-        (canSign ? null : _onThePhone(c, approves: approves));
+        (canSign ? null : _onThePhone(input));
     final asks =
         canSign &&
         c.action == rust.MemberChangeAction.waitForOthers &&
@@ -474,20 +475,23 @@ extension _DeskChange on _ChangeScreenState {
 
 const kChangeOver = 'This change is over';
 
-String? _onThePhone(rust.MemberChangeInfo c, {required bool approves}) {
-  if (c.canFollow) return 'Switch on your phone';
-  if (changeHoldsPayments(c)) {
-    return c.stage == rust.MemberChangeStage.done
-        ? null
-        : 'Cancel on your phone';
+String? _onThePhone(ChangeInput input) {
+  final c = input.change;
+  final stays = c.staying.contains(input.me);
+  if (c.stage == rust.MemberChangeStage.done) {
+    return stays ? 'Switch on your phone' : null;
   }
-  if (changeEnded(c) || approves) return null;
-  return switch (c.action) {
-    rust.MemberChangeAction.compareWords => 'Compare words on your phone',
-    rust.MemberChangeAction.saveAndBackUp => 'Back up on your phone',
-    rust.MemberChangeAction.approve => 'Approve on your phone',
-    _ => null,
-  };
+  if (changeHoldsPayments(c)) return 'Cancel on your phone';
+  if (changeEnded(c) || c.approvals.contains(input.me)) return null;
+  if (c.stage == rust.MemberChangeStage.waitingForJoiners) {
+    return c.proposer == input.me
+        ? 'Invite and compare words on your phone'
+        : 'Compare words on your phone';
+  }
+  if (c.blockers.isNotEmpty) return null;
+  return stays && !c.ready.contains(input.me)
+      ? 'Back up on your phone'
+      : 'Approve on your phone';
 }
 
 ({List<DeskSeat> staying, List<DeskSeat> leaving, List<DeskSeat> joining})

@@ -489,3 +489,53 @@ final leftWithout = pay(
   spender: const rust.SpenderInfo(kind: rust.SpenderKind.unknown, id: 'gone'),
   steps: bothApproved,
 );
+
+members.MemberChangeInfo watched(members.MemberChangeInfo c) =>
+    members.MemberChangeInfo(
+      id: c.id,
+      proposer: c.proposer,
+      createdAt: c.createdAt,
+      stage: c.stage,
+      leaving: c.leaving,
+      staying: c.staying,
+      joiners: [
+        for (final j in c.joiners)
+          if (c.ready.isEmpty &&
+              c.stage == members.MemberChangeStage.waitingForJoiners)
+            joiner(key: null, state: members.JoinerState.invited, words: null)
+          else
+            joiner(
+              key: j.member,
+              state: c.ready.contains(j.member)
+                  ? members.JoinerState.ready
+                  : members.JoinerState.named,
+              words: null,
+            ),
+      ],
+      oldThreshold: c.oldThreshold,
+      oldMembers: c.oldMembers,
+      newThreshold: c.newThreshold,
+      newMembers: c.newMembers,
+      everyoneMustApprove: c.everyoneMustApprove,
+      ready: c.ready,
+      readyNeeded: c.readyNeeded,
+      approvals: c.approvals,
+      approveByHeight: c.approveByHeight,
+      movesAtHeight: c.movesAtHeight,
+      doneAtHeight: c.doneAtHeight,
+      movingZat: c.movingZat,
+      leftBehindZat: c.leftBehindZat,
+      lateCoinsCanFollow: c.lateCoinsCanFollow,
+      stuckIfApprovedZat: c.stuckIfApprovedZat,
+      blockers: c.blockers,
+      stuckAtOldAddresses: c.stuckAtOldAddresses,
+      stuckAtOldZat: c.stuckAtOldZat,
+      joining: c.joining,
+      waitBlocks: c.waitBlocks,
+      waitSecs: c.waitSecs,
+      canFollow: false,
+      followsAtHeight: c.followsAtHeight,
+      isPutAway: c.isPutAway,
+      canTakeBack: false,
+      action: members.MemberChangeAction.nothing,
+    );
