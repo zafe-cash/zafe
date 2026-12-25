@@ -175,7 +175,9 @@ void main() {
       1,
     ], reason: 'the computers were not told of the second change');
     unawaited(vaults.retryReadersMoved(vaultId));
-    await pumpEventQueue();
+    for (var i = 0; i < 50 && api.tells.length < 3; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     api.tells[2].complete(1);
     await pumpEventQueue();
     expect(await store.readMovedFrom(vaultId), isNull);
