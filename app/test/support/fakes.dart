@@ -205,6 +205,7 @@ class RecordingProposals extends ProposalsNotifier {
   Future<void> reloadHistory() async {
     calls.add('get history again');
     if (refuseHistory case final refused?) throw refused;
+    state = state.copyWith(clearError: true);
   }
 
   void _apply(String call) {
@@ -696,13 +697,14 @@ class FakeUpdate extends AppUpdateNotifier {
 
 List<Override> homeOverrides({
   List<rust.UnapprovedSpendDetail> unapproved = const [],
+  bool backedUp = true,
 }) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
   seenCancelsProvider.overrideWith(FakeSeen.new),
   receivedProvider.overrideWith(FakeReceived.new),
   unapprovedSpendsProvider.overrideWith(() => FakeSpends(unapproved)),
-  backupStatusProvider.overrideWith((ref) async => true),
+  backupStatusProvider.overrideWith((ref) async => backedUp),
   otherVaultsWaitingProvider.overrideWith((ref) async => false),
   notificationsEnabledProvider.overrideWith((ref) async => true),
   hasScreenLockProvider.overrideWith((ref) async => true),

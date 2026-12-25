@@ -100,12 +100,12 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
   </p>
 
   <h2>Defaults</h2>
-  <p>Add any of these to <code>secrets.env</code> to change them; <code>0</code> turns one off.</p>
+  <p>Add any of these to <code>secrets.env</code> to change them, unless it says otherwise; <code>0</code> turns one off. Then run <code>sudo docker compose up -d</code>.</p>
   <dl class="doc-vars">
     <div><dt><code>ZAFE_RELAY_KEY_RATE</code> · <code>ZAFE_RELAY_IP_RATE</code></dt><dd>Requests per minute: 300 per member key, 1,200 per IP address. Over them the server answers “busy”. <code>ZAFE_RELAY_LIMITS=off</code> turns all rate limits off.</dd></div>
     <div><dt><code>ZAFE_RELAY_CREATES_PER_DAY</code> · <code>ZAFE_RELAY_MAX_VAULTS_PER_KEY</code></dt><dd>New vaults: 20 a day per IP address, 8 per key.</dd></div>
     <div><dt><code>ZAFE_RELAY_MAX_INBOX</code> · <code>ZAFE_RELAY_MAX_DELIVERY_MB</code> · <code>ZAFE_RELAY_MAX_LOG_MB</code></dt><dd>Per vault: 256 waiting messages and 2 MiB from each member to each other member, 64 MiB of waiting messages, 512 MiB of history (at most half from one member), so one member can't fill an inbox or the vault for everyone. History is kept for good. A 2 of 3 vault that makes 10 payments a month adds roughly 6 MiB a year. <code>ZAFE_RELAY_QUOTAS=off</code> turns these off.</dd></div>
-    <div><dt><code>ZAFE_RELAY_MAX_DB_MB</code></dt><dd>The whole server's storage, in MiB. The Compose file sets 1536. Size it to your disk. Past it writes are refused. At 90% new vaults stop, and so do writes from vaults that came to this server in the last 30 days.</dd></div>
+    <div><dt><code>ZAFE_RELAY_MAX_DB_MB</code></dt><dd>The whole server's storage, in MiB: 1536 with the Compose file. Size it to your disk, and set this one in <code>.env</code>: in <code>secrets.env</code> it has no effect. Past it writes are refused. At 90% new vaults stop, and so do writes from vaults that came to this server in the last 30 days.</dd></div>
     <div><dt><code>ZAFE_RELAY_IDLE_DAYS</code> · <code>ZAFE_RELAY_UNUSED_DAYS</code></dt><dd>A vault is deleted after 365 days with no member request, or 30 days after it was created if no member but its creator ever connected. <code>ZAFE_RELAY_EXPIRY=off</code> keeps everything.</dd></div>
   </dl>
   <p>Messages waiting for a member are deleted once picked up, and after 30 days in any case.</p>
@@ -116,7 +116,7 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     <li>You see what any server sees: who talks to which vault, when, and from which IP address. The Caddy setup keeps no access log; keep it that way.</li>
     <li>Run one instance per database file. Never two containers on the same data, and no scaling out.</li>
     <li>Want it in the app’s server list? Open a pull request adding it to <a href={`${repo}/blob/main/app/lib/src/core/config/relay_presets.dart`}><code>relay_presets.dart</code></a>, with your name as its operator.</li>
-    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites and <code>ZAFE_RELAY_NAMES</code> to the address members enter. The Compose file sets the address from <code>.env</code>.</li>
+    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites and <code>ZAFE_RELAY_NAMES</code> to the address members enter. The Compose file sets the address from <code>.env</code> and the header to <code>x-forwarded-for</code>, which Caddy overwrites; for another header, change it in <code>compose.yml</code>.</li>
     <li>Changing the domain? Existing vaults keep the old address. Keep both in <code>RELAY_TESTNET_DOMAIN</code>, as <code>relay.example.org, old.example.org</code>, or move the vaults.</li>
   </ul>
 
@@ -124,7 +124,7 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
   <dl class="doc-fixes">
     <div><dt>The app says “Not a Zafe server.” or “Couldn’t connect.”</dt><dd>Open <code>https://relay.example.org/health</code> in a browser: it should say <code>ok</code>. If the certificate fails, check that DNS points straight at the server, then <code>sudo docker compose logs caddy</code>.</dd></div>
     <div><dt>“It runs an older Zafe server and can’t hold new vaults.”</dt><dd>Pull the newest image (above).</dd></div>
-    <div><dt>The app reaches the server but can’t create a vault, and the server answers 421.</dt><dd>The address members enter isn’t in <code>ZAFE_RELAY_NAMES</code>. Without that setting, only apps on the same machine can use the server.</dd></div>
+    <div><dt>“The server doesn’t answer for this address.”</dt><dd>The address in the app isn’t in <code>ZAFE_RELAY_NAMES</code> (the server answers 421). The Compose file fills it from <code>RELAY_TESTNET_DOMAIN</code> in <code>.env</code>: put every address members use there. Without that setting, only apps on the same machine can use the server.</dd></div>
     <div><dt>“This server is private: it needs its create token.”</dt><dd>Send the member <code>relay.example.org#&lt;token&gt;</code>.</dd></div>
   </dl>
 </Doc>

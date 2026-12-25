@@ -7,7 +7,7 @@ use std::{
 
 use rand::rngs::OsRng;
 use zafe_core::{
-    chain_access::{confirm_height, ChainServer, Lightwalletd, VaultFiles},
+    chain_access::{confirm_height, read_chain, ChainServer, Lightwalletd, VaultFiles},
     changes::claimed_names,
     contact::Contact,
     file_key::FileKey,
@@ -20,6 +20,7 @@ use crate::{
     api::{
         error::{ZafeError, ZafeErrorKind},
         vault::{identity, material, runtime, vault_relay},
+        vault_ops::MoneyOut,
     },
     seen::Seen,
 };
@@ -265,6 +266,35 @@ impl Seat {
             let overview = Arc::new(Seen::of(desk, self.me.public().sig_pk)?);
             remember(self.key, overview.clone());
             Ok(overview)
+        })
+    }
+
+    pub fn money_out_on_chain(&self, lightwalletd_url: &str) -> Result<Vec<MoneyOut>, ZafeError> {
+        let descriptor = &self.material.descriptor;
+        runtime().block_on(async {
+            let turn = turn(self.key);
+            let _turn = turn.lock().await;
+            let mut server =
+                Lightwalletd::connect_pooled(lightwalletd_url, &descriptor.network).await?;
+            let now = now_on(&descriptor.network, &mut server).await?;
+            let (network, vaults, _) = payments::vaults_of(&self.material)?;
+            let view = read_chain(
+                &mut server,
+                network,
+                &vaults.iter().collect::<Vec<_>>(),
+                descriptor.birthday_height,
+                &self.files,
+                now,
+            )
+            .await?;
+            let movements = view.history.movements.iter();
+            Ok(movements
+                .filter(|movement| movement.outflow > 0)
+                .map(|movement| MoneyOut {
+                    txid: movement.id.to_string(),
+                    left_zat: movement.outflow,
+                })
+                .collect())
         })
     }
 

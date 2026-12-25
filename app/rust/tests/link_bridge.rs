@@ -383,6 +383,10 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
         ),
         ("send", kind(vault_ops::send_proposal(from(), url(), id()))),
         (
+            "money out",
+            kind(vault_ops::money_out_on_chain(from(), url())),
+        ),
+        (
             "quote policy",
             kind(vault_ops::quote_policy_change(from(), url(), policy())),
         ),
@@ -493,6 +497,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "list_proposals",
         "received_payments",
         "unapproved_spends",
+        "spent_txids",
         "tx_chain_facts",
         "vault_policy",
         "review_proposal",

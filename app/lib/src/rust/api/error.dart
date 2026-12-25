@@ -59,6 +59,7 @@ enum ZafeErrorKind {
   logCopyInvalid,
   relayMembership,
   relayLostVault,
+  relayOtherAddress,
   tls,
   networkTimeout,
   serverBehind,

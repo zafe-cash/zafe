@@ -17,6 +17,7 @@ import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/security/unlock_gate.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../core/errors/sync_failure.dart';
 import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
 import '../features/proposals/activity_feed.dart';
@@ -717,7 +718,12 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
       if (needsBackup && funded)
         DeskAsk(
           who: 'Back up this vault',
-          memo: 'It holds money, and your key lives only on $thisDevice',
+          memo:
+              isHistoryDamaged(
+                ref.watch(proposalsProvider.select((p) => p.error)),
+              )
+              ? backUpNeedsHistory
+              : 'It holds money, and your key lives only on $thisDevice',
           action: 'Back up',
           onAction: () => context.push('/export'),
         ),

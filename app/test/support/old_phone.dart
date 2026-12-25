@@ -47,7 +47,10 @@ class OldPhoneApi extends FakeApi {
   final List<List<int>> checked = [];
   List<ops.ProposalInfo> proposals = const [];
   List<ops.UnapprovedSpendDetail> unapproved = const [];
+  List<ops.MoneyOut> moneyOut = const [];
   Object? logError;
+  Object? overviewError;
+  Object? chainError;
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;
@@ -138,7 +141,31 @@ class OldPhoneApi extends FakeApi {
   crateApiVaultOpsUnapprovedSpendDetails({
     required ops.VaultSource source,
     required String lightwalletdUrl,
-  }) async => unapproved;
+  }) async {
+    if (overviewError case final error?) throw error;
+    return unapproved;
+  }
+
+  @override
+  Future<List<String>> crateApiVaultOpsSpentTxids({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (overviewError case final error?) throw error;
+    return {
+      for (final spend in unapproved) spend.txid,
+      for (final out in moneyOut) out.txid,
+    }.toList();
+  }
+
+  @override
+  Future<List<ops.MoneyOut>> crateApiVaultOpsMoneyOutOnChain({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (chainError case final error?) throw error;
+    return moneyOut;
+  }
 
   @override
   Future<List<ops.ProposalInfo>> crateApiVaultOpsListProposals({

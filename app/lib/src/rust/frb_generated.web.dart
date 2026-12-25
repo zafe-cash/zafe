@@ -248,6 +248,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MemberChangeInfo> dco_decode_list_member_change_info(dynamic raw);
 
   @protected
+  List<MoneyOut> dco_decode_list_money_out(dynamic raw);
+
+  @protected
   List<PastPayment> dco_decode_list_past_payment(dynamic raw);
 
   @protected
@@ -326,6 +329,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MemberChangeStage dco_decode_member_change_stage(dynamic raw);
+
+  @protected
+  MoneyOut dco_decode_money_out(dynamic raw);
 
   @protected
   MoveLinkInfo dco_decode_move_link_info(dynamic raw);
@@ -810,6 +816,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<MoneyOut> sse_decode_list_money_out(SseDeserializer deserializer);
+
+  @protected
   List<PastPayment> sse_decode_list_past_payment(SseDeserializer deserializer);
 
   @protected
@@ -924,6 +933,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MemberChangeStage sse_decode_member_change_stage(
     SseDeserializer deserializer,
   );
+
+  @protected
+  MoneyOut sse_decode_money_out(SseDeserializer deserializer);
 
   @protected
   MoveLinkInfo sse_decode_move_link_info(SseDeserializer deserializer);
@@ -1520,6 +1532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_money_out(List<MoneyOut> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_past_payment(
     List<PastPayment> self,
     SseSerializer serializer,
@@ -1671,6 +1686,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     MemberChangeStage self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_money_out(MoneyOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_move_link_info(MoveLinkInfo self, SseSerializer serializer);

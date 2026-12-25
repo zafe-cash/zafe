@@ -67,6 +67,22 @@ Future<List<UnapprovedSpendInfo>> unapprovedSpends({
   lightwalletdUrl: lightwalletdUrl,
 );
 
+Future<List<MoneyOut>> moneyOutOnChain({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsMoneyOutOnChain(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
+Future<List<String>> spentTxids({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsSpentTxids(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
 Future<List<UnapprovedSpendDetail>> unapprovedSpendDetails({
   required VaultSource source,
   required String lightwalletdUrl,
@@ -515,6 +531,24 @@ class LastSeen {
           received == other.received &&
           policy == other.policy &&
           sentBefore == other.sentBefore;
+}
+
+class MoneyOut {
+  final String txid;
+  final BigInt leftZat;
+
+  const MoneyOut({required this.txid, required this.leftZat});
+
+  @override
+  int get hashCode => txid.hashCode ^ leftZat.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MoneyOut &&
+          runtimeType == other.runtimeType &&
+          txid == other.txid &&
+          leftZat == other.leftZat;
 }
 
 enum MyVote { none, approved, rejected }

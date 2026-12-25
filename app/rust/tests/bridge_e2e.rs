@@ -232,6 +232,25 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(sent.stage, ProposalStage::Sent);
     assert_eq!(sent.txid.as_deref(), Some(id.as_str()));
     assert_eq!(a.balance().total_zat, 13 * ZEC - fee);
+    let left = || vault_ops::money_out_on_chain(a.source(), server()).unwrap();
+    assert_eq!(left().len(), 1);
+    assert_eq!((&left()[0].txid, left()[0].left_zat), (&id, 2 * ZEC + fee));
+    assert_eq!(
+        vault_ops::spent_txids(a.source(), server()).unwrap(),
+        std::slice::from_ref(&id)
+    );
+    let damaged = a.dir.join("log");
+    let whole: Vec<(PathBuf, Vec<u8>)> = std::fs::read_dir(&damaged)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ending| ending == "log"))
+        .map(|path| (path.clone(), std::fs::read(&path).unwrap()))
+        .collect();
+    assert_eq!(whole.len(), 1);
+    std::fs::write(&whole[0].0, b"damaged").unwrap();
+    assert!(vault_ops::vault_balance(a.source(), server()).is_err());
+    assert_eq!(left()[0].txid, id);
+    std::fs::write(&whole[0].0, &whole[0].1).unwrap();
     let facts = vault_ops::tx_chain_facts(a.source(), server(), id.clone()).unwrap();
     assert!(facts.mined_height > 0 && facts.block_time_secs > 0);
     let csv = vault_ops::export_history_csv(a.source(), server(), vec![]).unwrap();
@@ -258,6 +277,12 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert!(vault_ops::unapproved_spends(a.source(), server())
         .unwrap()
         .is_empty());
+    a.balance();
+    assert_eq!(left().len(), 1);
+    assert_eq!(
+        vault_ops::spent_txids(a.source(), server()).unwrap().len(),
+        2
+    );
     let balance = b.balance();
     assert_eq!(balance.held_zat, 0);
     assert!(balance.total_zat > 12 * ZEC);
