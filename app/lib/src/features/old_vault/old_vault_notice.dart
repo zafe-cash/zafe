@@ -119,6 +119,8 @@ const kOldVaultSettled = 10;
 
 const _expiryMargin = 30;
 
+const kOldVaultFresh = Duration(minutes: 10);
+
 bool _mayStillMove(rust.ProposalInfo p, int height) =>
     p.stillSendable ||
     ((p.stage == rust.ProposalStage.open ||
@@ -134,8 +136,10 @@ final oldVaultRestProvider = Provider.autoDispose<OldVaultRest>((ref) {
   final proposals = ref.watch(proposalsProvider);
   final received = ref.watch(receivedProvider);
   final balance = vault.balance;
+  final syncedAt = vault.syncedAt[vault.activeId];
   if (balance == null ||
-      !vault.syncedAt.containsKey(vault.activeId) ||
+      syncedAt == null ||
+      DateTime.now().difference(syncedAt) > kOldVaultFresh ||
       vault.syncError != null ||
       !proposals.loaded ||
       proposals.error != null ||

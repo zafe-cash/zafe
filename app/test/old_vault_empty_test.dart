@@ -163,12 +163,16 @@ rust.TxChainFacts _facts(int confirmations) => rust.TxChainFacts(
   confirmations: confirmations,
 );
 
-VaultState _state({int zat = 0, int incoming = 0, bool synced = true}) =>
-    _State(
-      zat: zat,
-      incoming: incoming,
-      syncedAt: synced ? {'aa': DateTime(2026, 12, 25)} : const {},
-    );
+VaultState _state({
+  int zat = 0,
+  int incoming = 0,
+  bool synced = true,
+  Duration age = Duration.zero,
+}) => _State(
+  zat: zat,
+  incoming: incoming,
+  syncedAt: synced ? {'aa': DateTime.now().subtract(age)} : const {},
+);
 
 List<Override> _overrides({
   VaultState? vault,
@@ -264,6 +268,10 @@ void main() {
     }
     expect(
       await _rest(_overrides(vault: _state(synced: false))),
+      OldVaultRest.checking,
+    );
+    expect(
+      await _rest(_overrides(vault: _state(age: const Duration(hours: 1)))),
       OldVaultRest.checking,
     );
   });
