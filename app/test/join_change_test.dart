@@ -237,8 +237,8 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('You left Grants'));
-    expect(shown, contains('Keep your backup'));
+    expect(shown, contains('You\'re no longer a signer of Grants'));
+    expect(shown, contains('keep its backup'));
     expect(find.text('Remove from this phone'), findsOneWidget);
     expect(find.text('Switch to the new address'), findsNothing);
   });

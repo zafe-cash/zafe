@@ -375,6 +375,9 @@ String? changedMind(ChangeInput input) {
       : null;
 }
 
+const kOldKeyStillCounts =
+    'Your key can still help spend money sent to the old address, so keep its backup, even after you remove the vault here.';
+
 String tellAboutChange(ChangeInput input) =>
     '${input.vaultName}: a change of signers is waiting for you. Open Zafe to see it.';
 
@@ -384,9 +387,9 @@ List<String> stayWarnings({
   required bool everyoneMustApprove,
 }) => [
   if (stuckZat > BigInt.zero)
-    '${zecText(stuckZat)} at the old address can\'t be moved by the signers who stay.',
+    '${zecText(stuckZat)} at the old address gets stuck: after this change nobody can move it.',
   if (!lateCoinsCanFollow)
-    'Money sent to the old address after this can\'t be moved.',
+    'After this change nobody can move money sent to the old address.',
   if (everyoneMustApprove)
     'Every signer must approve every payment. One $aDevice lost without a backup locks the vault.',
 ];
@@ -567,8 +570,8 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeStage.done:
       if (c.action == rust.MemberChangeAction.left) {
         return ChangePageModel(
-          headline: 'You left ${input.vaultName}',
-          sub: 'Your key still opens the old address. Keep your backup.',
+          headline: 'You\'re no longer a signer of ${input.vaultName}',
+          sub: kOldKeyStillCounts,
           stripTitle: 'The vault moved',
           stripIcon: AppIcons.checkCircle,
           primary: ChangeButton(

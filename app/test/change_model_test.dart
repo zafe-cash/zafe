@@ -166,10 +166,13 @@ void main() {
     );
     final stuck = changeWarnings(_in(c));
     expect(stuck.first, startsWith('20'));
-    expect(stuck.first, endsWith('can\'t be moved by the signers who stay.'));
+    expect(
+      stuck.first,
+      endsWith('gets stuck: after this change nobody can move it.'),
+    );
     expect(
       stuck[1],
-      'Money sent to the old address after this can\'t be moved.',
+      'After this change nobody can move money sent to the old address.',
     );
     final body = changePage(_in(c)).stripBody!;
     expect(body, startsWith('No money moves.'));
@@ -336,7 +339,8 @@ void main() {
         who: ravi,
       ),
     );
-    expect(left.headline, 'You left Grants');
+    expect(left.headline, 'You\'re no longer a signer of Grants');
+    expect(left.sub, contains('keep its backup, even after you remove'));
     expect(left.buttons.single.act, ChangeAct.removeVault);
   });
 

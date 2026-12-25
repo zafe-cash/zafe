@@ -28,4 +28,4 @@ String replacedBody(MemberChangeInfo change) =>
           : kVaultMovedSoon
     : change.lateCoinsCanFollow
     ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
-    : 'Signers are changing. Money sent here after the move can\'t be moved.';
+    : 'Signers are changing. Once they have, nobody can move money sent here.';

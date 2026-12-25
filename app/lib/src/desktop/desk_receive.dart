@@ -35,7 +35,7 @@ import 'desk_scene.dart' show deskIsShort;
 import 'keeper.dart';
 
 const kLeftAddress =
-    'You left this vault. Ask its signers for the new address.';
+    'You\'re no longer a signer of this vault. Ask its signers for the new address.';
 
 bool _changedSigners(Object? e) =>
     e is ZafeError && e.kind == ZafeErrorKind.linkedVaultChanged;

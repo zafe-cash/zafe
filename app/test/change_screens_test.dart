@@ -137,7 +137,7 @@ void main() {
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Was 2 of 3.'));
     expect(shown, contains('Every signer must approve every payment.'));
-    expect(shown, isNot(contains('can\'t be moved by the signers who stay.')));
+    expect(shown, isNot(contains('nobody can move it.')));
     expect(shown, contains('remove that signer alone first'));
     expect(
       shown,
@@ -554,7 +554,7 @@ void main() {
     await _open(tester, '/signers/change/c1', changes: [c]);
     expect(
       shownText(tester),
-      contains('can\'t be moved by the signers who stay.'),
+      contains('at the old address gets stuck: after this change nobody'),
     );
   });
 
@@ -665,7 +665,7 @@ void main() {
       items: [pay('a')],
     );
     final shown = shownText(tester);
-    expect(shown, contains('You left Grants'));
+    expect(shown, contains('You\'re no longer a signer of Grants'));
     expect(shown, isNot(contains('Vault balance')));
     expect(shown, contains('Maya asks to send'));
     expect(find.text('New payment'), findsNothing);
