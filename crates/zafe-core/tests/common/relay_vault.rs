@@ -52,6 +52,34 @@ pub async fn start_relay_holding(relay: zafe_relay::Relay, held: Arc<HeldGrants>
     RelayClient::new(format!("http://{addr}"))
 }
 
+pub type Requests = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+pub async fn start_counted_relay(relay: zafe_relay::Relay) -> (RelayClient, Requests) {
+    use axum::{extract::Request, middleware::Next};
+    let requests = Requests::default();
+    let seen = requests.clone();
+    let count = move |request: Request, next: Next| {
+        seen.lock().unwrap().push(request.uri().path().to_owned());
+        next.run(request)
+    };
+    let router = relay.router().layer(axum::middleware::from_fn(count));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (RelayClient::new(format!("http://{addr}")), requests)
+}
+
+pub async fn spend_the_budget(relay: &RelayClient, who: &Identity, label: zafe_proto::MailboxId) {
+    for _ in 0..1000 {
+        match relay.members(who, label).await {
+            Ok(_) => {}
+            Err(error) if error.is_busy() => return,
+            Err(error) => panic!("{error}"),
+        }
+    }
+    panic!("the relay never ran out of patience");
+}
+
 pub async fn vault(t: u16, n: u16) -> (RelayClient, Vec<Identity>, Vec<VaultMaterial>) {
     vault_on(zafe_relay::Relay::new(), t, n).await
 }

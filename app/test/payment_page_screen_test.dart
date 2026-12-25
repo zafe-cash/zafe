@@ -68,6 +68,15 @@ final _waiting = pay(
   ],
 );
 
+final _cancelling = pay(
+  'a1',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.cancelling,
+  cancelSigners: [me, maya],
+  canceller: me,
+  steps: [step(rust.ProposalStep.cancelAsked, me, now)],
+);
+
 void main() {
   setUpAll(mockBridge);
   testWidgets('waiting page shows the date and one quiet cancel', (
@@ -158,6 +167,42 @@ void main() {
       expect(calls, ['unlock', 'cancel a1']);
     },
   );
+
+  for (final (answer, says) in [
+    (
+      const rust.CancelResult(missingSignatures: 0, refused: 'nobody took it'),
+      'No Zcash server has taken it yet. Zafe keeps trying while the app is open.',
+    ),
+    (
+      const rust.CancelResult(
+        missingSignatures: 0,
+        refused: 'refused: call <+1 555>',
+        networkSaid: 'bad-txns\nCALL <+1 555> now',
+      ),
+      'The Zcash server refused it: "bad-txns CALL 1 555 now".',
+    ),
+  ]) {
+    testWidgets('a cancel no server took is never called sent: $says', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        _waiting,
+        failCancel: answer,
+        after: (_) => [_cancelling],
+      );
+      await tester.tap(find.text('Cancel for everyone'));
+      await settleTaps(tester);
+      await tester.tap(find.text('Cancel for everyone').last);
+      await settleTaps(tester);
+      await tester.pump(const Duration(seconds: 4));
+      expect(shownText(tester), contains(says));
+      expect(shownText(tester), contains('The cancel wasn\'t sent'));
+      expect(shownText(tester), contains('Cancelling'));
+      expect(shownText(tester), contains('It can still go out'));
+      expect(find.text('Send the cancel again'), findsOneWidget);
+    });
+  }
 
   testWidgets('a request within the limit: Approve and send, once', (
     tester,

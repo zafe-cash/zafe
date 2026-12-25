@@ -306,11 +306,14 @@ void main() {
       final asked = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelling)]),
       );
-      expect(asked.post.single.locked.title, 'A signer cancelled a payment');
+      expect(
+        asked.post.single.locked.title,
+        'A signer asked to cancel a payment',
+      );
       expect(asked.post.single.locked.body, contains('can still go out'));
       expect(
         asked.post.single.full.body,
-        startsWith('Ravi cancelled 1.5 TAZ to $_short.'),
+        startsWith('Ravi asked to cancel 1.5 TAZ to $_short.'),
       );
       final done = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelled)]),
@@ -687,8 +690,8 @@ void main() {
     expect(notices.length, greaterThan(40));
     for (final n in notices) {
       final text = '${n.locked.title} ${n.locked.body}';
-      expect(shownText(n, isPhone: true), n.locked);
-      expect(shownText(n, isPhone: false), n.full);
+      expect(shownText(n, onLockedScreen: true), n.locked);
+      expect(shownText(n, onLockedScreen: false), n.full);
       for (final secret in [
         'Grants',
         'Maya',

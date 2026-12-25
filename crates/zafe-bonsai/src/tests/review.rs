@@ -474,8 +474,10 @@ fn a_cancel_is_signed_whatever_the_clock_says() {
         &mut rng(9),
     )
     .unwrap();
+    let values: Vec<_> = world.coins.iter().map(|coin| coin.value).collect();
     let cancels = Cancels {
         coins: &coins,
+        values: &values,
         expiry: TIP + WINDOW,
     };
     for now in [0, NOW, NOW + 400 * 24 * 3600] {

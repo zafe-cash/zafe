@@ -1,4 +1,5 @@
 import '../../core/config/network_config.dart';
+import '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
@@ -8,7 +9,10 @@ import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
+import '../proposals/proposal_status.dart' show blocksIn;
 import 'unapproved_words.dart';
+
+export '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
 
 export '../../core/formatting/joined.dart';
 
@@ -131,7 +135,6 @@ class PaymentPageModel {
 String cancelLabel(rust.ProposalInfo p) =>
     p.oneMemberCancels ? 'Cancel for everyone' : 'Ask to cancel';
 
-const kCancelNotSent = 'The cancel wasn\'t sent';
 const kReplacesNote = 'Proposing again replaces this one.';
 const kAgainAfterCancel =
     'You can propose it again once the cancel confirms, usually within a minute or two.';
@@ -163,7 +166,10 @@ class PaymentPageInput {
     this.earlier,
     this.isServerDown = false,
     this.unapproved,
+    this.hasLimit = false,
   });
+
+  final bool hasLimit;
 
   final rust.UnapprovedSpendDetail? unapproved;
 
@@ -540,7 +546,9 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         alert: failed == null
             ? null
             : PageAlert.cancelNotSent(
-                day.isEmpty ? failed : '$failed It still goes out $day.',
+                day.isEmpty
+                    ? failed
+                    : '$failed The payment still goes out $day.',
               ),
         buttons: [
           failed == null
@@ -712,13 +720,24 @@ PaymentPageModel _expired(PaymentPageInput input) {
   final day = input.day(input.proposal.expiryHeight);
   return PaymentPageModel(
     title: 'Expired',
-    nextTitle: 'It can\'t go out',
+    nextTitle: 'Not sent in time',
     nextBody: day.isEmpty ? null : 'Expired $day.',
     icon: AppIcons.cross,
     struck: true,
     buttons: _again(PageButtonStyle.quiet),
   );
 }
+
+String? countedStill(PaymentPageInput input) {
+  final p = input.proposal;
+  final until = p.mayGoOutUntilHeight;
+  if (until == null || !input.hasLimit || paymentWaits(p)) return null;
+  final clock = input.clock;
+  final isKnown = clock != null && until - clock.height <= kLongestLateCount;
+  return isKnown ? blocksIn(clock.height, until) : '';
+}
+
+const kLongestLateCount = 86400 ~/ kBlockSeconds;
 
 class HistoryLine {
   const HistoryLine(this.title, this.at, {this.failed = false});

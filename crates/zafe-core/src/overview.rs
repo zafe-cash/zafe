@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use zafe_bonsai::{
     chain::Tip,
-    history::PaidOut,
+    history::{PaidOut, SetAside},
     payment::Balance,
     rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
@@ -12,6 +12,7 @@ use crate::{
     chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins, Tap},
     history::{Direction, HistoryRow},
+    node,
     payments::{Desk, PayError, PaymentStatus},
     reading::Reading,
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -139,6 +140,7 @@ pub struct Overview {
     pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
+    pub set_aside: Vec<SetAside>,
 }
 
 pub fn stage(
@@ -478,6 +480,7 @@ impl Overview {
                 .collect(),
             on_chain,
             rows,
+            set_aside: chain.history.set_aside.clone(),
         })
     }
 
@@ -771,6 +774,9 @@ fn change_view(
 }
 
 pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<ChangeView>, PayError> {
+    if let Some(refused) = desk.take_refusal() {
+        return Err(refused);
+    }
     let mut views = Vec::new();
     for change in &desk.state().changes {
         let is_open = matches!(
@@ -778,12 +784,16 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
             ChangeStatus::Gathering | ChangeStatus::Formed | ChangeStatus::Lapsed
         );
         let candidates = match is_open && change.terms.joining > 0 {
-            true => Box::pin(desk.candidates(&change.id))
-                .await
-                .unwrap_or_else(|error| {
+            true => match Box::pin(desk.candidates(&change.id)).await {
+                Ok(candidates) => candidates,
+                Err(PayError::Node(error)) if node::relay_may_answer_later(&error) => {
+                    return Err(error.into())
+                }
+                Err(error) => {
                     tracing::warn!("reading who joined: {error}");
                     Vec::new()
-                }),
+                }
+            },
             false => Vec::new(),
         };
         let may_sign = matches!(

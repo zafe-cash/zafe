@@ -223,9 +223,11 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   Future<rust.CancelResult> cancelPayment(String id) async {
     calls.add('cancel $id');
-    if (failCancel case final error?) throw error;
+    final answer = failCancel;
+    if (answer != null && answer is! rust.CancelResult) throw answer;
     final next = after?.call('cancel $id');
     if (next != null) state = state.copyWith(items: next);
+    if (answer is rust.CancelResult) return answer;
     return const rust.CancelResult(missingSignatures: 0);
   }
 
@@ -729,6 +731,12 @@ const relayDownError = ZafeError(
   endpoint: ZafeEndpoint.relay,
 );
 
+const relayBusyError = ZafeError(
+  kind: ZafeErrorKind.serverBusy,
+  message: 'the server is busy. Try again in 5 s',
+  endpoint: ZafeEndpoint.relay,
+);
+
 const nina = '0b92e4a1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c9d8c';
 
 members_api.MemberChangeInfo change(
@@ -810,14 +818,19 @@ members_api.JoinerInfo joiner({
 );
 
 class FakeChanges extends MemberChangesNotifier {
-  FakeChanges(this.changes, this.late, {this.next});
+  FakeChanges(this.changes, this.late, {this.next, this.isBusy = false});
+  final bool isBusy;
   final List<members_api.MemberChangeInfo>? next;
   final List<members_api.MemberChangeInfo> changes;
   final List<members_api.LateCoinsInfo> late;
 
   @override
-  MemberChangesState build() =>
-      MemberChangesState(changes: changes, late: late, loaded: true);
+  MemberChangesState build() => MemberChangesState(
+    changes: changes,
+    late: late,
+    loaded: true,
+    isServerBusy: isBusy,
+  );
 
   @override
   Future<void> refresh() async {
@@ -989,9 +1002,10 @@ List<Override> changeOverrides({
   bool isBackedUp = true,
   PastChangeStore? past,
   List<members_api.MemberChangeInfo>? next,
+  bool isBusy = false,
 }) => [
   memberChangesProvider.overrideWith(
-    () => FakeChanges(changes, late, next: next),
+    () => FakeChanges(changes, late, next: next, isBusy: isBusy),
   ),
   memberChangeActionsProvider.overrideWith(
     (Ref ref) => RecordingChangeActions(

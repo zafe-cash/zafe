@@ -46,6 +46,7 @@ import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/set_aside.dart';
 import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
@@ -78,6 +79,53 @@ class _Policy implements PolicyActions {
 
   @override
   Future<void> approve(String changeId) async {}
+}
+
+const _notTaken = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'no Zcash server has taken it yet',
+);
+const _refusedByServer = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'the network refused the transaction: bad-txns-inputs-spent',
+  networkSaid: 'bad-txns-inputs-spent',
+);
+final _asides = [
+  rust.SetAsideInfo(
+    height: tipHeight - 3000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 9000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 5000,
+    txId: 'ab' * 32,
+    reason: rust.SetAsideReason.notForThisVault,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 200,
+    txId: '3f9a1c7e' * 8,
+    reason: rust.SetAsideReason.shownTooEarly,
+  ),
+];
+
+final _refusedCancel = pay(
+  'a',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.cancelling,
+  cancelSigners: [me, maya],
+  canceller: me,
+  steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+);
+
+Future<void> _cancelIt(WidgetTester t) async {
+  await _tap(t, 'Cancel for everyone');
+  await settleTaps(t);
+  await _tap(t, 'Cancel for everyone');
+  await settleTaps(t);
+  await t.pump(const Duration(seconds: 5));
 }
 
 class _Case {
@@ -120,7 +168,13 @@ class _Case {
     this.links,
     this.drafts = const [],
     this.before = const rust.SentBefore(payments: [], unlogged: []),
+    this.busy = false,
+    this.onCall,
+    this.aside = const [],
   });
+  final bool busy;
+  final List<rust.ProposalInfo> Function(String call)? onCall;
+  final List<rust.SetAsideInfo> aside;
   final rust.SentBefore before;
   final LinkedComputersState? links;
   final List<rust_link.LinkDraft> drafts;
@@ -564,6 +618,70 @@ List<_Case> _cases() => [
         steps: _steps,
       ),
     ],
+  ),
+  _Case(
+    'pay-expired-counted',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        amount: 20,
+        author: me,
+        approvals: [me, maya],
+        waits: false,
+        stage: rust.ProposalStage.expired,
+        steps: _mine,
+        mayGoOutUntil: tipHeight + 450,
+      ),
+    ],
+  ),
+  for (final (name, answer) in [
+    ('not-taken', _notTaken),
+    ('refused', _refusedByServer),
+  ])
+    _Case(
+      'pay-cancel-$name',
+      '/proposal/a',
+      held: 100,
+      failCancel: answer,
+      items: [
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.waiting,
+          steps: _steps,
+        ),
+      ],
+      after: _cancelIt,
+      onCall: (_) => [_refusedCancel],
+    ),
+  _Case('home-busy', '/home', busy: true, items: [_waiting, _sent1]),
+  const _Case('status-busy', '/status', busy: true),
+  _Case(
+    'change-busy',
+    '/signers/change/c1',
+    busy: true,
+    changes: [_approveAsk],
+  ),
+  _Case('activity-aside', '/activity', items: [_sent1, _sent2], aside: _asides),
+  _Case(
+    'activity-aside-open',
+    '/activity',
+    items: [_sent1, _sent2],
+    aside: _asides,
+    after: (t) => _tap(t, '3 transactions aren\'t shown'),
+  ),
+  _Case(
+    'activity-aside-many',
+    '/activity',
+    aside: [
+      for (var i = 0; i < 300; i++)
+        rust.SetAsideInfo(
+          height: tipHeight - i * 60,
+          reason: rust.SetAsideReason.unreadable,
+        ),
+    ],
+    after: (t) => _tap(t, '300 transactions aren\'t shown'),
   ),
   _Case(
     'pay-expired',
@@ -2342,11 +2460,14 @@ void main() {
                 ? offlineError
                 : c.relayDown
                 ? relayDownError
+                : c.busy
+                ? relayBusyError
                 : null,
             review: c.review,
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
+            after: c.onCall,
             again: c.again,
             serverClock: c.serverClock,
             contact: c.contact,
@@ -2364,6 +2485,7 @@ void main() {
             changes: c.changes,
             late: c.late,
             next: c.next,
+            isBusy: c.busy,
             failWith: c.failChange,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
             past: MemoryPastChanges(c.past),
@@ -2387,6 +2509,7 @@ void main() {
             over: c.over,
             fails: c.seatFails,
           ),
+          setAsideProvider.overrideWith((ref) async => c.aside),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
           ...joinOverrides(peers: c.peers),

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors/sync_failure.dart' show isServerBusy;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../core/storage/my_name.dart';
@@ -195,7 +196,9 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       if (!_isOver(asked)) await _loadProposals(_vault);
     } catch (e) {
       debugPrint('refresh failed: ${describeError(e)}');
-      final copy = await _copyWithout(asked, e);
+      final copy = isServerBusy(e) && state.loaded
+          ? null
+          : await _copyWithout(asked, e);
       if (!_isOver(asked)) {
         state = state.copyWith(error: e, items: copy, forgetClock: true);
       }
@@ -484,8 +487,13 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String?> cancel(String id) async =>
-      (await cancelPayment(id)).replacedBy;
+  Future<String?> cancel(String id) async {
+    final result = await cancelPayment(id);
+    if (cancelProblem(result) case final problem?) {
+      throw UserFacingError('$kCancelNotSent. $problem');
+    }
+    return result.replacedBy;
+  }
 
   Future<rust.CancelResult> cancelPayment(String id) async {
     final result = await rust.cancelProposal(

@@ -149,16 +149,35 @@ either. The ones that lose money when broken:
   height"): moved at most once a day and within 3%, slack never added up. `Ahead` cuts the tip to the line
   and refuses payments and change approvals; `Behind` (a halt or a low lie) only makes waits longer. **Every
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
-  `Clock::is_sure`. Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
+  `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
 - **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
-  history error (once), a big drop in height, and once a day; the copy isn't written when `Ahead`.
+  history error (once), a lower height with a later time, a big drop, and once a day; the copy is written only
+  while the clock is sure.
+- **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
+  chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
+  can't be read goes to `History.set_aside`; only what no honest server could show is an error.
+- **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
+  forget or skip one by a server's height or history. `check_cancel` judges it against the payment
+  (`Cancels`), not the tip. `refused: None` means a server took it.
+- **Reuse a logged way out only if this phone's check passes against its own list of what is replaced**
+  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one. Ways home and moves are the same bytes
+  on every phone, so a member can log one first: `add_payment`/`add_move` let it be logged again when the first
+  entry was taken back or called it a payment. Never make a rule that a guessed transaction ID can use up.
+- **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
+  adds approved ones of the earlier log.
 - **One member's entry may block the others only while it is real**: `Reading::is_worth_waiting_for` (possible,
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
   no relay, full log or bad chain copy may stop it. Due payments go out from the log copy too
   (`open_with_or_without_the_relay`); such a desk refuses to write (`NoLog`).
+- **One read per refresh**: a `Desk` reads a change's room once (`Desk::room`, `RoomMail`) and every step
+  takes it from there; nothing is asked once its answer is settled (`compared`, `room-cleared`, `renewed`
+  records). `a_refresh_asks_the_relay_only_what_may_have_changed` pins the requests per stage. A refusal
+  while tending a change is kept (`note_refusal`) and `changes_of` returns it, never a view that says
+  "waiting for someone". A busy server never stops a cancel: from the copies to the chain, and a cancel that
+  needs others waits a few seconds for room in the log (`append_when_there_is_room`).
 - **Notes** (`zafe_core::contact`, relay `/v1/notes/*`): one signed log head per member a day, the latest
   only, no push. A sign of life, never proof: nothing may be refused or allowed because of one.
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
@@ -656,6 +675,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Notifications** (`notifications/notices.dart`, pure; table: `ui3/DESIGN.md` 5.8): a new event is a
   step of an item there, with a test, never a `show` call elsewhere. Phones post only `Notice.locked`: no
   amount, payee, person or vault. Seen means in view and unlocked (`seen.dart`).
+- **Notifications on a computer** (`DesktopWindow.check`, every 2 min): the open vault is skipped only while the
+  person looks at it (lifecycle `resumed`, window focused, unlocked: `isLookingProvider`); while Zafe is locked
+  the text is the phone's lock-screen one.
 - **Due payments go out from any sync**; the 15-minute check is the only timer, no alarm (`spec.md`,
   "Sending when the delay ends"). Keep the vault's first read, which syncs, ahead of everything else.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.

@@ -4,12 +4,13 @@ use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
 use zafe_bonsai::{
     check::{Checked, Refusal, RefusalKind},
+    history::NotOurs,
     payment::PaidAs,
     rules::{last_approval_height, Rules, Starts},
     TxId,
 };
 use zafe_core::{
-    chain_access::Clock,
+    chain_access::{Clock, SendError},
     contact::Contact,
     history,
     node::{self, NodeError},
@@ -190,6 +191,7 @@ pub struct CancelResult {
     pub replaced_by: Option<String>,
     pub missing_signatures: u32,
     pub refused: Option<String>,
+    pub network_said: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,6 +247,7 @@ pub struct ProposalInfo {
     #[frb(default = false)]
     pub is_at_the_old_address: bool,
     pub still_held: Option<StillHeld>,
+    pub may_go_out_until_height: Option<u32>,
 }
 
 pub struct StillHeld {
@@ -483,6 +486,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
         nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         is_at_the_old_address: payment.is_at_an_earlier_address,
         still_held: None,
+        may_go_out_until_height: None,
         id,
     }
 }
@@ -553,6 +557,7 @@ fn proposals_in(seen: &Seen, me: [u8; 32]) -> Vec<ProposalInfo> {
                 amount_zat: held.amount,
                 until_height: held.until,
             }),
+            may_go_out_until_height: seen.may_go_out_until(&payment.id),
             ..info_of(payment, me)
         })
         .collect()
@@ -673,6 +678,7 @@ fn past_payment(logged: &Logged, me: [u8; 32]) -> PastPayment {
             nobody_asked_to_cancel: is_cancelled && logged.canceller.is_none(),
             is_at_the_old_address: true,
             still_held: None,
+            may_go_out_until_height: None,
         },
     }
 }
@@ -1059,6 +1065,41 @@ pub fn confirm_height(
         .confirm_height(&lightwalletd_url, &second_url)
 }
 
+pub enum SetAsideReason {
+    Unreadable,
+    NotForThisVault,
+    ShownTooEarly,
+}
+
+pub struct SetAsideInfo {
+    pub height: u32,
+    pub tx_id: Option<String>,
+    pub reason: SetAsideReason,
+}
+
+pub fn set_aside_transactions(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<SetAsideInfo>, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .set_aside
+        .iter()
+        .map(|aside| {
+            let (tx_id, reason) = match &aside.why {
+                NotOurs::Unreadable(_) => (None, SetAsideReason::Unreadable),
+                NotOurs::Unrelated(id) => (Some(id.to_string()), SetAsideReason::NotForThisVault),
+                NotOurs::TooEarly(id) => (Some(id.to_string()), SetAsideReason::ShownTooEarly),
+            };
+            SetAsideInfo {
+                height: aside.height,
+                tx_id,
+                reason,
+            }
+        })
+        .collect())
+}
+
 pub struct HeardFrom {
     pub signer: String,
     pub last_heard_at: Option<u64>,
@@ -1228,6 +1269,11 @@ pub fn reject_proposal(
         })
 }
 
+fn network_said(refused: &str) -> Option<String> {
+    let refusal = SendError::Refused(String::new()).to_string();
+    refused.strip_prefix(&refusal).map(str::to_owned)
+}
+
 pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
@@ -1240,6 +1286,7 @@ pub fn cancel_proposal(
             replaced_by: None,
             missing_signatures: 0,
             refused: None,
+            network_said: None,
         };
         let cancelled = match desk.cancel(&id, &mut OsRng).await {
             Err(PayError::NoLog(why)) => {
@@ -1254,6 +1301,7 @@ pub fn cancel_proposal(
             Cancelled::TakenBack => nothing,
             Cancelled::Asked { missing, refused } => CancelResult {
                 missing_signatures: missing as u32,
+                network_said: refused.as_deref().and_then(network_said),
                 refused,
                 ..nothing
             },
@@ -1299,4 +1347,19 @@ pub fn export_history_csv(
 ) -> Result<String, ZafeError> {
     let seen = source.viewing()?.overview(&lightwalletd_url)?;
     Ok(history::to_csv(seen.rows.clone(), &to_map(names)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_the_network_answered_counts_as_its_words() {
+        let refused = SendError::Refused("bad-txns-inputs-spent".into()).to_string();
+        assert_eq!(
+            network_said(&refused).as_deref(),
+            Some("bad-txns-inputs-spent")
+        );
+        assert_eq!(network_said("no Zcash server has taken it yet"), None);
+    }
 }

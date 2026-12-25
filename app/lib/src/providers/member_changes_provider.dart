@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors/sync_failure.dart' show isServerBusy, kServerBusyTitle;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_secure_store.dart';
@@ -23,6 +24,7 @@ class MemberChangesState {
     this.late = const [],
     this.loaded = false,
     this.error,
+    this.isServerBusy = false,
     this.joinerNames = const {},
   });
   final Map<String, String> joinerNames;
@@ -30,6 +32,7 @@ class MemberChangesState {
   final List<rust.LateCoinsInfo> late;
   final bool loaded;
   final String? error;
+  final bool isServerBusy;
 
   List<rust.LateCoinsInfo> get lateHere =>
       changes.any((c) => c.stage == rust.MemberChangeStage.done)
@@ -140,7 +143,10 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
         late: state.late,
         loaded: state.loaded,
         joinerNames: state.joinerNames,
-        error: zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
+        isServerBusy: isServerBusy(e),
+        error: isServerBusy(e)
+            ? '$kServerBusyTitle. Zafe keeps trying.'
+            : zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
       );
     } finally {
       _running = false;

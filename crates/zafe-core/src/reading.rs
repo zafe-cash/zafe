@@ -1,5 +1,6 @@
 use zafe_bonsai::{
     keys::{MemberKey, MemberSeed},
+    spending::REORG_MARGIN_BLOCKS,
     vault::Vault,
 };
 use zafe_proto::{Identity, MailboxId};
@@ -9,10 +10,11 @@ use crate::{
     changes::ChangeStatus,
     member_keys::member_seed,
     payments::{
-        facts_from_copy, next_vaults, note_changes, own_key, read_facts, Facts, PayError, VaultKeys,
+        facts_from_copy, facts_from_the_log_alone, next_vaults, note_changes, own_key, read_facts,
+        Facts, PayError, VaultKeys,
     },
     state_dir,
-    vault::{MemberInfo, VaultState},
+    vault::{LoggedPayment, MemberInfo, VaultState},
 };
 
 pub(crate) trait OwnKey {
@@ -87,6 +89,17 @@ pub struct Reading {
 }
 
 impl Reading {
+    pub fn may_go_out_until(&self, payment: &LoggedPayment) -> Option<u32> {
+        let after_the_line = payment
+            .live
+            .expiry
+            .saturating_add(REORG_MARGIN_BLOCKS + 1)
+            .saturating_sub(self.facts.view.surely_reached);
+        self.facts
+            .may_have_run_out(payment)
+            .then(|| self.facts.tip().saturating_add(after_the_line))
+    }
+
     pub(crate) async fn open<S: ChainServer>(
         server: &mut S,
         keys: VaultKeys<'_>,
@@ -104,7 +117,11 @@ impl Reading {
             Err(PayError::Chain(error))
                 if asked.chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
             {
-                facts_from_copy(keys, next, files, Some(now_secs))?.ok_or(error)?
+                tracing::warn!("cancelling without the Zcash server's word: {error}");
+                match facts_from_copy(keys, next.clone(), files, Some(now_secs)) {
+                    Ok(Some(facts)) => facts,
+                    _ => facts_from_the_log_alone(keys, next, now_secs)?,
+                }
             }
             read => read?,
         };
@@ -119,12 +136,13 @@ impl Reading {
             })
             .map(|change| change.id)
             .collect();
-        if done != known {
+        if done != known && !facts.view.is_a_copy {
             files.keep_record(state_dir::MOVED_TO, &done)?;
             let next = next_vaults(&state, &done);
             facts = read_facts(server, keys, next, files, now_secs).await?;
         }
         note_changes(&mut facts, &state, files)?;
+        facts.count_what_was_approved_before(&past.states);
         Ok(Self {
             viewer,
             files: files.clone(),

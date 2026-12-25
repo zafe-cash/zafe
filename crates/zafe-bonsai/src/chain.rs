@@ -74,6 +74,10 @@ impl<P: Parameters + Clone> Chain<P> {
         }
     }
 
+    pub fn without_announcements(&self) -> Self {
+        Self::new(self.params.clone(), None)
+    }
+
     pub fn params(&self) -> &P {
         &self.params
     }

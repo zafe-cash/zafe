@@ -115,6 +115,11 @@ List<(String, String)> paymentFacts(
       final clock?,
     ) when !clock.reached(held.untilHeight))
       (kHeldWithIt, heldUntil(held, clock, hide: hide)),
+    if (countedStill(input) case final counted?)
+      (
+        'Counts to the limit',
+        counted == '' ? zec(p.totalZat) : '${zec(p.totalZat)}, for $counted',
+      ),
     if (checked?.feeZat ?? past?.feeZat case final fee?) _feeFact(fee, hide),
     if (checked?.isPublic == true)
       ('Public address', 'Anyone can see this payment'),

@@ -37,6 +37,7 @@ pub struct Seen {
     overview: Overview,
     log: BTreeMap<String, InTheLog>,
     held: BTreeMap<TxId, Held>,
+    may_go_out: BTreeMap<TxId, u32>,
 }
 
 impl Deref for Seen {
@@ -139,6 +140,13 @@ fn held_after_settling(
         .collect()
 }
 
+fn still_able_to_go_out(reading: &Reading) -> BTreeMap<TxId, u32> {
+    let payments = reading.state().payments.values();
+    payments
+        .filter_map(|payment| Some((payment.live.id, reading.may_go_out_until(payment)?)))
+        .collect()
+}
+
 fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
     payees
         .iter()
@@ -167,6 +175,7 @@ impl Seen {
         let states = reading.earlier_states().iter().chain([reading.state()]);
         Ok(Self {
             held: held_after_settling(reading, &overview, me),
+            may_go_out: still_able_to_go_out(reading),
             log: states.flat_map(in_the_log).collect(),
             overview,
         })
@@ -177,11 +186,16 @@ impl Seen {
             overview,
             log: BTreeMap::new(),
             held: BTreeMap::new(),
+            may_go_out: BTreeMap::new(),
         }
     }
 
     pub fn held_after(&self, id: &TxId) -> Option<Held> {
         self.held.get(id).copied()
+    }
+
+    pub fn may_go_out_until(&self, id: &TxId) -> Option<u32> {
+        self.may_go_out.get(id).copied()
     }
 
     pub fn sent_before(&self) -> Vec<Before> {

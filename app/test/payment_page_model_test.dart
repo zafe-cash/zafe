@@ -184,7 +184,7 @@ void main() {
       ),
     );
     expect(m.alert!.title, 'The cancel wasn\'t sent');
-    expect(m.alert!.body, 'No connection. It still goes out $out.');
+    expect(m.alert!.body, 'No connection. The payment still goes out $out.');
     expect(m.buttons, const [PageButton(PageAct.retryCancel, _filled)]);
   });
 
@@ -385,11 +385,33 @@ void main() {
       inputOf(pay('a', stage: rust.ProposalStage.expired)),
     );
     expect(byStage.title, 'Expired');
+    expect(byStage.nextTitle, 'Not sent in time');
     expect(byStage.nextBody, 'Expired $until.');
     expect(byStage.struck, isTrue);
     final late = clockAt(expires.add(const Duration(hours: 1)));
     final byHeight = paymentPage(inputOf(pay('a'), clock: late));
     expect(byHeight.title, 'Expired');
+  });
+
+  test('an expired payment says for how long it counts to the limit', () {
+    PaymentPageInput late(
+      int? blocks, {
+      bool waits = false,
+      bool limit = true,
+    }) => inputOf(
+      pay(
+        'a',
+        waits: waits,
+        stage: rust.ProposalStage.expired,
+        mayGoOutUntil: blocks == null ? null : tipHeight + blocks,
+      ),
+      hasLimit: limit,
+    );
+    expect(countedStill(late(450)), 'about 3 hours');
+    expect(countedStill(late(4000)), '', reason: 'nobody knows how long');
+    expect(countedStill(late(null)), isNull);
+    expect(countedStill(late(450, limit: false)), isNull);
+    expect(countedStill(late(450, waits: true)), isNull);
   });
 
   test('lost to another payment names it and when', () {

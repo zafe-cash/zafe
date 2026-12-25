@@ -615,13 +615,20 @@ pub(crate) async fn safety_check(
         members,
         only_with: None,
     };
-    safety_circle(relay, me, &circle, state_dir, key).await
+    let by_pk = members
+        .iter()
+        .map(|member| (member.sig_pk, *member))
+        .collect();
+    let mail = read_inbox(relay, me, invite.label, &by_pk, 0).await?;
+    let mail = mail.iter().map(|(_, sender, envelope)| (sender, envelope));
+    safety_circle(relay, me, &circle, mail, state_dir, key).await
 }
 
-pub(crate) async fn safety_circle(
+pub(crate) async fn safety_circle<'m>(
     relay: &RelayClient,
     me: &Identity,
     circle: &Circle<'_>,
+    mail: impl Iterator<Item = (&'m IdentityPublic, &'m Envelope)>,
     state_dir: &Path,
     key: &FileKey,
 ) -> Result<Safety, NodeError> {
@@ -658,7 +665,10 @@ pub(crate) async fn safety_circle(
 
     let mut commits = BTreeMap::<[u8; 32], Vec<[u8; 32]>>::new();
     let mut reveals = BTreeMap::<[u8; 32], (Reveal, PqPublic)>::new();
-    for (_, sender, env) in read_inbox(relay, me, label, &by_pk, 0).await? {
+    for (sender, env) in mail {
+        if by_pk.get(&sender.sig_pk) != Some(sender) {
+            continue;
+        }
         let kind = env.header.kind;
         if !matches!(kind, Kind::SafetyCommit | Kind::SafetyReveal) {
             continue;
@@ -667,7 +677,7 @@ pub(crate) async fn safety_circle(
         if circle.only_with.is_some() != is_for_us_two {
             continue;
         }
-        let Ok(payload) = env.open(me, &sender) else {
+        let Ok(payload) = env.open(me, sender) else {
             continue;
         };
         if kind == Kind::SafetyCommit {
@@ -968,9 +978,7 @@ pub async fn read_inbox(
     let mut cursor = after;
     let mut guard = ReplayGuard::default();
     loop {
-        let page = relay.inbox(me, mailbox, cursor).await?;
-        let Some((last, _)) = page.last() else { break };
-        cursor = *last;
+        let (page, next) = relay.inbox_page(me, mailbox, cursor).await?;
         for (c, envelope) in page {
             if envelope.header.mailbox != mailbox {
                 continue;
@@ -983,6 +991,10 @@ pub async fn read_inbox(
                 continue;
             }
             out.push((c, *sender, envelope));
+        }
+        match next {
+            Some(next) if next > cursor => cursor = next,
+            _ => break,
         }
     }
     Ok(out)
@@ -1316,6 +1328,19 @@ fn record_reach<T>(relay: &RelayClient, vault: MailboxId, result: &Result<T, Nod
         Err(_) => return,
     };
     cache.record_relay(&vault, reached);
+}
+
+pub fn relay_busy_for(e: &NodeError) -> Option<u64> {
+    match e {
+        NodeError::Relay(RelayClientError::RateLimited { retry_after_secs }) => {
+            Some(*retry_after_secs)
+        }
+        _ => None,
+    }
+}
+
+pub fn relay_may_answer_later(e: &NodeError) -> bool {
+    relay_unreachable(e) || relay_busy_for(e).is_some()
 }
 
 pub fn relay_unreachable(e: &NodeError) -> bool {

@@ -821,6 +821,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let replaced = [replaces, instead_of].concat();
     let chosen = one_coin_of_each(&free, holds.live, &replaced)?;
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
+    let free = worth_moving(chain, vault, &free, timing.tip.height.saturating_add(1))?;
     let unclaimed: Vec<Coin> = free
         .iter()
         .filter(|coin| {
@@ -853,14 +854,36 @@ fn enough_coins<P: Parameters + Clone>(
     let attempt =
         |coins: &[Coin]| plan(chain, vault, vault, coins, targets.to_vec(), timing).map(drop);
     let mut last = attempt(&chosen);
-    for coin in free {
+    let room = most_inputs(vault, targets)?.saturating_sub(chosen.len());
+    for coin in free.iter().take(room) {
         if !needs_more(&last) {
             break;
         }
-        chosen.push(coin);
+        chosen.push(*coin);
         last = attempt(&chosen);
     }
+    let paid = sum(targets.iter().map(|target| target.amount))?;
+    let all = sum(fixed.iter().chain(&free).map(|coin| coin.value))?;
+    if free.len() > room && all > paid && needs_more(&last) {
+        return Err(PaymentError::TooLarge {
+            bytes: MAX_PAYMENT_BYTES,
+        });
+    }
     last.map(|()| chosen)
+}
+
+fn most_inputs(vault: &Vault, targets: &[Target]) -> Result<usize, PaymentError> {
+    let shape = |inputs| Shape {
+        vault,
+        inputs,
+        targets,
+        home_coins: 0,
+    };
+    let mut inputs = 0;
+    while shape(inputs + 1).bytes()? <= MAX_PAYMENT_BYTES {
+        inputs += 1;
+    }
+    Ok(inputs)
 }
 
 fn needs_more(attempt: &Result<(), PaymentError>) -> bool {

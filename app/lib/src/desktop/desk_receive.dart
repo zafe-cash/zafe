@@ -308,12 +308,12 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                           : DeskButtonKind.primary,
                       onPressed: () => _copy(address),
                     ),
-                    DeskButton(
-                      label: _saved ?? 'Save QR image',
-                      kind: DeskButtonKind.secondary,
-                      onPressed: () => _save(name),
-                    ),
-                    if (!warned)
+                    if (!warned) ...[
+                      DeskButton(
+                        label: _saved ?? 'Save QR image',
+                        kind: DeskButtonKind.secondary,
+                        onPressed: () => _save(name),
+                      ),
                       DeskButton(
                         label: 'Request an amount',
                         kind: DeskButtonKind.secondary,
@@ -322,6 +322,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                           builder: (_) => const DeskRequest(),
                         ),
                       ),
+                    ],
                   ],
                 ),
                 if (!warned) ...[

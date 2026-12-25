@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use rand::{CryptoRng, RngCore};
@@ -13,7 +13,7 @@ use zafe_bonsai::{
     keys::{KeyError, MemberSeed},
     payment::{self, paid_as, Balance, Coin, PaidAs, Payee, PaymentError, Proposal, Timing},
     rules::{Delay, PolicyChange, PolicyRefusal, RuleBook, Rules, TimeError, SEND_BLOCKS},
-    spending::{period_total, CoinId, Holds, Live, ThisPayment, REORG_MARGIN_BLOCKS},
+    spending::{period_total, CoinId, Holds, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS},
     vault::Vault,
     Pczt, TxId,
 };
@@ -27,12 +27,13 @@ use crate::{
     },
     changes::{ChangeStatus, InTheWay},
     contact::keep_in_touch,
+    join::RoomMail,
     member_keys::member_seed,
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
     overview::Overview,
     reading::{Asked, OwnKey, Past, Reading, Viewer},
-    relay_client::RelayClient,
+    relay_client::{RelayClient, RelayClientError},
     vault::{
         LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, VaultDescriptor,
         VaultEvent, VaultState,
@@ -210,6 +211,7 @@ pub enum Cancelled {
 pub(crate) enum StillFine<'a> {
     Always,
     Approving(&'a TxId),
+    Backing(&'a TxId, &'a [TxId]),
     New(&'a VaultEvent),
     Moving(&'a crate::changes::Moving),
     Forming(&'a VaultEvent, &'a [u8; 32]),
@@ -224,6 +226,7 @@ pub(crate) struct Facts {
     pub(crate) window: u32,
     pub(crate) seen_at: BTreeMap<[u8; 32], u32>,
     pub(crate) moves_seen: BTreeMap<[u8; 32], u32>,
+    pub(crate) approved_before: Vec<Left>,
     cancels_checked: Mutex<BTreeMap<TxId, bool>>,
 }
 
@@ -274,14 +277,48 @@ impl Facts {
         live.is_possible(&self.view.history.received, self.wait_from(), self.window)
     }
 
+    pub(crate) fn may_have_run_out(&self, payment: &LoggedPayment) -> bool {
+        let live = &payment.live;
+        let history = &self.view.history;
+        matches!(payment.purpose, Purpose::Pay(_))
+            && payment.is_fully_approved()
+            && self.tip() >= live.expiry
+            && self.view.surely_reached <= live.expiry.saturating_add(REORG_MARGIN_BLOCKS)
+            && history.mined_at(&live.id).is_none()
+            && history.spent_elsewhere(&live.id, &live.coins).is_none()
+    }
+
+    pub(crate) fn left(&self) -> Vec<Left> {
+        let mut left = self.view.history.left(self.window);
+        left.extend(&self.approved_before);
+        left
+    }
+
+    pub(crate) fn count_what_was_approved_before(&mut self, earlier: &[VaultState]) {
+        self.approved_before = earlier
+            .iter()
+            .flat_map(|state| state.payments.values())
+            .filter(|payment| payment.is_fully_approved() && !payment.live.waits)
+            .filter(|payment| self.is_live(&payment.live) && self.is_possible(&payment.live))
+            .map(|payment| Left {
+                height: self.tip(),
+                amount: payment.live.outflow,
+                waited: false,
+            })
+            .collect();
+    }
+
     pub(crate) fn live(&self, state: &VaultState) -> Vec<Live> {
         state
             .payments
             .values()
-            .filter(|payment| self.is_live(&payment.live))
+            .filter(|payment| self.is_live(&payment.live) || self.may_have_run_out(payment))
             .filter(|payment| self.is_possible(&payment.live))
             .map(|payment| {
                 let mut live = payment.live.clone();
+                if self.may_have_run_out(payment) {
+                    live.expiry = live.expiry.max(self.tip());
+                }
                 live.stays_out_of_moves &= self.can_be_cancelled(payment);
                 live
             })
@@ -407,9 +444,10 @@ impl Facts {
         state: &VaultState,
         who: &impl OwnKey,
         payment: &LoggedPayment,
+        replaces: &[TxId],
     ) -> Result<Checked, PayError> {
         let pczt = &payment.pczt;
-        let replaces = &self.still_replaced(state, &payment.replaces);
+        let replaces = &self.still_replaced(state, replaces);
         self.with_view(state, who, &payment.purpose, |view, intent| {
             let checked = check(view, pczt, intent, replaces).map_err(PayError::Refused)?;
             if let Some(cancel) = &payment.cancel {
@@ -425,9 +463,10 @@ impl Facts {
         state: &VaultState,
         seed: &MemberSeed,
         payment: &LoggedPayment,
+        replaces: &[TxId],
     ) -> Result<(Approval, Option<Approval>), PayError> {
         let pczt = &payment.pczt;
-        let replaces = &self.still_replaced(state, &payment.replaces);
+        let replaces = &self.still_replaced(state, replaces);
         self.with_view(state, seed, &payment.purpose, |view, intent| {
             let approved = match &payment.cancel {
                 None => approve(view, pczt, intent, replaces, seed).map(|payment| (payment, None)),
@@ -484,9 +523,14 @@ impl Facts {
             Purpose::Move { .. } => return Err(PayError::PartOfAChange),
         };
         match purpose {
-            Purpose::ToOurselves => {
-                self.view_on_any_clock(state, who, spends, &[], None, |view| act(view, intent))
-            }
+            Purpose::ToOurselves => self.view_on_any_clock(state, who, spends, &[], None, |view| {
+                let chain = view.chain.without_announcements();
+                let view = View {
+                    chain: &chain,
+                    ..view.clone()
+                };
+                act(&view, intent)
+            }),
             _ => self.view_at(state, who, spends, |view| act(view, intent)),
         }
     }
@@ -553,7 +597,7 @@ impl Facts {
             }
         }
         let coins = self.view.history.coins_of(spends);
-        let left = self.view.history.left();
+        let left = self.left();
         let nullifiers = self.view.history.nullifiers();
         let rules = self.policy(state);
         let past = self.others(spends);
@@ -587,6 +631,7 @@ pub(crate) struct AsOf {
 fn cancels(payment: &Live) -> Cancels<'_> {
     Cancels {
         coins: &payment.coins,
+        values: &payment.values,
         expiry: payment.expiry,
     }
 }
@@ -735,6 +780,27 @@ pub(crate) async fn read_facts<S: ChainServer>(
         window: keys.descriptor.proposal_expiry_blocks,
         seen_at: files.changes_seen()?,
         moves_seen: files.moves_seen()?,
+        approved_before: Vec::new(),
+        cancels_checked: Mutex::default(),
+    })
+}
+
+pub(crate) fn facts_from_the_log_alone(
+    keys: VaultKeys<'_>,
+    next: Vec<Vault>,
+    now_secs: u64,
+) -> Result<Facts, PayError> {
+    let (network, vaults, current) = keys.in_use(next)?;
+    Ok(Facts {
+        network,
+        vaults,
+        current,
+        view: ChainView::nothing_known(network),
+        now_secs,
+        window: keys.descriptor.proposal_expiry_blocks,
+        seen_at: BTreeMap::new(),
+        moves_seen: BTreeMap::new(),
+        approved_before: Vec::new(),
         cancels_checked: Mutex::default(),
     })
 }
@@ -758,6 +824,7 @@ pub(crate) fn facts_from_copy(
         window: keys.descriptor.proposal_expiry_blocks,
         seen_at: files.changes_seen()?,
         moves_seen: files.moves_seen()?,
+        approved_before: Vec::new(),
         cancels_checked: Mutex::default(),
     }))
 }
@@ -783,7 +850,7 @@ async fn send_kept<S: ChainServer>(
     facts: &Facts,
     files: &VaultFiles,
 ) -> Result<Vec<Tried>, PayError> {
-    let history = &facts.view.history;
+    let (view, history) = (&facts.view, &facts.view.history);
     let kept = files.all_ready()?;
     let mut tried = Vec::new();
     for ready in &kept {
@@ -796,23 +863,28 @@ async fn send_kept<S: ChainServer>(
                 index: *index,
             })
             .collect();
+        if view.is_surely_past(ready.expiry.saturating_add(REORG_MARGIN_BLOCKS)) {
+            files.forget_ready(&ready.id)?;
+            continue;
+        }
         let settled = history
             .mined_at(&id)
             .or_else(|| history.spent_elsewhere(&id, &coins));
-        if let Some(height) = settled {
-            if height.saturating_add(KEEP_SENT_BLOCKS) <= facts.tip() {
-                files.forget_ready(&ready.id)?;
-            }
-            continue;
-        }
-        if facts.is_deep(ready.expiry) {
+        let is_long_settled =
+            settled.is_some_and(|height| height.saturating_add(KEEP_SENT_BLOCKS) <= facts.tip());
+        if is_long_settled && ready.replaces.is_empty() && view.is_sure() {
             files.forget_ready(&ready.id)?;
             continue;
         }
         let is_cancelled = kept
             .iter()
-            .any(|other| other.replaces.contains(&ready.id) && facts.tip() < other.expiry);
-        if is_cancelled || facts.tip() < ready.lock_height || facts.tip() >= ready.expiry {
+            .any(|other| other.replaces.contains(&ready.id) && !view.is_surely_past(other.expiry));
+        let has_run_out = match ready.replaces.is_empty() {
+            true => facts.tip() >= ready.expiry,
+            false => view.is_surely_past(ready.expiry),
+        };
+        let is_settled = settled.is_some() && (ready.replaces.is_empty() || view.is_sure());
+        if is_settled || is_cancelled || has_run_out || facts.tip() < ready.lock_height {
             continue;
         }
         let result = match server.send(&ready.bytes).await {
@@ -867,6 +939,14 @@ pub async fn resend_earlier<S: ChainServer>(
     send_ready(server, before, earlier, now_secs).await
 }
 
+const BUSY_TRIES: usize = 3;
+const LONGEST_BUSY_WAIT_SECS: u64 = 3;
+
+async fn wait_for_the_relay(secs: u64) {
+    let secs = secs.clamp(1, LONGEST_BUSY_WAIT_SECS);
+    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+}
+
 pub struct Desk<'a, S> {
     pub(crate) no_log: Option<NodeError>,
     pub(crate) relay: &'a RelayClient,
@@ -878,6 +958,8 @@ pub struct Desk<'a, S> {
     pub(crate) log: Chain,
     pub(crate) reading: Reading,
     pub(crate) earlier_files: Option<VaultFiles>,
+    pub(crate) rooms: Mutex<BTreeMap<[u8; 32], Arc<RoomMail>>>,
+    pub(crate) refused: Mutex<Option<PayError>>,
 }
 
 impl<S> std::ops::Deref for Desk<'_, S> {
@@ -986,7 +1068,15 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         files: &'a VaultFiles,
         asked: Asked,
     ) -> Result<Desk<'a, S>, PayError> {
-        let (loaded, no_log) = match Box::pin(node::load_state(relay, me, material)).await {
+        let mut read = Box::pin(node::load_state(relay, me, material)).await;
+        for _ in 0..BUSY_TRIES {
+            match read.as_ref().err().and_then(node::relay_busy_for) {
+                Some(wait) if asked.chain_copy_will_do => wait_for_the_relay(wait).await,
+                _ => break,
+            }
+            read = Box::pin(node::load_state(relay, me, material)).await;
+        }
+        let (loaded, no_log) = match read {
             Ok(loaded) => (loaded, None),
             Err(error) => match node::log_from_copy(relay, material) {
                 Ok(Some((log, state))) => {
@@ -1023,6 +1113,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         Ok(Self {
             no_log: None,
             earlier_files: None,
+            rooms: Mutex::default(),
+            refused: Mutex::default(),
             relay,
             me,
             material,
@@ -1074,6 +1166,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 if let Some(state) = self.reading.earlier.iter_mut().find(is_same) {
                     *state = newer;
                 }
+                let Reading { facts, earlier, .. } = &mut self.reading;
+                facts.count_what_was_approved_before(earlier);
             }
             Err(error) => tracing::warn!("reading the earlier vault's log: {error}"),
         }
@@ -1201,7 +1295,7 @@ impl Reading {
             outflow: 0,
         };
         Ok(period_total(
-            &self.facts.view.history.left(),
+            &self.facts.left(),
             &self.facts.live(&self.state),
             &nothing,
             &self.my_id()?,
@@ -1230,7 +1324,21 @@ impl Reading {
     }
 
     pub fn status(&self, payment: &LoggedPayment) -> PaymentStatus {
-        self.facts.status(&self.state, payment)
+        match self.facts.status(&self.state, payment) {
+            PaymentStatus::Waiting { .. } | PaymentStatus::Approved
+                if self.keeps_its_cancel(payment) =>
+            {
+                PaymentStatus::Cancelled
+            }
+            status => status,
+        }
+    }
+
+    fn keeps_its_cancel(&self, payment: &LoggedPayment) -> bool {
+        payment
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| matches!(self.files.ready(&cancel.id), Ok(Some(_))))
     }
 
     pub fn payments(&self) -> Vec<(&LoggedPayment, PaymentStatus)> {
@@ -1249,6 +1357,10 @@ impl Reading {
     }
 
     fn is_given_up(&self, payment: &LoggedPayment) -> bool {
+        self.facts.may_have_run_out(payment) || self.was_never_agreed(payment)
+    }
+
+    fn was_never_agreed(&self, payment: &LoggedPayment) -> bool {
         !self.state.is_approved(payment)
             && !self.state.can_send_cancel(payment)
             && !payment.is_cancelled()
@@ -1435,7 +1547,9 @@ impl Reading {
     }
 
     fn review_as(&self, who: &impl OwnKey, id: &TxId) -> Result<Checked, PayError> {
-        self.facts.check_logged(&self.state, who, self.find(id)?)
+        let payment = self.find(id)?;
+        self.facts
+            .check_logged(&self.state, who, payment, &payment.replaces)
     }
 }
 
@@ -1573,11 +1687,11 @@ impl<S: ChainServer> Desk<'_, S> {
     fn plan(&self, payees: Vec<PayeeTerms>) -> Result<Plan, PayError> {
         let same_payee = self
             .cancelling()
-            .chain(self.cancelling_before())
             .find(|payment| pays_one_of(payment, &payees));
         if let Some(blocking) = same_payee {
             return Err(PayError::CancelFirst(blocking.live.id));
         }
+        self.not_while_cancelling_before(&payees)?;
         let (pczt, purpose, replaces) = self.plan_around(payees)?;
         let coins = self
             .facts
@@ -1590,6 +1704,16 @@ impl<S: ChainServer> Desk<'_, S> {
             return Err(PayError::CancelFirst(blocking.live.id));
         }
         Ok((pczt, purpose, replaces))
+    }
+
+    fn not_while_cancelling_before(&self, payees: &[PayeeTerms]) -> Result<(), PayError> {
+        let mut same_payee = self
+            .cancelling_before()
+            .filter(|payment| pays_one_of(payment, payees));
+        match same_payee.next() {
+            Some(blocking) => Err(PayError::CancelFirst(blocking.live.id)),
+            None => Ok(()),
+        }
     }
 
     fn plan_around(&self, payees: Vec<PayeeTerms>) -> Result<Plan, PayError> {
@@ -1712,6 +1836,8 @@ impl<S: ChainServer> Desk<'_, S> {
             .facts
             .check(&self.state, &self.seed, &pczt, &purpose, &replaces)?;
         let id = checked.id();
+        let mut replaces = replaces;
+        replaces.retain(|replaced| *replaced != id);
         let cancel = match checked.wait {
             Some(_) => Some(self.build_cancel(&checked)?),
             None => None,
@@ -1738,6 +1864,11 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<(), PayError> {
         if let Some(error) = &self.no_log {
+            if let Some(retry_after_secs) = node::relay_busy_for(error) {
+                return Err(
+                    NodeError::Relay(RelayClientError::RateLimited { retry_after_secs }).into(),
+                );
+            }
             return Err(PayError::NoLog(error.to_string()));
         }
         let Reading { facts, state, .. } = &mut self.reading;
@@ -1747,7 +1878,10 @@ impl<S: ChainServer> Desk<'_, S> {
         let guard = |state: &VaultState| {
             let checked = match still_fine {
                 StillFine::Always => return Ok(()),
-                StillFine::Approving(id) => may_approve(facts, state, seed, id).map(drop),
+                StillFine::Approving(id) => may_approve(facts, state, seed, id, None).map(drop),
+                StillFine::Backing(id, replaces) => {
+                    may_approve(facts, state, seed, id, Some(replaces)).map(drop)
+                }
                 StillFine::New(VaultEvent::Payment {
                     pczt,
                     purpose,
@@ -1816,22 +1950,68 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
+    async fn append_when_there_is_room<R: RngCore + CryptoRng>(
+        &mut self,
+        event: &VaultEvent,
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        for _ in 0..BUSY_TRIES {
+            match self.append(event, StillFine::Always, rng).await {
+                Err(PayError::Node(error)) if self.no_log.is_none() => {
+                    let wait = node::relay_busy_for(&error).ok_or(error)?;
+                    wait_for_the_relay(wait).await;
+                }
+                done => return done,
+            }
+        }
+        self.append(event, StillFine::Always, rng).await
+    }
+
     pub async fn approve<R: RngCore + CryptoRng>(
         &mut self,
         id: &TxId,
         rng: &mut R,
     ) -> Result<Vec<Tried>, PayError> {
-        may_approve(&self.facts, &self.state, &self.seed, id)?;
-        let (approval, cancel) = self
-            .facts
-            .approve(&self.state, &self.seed, self.find(id)?)?;
+        may_approve(&self.facts, &self.state, &self.seed, id, None)?;
+        if let Purpose::Pay(payees) = self.find(id)?.purpose.clone() {
+            self.read_log_before().await;
+            self.not_while_cancelling(id, &payees)?;
+            self.not_while_cancelling_before(&payees)?;
+        }
+        let replaces = self.find(id)?.replaces.clone();
+        self.approve_as(id, &replaces, StillFine::Approving(id), rng)
+            .await
+    }
+
+    async fn approve_as<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &TxId,
+        replaces: &[TxId],
+        still_fine: StillFine<'_>,
+        rng: &mut R,
+    ) -> Result<Vec<Tried>, PayError> {
+        let (approval, cancel) =
+            self.facts
+                .approve(&self.state, &self.seed, self.find(id)?, replaces)?;
         let event = VaultEvent::Approval {
             approval: approval.encode(),
             cancel: cancel.map(|cancel| cancel.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Approving(id), rng).await?;
+        self.append(&event, still_fine, rng).await?;
         self.sync(rng).await
+    }
+
+    fn not_while_cancelling(&self, id: &TxId, payees: &[PayeeTerms]) -> Result<(), PayError> {
+        let coins = &self.find(id)?.live.coins;
+        let blocking = self
+            .cancelling()
+            .filter(|payment| payment.live.id != *id && !payment.live.shares_a_coin(coins))
+            .find(|payment| pays_one_of(payment, payees));
+        match blocking {
+            Some(blocking) => Err(PayError::CancelFirst(blocking.live.id)),
+            None => Ok(()),
+        }
     }
 
     pub async fn decline<R: RngCore + CryptoRng>(
@@ -1870,6 +2050,9 @@ impl<S: ChainServer> Desk<'_, S> {
         }
         let status = self.status(payment);
         let is_mine = payment.author == self.me.public().sig_pk;
+        let is_ready_to_stop = payment.cancel.is_some()
+            && !(payment.is_cancelled() && self.state.can_send_cancel(payment));
+        let mut over = None;
         match status {
             PaymentStatus::Open | PaymentStatus::Declined
                 if is_mine && payment.cancel.is_none() && !payment.live.approved_by_another() =>
@@ -1878,7 +2061,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     payment: *id.as_ref(),
                     at: self.facts.now_secs,
                 };
-                self.append(&event, StillFine::Always, rng).await?;
+                self.append_when_there_is_room(&event, rng).await?;
                 return Ok(Cancelled::TakenBack);
             }
             PaymentStatus::Open
@@ -1887,24 +2070,47 @@ impl<S: ChainServer> Desk<'_, S> {
             | PaymentStatus::Cancelled
             | PaymentStatus::Waiting { .. }
             | PaymentStatus::Approved => {}
-            PaymentStatus::Expired
-                if payment.cancel.is_some() && !self.facts.view.clock.is_sure() => {}
+            told @ (PaymentStatus::Mined { .. }
+            | PaymentStatus::CoinsSpentElsewhere { .. }
+            | PaymentStatus::Expired)
+                if is_ready_to_stop && !self.facts.view.is_surely_past(payment.live.expiry) =>
+            {
+                over = Some(told);
+            }
+            PaymentStatus::Expired if !self.facts.view.is_sure() => {}
             over => return Err(PayError::Over(over)),
         }
-        if let Some(asked) = self.stop(id, rng).await? {
+        let asked = self.stop(id, rng).await?;
+        let is_over =
+            |over: &PaymentStatus| self.facts.view.is_sure() && *over != PaymentStatus::Expired;
+        if let Some(over) = over.filter(is_over) {
+            return Err(PayError::Over(over));
+        }
+        if let Some(asked) = asked {
             return Ok(asked);
         }
-        let coins = &self.find(id)?.live.coins;
-        let known = self.state.payments.values().find(|other| {
-            other.purpose == Purpose::ToOurselves
-                && other.replaces == [*id]
-                && other.live.coins.iter().all(|coin| coins.contains(coin))
-                && self.facts.is_live(&other.live)
-        });
-        if let Some(known) = known.map(|known| known.live.id) {
-            self.approve(&known, rng).await?;
+        let (coin, also) = self.coin_to_take_back(id)?;
+        if let Some((known, replaces)) = self.way_out_of(&[*id], &also) {
+            self.back_way_out(&known, &replaces, rng).await?;
             return Ok(Cancelled::Replaced(known));
         }
+        let proposal = payment::propose_cancel(
+            &self.facts.view.chain.without_announcements(),
+            self.facts.vault(),
+            &[coin.id],
+            &[coin],
+            self.facts.view.tip,
+            self.facts.window,
+            &mut zrng(),
+        )?;
+        let replaces = [vec![*id], also].concat();
+        let (id, _) = self
+            .propose(proposal.pczt, Purpose::ToOurselves, replaces, rng)
+            .await?;
+        Ok(Cancelled::Replaced(id))
+    }
+
+    fn coin_to_take_back(&self, id: &TxId) -> Result<(Coin, Vec<TxId>), PayError> {
         let live = self.facts.live(&self.state);
         let me = self.my_id()?;
         let holds = Holds {
@@ -1912,20 +2118,109 @@ impl<S: ChainServer> Desk<'_, S> {
             me: &me,
             tip: self.facts.tip(),
         };
-        let free = holds.free(&self.facts.coins(), &[*id]);
-        let proposal = payment::propose_cancel(
-            &self.facts.view.chain,
-            self.facts.vault(),
-            &self.find(id)?.live.coins,
-            &free,
-            self.facts.view.tip,
-            self.facts.window,
-            &mut zrng(),
-        )?;
-        let (id, _) = self
-            .propose(proposal.pczt, Purpose::ToOurselves, vec![*id], rng)
-            .await?;
-        Ok(Cancelled::Replaced(id))
+        let its_own = &self.find(id)?.live.coins;
+        let largest = |coins: Vec<Coin>| {
+            coins
+                .into_iter()
+                .filter(|coin| its_own.contains(&coin.id))
+                .max_by_key(|coin| coin.value)
+        };
+        let all = self.facts.coins();
+        if let Some(coin) = largest(holds.free(&all, &[*id])) {
+            return Ok((coin, Vec::new()));
+        }
+        let coin = largest(all).ok_or(PaymentError::NoCoins)?;
+        Ok((coin, self.others_holding(&[*id], &[coin])?))
+    }
+
+    pub(crate) fn others_holding(
+        &self,
+        replaces: &[TxId],
+        coins: &[Coin],
+    ) -> Result<Vec<TxId>, PayError> {
+        let me = self.my_id()?;
+        let tip = self.facts.tip();
+        let ids: Vec<CoinId> = coins.iter().map(|coin| coin.id).collect();
+        Ok(self
+            .facts
+            .live(&self.state)
+            .into_iter()
+            .filter(|other| !replaces.contains(&other.id))
+            .filter(|other| other.holds_for(&me, tip) && other.shares_a_coin(&ids))
+            .map(|other| other.id)
+            .collect())
+    }
+
+    pub(crate) fn way_out_of(&self, replaces: &[TxId], also: &[TxId]) -> Option<(TxId, Vec<TxId>)> {
+        let me = self.my_id().ok()?;
+        let tip = self.facts.tip();
+        let replaced: Vec<&LoggedPayment> = replaces
+            .iter()
+            .filter_map(|id| self.state.payment(id))
+            .map(AsRef::as_ref)
+            .collect();
+        let soonest = replaced.iter().map(|payment| payment.live.expiry).min()?;
+        let long_enough = tip.saturating_add(BLOCKS_PER_DAY.min(self.facts.window / 2));
+        let replaced_by = |other: &LoggedPayment| -> Vec<TxId> {
+            let shares = |id: &&TxId| {
+                let known = self.state.payment(id);
+                **id != other.live.id
+                    && known.is_some_and(|known| known.live.shares_a_coin(&other.live.coins))
+            };
+            replaces
+                .iter()
+                .chain(also)
+                .filter(shares)
+                .copied()
+                .collect()
+        };
+        let mut found: Vec<&LoggedPayment> = self
+            .state
+            .payments
+            .values()
+            .map(AsRef::as_ref)
+            .filter(|other| {
+                other.purpose == Purpose::ToOurselves
+                    && other.live.expiry >= soonest.min(long_enough)
+                    && self.facts.is_live(&other.live)
+                    && !other.is_taken_back()
+                    && replaced
+                        .iter()
+                        .all(|payment| payment.live.shares_a_coin(&other.live.coins))
+            })
+            .filter(|other| {
+                let mine = replaced_by(other);
+                other.live.approvers.contains(&me)
+                    || may_approve(
+                        &self.facts,
+                        &self.state,
+                        &self.seed,
+                        &other.live.id,
+                        Some(&mine),
+                    )
+                    .is_ok()
+            })
+            .collect();
+        found.sort_by_key(|other| (std::cmp::Reverse(other.live.approvers.len()), other.index));
+        found
+            .first()
+            .map(|other| (other.live.id, replaced_by(other)))
+    }
+
+    pub(crate) async fn back_way_out<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &TxId,
+        replaces: &[TxId],
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        let me = self.my_id()?;
+        if self.find(id)?.live.approvers.contains(&me) {
+            return Ok(());
+        }
+        let still_fine = StillFine::Backing(id, replaces);
+        self.approve_as(id, replaces, still_fine, rng)
+            .await
+            .map(drop)
     }
 
     async fn back_cancels<R: RngCore + CryptoRng>(&mut self, rng: &mut R) {
@@ -1939,8 +2234,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .filter(|payment| {
                 payment.is_cancelled()
                     && !self.state.can_send_cancel(payment)
-                    && self.facts.is_live(&payment.live)
-                    && self.facts.tip() < payment.live.expiry
+                    && !self.facts.view.is_surely_past(payment.live.expiry)
             })
             .filter(|payment| {
                 let signed = |cancel: &ReadyCancel| cancel.is_signed_by(&me);
@@ -1972,7 +2266,7 @@ impl<S: ChainServer> Desk<'_, S> {
             signature: Some(signature.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Always, rng).await
+        self.append_when_there_is_room(&event, rng).await
     }
 
     async fn stop<R: RngCore + CryptoRng>(
@@ -1996,7 +2290,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 tracing::warn!("the cancel is on its way and isn't in the log yet: {error}");
                 return Ok(Some(Cancelled::Asked {
                     missing: 0,
-                    refused: refusal_of(&cancel_id, tried),
+                    refused: self.refusal_of(&cancel_id, tried),
                 }));
             }
             Err(error) => return Err(error),
@@ -2007,10 +2301,31 @@ impl<S: ChainServer> Desk<'_, S> {
             return Ok(None);
         }
         let required = usize::from(self.facts.vault().required());
-        Ok(payment.cancel.as_ref().map(|cancel| Cancelled::Asked {
-            missing: required.saturating_sub(cancel.signatures.len()),
-            refused: refusal_of(&cancel.id, tried),
+        Ok(payment.cancel.as_ref().map(|cancel| {
+            let missing = required.saturating_sub(cancel.signatures.len());
+            Cancelled::Asked {
+                missing,
+                refused: match missing {
+                    0 => self.refusal_of(&cancel.id, tried),
+                    _ => None,
+                },
+            }
         }))
+    }
+
+    fn refusal_of(&self, cancel: &TxId, tried: Vec<Tried>) -> Option<String> {
+        let results: Vec<SendResult> = tried
+            .into_iter()
+            .filter(|tried| tried.payment == *cancel)
+            .map(|tried| tried.result)
+            .collect();
+        if results.contains(&SendResult::Accepted)
+            || self.facts.view.history.mined_at(cancel).is_some()
+        {
+            return None;
+        }
+        let why = results.into_iter().rev().find_map(refusal);
+        Some(why.unwrap_or_else(|| "no Zcash server has taken it yet".into()))
     }
 
     fn keep_cancel(&self, payment: &LoggedPayment, cancel: &ReadyCancel) -> Result<bool, PayError> {
@@ -2052,6 +2367,9 @@ impl<S: ChainServer> Desk<'_, S> {
         if !is_signed {
             match self.sign_cancel(id, rng).await {
                 Ok(()) => return Ok(()),
+                Err(PayError::Node(error)) if node::relay_may_answer_later(&error) => {
+                    return Err(error.into())
+                }
                 Err(error) => tracing::warn!("signing a cancel: {error}"),
             }
         }
@@ -2063,7 +2381,7 @@ impl<S: ChainServer> Desk<'_, S> {
             signature: None,
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Always, rng).await
+        self.append_when_there_is_room(&event, rng).await
     }
 
     async fn log_kept_cancels<R: RngCore + CryptoRng>(&mut self, rng: &mut R) {
@@ -2159,6 +2477,10 @@ impl<S: ChainServer> Desk<'_, S> {
             return send_kept(self.server, &self.reading.facts, self.files).await;
         }
         self.log_kept_cancels(rng).await;
+        if self.facts.view.is_empty() {
+            self.back_cancels(rng).await;
+            return send_kept(self.server, &self.reading.facts, self.files).await;
+        }
         let told = Box::pin(keep_in_touch(
             self.relay,
             self.me,
@@ -2211,7 +2533,8 @@ impl<S: ChainServer> Desk<'_, S> {
                     if self.files.ready(&payment.live.id)?.is_some() {
                         self.files.forget_ready(payment.live.id.as_ref())?;
                     }
-                    let is_done = is_over || !self.state.can_send_cancel(payment);
+                    let is_done = self.facts.view.is_surely_past(payment.live.expiry)
+                        || !self.state.can_send_cancel(payment);
                     if is_done || self.files.ready(&cancel.id)?.is_some() {
                         continue;
                     }
@@ -2222,7 +2545,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     if is_done || self.files.ready(&payment.live.id)?.is_some() {
                         continue;
                     }
-                    self.finish(payment, &payment.approvals)
+                    self.finish(payment, &payment.approvals, &self.stopped_by(payment))
                 }
             };
             match finished {
@@ -2252,14 +2575,32 @@ impl<S: ChainServer> Desk<'_, S> {
         &self,
         payment: &LoggedPayment,
         approvals: &[Approval],
+        replaces: &[TxId],
     ) -> Result<ReadyPayment, PayError> {
         self.finish_as(
             &payment.vault,
             &payment.pczt,
             approvals,
             &payment.live.coins,
-            &payment.replaces,
+            replaces,
         )
+    }
+
+    fn stopped_by(&self, payment: &LoggedPayment) -> Vec<TxId> {
+        let mut stopped = payment.replaces.clone();
+        if payment.purpose == Purpose::ToOurselves {
+            let sharing = self
+                .state
+                .payments
+                .values()
+                .filter(|other| other.live.shares_a_coin(&payment.live.coins))
+                .map(|other| other.live.id);
+            stopped.extend(sharing);
+        }
+        stopped.sort_unstable();
+        stopped.dedup();
+        stopped.retain(|id| *id != payment.live.id);
+        stopped
     }
 
     fn finish_as(
@@ -2291,15 +2632,6 @@ fn refusal(result: SendResult) -> Option<String> {
     }
 }
 
-fn refusal_of(id: &TxId, tried: Vec<Tried>) -> Option<String> {
-    let mut results = tried
-        .into_iter()
-        .filter(|tried| tried.payment == *id)
-        .map(|tried| tried.result);
-    let first = results.next()?;
-    results.fold(refusal(first), |refused, next| refused.and(refusal(next)))
-}
-
 struct Draft {
     pczt: Vec<u8>,
     waits: bool,
@@ -2320,7 +2652,7 @@ pub(crate) fn note_changes(
     files: &VaultFiles,
 ) -> Result<(), PayError> {
     let tip = facts.view.tip;
-    if !facts.view.clock.is_sure() || !tip.is_fresh(facts.now_secs) {
+    if !facts.view.is_sure() || !tip.is_fresh(facts.now_secs) {
         return Ok(());
     }
     let mut is_new = false;
@@ -2351,6 +2683,7 @@ pub(crate) fn may_approve(
     state: &VaultState,
     seed: &MemberSeed,
     id: &TxId,
+    replaces: Option<&[TxId]>,
 ) -> Result<Checked, PayError> {
     let payment = state.payment(id).ok_or(PayError::UnknownPayment)?;
     facts.may_act(state, &payment.purpose)?;
@@ -2368,5 +2701,5 @@ pub(crate) fn may_approve(
         | PaymentStatus::Expired) => return Err(PayError::Over(over)),
         PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved => {}
     }
-    facts.check_logged(state, seed, payment)
+    facts.check_logged(state, seed, payment, replaces.unwrap_or(&payment.replaces))
 }

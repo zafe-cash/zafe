@@ -8,6 +8,7 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
+import 'payment_page.dart' show policyNowProvider;
 import 'payment_page_model.dart';
 
 PaymentPageInput paymentInputOf(
@@ -30,6 +31,8 @@ PaymentPageInput paymentInputOf(
     replacesOld: quote?.replaces.contains(p.id),
     cancelFirst: quote?.cancelFirst,
     earlier: proposals.earlierPayments,
+    hasLimit:
+        p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
     unapproved: ref
         .watch(unapprovedSpendsProvider)
         .where((s) => s.txid == p.spender?.id)

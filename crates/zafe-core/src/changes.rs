@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rand::{CryptoRng, RngCore};
 use zafe_bonsai::{
@@ -16,14 +16,14 @@ use zafe_bonsai::{
 use zafe_proto::{
     relay::MAX_ENTRY_BYTES,
     version::{self, Format},
-    Envelope, IdentityPublic, Kind, LogKey, MailboxId,
+    Envelope, IdentityPublic, Kind, LogKey,
 };
 
 use crate::{
     chain_access::{ChainServer, Clock, VaultFiles},
     join::{
-        compare_with, open_from, read_room, seal_to, send_sealed, tell_the_room, ChangeMessage,
-        Compared, JoinInvite, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
+        compare_with, open_from, seal_to, send_sealed, tell_the_room, unless_it_may_answer_later,
+        ChangeMessage, Compared, JoinInvite, RoomMail, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
@@ -46,10 +46,23 @@ use crate::{
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const NAMES: &str = "names";
 const PUT_AWAY: &str = "put-away";
+pub const MOST_COMBINED_AT_ONCE: usize = 8;
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
 const TOLD_OVER: &str = "told-over";
 const LOG_OPENED: &str = "log";
 const KEYS_AGAIN: &str = "keys-again";
+const ROOM_CLEARED: &str = "room-cleared";
+const RENEWED: &str = "renewed";
+const COMPARED: &str = "compared";
+const RENEW_EVERY_SECS: u64 = 12 * 3600;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct KeptComparison {
+    identity: IdentityPublic,
+    words: String,
+    pq_key: Vec<u8>,
+    key_record: [u8; 32],
+}
 
 #[cfg(feature = "test-faults")]
 pub mod faults {
@@ -312,7 +325,7 @@ impl Facts {
         let sends_at = payments.first().and_then(|payment| date(payment));
         let is_settled = taken.iter().all(|at| self.is_deep(*at))
             && sends_at.is_none_or(|at| self.tip() >= at)
-            && self.view.clock.is_sure();
+            && self.view.is_sure();
         match is_settled {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
@@ -863,57 +876,151 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(self.files.record(&name)?.unwrap_or_default())
     }
 
-    pub async fn candidates(&self, id: &[u8; 32]) -> Result<Vec<Candidate>, PayError> {
+    async fn room(&self, id: &[u8; 32]) -> Result<Option<Arc<RoomMail>>, PayError> {
         let change = self.found(id)?;
         let Some(room) = &change.terms.room else {
+            return Ok(None);
+        };
+        let kept = self.rooms.lock().expect("not poisoned").get(id).cloned();
+        if let Some(kept) = kept {
+            return Ok(Some(kept));
+        }
+        let relay = self.relay_of(change)?;
+        let token = Some(room.join_token);
+        let read = Arc::new(RoomMail::read(&relay, self.me, room.label, token).await?);
+        self.rooms
+            .lock()
+            .expect("not poisoned")
+            .insert(*id, read.clone());
+        Ok(Some(read))
+    }
+
+    fn note_refusal(&self, error: PayError, during: &str) {
+        tracing::warn!("{during}: {error}");
+        if matches!(&error, PayError::Node(error) if node::relay_may_answer_later(error)) {
+            *self.refused.lock().expect("not poisoned") = Some(error);
+        }
+    }
+
+    pub(crate) fn take_refusal(&self) -> Option<PayError> {
+        self.refused.lock().expect("not poisoned").take()
+    }
+
+    fn forget_room(&self, id: &[u8; 32]) {
+        self.rooms.lock().expect("not poisoned").remove(id);
+    }
+
+    fn compared_file(id: &[u8; 32]) -> String {
+        format!("{}/{COMPARED}", change_dir(id))
+    }
+
+    fn kept_candidates(&self, change: &LoggedChange) -> Result<Option<Vec<Candidate>>, PayError> {
+        let Some(formed) = &change.formed else {
+            return Ok(None);
+        };
+        let is_ready = |joiner: &Joiner| formed.ready.contains(&joiner.keys.key.0);
+        if !formed.joiners.iter().all(is_ready) {
+            return Ok(None);
+        }
+        let kept: Vec<KeptComparison> = self
+            .files
+            .record(&Self::compared_file(&change.id))?
+            .unwrap_or_default();
+        let confirmed = self.confirmed_words(&change.id)?;
+        let candidate_of = |joiner: &Joiner| {
+            let kept = kept.iter().find(|kept| kept.identity == joiner.identity)?;
+            Some(Candidate {
+                identity: kept.identity,
+                confirmed: confirmed.get(&kept.identity.sig_pk) == Some(&kept.words),
+                compared: Some(Compared {
+                    identity: kept.identity,
+                    words: kept.words.clone(),
+                    pq_key: PqPublic::from_bytes(&kept.pq_key).ok()?,
+                    key_record: kept.key_record,
+                }),
+            })
+        };
+        Ok(formed.joiners.iter().map(candidate_of).collect())
+    }
+
+    fn keep_comparisons(
+        &self,
+        change: &LoggedChange,
+        candidates: &[Candidate],
+    ) -> Result<(), PayError> {
+        let Some(formed) = &change.formed else {
+            return Ok(());
+        };
+        let name = Self::compared_file(&change.id);
+        if self.files.has_record(&name) {
+            return Ok(());
+        }
+        let kept: Option<Vec<KeptComparison>> = formed
+            .joiners
+            .iter()
+            .map(|joiner| {
+                candidates
+                    .iter()
+                    .find(|candidate| candidate.identity == joiner.identity)
+                    .and_then(|candidate| candidate.compared.as_ref())
+                    .map(|compared| KeptComparison {
+                        identity: compared.identity,
+                        words: compared.words.clone(),
+                        pq_key: compared.pq_key.to_bytes(),
+                        key_record: compared.key_record,
+                    })
+            })
+            .collect();
+        match kept {
+            Some(kept) => Ok(self.files.keep_record(&name, &kept)?),
+            None => Ok(()),
+        }
+    }
+
+    pub async fn candidates(&self, id: &[u8; 32]) -> Result<Vec<Candidate>, PayError> {
+        let change = self.found(id)?;
+        if let Some(kept) = self.kept_candidates(change)? {
+            return Ok(kept);
+        }
+        let (Some(room), Some(mail)) = (&change.terms.room, self.room(id).await?) else {
             return Ok(Vec::new());
         };
         let relay = self.relay_of(change)?;
-        relay
-            .join(self.me, room.label, room.join_token)
-            .await
-            .map_err(NodeError::from)?;
-        let members = relay
-            .members(self.me, room.label)
-            .await
-            .map_err(NodeError::from)?
-            .members;
         let record = self.own_record(change)?.hash();
         let confirmed = self.confirmed_words(id)?;
         let dir = self.files.path().join(change_dir(id));
         let mut out = Vec::new();
-        let strangers = members
-            .into_iter()
+        let strangers = mail
+            .members
+            .iter()
             .filter(|member| self.state.descriptor.member(&member.sig_pk).is_none())
             .take(MOST_PEERS);
         for identity in strangers {
             let compared = compare_with(
                 &relay,
                 self.me,
-                room.label,
+                (room.label, &mail),
                 id,
                 record,
-                &identity,
+                identity,
                 &dir,
                 self.files.key(),
             )
             .await
-            .unwrap_or_else(|error| {
-                tracing::warn!("comparing words: {error}");
-                None
-            });
+            .or_else(unless_it_may_answer_later)?;
             let is_confirmed = compared
                 .as_ref()
                 .is_some_and(|compared| confirmed.get(&identity.sig_pk) == Some(&compared.words));
             out.push(Candidate {
-                identity,
+                identity: *identity,
                 compared,
                 confirmed: is_confirmed,
             });
         }
-        if let Err(error) = self.hear_names(id, &relay, room.label, &out).await {
+        if let Err(error) = self.hear_names(id, &mail, &out) {
             tracing::warn!("reading the new members' names: {error}");
         }
+        self.keep_comparisons(change, &out)?;
         Ok(out)
     }
 
@@ -921,11 +1028,10 @@ impl<S: ChainServer> Desk<'_, S> {
         claimed_names(self.files, id)
     }
 
-    async fn hear_names(
+    fn hear_names(
         &self,
         id: &[u8; 32],
-        relay: &RelayClient,
-        room: MailboxId,
+        mail: &RoomMail,
         candidates: &[Candidate],
     ) -> Result<(), PayError> {
         let mut known = self.claimed_names(id)?;
@@ -941,7 +1047,7 @@ impl<S: ChainServer> Desk<'_, S> {
             return Ok(());
         }
         let before = known.len();
-        for (sender, message) in read_room(relay, self.me, room, id).await? {
+        for (sender, message) in mail.messages(self.me, id) {
             let ChangeMessage::Name(name) = message else {
                 continue;
             };
@@ -974,6 +1080,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .remove(self.me, room.label, *stranger)
             .await
             .map_err(NodeError::from)?;
+        self.forget_room(id);
         Ok(())
     }
 
@@ -987,30 +1094,46 @@ impl<S: ChainServer> Desk<'_, S> {
         }
         let relay = self.relay_of(change)?;
         let Some(formed) = &change.formed else {
+            let name = format!("{}/{RENEWED}", change_dir(id));
+            let now = self.facts.now_secs;
+            let last: Option<u64> = self.files.record(&name)?;
+            if last.is_some_and(|at| at.abs_diff(now) < RENEW_EVERY_SECS) {
+                return Ok(());
+            }
             relay
                 .renew_invite(self.me, room.label)
                 .await
                 .map_err(NodeError::from)?;
+            self.files.keep_record(&name, &now)?;
             return Ok(());
         };
-        let members = relay
-            .members(self.me, room.label)
-            .await
-            .map_err(NodeError::from)?
-            .members;
-        for member in members {
+        let everyone_is_ready = formed
+            .joiners
+            .iter()
+            .all(|joiner| formed.ready.contains(&joiner.keys.key.0));
+        let name = self.sent_marker(id, ROOM_CLEARED);
+        if everyone_is_ready && self.files.record::<bool>(&name)?.is_some() {
+            return Ok(());
+        }
+        let Some(mail) = self.room(id).await? else {
+            return Ok(());
+        };
+        for member in &mail.members {
             let pk = member.sig_pk;
             let belongs = self.state.descriptor.member(&pk).is_some()
                 || formed
                     .joiners
                     .iter()
-                    .any(|joiner| joiner.identity == member);
+                    .any(|joiner| joiner.identity == *member);
             if !belongs {
                 relay
                     .remove(self.me, room.label, pk)
                     .await
                     .map_err(NodeError::from)?;
             }
+        }
+        if everyone_is_ready {
+            self.files.keep_record(&name, &true)?;
         }
         Ok(())
     }
@@ -1030,7 +1153,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .collect();
         for id in open {
             if let Err(error) = Box::pin(self.keep_the_room(&id)).await {
-                tracing::warn!("keeping the room of a change: {error}");
+                self.note_refusal(error, "keeping the room of a change");
             }
         }
     }
@@ -1227,7 +1350,7 @@ impl<S: ChainServer> Desk<'_, S> {
             return Ok(());
         }
         let mut joiners = Vec::new();
-        if let Some(room) = &change.terms.room {
+        if change.terms.room.is_some() {
             let candidates = Box::pin(self.candidates(id)).await?;
             let confirmed: Vec<&Compared> = candidates
                 .iter()
@@ -1237,10 +1360,10 @@ impl<S: ChainServer> Desk<'_, S> {
             if confirmed.len() != usize::from(change.terms.joining) {
                 return Ok(());
             }
-            let relay = self.relay_of(&change)?;
-            let messages = read_room(&relay, self.me, room.label, id)
-                .await
-                .map_err(PayError::Node)?;
+            let Some(mail) = self.room(id).await? else {
+                return Ok(());
+            };
+            let messages = mail.messages(self.me, id);
             for compared in confirmed {
                 let record = messages.iter().find_map(|(sender, message)| match message {
                     ChangeMessage::Keys(record)
@@ -1550,9 +1673,6 @@ impl<S: ChainServer> Desk<'_, S> {
                 }
             }
         }
-        let Some(room) = &change.terms.room else {
-            return Ok(());
-        };
         let waiting = formed
             .joiners
             .iter()
@@ -1560,8 +1680,10 @@ impl<S: ChainServer> Desk<'_, S> {
         if !waiting {
             return Ok(());
         }
-        let messages = read_room(&relay, self.me, room.label, id).await?;
-        for (sender, message) in messages {
+        let Some(mail) = self.room(id).await? else {
+            return Ok(());
+        };
+        for (sender, message) in mail.messages(self.me, id) {
             let ChangeMessage::Ready { signature } = message else {
                 continue;
             };
@@ -1579,7 +1701,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 signature,
             };
             if let Err(error) = self.append(&event, StillFine::Always, rng).await {
-                tracing::warn!("noting that a new member is ready: {error}");
+                self.note_refusal(error, "noting that a new member is ready");
             }
         }
         Ok(())
@@ -1637,7 +1759,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .collect();
         self.keep_rooms().await;
         if let Err(error) = Box::pin(self.tell_rooms_what_is_over()).await {
-            tracing::warn!("telling a new member that a change is over: {error}");
+            self.note_refusal(error, "telling a new member that a change is over");
         }
         if let Err(error) = Box::pin(self.catch_up_sets(rng)).await {
             tracing::warn!("noting the set numbers an earlier vault used: {error}");
@@ -1645,7 +1767,7 @@ impl<S: ChainServer> Desk<'_, S> {
         for (id, is_formed) in open {
             if is_formed {
                 if let Err(error) = Box::pin(self.send_keys_again(&id, rng)).await {
-                    tracing::warn!("sending the new log key again: {error}");
+                    self.note_refusal(error, "sending the new log key again");
                 }
             }
             let tended = if is_formed {
@@ -1656,7 +1778,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 Box::pin(self.candidates(&id)).await.map(drop)
             };
             if let Err(error) = tended {
-                tracing::warn!("a change of members: {error}");
+                self.note_refusal(error, "a change of members");
             }
         }
         self.top_up_keys(rng).await
@@ -1901,6 +2023,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 replaces.push(id);
             }
         }
+        replaces.retain(|id| proposals.iter().all(|proposal| proposal.id != *id));
         let pczts = proposals
             .into_iter()
             .map(|proposal| proposal.pczt)
@@ -2085,7 +2208,8 @@ impl<S: ChainServer> Desk<'_, S> {
             delay: None,
         };
         let mut combined = Vec::new();
-        for coins in worth.chunks(most).filter(|coins| coins.len() > 1) {
+        let parts = worth.chunks(most).take(MOST_COMBINED_AT_ONCE);
+        for coins in parts.filter(|coins| coins.len() > 1) {
             let chain = &self.facts.view.chain;
             let proposal = payment::propose_combined(chain, &vault, coins, &timing, &mut zrng())?;
             let purpose = Purpose::ToOurselves;
@@ -2234,20 +2358,10 @@ impl<S: ChainServer> Desk<'_, S> {
         for part in alive.chunks(most) {
             let replaces: Vec<TxId> = part.iter().map(|(id, _)| *id).collect();
             let coins: Vec<Coin> = part.iter().map(|(_, coin)| *coin).collect();
-            let known = self
-                .state
-                .payments
-                .values()
-                .find(|other| {
-                    other.purpose == Purpose::ToOurselves
-                        && other.replaces.len() == replaces.len()
-                        && replaces.iter().all(|id| other.replaces.contains(id))
-                        && self.status(other) == PaymentStatus::Open
-                })
-                .map(|known| known.live.id);
-            let called_off = match known {
-                Some(known) => {
-                    Box::pin(self.approve(&known, rng)).await?;
+            let also = self.others_holding(&replaces, &coins)?;
+            let called_off = match self.way_out_of(&replaces, &also) {
+                Some((known, replaces)) => {
+                    Box::pin(self.back_way_out(&known, &replaces, rng)).await?;
                     known
                 }
                 None => {
@@ -2258,7 +2372,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     };
                     let vault = self.facts.vault();
                     let proposal = payment::propose_transfer(
-                        &self.facts.view.chain,
+                        &self.facts.view.chain.without_announcements(),
                         vault,
                         vault,
                         &coins,
@@ -2266,6 +2380,7 @@ impl<S: ChainServer> Desk<'_, S> {
                         &mut zrng(),
                     )?;
                     let purpose = Purpose::ToOurselves;
+                    let replaces = [replaces, also].concat();
                     Box::pin(self.propose(proposal.pczt, purpose, replaces, rng))
                         .await?
                         .0
@@ -2277,7 +2392,7 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
-        if !self.facts.view.clock.is_sure() {
+        if !self.facts.view.is_sure() {
             return Err(PayError::OffTheClock);
         }
         let Some((change, ChangeStatus::Done { height })) = self.facts.busy(&self.state) else {

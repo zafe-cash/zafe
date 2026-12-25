@@ -20,6 +20,7 @@ import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/endpoints_provider.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../providers/relay_move_provider.dart';
@@ -42,7 +43,18 @@ part '../../desktop/desk_status_page.dart';
 SyncFailure? currentSyncFailure(WidgetRef ref) {
   final syncError = ref.watch(vaultProvider.select((v) => v.syncError));
   final relayError = ref.watch(proposalsProvider.select((p) => p.error));
-  return homeSyncFailure(syncError: syncError, relayError: relayError);
+  final failure = homeSyncFailure(syncError: syncError, relayError: relayError);
+  final isBusy = ref.watch(memberChangesProvider.select((c) => c.isServerBusy));
+  if (failure != null && failure.kind != SyncFailureKind.serverBusy) {
+    return failure;
+  }
+  if (failure == null && !isBusy) return null;
+  final hasWorseNews =
+      ref.watch(clockTroubleProvider) != null ||
+      ref.watch(hiddenActivityProvider) != null;
+  return hasWorseNews
+      ? null
+      : const SyncFailure(kind: SyncFailureKind.serverBusy);
 }
 
 DateTime? relayUnreachableSince(String vaultId) {
