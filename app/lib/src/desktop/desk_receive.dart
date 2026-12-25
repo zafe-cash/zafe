@@ -23,14 +23,19 @@ import '../features/signers/change_screens.dart'
     show followChange, kNotSwitchedYet;
 import '../providers/link_problem_provider.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
-import '../rust/api/members.dart' show MemberChangeInfo;
+import '../rust/api/members.dart' show MemberChangeAction, MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
 import 'desktop_page.dart';
-import 'desktop_status.dart' show DeskNotice;
+import 'desk_dial.dart' show DeskTone;
+import 'desk_document.dart' show DeskNext;
+import 'desk_scene.dart' show deskIsShort;
 import 'keeper.dart';
+
+const kLeftAddress =
+    'You left this vault. Ask its signers for the new address.';
 
 bool _changedSigners(Object? e) =>
     e is ZafeError && e.kind == ZafeErrorKind.linkedVaultChanged;
@@ -180,6 +185,13 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                         large: true,
                         onPressed: () => context.push('/export'),
                       ),
+                    ] else ...[
+                      const SizedBox(height: 18),
+                      DeskButton(
+                        label: 'Try again',
+                        kind: DeskButtonKind.secondary,
+                        onPressed: () => ref.invalidate(vaultAddressProvider),
+                      ),
                     ],
                   ],
                 )
@@ -190,23 +202,49 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     final held = changeReplacingAddress(ref);
     final warned = held != null;
-    final page = DeskPushedPage(
+    final left = held?.action == MemberChangeAction.left;
+    final short = deskIsShort(context);
+    final size = !short
+        ? 300.0
+        : warned
+        ? 170.0
+        : 230.0;
+    return DeskPushedPage(
       title: 'Receive',
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(40, 46, 40, 40),
+        padding: EdgeInsets.fromLTRB(40, short ? 54 : 66, 40, 40),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
+                if (held != null) ...[
+                  DeskNext(
+                    replacedTitle(held),
+                    body:
+                        _notSwitched ??
+                        (left ? kLeftAddress : replacedBody(held)),
+                    icon: DeskIcons.warn,
+                    tone: DeskTone.warn,
+                    lifted: true,
+                    trailing: held.canFollow
+                        ? DeskButton(
+                            label: kSwitchLabel,
+                            busy: _switching,
+                            onPressed: () => _switch(() => _followHere(held)),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 Opacity(
                   opacity: warned ? 0.35 : 1,
                   child: RepaintBoundary(
                     key: _qr,
                     child: Container(
-                      width: 300,
-                      height: 300,
-                      padding: const EdgeInsets.all(22),
+                      width: size,
+                      height: size,
+                      padding: EdgeInsets.all(short ? 16 : 22),
                       decoration: BoxDecoration(
                         color: d.paper,
                         borderRadius: BorderRadius.circular(26),
@@ -234,10 +272,10 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                               color: d.paper,
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: const ZafeLogoTile(
-                              size: 58,
-                              radius: 16,
-                              mark: 40,
+                            child: ZafeLogoTile(
+                              size: size * 0.19,
+                              radius: size * 0.053,
+                              mark: size * 0.133,
                             ),
                           ),
                         ],
@@ -245,14 +283,14 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: short ? 16 : 24),
                 SelectionArea(
                   child: GroupedAddress(
                     address: address,
                     align: TextAlign.center,
                   ),
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: short ? 16 : 24),
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 10,
@@ -295,20 +333,6 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
           ),
         ),
       ),
-    );
-    return Column(
-      children: [
-        if (held != null)
-          DeskNotice(
-            title: replacedTitle(held),
-            body: _notSwitched ?? replacedBody(held),
-            action: held.canFollow ? kSwitchLabel : null,
-            onAction: _switching
-                ? null
-                : () => _switch(() => _followHere(held)),
-          ),
-        Expanded(child: page),
-      ],
     );
   }
 }

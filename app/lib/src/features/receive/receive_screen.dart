@@ -30,11 +30,13 @@ class ReceiveScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (isDesktopPlatform) return const DeskReceive();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
+    if (isDesktopPlatform && !(vault.canSign && notASignerYet(ref))) {
+      return const DeskReceive();
+    }
     if (notASignerYet(ref)) {
       return const NotASignerYet(
         title: 'Receive',
