@@ -16,6 +16,7 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
     return DeskDocumentPage(
       crumb: 'Signers',
       width: 760,
+      isCentered: true,
       onBack: leave,
       bar: words == null
           ? null
@@ -53,7 +54,6 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ChangeWatch(),
-          SizedBox(height: short ? 8 : 48),
           Center(
             child: SignerTile(keyHex: joiner, size: short ? 44 : 56),
           ),
@@ -71,7 +71,7 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
               style: DesktopType.wordsTitle.copyWith(color: d.ink),
             ),
           ),
-          SizedBox(height: short ? 14 : 24),
+          SizedBox(height: short ? 14 : 28),
           if (words == null)
             DeskNext(
               confirmed ? kWordsConfirmed : kWaitingForTheirs,
@@ -95,9 +95,9 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
               ),
               SizedBox(height: short ? 12 : 18),
             ],
-            DeskWords(words),
+            DeskWords(words, isLarge: true),
             if (!confirmed) ...[
-              const SizedBox(height: 24),
+              SizedBox(height: short ? 16 : 28),
               Text(
                 askForWords(me),
                 textAlign: TextAlign.center,

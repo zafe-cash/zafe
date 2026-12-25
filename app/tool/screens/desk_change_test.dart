@@ -249,6 +249,11 @@ void main() {
         path: _words,
       ),
       DeskShot(
+        '08-six',
+        () => signersWith(changes: [changeSixWords]),
+        path: _words,
+      ),
+      DeskShot(
         '07-password',
         () => signersWith(changes: [changeWords], asksPassword: true),
         path: _words,
@@ -273,6 +278,20 @@ void main() {
         '03-words-nine',
         () => signersWith(vault: JoiningVaultState(), peers: eightPeers),
         path: '/setup',
+      ),
+      DeskShot(
+        '15-words-six-nine',
+        () => signersWith(vault: JoiningVaultState(), peers: eightPeersSix),
+        path: '/setup',
+      ),
+      DeskShot(
+        '16-newcomer-words-six',
+        () => signersWith(
+          vault: JoinedVaultState(total: 0),
+          inEffect: false,
+          peers: eightPeersSix,
+        ),
+        path: '/join-words',
       ),
       DeskShot(
         '04-differ',

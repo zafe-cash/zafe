@@ -25,6 +25,10 @@ class SetAsideGroup {
   final rust.SetAsideReason reason;
   final List<rust.SetAsideInfo> rows;
 
+  String? get older => rows.length > kMostSetAsideRows
+      ? 'And ${rows.length - kMostSetAsideRows} older.'
+      : null;
+
   String get why => switch (reason) {
     rust.SetAsideReason.unreadable =>
       'Zafe can\'t read ${rows.length == 1 ? 'this one' : 'these'} yet. If money came with ${rows.length == 1 ? 'it' : 'them'}, it\'s in the vault and shows once Zafe can.',
@@ -43,6 +47,11 @@ List<SetAsideGroup> setAsideGroups(List<rust.SetAsideInfo> all) => [
         case final rows when rows.isNotEmpty)
       SetAsideGroup(reason, rows..sort((a, b) => b.height.compareTo(a.height))),
 ];
+
+(String, String) setAsideWhen(rust.SetAsideInfo aside, ChainClock? clock) =>
+    clock == null
+    ? ('Block', '${aside.height}')
+    : (dayOf(clock.at(aside.height)), 'Block ${aside.height}');
 
 String? setAsideLine(List<rust.SetAsideInfo> all) {
   final count = setAsideGroups(all).fold(0, (sum, g) => sum + g.rows.length);
@@ -134,18 +143,12 @@ class SetAsideList extends ConsumerWidget {
           const SizedBox(height: AppSpacing.s),
           for (final aside in group.rows.take(kMostSetAsideRows)) ...[
             DetailRow(
-              label: clock == null ? 'Block' : dayOf(clock.at(aside.height)),
-              value: clock == null
-                  ? '${aside.height}'
-                  : 'Block ${aside.height}',
+              label: setAsideWhen(aside, clock).$1,
+              value: setAsideWhen(aside, clock).$2,
             ),
             if (aside.txId case final id?) TxIdRow(txid: id),
           ],
-          if (group.rows.length > kMostSetAsideRows)
-            Text(
-              'And ${group.rows.length - kMostSetAsideRows} older.',
-              style: quiet,
-            ),
+          if (group.older case final older?) Text(older, style: quiet),
         ],
       ],
     );

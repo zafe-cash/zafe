@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:zafe/src/core/errors/sync_failure.dart' show isServerBusy;
+import 'package:zafe/src/features/proposals/set_aside.dart'
+    show setAsideProvider;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/tx_chain_facts_provider.dart';
@@ -53,6 +56,7 @@ List<Override> signersWith({
   List<rust.UnapprovedSpendDetail> left = const [],
   List<rust.ReceivedInfo> received = const [],
   Object? noAddress,
+  List<rust.SetAsideInfo> aside = const [],
 }) {
   emptyPreferences();
   final log = calls ?? <String>[];
@@ -92,7 +96,9 @@ List<Override> signersWith({
       isBackedUp: isBackedUp,
       previewOf: preview == null ? null : (_, _, _) => preview,
       past: past ?? MemoryPastChanges(),
+      isBusy: isServerBusy(relayError),
     ),
+    setAsideProvider.overrideWith((ref) async => aside),
     ...seatOverrides(inEffect: inEffect, over: over, fails: seatFails),
     ...joinOverrides(
       calls: log,
@@ -319,6 +325,84 @@ final eightPeers = [
               'orchard twelve canyon mimic',
               'window basic plunge rather',
             ][i - 1],
+    ),
+];
+
+const sixWords = 'regular fancy about business orchard mechanic';
+
+final changeSixWords = change(
+  'c1',
+  proposer: maya,
+  stage: MemberChangeStage.waitingForJoiners,
+  action: MemberChangeAction.compareWords,
+  joiners: [joiner(words: sixWords)],
+  waitSecs: twoDays,
+);
+
+final eightPeersSix = [
+  for (final (i, p) in eightPeers.indexed)
+    JoinPeer(
+      member: p.member,
+      isProposer: p.isProposer,
+      words: p.words == null
+          ? null
+          : i == 0
+          ? sixWords
+          : '${p.words} umbrella struggle',
+    ),
+];
+
+const notTaken = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'no Zcash server has taken it yet',
+);
+const refusedByNetwork = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'the network refused the transaction: bad-txns-inputs-spent',
+  networkSaid: 'bad-txns-inputs-spent',
+);
+
+final cancelRefused = pay(
+  'w',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.cancelling,
+  cancelSigners: [me, maya],
+  canceller: me,
+  steps: bothApproved,
+);
+
+final countedExpired = pay(
+  'w',
+  amount: 20,
+  author: me,
+  approvals: [me, maya],
+  waits: false,
+  stage: rust.ProposalStage.expired,
+  steps: bothApproved,
+  mayGoOutUntil: tipHeight + 450,
+);
+
+final threeAside = [
+  rust.SetAsideInfo(
+    height: tipHeight - 3000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 9000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 200,
+    txId: '3f9a1c7e' * 8,
+    reason: rust.SetAsideReason.shownTooEarly,
+  ),
+];
+
+final manyAside = [
+  for (var i = 0; i < 300; i++)
+    rust.SetAsideInfo(
+      height: tipHeight - i * 60,
+      reason: rust.SetAsideReason.unreadable,
     ),
 ];
 

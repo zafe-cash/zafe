@@ -27,6 +27,7 @@ import 'desk_activity_parts.dart';
 import 'desk_ask.dart';
 import 'desk_dial.dart' show DeskTone;
 import 'desk_document.dart' show DeskNext, DeskTitle;
+import 'desk_set_aside.dart';
 import 'desk_waiting.dart' show linkedAside;
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -289,6 +290,7 @@ class DeskActivity extends ConsumerWidget {
             DeskDay(title),
             DeskFeed(items: items, hide: hide),
           ],
+          const DeskSetAsideLine(),
         ],
       ),
     );

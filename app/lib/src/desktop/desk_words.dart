@@ -6,18 +6,27 @@ import '../core/formatting/member_label.dart' show shortKey;
 import '../core/layout/mobile/seen_gate.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import 'desk_scene.dart' show deskIsShort;
 import 'desktop_kit.dart';
 
 class DeskWords extends StatelessWidget {
-  const DeskWords(this.words, {super.key, this.fills = false});
+  const DeskWords(this.words, {super.key, this.isLarge = false});
 
   final String words;
-  final bool fills;
+  final bool isLarge;
+
+  int _columns(int count, double room) => room < 280
+      ? 1
+      : count % 3 == 0 && room >= 560
+      ? 3
+      : 2;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
     final list = words.split(RegExp(r'\s+'));
+    final short = deskIsShort(context);
+    final style = isLarge ? DesktopType.wordLarge : DesktopType.word;
     return MustSee(
       what: words,
       child: Semantics(
@@ -27,16 +36,12 @@ class DeskWords extends StatelessWidget {
           builder: (context, box) {
             const gap = 12.0;
             final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-            final room = box.maxWidth / scale;
-            final columns = room >= 700
-                ? 4
-                : room >= 330
-                ? 2
-                : 1;
-            final share = (box.maxWidth - gap * (columns - 1)) / columns;
-            final width = fills
-                ? share
-                : math.min(columns == 4 ? 180.0 : 200 * scale, share);
+            final columns = _columns(list.length, box.maxWidth / scale);
+            final widest = isLarge ? 320.0 * scale : double.infinity;
+            final width = math.min(
+              widest,
+              (box.maxWidth - gap * (columns - 1)) / columns,
+            );
             return Center(
               child: SizedBox(
                 width: width * columns + gap * (columns - 1),
@@ -47,11 +52,13 @@ class DeskWords extends StatelessWidget {
                     for (final (i, word) in list.indexed)
                       Container(
                         width: width,
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                        padding: isLarge && !short
+                            ? const EdgeInsets.fromLTRB(18, 14, 18, 34)
+                            : const EdgeInsets.fromLTRB(16, 12, 16, 20),
                         decoration: BoxDecoration(
                           color: d.surface,
                           borderRadius: BorderRadius.circular(20),
-                          boxShadow: deskRaisedShadow(d),
+                          boxShadow: deskCardShadow(d),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,11 +67,15 @@ class DeskWords extends StatelessWidget {
                               '${i + 1}',
                               style: DesktopType.body.copyWith(color: d.muted),
                             ),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                word,
-                                style: DesktopType.word.copyWith(color: d.ink),
+                            SizedBox(
+                              height: (style.fontSize! * style.height! * scale)
+                                  .ceilToDouble(),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  word,
+                                  style: style.copyWith(color: d.ink),
+                                ),
                               ),
                             ),
                           ],

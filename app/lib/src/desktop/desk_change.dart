@@ -199,6 +199,15 @@ extension _DeskChange on _ChangeScreenState {
                 style: DesktopType.lede.copyWith(color: d.inkSecondary),
               ),
               SizedBox(height: gap),
+              if (changes.isServerBusy) ...[
+                DeskNext(
+                  kServerBusyTitle,
+                  body: kServerBusyBody,
+                  icon: deskIconFor(AppIcons.renew),
+                  lifted: true,
+                ),
+                const SizedBox(height: 10),
+              ],
               for (final joiner in differ) ...[
                 _DeskWithAction(
                   notice: DeskNext(

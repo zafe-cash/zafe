@@ -34,7 +34,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       of Activity). An expired payment holds no money: only the limit still counts it.
 - [ ] An offline copy counts to the limit without the payments approved before a member change
       (`facts_from_copy`).
-- [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+- [x] Built 2026-12-25 (phone and desktop). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of

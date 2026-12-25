@@ -146,14 +146,21 @@ ours:
     signer. More than four signers become compact cards with full names. Backups, then the linked
     computers. `desk_signers.dart`.
 13. **Settings**: grouped cards on one page: Privacy (Tor first), This computer, the vault.
-14. **Safety words**: four large word cards. Creating a vault, members confirm as chips. In a
-    signer change each pair has its own words: the signer sees four cards with one person; the
-    joiner sees one row of words per signer beside that signer's key. A mismatch is kept on this
+14. **Safety words**: large word cards that fill the page, centred, two by two for four words
+    and three by two for six (two columns in the joiner's panel). Creating a vault, members
+    confirm as chips. In a signer change each pair has its own words: the signer sees the cards
+    with one person; the joiner sees one row of words per signer beside that signer's key. A mismatch is kept on this
     computer, marks the change until the words are compared again, and leads back to it.
 15. **Irreversible confirm**: warning icon, one consequence, Keep it (Esc) and the
     destructive action in its own colour.
 16. **Server down**: an amber strip under the window top, the sidebar saying the same,
-    reading still works, blocked actions explain themselves inline.
+    reading still works, blocked actions explain themselves inline. A server that is only busy
+    keeps what was shown: the sidebar and Status say it, and a signer change says it above what
+    it asks.
+16b. **Transactions not shown**: a quiet last line in Activity opens a dialog with the reason,
+    the days and the blocks. `desk_set_aside.dart`.
+16c. **Dialogs taller than the window** open on their title and show a scroll bar; the password
+    field comes into view with the first key typed.
 
 17. **Create a vault** (onboarding keeps the Welcome composition: the step's art fills the left
     60 % of the window, the form sits in a 440 px panel on the right): name, your name,

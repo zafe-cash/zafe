@@ -19,6 +19,7 @@ extension _DeskStatus on _SyncStatusScreenState {
     final relayDown =
         failure != null &&
         (failure.endpoint == SyncEndpoint.relay ||
+            failure.kind == SyncFailureKind.serverBusy ||
             failure.kind == SyncFailureKind.offline);
     final chainDown =
         failure != null &&

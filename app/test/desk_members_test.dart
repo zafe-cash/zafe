@@ -235,6 +235,10 @@ void main() {
       path: _change,
     );
     expect(find.text('Remove from this computer'), findsOneWidget);
+    expect(
+      find.textContaining('Your key can still help spend money'),
+      findsOneWidget,
+    );
     await press(tester, 'Back up now');
     expect(where(router), '/export');
   });
@@ -271,7 +275,8 @@ void main() {
     await press(tester, 'Rename');
     await tester.enterText(find.byType(EditableText), 'Ravi P');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 2000; i++) {
+      if (find.text('Name this signer').evaluate().isEmpty) break;
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 5)),
       );
@@ -522,5 +527,75 @@ void main() {
     );
     await press(tester, 'Left without approval');
     expect(where(router), isNot('/activity'));
+  });
+
+  for (final (what, change, columns) in [
+    ('four', changeWords, 2),
+    ('six', changeSixWords, 3),
+  ]) {
+    desk('$what safety words are all in view, in even rows', (tester) async {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(changes: [change]),
+        path: _words,
+      );
+      final all = change.joiners.single.words!.split(' ');
+      expect({
+        for (final word in all)
+          tester.getSize(
+            find
+                .ancestor(of: find.text(word), matching: find.byType(Container))
+                .first,
+          ),
+      }, hasLength(1));
+      expect({
+        for (final word in all) tester.getCenter(find.text(word)).dx.round(),
+      }, hasLength(columns));
+      expect(find.text('See the rest'), findsNothing);
+      expect(
+        find.text('We read them out. They match.').hitTestable(),
+        findsOneWidget,
+      );
+    });
+  }
+
+  desk('a busy server is said on the change and in Status', (tester) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(
+        changes: [changeApprove],
+        relayError: relayBusyError,
+      ),
+      path: _change,
+    );
+    expect(find.text('The server is busy'), findsOneWidget);
+    expect(find.text('A new signer replaces Ravi'), findsOneWidget);
+    await pumpDesk(
+      tester,
+      overrides: signersWith(relayError: relayBusyError),
+      path: '/status',
+    );
+    expect(find.text('Answering'), findsNothing);
+    expect(find.text('Server busy'), findsWidgets);
+  });
+
+  desk('what Activity leaves out opens, scrolls and closes by keyboard', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(aside: manyAside),
+      path: '/activity',
+    );
+    await press(tester, '300 transactions aren\'t shown');
+    expect(find.text('Not shown').hitTestable(), findsOneWidget);
+    expect(find.text('And 280 older.').hitTestable(), findsNothing);
+    for (var i = 0; i < 6; i++) {
+      await key(tester, LogicalKeyboardKey.pageDown);
+    }
+    expect(find.text('And 280 older.').hitTestable(), findsOneWidget);
+    expect(find.text('Not shown').hitTestable(), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Not shown'), findsNothing);
   });
 }

@@ -74,10 +74,7 @@ extension _DeskJoin on _JoinChangeState {
                 lifted: true,
               ),
             ],
-            if (asks) ...[
-              const SizedBox(height: 22),
-              DeskWords(words, fills: true),
-            ],
+            if (asks) ...[const SizedBox(height: 22), DeskWords(words)],
             if (_step == null && _error == null) ...[
               const SizedBox(height: 22),
               const Align(alignment: Alignment.centerLeft, child: DeskPulse()),

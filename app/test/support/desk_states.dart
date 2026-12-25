@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:zafe/src/core/security/desktop_secrets.dart';
+import 'package:zafe/src/core/errors/sync_failure.dart' show isServerBusy;
+import 'package:zafe/src/features/proposals/set_aside.dart'
+    show setAsideProvider;
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
@@ -285,6 +288,7 @@ List<Override> deskWith({
   Map<String, SendState> sends = const {},
   bool asksPassword = false,
   rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
+  List<rust.SetAsideInfo> aside = const [],
 }) {
   final log = calls ?? <String>[];
   return [
@@ -315,7 +319,9 @@ List<Override> deskWith({
       late: late,
       calls: log,
       past: past ?? MemoryPastChanges(),
+      isBusy: isServerBusy(relayError),
     ),
+    setAsideProvider.overrideWith((ref) async => aside),
     ...seatOverrides(inEffect: inEffect, over: over),
     ...joinOverrides(calls: log),
     policyActionsProvider.overrideWithValue(FakePolicyActions(log)),

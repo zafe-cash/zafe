@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart' hide StepState;
 
 import '../core/layout/mobile/seen_gate.dart';
@@ -22,6 +24,7 @@ class DeskDocumentPage extends StatelessWidget {
     this.onBack,
     this.showBack = true,
     this.width = kDeskDocument,
+    this.isCentered = false,
   });
 
   final String crumb;
@@ -30,10 +33,16 @@ class DeskDocumentPage extends StatelessWidget {
   final VoidCallback? onBack;
   final bool showBack;
   final double width;
+  final bool isCentered;
 
   @override
   Widget build(BuildContext context) {
-    final short = deskIsShort(context);
+    final padding = EdgeInsets.fromLTRB(
+      40,
+      (deskIsShort(context) ? 54 : 66) - _kCrumbRow,
+      40,
+      32,
+    );
     return SeenGate(
       child: DeskPushedPage(
         title: crumb,
@@ -44,18 +53,22 @@ class DeskDocumentPage extends StatelessWidget {
         bar: bar == null ? null : FocusTraversalGroup(child: bar!),
         child: Padding(
           padding: const EdgeInsets.only(top: _kCrumbRow),
-          child: SingleChildScrollView(
-            primary: true,
-            padding: EdgeInsets.fromLTRB(
-              40,
-              (short ? 54 : 66) - _kCrumbRow,
-              40,
-              32,
-            ),
-            child: Center(
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              primary: true,
+              padding: padding,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width),
-                child: child,
+                constraints: BoxConstraints(
+                  minHeight: isCentered
+                      ? math.max(0, box.maxHeight - padding.vertical)
+                      : 0,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: width),
+                    child: child,
+                  ),
+                ),
               ),
             ),
           ),
