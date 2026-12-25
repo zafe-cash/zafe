@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import hashlib
 import json
+import os
 import random
 import struct
 import subprocess
 import sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -1037,6 +1038,11 @@ def random_case(pick, seeds, network, count, required, kind):
     return case
 
 
+def emit(lines):
+    run = subprocess.run(EMITTER, input="".join(line + "\n" for line in lines), capture_output=True, text=True, check=True, cwd=ROOT)
+    return [json.loads(row) for row in run.stdout.splitlines()]
+
+
 def write_vectors():
     known = json.loads(VECTORS.read_text())
     pick = random.Random(48)
@@ -1057,8 +1063,10 @@ def write_vectors():
         account, required, chosen = case["from"]
         lines.append(emitter_line(f"s{number}", case))
         lines.append(f"v{number} vault {case['network']} {account}:{required}:{','.join(chosen)} {case['tip'] + 1}")
-    run = subprocess.run(EMITTER, input="\n".join(lines) + "\n", capture_output=True, text=True, check=True, cwd=ROOT)
-    answers = {row["case"]: row for row in map(json.loads, run.stdout.splitlines())}
+    jobs = os.cpu_count() or 1
+    with ThreadPoolExecutor(jobs) as pool:
+        rows = [row for part in pool.map(emit, (lines[i::jobs] for i in range(jobs))) for row in part]
+    answers = {row["case"]: row for row in rows}
     for number, case in enumerate(cases):
         spent, vault = answers[f"s{number}"], answers[f"v{number}"]
         raw = bytes.fromhex(spent["tx"])
