@@ -477,8 +477,10 @@ copy and refuses a server that is missing its last entry, holds a different one 
 Replaying the same log gives every phone the same state; invalid entries are skipped the same way by all.
 
 **Server.** It stores and forwards sealed messages and the encrypted log, and sends pushes with no
-content. It sees mailbox ids, member keys, IP addresses, sizes and timing. It never sees balances,
-addresses, amounts, payees or keys. It can delay or refuse service, and can't forge, read or spend.
+content. It sees mailbox ids, members' public keys, how many must approve, linked computers' keys and the
+days they were seen, push tokens, IP addresses, each message's kind and size, who wrote it and when, and the
+members' daily notes (how long a log each has seen, its last hash and the time). It never sees balances,
+addresses, amounts, payees or private keys. It can delay or refuse service, and can't forge, read or spend.
 Unread messages go after 30 days; hosted servers delete a vault nobody has opened for a year.
 
 **Moving servers.** Each vault records its own server and files itself there under a random label. One
