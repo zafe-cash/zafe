@@ -494,8 +494,10 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     .unwrap();
     change_seen_by(&phones[0], &proposed.id);
     for phone in &mut phones {
-        let change = change_seen_by(phone, &proposed.id);
-        assert_eq!(change.action, MemberChangeAction::SaveAndBackUp);
+        poll(|| {
+            let change = change_seen_by(phone, &proposed.id);
+            (change.action == MemberChangeAction::SaveAndBackUp).then_some(())
+        });
         phone.material =
             members::next_vault_material(phone.source(), server(), proposed.id.clone()).unwrap();
         members::ready_for_member_change(phone.source(), server(), proposed.id.clone(), 1).unwrap();
@@ -633,8 +635,10 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
     assert!(proposed.invite.is_none());
     let id = proposed.id;
     for phone in [&mut *a, &mut *b] {
-        let change = change_seen_by(phone, &id);
-        assert_eq!(change.action, MemberChangeAction::SaveAndBackUp);
+        poll(|| {
+            let change = change_seen_by(phone, &id);
+            (change.action == MemberChangeAction::SaveAndBackUp).then_some(())
+        });
         phone.material =
             members::next_vault_material(phone.source(), server(), id.clone()).unwrap();
         members::ready_for_member_change(phone.source(), server(), id.clone(), 1).unwrap();
@@ -660,11 +664,12 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
     }
     let arrived = a.balance().total_zat;
     assert!(arrived < total && arrived > total - ZEC / 100, "{arrived}");
-    let mut kinds: Vec<PastKind> = sent_before(a.source())
-        .payments
-        .iter()
-        .map(|past| past.kind)
-        .collect();
+    let before = sent_before(a.source()).payments;
+    let ids: std::collections::BTreeSet<&String> =
+        before.iter().map(|past| &past.proposal.id).collect();
+    assert_eq!(ids.len(), before.len(), "a row is a transaction");
+    eprintln!("the move took {} transactions", before.len() - 1);
+    let mut kinds: Vec<PastKind> = before.iter().map(|past| past.kind).collect();
     kinds.dedup();
     assert_eq!(kinds, [PastKind::MovedToNewSigners, PastKind::Paid]);
 }
