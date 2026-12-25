@@ -262,10 +262,13 @@ extension on _PolicyEditorState {
       bar: DeskBarRow(
         actions: [
           DeskActionButton(
-            label: widget.turnOff ? kAskOff : kProposeLimit,
+            label: _proposeLabel,
+            kind: ref.watch(hiddenActivityProvider) == null
+                ? DeskButtonKind.primary
+                : DeskButtonKind.secondary,
             large: true,
             doneLabel: 'Proposed',
-            enabled: ready,
+            enabled: ready && !approvingIsPaused(ref),
             afterSeen: true,
             onPressed: _propose,
             onDone: () {
@@ -276,6 +279,7 @@ extension on _PolicyEditorState {
       ),
       child: DeskDocument(
         children: [
+          const DeskBlock(child: DeskTrustStrips()),
           if (widget.turnOff) ...[
             const DeskBlock(
               child: DeskTitle(child: _DeskHeadline('$kTurnOff?')),
@@ -500,11 +504,14 @@ class _DeskLimitChange extends ConsumerWidget {
           : DeskBarRow(
               note: view.sayNoLine,
               actions: [
-                DeskButton(
-                  label: 'Not now',
-                  kind: DeskButtonKind.ghost,
-                  onPressed: () => _leave(context),
-                ),
+                if (view.canDecline)
+                  DeskActionButton(
+                    key: const ValueKey('decline'),
+                    label: kDecline,
+                    kind: DeskButtonKind.secondary,
+                    doneLabel: kDeclined,
+                    onPressed: () => view.decline(ref),
+                  ),
                 if (view.canWarn)
                   DeskButton(
                     label: kWarnOthers,
@@ -529,6 +536,8 @@ class _DeskLimitChange extends ConsumerWidget {
       child: DeskDocument(
         children: [
           if (view.canApprove) const DeskBlock(child: DeskTrustStrips()),
+          if (view.declined != null)
+            DeskBlock(child: DeclinedCard(view.declined)),
           DeskBlock(
             child: Row(
               children: [

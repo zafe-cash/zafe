@@ -20,7 +20,11 @@ PhoneStep? changeStepOnPhone(rust.MemberChangeInfo c, String? me) {
     return stays ? PhoneStep.follow : null;
   }
   if (changeHoldsPayments(c)) return PhoneStep.cancel;
-  if (changeEnded(c) || c.approvals.contains(me)) return null;
+  if (changeEnded(c) ||
+      c.approvals.contains(me) ||
+      declinersOf(c).contains(me)) {
+    return null;
+  }
   if (c.stage == rust.MemberChangeStage.waitingForJoiners) {
     return c.proposer == me ? PhoneStep.invite : PhoneStep.compare;
   }

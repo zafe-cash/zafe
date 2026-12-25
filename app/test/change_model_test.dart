@@ -444,9 +444,12 @@ void main() {
     test('counts what is missing and never sends you to who approved', () {
       expect(
         note([maya]),
-        'One more approval moves all the money. If this looks wrong, call Ravi before Maya.',
+        'One more approval moves all the money. If this looks wrong, call Ravi before Maya. Declining only tells the others.',
       );
-      expect(note([ravi]), 'One more approval moves all the money.');
+      expect(
+        note([ravi]),
+        'One more approval moves all the money. Declining only tells the others.',
+      );
     });
 
     test('says all only when all of it moves', () {
@@ -543,11 +546,16 @@ void main() {
     expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
     expect(
       page.askAgainNote,
-      'Two more approvals move all the money. If this looks wrong, call Ravi before Maya.',
+      'Two more approvals move all the money. If this looks wrong, call Ravi before Maya. Declining only tells the others.',
     );
     expect(
       [for (final b in page.buttons) b.act],
-      [ChangeAct.backUp, ChangeAct.warnOthers, ChangeAct.notNow],
+      [
+        ChangeAct.backUp,
+        ChangeAct.decline,
+        ChangeAct.warnOthers,
+        ChangeAct.notNow,
+      ],
     );
     expect(
       quietMoment(_in(far)),

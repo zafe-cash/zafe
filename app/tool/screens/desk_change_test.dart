@@ -26,6 +26,17 @@ Future<void> _down(WidgetTester tester) async {
   await tester.dragFrom(const Offset(600, 300), const Offset(0, -900));
 }
 
+final _declined = change(
+  'c1',
+  proposer: maya,
+  action: MemberChangeAction.approve,
+  joiners: [newcomer],
+  ready: [me, maya, nina],
+  approvals: [maya],
+  declined: [ravi],
+  waitSecs: twoDays,
+);
+
 void main() {
   testWidgets('computer signer change', (tester) async {
     await shootDesk(tester, 'change', [
@@ -34,6 +45,7 @@ void main() {
         ('02-words', changeWords),
         ('03-backup', changeBackup),
         ('04-approve', changeApprove),
+        ('04b-declined', _declined),
         ('05-others-proposer', changeOthers),
         ('06-others-approver', notApprover),
         ('07-leaver-asked', leaverAsk),

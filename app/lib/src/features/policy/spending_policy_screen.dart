@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide StepState;
 
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/config/network_config.dart';
+import '../../core/errors/zafe_error_copy.dart' show UserFacingError;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -37,6 +38,7 @@ import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart' show daysText, joinAnd;
 import '../signers/join_change_screen.dart' show notASignerYet;
 import '../payments/payment_widgets.dart';
+import '../proposals/declined_card.dart';
 import '../proposals/objection_words.dart';
 import '../proposals/proposal_timeline.dart';
 import '../proposals/tell_sheet.dart' show showTellSheet;
@@ -345,6 +347,14 @@ List<TimelineStep> _changeSteps(
           : 'Approved by ${memberLabel(a.author, me: me, names: names)}',
       a.at > BigInt.zero ? momentOfSeconds(a.at) : null,
     ),
+  for (final d in change.declined)
+    TimelineStep(
+      StepState.failed,
+      d.member == me
+          ? 'You declined'
+          : 'Declined by ${memberLabel(d.member, me: me, names: names)}',
+      d.at > BigInt.zero ? momentOfSeconds(d.at) : null,
+    ),
 ];
 
 class _ChangeView {
@@ -375,6 +385,8 @@ class _ChangeView {
       policy.nextHeight != null && now != null && change.policy == now;
   bool get canApprove =>
       vault.canSign && changeOpen(change) && !change.approvedByMe;
+  bool get canDecline =>
+      canApprove && change.author != me && !_decliners.contains(me);
   bool get canWarn => canApprove && !keeps && change.author != me;
   ChangeStrip get strip => _changeWords(change, kind, clock, k, n);
   String get approveLabel => _approveLabel(now, change.policy, kind);
@@ -397,6 +409,8 @@ class _ChangeView {
       threshold: k,
       members: vault.summary!.members,
       approvals: [for (final a in change.approvals) a.author],
+      declined: _decliners,
+      canDecline: canDecline && !keeps,
       proposer: change.author,
       me: me,
       nameOf: (key) => memberLabel(key, me: me, names: names),
@@ -405,6 +419,26 @@ class _ChangeView {
       canGoWrong: !keeps,
     );
     return keeps ? '$note Without enough, the change goes ahead.' : note;
+  }
+
+  Iterable<String> get _decliners => change.declined.map((d) => d.member);
+
+  DeclinedWords? get declined => !changeOpen(change)
+      ? null
+      : declinedWords(
+          threshold: k,
+          members: vault.summary!.members,
+          approvals: [for (final a in change.approvals) a.author],
+          declined: _decliners,
+          me: me,
+          nameOf: (key) => memberLabel(key, me: me, names: names),
+          canApprove: canApprove,
+        );
+
+  Future<void> decline(WidgetRef ref) async {
+    if (!await ref.read(policyActionsProvider).decline(change.id)) {
+      throw const UserFacingError(kNotDeclined);
+    }
   }
 
   void warnOthers(BuildContext context) => unawaited(
@@ -849,6 +883,11 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     await ref.read(policyActionsProvider).propose(typed);
   }
 
+  String get _proposeLabel {
+    final label = widget.turnOff ? kAskOff : kProposeLimit;
+    return ref.watch(hiddenActivityProvider) == null ? label : '$label anyway';
+  }
+
   void _changed() {
     setState(() {});
     _quoteSoon();
@@ -957,9 +996,12 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
       title: kLimitTitle,
       commits: true,
       bottom: ActionButton(
-        label: widget.turnOff ? kAskOff : kProposeLimit,
+        label: _proposeLabel,
+        variant: ref.watch(hiddenActivityProvider) == null
+            ? AppButtonVariant.primary
+            : AppButtonVariant.secondary,
         doneLabel: 'Proposed',
-        enabled: ready,
+        enabled: ready && !approvingIsPaused(ref),
         afterSeen: true,
         onPressed: _propose,
         onDone: () {
@@ -967,6 +1009,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
         },
       ),
       children: [
+        const ServerTrustCards(),
         if (widget.turnOff) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -1128,23 +1171,22 @@ class PolicyChangeScreen extends ConsumerWidget {
                     if (context.mounted) _leave(context);
                   },
                 ),
-                if (view.canWarn) ...[
+                if (view.canDecline || view.canWarn) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  AppButton(
-                    expand: true,
-                    variant: AppButtonVariant.secondary,
-                    leading: const AppIcon(AppIcons.share, size: 20),
-                    onPressed: () => view.warnOthers(context),
-                    child: const Text(kWarnOthers),
+                  SayNoButtons(
+                    decline: !view.canDecline
+                        ? null
+                        : ActionButton(
+                            label: kDecline,
+                            variant: AppButtonVariant.secondary,
+                            doneLabel: kDeclined,
+                            onPressed: () => view.decline(ref),
+                          ),
+                    onWarn: view.canWarn
+                        ? () => view.warnOthers(context)
+                        : null,
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xs),
-                AppButton(
-                  expand: true,
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () => _leave(context),
-                  child: const Text('Not now'),
-                ),
                 const SizedBox(height: AppSpacing.xs),
                 PageNote(view.sayNoLine),
               ],
@@ -1152,6 +1194,7 @@ class PolicyChangeScreen extends ConsumerWidget {
       children: [
         const SizedBox(height: AppSpacing.md),
         if (view.canApprove) const ServerTrustCards(),
+        DeclinedCard(view.declined),
         Center(child: SignerTile(keyHex: change.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
         Text(

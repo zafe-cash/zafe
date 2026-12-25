@@ -50,6 +50,12 @@ class _PolicyActions implements PolicyActions {
   }
 
   @override
+  Future<bool> decline(String changeId) async {
+    calls.add('decline limit $changeId');
+    return true;
+  }
+
+  @override
   Future<void> approve(String changeId) async => calls.add('approve $changeId');
 }
 

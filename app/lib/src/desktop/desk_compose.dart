@@ -584,6 +584,7 @@ extension _DeskCompose on _SendScreenState {
               children: [
                 const PaymentsResumeLine(),
                 if (!linked) const DeskHiddenActivity(),
+                const ReadingLine(),
                 if (_deskCameIn case final line?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -77,6 +78,11 @@ class _Policy implements PolicyActions {
 
   @override
   Future<String> propose(SpendingPolicy? policy) async => 'new';
+
+  @override
+  Future<bool> decline(String changeId) async {
+    return true;
+  }
 
   @override
   Future<void> approve(String changeId) async {}
@@ -186,7 +192,9 @@ class _Case {
     this.onCall,
     this.aside = const [],
     this.sends = const {},
+    this.reading,
   });
+  final StillReading? reading;
   final Map<String, SendState> sends;
   final bool busy;
   final bool isNine;
@@ -265,7 +273,9 @@ rust.PolicyChangeInfo _change(
   bool mine = false,
   bool accepted = false,
   String author = maya,
+  List<String> declined = const [],
 }) => rust.PolicyChangeInfo(
+  declined: [for (final d in declined) declineOf(d)],
   id: id,
   author: author,
   createdAt: secs(proposedAt),
@@ -1378,6 +1388,97 @@ List<_Case> _cases() => [
         waitSecs: _twoDays,
       ),
     ],
+  ),
+  _Case(
+    'declined-by-other',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
+        declined: [ravi],
+        approvals: [maya],
+      ),
+    ],
+  ),
+  _Case(
+    'declined-by-me',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
+        declined: [me],
+        approvals: [maya],
+      ),
+    ],
+  ),
+  _Case(
+    'declined-both',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
+        declined: [me, ravi],
+        approvals: [maya],
+      ),
+    ],
+  ),
+  _Case(
+    'change-reading',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.approve,
+        joiners: [_newcomer],
+        ready: [me, maya, nina],
+        waitSecs: _twoDays,
+        approvals: [maya],
+      ),
+    ],
+    reading: (readTo: 3543000, height: 3543405),
+  ),
+  _Case(
+    'limit-declined',
+    '/spending-policy/change/c1',
+    policy: _pol(
+      changes: [
+        _change('c1', policy: policyOf(200), declined: [ravi]),
+      ],
+    ),
+  ),
+  _Case(
+    'limit-edit-hides',
+    '/spending-policy/edit',
+    contact: contactWith(knowMore: [maya]),
+  ),
+  _Case('home-reading', '/home', reading: (readTo: 3543000, height: 3543405)),
+  _Case(
+    'left-unread',
+    '/unapproved',
+    offline: true,
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
+  ),
+  _Case(
+    'left-unread-receive',
+    '/receive-real',
+    offline: true,
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
   ),
   _Case('change-approve', '/signers/change/c1', changes: [_approveAsk]),
   _Case(
@@ -2777,6 +2878,7 @@ void main() {
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),
+          stillReadingProvider.overrideWithValue(c.reading),
           serverToCheckWithProvider.overrideWithValue(
             kMainnetLightwalletdPresets.firstWhere(
               (p) => p.operator == 'Fastz',

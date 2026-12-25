@@ -784,6 +784,9 @@ const relayBusyError = ZafeError(
 
 const nina = '0b92e4a1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c9d8c';
 
+rust.ChangeDeclineInfo declineOf(String member) =>
+    rust.ChangeDeclineInfo(member: member, at: secs(proposedAt));
+
 members_api.MemberChangeInfo change(
   String id, {
   String proposer = me,
@@ -811,8 +814,10 @@ members_api.MemberChangeInfo change(
   int? approveBy,
   List<members_api.LateCoinsInfo> stuckAtOld = const [],
   members_api.RoomCrowd crowd = members_api.RoomCrowd.usual,
+  List<String> declined = const [],
 }) => members_api.MemberChangeInfo(
   crowd: crowd,
+  declined: [for (final d in declined) declineOf(d)],
   id: id,
   proposer: proposer,
   createdAt: secs(proposedAt),
@@ -898,6 +903,7 @@ class RecordingChangeActions implements MemberChangeActions {
     this.failWith,
     this.failsOnce = false,
     this.followed = true,
+    this.declines = true,
     this.previewOf,
     this.isBackedUp = true,
     PastChangeStore? past,
@@ -917,6 +923,7 @@ class RecordingChangeActions implements MemberChangeActions {
   final bool failsOnce;
   var _failed = false;
   final bool followed;
+  final bool declines;
 
   void _maybeFail() {
     if (failsOnce && _failed) return;
@@ -963,6 +970,13 @@ class RecordingChangeActions implements MemberChangeActions {
           : 'approve change seeing $stuckSeen',
     );
     _maybeFail();
+  }
+
+  @override
+  Future<bool> decline(String id) async {
+    calls.add('decline change');
+    _maybeFail();
+    return declines;
   }
 
   @override

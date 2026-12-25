@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../home/reading_line.dart';
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../providers/chain_clock_provider.dart';
@@ -1235,6 +1236,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const HiddenActivityCard(),
+                        const ReadingLine(),
                         PaymentHero(
                           label: widget.prefill?.draft != null
                               ? widget.prefill!.draft!.from

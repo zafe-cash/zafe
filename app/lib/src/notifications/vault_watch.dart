@@ -768,6 +768,7 @@ Future<void> _checkVault(
       actionable: actionableCount(
         proposals,
         height: balance?.height,
+        me: me,
         policy: policy,
         changes: changes ?? const [],
         phoneOf: view == null ? null : me,

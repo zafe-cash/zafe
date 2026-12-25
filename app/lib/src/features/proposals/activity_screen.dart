@@ -117,6 +117,7 @@ List<ProgressItem> activityProgress(WidgetRef ref) {
         ),
     ...inProgress(
       proposals.items,
+      me: me,
       clock: clock,
       policy: ref.watch(policyProvider).value,
     ),

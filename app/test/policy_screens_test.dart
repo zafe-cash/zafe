@@ -41,6 +41,12 @@ class _Actions implements PolicyActions {
   }
 
   @override
+  Future<bool> decline(String changeId) async {
+    calls.add('decline limit $changeId');
+    return true;
+  }
+
+  @override
   Future<void> approve(String changeId) async => calls.add('approve $changeId');
 }
 
@@ -220,7 +226,7 @@ void main() {
     );
     expect(find.text('Warn the others'), findsOneWidget);
     expect(shown, contains('Approved by Maya'));
-    expect(find.text('Not now'), findsOneWidget);
+    expect(find.text('Decline'), findsOneWidget);
     await tester.tap(find.text('Approve raising the limit'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve c1']);
@@ -389,6 +395,11 @@ class _SlowQuotes implements PolicyActions {
 
   @override
   Future<String> propose(SpendingPolicy? policy) async => 'new';
+
+  @override
+  Future<bool> decline(String changeId) async {
+    return true;
+  }
 
   @override
   Future<void> approve(String changeId) async {}
