@@ -24,7 +24,8 @@ pub enum SetupProgress {
 pub enum SetupMessage {
     Keys(KeyRecord),
     Signed {
-        policy_hash: [u8; 32],
+        policy_id: [u8; 32],
+        commitment: [u8; 32],
         descriptor_hash: [u8; 32],
         signature: Vec<u8>,
     },
@@ -62,12 +63,17 @@ struct Desk<'a, R> {
     rng: &'a mut R,
 }
 
-type SignedDescriptor = ([u8; 32], [u8; 32], Vec<u8>);
+#[derive(Clone, PartialEq, Eq)]
+struct Built {
+    policy_id: [u8; 32],
+    commitment: [u8; 32],
+    descriptor_hash: [u8; 32],
+}
 
 #[derive(Default)]
 struct Received {
     keys: BTreeMap<[u8; 32], KeyRecord>,
-    signed: BTreeMap<[u8; 32], SignedDescriptor>,
+    signed: BTreeMap<[u8; 32], (Built, Vec<u8>)>,
     log_key: Option<(LogKey, Option<String>)>,
 }
 
@@ -160,13 +166,17 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
                     out.keys.insert(from, record);
                 }
                 SetupMessage::Signed {
-                    policy_hash,
+                    policy_id,
+                    commitment,
                     descriptor_hash,
                     signature,
                 } => {
-                    out.signed
-                        .entry(from)
-                        .or_insert((policy_hash, descriptor_hash, signature));
+                    let built = Built {
+                        policy_id,
+                        commitment,
+                        descriptor_hash,
+                    };
+                    out.signed.entry(from).or_insert((built, signature));
                 }
                 SetupMessage::LogKey {
                     epoch,
@@ -292,24 +302,24 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
 
     let descriptor = desk.descriptor(&received.keys)?;
     let message = descriptor.signing_message().map_err(vault_err)?;
-    let descriptor_hash = descriptor.hash().map_err(vault_err)?;
+    let ours = Built {
+        policy_id: descriptor.policy_id,
+        commitment: descriptor.commitment,
+        descriptor_hash: descriptor.hash().map_err(vault_err)?,
+    };
     let signature = me.sign(&message).to_vec();
     desk.send_to_all(&SetupMessage::Signed {
-        policy_hash: descriptor.policy_hash,
-        descriptor_hash,
+        policy_id: ours.policy_id,
+        commitment: ours.commitment,
+        descriptor_hash: ours.descriptor_hash,
         signature: signature.clone(),
     })
     .await?;
-    received
-        .signed
-        .insert(my_pk, (descriptor.policy_hash, descriptor_hash, signature));
+    received.signed.insert(my_pk, (ours.clone(), signature));
     let mut signatures = Vec::new();
-    for (pk, (policy_hash, hash, signature)) in &received.signed {
+    for (pk, (theirs, signature)) in &received.signed {
         let identity = &desk.agreed.members[pk].identity;
-        if *policy_hash != descriptor.policy_hash
-            || *hash != descriptor_hash
-            || identity.verify(&message, signature).is_err()
-        {
+        if *theirs != ours || identity.verify(&message, signature).is_err() {
             return Err(NodeError::PolicyMismatch(hex::encode(&pk[..4])));
         }
         signatures.push((*pk, signature.clone()));

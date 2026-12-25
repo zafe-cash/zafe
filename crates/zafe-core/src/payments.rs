@@ -687,9 +687,13 @@ pub fn vaults_of(material: &VaultMaterial) -> Result<(ZafeNetwork, Vec<Vault>, u
         .map(|policy| Vault::from_policy_bytes(network.network_type(), policy))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| bad(error.to_string()))?;
+    let described = material
+        .descriptor
+        .vault()
+        .map_err(|error| bad(error.to_string()))?;
     let current = vaults
         .iter()
-        .position(|vault| vault.policy_hash() == material.descriptor.policy_hash)
+        .position(|vault| *vault == described)
         .ok_or_else(|| bad("the current keys are missing".into()))?;
     Ok((network, vaults, current))
 }

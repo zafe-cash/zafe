@@ -10,11 +10,20 @@ use zip32::{fingerprint::SeedFingerprint, AccountId};
 use super::support::*;
 use crate::{
     keys::{MemberKey, SETS_AHEAD},
-    vault::{encode_policy, policy_hash, Vault, VaultError},
+    vault::{encode_policy, policy_id, Vault, VaultError},
 };
 
+const ZIP_48_POLICY: &str =
+    "5a343850010000000100010100020107070707070707070707070707070707070707070707070707 \
+    07070707070707300501039991080000010002030303030303030303030303030303030303030303 \
+    03030303030303030303030303030303030303020202020202020202020202020202020202020202 \
+    02020202020202020202020202020202020202010606060606060606060606060606060606060606 \
+    06060606060606060606060630050103999108000001010101010101010101010101010101010101 \
+    010101010101010101010101010101010101010101010101";
+const ZIP_48_POLICY_ID: &str = "7ce6fa5db1c6b54ef9df056002ffdd33cc351947905100da1e05af74e7dbec38";
+
 #[test]
-fn the_policy_encoding_matches_the_zip_48_example() {
+fn the_policy_encoding_and_identifier_match_the_zip_48_example() {
     let batch = |fingerprint: u8, mode, keys: &[u8]| {
         let keys = keys
             .iter()
@@ -39,12 +48,42 @@ fn the_policy_encoding_matches_the_zip_48_example() {
         ],
     )
     .unwrap();
-    let bytes = encode_policy(NetworkType::Test, &policy);
-    assert_eq!(bytes.len(), 223);
     assert_eq!(
-        hex::encode(policy_hash(&bytes)),
-        "74d66bbbe5e0b6be0f006ffe58de8d5316327a04edc90503e18bbc23d1a15cbb"
+        hex::encode(encode_policy(NetworkType::Test, &policy)),
+        ZIP_48_POLICY.replace(' ', "")
     );
+    assert_eq!(
+        hex::encode(policy_id(NetworkType::Test, &policy)),
+        ZIP_48_POLICY_ID
+    );
+}
+
+#[test]
+fn the_policy_identifier_covers_no_key_and_the_commitment_does() {
+    let honest = vault(0, 2, &[1, 2, 3]);
+    let with = |change: fn(&mut Vec<MemberKey>)| {
+        let mut members = honest.members().to_vec();
+        change(&mut members);
+        Vault::new(REGTEST, 0, 2, members).unwrap()
+    };
+    let swapped = with(|members| members[1].public_key[39] ^= 1);
+    assert_eq!(swapped.policy_id(), honest.policy_id());
+    assert_ne!(swapped.commitment_bytes(), honest.commitment_bytes());
+    assert_ne!(swapped.policy_bytes(), honest.policy_bytes());
+    assert_ne!(swapped.address(), honest.address());
+    let other_seed = with(|members| members[1].seed_fingerprint[0] ^= 1);
+    assert_ne!(other_seed.policy_id(), honest.policy_id());
+    assert_eq!(other_seed.commitment_bytes(), honest.commitment_bytes());
+    let ids: std::collections::HashSet<_> = [
+        honest,
+        vault(0, 3, &[1, 2, 3]),
+        vault(1, 2, &[1, 2, 3]),
+        vault(0, 2, &[1, 2]),
+    ]
+    .iter()
+    .map(Vault::policy_id)
+    .collect();
+    assert_eq!(ids.len(), 4);
 }
 
 #[test]
@@ -53,7 +92,7 @@ fn members_in_any_order_make_the_same_vault() {
     assert_eq!(vaults[0], vaults[1]);
     assert_eq!(vaults[1], vaults[2]);
     assert_eq!(vaults[0].address(), vaults[2].address());
-    assert_eq!(vaults[0].policy_hash(), vaults[2].policy_hash());
+    assert_eq!(vaults[0].policy_id(), vaults[2].policy_id());
 }
 
 #[test]
@@ -79,11 +118,25 @@ fn a_vault_survives_its_policy_bytes() {
         Vault::from_policy_bytes(NetworkType::Main, &bytes),
         Err(VaultError::UnreadablePolicy)
     );
+    assert_eq!(bytes[12..14], [0, 3], "the first child, then the members");
+    let mut from_the_second_child = bytes.clone();
+    from_the_second_child[12] = 1;
+    let before_the_first_child_was_named = [&bytes[..12], &bytes[13..]].concat();
+    let mut without_an_origin = bytes.clone();
+    without_an_origin.splice(14..58, [0]);
     let mut longer = bytes.clone();
     longer.push(0);
     let mut newer = bytes.clone();
     newer[4] = 2;
-    for wrong in [&bytes[..bytes.len() - 1], &longer, &newer, &[]] {
+    for wrong in [
+        &bytes[..bytes.len() - 1],
+        &longer,
+        &newer,
+        &from_the_second_child,
+        &before_the_first_child_was_named,
+        &without_an_origin,
+        &[],
+    ] {
         assert_eq!(
             Vault::from_policy_bytes(REGTEST, wrong),
             Err(VaultError::UnreadablePolicy)

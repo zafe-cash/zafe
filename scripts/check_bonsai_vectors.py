@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VECTORS = ROOT / "crates/zafe-bonsai/tests/vectors/bonsai.json"
-EMITTER = ["cargo", "run", "-q", "-p", "zafe-bonsai", "--example", "vectors_bonsai"]
+EMITTER = ["cargo", "run", "-q", "--example", "vectors_bonsai"]
 NU7_BRANCH, NU8_BRANCH = 0x77190AD9, 0x42E13092
 BLOCKS_PER_DAY = 3456
 MEMO = b"thanks".hex()
@@ -288,6 +288,36 @@ def threshold_input_size(k, n):
     body = 42 * n + (2 if k <= 16 else 3)
     script = 7815 * k + (n - k) + (2 if body <= 255 else 3) + body
     return script, 36 + 4 + 2 + compact_len(script) + script
+
+
+def varint(value):
+    out = b""
+    while value >= 0x80:
+        out += bytes([value & 0x7F | 0x80])
+        value >>= 7
+    return out + bytes([value])
+
+
+def seed_fingerprint(seed):
+    return b2b(b"Zcash_HD_Seed_FP", bytes([len(seed)]) + seed)
+
+
+def key_origin(network, fingerprint, account, mode, child):
+    path = [133 if network == "main" else 1, account, PQ_SCRIPT_TYPE, 0, child]
+    return fingerprint + varint(48) + varint(len(path)) + b"".join(map(varint, path)) + bytes([1, mode])
+
+
+def policy_export(network, k, start, cosigners):
+    out = b"Z48P\1\0\0\0" + bytes([network != "main", 0, 1, k]) + varint(start) + varint(len(cosigners))
+    for fingerprint, account, mode, keys in cosigners:
+        out += b"\1" + key_origin(network, fingerprint, account, mode, start) if fingerprint else b"\0"
+        out += varint(len(keys)) + b"".join(keys)
+    return out
+
+
+def policy_identifier(network, k, cosigners):
+    origins = (key_origin(network, fingerprint, account, mode, 0) for fingerprint, account, mode, _ in cosigners)
+    return b2b(b"ZcashZIP48PolID1", bytes([network != "main", 0, 1, k]) + varint(len(cosigners)) + b"".join(origins))
 
 
 CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -794,6 +824,12 @@ def refused(name, reason, attempt):
 def check_vault(case):
     required, keys = members(case, "from")
     public = [key.public for key in keys]
+    account, _, seeds = case["from"]
+    listed = [(seed_fingerprint(seed), key) for key, seed in
+              sorted((key.public, bytes.fromhex(seed)) for key, seed in zip(keys, seeds))]
+    cosigners = [(fingerprint, account, 0, [key]) for fingerprint, key in listed]
+    same("policy", case["policy"], policy_export(case["network"], required, 0, cosigners).hex())
+    same("policy identifier", case["policy_id"], policy_identifier(case["network"], required, cosigners).hex())
     same("address", case["address"], threshold_address(case["network"], required, public))
     script, size = threshold_input_size(required, len(keys))
     same("fee of one coin", case["one_coin_fee"], 1000 * max(2, ceiling(size, 800)))
@@ -916,7 +952,27 @@ def check_refusals(tx, spent, required, keys, first, expiry):
     raise AssertionError("a repeated key makes a vault")
 
 
+def check_member_seed(case):
+    found = member_seed_row(case["network"], case["set"], bytes.fromhex(case["sig_seed"]), bytes.fromhex(case["enc_seed"]))
+    same("member seed", case, found)
+
+
+def check_policies(published):
+    first = (b"\x07" * 32, 3, 0, [b"\x03" * 40, b"\x02" * 40])
+    second = (b"\x06" * 32, 3, 1, [b"\x01" * 40])
+    hidden = (None, *second[1:])
+    same("ZIP 48 policy", policy_export("test", 1, 0, [first, second]).hex(), published["zip48_policy"])
+    same("ZIP 48 identifier", policy_identifier("test", 1, [first, second]).hex(), published["zip48_policy_id"])
+    same("ZIP 48 policy without an origin", policy_export("test", 1, 0, [first, hidden]).hex(),
+         published["zip48_policy_without_an_origin"])
+    later = [(b"\x08" * 32, 3, 0, [b"\x04" * 40]), (None, 3, 0, [b"\x05" * 40])]
+    same("ZIP 48 partial policy", policy_export("test", 1, 9, later).hex(), published["zip48_partial_policy"])
+    same("ZIP 48 partial commitment", commitment(threshold_body(1, [keys[0] for *_, keys in later])).hex(),
+         published["zip48_partial_commitment"])
+
+
 def check_published(published):
+    check_policies(published)
     found = published["zip48_commitment"]
     keys = [bytes.fromhex(key) for key in found["keys"]]
     same("ZIP 48 commitment", commitment(threshold_body(found["required"], keys)).hex(), found["commitment"])
@@ -949,6 +1005,15 @@ def emitter_line(name, case):
     return " ".join([name, "spend", case["network"], case["kind"], group("from"), group("to"), str(case["tip"]),
                      str(case["window"]), str(delay), f"0:{delay}" if delay else "-", coins, payees or "-",
                      ",".join(map(str, case["signers"]))])
+
+
+def member_seed_row(network, account, sig_seed, enc_seed):
+    seed = hashlib.blake2b(sig_seed + enc_seed, digest_size=64, person=b"Zafe_MemberSeed_").digest()
+    coin_type = 133 if network == "main" else 1
+    keys = [member(seed.hex(), coin_type, account + step).public.hex() for step in (0, 1)]
+    return {"network": network, "set": account, "sig_seed": sig_seed.hex(), "enc_seed": enc_seed.hex(),
+            "seed": seed.hex(), "fingerprint": seed_fingerprint(seed).hex(),
+            "public_key": keys[0], "next_public_key": keys[1]}
 
 
 def random_case(pick, seeds, network, count, required, kind):
@@ -998,7 +1063,7 @@ def write_vectors():
         spent, vault = answers[f"s{number}"], answers[f"v{number}"]
         raw = bytes.fromhex(spent["tx"])
         paid = sum(kind == "quantum" for kind, *_ in case["payees"])
-        case.update(address=vault["address"], one_coin_fee=int(vault["one_coin_fee"]), fee=int(spent["fee"]),
+        case.update(address=vault["address"], policy=vault["policy"], policy_id=vault["policy_id"], one_coin_fee=int(vault["one_coin_fee"]), fee=int(spent["fee"]),
                     lock_time=int(spent["lock_height"]), expiry=int(spent["expiry"]), txid=spent["txid"],
                     auth_digest=spent["auth_digest"],
                     change=[o[0] for o in parse_v7(raw)["transparent"]["pq_out"][paid:]],
@@ -1007,7 +1072,11 @@ def write_vectors():
             case["tx"] = raw.hex()
         else:
             case["tx_sha256"] = hashlib.sha256(raw).hexdigest()
-    VECTORS.write_text(json.dumps({"published": known["published"], "spends": cases}, indent=1) + "\n")
+    seeds = [(b"\1" * 32, b"\2" * 32)] + [(pick.randbytes(32), pick.randbytes(32)) for _ in range(3)]
+    rows = [member_seed_row(network, account, *pair)
+            for (network, account), pair in zip([("main", 0), ("test", 0), ("main", 3), ("test", 19)], seeds)]
+    vectors = {"published": known["published"], "member_seeds": rows, "spends": cases}
+    VECTORS.write_text(json.dumps(vectors, indent=1) + "\n")
 
 
 def main():
@@ -1015,6 +1084,9 @@ def main():
         write_vectors()
     vectors = json.loads(VECTORS.read_text())
     check_published(vectors["published"])
+    same("member seeds", len(vectors["member_seeds"]), 4)
+    for case in vectors["member_seeds"]:
+        check_member_seed(case)
     spends = vectors["spends"]
     covered = {(case["from"][1], len(case["from"][2])) for case in spends}
     same("vault shapes", covered, {(k, n) for n in range(2, 11) for k in range(2, n + 1)})

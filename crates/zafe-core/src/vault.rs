@@ -165,7 +165,8 @@ pub struct VaultDescriptor {
     pub proposal_expiry_blocks: u32,
     pub epoch: u32,
     pub set: u32,
-    pub policy_hash: [u8; 32],
+    pub policy_id: [u8; 32],
+    pub commitment: [u8; 32],
     pub policy: Option<PolicyTerms>,
     pub previous: Option<[u8; 32]>,
     pub earlier: Vec<Vec<u8>>,
@@ -192,14 +193,17 @@ impl VaultDescriptor {
             proposal_expiry_blocks: terms.proposal_expiry_blocks,
             epoch: 0,
             set: FIRST_SET,
-            policy_hash: [0; 32],
+            policy_id: [0; 32],
+            commitment: [0; 32],
             policy: terms.policy,
             previous: None,
             earlier: Vec::new(),
             sets_used: FIRST_SET,
             sets_limit: FIRST_SET,
         };
-        descriptor.policy_hash = descriptor.build_vault()?.policy_hash();
+        let vault = descriptor.build_vault()?;
+        descriptor.policy_id = vault.policy_id();
+        descriptor.commitment = vault.commitment_bytes();
         Ok(descriptor)
     }
 
@@ -236,8 +240,11 @@ impl VaultDescriptor {
 
     pub fn vault(&self) -> Result<Vault, VaultError> {
         let vault = self.build_vault()?;
-        if vault.policy_hash() != self.policy_hash {
-            return Err(VaultError::BadKeys("another policy hash".into()));
+        if vault.policy_id() != self.policy_id {
+            return Err(VaultError::BadKeys("another policy identifier".into()));
+        }
+        if vault.commitment_bytes() != self.commitment {
+            return Err(VaultError::BadKeys("another commitment".into()));
         }
         if self.policy.is_some_and(|policy| policy.rules().is_none()) {
             return Err(VaultError::BadKeys("unknown spending policy".into()));
@@ -1450,7 +1457,8 @@ impl VaultState {
             proposal_expiry_blocks: self.descriptor.proposal_expiry_blocks,
             epoch: self.descriptor.epoch.saturating_add(1),
             set: terms.set,
-            policy_hash: [0; 32],
+            policy_id: [0; 32],
+            commitment: [0; 32],
             policy: terms.policy,
             previous: Some(self.vault_hash),
             earlier,
@@ -1458,7 +1466,8 @@ impl VaultState {
             sets_limit: self.sets_limit(),
         };
         let vault = descriptor.build_vault().map_err(|error| bad(&error))?;
-        descriptor.policy_hash = vault.policy_hash();
+        descriptor.policy_id = vault.policy_id();
+        descriptor.commitment = vault.commitment_bytes();
         let next = NextSet::review(&self.vault, vault, &self.keys_ahead, self.descriptor.set)
             .map_err(|error| bad(&error))?;
         let vault_hash = descriptor.hash()?;

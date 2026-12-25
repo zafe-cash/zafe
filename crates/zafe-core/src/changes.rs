@@ -234,6 +234,10 @@ struct NextKey {
     create_token: Option<String>,
 }
 
+fn is_the_one_compared(joiner: &Joiner, compared: &Compared) -> bool {
+    compared.key_record == joiner.keys.hash() && compared.pq_key.to_bytes() == joiner.pq_key
+}
+
 fn change_dir(id: &[u8; 32]) -> String {
     format!("{}/{}", state_dir::CHANGES, hex::encode(id))
 }
@@ -1189,10 +1193,10 @@ impl<S: ChainServer> Desk<'_, S> {
                 .find(|candidate| candidate.identity == joiner.identity)
                 .filter(|candidate| candidate.confirmed)
                 .ok_or(PayError::WordsNotConfirmed(pk))?;
-            let is_the_same = candidate.compared.as_ref().is_some_and(|compared| {
-                compared.key_record == joiner.keys.hash()
-                    && compared.pq_key.to_bytes() == joiner.pq_key
-            });
+            let is_the_same = candidate
+                .compared
+                .as_ref()
+                .is_some_and(|compared| is_the_one_compared(joiner, compared));
             if !is_the_same {
                 return Err(PayError::NotThePersonCompared(pk));
             }
@@ -2498,4 +2502,43 @@ impl<S: ChainServer> Desk<'_, S> {
 
 fn context_id(context: &[u8]) -> [u8; 32] {
     *blake3::hash(context).as_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::{rngs::StdRng, SeedableRng};
+    use zafe_proto::Identity;
+    use zcash_protocol::consensus::NetworkType;
+
+    use super::*;
+    use crate::pq::PqKeys;
+
+    #[test]
+    fn a_new_member_with_any_other_key_is_not_the_one_compared() {
+        let dana = Identity::generate(&mut StdRng::seed_from_u64(1));
+        let keys = KeyRecord::of(&dana, NetworkType::Regtest, 1).unwrap();
+        let pq_key = PqKeys::derive(dana.seeds()).public().clone();
+        let compared = Compared {
+            identity: *dana.public(),
+            words: String::new(),
+            pq_key: pq_key.clone(),
+            key_record: keys.hash(),
+        };
+        let honest = Joiner {
+            identity: *dana.public(),
+            pq_key: pq_key.to_bytes(),
+            keys,
+        };
+        assert!(is_the_one_compared(&honest, &compared));
+        let swaps: [fn(&mut Joiner); 3] = [
+            |joiner| joiner.keys.key.0[39] ^= 1,
+            |joiner| joiner.keys.ahead[0].0[39] ^= 1,
+            |joiner| joiner.pq_key[0] ^= 1,
+        ];
+        for swap in swaps {
+            let mut swapped = honest.clone();
+            swap(&mut swapped);
+            assert!(!is_the_one_compared(&swapped, &compared));
+        }
+    }
 }

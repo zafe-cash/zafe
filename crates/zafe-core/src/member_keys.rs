@@ -15,6 +15,10 @@ const PERSONAL_SEED: &[u8; 16] = b"Zafe_MemberSeed_";
 const PERSONAL_RECORD: &[u8; 16] = b"Zafe_KeyRecord__";
 
 pub fn member_seed(identity: &Identity) -> MemberSeed {
+    MemberSeed::new(seed_bytes(identity))
+}
+
+fn seed_bytes(identity: &Identity) -> [u8; 64] {
     let seeds = identity.seeds();
     let hash = blake2b_simd::Params::new()
         .hash_length(64)
@@ -25,7 +29,7 @@ pub fn member_seed(identity: &Identity) -> MemberSeed {
         .finalize();
     let mut seed = [0u8; 64];
     seed.copy_from_slice(hash.as_bytes());
-    MemberSeed::new(seed)
+    seed
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -175,6 +179,34 @@ mod tests {
             hex::encode(one),
             "a6c61c4af12ca48a0d4a14c0680bfce2769032bf2d3a690a8b41977a862bc065"
         );
+    }
+
+    #[test]
+    fn the_member_seed_and_keys_are_the_ones_python_computes() {
+        use serde_json::Value;
+        use zafe_proto::IdentitySeeds;
+        const VECTORS: &str = include_str!("../../zafe-bonsai/tests/vectors/bonsai.json");
+        let vectors: Value = serde_json::from_str(VECTORS).unwrap();
+        let cases = vectors["member_seeds"].as_array().unwrap();
+        assert_eq!(cases.len(), 4);
+        for case in cases {
+            let text = |name: &str| case[name].as_str().unwrap();
+            let bytes = |name| hex::decode(text(name)).unwrap().try_into().unwrap();
+            let me = Identity::from_seeds(IdentitySeeds {
+                sig_seed: bytes("sig_seed"),
+                enc_seed: bytes("enc_seed"),
+            });
+            let network = match text("network") {
+                "main" => NetworkType::Main,
+                _ => NetworkType::Test,
+            };
+            let set = case["set"].as_u64().unwrap().try_into().unwrap();
+            let record = KeyRecord::of(&me, network, set).unwrap();
+            assert_eq!(hex::encode(seed_bytes(&me)), text("seed"));
+            assert_eq!(hex::encode(record.seed_fingerprint), text("fingerprint"));
+            assert_eq!(hex::encode(record.key.0), text("public_key"));
+            assert_eq!(hex::encode(record.ahead[0].0), text("next_public_key"));
+        }
     }
 
     #[test]

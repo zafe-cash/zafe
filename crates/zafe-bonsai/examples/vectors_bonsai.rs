@@ -122,7 +122,7 @@ fn describe<P: Parameters + Clone>(chain: &Chain<P>, field: &str, tip: u32) -> A
     Ok(vec![
         ("address", vault.address()),
         ("policy", hex::encode(vault.policy_bytes())),
-        ("policy_hash", hex::encode(vault.policy_hash())),
+        ("policy_id", hex::encode(vault.policy_id())),
         (
             "keys",
             keys.map(|member| hex::encode(member.public_key)).collect(),

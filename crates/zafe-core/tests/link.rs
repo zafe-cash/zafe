@@ -877,6 +877,32 @@ async fn material_for_another_owner_vault_or_server_is_refused() {
 }
 
 #[tokio::test]
+async fn a_computer_refuses_a_vault_with_a_swapped_key() {
+    let (relay, ids, materials) = vault(2, 3).await;
+    let dir = tempfile::tempdir().unwrap();
+    let computer = computer_client(relay.base_url(), dir.path());
+    let mut rng = StdRng::seed_from_u64(49);
+    let pending = PendingLink::new(relay.base_url(), now(), &mut rng).unwrap();
+    let code = pending.code().clone();
+    let (me, m) = (&ids[0], &materials[0]);
+    phone::grant(&relay, me, m, &code, &pd(dir.path(), me), now())
+        .await
+        .unwrap();
+    let confirmed = hello(&computer, &pending).await.unwrap().words_match();
+    let (chain, _) = load_state(&relay, me, m).await.unwrap();
+    let mut view = phone::view_of(m, relay.base_url(), me.public());
+    view.descriptor.members[1].keys.key.0[39] ^= 1;
+    send_view(&relay, me, m, &pending, &view, LogAnchor::of(&chain)).await;
+    let refused = computer::await_material(&computer, &pending, &confirmed)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, NodeError::Protocol(why) if why.contains("another vault")),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_readers_copy_refuses_a_forked_relay() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("relay.db");

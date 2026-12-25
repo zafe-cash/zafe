@@ -1,11 +1,18 @@
 pub mod common;
 
 use rand::{rngs::StdRng, SeedableRng};
-use zafe_core::vault::{VaultDescriptor, VaultError, VaultEvent, VaultState};
+use zafe_bonsai::vault::Vault;
+use zafe_core::{
+    member_keys::KeyRecord,
+    node::{NodeError, VaultMaterial},
+    vault::{VaultDescriptor, VaultError, VaultEvent, VaultState},
+    view::ViewMaterial,
+};
 use zafe_proto::{
     version::{self, Format, UnsupportedVersion},
     Chain, Identity, LogEntry, LogKey,
 };
+use zcash_protocol::consensus::NetworkType;
 
 const MAILBOX: [u8; 16] = [4; 16];
 
@@ -202,6 +209,144 @@ fn members_attest_backups() {
             (5, VaultError::NotAMember(5))
         ]
     );
+}
+
+#[test]
+fn a_swapped_key_breaks_the_description_and_its_signatures() {
+    let mut log = Log::new();
+    let VaultEvent::Created {
+        descriptor: honest,
+        signatures,
+    } = log.created(&[0, 1, 2])
+    else {
+        unreachable!();
+    };
+    let mut swapped = honest.clone();
+    swapped.members[1].keys.key.0[39] ^= 1;
+    assert_eq!(
+        swapped.vault().unwrap_err(),
+        VaultError::BadKeys("another commitment".into())
+    );
+    let keys = swapped.members.iter().map(|one| one.keys.member_key());
+    let theirs = Vault::new(NetworkType::Regtest, 0, 2, keys.collect()).unwrap();
+    assert_eq!(theirs.policy_id(), honest.policy_id);
+    swapped.commitment = theirs.commitment_bytes();
+    assert_eq!(swapped.vault(), Ok(theirs));
+    let mut ahead = honest.clone();
+    ahead.members[1].keys.ahead[0].0[39] ^= 1;
+    assert_eq!(ahead.vault(), honest.vault());
+    for descriptor in [swapped, ahead] {
+        let mut log = Log::new();
+        let signatures = signatures.clone();
+        log.push(
+            0,
+            &VaultEvent::Created {
+                descriptor,
+                signatures,
+            },
+        );
+        assert_eq!(
+            log.replay().unwrap_err(),
+            VaultError::MissingDescriptorSignature
+        );
+    }
+    log.push(
+        0,
+        &VaultEvent::Created {
+            descriptor: honest,
+            signatures,
+        },
+    );
+    assert!(log.replay().is_ok());
+}
+
+#[test]
+fn the_signature_covers_the_keys_of_earlier_member_sets() {
+    let log = Log::new();
+    let ids: Vec<&Identity> = log.ids[..3].iter().collect();
+    let first = log.descriptor().vault().unwrap();
+    let mut swapped = first.members().to_vec();
+    swapped[0].public_key[39] ^= 1;
+    let swapped = Vault::new(NetworkType::Regtest, 0, 2, swapped).unwrap();
+    assert_eq!(swapped.policy_id(), first.policy_id());
+    let later = |earlier: &Vault| {
+        let mut later = common::descriptor(MAILBOX, 2, &ids, &common::regtest_terms());
+        let keys = |id: &Identity| KeyRecord::of(id, NetworkType::Regtest, 1).unwrap();
+        for (member, id) in later.members.iter_mut().zip(&ids) {
+            member.keys = keys(id);
+        }
+        (later.set, later.sets_used, later.sets_limit) = (1, 1, 1);
+        later.previous = Some([7; 32]);
+        later.earlier = vec![earlier.policy_bytes()];
+        let members = later.members.iter().map(|one| one.keys.member_key());
+        let vault = Vault::new(NetworkType::Regtest, 1, 2, members.collect()).unwrap();
+        later.policy_id = vault.policy_id();
+        later.commitment = vault.commitment_bytes();
+        later
+    };
+    let (honest, forged) = (later(&first), later(&swapped));
+    let signature = log.ids[0].sign(&honest.signing_message().unwrap()).to_vec();
+    let created = |descriptor| VaultEvent::Created {
+        descriptor,
+        signatures: vec![(log.ids[0].public().sig_pk, signature.clone())],
+    };
+    for (descriptor, is_fine) in [(honest, true), (forged, false)] {
+        let mut log = Log::new();
+        log.push(0, &created(descriptor));
+        match log.replay() {
+            Ok(state) => assert!(is_fine && *state.earlier[0] == first),
+            Err(error) => {
+                assert!(!is_fine);
+                assert_eq!(error, VaultError::MissingDescriptorSignature);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
+    fn refusal<T: std::fmt::Debug>(read: Result<T, NodeError>) -> UnsupportedVersion {
+        match read.unwrap_err() {
+            NodeError::UnsupportedVersion(version) => version,
+            other => panic!("{other:?}"),
+        }
+    }
+    let with_a_policy_hash = |version: u16| {
+        let descriptor = postcard::to_allocvec(&Log::new().descriptor()).unwrap();
+        [version.to_le_bytes().as_slice(), &descriptor].concat()
+    };
+    assert_eq!(
+        refusal(VaultMaterial::from_bytes(&with_a_policy_hash(4))),
+        UnsupportedVersion {
+            format: Format::VaultMaterial,
+            found: 4,
+            supported: 5
+        }
+    );
+    assert_eq!(
+        refusal(ViewMaterial::from_bytes(&with_a_policy_hash(2))),
+        UnsupportedVersion {
+            format: Format::ViewMaterial,
+            found: 2,
+            supported: 3
+        }
+    );
+    assert_eq!(
+        VaultEvent::from_bytes(&with_a_policy_hash(15)).unwrap_err(),
+        VaultError::UnsupportedVersion(UnsupportedVersion {
+            format: Format::VaultEvent,
+            found: 15,
+            supported: 16
+        })
+    );
+    for (format, found) in [
+        (Format::Descriptor, 3),
+        (Format::SetupMessage, 1),
+        (Format::ChangeMessage, 1),
+    ] {
+        let refused = version::check(format, found).unwrap_err();
+        assert!(!refused.is_newer(), "{format}");
+    }
 }
 
 #[test]

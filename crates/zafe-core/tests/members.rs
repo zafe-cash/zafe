@@ -3331,10 +3331,147 @@ enum ForgedMessage {
     },
 }
 
+async fn send_forged(
+    world: &World,
+    from: usize,
+    change: [u8; 32],
+    joiner: &Newcomer,
+    message: &ForgedMessage,
+) {
+    use zafe_core::pq::PqKeys;
+    use zafe_proto::{version, Envelope, Format, Kind};
+    let from = &world.members[from];
+    let plain = version::encode(Format::ChangeMessage, message).unwrap();
+    let context = [
+        b"Zafe change message v1".as_slice(),
+        &change,
+        &from.pk(),
+        &joiner.pk(),
+    ]
+    .concat();
+    let sealed = PqKeys::derive(joiner.id.seeds())
+        .public()
+        .seal(&context, &plain, &mut rng());
+    let seq = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_micros() as u64
+        + 1_000_000_000;
+    let envelope = Envelope::sealed(
+        &from.id,
+        joiner.id.public(),
+        joiner.invite.room,
+        seq,
+        Kind::Change,
+        &sealed,
+        &mut rng(),
+    )
+    .unwrap();
+    world.relay.send(&from.id, &envelope).await.unwrap();
+}
+
+fn swap_a_key(descriptor: &mut zafe_core::vault::VaultDescriptor, member: [u8; 32]) {
+    let honest = descriptor.vault().unwrap();
+    let place = descriptor
+        .members
+        .iter()
+        .position(|one| one.identity.sig_pk == member)
+        .unwrap();
+    descriptor.members[place].keys.key.0[39] ^= 1;
+    assert!(descriptor.vault().is_err(), "the commitment is another");
+    let keys = descriptor.members.iter().map(|one| one.keys.member_key());
+    let swapped = Vault::new(
+        NetworkType::Regtest,
+        descriptor.set,
+        honest.required(),
+        keys.collect(),
+    )
+    .unwrap();
+    assert_eq!(swapped.policy_id(), honest.policy_id());
+    descriptor.commitment = swapped.commitment_bytes();
+    assert!(descriptor.vault().is_ok());
+}
+
+#[tokio::test]
+async fn a_new_member_refuses_the_new_vault_with_a_swapped_key() {
+    let mut world = world((2, 3), 206, None, &[]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 743);
+    world.compare(change, &[0, 1], &joiner).await;
+    world.members[0].sync().await;
+    world.members[1].save_next(change).await.unwrap();
+    let state = world.members[1].state().await;
+    let logged = state.change(&change).unwrap().clone();
+    let formed = logged.formed.unwrap();
+    let key = world.members[1].material.next.as_ref().unwrap().log_key();
+    let message = |descriptor: &zafe_core::vault::VaultDescriptor| ForgedMessage::Formed {
+        terms: logged.terms.clone(),
+        descriptor: Box::new(descriptor.clone()),
+        log_key_epoch: key.epoch,
+        log_key: *key.as_bytes(),
+        create_token: None,
+        vouch: formed.vouch.clone(),
+    };
+    let words = joiner.words_with(world.members[0].pk()).await.unwrap();
+    for member in [world.members[0].pk(), joiner.pk()] {
+        let mut swapped = formed.descriptor.clone();
+        swap_a_key(&mut swapped, member);
+        send_forged(&world, 1, change, &joiner, &message(&swapped)).await;
+        assert!(joiner.material(&words).await.is_none());
+    }
+    send_forged(&world, 1, change, &joiner, &message(&formed.descriptor)).await;
+    let taken = joiner.material(&words).await.unwrap();
+    assert_eq!(taken.descriptor, formed.descriptor);
+}
+
+#[tokio::test]
+async fn staying_members_refuse_a_new_vault_with_a_swapped_key() {
+    let mut world = world((2, 3), 207, None, &[]).await;
+    let (change, ..) = world.replace_the_third(744).await;
+    let (chain, state) = {
+        let member = &world.members[1];
+        load_state(&member.relay, &member.id, &member.material)
+            .await
+            .unwrap()
+    };
+    let formed = state.change(&change).unwrap().formed.clone().unwrap();
+    let key = world.members[1].material.log_key();
+    let is_the_forming = |event: &VaultEvent| matches!(event, VaultEvent::ChangeJoined { .. });
+    let (index, event) = chain
+        .entries()
+        .iter()
+        .map(|entry| VaultEvent::from_bytes(&entry.decrypt(&key).unwrap()).unwrap())
+        .enumerate()
+        .find(|(_, event)| is_the_forming(event))
+        .unwrap();
+    let before = VaultState::replay(&chain.entries()[..index], &key).unwrap();
+    let proposer = world.members[0].pk();
+    before.check(proposer, &event).unwrap();
+    for ahead in [false, true] {
+        let mut swapped = event.clone();
+        let VaultEvent::ChangeJoined { joiners, .. } = &mut swapped else {
+            unreachable!();
+        };
+        match ahead {
+            false => joiners[0].keys.key.0[39] ^= 1,
+            true => joiners[0].keys.ahead[0].0[39] ^= 1,
+        }
+        let (built, hash, _) = before.next_vault(0, &change, joiners).unwrap();
+        assert_eq!(built.policy_id, formed.descriptor.policy_id);
+        assert_ne!(hash, formed.vault_hash);
+        assert!(matches!(
+            before.check(proposer, &swapped),
+            Err(VaultError::BadChange(_, why)) if why == "the proposer didn't sign the new vault"
+        ));
+    }
+}
+
 #[tokio::test]
 async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
     use zafe_core::{member_keys::KeyRecord, pq::PqKeys, vault::MemberInfo};
-    use zafe_proto::{version, Envelope, Format, Kind, LogEntry, LogKey};
+    use zafe_proto::{LogEntry, LogKey};
     let mut world = world((2, 3), 205, None, &[30 * ZEC]).await;
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
@@ -3379,7 +3516,8 @@ async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
         proposal_expiry_blocks: old.proposal_expiry_blocks,
         epoch: old.epoch + 1,
         set,
-        policy_hash: theirs.policy_hash(),
+        policy_id: theirs.policy_id(),
+        commitment: theirs.commitment_bytes(),
         policy: logged.terms.policy,
         previous: Some(state.vault_hash),
         earlier: vec![state.vault.policy_bytes()],
@@ -3432,33 +3570,7 @@ async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
             .sign(&descriptor.signing_message().unwrap())
             .to_vec(),
     };
-    let plain = version::encode(Format::ChangeMessage, &message).unwrap();
-    let context = [
-        b"Zafe change message v1".as_slice(),
-        &change,
-        &dishonest.pk(),
-        &joiner.pk(),
-    ]
-    .concat();
-    let sealed = PqKeys::derive(joiner.id.seeds())
-        .public()
-        .seal(&context, &plain, &mut rng());
-    let seq = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_micros() as u64
-        + 1_000_000_000;
-    let envelope = Envelope::sealed(
-        &dishonest.id,
-        joiner.id.public(),
-        invite.room,
-        seq,
-        Kind::Change,
-        &sealed,
-        &mut rng(),
-    )
-    .unwrap();
-    world.relay.send(&dishonest.id, &envelope).await.unwrap();
+    send_forged(&world, 2, change, &joiner, &message).await;
     let words = joiner.words_with(world.members[0].pk()).await.unwrap();
     let taken = joiner.material(&words).await;
     assert!(

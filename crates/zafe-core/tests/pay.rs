@@ -1671,6 +1671,33 @@ async fn a_backup_with_a_broken_vault_is_refused() {
         with(|material| material.policies.insert(0, vec![1, 2, 3])),
         BackupError::BadVault(_)
     ));
+    fn with_a_swapped_key(material: &VaultMaterial) -> Vault {
+        let honest = material.descriptor.vault().unwrap();
+        let me = material.descriptor.members[0].keys.member_key();
+        let mut members = honest.members().to_vec();
+        let other = members.iter_mut().find(|member| **member != me).unwrap();
+        other.public_key[39] ^= 1;
+        let swapped = Vault::new(NetworkType::Regtest, 0, honest.required(), members).unwrap();
+        assert_eq!(swapped.policy_id(), honest.policy_id());
+        swapped
+    }
+    assert!(matches!(
+        with(|material| material.policies = vec![with_a_swapped_key(material).policy_bytes()]),
+        BackupError::BadVault(why) if why.contains("the current keys are missing")
+    ));
+    assert!(matches!(
+        with(|material| {
+            material.policies = vec![with_a_swapped_key(material).policy_bytes()];
+            material.descriptor.members[1].keys.key.0[39] ^= 1;
+        }),
+        BackupError::BadVault(why) if why.contains("another commitment")
+    ));
+    let mut both = good.validate().unwrap();
+    let swapped = with_a_swapped_key(&both);
+    both.policies.insert(0, swapped.policy_bytes());
+    let (_, vaults, current) = zafe_core::payments::vaults_of(&both).unwrap();
+    assert_eq!(vaults[current], both.descriptor.vault().unwrap());
+    assert_eq!(current, 1);
 }
 
 const DAY_SECS: u64 = 24 * 3600;
