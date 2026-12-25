@@ -133,6 +133,14 @@ void main() {
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 
+  Future<void> told(int times) async {
+    final late = DateTime.now().add(const Duration(seconds: 20));
+    while (api.tells.length < times && DateTime.now().isBefore(late)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(api.tells, hasLength(times));
+  }
+
   late ProviderContainer opened;
 
   Future<VaultNotifier> open() async {
@@ -155,18 +163,16 @@ void main() {
     api.movedFromWasKeptFirst = false;
     await vaults.replaceMaterial(vaultId, [2]);
     expect(await store.readMovedFrom(vaultId), [1]);
-    final wasKeptFirst = api.movedFromWasKeptFirst;
-    await pumpEventQueue();
-    expect(wasKeptFirst, isTrue);
+    expect(api.movedFromWasKeptFirst, isTrue);
+    await told(1);
   });
 
   test('a late answer about one change keeps the next one to tell', () async {
     final vaults = await open();
     await vaults.replaceMaterial(vaultId, [2]);
-    await pumpEventQueue();
+    await told(1);
     await vaults.replaceMaterial(vaultId, [3]);
-    await pumpEventQueue();
-    expect(api.tells, hasLength(2));
+    await told(2);
     api.tells[1].completeError(offlineError);
     await pumpEventQueue();
     api.tells[0].complete(1);
@@ -175,7 +181,7 @@ void main() {
       1,
     ], reason: 'the computers were not told of the second change');
     unawaited(vaults.retryReadersMoved(vaultId));
-    await pumpEventQueue();
+    await told(3);
     api.tells[2].complete(1);
     await pumpEventQueue();
     expect(await store.readMovedFrom(vaultId), isNull);
