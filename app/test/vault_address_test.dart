@@ -516,7 +516,9 @@ void main() {
       await now(members.MemberChangeStage.waiting);
       expect(shownText(tester), contains('This address is being replaced'));
       expect(shownText(tester), contains('Signers are changing.'));
-      expect(copy().kind, DeskButtonKind.secondary);
+      expect(find.text('Copy the address being replaced'), findsOneWidget);
+      expect(find.text('Copy vault address'), findsNothing);
+      expect(find.byType(PrettyQrView), findsNothing);
       expect(find.text('Request an amount'), findsNothing);
       expect(find.text('Save QR image'), findsNothing);
       expect(find.text(kSwitchLabel), findsNothing);
@@ -535,7 +537,9 @@ void main() {
         expect(shownText(tester), contains('The vault has moved.'));
         expect(shownText(tester), contains('in a few minutes'));
         expect(shownText(tester), contains('This is the old address'));
-        expect(copy().kind, DeskButtonKind.secondary);
+        expect(shownText(tester), contains('Old address'));
+        expect(find.byType(PrettyQrView), findsNothing);
+        expect(find.textContaining('Copy'), findsNothing);
         expect(find.text('Save QR image'), findsNothing);
       }
 

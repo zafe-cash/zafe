@@ -166,6 +166,7 @@ async fn watch(cmd: &LinkCmd, home: &Home, relay: &RelayClient, server: &str) ->
                     change.approvers.len(),
                     describe(change.status)
                 );
+                pay::print_declined(&change.declined);
             }
         }
         _ => {}

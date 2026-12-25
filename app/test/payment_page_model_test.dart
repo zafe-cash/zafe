@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/payments/cancel_words.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -46,9 +47,9 @@ void main() {
     expect(warning([maya], 2), startsWith('It can still go out until'));
     expect(
       warning([maya], 3),
-      'Zafe won\'t send it. The cancel isn\'t final until another signer\'s phone signs it.',
+      'Zafe won\'t send it. The cancel isn\'t final until another signer\'s device signs it.',
     );
-    expect(warning([], 3), contains('until 2 more signers\' phones sign it.'));
+    expect(warning([], 3), contains('until 2 more signers\' devices sign it.'));
   });
 
   test('the limit adds up what was already counted', () {
@@ -222,23 +223,66 @@ void main() {
     expect(m.nextTitle, 'Goes out $out');
     expect(
       m.nextBody,
-      'A signer\'s phone sends it. If none has, open Zafe before $until.',
+      'A signer\'s device sends it. If none has, open Zafe before $until.',
     );
     expect(m.note, '$kAnyCanCancel $kCancelTakes');
     expect(m.ring, isNotNull);
     expect(m.buttons, const [PageButton(PageAct.cancel, _quiet)]);
   });
 
-  test('a cancel that was not sent offers Try again', () {
+  test('a cancel no server took offers Try again and another server', () {
     final m = paymentPage(
       inputOf(
         pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
-        cancelFailed: 'No connection.',
+        cancelFailed: const CancelFailure(why: 'No connection.'),
       ),
     );
-    expect(m.alert!.title, 'The cancel wasn\'t sent');
-    expect(m.alert!.body, 'No connection. The payment still goes out $out.');
-    expect(m.buttons, const [PageButton(PageAct.retryCancel, _filled)]);
+    expect(m.alert!.title, kCancelNotThrough);
+    expect(
+      m.alert!.body,
+      'No connection. The payment still goes out $out. '
+      'Try another Zcash server, or ask Maya or Ravi to cancel it.',
+    );
+    expect(m.buttons, const [
+      PageButton(PageAct.retryCancel, _filled),
+      PageButton(PageAct.pickServer, _quiet),
+    ]);
+  });
+
+  test('a cancel already in the log needs the others only to open Zafe', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [me, maya],
+        ),
+        cancelFailed: const CancelFailure(why: 'No answer.'),
+      ),
+    );
+    expect(
+      m.alert!.body,
+      'No answer. Try another Zcash server, or ask Maya or Ravi to open Zafe: it sends the cancel too.',
+    );
+  });
+
+  test('money that may have moved is never called moved', () {
+    final m = paymentPage(
+      inputOf(
+        pay('a', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+        cancelFailed: const CancelFailure(mayBeOut: true),
+      ),
+    );
+    expect(m.alert!.title, 'Checking whether it already went out');
+    expect(
+      m.alert!.body,
+      'The payment or another cancel may have gone through first.',
+    );
+    expect(m.buttons, const [
+      PageButton(PageAct.checkNow, _filled),
+      PageButton(PageAct.retryCancel, _quiet),
+    ]);
   });
 
   test('cancelling that needs another phone names whose', () {
@@ -254,7 +298,7 @@ void main() {
       ),
     );
     expect(mine.title, 'Cancelling');
-    expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
+    expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s device');
     expect(
       mine.nextBody,
       'Zafe won\'t send it. The cancel isn\'t final until Zafe runs there.',
@@ -337,7 +381,7 @@ void main() {
       PageButton(PageAct.proposeAgain, _filled, enabled: false),
     ]);
     expect(m.note, contains('15'));
-    expect(m.note, contains('needs another signer\'s phone'));
+    expect(m.note, contains('needs another signer\'s device'));
     expect(m.note, contains('You can propose again once that confirms.'));
     expect(paymentPage(inputOf(mine)).buttons.single.enabled, isTrue);
   });
@@ -371,7 +415,7 @@ void main() {
         cancelSigners: [me],
       ),
     );
-    expect(cancelling.nextTitle, 'Waiting for another signer\'s phone');
+    expect(cancelling.nextTitle, 'Waiting for another signer\'s device');
     expect(cancelling.nextBody, endsWith(kPaysFromOldAddress));
   });
 
@@ -533,10 +577,10 @@ void main() {
         unapproved: spent('x', left: 100),
       ),
     );
-    expect(m.alert!.title, 'Money left without approval in Zafe');
+    expect(m.alert!.title, '100 TAZ was sent without approval in Zafe');
     expect(
       m.alert!.body,
-      '100 TAZ left Dec\u00a023, 14:31, so this payment can\'t go out. Call Maya and Ravi now.',
+      'On Dec\u00a023, 14:31. It used this payment\'s money, so this one can\'t go out. Call Maya and Ravi now.',
     );
     expect(m.alert!.isFirst && m.alert!.isUrgent, isTrue);
     expect(m.buttons, isEmpty);
@@ -549,7 +593,7 @@ void main() {
       ),
     );
     expect(m.title, 'Ready to send');
-    expect(m.nextTitle, 'Approved, but no phone has sent it yet');
+    expect(m.nextTitle, 'Approved, but no device has sent it yet');
     expect(
       m.nextBody,
       'Any signer can send it now. After $until it can\'t go out.',
@@ -696,6 +740,30 @@ void main() {
       unapproved: spent('x', left: 100),
     );
     expect(paymentPage(gone).alert!.body, isNot(contains('100')));
+    expect(paymentPage(gone).alert!.title, contains('without approval'));
+  });
+
+  test('a replaced payment isn\'t called unapproved without the history', () {
+    final gone = PaymentPageInput(
+      proposal: pay(
+        'g',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.lost,
+        spender: const rust.SpenderInfo(
+          kind: rust.SpenderKind.unknown,
+          id: 'x',
+        ),
+      ),
+      me: me,
+      members: members3,
+      names: names,
+      clock: clockAt(),
+      unapproved: spent('x', left: 100),
+      hasReadHistory: false,
+    );
+    final alert = paymentPage(gone).alert!;
+    expect(alert.title, contains('left the vault'));
+    expect('${alert.title} ${alert.body}', isNot(contains('approval')));
   });
 
   test('a declined payment that waits can still be cancelled', () {
@@ -740,7 +808,7 @@ void main() {
     expect(model.newPayees, {'u1new'});
     expect(
       model.firstLine,
-      '1 of 2 is a first payment. Check it with Maya on a call.',
+      '1 of 2 is a first payment. Ask Maya if the payee confirmed it on a call.',
     );
   });
 
@@ -832,7 +900,7 @@ void main() {
     const unknown = rust.EarlierPayments(isKnown: false, payments: []);
     expect(
       asked(known(const []), [elsewhere]).firstLine,
-      'First payment to this address. Check it with Maya on a call.',
+      'First payment to this address. Ask Maya if the payee confirmed it on a call.',
     );
     expect(asked(unknown, [elsewhere]).firstLine, isNull);
     expect(asked(unknown, [elsewhere]).paidBefore, isNull);
@@ -841,7 +909,7 @@ void main() {
   test('any signer can cancel a waiting payment from the request', () {
     final model = requestModel(inputOf(pay('a')), review: reviewOk());
     expect(model.canCancel, isTrue);
-    expect(model.note, 'Decline is your vote. Ravi can still send it.');
+    expect(model.note, 'Declining won\'t stop it.');
   });
 
   test('a payment that does not wait has no lone cancel', () {

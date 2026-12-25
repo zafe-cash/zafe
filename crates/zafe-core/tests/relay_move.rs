@@ -19,6 +19,7 @@ use zafe_core::{
         self, followed_relay_in, install_log_copy, load_state, set_name, MoveStatus, NodeError,
         VaultMaterial,
     },
+    pq::PqKeys,
     relay_client::RelayClient,
 };
 use zafe_proto::{Envelope, Identity, Kind};
@@ -537,7 +538,13 @@ async fn two_switches_from_the_same_point_are_both_refused() {
         two.target.label,
         1,
         Kind::Arrival,
-        &msg.to_padded(),
+        &msg.seal(
+            &w.ids[2],
+            w.ids[1].public(),
+            PqKeys::derive(w.ids[1].seeds()).public(),
+            &two.target.label,
+            &mut StdRng::seed_from_u64(60),
+        ),
         &mut rng,
     )
     .unwrap();
@@ -599,7 +606,13 @@ async fn an_expired_or_replayed_move_is_refused() {
         target.label,
         1,
         Kind::Arrival,
-        &msg.to_padded(),
+        &msg.seal(
+            &w.ids[0],
+            w.ids[1].public(),
+            PqKeys::derive(w.ids[1].seeds()).public(),
+            &target.label,
+            &mut StdRng::seed_from_u64(61),
+        ),
         &mut StdRng::seed_from_u64(1),
     )
     .unwrap();

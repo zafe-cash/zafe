@@ -17,9 +17,11 @@ import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
-import '../features/home/unapproved_spend.dart' show moneyAtRisk;
+import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
+import '../features/receive/address_left_alert.dart';
 import '../features/receive/replaced_address.dart';
+import '../providers/address_left_provider.dart';
 import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
 import '../features/signers/change_screens.dart'
     show followChange, kNotSwitchedYet;
@@ -121,9 +123,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   Future<String?> _followHere(MemberChangeInfo change) async =>
       await followChange(context, ref, change) ? null : kNotSwitchedYet;
 
-  bool get _hasLeft {
+  String? get _leftBody {
     final held = changeReplacingAddress(ref);
-    return held != null && hasLeft(held, ref.watch(vaultProvider).myKeyHex);
+    return held != null && hasLeft(held, ref.watch(vaultProvider).myKeyHex)
+        ? replacedBody(ref, held)
+        : null;
   }
 
   Future<void> _followPhone() async {
@@ -160,11 +164,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
         ],
       );
     }
-    if (_hasLeft) {
-      return const _DeskNoAddress(
+    if (_leftBody case final body?) {
+      return _DeskNoAddress(
         art: 'link_window',
         title: 'The vault has moved',
-        body: kAskForNewAddress,
+        body: body,
       );
     }
     final (title, says) = wait;
@@ -218,14 +222,13 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     }
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     final held = changeReplacingAddress(ref);
-    final unsafe = held == null && moneyAtRisk(ref);
-    final warned = held != null || unsafe;
+    final isOld = held != null && isOldAddress(held);
+    final left = held == null ? ref.watch(addressLeftProvider).value : null;
+    final unsafe = moneyAtRisk(ref) && !isOld;
+    final hasLeft = left != null;
+    final warned = held != null || unsafe || hasLeft;
     final short = deskIsShort(context);
-    final size = !short
-        ? 300.0
-        : warned
-        ? 170.0
-        : 230.0;
+    final size = short ? 230.0 : 300.0;
     return DeskPushedPage(
       title: 'Receive',
       child: SingleChildScrollView(
@@ -235,23 +238,35 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
-                if (unsafe) ...[
+                if (left != null) ...[
+                  DeskNext(
+                    kAddressLeft,
+                    body: kAddressLeftBody,
+                    icon: DeskIcons.warn,
+                    tone: DeskTone.warn,
+                    lifted: true,
+                    onTap: isUnapproved(ref, left)
+                        ? () => context.push('/unapproved')
+                        : null,
+                  ),
+                  if (!unsafe) const SizedBox(height: 18),
+                ] else if (unsafe) ...[
                   DeskNext(
                     kUnapprovedReceive,
-                    body: kUnapprovedReceiveBody,
+                    body: receiveRisk(ref),
                     icon: DeskIcons.warn,
                     tone: DeskTone.danger,
                     lifted: true,
-                    onTap: () => context.push('/unapproved'),
+                    trailing: DeskButton(
+                      label: kSeeWhatToDo,
+                      onPressed: () => context.push('/unapproved'),
+                    ),
                   ),
-                  const SizedBox(height: 18),
                 ],
-                if (held != null) ...[
+                if (held != null && !unsafe) ...[
                   DeskNext(
                     replacedTitle(held),
-                    body:
-                        _notSwitched ??
-                        replacedBody(held, ref.watch(vaultProvider).myKeyHex),
+                    body: _notSwitched ?? replacedBody(ref, held),
                     icon: DeskIcons.warn,
                     tone: DeskTone.warn,
                     lifted: true,
@@ -265,9 +280,8 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   ),
                   const SizedBox(height: 18),
                 ],
-                Opacity(
-                  opacity: warned ? 0.35 : 1,
-                  child: RepaintBoundary(
+                if (!warned) ...[
+                  RepaintBoundary(
                     key: _qr,
                     child: Container(
                       width: size,
@@ -310,46 +324,60 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                       ),
                     ),
                   ),
-                ),
-                SizedBox(height: short ? 16 : 24),
-                DeskSelectable(
-                  addresses: [address],
-                  child: GroupedAddress(
-                    address: address,
-                    align: TextAlign.center,
+                  SizedBox(height: short ? 16 : 24),
+                ],
+                if (isOld || (hasLeft && !unsafe)) ...[
+                  Text(
+                    kOldAddress,
+                    style: DesktopType.body.copyWith(color: d.muted),
                   ),
-                ),
-                SizedBox(height: short ? 16 : 24),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    DeskButton(
-                      label: _copied ? 'Copied' : 'Copy vault address',
-                      leading: _copied ? DeskIcons.check : null,
-                      kind: warned
-                          ? DeskButtonKind.secondary
-                          : DeskButtonKind.primary,
-                      onPressed: () => _copy(address),
+                  const SizedBox(height: 8),
+                ],
+                if (!unsafe) ...[
+                  DeskSelectable(
+                    addresses: [address],
+                    child: GroupedAddress(
+                      address: address,
+                      align: TextAlign.center,
                     ),
-                    if (!warned) ...[
+                  ),
+                  SizedBox(height: short ? 16 : 24),
+                ],
+                if (!isOld && !unsafe && !hasLeft)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
                       DeskButton(
-                        label: _saved ?? 'Save QR image',
-                        kind: DeskButtonKind.secondary,
-                        onPressed: () => _save(name),
+                        label: _copied
+                            ? 'Copied'
+                            : warned
+                            ? kCopyReplaced
+                            : 'Copy vault address',
+                        leading: _copied ? DeskIcons.check : null,
+                        kind: warned
+                            ? DeskButtonKind.secondary
+                            : DeskButtonKind.primary,
+                        onPressed: () => _copy(address),
                       ),
-                      DeskButton(
-                        label: 'Request an amount',
-                        kind: DeskButtonKind.secondary,
-                        onPressed: () => showDeskDialog<void>(
-                          context,
-                          builder: (_) => const DeskRequest(),
+                      if (!warned) ...[
+                        DeskButton(
+                          label: _saved ?? 'Save QR image',
+                          kind: DeskButtonKind.secondary,
+                          onPressed: () => _save(name),
                         ),
-                      ),
+                        DeskButton(
+                          label: 'Request an amount',
+                          kind: DeskButtonKind.secondary,
+                          onPressed: () => showDeskDialog<void>(
+                            context,
+                            builder: (_) => const DeskRequest(),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
                 if (!warned) ...[
                   const SizedBox(height: 16),
                   Text(
@@ -459,9 +487,15 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
       (_, _) => setState(() => _copied = false),
     );
     final held = changeReplacingAddress(ref);
-    final (link, problem) = held == null
-        ? _link(ref.watch(vaultAddressProvider))
-        : (null, replacedTitle(held));
+    final hasLeft =
+        held == null && ref.watch(addressLeftProvider).value != null;
+    final (link, problem) = hasLeft
+        ? (null, kAddressLeft)
+        : moneyAtRisk(ref)
+        ? (null, kUnapprovedReceive)
+        : held != null
+        ? (null, replacedTitle(held))
+        : _link(ref.watch(vaultAddressProvider));
     Widget box(Widget child) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(

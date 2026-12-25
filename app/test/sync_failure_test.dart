@@ -47,6 +47,7 @@ void main() {
         ZafeErrorKind.relayForked: SyncFailureKind.relayForked,
         ZafeErrorKind.logCopyInvalid: SyncFailureKind.logCopyInvalid,
         ZafeErrorKind.relayMembership: SyncFailureKind.relayMembership,
+        ZafeErrorKind.relayOtherAddress: SyncFailureKind.relayOtherAddress,
       };
       cases.forEach((kind, expected) {
         final f = classifySyncFailure(err(kind, ZafeEndpoint.lightwalletd));
@@ -178,11 +179,23 @@ void main() {
     },
   );
 
-  test('only a fork or a damaged copy offers to follow the relay', () {
+  test('a server that goes by another address leads to the server screen', () {
+    const failure = SyncFailure(kind: SyncFailureKind.relayOtherAddress);
+    expect(failure.canMoveRelay, isTrue);
+    expect(failure.explanation, contains('server address'));
+    expect(failure.explanation, isNot(contains('ZAFE_')));
+  });
+
+  test('only a fork offers to follow the server, a damaged copy a new one', () {
     for (final k in SyncFailureKind.values) {
       expect(
         SyncFailure(kind: k).canFollowRelay,
-        k == SyncFailureKind.relayForked || k == SyncFailureKind.logCopyInvalid,
+        k == SyncFailureKind.relayForked,
+        reason: '$k',
+      );
+      expect(
+        SyncFailure(kind: k).canReloadHistory,
+        k == SyncFailureKind.logCopyInvalid,
         reason: '$k',
       );
     }

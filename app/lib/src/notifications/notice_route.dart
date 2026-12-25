@@ -10,6 +10,7 @@ export 'notices.dart' show kSetupItem;
     NoticeKind.drafts ||
     NoticeKind.unapproved ||
     NoticeKind.oldAddress => (tab: '/home', page: null),
+    NoticeKind.left || NoticeKind.unchecked => (tab: '/home', page: '/status'),
     NoticeKind.computers => (tab: '/signers', page: '/linked-computers'),
     NoticeKind.received => (tab: null, page: '/received/$id'),
     NoticeKind.policy => (tab: null, page: '/spending-policy/change/$id'),

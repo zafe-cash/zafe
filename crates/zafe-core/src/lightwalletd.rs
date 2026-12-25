@@ -231,7 +231,7 @@ pub async fn tip_with_time(
     })
 }
 
-const MAX_HISTORY_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const MOST_RANGE_BYTES: usize = 8 * 1024 * 1024;
 
 pub async fn address_transactions(
     client: &mut Client,
@@ -261,8 +261,8 @@ pub async fn address_transactions(
     let mut bytes = 0usize;
     while let Some(transaction) = stream.message().await.map_err(|e| status_error(&e))? {
         bytes = bytes.saturating_add(transaction.data.len());
-        if bytes > MAX_HISTORY_BYTES {
-            return Err(server_error("the vault's history is too large"));
+        if bytes > MOST_RANGE_BYTES {
+            return Err(server_error("too many transactions in these blocks"));
         }
         found.push((transaction.height, transaction.data));
     }

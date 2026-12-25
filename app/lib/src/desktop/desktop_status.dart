@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
 import '../core/theme/app_theme.dart';
-import '../features/home/home_model.dart' show kNoConnection, offlineBody;
-import '../features/home/home_screen.dart' show isOffline;
+import '../features/home/home_model.dart' show kNoConnection;
+import '../features/home/home_screen.dart' show isOffline, offlineWords;
 import '../features/home/sync_status_screen.dart' show statusWords;
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
 import '../providers/endpoints_provider.dart';
@@ -53,7 +53,7 @@ class DeskStrip extends ConsumerWidget {
       final id = ref.watch(vaultProvider.select((v) => v.activeId));
       return DeskNotice(
         title: kNoConnection,
-        body: offlineBody(id == null ? null : synced[id]),
+        body: offlineWords(ref, failure, id == null ? null : synced[id]),
         action: 'Details',
         onAction: () => context.push('/status'),
       );

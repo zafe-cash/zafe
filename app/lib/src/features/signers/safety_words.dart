@@ -16,7 +16,7 @@ String kAllReadAndMatch(int members) => members == 2
     : 'All $members of us read them. They match.';
 
 String readTogether(int members) =>
-    '${everyoneOf(members)} read them out, on a call or in person. Someone missing? Call them first.';
+    '${everyoneOf(members)} read them out, on a call or in person. $kSomeoneMissing';
 
 const kWhoseCode = 'Whose code is this?';
 const kWhoIsEachCode =
@@ -26,7 +26,10 @@ const kDifferTitle = 'Different words?';
 const kDifferSetup =
     'Someone else may be in this setup. Tell the others on a call and start over. Send the next invite another way, not in the same chat. No money is at risk yet.';
 
-String differJoining(String inviter) =>
-    'Someone else may be in between. Call $inviter, who invited you, and ask for a new invite sent another way.';
+const kWhoInvited = 'the person who sent you the invite';
+const kReadOnACall = 'Read these out on a call with everyone.';
+const kSomeoneMissing = 'Someone missing? Call them first.';
+const kDifferJoining =
+    'Someone else may be in between. Call $kWhoInvited and ask for a new one sent another way.';
 
 String get kLeavingRemoves => 'This removes the vault from $thisDevice.';

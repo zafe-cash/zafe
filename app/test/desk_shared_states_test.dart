@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:go_router/go_router.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
 import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
@@ -44,13 +46,17 @@ void main() {
       overrides: signersWith(left: [spent('x')]),
       path: '/receive',
     );
-    await tester.tap(find.text('Don\'t receive here'));
+    expect(find.text('Don\'t receive here'), findsOneWidget);
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(find.textContaining('Copy'), findsNothing);
+    expect(find.byType(GroupedAddress), findsNothing);
+    await tester.tap(find.text('See what to do'));
     await settleDesk(tester);
     expect(_where(router), '/unapproved');
     expect(find.text('Call Maya and Ravi'), findsOneWidget);
   });
 
-  desk('a lost or new phone is planned as the same person\'s', (tester) async {
+  desk('a lost or new device is planned as the same person\'s', (tester) async {
     final router = await pumpDesk(
       tester,
       overrides: signersWith(preview: previewWith(waitSecs: twoDays)),
@@ -58,20 +64,20 @@ void main() {
     );
     await tester.tap(find.text('Ravi'));
     await settleDesk(tester);
-    await tester.tap(find.text('Lost or new phone'));
+    await tester.tap(find.text('Lost or new device'));
     await settleDesk(tester);
     expect(_where(router), '/signers/change?leave=$ravi&join=1&phone=1');
-    expect(find.text('New phone for Ravi'), findsOneWidget);
-    expect(find.text('Old phone'), findsOneWidget);
+    expect(find.text('New device for Ravi'), findsOneWidget);
+    expect(find.text('Old device'), findsOneWidget);
   });
 
-  desk('one card asks about the new phone while words wait', (tester) async {
+  desk('one card asks about the new device while words wait', (tester) async {
     await pumpDesk(
       tester,
       overrides: signersWith(changes: [changeWords]),
       path: _change,
     );
-    expect(find.text('Is it a new phone for Ravi?'), findsOneWidget);
+    expect(find.text('Is it a new device for Ravi?'), findsOneWidget);
     expect(find.textContaining('Someone joined'), findsNothing);
   });
 

@@ -85,27 +85,35 @@ bool moneyAtRisk(WidgetRef ref) => sameKeysStill(
   ref.watch(pastChangesProvider).value ?? const [],
 );
 
-({String body, void Function(BuildContext context) open})? unapprovedNews(
-  WidgetRef ref,
-) {
+bool isHistoryRead(WidgetRef ref) =>
+    ref.watch(proposalsProvider.select((p) => p.hasReadHistory));
+
+String receiveRisk(WidgetRef ref) =>
+    isHistoryRead(ref) ? kUnapprovedReceiveBody : kMoneyLeftReceiveBody;
+
+({String title, String body, void Function(BuildContext context) open})?
+unapprovedNews(WidgetRef ref) {
   final spends = ref.watch(unapprovedSpendsProvider);
   if (spends.isEmpty) return null;
   final latest = spends.reduce((a, b) => b.minedHeight > a.minedHeight ? b : a);
   final hide = ref.watch(privacyModeProvider);
-  final summary = unapprovedSummary(
-    amount: hide || latest.leftZat == BigInt.zero
-        ? ''
-        : _zec(latest.leftZat, hide: hide),
-    when: _when(ref, latest),
-  );
+  final when = sentAround(_when(ref, latest));
   return (
+    title: isHistoryRead(ref)
+        ? unapprovedTitle(_amountOf(latest, hide: hide))
+        : moneyLeftTitle(_amountOf(latest, hide: hide)),
     body: [
-      if (summary.isNotEmpty) summary,
-      askOthersNow(_others(ref)),
+      if (when.isNotEmpty) when,
+      isHistoryRead(ref)
+          ? askOthersNow(_others(ref))
+          : 'Zafe can\'t tell yet if it was approved.',
     ].join(' '),
     open: (context) => context.push('/unapproved'),
   );
 }
+
+String _amountOf(rust.UnapprovedSpendDetail spend, {required bool hide}) =>
+    hide || spend.leftZat == BigInt.zero ? '' : _zec(spend.leftZat, hide: hide);
 
 class UnapprovedAlert extends ConsumerWidget {
   const UnapprovedAlert({super.key});
@@ -117,7 +125,7 @@ class UnapprovedAlert extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AlertCard(
-        kUnapprovedTitle,
+        news.title,
         urgent: true,
         body: news.body,
         onTap: () => news.open(context),
@@ -138,8 +146,11 @@ class UnapprovedScreen extends ConsumerWidget {
     final policy = ref.watch(policyProvider).value?.now;
     final proposals = ref.watch(proposalsProvider).items;
     final atRisk = moneyAtRisk(ref);
+    final isJudged = isHistoryRead(ref);
     final steps = summary == null
         ? const <UnapprovedStep>[]
+        : !isJudged
+        ? [askWhetherApproved(_others(ref))]
         : !atRisk
         ? [checkWhenItLeft(_others(ref))]
         : unapprovedSteps(
@@ -149,13 +160,28 @@ class UnapprovedScreen extends ConsumerWidget {
             limitWait: policy == null ? null : daysText(shownDelayDays(policy)),
           );
     return ZafeScreen(
-      title: 'Money left',
+      title: isJudged ? kUnapprovedPage : kMoneyLeftPage,
+      bottom: isJudged
+          ? null
+          : AppButton(
+              expand: true,
+              onPressed: () => context.push('/status'),
+              child: const Text('Open Status'),
+            ),
       children: [
         AlertCard(
-          kUnapprovedTitle,
+          spends.length == 1
+              ? (isJudged ? unapprovedTitle : moneyLeftTitle)(
+                  _amountOf(spends.single, hide: hide),
+                )
+              : isJudged
+              ? '${spends.length} payments were sent without approval in Zafe'
+              : kMoneyLeft,
           urgent: true,
           body: summary == null
               ? null
+              : !isJudged
+              ? kMoneyLeftUnjudged
               : !atRisk
               ? kUnapprovedOldKeys
               : unapprovedMeaning(
@@ -200,7 +226,7 @@ class UnapprovedScreen extends ConsumerWidget {
                   const DetailDivider(),
                 ],
                 if (_when(ref, spend) case final left when left.isNotEmpty) ...[
-                  DetailRow(label: 'Left', value: left),
+                  DetailRow(label: 'Sent', value: left),
                   const DetailDivider(),
                 ],
                 if (spend.minedHeight > 0) ...[

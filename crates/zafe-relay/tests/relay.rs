@@ -11,8 +11,9 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, InboxRead,
-        InboxResponse, Join, LabelledAppend, LogRead, LogResponse, MembersRead, MembersResponse,
-        PostEnvelope, Remove, RenewInvite, Seal, Signed, INVITE_TTL_SECS,
+        InboxResponse, InfoRead, Join, LabelledAppend, LogRead, LogResponse, MembersRead,
+        MembersResponse, NotesRead, PostEnvelope, RelayRequest, Remove, RenewInvite, Seal,
+        ServerName, Signed, INVITE_TTL_SECS,
     },
     Chain, Envelope, Identity, Kind, LogEntry, LogKey,
 };
@@ -40,7 +41,7 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     )
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -49,7 +50,10 @@ async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
     call(
         app,
         path,
-        Signed::new(who, payload).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await
 }
@@ -671,6 +675,7 @@ async fn too_new_versions_get_upgrade_required() {
     let w = World::new(true).await;
     let request = Signed::new(
         &w.ids[1],
+        &ServerName::of("localhost"),
         MembersRead {
             mailbox: MAILBOX,
             timestamp: NOW,
@@ -696,10 +701,14 @@ async fn too_new_versions_get_upgrade_required() {
         .to_bytes()
         .unwrap();
     let post = |envelope| {
-        Signed::new(&w.ids[1], PostEnvelope { envelope })
-            .unwrap()
-            .to_bytes()
-            .unwrap()
+        Signed::new(
+            &w.ids[1],
+            &ServerName::of("localhost"),
+            PostEnvelope { envelope },
+        )
+        .unwrap()
+        .to_bytes()
+        .unwrap()
     };
     assert_eq!(
         call_full(&w.app, "/v1/envelope/send", post(bump(envelope))).await,
@@ -733,7 +742,7 @@ async fn keys_are_rate_limited_after_their_signature_verifies() {
     let mut rng = StdRng::seed_from_u64(9);
     let (alice, bob) = (Identity::generate(&mut rng), Identity::generate(&mut rng));
 
-    let mut forged = Signed::new(&bob, members_read()).unwrap();
+    let mut forged = Signed::new(&bob, &ServerName::of("localhost"), members_read()).unwrap();
     forged.signer = *alice.public();
     for _ in 0..5 {
         let (status, _) = call(&app, "/v1/mailbox/members", forged.to_bytes().unwrap()).await;
@@ -749,7 +758,7 @@ async fn keys_are_rate_limited_after_their_signature_verifies() {
         .oneshot(
             Request::post("/v1/mailbox/members")
                 .body(Body::from(
-                    Signed::new(&alice, members_read())
+                    Signed::new(&alice, &ServerName::of("localhost"), members_read())
                         .unwrap()
                         .to_bytes()
                         .unwrap(),
@@ -797,6 +806,7 @@ async fn client_addresses_are_rate_limited() {
 fn create_request(who: &Identity, mailbox: [u8; 16]) -> Vec<u8> {
     Signed::new(
         who,
+        &ServerName::of("localhost"),
         CreateMailbox {
             mailbox,
             join_token_hash: join_token_hash(&[3; 32]),
@@ -893,4 +903,93 @@ async fn oversized_bodies_are_refused() {
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn a_request_signed_for_one_route_does_nothing_on_another() {
+    let w = World::new(true).await;
+    let read = Signed::new(&w.ids[1], &ServerName::of("localhost"), members_read())
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    assert_eq!(
+        call(&w.app, MembersRead::ROUTE, read.clone()).await.0,
+        StatusCode::OK
+    );
+    for route in [InfoRead::ROUTE, NotesRead::ROUTE] {
+        assert_eq!(
+            call(&w.app, route, read.clone()).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{route}"
+        );
+    }
+}
+
+fn named(names: &[&str]) -> Router {
+    Relay::with_clock(Arc::new(|| NOW))
+        .with_names(names.iter().map(|name| ServerName::of(name)))
+        .router()
+}
+
+fn create_on(server: &str, who: &Identity, mailbox: [u8; 16]) -> Signed<CreateMailbox> {
+    let create = CreateMailbox {
+        mailbox,
+        join_token_hash: join_token_hash(&[1; 32]),
+        max_members: 3,
+    };
+    Signed::new(who, &ServerName::of(server), create).unwrap()
+}
+
+#[tokio::test]
+async fn a_request_signed_for_one_server_does_nothing_on_another() {
+    let who = Identity::generate(&mut StdRng::seed_from_u64(9));
+    let (ours, theirs) = ("https://relay.example.com", "https://other.example.com");
+    let request = create_on(theirs, &who, MAILBOX);
+    let app = named(&[ours]);
+    let (status, _) = call(&app, CreateMailbox::ROUTE, request.to_bytes().unwrap()).await;
+    assert_eq!(status, StatusCode::MISDIRECTED_REQUEST);
+
+    let mut renamed = request.clone();
+    renamed.server = ServerName::of(ours);
+    let (status, _) = call(&app, CreateMailbox::ROUTE, renamed.to_bytes().unwrap()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = call(
+        &named(&[theirs]),
+        CreateMailbox::ROUTE,
+        request.to_bytes().unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_server_answers_to_each_of_its_names_and_without_any_only_to_this_machine() {
+    let who = Identity::generate(&mut StdRng::seed_from_u64(9));
+    let here = "http://127.0.0.1:8787";
+    let emulator = "http://10.0.2.2:8787";
+    let (new, old) = ("https://relay.example.com", "https://old.example.com");
+    let cases: [(&[&str], &[&str], &[&str]); 2] = [
+        (&[new, old], &[new, old], &[here, "https://example.com"]),
+        (&[], &[here, emulator], &[new, old]),
+    ];
+    for (names, answers, refuses) in cases {
+        let app = named(names);
+        for (i, server) in answers.iter().enumerate() {
+            let request = create_on(server, &who, [i as u8 + 1; 16])
+                .to_bytes()
+                .unwrap();
+            let status = call(&app, CreateMailbox::ROUTE, request).await.0;
+            assert_eq!(status, StatusCode::OK, "{names:?} {server}");
+        }
+        for server in refuses {
+            let request = create_on(server, &who, [9; 16]).to_bytes().unwrap();
+            let status = call(&app, CreateMailbox::ROUTE, request).await.0;
+            assert_eq!(
+                status,
+                StatusCode::MISDIRECTED_REQUEST,
+                "{names:?} {server}"
+            );
+        }
+    }
 }

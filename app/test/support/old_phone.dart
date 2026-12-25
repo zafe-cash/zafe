@@ -48,6 +48,11 @@ class OldPhoneApi extends FakeApi {
   final List<String> calls = [];
   final List<List<int>> checked = [];
   List<ops.ProposalInfo> proposals = const [];
+  List<ops.UnapprovedSpendDetail> unapproved = const [];
+  List<ops.MoneyOut> moneyOut = const [];
+  Object? logError;
+  Object? overviewError;
+  Object? chainError;
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;
@@ -124,12 +129,44 @@ class OldPhoneApi extends FakeApi {
     required List<int> material,
   }) async {
     checked.add(material);
+    if (logError case final error?) throw error;
     return const VaultLog(
       newerVersionEntries: 0,
       sharedNames: [],
       backedUp: [],
       moves: [],
     );
+  }
+
+  @override
+  Future<List<ops.UnapprovedSpendDetail>>
+  crateApiVaultOpsUnapprovedSpendDetails({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (overviewError case final error?) throw error;
+    return unapproved;
+  }
+
+  @override
+  Future<List<String>> crateApiVaultOpsSpentTxids({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (overviewError case final error?) throw error;
+    return {
+      for (final spend in unapproved) spend.txid,
+      for (final out in moneyOut) out.txid,
+    }.toList();
+  }
+
+  @override
+  Future<List<ops.MoneyOut>> crateApiVaultOpsMoneyOutOnChain({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (chainError case final error?) throw error;
+    return moneyOut;
   }
 
   @override

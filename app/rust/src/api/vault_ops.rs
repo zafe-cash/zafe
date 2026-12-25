@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
@@ -10,7 +10,8 @@ use zafe_bonsai::{
     TxId,
 };
 use zafe_core::{
-    chain_access::{Clock, SendError},
+    chain_access::{Clock, NotSentBecause},
+    changes::DeclineAnswer,
     contact::Contact,
     history,
     node::{self, NodeError},
@@ -64,14 +65,14 @@ impl Viewing {
         }
     }
 
-    fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
+    pub(super) fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.recent_overview(lightwalletd_url),
             Viewing::Linked(seat) => seat.recent_overview(lightwalletd_url),
         }
     }
 
-    fn last_seen(&self) -> Result<Option<Seen>, ZafeError> {
+    pub(super) fn last_seen(&self) -> Result<Option<Seen>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.last_seen(),
             Viewing::Linked(seat) => seat.last_seen(),
@@ -82,6 +83,13 @@ impl Viewing {
         match self {
             Viewing::Member(seat) => seat.last_read_at(),
             Viewing::Linked(seat) => seat.last_read_at(),
+        }
+    }
+
+    pub(crate) fn reload_history(&self) -> Result<(), ZafeError> {
+        match self {
+            Viewing::Member(seat) => seat.reload_history(),
+            Viewing::Linked(seat) => seat.reload_history(),
         }
     }
 
@@ -191,8 +199,25 @@ pub enum RefusalDetail {
 pub struct CancelResult {
     pub replaced_by: Option<String>,
     pub missing_signatures: u32,
-    pub refused: Option<String>,
+    pub problem: Option<CancelProblem>,
     pub network_said: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CancelProblem {
+    CoinsMayBeSpent,
+    Refused,
+    NoAnswer,
+}
+
+impl From<NotSentBecause> for CancelProblem {
+    fn from(because: NotSentBecause) -> Self {
+        match because {
+            NotSentBecause::CoinsMayBeSpent => Self::CoinsMayBeSpent,
+            NotSentBecause::Refused => Self::Refused,
+            NotSentBecause::NoAnswer => Self::NoAnswer,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,11 +309,43 @@ pub struct PolicyApprovalInfo {
     pub at: u64,
 }
 
+pub struct ChangeDeclineInfo {
+    pub member: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeDeclineResult {
+    Declined,
+    ApprovalStands,
+}
+
+impl From<DeclineAnswer> for ChangeDeclineResult {
+    fn from(answer: DeclineAnswer) -> Self {
+        match answer {
+            DeclineAnswer::Declined => Self::Declined,
+            DeclineAnswer::ApprovalStands => Self::ApprovalStands,
+        }
+    }
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub(crate) fn declines(declined: &[([u8; 32], u64)]) -> Vec<ChangeDeclineInfo> {
+    declined
+        .iter()
+        .map(|(member, at)| ChangeDeclineInfo {
+            member: hex::encode(member),
+            at: *at,
+        })
+        .collect()
+}
+
 pub struct PolicyChangeQuote {
     pub starts_at_height: Option<u32>,
     pub approve_by_height: Option<u32>,
 }
 
+#[frb]
 pub struct PolicyChangeInfo {
     pub id: String,
     pub author: String,
@@ -297,6 +354,8 @@ pub struct PolicyChangeInfo {
     pub starts_at_height: Option<u32>,
     pub approve_by_height: Option<u32>,
     pub approvals: Vec<PolicyApprovalInfo>,
+    #[frb(default = "const []")]
+    pub declined: Vec<ChangeDeclineInfo>,
     pub approved_by_me: bool,
     pub accepted: bool,
     pub lapsed: bool,
@@ -734,6 +793,32 @@ pub fn unapproved_spends(
         .collect())
 }
 
+pub struct MoneyOut {
+    pub txid: String,
+    pub left_zat: u64,
+}
+
+pub fn money_out_on_chain(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<MoneyOut>, ZafeError> {
+    source.acting_seat()?.money_out_on_chain(&lightwalletd_url)
+}
+
+pub fn spent_txids(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<String>, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    let received: BTreeSet<TxId> = seen.received.iter().map(|coin| coin.id).collect();
+    Ok(seen
+        .on_chain
+        .iter()
+        .filter(|(id, _)| !received.contains(id))
+        .map(|(id, _)| id.to_string())
+        .collect())
+}
+
 pub fn unapproved_spend_details(
     source: VaultSource,
     lightwalletd_url: String,
@@ -932,6 +1017,7 @@ fn policy_in(seen: &Overview, me: [u8; 32]) -> PolicyInfo {
                         at: *at,
                     })
                     .collect(),
+                declined: declines(&change.declined),
                 approved_by_me: change.approvals.iter().any(|(author, _)| *author == me),
                 accepted: change.accepted,
                 lapsed: change.lapsed,
@@ -981,14 +1067,31 @@ pub fn approve_policy_change(
     lightwalletd_url: String,
     change_id: String,
 ) -> Result<(), ZafeError> {
-    let id: [u8; 32] = hex::decode(&change_id)
-        .ok()
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| ZafeError::invalid("bad policy change id"))?;
+    let id = policy_change_id(&change_id)?;
     source
         .acting_seat()?
         .at_desk(&lightwalletd_url, async |desk| {
             Ok(desk.approve_policy_change(&id, &mut OsRng).await?)
+        })
+}
+
+fn policy_change_id(text: &str) -> Result<[u8; 32], ZafeError> {
+    hex::decode(text)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("bad policy change id"))
+}
+
+pub fn decline_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<ChangeDeclineResult, ZafeError> {
+    let id = policy_change_id(&change_id)?;
+    source
+        .acting_seat()?
+        .at_desk(&lightwalletd_url, async |desk| {
+            Ok(desk.decline_policy_change(&id, &mut OsRng).await?.into())
         })
 }
 
@@ -1277,11 +1380,6 @@ pub fn reject_proposal(
         })
 }
 
-fn network_said(refused: &str) -> Option<String> {
-    let refusal = SendError::Refused(String::new()).to_string();
-    refused.strip_prefix(&refusal).map(str::to_owned)
-}
-
 pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
@@ -1293,7 +1391,7 @@ pub fn cancel_proposal(
         let nothing = CancelResult {
             replaced_by: None,
             missing_signatures: 0,
-            refused: None,
+            problem: None,
             network_said: None,
         };
         let cancelled = match desk.cancel(&id, &mut OsRng).await {
@@ -1309,8 +1407,8 @@ pub fn cancel_proposal(
             Cancelled::TakenBack => nothing,
             Cancelled::Asked { missing, refused } => CancelResult {
                 missing_signatures: missing as u32,
-                network_said: refused.as_deref().and_then(network_said),
-                refused,
+                problem: refused.as_ref().map(|why| why.because.into()),
+                network_said: refused.and_then(|why| why.said),
                 ..nothing
             },
             Cancelled::Replaced(cancel) => CancelResult {
@@ -1335,7 +1433,7 @@ pub fn send_proposal(
         let payment = seen.payment(&id).ok_or(PayError::UnknownPayment)?;
         match (payment.stage, mine.map(|tried| tried.result)) {
             (Stage::Sending | Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
-            (_, Some(SendResult::Refused(why))) => Err(ZafeError::new(ZafeErrorKind::Other, why)),
+            (_, Some(SendResult::Refused(why))) => Err(ZafeError::from(&why)),
             (Stage::Waiting { .. }, None) => Err(ZafeError::new(
                 ZafeErrorKind::NotReady,
                 "this payment is still waiting out its delay",
@@ -1355,19 +1453,4 @@ pub fn export_history_csv(
 ) -> Result<String, ZafeError> {
     let seen = source.viewing()?.overview(&lightwalletd_url)?;
     Ok(history::to_csv(seen.rows.clone(), &to_map(names)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_what_the_network_answered_counts_as_its_words() {
-        let refused = SendError::Refused("bad-txns-inputs-spent".into()).to_string();
-        assert_eq!(
-            network_said(&refused).as_deref(),
-            Some("bad-txns-inputs-spent")
-        );
-        assert_eq!(network_said("no Zcash server has taken it yet"), None);
-    }
 }

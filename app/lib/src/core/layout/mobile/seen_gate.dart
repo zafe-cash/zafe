@@ -80,7 +80,7 @@ class SeenGateState extends State<SeenGate>
     return unseen;
   }
 
-  static bool _isAbove(_MustSeeState item) => item.top + item.seenTo < 0;
+  static bool _isAbove(_MustSeeState item) => item.top + item.unseenFrom < 0;
 
   bool readyToCommit() => !_hold.isAnimating && _measure().isEmpty;
 
@@ -93,7 +93,7 @@ class SeenGateState extends State<SeenGate>
     final height = position.viewportDimension;
     final double by;
     if (_isAbove(first)) {
-      by = first.top + first.seenTo - _margin;
+      by = first.top + first.unseenFrom - _margin;
     } else {
       final end = unseen.map((item) => item.bottom).reduce(math.max);
       by = math.min(
@@ -189,6 +189,7 @@ class _MustSeeState extends State<MustSee> {
   SeenGateState? _gate;
   bool sawTop = false;
   double seenTo = 0;
+  double get unseenFrom => sawTop ? seenTo : 0;
   bool _sawBottom = false;
   double top = 0;
   double bottom = 0;

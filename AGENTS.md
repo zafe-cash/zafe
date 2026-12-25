@@ -20,12 +20,19 @@ cargo fmt --all && cargo clippy --workspace --all-targets     # must be clean
 # local default is pinned older (1.97):
 CARGO_TARGET_DIR=target/stable-check cargo +stable clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+# One dishonest member logs anything (docs/log-records.md); run it longer after a change to the log's rules
+ZAFE_LOG_SEEDS=50 ZAFE_LOG_FIRST_SEED=100 cargo test -p zafe-core --test members any_entry -- --nocapture
+
+# Bonsai keys, addresses and payments rebuilt in Python from the ZIPs (stdlib only, under a minute).
+# After a change to what vaults or payments look like: `--write`, then read the diff of the vectors
+python3 scripts/check_bonsai_vectors.py
 
 # Three `zafe` processes, a relay and NU8 regtest (offset 30500). Needs the NU8 build of `ths`: `THS`,
 # `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only
 scripts/vault-e2e.sh
 scripts/bridge-e2e.sh                   # the app's bridge calls, two members (offset 30600, same `ths`)
 scripts/members-e2e.sh                  # replace a member with a policy set, late coin, restore (offset 30700)
+# The e2e scripts read ZAFE_REGTEST_NAME, ZAFE_REGTEST_PORT_OFFSET and ZAFE_E2E_RELAY_PORT: set all three to run two at once
 
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
 
@@ -131,13 +138,19 @@ either. The ones that lose money when broken:
 - **ZIP 48 forbids reusing one account's key in two policies**: a new member set means new accounts, a
   new address and a move of the money.
 - **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48).
-- **Four words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
-  other commitment. A revealed value is never used again.
+- **Safety words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
+  other commitment. A revealed value is never used again. **The count comes from core** (`SETUP_WORDS` and
+  `LINK_WORDS` 4: one pinned run; `PAIR_WORDS` 6: a signer change runs many pairs); the app splits the string
+  and never assumes a number. **At most `pairs::MOST_PAIRS` (256) unnamed pairs per change and phone**, counted
+  from the pins on disk, so N x M / 2^66 stays under 2^-50 (docs/member-changes.md "Odds"). Raising either
+  number needs that sum again.
+- **A joiner's name leaves only after their person confirmed the proposer's words**, to the proposer and
+  the members the proposer's signed description names (`join::say_my_name`); names from others are dropped.
 - An invite is a bearer credential until membership is locked.
 
 - **Setup** (`node::setup::setup_step`, one step per call): key records, then signatures over the
   descriptor, then the first log entry, then the log key. Whatever a message covers is on disk before it
-  is sent. The four words bind keys, k, n and policy (`Invite::agreed_bytes`, `sas::bound`).
+  is sent. The words bind keys, k, n and policy (`Invite::agreed_bytes`, `sas::bound`).
 - **Payments** (`payments::Desk`): the log says what members want, only the chain says what happened.
   Replay never reads the chain or a clock; `Sent` in the log is a note and proves nothing.
 - **Checked and signed in one call** (`approve`), and `append_event_if` checks again when another entry
@@ -151,9 +164,12 @@ either. The ones that lose money when broken:
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
   `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
-- **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
-  history error (once), a lower height with a later time, a big drop, and once a day; the copy is written only
-  while the clock is sure.
+- **A history of any size only takes time** (`read_chain`, docs/log-records.md "The chain's history"): blocks
+  are read in ranges that are halved when they are too large, only what the vault needs of a transaction is
+  kept, and the old copy serves until a new read is complete and adds up. The whole history is checked again
+  after a change of server, a history error, a lower height with a later time, a big drop, and once a day, at
+  most `CHECK_BYTES` a visit (`chain-check.bin`). A payment is surely past only up to `read_to`. Files are
+  written only while the clock is sure.
 - **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
   chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
   can't be read goes to `History.set_aside`; only what no honest server could show is an error.
@@ -161,16 +177,21 @@ either. The ones that lose money when broken:
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.
 - **Reuse a logged way out only if this phone's check passes against its own list of what is replaced**
-  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one. Ways home and moves are the same bytes
-  on every phone, so a member can log one first: `add_payment`/`add_move` let it be logged again when the first
-  entry was taken back or called it a payment. Never make a rule that a guessed transaction ID can use up.
+  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one.
+- **A transaction ID names no record** ([docs/log-records.md](docs/log-records.md)): it doesn't cover coin
+  values, purpose or cancel, and any member can log it first. Records are never replaced, removed or refused
+  because of an earlier one. Consent (`Approval`, `TakeBack`) names a record; a stop (`Cancel`, `Decline`)
+  counts for the transaction; safety reads the union (`Facts::live`); every phone acts on the same record
+  (`Facts::known`, first true one). Never look a payment up by ID in `state.payments` or decide by
+  `state.payment` where `Facts` is at hand.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
 - **One member's entry may block the others only while it is real**: `Reading::is_worth_waiting_for` (possible,
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
-  no relay, full log or bad chain copy may stop it. Due payments go out from the log copy too
+  no relay, full log or bad chain copy may stop it, nor a server that never finishes answering
+  (`LONGEST_READ_BEFORE_THE_COPY`, for the log and for the chain). Due payments go out from the log copy too
   (`open_with_or_without_the_relay`); such a desk refuses to write (`NoLog`).
 - **One read per refresh**: a `Desk` reads a change's room once (`Desk::room`, `RoomMail`) and every step
   takes it from there; nothing is asked once its answer is settled (`compared`, `room-cleared`, `renewed`
@@ -195,7 +216,8 @@ either. The ones that lose money when broken:
 - **Changing members** ([docs/member-changes.md](docs/member-changes.md); `zafe_core::{changes, join}`, replay in
   `vault.rs`): the old log gets `ChangeProposed` (its own set number each), `ChangeJoined` (proposer only: joiners'
   keys, the new log key's hash and the key sealed to each stayer), `ChangeReady`, `ChangeMove`/`ChangeApproval`,
-  `ChangeTakeBack`. The new vault's description is derived in replay (`Formed`), never taken from a message.
+  `ChangeTakeBack`. `ChangeDecline`/`PolicyDecline` are information: shown (`Reading::declined`), read by no rule
+  that blocks, ends or delays a change; the member's own approval replaces one. The new vault's description is derived in replay (`Formed`), never taken from a message.
   **An app signs the move only after** its own four-word check with every joiner (pairwise, `join::compare_with`),
   `ready` from every joiner and at least k' members (signed with the new key over the new description's hash),
   its own next material saved (`VaultMaterial.next`), the policy unchanged, and `check_move`. Approval is one
@@ -296,9 +318,21 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `ChangeMessage::{Over, Done, Name}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
-  2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
+  2026-12-25, ZIP 48's `start` and policy identifier (`VaultDescriptor.policy_id` and `commitment` replace
+  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4, `SETUP_MESSAGE` 2
+  and `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them
+  apart.
+  2026-12-25, pair words: `JOIN_INVITE` 2 (pair terms v2, six words: an older build must not join),
+  `MOVE_MESSAGE` 2 (sealed under ML-KEM like setup's log key, since it carries the create token).
+  2026-12-25: `RELAY_API` 3 changed in place (route and server in every signature; an older signature is
+  refused). `CHAIN_COPY` 4 (what the vault needs of each transaction, with the one address a payment
+  left for; 3 was a branch without that; older ones are read again from the
+  chain; also the format of `chain-check.bin`), records in the log under `VAULT_EVENT` 17 (`Approval`, `Cancel`
+  and `TakeBack` name a record, `moves_id` hashes records; 2026-12-26: `ChangeDecline` and `PolicyDecline`
+  appended in place, unreleased), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
-  Linked computers (2026-12-25): `VIEW_MATERIAL` 3 (`before`), new `LINK_READER` 1, and `NextVault` appended to
+  Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
+  branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to
   `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
@@ -308,6 +342,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   need no `RELAY_API` bump (404 = older relay).
 
 ### Relay and client
+- **A signed request names its route and its server** (`relay::RelayRequest::ROUTE`, `Signed.server`): one payload
+  type per route, never one for two. The name is the vault's own address before any alias (`RelayClient::name`),
+  never something the server said; the relay checks it against `ZAFE_RELAY_NAMES` (421; unset = loopback and
+  `10.0.2.2` only). Members compare it too, in the notes they read (`contact.rs`).
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
   another mailbox, from non-members, badly signed, or with non-increasing seq. **One
   exception, `link::read`**: exactly one sender (the phone: its own granted reader; the
@@ -383,8 +421,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Rollback and loss** (spec §6.3, `log_cache`): each device keeps the verified log
   (`<dir>/<vault id>.log`, keyed by vault id, never the label; grows only). `load_log`
   rebuilds from it and refuses a relay missing our last entry (`RelayRolledBack`), with
-  another one (`RelayForked`) or no mailbox (`RelayLostVault`). A copy that doesn't verify is
-  `LogCopyInvalid`, never a silent first load. Call `log_cache::configure` once per
+  another one (`RelayForked`) or no mailbox (`RelayLostVault`). `<vault id>.head` keeps the last length and hash.
+  A copy that doesn't verify, is damaged, gone or behind that is `LogCopyInvalid`, never a silent first load:
+  `node::reload_log` replaces it only with a log holding the readable part, the head and the members' notes;
+  delete both files together (`LogCache::remove`, `ZafePaths.deleteVault`). Call `log_cache::configure` once per
   process/isolate (the bridge's `identity()` fails closed otherwise). Restore with
   `reseed_relay`; leave a fork only via `node::follow_relay` (behind a dialog + unlock).
   Don't build anything that changes replay of existing entries without a gate.
@@ -443,7 +483,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
   check room **before** the creation charge.
-  IP limits need `into_make_service_with_connect_info`.  New polling flows must stay under the
+  IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
+  Clients read an inbox only through `RelayClient::inbox_pages` (40 pages at most, cursor must advance), and
+  `exchange` refuses plain http except to this machine, whatever an invite, link or log entry names.
+  New polling flows must stay under the
   hosted rate (300/min per key). No `--` comments in `SCHEMA` (breaks `DROP COLUMN`).
 - **Pushes** (`zafe_relay::push`): at most one per **device token** (one FID serves all a
   phone's vaults) per `PUSH_WINDOW_SECS`, plus one trailing push at the window's end that is
@@ -566,8 +609,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   crate: on macOS it otherwise links Homebrew's dylib, which a cargokit static lib can't carry.
   Tray/window plugins stay on `tray_manager` 0.5 / `window_manager` 0.5 (later lines build
   C++ through `nativeapi` hooks).
-  Payment sounds: Linux plays the Android `.ogg` files (GStreamer); Windows and macOS get
-  WAVs (Vorbis isn't a built-in codec there) from `scripts/sounds/sounds.py` at build time (Python 3).
+  Sounds ([docs/sounds.md](docs/sounds.md): six moments, nothing else): Linux plays the Android
+  `.ogg` files (GStreamer); Windows and macOS builds copy the WAVs (`scripts/sounds/sounds.py`, Python 3).
 - **Updates and releases** ([docs/desktop/release.md](docs/desktop/release.md)): tags
   `desktop-v*` / `desktop-mainnet-v*` make a **draft** release (a human publishes). The feed
   (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in
@@ -630,6 +673,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Relay deploy**: `GET /health`; `PORT`/`ZAFE_RELAY_LISTEN`; FCM key from
   `ZAFE_FCM_SERVICE_ACCOUNT(_JSON)`. Docker context must contain every workspace member.
   One machine per SQLite file, never scale out.
+- Compose's `environment:` beats `env_file`: a setting people may change is `${NAME:-default}` there and is set
+  in `.env`; `secrets.env` only reaches settings `compose.yml` doesn't name.
 - **Two hosted servers on one VPS** ([docs/two-servers.md](docs/two-servers.md)): the old one (`infra/relay/vps`,
   `relay.zafe.cash`, relay API 2) deploys only from the branch `old-vaults`; the new one (`infra/relay/bonsai`,
   the name in `bonsai/name.txt`, relay API 3) from `main`. **Never put this branch's relay on the old
@@ -793,7 +838,11 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `tests/data/old_phone_0131.json` (test keys only). `ZAFE_BRIDGE_LIB=<librust_lib_zafe.so> flutter test
   test/old_vault_test.dart` runs the app on it with the real bridge; without it a fake one.
 - **Bonsai multisig** (ZIP 48 rev 1, draft): the released crates have the policy, its PCZT check, signing
-  and finalizing. The audit and zips#1590 are open.
+  and finalizing. The audit is open. ZIP 48's policy encoding and identifier (zips#1590, merged 2026-12-22) are
+  ours, in `zafe-bonsai/src/vault.rs`: drop them once a `zcash_keys` release has `PqWalletPolicy::identifier`
+  (librustzcash#3777, merged) and `PolicyExport` (#3852, open); `check_bonsai_vectors.py` must still pass.
+- **The policy identifier covers no keys**: never look a vault up, compare or sign by it alone. What binds
+  the keys is `VaultDescriptor.commitment` and the descriptor's hash (every `KeyRecord`, keys ahead too).
 
 - **NU7**: active on testnet since 4,465,026 (branch id `0x77190AD9`); mainnet at
   3,543,405.

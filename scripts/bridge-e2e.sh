@@ -7,7 +7,7 @@ RELAY_PORT=${ZAFE_E2E_RELAY_PORT:-48798}
 BIN=${CARGO_TARGET_DIR:-$ROOT/target}/debug
 export THS=${THS:-$HOME/.cache/zafe-ths-nu8/ths}
 export THS_RUNTIME_DIR=${THS_RUNTIME_DIR:-$HOME/.cache/zafe-ths-nu8-runtime}
-export ZAFE_REGTEST_NAME=zafe-bridge ZAFE_REGTEST_PORT_OFFSET=30600
+export ZAFE_REGTEST_NAME=${ZAFE_REGTEST_NAME:-zafe-bridge} ZAFE_REGTEST_PORT_OFFSET=${ZAFE_REGTEST_PORT_OFFSET:-30600}
 export ZAFE_RELAY="http://127.0.0.1:$RELAY_PORT"
 export ZAFE_SERVER="http://127.0.0.1:$((9067 + ZAFE_REGTEST_PORT_OFFSET))"
 
@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 
 "$ROOT/infra/regtest/up.sh" >/dev/null
-ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
+ZAFE_RELAY_NAMES="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
 RELAY_PID=$!
 curl -sf --retry 50 --retry-delay 1 --retry-connrefused "$ZAFE_RELAY/health" >/dev/null
 cd "$ROOT"

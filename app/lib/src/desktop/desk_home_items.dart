@@ -9,7 +9,7 @@ extension _DeskItems on _DeskHomeState {
       DeskItem(
         key: 'unapproved',
         rank: DeskRank.urgent,
-        title: kUnapprovedTitle,
+        title: news.title,
         lines: [news.body],
         icon: DeskIcons.warn,
         tone: DeskTone.danger,
@@ -375,7 +375,9 @@ extension _DeskItems on _DeskHomeState {
         DeskItem(
           key: 'backup',
           title: kBackUpTitle,
-          lines: [backUpBody],
+          lines: [
+            backUpBody(ref.watch(proposalsProvider.select((p) => p.error))),
+          ],
           icon: DeskIcons.lock,
           tone: DeskTone.warn,
           open: () => context.push('/export'),

@@ -27,6 +27,8 @@ extension _DeskPlan on _ChangePlanState {
     required AsyncValue<rust.MemberChangePreview> found,
     required List<PlanPoint> points,
     required String? leaver,
+    required List<StuckLine> stuck,
+    required String propose,
     required VoidCallback onDone,
   }) {
     final d = context.desk;
@@ -48,12 +50,12 @@ extension _DeskPlan on _ChangePlanState {
     ];
     final leaving = [
       for (final key in widget.leaving)
-        seat(key, leaver == null ? 'Leaves' : 'Old phone', leaves: true),
+        seat(key, leaver == null ? 'Leaves' : 'Old device', leaves: true),
     ];
     final joining = [
       for (var i = 0; i < widget.joining; i++)
         DeskSeat(
-          name: leaver == null ? 'New signer' : 'New phone',
+          name: leaver == null ? 'New signer' : 'New device',
           label: 'Joins',
           tone: SeatTone.joins,
         ),
@@ -65,13 +67,18 @@ extension _DeskPlan on _ChangePlanState {
           : DeskBarRow(
               actions: [
                 DeskActionButton(
-                  label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
+                  label: propose,
+                  kind: stuck.isEmpty
+                      ? DeskButtonKind.primary
+                      : DeskButtonKind.secondary,
                   doneLabel: 'Proposed',
                   enabled: preview != null && !blocked,
                   afterSeen: true,
+                  otherShowsRest: movesNow(stuck),
                   onPressed: () => _propose(k),
                   onDone: onDone,
                 ),
+                if (stuck.isNotEmpty) MoveFirstButton(stuck, isMain: true),
               ],
             ),
       child: Column(
@@ -85,6 +92,7 @@ extension _DeskPlan on _ChangePlanState {
             ),
           ),
           SizedBox(height: gap),
+          if (leaver != null) ...[RestoreFirst(leaver), SizedBox(height: gap)],
           DeskSeats(staying: staying, leaving: leaving, joining: joining),
           SizedBox(height: gap),
           MustSee(
@@ -130,11 +138,15 @@ extension _DeskPlan on _ChangePlanState {
                   preview.stuckAtOldAddresses.isNotEmpty)
                 const _DeskGroup(kKnowFirst),
             ],
-            StuckMoney(stuck: preview.stuckAtOldAddresses),
+            StuckMoney(
+              stuck: preview.stuckAtOldAddresses,
+              movesBelow: stuck.isNotEmpty,
+            ),
             for (final warning in stayWarnings(
               stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
               lateCoinsCanFollow: preview.lateCoinsCanFollow,
               everyoneMustApprove: preview.everyoneMustApprove,
+              members: n,
             ))
               _DeskWarning(warning),
             if (!preview.lateCoinsCanFollow) const _DeskNote(kStallNote),

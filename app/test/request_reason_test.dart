@@ -57,6 +57,14 @@ void main() {
           final top = tester.getTopLeft(waits ? cancel : decline).dy;
           final reason = tester.getRect(find.text(_reason));
           expect(reason.bottom, lessThanOrEqualTo(top));
+          if (waits && scale > 1.3) {
+            await tester.scrollUntilVisible(
+              decline,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await settleTaps(tester);
+          }
           expect(decline.hitTestable(), findsOneWidget);
         },
       );
@@ -111,7 +119,10 @@ void _cancelFails() {
     await tester.tap(cancel.last);
     await settleTaps(tester);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('The cancel wasn\'t sent').hitTestable(), findsOneWidget);
-    expect(find.text('Send the cancel again').hitTestable(), findsOneWidget);
+    expect(
+      find.text('The cancel hasn\'t gone through').hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
   });
 }

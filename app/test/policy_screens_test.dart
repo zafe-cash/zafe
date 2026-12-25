@@ -128,7 +128,12 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Up to 50'));
     expect(shown, contains('Goes out when 2 of 3 approve.'));
-    expect(shown, contains('Waits 2 days, and any signer can cancel.'));
+    expect(
+      shown,
+      contains(
+        'Goes out 2 days after it\'s proposed. Day 1: signers approve. Day 2: any signer can still cancel.',
+      ),
+    );
     expect(shown, contains('Counted in the last 7 days'));
     expect(shown, contains('18.5 of 50'));
     await tester.tap(find.text('How it\'s enforced'));
@@ -207,11 +212,13 @@ void main() {
     expect(shown, contains('Raises the limit'));
     expect(shown, contains('Starts $out, if approved'));
     expect(shown, contains('Ends if 2 of 3 haven\'t approved by'));
-    expect(shown, contains('To say no, don\'t approve.'));
     expect(
       shown,
-      contains('nothing changes. Zafe doesn\'t tell the others: call Maya.'),
+      contains(
+        'One more approval raises the limit. If this looks wrong, call Ravi before Maya.',
+      ),
     );
+    expect(find.text('Warn the others'), findsOneWidget);
     expect(shown, contains('Approved by Maya'));
     expect(find.text('Not now'), findsOneWidget);
     await tester.tap(find.text('Approve raising the limit'));
@@ -361,7 +368,7 @@ void main() {
     expect(shown, contains('Keep 50'));
     expect(shown, contains('Stops the change'));
     expect(shown, contains('Limit 50 → 200'));
-    expect(shown, contains('Without 2 approvals the change goes ahead.'));
+    expect(shown, contains('Without enough, the change goes ahead.'));
     await _open(tester, '/spending-policy', info);
     final view = shownText(tester);
     expect(view, contains('Cancelling it needs 1 more approval'));

@@ -27,7 +27,7 @@ import { problems } from '../../docs/troubleshooting';
   <h2 id="lost-phone">Someone lost their device</h2>
   <p>
     They restore their backup. Without one, the others open <strong>Signers</strong>, tap
-    their row, then <strong>Lost or new phone</strong>, and compare safety words with the new device.
+    their row, then <strong>Lost or new device</strong>, and compare safety words with the new device.
     <a href="/docs/lost-phone">Replace a lost device</a>.
   </p>
 
@@ -62,14 +62,16 @@ import { problems } from '../../docs/troubleshooting';
     <div><dt>Server busy</dt><dd>The vault’s server is answering too many requests. What you see may be a few minutes old. Zafe keeps trying by itself; no money is at risk.</dd></div>
     <div><dt>Server lost data · Server lost the vault</dt><dd>The server lost part or all of the vault’s history. Your funds are safe. A signer whose device has the full history taps <strong>Restore vault on the server</strong>.</dd></div>
     <div><dt>Server not trusted</dt><dd>The server shows another history, or other signers, than this device saw, so Zafe won’t use it. Check with the others. If they agree the server is right, tap <strong>Follow the server instead</strong>; if not, move to another server.</dd></div>
-    <div><dt>History damaged</dt><dd>This device’s saved copy is damaged. If another signer’s app works normally, tap <strong>Follow the server instead</strong>.</dd></div>
+    <div><dt>History damaged</dt><dd>This device’s saved copy of the vault’s history is damaged. Your funds are safe, and a waiting payment can still be cancelled. Tap <strong>Get history again</strong> here or on <strong>Back up vault</strong>, which needs the history whole: Zafe reads it from the server and checks it against what this device and the other signers last saw. If it doesn’t match, Zafe says so. Check with the others before you tap <strong>Follow the server instead</strong>. On a linked computer, unlink it and link it again.</dd></div>
+    <div><dt>Wrong server address</dt><dd>The server doesn’t answer for the address this vault uses. Your funds are safe. Check the address with whoever runs the server; if it has a new one, tap <strong>Move to another server</strong>. If you run it, see <a href="/docs/run-a-server">Run a server</a>.</dd></div>
     <div><dt>Server outdated</dt><dd>Ask whoever runs it to update it, or move to another server.</dd></div>
     <div><dt>Update needed · Update Zafe</dt><dd>The server or another signer uses a newer Zafe. <a href="/docs/updates">Update</a>.</dd></div>
     <div><dt>Can’t reach Zcash server · Wrong network</dt><dd>A problem with this device’s Zcash server. Your funds are safe. Wait, or tap <strong>Zcash server</strong> and pick another.</dd></div>
+    <div><dt>No connection</dt><dd>Zafe shows what it last knew and from when. If a payment is waiting for its date, the line says when it goes out and who else can stop it.</dd></div>
     <div><dt>A bit behind</dt><dd>The Zcash server hasn’t caught up yet. Your funds are safe, and it usually catches up by itself.</dd></div>
     <div><dt>Paused</dt><dd>The Zcash server names a block that can’t exist yet, so paying and approving are paused. Tap <strong>Ask a second server</strong>, or <strong>Pick another server</strong>. Cancelling still works.</dd></div>
-    <div><dt>Times don’t match</dt><dd>The Zcash server’s newest block and this phone’s clock are more than 30 minutes apart. Check the phone’s date and time, then tap <strong>Pick another server</strong>.</dd></div>
-    <div><dt>Don’t approve anything yet</dt><dd>Another signer’s phone has seen vault activity this phone hasn’t, so the vault’s server may be hiding it. Ask them what they see before you approve. If it stays, tap <strong>Move to another server</strong>.</dd></div>
+    <div><dt>Times don’t match</dt><dd>The Zcash server’s newest block and this phone’s clock are more than 30 minutes apart. If the phone is wrong, set its date and time in its settings. If it is right, tap <strong>Pick another server</strong>.</dd></div>
+    <div><dt>Don’t approve anything yet</dt><dd>Another signer’s device has seen vault activity this phone hasn’t, so the vault’s server may be hiding it. Ask them what they see before you approve. Until it clears, the button says <strong>Approve anyway</strong>. If it stays, tap <strong>Move to another server</strong>.</dd></div>
     <div><dt>Tor couldn’t connect</dt><dd>Nothing is sent. Tap <strong>Try again</strong>, or turn off <a href="/docs/tor">Tor</a>.</dd></div>
   </dl>
 
@@ -84,6 +86,7 @@ import { problems } from '../../docs/troubleshooting';
   <ul>
     <li>Check <strong>Settings</strong>, <strong>Notifications</strong> under <strong>This phone</strong>. Home says “Notifications are off” when they are.</li>
     <li>Only Zafe’s servers send notifications. On another server, the Server screen says “Not on this server”: open Zafe to check, and ask the others to do the same.</li>
+    <li>“Zafe can’t check a vault” means its history couldn’t be read for 3 days, so news about its payments may be missing. “Money left a vault” then says only what the Zcash chain shows. Open <strong>Status</strong> to see why and what to do.</li>
   </ul>
 
   <h2>Still stuck?</h2>

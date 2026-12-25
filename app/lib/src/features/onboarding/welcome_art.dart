@@ -235,7 +235,12 @@ class _WelcomeArtState extends State<WelcomeArt> with TickerProviderStateMixin {
 }
 
 class WelcomeDoorTap extends StatelessWidget {
-  const WelcomeDoorTap({super.key, required this.onTap});
+  const WelcomeDoorTap({
+    super.key,
+    required this.onTap,
+    this.share = kHeroShare,
+  });
+  final double share;
   final VoidCallback onTap;
 
   @override
@@ -246,7 +251,7 @@ class WelcomeDoorTap extends StatelessWidget {
     child: Align(
       alignment: Alignment.topCenter,
       child: SizedBox.fromSize(
-        size: OnboardingHero.sizeIn(MediaQuery.sizeOf(context)),
+        size: OnboardingHero.sizeIn(MediaQuery.sizeOf(context), share: share),
         child: Align(
           alignment: Alignment(0, 560 / 1240 * 2 - 1),
           child: FractionallySizedBox(

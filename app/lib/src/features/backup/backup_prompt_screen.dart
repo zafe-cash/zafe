@@ -12,6 +12,12 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
 
+final backupDateProvider = FutureProvider.autoDispose<DateTime?>((ref) async {
+  await ref.watch(backupStatusProvider.future);
+  final id = ref.watch(vaultProvider.select((v) => v.activeId));
+  return id == null ? null : (await VaultSummaries.read(id)).backedUpAt;
+});
+
 final backupStatusProvider = FutureProvider.autoDispose<bool>((ref) async {
   final id = ref.watch(vaultProvider.select((v) => v.activeId));
   void reread() => ref.invalidateSelf();

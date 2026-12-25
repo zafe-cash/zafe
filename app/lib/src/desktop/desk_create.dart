@@ -57,7 +57,7 @@ extension _DeskCreate on _CreateVaultScreenState {
           DeskNote(
             [
               whatLosingKeysMeans(threshold: _threshold, signers: _members),
-              if (_threshold == _members) kOneDeviceLocks,
+              if (_threshold == _members) loseOneLoseAll(_members),
             ].join(' '),
             color: _threshold == _members ? d.goldText : null,
           ),

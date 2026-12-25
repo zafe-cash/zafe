@@ -1,5 +1,4 @@
 import '../../core/config/network_config.dart';
-import '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
@@ -11,10 +10,9 @@ import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/payees.dart' show PayeeCheck, PayeeStanding;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_status.dart' show blocksIn;
+import 'cancel_words.dart';
 import 'unapproved_words.dart';
 import 'payee_words.dart';
-
-export '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
 
 export '../../core/formatting/joined.dart';
 
@@ -23,6 +21,8 @@ enum PageAct {
   approveInstead,
   cancel,
   retryCancel,
+  checkNow,
+  pickServer,
   takeBack,
   proposeAgain,
   tellThem,
@@ -38,6 +38,8 @@ class PageButton {
     this.sends = false,
     this.enabled = true,
   });
+
+  bool get approves => act == PageAct.approve || act == PageAct.approveInstead;
   final bool enabled;
   final PageAct act;
   final PageButtonStyle style;
@@ -49,7 +51,9 @@ class PageButton {
     PageAct.approve => 'Approve',
     PageAct.approveInstead => 'Approve instead',
     PageAct.cancel => 'Cancel payment',
-    PageAct.retryCancel => 'Send the cancel again',
+    PageAct.retryCancel => 'Try again',
+    PageAct.checkNow => kCheckNow,
+    PageAct.pickServer => kPickAnotherServer,
     PageAct.takeBack => 'Take back',
     PageAct.proposeAgain => 'Propose again',
     PageAct.tellThem => 'Tell them',
@@ -79,8 +83,6 @@ class PageAlert {
     this.isUrgent = false,
   });
 
-  const PageAlert.cancelNotSent(String body)
-    : this(kCancelNotSent, body, isFirst: true);
   final bool isFirst;
   final bool isUrgent;
   final String title;
@@ -168,6 +170,7 @@ class PaymentPageInput {
     this.earlier,
     this.isServerDown = false,
     this.unapproved,
+    this.hasReadHistory = true,
     this.hasLimit = false,
     this.payees = const [],
   });
@@ -176,6 +179,7 @@ class PaymentPageInput {
   final List<PayeeCheck> payees;
 
   final rust.UnapprovedSpendDetail? unapproved;
+  final bool hasReadHistory;
 
   final bool isServerDown;
 
@@ -187,7 +191,7 @@ class PaymentPageInput {
   final SignerNames names;
   final ChainClock? clock;
   final List<rust.ProposalInfo> all;
-  final String? cancelFailed;
+  final CancelFailure? cancelFailed;
   final bool? replacesOld;
   final String? cancelFirst;
   final bool hideAmounts;
@@ -255,14 +259,14 @@ String cancelWarning(rust.ProposalInfo p, String? me) {
   final missing = p.threshold - {...p.approvals, ?me}.length;
   return missing <= 0
       ? 'It can still go out until the cancel confirms. That takes a few minutes and a connection.'
-      : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s $aDevice signs it' : '$missing more signers\' ${aDevice}s sign it'}.';
+      : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s device signs it' : '$missing more signers\' devices sign it'}.';
 }
 
 String _howItGoesOut(PaymentPageInput input) {
   final last = input.day(input.proposal.expiryHeight);
   return last.isEmpty
-      ? 'A signer\'s $aDevice sends it.'
-      : 'A signer\'s $aDevice sends it. If none has, open Zafe before $last.';
+      ? 'A signer\'s device sends it.'
+      : 'A signer\'s device sends it. If none has, open Zafe before $last.';
 }
 
 String? _callBefore(PaymentPageInput input, List<String> rest) {
@@ -362,7 +366,7 @@ String _againAfter(PaymentPageInput input, String cancelling) {
   final other = input.find(cancelling);
   final needsPhone =
       other != null && other.cancelSigners.length < other.threshold;
-  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s $aDevice' : ''}. You can propose again once that confirms.';
+  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s device' : ''}. You can propose again once that confirms.';
 }
 
 PaymentPageModel _atOldAddress(PaymentPageInput input) {
@@ -386,7 +390,7 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
     ),
     rust.ProposalStage.approved => PaymentPageModel(
       title: 'Not sent yet',
-      nextTitle: 'Approved, but no $aDevice has sent it yet',
+      nextTitle: 'Approved, but no device has sent it yet',
       nextBody:
           '$kPaysFromOldAddress Zafe sends it by itself while it is open.',
       icon: AppIcons.plane,
@@ -409,6 +413,32 @@ bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     p.expiryHeight > 0 &&
     clock != null &&
     clock.height >= p.expiryHeight;
+
+PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
+  final p = input.proposal;
+  return PageAlert(
+    failed.title,
+    failed.body(
+      day: p.stage == rust.ProposalStage.waiting
+          ? input.day(p.sendsAtHeight)
+          : '',
+      others: nameSome(input.others(input.members)),
+      isLogged: p.stage == rust.ProposalStage.cancelling,
+    ),
+    isFirst: true,
+  );
+}
+
+List<PageButton> _afterFailedCancel(CancelFailure failed) => [
+  if (failed.mayBeOut)
+    const PageButton(PageAct.checkNow, PageButtonStyle.filled),
+  PageButton(
+    PageAct.retryCancel,
+    failed.mayBeOut ? PageButtonStyle.quiet : PageButtonStyle.filled,
+  ),
+  if (!failed.mayBeOut && failed.isAboutServer)
+    const PageButton(PageAct.pickServer, PageButtonStyle.quiet),
+];
 
 PaymentPageModel paymentPage(PaymentPageInput input) {
   final own =
@@ -438,8 +468,8 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
     _ => false,
   };
   final failed = input.cancelFailed;
-  if (failed != null && model.alert == null) {
-    return model.copyWith(alert: PageAlert.cancelNotSent(failed));
+  if (failed != null && live && model.alert == null) {
+    return model.copyWith(alert: cancelAlert(input, failed));
   }
   if (cancel == null || !live || model.alert != null) return model;
   return model.copyWith(
@@ -589,18 +619,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextBody: _howItGoesOut(input),
         note: failed == null ? '$kAnyCanCancel $kCancelTakes' : null,
         ring: waitShare(input) ?? 0,
-        alert: failed == null
-            ? null
-            : PageAlert.cancelNotSent(
-                day.isEmpty
-                    ? failed
-                    : '$failed The payment still goes out $day.',
-              ),
-        buttons: [
-          failed == null
-              ? const PageButton(PageAct.cancel, PageButtonStyle.quiet)
-              : const PageButton(PageAct.retryCancel, PageButtonStyle.filled),
-        ],
+        alert: failed == null ? null : cancelAlert(input, failed),
+        buttons: failed == null
+            ? const [PageButton(PageAct.cancel, PageButtonStyle.quiet)]
+            : _afterFailedCancel(failed),
       );
     case rust.ProposalStage.cancelling:
       final failed = input.cancelFailed;
@@ -614,10 +636,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Cancelling',
           nextTitle: p.threshold - p.cancelSigners.length > 1
-              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' ${aDevice}s'
+              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' devices'
               : rest.isEmpty || rest.length > 3
-              ? 'Waiting for another signer\'s $aDevice'
-              : 'Waiting for ${possessiveOr(rest)} $aDevice',
+              ? 'Waiting for another signer\'s device'
+              : 'Waiting for ${possessiveOr(rest)} device',
           nextBody: [
             _canStillGoOut(input),
             'The cancel isn\'t final until Zafe runs there.',
@@ -646,11 +668,11 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
             'The other signers see the cancel once the server is back.',
         ].join(' '),
         icon: AppIcons.renew,
-        alert: failed == null ? null : PageAlert.cancelNotSent(failed),
+        alert: failed == null ? null : cancelAlert(input, failed),
         note: p.isMine && failed == null ? kAgainAfterCancel : null,
         buttons: [
           if (failed != null)
-            const PageButton(PageAct.retryCancel, PageButtonStyle.filled)
+            ..._afterFailedCancel(failed)
           else if (p.isMine)
             _againLater,
         ],
@@ -668,7 +690,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         alert: p.nobodyAskedToCancel
             ? PageAlert(
                 'No signer has said they cancelled this',
-                'Their $aDevice may not have reached the server yet. ${_ask(input, now: false)}'
+                'Their device may not have reached the server yet. ${_ask(input, now: false)}'
                     .trim(),
               )
             : null,
@@ -689,9 +711,12 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           icon: AppIcons.cross,
           struck: true,
           alert: PageAlert(
-            kUnapprovedTitle,
+            (input.hasReadHistory ? unapprovedTitle : moneyLeftTitle)(
+              _sentInstead(input),
+            ),
             [
-              _leftInstead(input, when),
+              if (when.isNotEmpty) sentAround(when),
+              'It used this payment\'s money, so this one can\'t go out.',
               askOthersNow(input.others(input.members)),
             ].join(' '),
             opens: input.unapproved?.txid,
@@ -714,7 +739,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final day = input.day(p.expiryHeight);
       return PaymentPageModel(
         title: 'Ready to send',
-        nextTitle: 'Approved, but no $aDevice has sent it yet',
+        nextTitle: 'Approved, but no device has sent it yet',
         nextBody: day.isEmpty
             ? 'Any signer can send it now.'
             : 'Any signer can send it now. After $day it can\'t go out.',
@@ -754,12 +779,9 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
   }
 }
 
-String _leftInstead(PaymentPageInput input, String when) {
-  final left = input.unapproved?.leftZat ?? BigInt.zero;
-  final what = left > BigInt.zero && !input.hideAmounts
-      ? input.amount(left)
-      : 'Money';
-  return '$what left${when.isEmpty ? '' : ' $when'}, so this payment can\'t go out.';
+String _sentInstead(PaymentPageInput input) {
+  final sent = input.unapproved?.leftZat ?? BigInt.zero;
+  return sent > BigInt.zero && !input.hideAmounts ? input.amount(sent) : '';
 }
 
 String _ask(PaymentPageInput input, {required bool now}) {
@@ -889,7 +911,7 @@ class RequestModel {
     this.waitLine,
     this.canCancel = false,
     this.note,
-    this.shortNote,
+    this.isCareful = false,
     this.newPayees = const {},
     this.firstLine,
     this.paidBefore,
@@ -911,7 +933,7 @@ class RequestModel {
   final String? waitLine;
   final bool canCancel;
   final String? note;
-  final String? shortNote;
+  final bool isCareful;
   final Set<String> newPayees;
   final String? firstLine;
 
@@ -1089,15 +1111,24 @@ String daysText(int days) => days == 1 ? '1 day' : '$days days';
 
 String? _firstLine(List<String> to, Set<String> newPayees, String? caller) {
   if (newPayees.isEmpty) return null;
-  final rows = to.where(newPayees.contains).length;
-  final call = caller == null ? '' : ' with $caller';
-  if (to.length == 1) {
-    return 'First payment to this address. Check it$call on a call.';
-  }
   final all = to.length;
-  return rows == 1
-      ? '1 of $all is a first payment. Check it$call on a call.'
-      : '${rows == all ? 'All $all' : '$rows of $all'} are first payments. Check them$call on a call.';
+  final rows = to.where(newPayees.contains).length;
+  final isOne = rows == 1;
+  final what = all == 1
+      ? 'First payment to this address.'
+      : isOne
+      ? '1 of $all is a first payment.'
+      : '${rows == all ? 'All $all' : '$rows of $all'} are first payments.';
+  final check = switch ((caller, isOne)) {
+    (null, true) =>
+      'Call the payee on a number you already have and compare it.',
+    (null, false) =>
+      'Call each payee on a number you already have and compare the address.',
+    (final who?, true) => 'Ask $who if the payee confirmed it on a call.',
+    (final who?, false) =>
+      'Ask $who if each payee confirmed their address on a call.',
+  };
+  return '$what $check';
 }
 
 class PayeeLines {
@@ -1169,6 +1200,10 @@ class PayeeLines {
       lookalikes.any((w) => w.position == position);
 }
 
+const kDeclineOnly = 'Declining won\'t stop it.';
+
+String checkedIt(String? who, String act) => '${who ?? 'I'} checked it. $act';
+
 String? declineNote(PaymentPageInput input) {
   final p = input.proposal;
   final undecided = input.others([
@@ -1179,7 +1214,7 @@ String? declineNote(PaymentPageInput input) {
   return undecided.isEmpty || myDeclineCloses
       ? null
       : p.oneMemberCancels
-      ? 'Decline is your vote. ${undecided.length == 1 ? undecided.single : 'The others'} can still send it.'
+      ? kDeclineOnly
       : 'If you decline, ${nameSome(undecided)} can still approve it.';
 }
 
@@ -1210,11 +1245,7 @@ RequestModel requestModel(
       : null;
   final payees = PayeeLines.of(input);
   final note = declineNote(input);
-  final shortNote = note == null
-      ? null
-      : p.oneMemberCancels
-      ? 'Declining won\'t stop it.'
-      : note;
+  final isDoubted = payees.lookalikes.isNotEmpty;
   RequestModel of(
     RequestKind kind, {
     String? pill,
@@ -1223,7 +1254,10 @@ RequestModel requestModel(
   }) => RequestModel(
     kind: kind,
     opensStatus: opensStatus,
-    approveLabel: label,
+    approveLabel: isDoubted
+        ? checkedIt(p.author == input.me ? null : input.who(p.author), label)
+        : label,
+    isCareful: isDoubted,
     pill: pill,
     line: line,
     waitPill: kind == RequestKind.over ? null : waitPill,
@@ -1232,9 +1266,6 @@ RequestModel requestModel(
     note: kind == RequestKind.over || kind == RequestKind.dontApprove
         ? null
         : note,
-    shortNote: kind == RequestKind.over || kind == RequestKind.dontApprove
-        ? null
-        : shortNote,
     newPayees: payees.isNew,
     firstLine: payees.firstLine,
     lookalikes: payees.lookalikes,

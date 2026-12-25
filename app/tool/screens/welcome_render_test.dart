@@ -65,7 +65,7 @@ void main() {
     for (final (name, endpoints, tap) in [
       ('relay', _configured, null),
       ('norelay', _unset, null),
-      ('already', _configured, "I'm already in a vault"),
+      ('already', _configured, 'Get back into a vault'),
     ]) {
       for (final (theme, data) in [
         ('dark', AppThemeData.dark),

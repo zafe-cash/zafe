@@ -14,7 +14,7 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CreateMailbox, Join, LabelledAppend,
-        PostEnvelope, Seal, Signed, WaitRequest, WaitResponse,
+        PostEnvelope, RelayRequest, Seal, ServerName, Signed, WaitRequest, WaitResponse,
     },
     Envelope, Identity, Kind, LogEntry, LogKey,
 };
@@ -34,13 +34,16 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     (status, body.to_vec())
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
     payload: T,
 ) -> (StatusCode, Vec<u8>) {
-    let body = Signed::new(who, payload).unwrap().to_bytes().unwrap();
+    let body = Signed::new(who, &ServerName::of("localhost"), payload)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
     call(app, path, body).await
 }
 
@@ -60,7 +63,10 @@ fn spawn_wait(
     req: WaitRequest,
 ) -> tokio::task::JoinHandle<(StatusCode, Option<WaitResponse>, Duration)> {
     let app = app.clone();
-    let body = Signed::new(who, req).unwrap().to_bytes().unwrap();
+    let body = Signed::new(who, &ServerName::of("localhost"), req)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
     tokio::spawn(async move {
         let started = Instant::now();
         let (status, body) = call(&app, "/v1/wait", body).await;
@@ -269,7 +275,8 @@ async fn only_members_with_valid_signatures_may_wait() {
     unknown.mailbox = [1; 16];
     let (status, _) = signed(&w.app, "/v1/wait", &w.ids[0], unknown).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let mut forged = Signed::new(&w.ids[3], wait_req(0, 0, 1)).unwrap();
+    let mut forged =
+        Signed::new(&w.ids[3], &ServerName::of("localhost"), wait_req(0, 0, 1)).unwrap();
     forged.signer = *w.ids[1].public();
     let (status, _) = call(&w.app, "/v1/wait", forged.to_bytes().unwrap()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -292,7 +299,7 @@ async fn concurrent_waits_are_capped_per_key() {
         .oneshot(
             Request::post("/v1/wait")
                 .body(Body::from(
-                    Signed::new(&w.ids[1], wait_req(0, 0, 20))
+                    Signed::new(&w.ids[1], &ServerName::of("localhost"), wait_req(0, 0, 20))
                         .unwrap()
                         .to_bytes()
                         .unwrap(),

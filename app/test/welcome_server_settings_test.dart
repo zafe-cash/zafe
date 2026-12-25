@@ -8,6 +8,8 @@ import 'package:zafe/src/features/onboarding/welcome_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 
+import 'support/fonts.dart';
+
 class _Endpoints extends EndpointsNotifier {
   _Endpoints(this.endpoints);
   final ZafeEndpoints endpoints;
@@ -22,6 +24,8 @@ class _Vault extends VaultNotifier {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
+
   testWidgets('the Zcash server opens from the welcome screen', (tester) async {
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = const Size(600 * 3, 900 * 3);
@@ -51,6 +55,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('zcash server page'), findsOneWidget);
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('all three ways in show on a small phone at $scale', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [vaultProvider.overrideWith(_Vault.new)],
+          child: MaterialApp(
+            home: const WelcomeScreen(),
+            builder: (context, child) =>
+                AppTheme(data: AppThemeData.light, child: child!),
+          ),
+        ),
+      );
+      await tester.pump();
+      for (final way in [
+        'Create a vault',
+        'Join with an invite',
+        'Get back into a vault',
+      ]) {
+        expect(find.text(way).hitTestable(), findsOneWidget, reason: way);
+        expect(
+          tester.getRect(find.text(way)).bottom,
+          lessThanOrEqualTo(640),
+          reason: way,
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
 
   testWidgets('already in a vault opens the restore screen', (tester) async {
     tester.view.devicePixelRatio = 3;
@@ -88,7 +129,7 @@ void main() {
     await tester.pump();
     expect(find.text('Restore from backup'), findsNothing);
 
-    await tester.tap(find.text("I'm already in a vault"));
+    await tester.tap(find.text('Get back into a vault'));
     await tester.pumpAndSettle();
     expect(find.text('restore page'), findsOneWidget);
   });

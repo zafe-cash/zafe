@@ -30,7 +30,7 @@ class NoBackupScreen extends StatelessWidget {
         const PointRow(
           icon: AppIcons.users,
           title: 'Ask one of them',
-          body: 'They open Signers, tap your name, then Lost or new phone.',
+          body: 'They open Signers, tap your name, then Lost or new device.',
         ),
         const PointRow(
           icon: AppIcons.link,
@@ -41,12 +41,12 @@ class NoBackupScreen extends StatelessWidget {
           icon: AppIcons.check,
           title: 'The others approve',
           body:
-              'Once the money has moved, your old phone can\'t approve payments here.',
+              'Once the money has moved, your old device can\'t approve payments here.',
           last: true,
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'This needs as many phones as a payment does. If too few are left, the money can\'t be reached without a backup.',
+          'This needs as many signers as a payment does. If too few are left, the money can\'t be reached without a backup.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

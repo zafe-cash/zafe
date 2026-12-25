@@ -21,10 +21,13 @@ use zafe_core::{
     log_cache::LogCache,
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
-    node::{append_event, load_state, NodeError, Terms, VaultMaterial},
-    overview::ChangeView,
+    node::{self, append_event, load_state, NodeError, Terms, VaultMaterial},
+    overview::{changes_of, ChangeView, Overview, PolicyChangeView},
+    pairs::{crowd, Crowd, MOST_PAIRS, USUAL_PAIRS},
     payments::{Cancelled, Desk, PayError, PaymentStatus, SendResult},
     relay_client::RelayClient,
+    sas::PAIR_WORDS,
+    state_dir,
     vault::{ChangeSigned, PayeeTerms, Purpose, VaultError, VaultEvent, VaultState},
     zrng::zrng,
 };
@@ -625,18 +628,16 @@ async fn with_a_policy_the_move_waits_and_no_one_member_stops_it() {
     assert_eq!(world.chain.offered(), 0);
     let state = world.members[2].state().await;
     let moved = state.changes[0].moves[0].payments[0];
+    let record = state.changes[0].moves[0].records[0];
     let removed = &mut world.members[2];
     for event in [
-        VaultEvent::TakeBack {
-            payment: *moved.as_ref(),
-            at: NOW,
-        },
+        VaultEvent::TakeBack { record, at: NOW },
         VaultEvent::Decline {
             payment: *moved.as_ref(),
             at: NOW,
         },
         VaultEvent::Cancel {
-            payment: *moved.as_ref(),
+            record,
             signature: None,
             at: NOW,
         },
@@ -1821,12 +1822,14 @@ async fn a_cancel_others_signed_for_keeps_its_coin_out_of_the_move_and_still_fin
     ));
 }
 
-fn ask_to_cancel(id: TxId) -> VaultEvent {
-    VaultEvent::Cancel {
-        payment: *id.as_ref(),
+async fn ask_to_cancel(member: &mut Member, id: TxId) {
+    let record = member.state().await.payment(&id).unwrap().record;
+    let event = VaultEvent::Cancel {
+        record,
         signature: None,
         at: NOW,
-    }
+    };
+    member.log(&event).await.unwrap();
 }
 
 #[tokio::test]
@@ -1846,12 +1849,7 @@ async fn a_cancel_is_backed_whatever_a_move_says_about_the_payment() {
     let (replaces, coins, _) = first_move(&mut world.members[0], change).await;
     assert_eq!((replaces.len(), coins), (2, 2));
 
-    let ask = |id: TxId| VaultEvent::Cancel {
-        payment: *id.as_ref(),
-        signature: None,
-        at: NOW,
-    };
-    world.members[3].log(&ask(payment)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], payment).await;
     assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 2);
     world.members[1].sync().await;
     assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 3);
@@ -1866,7 +1864,7 @@ async fn a_cancel_is_backed_whatever_a_move_says_about_the_payment() {
     let state = world.members[0].state().await;
     let sets = &state.change(&change).unwrap().moves;
     assert_eq!((sets.len(), sets[0].approvers.len()), (1, 3));
-    world.members[3].log(&ask(other)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], other).await;
     world.members[1].sync().await;
     assert_eq!(cancel_signatures(&mut world.members[1], other).await, 3);
 }
@@ -2218,6 +2216,7 @@ async fn approve_dishonestly(member: &mut Member, id: TxId) -> VaultEvent {
     )
     .unwrap();
     VaultEvent::Approval {
+        record: logged.record,
         approval: theirs.encode(),
         cancel: None,
         at: NOW,
@@ -2993,43 +2992,314 @@ async fn payments_from_before_a_change_stay_known_to_those_who_stayed() {
     assert_eq!(newcomer.paid_before, []);
 }
 
+impl Newcomer {
+    async fn say(&self, name: &str) -> Result<usize, NodeError> {
+        say_my_name(
+            &self.relay,
+            &self.id,
+            &self.invite,
+            &join_dir(self.dir.path(), &self.invite),
+            &self.key(),
+            name,
+            &mut rng(),
+        )
+        .await
+    }
+}
+
+impl Member {
+    async fn names(&mut self, change: [u8; 32]) -> Vec<([u8; 32], String)> {
+        self.at(async |desk| {
+            desk.candidates(&change).await.unwrap();
+            desk.claimed_names(&change).unwrap()
+        })
+        .await
+        .unwrap()
+        .into_iter()
+        .collect()
+    }
+}
+
 #[tokio::test]
-async fn a_new_member_says_their_name_to_those_they_compare_words_with() {
+async fn a_new_members_name_waits_for_the_words_and_reaches_only_the_vaults_signers() {
     let mut world = world((2, 3), 96, None, &[30 * ZEC]).await;
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
     let invite = world.members[0].invite(change).await;
     let joiner = Newcomer::new(&world.relay, &invite, 742);
-    let say = async |name: &str| {
-        say_my_name(
-            &joiner.relay,
-            &joiner.id,
-            &joiner.invite,
-            &join_dir(joiner.dir.path(), &joiner.invite),
-            &joiner.key(),
-            name,
-            &mut rng(),
-        )
-        .await
-    };
-    assert!(say("").await.is_err());
-    assert!(say(&"x".repeat(65)).await.is_err());
+    let stranger = Newcomer::new(&world.relay, &invite, 743);
+    stranger.step("").await.unwrap();
+    assert!(joiner.say("").await.is_err());
+    assert!(joiner.say(&"x".repeat(65)).await.is_err());
     world.compare(change, &[0, 1], &joiner).await;
-    assert_eq!(say("Dana").await.unwrap(), 2);
-    assert_eq!(say("Someone else").await.unwrap(), 2);
-    for member in [0, 1] {
-        let names = world.members[member]
-            .at(async |desk| {
-                desk.candidates(&change).await.unwrap();
-                desk.claimed_names(&change).unwrap()
-            })
-            .await
-            .unwrap();
-        assert_eq!(
-            names.into_iter().collect::<Vec<_>>(),
-            [(joiner.id.public().sig_pk, "Dana".to_owned())]
-        );
+    for _ in 0..2 {
+        stranger.step("").await.unwrap();
+        joiner.step("").await.unwrap();
     }
+    assert!(stranger.words_with(joiner.pk()).await.is_some());
+    assert_eq!(joiner.say("Dana").await.unwrap(), 0);
+    for member in [0, 1] {
+        assert_eq!(world.members[member].names(change).await, []);
+    }
+
+    let words = joiner.words_with(world.members[0].pk()).await.unwrap();
+    let formed_before = joiner.material(&words).await;
+    assert!(formed_before.is_none());
+    assert_eq!(joiner.say("Dana").await.unwrap(), 1);
+    let hers = [(joiner.pk(), "Dana".to_owned())];
+    assert_eq!(world.members[0].names(change).await, hers);
+    assert_eq!(world.members[1].names(change).await, []);
+
+    world.members[0].sync().await;
+    world.members[0].sync().await;
+    world.members[1].sync().await;
+    let material = joiner.material(&words).await.unwrap();
+    assert_eq!(joiner.say("Someone else").await.unwrap(), 2);
+    joiner.ready(&material).await;
+    world.members[0].sync().await;
+    assert_eq!(world.members[0].names(change).await, hers);
+    assert_eq!(
+        world.members[1].names(change).await,
+        [(joiner.pk(), "Someone else".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_strangers_name_never_shows() {
+    let mut world = world((2, 3), 98, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let stranger = Newcomer::new(&world.relay, &invite, 744);
+    for _ in 0..3 {
+        stranger.step("").await.unwrap();
+        world.members[0].sync().await;
+    }
+    let words = stranger.words_with(world.members[0].pk()).await.unwrap();
+    assert!(stranger.material(&words).await.is_none());
+    assert_eq!(stranger.say("Dana").await.unwrap(), 1);
+    assert_eq!(world.members[0].names(change).await, []);
+}
+
+fn start_pairs(dir: &std::path::Path, count: usize) {
+    for peer in 0..count {
+        let pair = dir.join(state_dir::PAIRS).join(format!("{peer:064x}"));
+        std::fs::create_dir_all(&pair).unwrap();
+        std::fs::write(pair.join(state_dir::SAFETY_PIN), []).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn one_change_starts_only_so_many_pairs_and_the_people_it_names_still_compare() {
+    const LEFT: usize = 2;
+    let mut world = world((2, 3), 8, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let crowd_of = async |member: &mut Member| {
+        let views = member
+            .at(async |desk| changes_of(desk).await)
+            .await
+            .unwrap()
+            .unwrap();
+        views[0].crowd
+    };
+    let dana = Newcomer::new(&world.relay, &invite, 15);
+    let old_dir = world.members[1]
+        .files
+        .path()
+        .join(state_dir::CHANGES)
+        .join(hex::encode(change));
+    let dana_dir = join_dir(dana.dir.path(), &invite);
+    for _ in 0..2 {
+        world.members[1].sync().await;
+        dana.step("").await.unwrap();
+    }
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Usual);
+    start_pairs(&old_dir, USUAL_PAIRS);
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Unusual);
+    start_pairs(&old_dir, MOST_PAIRS - LEFT - 1);
+    start_pairs(&dana_dir, MOST_PAIRS - LEFT - 1);
+
+    let strangers: Vec<Newcomer> = (100..105)
+        .map(|seed| Newcomer::new(&world.relay, &invite, seed))
+        .collect();
+    for _ in 0..3 {
+        for one in strangers.iter().chain([&dana]) {
+            one.step("").await.unwrap();
+        }
+        world.members[0].sync().await;
+        world.members[1].sync().await;
+        crowd_of(&mut world.members[1]).await;
+    }
+    let old = world.members[1].pk();
+    let mut with_old = 0;
+    let mut with_dana = 0;
+    for one in &strangers {
+        with_old += usize::from(one.words_with(old).await.is_some());
+        with_dana += usize::from(one.words_with(dana.pk()).await.is_some());
+    }
+    assert!((1..=LEFT + 1).contains(&with_old), "{with_old}");
+    assert!(with_dana <= LEFT + 1, "{with_dana}");
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Full);
+    assert_eq!(crowd(&dana_dir).unwrap(), Crowd::Full);
+
+    let late = Newcomer::new(&world.relay, &invite, 16);
+    for _ in 0..3 {
+        late.step("").await.unwrap();
+        world.members[0].sync().await;
+        world.members[1].sync().await;
+        crowd_of(&mut world.members[1]).await;
+    }
+    assert_eq!(late.words_with(old).await, None);
+    world.compare(change, &[0], &late).await;
+    let words = late.words_with(world.members[0].pk()).await.unwrap();
+    assert_eq!(words.split(' ').count(), PAIR_WORDS);
+    late.step(&words).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].sync().await;
+    for _ in 0..3 {
+        crowd_of(&mut world.members[1]).await;
+        late.step(&words).await.unwrap();
+    }
+    let named = world.members[1].words_with(change, late.pk()).await;
+    assert!(named.is_some());
+    assert_eq!(late.words_with(old).await, named);
+}
+
+#[tokio::test]
+async fn a_pair_that_never_finishes_is_told_from_a_phone_that_never_opened() {
+    let mut world = world((2, 3), 13, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 17);
+    let silent = Newcomer::new(&world.relay, &invite, 18);
+    let has_started = async |member: &mut Member, who: [u8; 32]| {
+        let candidates = member
+            .at(async |desk| desk.candidates(&change).await)
+            .await
+            .unwrap()
+            .unwrap();
+        let one = candidates
+            .into_iter()
+            .find(|one| one.identity.sig_pk == who)
+            .unwrap();
+        assert!(one.compared.is_none());
+        one.has_started
+    };
+    world
+        .relay
+        .join(&silent.id, invite.room, invite.join_token)
+        .await
+        .unwrap();
+    assert!(!has_started(&mut world.members[1], silent.pk()).await);
+    joiner.step("").await.unwrap();
+    for _ in 0..2 {
+        assert!(has_started(&mut world.members[1], joiner.pk()).await);
+        assert!(!has_started(&mut world.members[1], silent.pk()).await);
+    }
+    let JoinProgress::Waiting { words, .. } = joiner.step("").await.unwrap() else {
+        panic!("not formed yet");
+    };
+    let with = |who: [u8; 32]| words.iter().find(|one| one.peer == who).unwrap().clone();
+    let old = with(world.members[1].pk());
+    assert!(old.has_started && old.words.is_some());
+    let unopened = with(silent.pk());
+    assert!(!unopened.has_started && unopened.words.is_none());
+}
+
+async fn a_server_that_stops_here(member: &Member) -> RelayClient {
+    let server = start_relay_with(zafe_relay::Relay::new()).await;
+    let client = server
+        .clone()
+        .with_log_cache(member.relay.log_cache().cloned());
+    let ids = member.material.ids();
+    node::reseed_relay(&client, &member.id, ids, &member.material.log_key())
+        .await
+        .unwrap();
+    server
+}
+
+async fn address_left(member: &mut Member) -> Option<TxId> {
+    member
+        .at(async |desk| Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap()
+        .address_left
+}
+
+#[tokio::test]
+async fn an_old_backup_on_a_server_that_hides_the_change_learns_its_address_was_left() {
+    let mut world = world((2, 3), 9, None, &[30 * ZEC]).await;
+    let oldest = world.members[1].material.clone();
+    world.members[1].state().await;
+    let before_it = a_server_that_stops_here(&world.members[1]).await;
+    let (change, joiner, material) = world.replace_the_third(11).await;
+    world.members[1].state().await;
+    let formed = Member {
+        relay: world.members[1].relay.clone(),
+        id: Identity::from_seeds(world.members[1].id.seeds().clone()),
+        material: oldest.clone(),
+        files: files_in(&world.members[1].dir, &world.members[1].id, &oldest),
+        chain: world.chain.clone(),
+        dir: tempfile::tempdir().unwrap(),
+        now: NOW,
+    };
+    let once_formed = a_server_that_stops_here(&formed).await;
+    let id = || Identity::from_seeds(formed.id.seeds().clone());
+    let mut hidden = [
+        Member::new(&before_it, id(), oldest.clone(), &world.chain),
+        Member::new(&once_formed, id(), oldest.clone(), &world.chain),
+    ];
+    for restored in &mut hidden {
+        assert_eq!(address_left(restored).await, None);
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    for restored in &mut hidden {
+        assert!(address_left(restored).await.is_some());
+        assert_eq!(restored.total().await, 0);
+    }
+    let mut honest = Member::new(&world.relay, id(), oldest, &world.chain);
+    assert_eq!(address_left(&mut honest).await, None);
+    assert_eq!(address_left(&mut world.members[2]).await, None);
+    assert!(world.members[0].follow().await.unwrap());
+    assert_eq!(address_left(&mut world.members[0]).await, None);
+    let mut dana = joiner.settle(material, &world.chain);
+    assert_eq!(address_left(&mut dana).await, None);
+}
+
+#[tokio::test]
+async fn the_oldest_backup_follows_two_changes_to_the_address_in_use() {
+    let mut world = world((2, 3), 9, None, &[30 * ZEC]).await;
+    let oldest = world.members[1].material.clone();
+    let (change, joiner, material) = world.replace_the_third(11).await;
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert!(world.members[1].follow().await.unwrap());
+    world.members[2] = joiner.settle(material, &world.chain);
+    for member in &mut world.members {
+        member.sync().await;
+    }
+    let (second, _, last) = world.replace_the_third(12).await;
+    world.members[0].approve_change(second).await.unwrap();
+    world.members[1].approve_change(second).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    let id = Identity::from_seeds(world.members[1].id.seeds().clone());
+    let mut restored = Member::new(&world.relay, id, oldest, &world.chain);
+    assert!(matches!(restored.pay(ZEC).await, Err(PayError::Moved)));
+    assert!(restored.follow().await.unwrap());
+    assert!(restored.follow().await.unwrap());
+    assert!(!restored.follow().await.unwrap());
+    assert_eq!(next_address(&restored.material), next_address(&last));
+    assert_eq!(address_left(&mut restored).await, None);
 }
 
 #[tokio::test]
@@ -3163,7 +3433,7 @@ async fn two_leavers_cancel_a_payment_they_approved_and_the_change_still_happens
     else {
         panic!("the move waits");
     };
-    world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], theirs).await;
     world.members[0].sync().await;
     world.members[1].sync().await;
     world.chain.mine(1);
@@ -3331,10 +3601,147 @@ enum ForgedMessage {
     },
 }
 
+async fn send_forged(
+    world: &World,
+    from: usize,
+    change: [u8; 32],
+    joiner: &Newcomer,
+    message: &ForgedMessage,
+) {
+    use zafe_core::pq::PqKeys;
+    use zafe_proto::{version, Envelope, Format, Kind};
+    let from = &world.members[from];
+    let plain = version::encode(Format::ChangeMessage, message).unwrap();
+    let context = [
+        b"Zafe change message v1".as_slice(),
+        &change,
+        &from.pk(),
+        &joiner.pk(),
+    ]
+    .concat();
+    let sealed = PqKeys::derive(joiner.id.seeds())
+        .public()
+        .seal(&context, &plain, &mut rng());
+    let seq = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_micros() as u64
+        + 1_000_000_000;
+    let envelope = Envelope::sealed(
+        &from.id,
+        joiner.id.public(),
+        joiner.invite.room,
+        seq,
+        Kind::Change,
+        &sealed,
+        &mut rng(),
+    )
+    .unwrap();
+    world.relay.send(&from.id, &envelope).await.unwrap();
+}
+
+fn swap_a_key(descriptor: &mut zafe_core::vault::VaultDescriptor, member: [u8; 32]) {
+    let honest = descriptor.vault().unwrap();
+    let place = descriptor
+        .members
+        .iter()
+        .position(|one| one.identity.sig_pk == member)
+        .unwrap();
+    descriptor.members[place].keys.key.0[39] ^= 1;
+    assert!(descriptor.vault().is_err(), "the commitment is another");
+    let keys = descriptor.members.iter().map(|one| one.keys.member_key());
+    let swapped = Vault::new(
+        NetworkType::Regtest,
+        descriptor.set,
+        honest.required(),
+        keys.collect(),
+    )
+    .unwrap();
+    assert_eq!(swapped.policy_id(), honest.policy_id());
+    descriptor.commitment = swapped.commitment_bytes();
+    assert!(descriptor.vault().is_ok());
+}
+
+#[tokio::test]
+async fn a_new_member_refuses_the_new_vault_with_a_swapped_key() {
+    let mut world = world((2, 3), 206, None, &[]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 743);
+    world.compare(change, &[0, 1], &joiner).await;
+    world.members[0].sync().await;
+    world.members[1].save_next(change).await.unwrap();
+    let state = world.members[1].state().await;
+    let logged = state.change(&change).unwrap().clone();
+    let formed = logged.formed.unwrap();
+    let key = world.members[1].material.next.as_ref().unwrap().log_key();
+    let message = |descriptor: &zafe_core::vault::VaultDescriptor| ForgedMessage::Formed {
+        terms: logged.terms.clone(),
+        descriptor: Box::new(descriptor.clone()),
+        log_key_epoch: key.epoch,
+        log_key: *key.as_bytes(),
+        create_token: None,
+        vouch: formed.vouch.clone(),
+    };
+    let words = joiner.words_with(world.members[0].pk()).await.unwrap();
+    for member in [world.members[0].pk(), joiner.pk()] {
+        let mut swapped = formed.descriptor.clone();
+        swap_a_key(&mut swapped, member);
+        send_forged(&world, 1, change, &joiner, &message(&swapped)).await;
+        assert!(joiner.material(&words).await.is_none());
+    }
+    send_forged(&world, 1, change, &joiner, &message(&formed.descriptor)).await;
+    let taken = joiner.material(&words).await.unwrap();
+    assert_eq!(taken.descriptor, formed.descriptor);
+}
+
+#[tokio::test]
+async fn staying_members_refuse_a_new_vault_with_a_swapped_key() {
+    let mut world = world((2, 3), 207, None, &[]).await;
+    let (change, ..) = world.replace_the_third(744).await;
+    let (chain, state) = {
+        let member = &world.members[1];
+        load_state(&member.relay, &member.id, &member.material)
+            .await
+            .unwrap()
+    };
+    let formed = state.change(&change).unwrap().formed.clone().unwrap();
+    let key = world.members[1].material.log_key();
+    let is_the_forming = |event: &VaultEvent| matches!(event, VaultEvent::ChangeJoined { .. });
+    let (index, event) = chain
+        .entries()
+        .iter()
+        .map(|entry| VaultEvent::from_bytes(&entry.decrypt(&key).unwrap()).unwrap())
+        .enumerate()
+        .find(|(_, event)| is_the_forming(event))
+        .unwrap();
+    let before = VaultState::replay(&chain.entries()[..index], &key).unwrap();
+    let proposer = world.members[0].pk();
+    before.check(proposer, &event).unwrap();
+    for ahead in [false, true] {
+        let mut swapped = event.clone();
+        let VaultEvent::ChangeJoined { joiners, .. } = &mut swapped else {
+            unreachable!();
+        };
+        match ahead {
+            false => joiners[0].keys.key.0[39] ^= 1,
+            true => joiners[0].keys.ahead[0].0[39] ^= 1,
+        }
+        let (built, hash, _) = before.next_vault(0, &change, joiners).unwrap();
+        assert_eq!(built.policy_id, formed.descriptor.policy_id);
+        assert_ne!(hash, formed.vault_hash);
+        assert!(matches!(
+            before.check(proposer, &swapped),
+            Err(VaultError::BadChange(_, why)) if why == "the proposer didn't sign the new vault"
+        ));
+    }
+}
+
 #[tokio::test]
 async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
     use zafe_core::{member_keys::KeyRecord, pq::PqKeys, vault::MemberInfo};
-    use zafe_proto::{version, Envelope, Format, Kind, LogEntry, LogKey};
+    use zafe_proto::{LogEntry, LogKey};
     let mut world = world((2, 3), 205, None, &[30 * ZEC]).await;
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
@@ -3379,7 +3786,8 @@ async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
         proposal_expiry_blocks: old.proposal_expiry_blocks,
         epoch: old.epoch + 1,
         set,
-        policy_hash: theirs.policy_hash(),
+        policy_id: theirs.policy_id(),
+        commitment: theirs.commitment_bytes(),
         policy: logged.terms.policy,
         previous: Some(state.vault_hash),
         earlier: vec![state.vault.policy_bytes()],
@@ -3432,33 +3840,7 @@ async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
             .sign(&descriptor.signing_message().unwrap())
             .to_vec(),
     };
-    let plain = version::encode(Format::ChangeMessage, &message).unwrap();
-    let context = [
-        b"Zafe change message v1".as_slice(),
-        &change,
-        &dishonest.pk(),
-        &joiner.pk(),
-    ]
-    .concat();
-    let sealed = PqKeys::derive(joiner.id.seeds())
-        .public()
-        .seal(&context, &plain, &mut rng());
-    let seq = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_micros() as u64
-        + 1_000_000_000;
-    let envelope = Envelope::sealed(
-        &dishonest.id,
-        joiner.id.public(),
-        invite.room,
-        seq,
-        Kind::Change,
-        &sealed,
-        &mut rng(),
-    )
-    .unwrap();
-    world.relay.send(&dishonest.id, &envelope).await.unwrap();
+    send_forged(&world, 2, change, &joiner, &message).await;
     let words = joiner.words_with(world.members[0].pk()).await.unwrap();
     let taken = joiner.material(&words).await;
     assert!(
@@ -3525,7 +3907,7 @@ async fn two_leavers_in(mut world: World) -> TwoLeavers {
         panic!("the move waits");
     };
     for id in [alone, later] {
-        world.members[3].log(&ask_to_cancel(id)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], id).await;
     }
     TwoLeavers {
         world,
@@ -3921,6 +4303,7 @@ async fn approve_with_other_software(member: &mut Member, id: TxId, amount: u64)
     )
     .unwrap();
     let event = VaultEvent::Approval {
+        record: logged.record,
         approval: both.payment.encode(),
         cancel: Some(both.cancel.encode()),
         at: NOW,
@@ -4293,7 +4676,7 @@ async fn review3_two_leavers_cant_keep_every_set_from_its_last_approval() {
         }
         let theirs = waits_as_short_as_it_can(&mut world.members[3], ZEC).await;
         approve_with_other_software(&mut world.members[4], theirs, ZEC).await;
-        world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[4], theirs).await;
         seen.push("their payment and its cancel".into());
     }
     panic!(
@@ -4333,7 +4716,7 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
     let mut taps = 0;
     for round in 0..3 {
         let theirs = world.members[3].pay(15 * ZEC).await.unwrap();
-        world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], theirs).await;
         let held_up = world.members[0].approve_change(change).await;
         assert!(
             matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments() == [theirs]),
@@ -4367,7 +4750,7 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
             }
         }
         let theirs = logged.unwrap();
-        world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], theirs).await;
         for member in &mut world.members[0..3] {
             member.sync().await;
         }
@@ -4402,7 +4785,7 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
     let wanted = world.members[0].propose(&three, 0, 2).await.unwrap();
     agree(&mut world, wanted, &[0, 1]).await;
     let theirs = world.members[4].pay(15 * ZEC).await.unwrap();
-    world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[4], theirs).await;
     assert!(matches!(
         world.members[0].approve_change(wanted).await,
         Err(PayError::PaymentsInTheWay(_))
@@ -4426,10 +4809,7 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
             again = their_payment(&mut world.members[4], 11 * ZEC, coin).await;
         }
     }
-    world.members[4]
-        .log(&ask_to_cancel(again.unwrap()))
-        .await
-        .unwrap();
+    ask_to_cancel(&mut world.members[4], again.unwrap()).await;
     for member in &mut world.members[0..4] {
         member.sync().await;
     }
@@ -4842,6 +5222,7 @@ async fn their_approval(member: &mut Member, id: TxId) -> Option<()> {
     )
     .ok()?;
     let event = VaultEvent::Approval {
+        record: logged.record,
         approval: both.payment.encode(),
         cancel: Some(both.cancel.encode()),
         at: NOW,
@@ -5737,7 +6118,7 @@ async fn review4_one_cancel_takes_one_coin_out_of_a_set_a_leaver_logged() {
     else {
         panic!("the move waits");
     };
-    world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[4], theirs).await;
     for member in &mut world.members[0..3] {
         member.sync().await;
     }
@@ -6658,3 +7039,20 @@ async fn a_flood_of_small_coins_slows_nothing_and_stops_no_change() {
         ChangeStatus::Approved { .. }
     ));
 }
+
+#[path = "log_records/relogged.rs"]
+mod relogged;
+
+#[path = "log_records/flood.rs"]
+mod flood;
+
+#[path = "log_records/false_cancel.rs"]
+mod false_cancel;
+#[path = "log_records/false_move.rs"]
+mod false_move;
+
+#[path = "log_records/any_entry.rs"]
+mod any_entry;
+
+#[path = "log_records/declined.rs"]
+mod declined;

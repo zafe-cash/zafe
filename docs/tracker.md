@@ -29,6 +29,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 7 (2026-12-25): a stranger's coin that carries our script, cancels under a wrong clock or
       height, false ways out, the limit under old heights, paying again after "Expired". Rules in `spec.md`
       "What strangers can put on the chain" and "Cancelling"; `tests/pay.rs` has seeded runs aimed at each.
+- [x] Review round 8, people (2026-12-25): six words per pair and at most 256 pairs, names after the words, the
+      move's create token under ML-KEM, one strength check for typed passphrases and the computer's password, a
+      warning on Receive when the money left for an unknown address. Sums in `docs/member-changes.md` "Odds".
+- [ ] Linked computers: drafts and the names synced to the computer are sealed to X25519 only
+      (`LinkMessage::{Draft, Sync}`), so someone who records them now could read them with a quantum computer
+      later. Seal them under ML-KEM like the link's material.
+- [ ] The computer's Receive page and its word pages need the round 8 facts: `addressLeftProvider`,
+      `hasStarted`, `crowd`.
+- [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
+      hides the change still offers the old address.
 - [x] Screens for round 7 (2026-12-25): why a cancel hasn't gone out, how long an expired payment still counts
       to the limit (`may_go_out_until_height`), the server is busy, and transactions set aside (the last line
       of Activity). An expired payment holds no money: only the limit still counts it.
@@ -41,6 +51,30 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
       transactions. Read in pages by height instead of one answer.
+- [x] Hardening of the server and linked computers (2026-12-25): bounded inbox reads, silence kept from the first
+      sync, no plain http to another machine, IPv6 clients counted by /64, short refusals.
+- [x] Hardening, second round (2026-12-25): signed requests name their route and server (`ZAFE_RELAY_NAMES`),
+      "no news" after 3 synced days even when a server refuses the notes, a damaged log copy is said and read
+      again after a check, a linking computer reads at most 16 mailboxes, no vault names in the system log.
+- [x] The new server's Compose file (`infra/relay/bonsai/`) sets `ZAFE_RELAY_NAMES` to its address before it
+      is deployed: without it every app gets 421.
+- [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
+      them; the chain's history is read in ranges and the old copy serves meanwhile.
+      [log-records.md](log-records.md); tests in `tests/log_records/`.
+- [ ] Screens for round 8: say when the history is behind (`ChainView::read_to` below `server_height`), and
+      show progress while a new phone reads a large one (`ChainError::StillReading`), and say when a
+      full check doesn't finish (`ChainView::unchecked`), with another server as the way out. `Overview` and
+      the bridge don't carry these yet, so nobody is told today.
+- [ ] *(check)* Only a payment to someone else keeps its coins held while the phone hasn't read up to its expiry
+      (`Facts::may_have_run_out`). For a move, combined coins and late coins, a server that gives heights but not
+      the new blocks for more than 30 blocks past the expiry makes the coins look free, and `Facts::fate` calls
+      such a move over at its expiry without a margin. It clears once the blocks are read; use `read_to` there too.
+- [ ] A cancel waits at most 40 s for the vault's server and then 40 s for the Zcash server: 80 s when both hang.
+- [x] A history that can't be checked no longer silences the background check (2026-12-26): money that left the
+      vault's addresses on chain is told at once, never as approved or not, and after 3 days of failed checks
+      (days without a connection don't count) one notice says Zafe can't check the vault. Both open Status.
+- [ ] While a history can't be read, a finished member change looks like money that left: the new address is
+      only in the history. The notice stays true for the old address.
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
@@ -61,7 +95,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       Reopen if a real phone misses the two-day window.
 - [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
       stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
-      never deleted; no "decline" for a change.
+      never deleted.
+- [x] A member can decline a change of signers or of the limit (2026-12-26, core, CLI, bridge): others see who and
+      when, nothing is blocked ([member-changes.md](member-changes.md)). Tests: `tests/log_records/declined.rs`.
+- [ ] Screens for it: Decline on a change, who declined before Approve, a notice
+      (`MemberChangeInfo.declined`, `PolicyChangeInfo.declined`, `decline_member_change`, `decline_policy_change`).
 - [x] Decided 2026-12-24: members who left don't help move late coins. A change that keeps fewer than the
       old k members is refused while a payment with k approvals could still go out
       ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money
@@ -163,6 +201,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
   - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
         phone that proposes knows, the others are asked to check by the words.
   - [ ] Names don't cross during setup, so codes can only be named on this phone.
+- [x] Fifth review of the phone screens and the shared half of the second computer review (2026-12-26, branch
+      `bonsai-phone4`): why a cancel didn't get out is sorted in Rust (`NotSentBecause`), no copyable address
+      where money isn't safe, Home says what is tied up, the last day of an approved payment nobody sent.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
@@ -182,7 +223,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] No alert when a server is down or its disk fills up, for either server.
 - [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
       ths#479.
-- [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
+- [ ] Waits on others: the Bonsai audit. Useful: librustzcash#3783, and a `zcash_keys` release with #3777 (merged) and
+      #3852 (open), which replaces our own ZIP 48 policy encoding and identifier (`zafe-bonsai/src/vault.rs`). Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
 
 ## Now: relay moves (merged 2026-10-27)
 
@@ -434,6 +476,8 @@ Never checked on a real phone:
 - [ ] Launcher icon (themed), splash and notification tint.
 
 ## iOS (never built)
+- [ ] **Needed before an iOS release (macOS too):** keep the vault files and the log out of iCloud, device and Time Machine
+      backups (`isExcludedFromBackup` on `ZafePaths`' folders). Nothing sets it yet; Android's backup is off.
 
 - [ ] Build and run at all.
 - [ ] Associated Domains (`applinks:<host>`) and the team's app ID in the AASA
@@ -480,6 +524,21 @@ Never checked on a real phone:
       `sync::run` repeating "rewinding to h-10" forever when `truncate_to_height` is a
       no-op. Drafts for the user's review first.
 
+- [ ] ZIP 48 text ([zips#1590](https://github.com/zcash/zips/pull/1590), merged 2026-12-22): three remarks, a
+      draft for the user's review, not posted.
+      1. **The version byte.** The policy file got a new field (`start`) but its version is still 1. A reader
+         can't tell an old file from a new one by its version, only by failing to parse it: the old count is
+         read as `start`. Proposal: make this layout version 2, or say that version 1 was never used before
+         the change.
+      2. **The agreed order.** Cosigners must be listed "in an agreed order", and the identifier depends on it,
+         but the text doesn't say how to agree. Two wallets that list the same people differently show
+         different identifiers for one policy. Proposal: name a default order that every wallet can work out.
+         Zafe sorts by the members' first public keys. The cost: the identifier covers no keys, so an order
+         by key makes it depend on them a little; sorting by seed fingerprint would avoid that.
+      3. **The commitment as a MUST.** Two setups with the same identifier can hold different keys, because the
+         identifier covers none. Only the address commitment shows a swapped key, and comparing it is a
+         SHOULD. Proposal: at setup, before the first address is shown, every cosigner MUST compare the
+         commitment (all 32 bytes).
 - [ ] ZIP 321 link security (zodl-project#60): proposal posted 2026-10-04
       (https://github.com/zodl-inc/zodl-project/issues/60#issuecomment-5982699354);
       nothing built until they answer.

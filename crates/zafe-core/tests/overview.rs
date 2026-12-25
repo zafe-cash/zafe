@@ -532,9 +532,7 @@ async fn a_proposed_payment_is_never_reported_as_failed() {
     assert_eq!(world.members[2].stage(id).await, Stage::Sending);
 }
 
-#[tokio::test]
-async fn a_spend_the_log_never_saw_is_reported() {
-    let mut world = world(6, regtest_terms()).await;
+async fn spend_outside_the_log(world: &mut World, tries: Vec<PayeeTerms>) -> TxId {
     let coins = world.members[0]
         .at(async |desk| desk.chain().history.coins_of(0))
         .await;
@@ -545,18 +543,24 @@ async fn a_spend_the_log_never_saw_is_reported() {
         time_secs: NOW,
     };
     let window = 24_192;
-    let payees = [Payee {
-        address: payee(ZEC).address,
-        amount: ZEC,
-        memo: None,
-    }];
     let timing = Timing {
         tip,
         window,
         delay: None,
     };
-    let proposal =
-        propose_payment(&chain, &vault, &[], &coins, &payees, &timing, &mut zrng()).unwrap();
+    let (payees, proposal) = tries
+        .into_iter()
+        .find_map(|to| {
+            let payees = [Payee {
+                address: to.address,
+                amount: to.amount,
+                memo: None,
+            }];
+            let proposal =
+                propose_payment(&chain, &vault, &[], &coins, &payees, &timing, &mut zrng());
+            Some((payees, proposal.ok()?))
+        })
+        .unwrap();
     let approvals: Vec<_> = world.members[..2]
         .iter()
         .map(|member| {
@@ -585,15 +589,23 @@ async fn a_spend_the_log_never_saw_is_reported() {
     let finished = finish(&pczt, &vault, &approvals, None, &mut zrng()).unwrap();
     world.chain.send(&finished.bytes).await.unwrap();
     world.chain.mine(1);
+    finished.id
+}
+
+#[tokio::test]
+async fn a_spend_the_log_never_saw_is_reported() {
+    let mut world = world(6, regtest_terms()).await;
+    let spent = spend_outside_the_log(&mut world, vec![payee(ZEC)]).await;
     let seen = world.members[2].overview().await;
     let [spend] = &seen.unapproved[..] else {
         panic!("one spend nobody approved: {:?}", seen.unapproved);
     };
-    assert_eq!((spend.id, spend.facts.height), (finished.id, START + 2));
+    assert_eq!((spend.id, spend.facts.height), (spent, START + 2));
+    assert_eq!(seen.address_left, None);
     let [(Some(paid), ZEC)] = &spend.paid_out.public[..] else {
         panic!("{:?}", spend.paid_out);
     };
-    assert_eq!(*paid, payees[0].address);
+    assert_eq!(*paid, payee(ZEC).address);
     assert_eq!(judged(&seen, paid).known, None);
     assert!(seen
         .payees
@@ -744,6 +756,21 @@ fn asked(addresses: &[&str]) -> Vec<PayeeTerms> {
         .collect()
 }
 
+async fn another_vaults_address() -> String {
+    let (_, _, materials) = common::relay_vault::vault(2, 3).await;
+    materials[0].descriptor.vault().unwrap().address()
+}
+
+fn everything_to(address: &str) -> Vec<PayeeTerms> {
+    (1..=30)
+        .map(|fee| PayeeTerms {
+            address: address.to_owned(),
+            amount: 50 * ZEC - fee * 1_000,
+            memo: Vec::new(),
+        })
+        .collect()
+}
+
 #[tokio::test]
 async fn recipients_of_one_payment_are_judged_beside_each_other_not_as_another_payment() {
     let mut world = world(42, regtest_terms()).await;
@@ -827,4 +854,61 @@ async fn every_spelling_the_vault_paid_is_compared() {
         panic!("the first spelling");
     };
     assert_eq!((real.address.text, real.times), (first, 2));
+}
+
+#[tokio::test]
+async fn an_address_is_left_when_all_its_coins_go_to_a_vault_the_log_never_named() {
+    let mut world = world(31, regtest_terms()).await;
+    let elsewhere = another_vaults_address().await;
+    let address = world.members[0]
+        .material
+        .descriptor
+        .vault()
+        .unwrap()
+        .address();
+    assert_eq!(world.members[2].overview().await.address_left, None);
+    let left = spend_outside_the_log(&mut world, everything_to(&elsewhere)).await;
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.balance.total, 0);
+    assert_eq!(seen.address_left, Some(left));
+
+    world.chain.fund(&address, &[5 * ZEC]);
+    world.chain.mine(1);
+    assert_eq!(world.members[2].overview().await.address_left, Some(left));
+
+    let id = world.members[0].pay(ZEC).await;
+    world.members[1].approve(id).await;
+    world.members[2]
+        .at(async |desk| desk.sync(&mut rng()).await.unwrap())
+        .await;
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    assert_eq!(seen.address_left, None);
+}
+
+#[tokio::test]
+async fn a_payment_of_everything_the_signers_approved_leaves_no_address() {
+    let mut world = world(32, regtest_terms()).await;
+    let elsewhere = another_vaults_address().await;
+    let mut paid = None;
+    for to in everything_to(&elsewhere) {
+        let tried = world.members[0]
+            .at(async |desk| desk.pay(vec![to], &mut rng()).await)
+            .await;
+        if let Ok((id, _)) = tried {
+            paid = Some(id);
+            break;
+        }
+    }
+    let id = paid.unwrap();
+    world.members[1].approve(id).await;
+    world.members[2]
+        .at(async |desk| desk.sync(&mut rng()).await.unwrap())
+        .await;
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.balance.total, 0);
+    assert_eq!(seen.payment(&id).unwrap().stage, Stage::Sent);
+    assert_eq!((seen.address_left, seen.unapproved), (None, Vec::new()));
 }

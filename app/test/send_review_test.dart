@@ -104,9 +104,13 @@ void main() {
       items: [pay('rv', amount: 15, author: ravi, waits: false)],
     );
     final shown = shownText(tester);
-    expect(shown, contains('Only one can go out'));
-    expect(shown, contains('If Ravi\'s 15'));
-    expect(shown, contains('goes out first, this one is dropped.'));
+    expect(shown, contains('Only one can go out: this or Ravi\'s 15'));
+    expect(
+      shown,
+      contains(
+        'Whichever goes out first wins, and the other must be proposed again.',
+      ),
+    );
   });
 
   testWidgets('refused while the last payment is cancelling', (tester) async {

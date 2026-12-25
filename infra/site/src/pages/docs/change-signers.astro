@@ -12,7 +12,7 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>Propose the change</h2>
   <ol class="doc-steps">
-    <li>Open <strong>Signers</strong>. Tap a signer, then <strong>Lost or new phone</strong> if the same person needs a new phone, or <strong>Replace</strong> or <strong>Remove</strong>. Or tap <strong>Add a signer</strong>.</li>
+    <li>Open <strong>Signers</strong>. Tap a signer, then <strong>Lost or new device</strong> if the same person needs a new device, or <strong>Replace</strong> or <strong>Remove</strong>. Or tap <strong>Add a signer</strong>.</li>
     <li>Set how many signers it takes to send. The page says what else changes and warns if anything is in the way.</li>
     <li>Tap <strong>Propose</strong>, or <strong>Propose and invite</strong> when someone joins. Send the invite only to the new signer.</li>
   </ol>
@@ -21,14 +21,14 @@ import Doc from '../../layouts/Doc.astro';
   <ol class="doc-steps">
     <li>When someone joined, tap <strong>Compare safety words</strong>. Call them. They read you the words under your code. Tap <strong>We read them out. They match.</strong> only if they are the same. Then give them a name.</li>
     <li>Tap <strong>Back up now</strong> and save the new backup. The vault has new keys.</li>
-    <li>Check who will control the money and tap <strong>Approve the new signer</strong> or <strong>Approve the change</strong>. Not ready? <strong>Not now</strong> stays on your phone, and Zafe asks again when another signer acts or on the last day. To say no, don’t approve, and call the signer who asked: Zafe doesn’t tell the others.</li>
+    <li>Check who will control the money and tap <strong>Approve the new signer</strong> or <strong>Approve the change</strong>. Not ready? <strong>Not now</strong> stays on your phone, and Zafe asks again when another signer acts or on the last day. To say no, don’t approve, and tap <strong>Warn the others</strong> to write to them. The page says how many approvals are left and who to call first.</li>
     <li>After the move, tap <strong>Switch to the new address</strong>. Until then you can’t pay. <strong>Activity</strong> keeps the payments you made before.</li>
   </ol>
 
   <h2>The new signer</h2>
   <ol class="doc-steps">
     <li>Open the invite and tap <strong>Join vault</strong>.</li>
-    <li>Call the signer who invited you and read your safety words to them. If theirs are the same, tap <strong>We read them out. They match.</strong> The other signers call you too: read each the words under their code.</li>
+    <li>Call the person who sent you the invite. They read their code, then you read your safety words. If theirs are the same, tap <strong>We read them out. They match.</strong> When another signer calls, ask for the code on their screen and read them the words under it.</li>
     <li>On Home, under <strong>Save your backup to finish joining</strong>, tap <strong>Back up now</strong>.</li>
     <li>Home says <strong>You’re not a signer yet</strong> in place of the balance until the signers have approved and the money has moved. You can’t pay or see the address before that; then Zafe tells you. Keep Zafe open while they compare words.</li>
   </ol>
@@ -39,10 +39,10 @@ import Doc from '../../layouts/Doc.astro';
     <div><dt><strong>Before it can be approved</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, or tap <strong>Combine the small amounts</strong>.</dd></div>
     <div><dt>A signer who is leaving keeps holding it up</dt><dd>Remove that signer alone first, then make the change you wanted.</dd></div>
     <div><dt>It was approved by mistake</dt><dd>Tap <strong>Ask to cancel the change</strong> on the page before the move. It takes as many signers as a payment, and one signer alone can’t stop it, so tell them. While it waits for approvals, the page says so first.</dd></div>
-    <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. You can still approve without it, but then nobody can move that money in Zafe.</dd></div>
+    <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. The button beside it names the amount you leave behind: nobody can move that money in Zafe.</dd></div>
     <div><dt>A payment was still open when the vault moved</dt><dd>It is marked “from the old address”. If it had its approvals, it still goes out by itself; <strong>Cancel for everyone</strong> works as before. If not, nobody can approve it any more: propose it again.</dd></div>
     <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, nobody can move it in Zafe.</dd></div>
     <div><dt><strong>Before a signer change</strong></dt><dd>An earlier payment whose approvals and payee aren’t on this phone, because you joined or restored the vault after it. <strong>Activity</strong> shows its amount and date.</dd></div>
-    <div><dt>You were removed</dt><dd>The page says who asked. If enough signers stayed, the others don’t need your key any more. If too few stayed to move money at the old address, your key still counts there: keep its backup. Then tap <strong>Remove from this phone</strong>.</dd></div>
+    <div><dt>You were removed</dt><dd>The page says who asked. If enough signers stayed, the others don’t need your key any more. If too few stayed to move money at the old address, your key still counts there: tap <strong>Back up first</strong> and keep the backup. Then tap <strong>Remove from this phone</strong>.</dd></div>
   </dl>
 </Doc>

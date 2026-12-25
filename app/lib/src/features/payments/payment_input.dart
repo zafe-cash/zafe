@@ -11,13 +11,14 @@ import '../../rust/api/vault_ops.dart' as rust;
 import 'payment_page.dart' show policyNowProvider;
 import '../proposals/proposal_status.dart' show proposalClosed;
 import 'payee_words.dart';
+import 'cancel_words.dart';
 import 'payment_page_model.dart';
 
 PaymentPageInput paymentInputOf(
   WidgetRef ref,
   rust.ProposalInfo p, {
   rust.PaymentQuote? quote,
-  String? cancelFailed,
+  CancelFailure? cancelFailed,
   bool checksPayees = false,
 }) {
   final vault = ref.watch(vaultProvider);
@@ -39,6 +40,7 @@ PaymentPageInput paymentInputOf(
         : const [],
     hasLimit:
         p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
+    hasReadHistory: proposals.hasReadHistory,
     unapproved: ref
         .watch(unapprovedSpendsProvider)
         .where((s) => s.txid == p.spender?.id)

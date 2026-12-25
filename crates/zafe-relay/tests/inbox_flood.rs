@@ -7,7 +7,9 @@ use http_body_util::BodyExt;
 use rand::{rngs::StdRng, SeedableRng};
 use tower::ServiceExt;
 use zafe_proto::{
-    relay::{join_token_hash, CreateMailbox, Join, PostEnvelope, Seal, Signed},
+    relay::{
+        join_token_hash, CreateMailbox, Join, PostEnvelope, RelayRequest, Seal, ServerName, Signed,
+    },
     Envelope, Identity, Kind, MailboxId,
 };
 use zafe_relay::{quota::Quotas, Relay};
@@ -15,13 +17,16 @@ use zafe_relay::{quota::Quotas, Relay};
 const MAILBOX: MailboxId = [7; 16];
 const TOKEN: [u8; 32] = [4; 32];
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
     payload: T,
 ) -> StatusCode {
-    let body = Signed::new(who, payload).unwrap().to_bytes().unwrap();
+    let body = Signed::new(who, &ServerName::of("localhost"), payload)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
     let response = app
         .clone()
         .oneshot(Request::post(path).body(Body::from(body)).unwrap())

@@ -5,6 +5,7 @@ use zafe_core::{
     contact::Contact,
     file_key::FileKey,
     link::watch::Computer,
+    node,
     payments::PayError,
     reading::Reading,
     relay_client::RelayClient,
@@ -108,6 +109,25 @@ impl LinkedSeat {
             Some(overview) => Ok(overview),
             None => self.overview(lightwalletd_url),
         }
+    }
+
+    pub fn reload_history(&self) -> Result<(), ZafeError> {
+        let view = &self.view;
+        runtime().block_on(async {
+            let turn = turn(self.key);
+            let _turn = turn.lock().await;
+            forget(&self.key);
+            node::reload_log(
+                &self.relay,
+                &self.me,
+                view.ids(),
+                &view.descriptor,
+                &view.log_key(),
+                now(),
+            )
+            .await
+            .map_err(reading)
+        })
     }
 
     pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {

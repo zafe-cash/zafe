@@ -121,7 +121,7 @@ word on screen.
 | `pay-taken-back` | `Stopped` | Taken back | You took it back / Zafe won't send it. | step `TakenBack`.author; `day(expiry_height)` | proposer: Propose again (quiet) |
 | `pay-waiting` | `Waiting` | Waiting | Goes out Thu, Dec 24 / Any signer can cancel. | `day(sends_at_height)`; fixed | Cancel payment (quiet, pinned) |
 | `pay-cancel-confirm` | tap on Cancel payment | (dialog) | Cancel this payment? / Maya and Ravi see that you asked. It can still go out until the cancel confirms. | fixed; other signers elsewhere | Cancel payment (destructive), Keep it. Layout in 5.9 |
-| `pay-cancel-failed` | `cancel_proposal` returned an error; stage still `Waiting` | Waiting | as `pay-waiting`, plus alert: The cancel wasn't sent / No connection. It still goes out Thu, Dec 24. | the call's `ZafeError`; `day(sends_at_height)` | **Try again** |
+| `pay-cancel-failed` | `cancel_proposal` returned an error; stage still `Waiting` | Waiting | as `pay-waiting`, plus alert: The cancel hasn't gone through / the cause, that the payment still goes out Thu, Dec 24, and who else can stop it. | the call's `ZafeError`; `day(sends_at_height)` | **Try again** |
 | `pay-cancelling-needs-phone` | `Cancelling`, `cancel_signers.len() < threshold` | Cancelling | Waiting for Maya's or Ravi's phone / It signs by itself, usually within 15 minutes. It can still go out Thu, Dec 24. | app: signers not in `cancel_signers` (list elsewhere); count = `threshold − cancel_signers.len()`, also `CancelResult.missing_signatures` right after the tap; `day(sends_at_height)` | Note "Tell them only if it takes longer." and Tell them (quiet, shares a line). If `is_mine`: the note adds "You can propose it again once the cancel confirms." and Propose again, off |
 | `pay-cancelling` | `Cancelling`, enough signatures | Cancelling | Not confirmed yet / It can still go out Thu, Dec 24. | stage; `day(sends_at_height)` | none; `is_mine`: Propose again, off, with "You can propose it again once the cancel confirms, usually within a minute or two." |
 | `pay-cancelled-by-me`, `pay-cancelled-by-other` | `Cancelled`, `canceller` set | Cancelled | It can't go out / Cancelled Dec 23, 14:31. | stage; `P.settled_time_secs` | Propose again (quiet): an ordinary new payment |
@@ -217,7 +217,7 @@ exists for them.
 
 | Line | From |
 |---|---|
-| First of all, a filled red card "Money left without approval / Dec 23, 14:31. Ask Maya and Ravi now." (`home-unapproved`), opening its page: when, block, Tx ID, and the payment it displaced. No amount or payee until core sends them; no promise of a remedy | `unapproved_spends`; the time: `tx_chain_facts(txid).block_time_secs` |
+| First of all, a filled red card "80 TAZ was sent without approval in Zafe / Dec 23, 14:31. Call Maya and Ravi now." (`home-unapproved`), opening its page: when, block, Tx ID, and the payment it displaced. No amount or payee until core sends them; no promise of a remedy | `unapproved_spends`; the time: `tx_chain_facts(txid).block_time_secs` |
 | "Grants" | elsewhere |
 | "Synced" / "Offline" / "Server behind"; the bar beside it has the colour of the word | elsewhere (the app's sync state). "Server behind": app, `B.tip_time_secs` older than the phone's clock by more than a few blocks |
 | Balance "142.3748 ZEC", four decimals | `B.total_zat` |
@@ -401,7 +401,9 @@ unlocked app, and opens the item's page in its vault.
 | The cancel confirms | nobody new | replaces the line above, silently | Nothing left to do |
 | Cancelled, and no signer asked | everyone | A payment was cancelled, but no signer asked for it | Keys may be in the wrong hands |
 | Sent after a cancel or decline | everyone | A cancelled payment went out anyway | Same |
-| Money left without approval | everyone, also on a first look | Money left a vault without approval | Same |
+| Unapproved payment, with the history read | everyone, also on a first look | `kUnapprovedLocked` | Same |
+| Money left while the history can't be checked | everyone, not on a first look | Money left a vault. Open Zafe to check it. | True from the chain alone; whether it was approved isn't known, so it isn't said. Goes away once the history is read |
+| The history couldn't be checked for 3 days this phone was online | everyone, once | Zafe can't check a vault. Open Zafe to see why. | Silence would look like no news. Opens Status |
 | Sent | the proposer; a signer who hadn't approved and never heard of the wait | A payment was sent | They wait for it; the other should know it happened |
 | Approved, due, and this phone couldn't send | the proposer | A payment is approved but not sent | It expires in two days |
 | Declined, out of time, or its money was spent | the proposer | A payment was declined / ran out of time / was not sent | Only they would propose again |
@@ -526,14 +528,13 @@ Renders of the real screens: `ui3/lib-screens/` (same names as `ui3/screens/`; `
   last 24 hours, where the rule shows the hour. The drawings show the day.
 - **Pages with no drawing:** the take-back confirm ("Take back this payment? / Its money is free
   for other payments."), turning the policy off (the request layout with "Propose and approve"),
-  a cancel the network refused ("The cancel wasn't sent / The network refused it." and Try
-  again), a cancel that itself needs approvals ("A cancel is waiting for approvals", opens it),
+  a cancel that didn't get out (`cancel_words.dart`: the cause is sorted in Rust, `NotSentBecause`), a cancel that itself needs approvals ("A cancel is waiting for approvals", opens it),
   sweeps (no payee), several recipients.
 - **Money that left outside Zafe** keeps the line "It can't go out" in the card, and its alert
   doesn't open anything: Home carries the unapproved-spend notice.
 - **Cancelled** offers "Propose again" to every signer, as 5.2 says.
 - **After a fresh review of the build:** the last decline needed asks first; a failed cancel or
-  take back shows "The cancel wasn't sent" on every page and never ticks as done; cancelling a
+  take back shows "The cancel hasn't gone through" on every page and never ticks as done; cancelling a
   payment that didn't wait says it needs k approvals; "Approve instead" reads "Approve and send"
   when it would send; the request always shows its amount, even with Hide amounts on; Review
   enables "Propose and approve" only once the quote is in; lines name a count when more than one

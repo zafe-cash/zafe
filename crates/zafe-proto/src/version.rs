@@ -2,38 +2,38 @@ use serde::{de::DeserializeOwned, Serialize};
 
 pub const ENVELOPE: u16 = 2;
 pub const LOG_ENTRY: u16 = 1;
-pub const VAULT_EVENT: u16 = 15;
-pub const DESCRIPTOR: u16 = 3;
+pub const VAULT_EVENT: u16 = 17;
+pub const DESCRIPTOR: u16 = 4;
 pub const RELAY_API: u16 = 3;
 pub const INVITE: u16 = 4;
 pub const IDENTITY_SEEDS: u16 = 1;
-pub const VAULT_MATERIAL: u16 = 4;
+pub const VAULT_MATERIAL: u16 = 5;
 pub const SAFETY_PIN: u16 = 1;
 pub const SAFETY_SECRET: u16 = 1;
 pub const LOG_CACHE: u16 = 1;
 pub const BACKUP: u16 = 4;
 pub const RELAY_DB: u16 = 11;
 pub const RELAY_STATUS: u16 = 1;
-pub const MOVE_MESSAGE: u16 = 1;
+pub const MOVE_MESSAGE: u16 = 2;
 pub const MOVE_STATE: u16 = 2;
 pub const MOVE_LINK: u16 = 1;
 pub const DESKTOP_SECRETS: u16 = 1;
 pub const LINK_CODE: u16 = 1;
 pub const LINK_MESSAGE: u16 = 1;
-pub const VIEW_MATERIAL: u16 = 3;
+pub const VIEW_MATERIAL: u16 = 4;
 pub const UPDATE_FEED: u16 = 1;
 pub const LINK_PENDING: u16 = 1;
 pub const LINK_READER: u16 = 1;
 pub const SAFETY_REVEAL: u16 = 1;
-pub const SETUP_MESSAGE: u16 = 1;
+pub const SETUP_MESSAGE: u16 = 2;
 pub const SETUP_LOG_KEY: u16 = 1;
-pub const CHAIN_COPY: u16 = 2;
+pub const CHAIN_COPY: u16 = 4;
 pub const CHAIN_CLOCK: u16 = 1;
 pub const READY_PAYMENT: u16 = 1;
 pub const CHANGES_SEEN: u16 = 1;
-pub const CHANGE_MESSAGE: u16 = 1;
+pub const CHANGE_MESSAGE: u16 = 2;
 pub const CHANGE_FILE: u16 = 1;
-pub const JOIN_INVITE: u16 = 1;
+pub const JOIN_INVITE: u16 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {

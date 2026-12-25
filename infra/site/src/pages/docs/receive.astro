@@ -24,8 +24,10 @@ import Doc from '../../layouts/Doc.astro';
   <dl class="doc-fixes">
     <div><dt>The payment doesn’t show</dt><dd>Pull down on Home to check again. A new vault’s first sync can take a few minutes. Tap the status at the top of Home to see whether something failed.</dd></div>
     <div><dt>“1 transaction isn’t shown”</dt><dd>At the end of <strong>Activity</strong>. Anyone can send the vault anything, and Zafe leaves out what it can’t read. Tap the line to see the dates. If a payment you expected is there, <a href="/docs/updates">update Zafe</a>, or ask the sender how they sent it.</dd></div>
-    <div><dt>“This address is being replaced”</dt><dd>A change of signers is under way. Wait until it is done, then share the new address.</dd></div>
-    <div><dt>“This is the old address”</dt><dd>The vault has moved. Tap <strong>Switch to the new address</strong>. A linked computer can switch once your phone has.</dd></div>
+    <div><dt>“This address is being replaced”</dt><dd>A change of signers is under way. Wait until it is done, then share the new address. There is no QR code until then, and the button says <strong>Copy the address being replaced</strong>.</dd></div>
+    <div><dt>“This may be an old address”</dt><dd>The vault’s money moved to an address this device doesn’t know. That happens with an old backup when the signers changed since. Ask another signer for the address, and don’t share this one.</dd></div>
+    <div><dt>“This is the old address”</dt><dd>The vault has moved. Tap <strong>Switch to the new address</strong>. A linked computer can switch once your phone has. To check an old payment, tap <strong>Show the old address</strong>.</dd></div>
+    <div><dt>“Don’t receive here”</dt><dd>Money was sent without approval in Zafe, and the same keys can move what arrives. Or money left and Zafe can’t tell yet if it was approved. Tap <strong>See what to do</strong>.</dd></div>
     <div><dt>You want to check the address with another signer</dt><dd>Read the last characters to each other from your own phones, not from a message.</dd></div>
   </dl>
 </Doc>

@@ -10,7 +10,7 @@ x-relay: &relay
   environment: &relay-environment
     RUST_LOG: zafe_relay=info
     ZAFE_RELAY_CLIENT_IP_HEADER: x-forwarded-for
-    ZAFE_RELAY_MAX_DB_MB: "1536"
+    ZAFE_RELAY_MAX_DB_MB: ${ZAFE_RELAY_MAX_DB_MB:-1536}
   networks: [relay]
 
 x-backup: &backup
@@ -63,6 +63,7 @@ services:
     image: ${RELAY_TESTNET_IMAGE:?set in .env}
     environment:
       <<: *relay-environment
+      ZAFE_RELAY_NAMES: ${RELAY_TESTNET_DOMAIN:?set in .env}
       ZAFE_RELAY_MAX_DB_MB: ${RELAY_TESTNET_MAX_DB_MB:-1536}
     env_file:
       - path: secrets.env
@@ -89,6 +90,9 @@ services:
     profiles: [mainnet]
     image: ${RELAY_MAINNET_IMAGE:-zafe-relay-mainnet-not-deployed}
     networks: [mainnet]
+    environment:
+      <<: *relay-environment
+      ZAFE_RELAY_NAMES: ${RELAY_MAINNET_DOMAIN:-mainnet.invalid}
     env_file:
       - path: secrets-mainnet.env
         required: false

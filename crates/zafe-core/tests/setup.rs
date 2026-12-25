@@ -99,7 +99,7 @@ async fn members_compare_the_same_words_and_a_later_visit_shows_them_again() {
         .into_iter()
         .map(Result::unwrap)
         .collect::<Vec<_>>();
-    assert_eq!(words[0].split(' ').count(), zafe_core::sas::WORDS);
+    assert_eq!(words[0].split(' ').count(), zafe_core::sas::SETUP_WORDS);
     assert!(words.iter().all(|w| *w == words[0]));
     assert_eq!(members[1].words(&relay, &invite).await.unwrap(), words[0]);
 }
@@ -524,11 +524,97 @@ async fn keys_the_words_dont_cover_stop_the_setup() {
     ));
 }
 
+fn record_of(id: &Identity) -> KeyRecord {
+    KeyRecord::of(id, zcash_protocol::consensus::NetworkType::Regtest, 0).unwrap()
+}
+
+#[tokio::test]
+async fn a_members_own_seed_with_a_swapped_key_stops_the_setup() {
+    let swaps: [fn(&mut KeyRecord); 2] = [
+        |record| record.key.0[39] ^= 1,
+        |record| record.ahead[19].0[39] ^= 1,
+    ];
+    for swap in swaps {
+        let (relay, setup) = a_setup(87).await;
+        let mut record = record_of(&setup.ids[2]);
+        swap(&mut record);
+        send_as(&relay, &setup, 2, &SetupMessage::Keys(record)).await;
+        assert!(matches!(
+            setup.step(&relay, 0).await,
+            Err(NodeError::Verification(why)) if why.contains("sent other keys")
+        ));
+    }
+}
+
+fn description(setup: &Setup) -> zafe_core::vault::VaultDescriptor {
+    let mut ids: Vec<&Identity> = setup.ids.iter().collect();
+    ids.sort_by_key(|id| id.public().sig_pk);
+    let members = ids.iter().map(|id| zafe_core::vault::MemberInfo {
+        identity: *id.public(),
+        name: hex::encode(&id.public().sig_pk[..4]),
+        keys: record_of(id),
+        pq_key: PqKeys::derive(id.seeds()).public().to_bytes(),
+    });
+    let invite = &setup.invite;
+    zafe_core::vault::VaultDescriptor::new(
+        invite.vault_id,
+        &invite.name,
+        invite.threshold,
+        &invite.terms,
+        members.collect(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn members_compare_the_commitment_and_the_description_not_only_the_identifier() {
+    for case in ["honest", "commitment", "key", "key ahead"] {
+        let (relay, setup) = a_setup(88).await;
+        let honest = description(&setup);
+        let mut theirs = honest.clone();
+        match case {
+            "key" => theirs.members[0].keys.key.0[39] ^= 1,
+            "key ahead" => theirs.members[0].keys.ahead[0].0[39] ^= 1,
+            _ => {}
+        }
+        if case == "key" {
+            assert!(theirs.vault().is_err());
+        }
+        let mut commitment = theirs.commitment;
+        if case == "commitment" {
+            commitment[31] ^= 1;
+        }
+        let message = theirs.signing_message().unwrap();
+        let signed = SetupMessage::Signed {
+            policy_id: honest.policy_id,
+            commitment,
+            descriptor_hash: theirs.hash().unwrap(),
+            signature: setup.ids[2].sign(&message).to_vec(),
+        };
+        send_as(&relay, &setup, 2, &signed).await;
+        for i in [2, 1] {
+            let _ = setup.step(&relay, i).await;
+        }
+        let creator = setup.step(&relay, 0).await;
+        if case == "honest" {
+            assert_eq!(stage(creator), SetupStage::Signatures);
+            let _ = setup.step(&relay, 1).await.unwrap();
+            assert_eq!(done(setup.step(&relay, 0).await).descriptor, honest);
+        } else {
+            assert!(
+                matches!(creator, Err(NodeError::PolicyMismatch(_))),
+                "{case}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_member_that_built_another_vault_stops_the_setup() {
     let (relay, setup) = a_setup(85).await;
     let elsewhere = SetupMessage::Signed {
-        policy_hash: [1; 32],
+        policy_id: [1; 32],
+        commitment: [4; 32],
         descriptor_hash: [2; 32],
         signature: vec![3; 64],
     };

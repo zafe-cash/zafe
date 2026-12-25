@@ -149,8 +149,9 @@ Future<void> moveLateMoney(
 }
 
 class NeedsYou extends ConsumerStatefulWidget {
-  const NeedsYou({super.key, this.height});
+  const NeedsYou({super.key, this.height, this.isQuiet = false});
   final int? height;
+  final bool isQuiet;
 
   static const stackFrom = 3;
 
@@ -207,6 +208,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       return const SizedBox(width: double.infinity);
     }
     final height = widget.height;
+    final isQuiet = widget.isQuiet;
     final colors = context.colors;
     final proposals = ref.watch(proposalsProvider);
     final me = ref.watch(vaultProvider).myKeyHex;
@@ -328,6 +330,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 : ZecAmount.fromZatoshi(total).listed.amountText,
             detail: '$base · ${draftExpiresIn(d, now)}',
             action: 'Review',
+            isQuiet: isQuiet,
             onTap: tap(review),
             onAction: review,
             onDecline: () => unawaited(
@@ -357,6 +360,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             action: p.stage == rust.ProposalStage.approved
                 ? 'Send now'
                 : 'Review',
+            isQuiet: isQuiet,
             onAction: p.stage == rust.ProposalStage.approved
                 ? () => sendNow(context, ref, p)
                 : () => openProposal(context, p.id),
@@ -369,6 +373,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             who: card.detail,
             detail: card.title,
             action: 'Review',
+            isQuiet: isQuiet,
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
@@ -382,6 +387,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           who: ask.who,
           detail: ask.detail,
           action: 'Review',
+          isQuiet: isQuiet,
           onTap: tap(
             () => context.push('/spending-policy/change/${ask.change.id}'),
           ),
@@ -592,7 +598,10 @@ class RequestCard extends StatelessWidget {
     this.onDecline,
     this.declineLabel = 'Decline',
     this.error,
+    this.isQuiet = false,
   });
+
+  final bool isQuiet;
 
   final String tileKey;
 
@@ -701,9 +710,14 @@ class RequestCard extends StatelessWidget {
                   expand: true,
                   size: AppButtonSize.medium,
                   growWithContent: large,
-                  enabledBackgroundColor: colors.background.brandAlpha,
-                  enabledLabelColor: colors.text.brand,
-                  enabledBorderColor: const Color(0x00000000),
+                  variant: isQuiet
+                      ? AppButtonVariant.secondary
+                      : AppButtonVariant.primary,
+                  enabledBackgroundColor: isQuiet
+                      ? null
+                      : colors.background.brandAlpha,
+                  enabledLabelColor: isQuiet ? null : colors.text.brand,
+                  enabledBorderColor: isQuiet ? null : const Color(0x00000000),
                   onPressed: onAction ?? onTap,
                   child: Text(action),
                 ),

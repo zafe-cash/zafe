@@ -42,6 +42,7 @@ Future<void> main() async {
       (['DM Sans'], 'assets/fonts/licenses/DMSans-OFL.txt'),
       (['JetBrains Mono'], 'assets/fonts/licenses/JetBrainsMono-OFL.txt'),
       (['Phosphor Icons'], 'assets/icons/licenses/Phosphor-MIT.txt'),
+      (['ruido'], 'assets/sounds/licenses/ruido-MIT.txt'),
       (['Vizor (chainapsis/vizor-wallet)'], 'NOTICE'),
     ]) {
       yield LicenseEntryWithLineBreaks(

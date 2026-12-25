@@ -82,7 +82,7 @@ fn member_change_calls_check_their_input_before_any_server() {
         )),
         ZafeErrorKind::InvalidInput
     );
-    assert!(members::read_join_invite("zafe-join-v1:00".into()).is_err());
+    assert!(members::read_join_invite("zafe-join-v2:00".into()).is_err());
     assert!(members::read_join_invite("zafe-invite-v4:00".into()).is_err());
     assert!(members::approve_member_change(member(), nobody(), change()).is_err());
 }
@@ -103,12 +103,14 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         leaving: vec![[3; 32]],
         staying: vec![[2; 32], [4; 32]],
         joiners: Vec::new(),
+        crowd: zafe_core::pairs::Crowd::Unusual,
         old_size: (2, 3),
         new_size: (2, 2),
         everyone_must_approve: true,
         ready: vec![[2; 32], [4; 32]],
         ready_needed: 2,
         approvers: vec![[2; 32], [4; 32]],
+        declined: vec![([3; 32], 6)],
         approve_by: None,
         sends_at: Some(700),
         moving: 4_237_480_000,
@@ -136,6 +138,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         action: ChangeAction::Nothing,
     };
     let info = members::member_change_info(view);
+    assert!(matches!(info.crowd, members::RoomCrowd::Unusual));
     assert_eq!(info.moving_zat, 4_237_480_000);
     assert_eq!(info.left_behind_zat, 10_000_000_000);
     assert!(!info.late_coins_can_follow);
@@ -152,4 +155,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
     assert_eq!(info.moves_at_height, Some(700));
     assert_eq!((info.new_threshold, info.new_members), (2, 2));
     assert!(info.everyone_must_approve);
+    assert_eq!(info.declined.len(), 1);
+    assert_eq!(info.declined[0].member, "03".repeat(32));
+    assert_eq!(info.declined[0].at, 6);
 }

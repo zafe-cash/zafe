@@ -160,10 +160,10 @@ void main() {
       await tester.tap(find.text('Cancel for everyone').last);
       await settleTaps(tester);
       await tester.pump(const Duration(seconds: 4));
-      expect(shownText(tester), contains('The cancel wasn\'t sent'));
-      expect(find.text('Send the cancel again'), findsOneWidget);
+      expect(shownText(tester), contains('The cancel hasn\'t gone through'));
+      expect(find.text('Try again'), findsOneWidget);
       calls.clear();
-      await tester.tap(find.text('Send the cancel again'));
+      await tester.tap(find.text('Try again'));
       await settleTaps(tester);
       expect(find.text('Cancel this payment?'), findsNothing);
       expect(calls, ['unlock', 'cancel a1']);
@@ -172,16 +172,19 @@ void main() {
 
   for (final (answer, says) in [
     (
-      const rust.CancelResult(missingSignatures: 0, refused: 'nobody took it'),
+      const rust.CancelResult(
+        missingSignatures: 0,
+        problem: rust.CancelProblem.noAnswer,
+      ),
       'No Zcash server has taken it yet. Zafe keeps trying while the app is open.',
     ),
     (
       const rust.CancelResult(
         missingSignatures: 0,
-        refused: 'refused: call <+1 555>',
+        problem: rust.CancelProblem.refused,
         networkSaid: 'bad-txns\nCALL <+1 555> now',
       ),
-      'The Zcash server refused it: "bad-txns CALL 1 555 now".',
+      'The Zcash server refused it. Zafe keeps trying while the app is open.',
     ),
   ]) {
     testWidgets('a cancel no server took is never called sent: $says', (
@@ -199,12 +202,43 @@ void main() {
       await settleTaps(tester);
       await tester.pump(const Duration(seconds: 4));
       expect(shownText(tester), contains(says));
-      expect(shownText(tester), contains('The cancel wasn\'t sent'));
+      expect(shownText(tester), contains('The cancel hasn\'t gone through'));
       expect(shownText(tester), contains('Cancelling'));
       expect(shownText(tester), contains('It can still go out'));
-      expect(find.text('Send the cancel again'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
     });
   }
+
+  testWidgets('a cancel that came too late only says it is checking', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      _waiting,
+      failCancel: const rust.CancelResult(
+        missingSignatures: 0,
+        problem: rust.CancelProblem.coinsMayBeSpent,
+        networkSaid: 'spent <b>twice</b>',
+      ),
+      after: (_) => [_cancelling],
+    );
+    await tester.tap(find.text('Cancel for everyone'));
+    await settleTaps(tester);
+    await tester.tap(find.text('Cancel for everyone').last);
+    await settleTaps(tester);
+    await tester.pump(const Duration(seconds: 4));
+    final shown = shownText(tester);
+    expect(shown, contains('Checking whether it already went out'));
+    expect(shown, contains('may have gone through first'));
+    expect(shown, isNot(contains('has already moved')));
+    expect(shown, contains('Server said'));
+    expect(shown, contains('spent b twice b'));
+    calls.clear();
+    await tester.tap(find.text('Check now'));
+    await settleTaps(tester);
+    expect(calls, isEmpty);
+    await tester.pump(const Duration(seconds: 4));
+  });
 
   testWidgets('a request within the limit: Approve and send, once', (
     tester,
@@ -223,25 +257,32 @@ void main() {
     expect(calls, ['unlock', 'approve r1']);
   });
 
-  testWidgets('what Decline does and Cancel show without scrolling at 2.0', (
-    tester,
-  ) async {
-    await _open(
-      tester,
-      pay('a1', approvals: [maya]),
-      size: const Size(360, 640),
-      textScale: 2,
-    );
-    await settleTaps(tester);
-    for (final text in [
-      'Decline',
-      'Declining won\'t stop it.',
-      'Cancel for everyone',
-    ]) {
-      expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
-      expect(tester.getRect(find.text(text)).bottom, lessThanOrEqualTo(640));
-    }
-  });
+  testWidgets(
+    'Approve and Cancel stay in reach at 2.0, Decline ends the page',
+    (tester) async {
+      await _open(
+        tester,
+        pay('a1', approvals: [maya]),
+        size: const Size(360, 640),
+        textScale: 2,
+      );
+      await settleTaps(tester);
+      expect(find.text('Payment request'), findsNothing);
+      final cancel = find.text('Cancel for everyone');
+      expect(cancel.hitTestable(), findsOneWidget);
+      expect(tester.getRect(cancel).bottom, lessThanOrEqualTo(640));
+      final decline = find.text('Decline');
+      expect(decline.hitTestable(), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Declining won\'t stop it.'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await settleTaps(tester);
+      expect(decline.hitTestable(), findsOneWidget);
+      expect(cancel.hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('a request that waits says until when and why', (tester) async {
     final p = pay('r2');
@@ -545,7 +586,7 @@ void main() {
     await settleTaps(tester);
     await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
-    expect(shownText(tester), contains('The cancel wasn\'t sent'));
+    expect(shownText(tester), contains('The cancel hasn\'t gone through'));
     expect(find.text('Cancel asked'), findsNothing);
   });
 
@@ -718,7 +759,7 @@ void main() {
     ('Venue deposit', 'Cancelled', ['7', 'Venue deposit', 'It can\'t go out']),
     ('Moved to a new address', 'Moved to a new address', ['0.0002', 'Tx ID']),
     ('Before a signer change', 'Sent', ['3', 'Confirmations']),
-    ('Left without approval', 'Money left', ['5', 'fee included']),
+    ('Sent without approval', 'Unapproved payment', ['5', 'fee included']),
   ]) {
     testWidgets('a tap in Activity opens what left before: $row', (
       tester,

@@ -1,3 +1,4 @@
+pub mod address_left;
 pub mod backup;
 pub mod chain_access;
 pub mod changes;
@@ -16,6 +17,7 @@ pub mod network;
 pub mod node;
 pub mod old_vault;
 pub mod overview;
+pub mod pairs;
 pub mod payees;
 pub mod payments;
 pub mod pq;

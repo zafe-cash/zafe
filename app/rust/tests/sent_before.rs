@@ -55,6 +55,7 @@ fn overview(rows: Vec<HistoryRow>, unapproved: &[TxId]) -> Overview {
     on_chain.dedup();
     Overview {
         payees: Default::default(),
+        address_left: None,
         tip: Tip {
             height: 100,
             time_secs: 10_000,

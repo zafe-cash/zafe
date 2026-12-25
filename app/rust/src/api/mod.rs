@@ -1,3 +1,4 @@
+pub mod address;
 pub mod app;
 pub mod backup;
 pub mod desktop_store;

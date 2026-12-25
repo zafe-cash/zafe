@@ -23,7 +23,7 @@ check. k members on other software can send the money anywhere, as they always c
    the first 16 bytes of the entry's hash with O's vault ID, so nobody picks it. If someone joins, the
    proposer opens a **room**: a server mailbox with its own invite.
 2. **Join** (only if someone joins). The joiner opens the invite and enters the room. Each old member's app
-   enters the room by itself. Each pair (old member, joiner) runs the four-word check: commit, then reveal
+   enters the room by itself. Each pair (old member, joiner) runs the six-word check: commit, then reveal
    only after the other's commitment is on disk. The words of a pair cover both identities, both encryption
    keys, the joiner's keys for `s'` and later sets, and the change. The joiner sends its keys to the
    proposer.
@@ -68,7 +68,7 @@ All of these, at the moment of signing, and again if another log entry got in fi
 - no other change is approved and still able to be mined
 - N's set number was never used: `NextSet::review` (network, set, every stayer's key is the one logged
   ahead, no joiner uses a key any member announced, something changes)
-- every joiner: this phone ran the four-word check with that joiner, its person confirmed the words, and
+- every joiner: this phone ran the word check with that joiner, its person confirmed the words, and
   the keys in `ChangeJoined` are the ones the words cover
 - N's policy equals the policy this phone enforces now, and no looser one is scheduled
 - ready: every joiner, this member if it stays, and at least k' members of N in all; each `ready`
@@ -96,9 +96,10 @@ key for N and said their material is saved**, as judged by every honest signer.
 | `ChangeProposed` | a stayer | leavers, number of joiners, k', `s'`, N's server, room, policy | `s'` is higher than any set proposed before; the result is a valid vault size |
 | `ChangeJoined` | the proposer | joiners (identity, ML-KEM key, keys), log key hash, sealed log key per stayer, the proposer's signature over the change, N's description hash and the log key hash | number of joiners matches; `NextSet::review` passes; the signature checks; once per change |
 | `ChangeReady` | any member | member key, signature | signature verifies under that member's `s'` key over the hash of N's description and the log key hash |
-| `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid; a payment another set of this change already holds is shared, not repeated; one logged before as a payment is logged again as a move |
+| `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid; nothing logged before stands in its way ([log-records.md](log-records.md)) |
 | `ChangeApproval` | any member | which payments, statement signature, payment signatures | statement and every payment signature verify; one per member per set of payments |
 | `ChangeTakeBack` | the proposer | change | nobody else has signed a move |
+| `ChangeDecline` | any member of O, leavers too | change | the change isn't taken back; one per member, until that member approves |
 | `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed; one sealed key per sender and receiver (the first counts, an entry that adds none is ignored) |
 | `SetsUsed` | any member | a set number | higher than the numbers used so far and no higher than the description's `sets_limit` |
 
@@ -132,6 +133,27 @@ approved. Then two members could void everyone else's change forever by signing 
 first. Here every proposal takes the next number. The cost: proposals use up the 20 keys each member logged
 ahead. Every app logs more whenever fewer than 20 are left above the highest number proposed, so only a
 stayer who is away can run out, and a change that doesn't keep that member still passes.
+
+**Declining is information, never a veto.** Any member of O can log that they object, from the proposal on,
+with `ChangeDecline`; a policy change has `PolicyDecline`. It blocks, ends and delays nothing, and doesn't
+count toward calling a change off. The view lists who declined and when, so a signer sees it before
+approving.
+
+- It names the change by its ID, a hash over this vault's description hash and the terms (a policy change's
+  hash covers the vault, the policy it replaces, the rules and the start). A change is formed once, so its
+  ID has one new vault. The same terms proposed again get another set number and so another ID; a decline
+  stays with the first. It holds for every set of payments of its change. The author is whoever signed the
+  log entry.
+- An approval by the same member replaces it. Nobody else's entry removes it.
+- It never takes an approval back. While the member's approval stands, `Desk::decline_change` logs nothing
+  and answers `ApprovalStands`: the proposer can still take the change back while nobody else approved, and
+  k members can still call it off. An entry that a changed app logs anyway isn't shown. Once the move that
+  the member approved is over (expired or called off), that approval is worth nothing and they can decline.
+- One per member per change; replay ignores a repeat (`AlreadyDeclined`), so repeating it grows nothing
+  that phones keep, and the server's share of the log per member bounds the entries.
+- The time is the author's claim. Others are told by the same empty push as for every entry. A server can
+  hold the entry back like any other; the warnings about hidden activity and missing news are what covers
+  that, nothing more.
 
 ## The move
 
@@ -181,13 +203,42 @@ policy every payment of a move waits the full delay.
 
 ## What a new member's phone knows
 
-- **Their name** goes sealed to each member they exchanged words with (`join::say_my_name`), once. It is a
-  claim: the first one is kept, and the app shows it with the short key.
+- **Their name** (`join::say_my_name`) leaves the phone only once its person confirmed the words with the
+  proposer. It then goes sealed, once, to the proposer, and after the change is formed to the members the
+  proposer's signed description names, the leavers too. Nobody needs it earlier: the proposer sent the
+  invite and knows whom to call, and the others ask the proposer. Anyone else in the room never gets it, and
+  a member's phone drops a name from someone it hasn't confirmed and the change doesn't name. It is a claim:
+  the first one is kept, and the app shows it with the short key.
 - **Payments from before the change.** A member who stays has the old log and the chain, so an address paid
   then stays known (`Overview.paid_before`, mined payments only). A new member's phone has neither the old
   log nor a way to check one: the chain hides shielded payees, and one member's word isn't enough, because
   a dishonest proposer could call their own address "paid before". It says it doesn't know
   (`knows_earlier_payments`). k signatures over a list would do; not built.
+
+## Odds of faking the words
+
+Someone in the middle needs one pair on the joiner's side and one pair on an honest member's side that show
+the same words. The words aren't guessed once: whoever controls who is in the room can run many pairs with
+each phone and wait for two that match.
+
+- A dishonest proposer working with the server can show the joiner N false members and an honest member M
+  false joiners. One of the N x M combinations matches with a chance of at most N x M / 2^66 (six words of
+  11 bits).
+- A phone starts at most 256 pairs with people the change doesn't name (`pairs::MOST_PAIRS`). They are
+  counted from the pins on disk, so restarts and polling add none. So N x M is at most 2^16, and the chance
+  about **2^-50** for one honest member in one change. The named ones add at most ten.
+- Without a dishonest proposer the joiner's fixed point is the proposer: at most 256 / 2^66 = 2^-58.
+- A member can propose 20 changes for good, so one dishonest proposer gets about 2^-45.7 in a vault's life,
+  if the joiner accepts 20 invites.
+- Without the ceiling, both screens left open for a day with the room refilled at every poll came to about
+  2^-25 with six words. Four words with the ceiling give 2^-28. Neither is enough alone.
+
+A small ceiling would do with four words, but whoever holds the invite could use it up. Someone who only has
+the link fills at most the room's 64 places unless the proposer removes them, so in practice only the server
+reaches 256. The apps warn from 21 pairs on and say when no more can compare.
+
+Creating a vault stays at four words: every phone pins one member list and reveals once, so there is one
+guess in 2^44. Linking a computer is the same: one phone per code.
 
 ## Cancels
 
@@ -379,7 +430,7 @@ what it showed before.
 | Step | If the phone stops | If a member is away |
 |---|---|---|
 | Propose | The log entry exists or not. N's log key is created once on disk before it is used | - |
-| Words | Secret and the other's commitment are files written before anything is sent; a secret is never used after its reveal with another commitment | That pair has no words; that member can't approve. Others go on |
+| Words | Secret and the other's commitment are files written before anything is sent; a secret is never used after its reveal with another commitment | That pair has no words, and both phones say it started but didn't finish; that member can't approve. Others go on. After 256 unnamed pairs a phone starts no more: take the change back and propose it again |
 | Form | `ChangeJoined` exists or not. Creating N's mailbox again finds it there | Only the proposer can form. If it is gone, propose again |
 | Ready | The signature is made again, the same statement | A stayer who is away isn't ready. The change needs k' ready, not all |
 | Approve | Signatures are logged or not; signing again gives valid signatures for the same payments | k of n are enough |
@@ -422,8 +473,10 @@ what it showed before.
   wins and the `TakeBack` is ignored.
 - **Approved again.** A change whose approved payments lapsed is approved again once a later set has k
   approvals.
-- **The same payments, logged again.** A `ChangeMove` with the payments of a known set adds its author's
-  approval and the payments it names as replaced to that set.
+- **The same payments, logged again.** A `ChangeMove` with exactly the payments of a known set adds its
+  author's approval and the payments it names as replaced to that set. One with the same transaction IDs
+  and other contents is another set. See [log-records.md](log-records.md) for what a record is and which
+  one counts.
 - **Set numbers.** Every proposal takes the next set number. Replay takes 20 proposals from one member in
   one vault (`PayError::TooManyProposals`, checked before a room is made) and `SetsUsed` only up to the
   description's `sets_limit`: the old vault's limit plus 20 for each of its members, the most the old log
@@ -434,8 +487,8 @@ what it showed before.
 - **A new member takes the vault only from the proposer.** The proposer signs the change ID, N's vault
   ID, the hash of N's description and the hash of N's log key (`vault::formed_message`). The signature is
   in `ChangeJoined` (replay refuses the entry without it) and in every `Formed` message; a new member's
-  phone ignores a message without it, whoever sent it. The server's create token isn't signed: the phone
-  keeps it only from the proposer's own message.
+  phone ignores a message without it, whoever sent it. The server's create token isn't signed, but it
+  travels under the post-quantum seal like the log key: the phone keeps it only from the proposer's own message.
 - **Whose replacement.** Cancelling approves an existing payment back to the vault only if it replaces
   exactly that payment and spends only its coins.
 - **The guard on a late entry.** If another log entry gets in first, an approval of a change repeats every
@@ -530,7 +583,7 @@ alert for spends from before the first coin reached N.
 | Leaver with old keys, fewer than k | Spend late coins at the old address | Needs k of O's keys |
 | Up to k − 1 members | Send the money to an address of theirs | The honest signer derives N's address itself from the log; `check_move` refuses any other output |
 | Up to k − 1 members | Swap a stayer's key in N | The honest signer takes each stayer's key from what that stayer logged ahead and signed |
-| Up to k − 1 members or the server | Swap a joiner's key | The honest signer's own four-word check with the joiner covers the joiner's keys; commit before reveal gives one guess in 2^44 |
+| Up to k − 1 members or the server | Swap a joiner's key | The honest signer's own six-word check with the joiner covers the joiner's keys; about 2^-50 per change ([the sum](#odds-of-faking-the-words)) |
 | Up to k − 1 members | Put the money behind keys nobody holds | Every joiner and at least k' of N signed `ready` with the very key in N's address |
 | Up to k − 1 members | Change members silently | Every app replays `ChangeProposed`/`ChangeJoined` and shows the change; the move is in every member's history |
 | Up to k − 1 members | Use the change to drop the spending policy or skip the delay | N's policy must equal the one in force; a move from a vault with a policy always waits the full delay |

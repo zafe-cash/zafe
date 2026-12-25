@@ -10,21 +10,25 @@ import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_receive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/copy_button.dart';
+import '../../core/widgets/full_address_viewer.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/address_left_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../home/unapproved_spend.dart' show moneyAtRisk;
+import '../home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../payments/payment_widgets.dart' show AlertCard;
 import '../payments/unapproved_words.dart';
 import '../../core/widgets/action_button.dart';
 import '../signers/change_model.dart' show kSwitchLabel;
 import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
+import 'address_left_alert.dart';
 import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
@@ -74,63 +78,95 @@ class ReceiveScreen extends ConsumerWidget {
         ],
       );
     }
-    final compact = compactAddress(address);
-
     final held = changeReplacingAddress(ref);
-    final unsafe = held == null && moneyAtRisk(ref);
-    final warned = held != null || unsafe;
-
-    return ZafeScreen(
-      title: 'Receive',
-      children: [
-        if (unsafe)
-          AlertCard(
-            kUnapprovedReceive,
-            urgent: true,
-            body: kUnapprovedReceiveBody,
-            onTap: () => context.push('/unapproved'),
+    final left = held == null ? ref.watch(addressLeftProvider).value : null;
+    final isUnsafe = moneyAtRisk(ref) && (held == null || !isOldAddress(held));
+    if (left != null) {
+      return ZafeScreen(
+        title: 'Receive',
+        children: [
+          AddressLeftAlert(txid: left),
+          if (!isUnsafe) ...[
+            const SizedBox(height: AppSpacing.md),
+            _OldAddress(address),
+          ],
+        ],
+      );
+    }
+    if (isUnsafe) {
+      return ZafeScreen(
+        title: 'Receive',
+        children: [
+          AlertCard(kUnapprovedReceive, urgent: true, body: receiveRisk(ref)),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            expand: true,
+            onPressed: () => context.push('/unapproved'),
+            child: const Text(kSeeWhatToDo),
           ),
-        if (held case final change?) ...[
+        ],
+      );
+    }
+    if (held != null) {
+      return ZafeScreen(
+        title: 'Receive',
+        children: [
           AlertCard(
-            replacedTitle(change),
-            body: replacedBody(change, vault.myKeyHex),
-            onTap: () => context.push('/signers/change/${change.id}'),
+            replacedTitle(held),
+            body: replacedBody(ref, held),
+            onTap: () => context.push('/signers/change/${held.id}'),
           ),
-          if (change.canFollow) ...[
+          if (held.canFollow) ...[
             const SizedBox(height: AppSpacing.s),
             ActionButton(
               label: kSwitchLabel,
               onPressed: () async {
-                if (!await followChange(context, ref, change)) {
+                if (!await followChange(context, ref, held)) {
                   throw const UserFacingError(kNotSwitchedYet);
                 }
               },
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          if (isOldAddress(held))
+            _OldAddress(address)
+          else ...[
+            FullAddressText(address: address),
+            const SizedBox(height: AppSpacing.md),
+            CopyButton(
+              key: ValueKey(address),
+              label: kCopyReplaced,
+              text: address,
+              variant: AppButtonVariant.secondary,
+            ),
+          ],
         ],
+      );
+    }
+
+    return ZafeScreen(
+      title: 'Receive',
+      children: [
         const SizedBox(height: AppSpacing.md),
         Center(
-          child: Opacity(
-            opacity: warned ? 0.35 : 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: warned ? 200 : 292),
-              child: AspectRatio(
-                aspectRatio: 292 / 308,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 24,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.background.darkCard,
-                    borderRadius: BorderRadius.circular(AppRadii.xLarge),
-                    border: Border.all(color: colors.border.subtleOpacity),
-                  ),
-                  child: PrettyQrView.data(
-                    data: address,
-                    decoration: PrettyQrDecoration(
-                      shape: DotQrShape(color: colors.text.darkCard),
-                    ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 292),
+            child: AspectRatio(
+              aspectRatio: 292 / 308,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.background.darkCard,
+                  borderRadius: BorderRadius.circular(AppRadii.xLarge),
+                  border: Border.all(color: colors.border.subtleOpacity),
+                ),
+                child: PrettyQrView.data(
+                  data: address,
+                  decoration: PrettyQrDecoration(
+                    shape: DotQrShape(color: colors.text.darkCard),
                   ),
                 ),
               ),
@@ -150,7 +186,7 @@ class ReceiveScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xxs),
         Center(
           child: Text(
-            compact,
+            compactAddress(address),
             style: AppTypography.labelLarge.copyWith(
               color: colors.text.secondary,
             ),
@@ -165,9 +201,6 @@ class ReceiveScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.base),
         AppButton(
           expand: true,
-          variant: warned
-              ? AppButtonVariant.secondary
-              : AppButtonVariant.primary,
           onPressed: () => SharePlus.instance.share(ShareParams(text: address)),
           leading: const AppIcon(AppIcons.share, size: 20),
           child: const Text('Share vault address'),
@@ -179,6 +212,52 @@ class ReceiveScreen extends ConsumerWidget {
           text: address,
         ),
       ],
+    );
+  }
+}
+
+class _OldAddress extends StatefulWidget {
+  const _OldAddress(this.address);
+  final String address;
+
+  @override
+  State<_OldAddress> createState() => _OldAddressState();
+}
+
+class _OldAddressState extends State<_OldAddress> {
+  bool _isOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTypography.labelLarge.copyWith(
+      color: context.colors.text.secondary,
+    );
+    if (_isOpen) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(kOldAddress, style: style),
+          const SizedBox(height: AppSpacing.xs),
+          FullAddressText(address: widget.address),
+        ],
+      );
+    }
+    return AppTappable(
+      semanticsLabel: kShowOldAddress,
+      onTap: () => setState(() => _isOpen = true),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+        child: Row(
+          children: [
+            Expanded(child: Text(kShowOldAddress, style: style)),
+            AppIcon(
+              AppIcons.chevronForward,
+              size: 16,
+              color: context.colors.icon.muted,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

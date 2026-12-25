@@ -10,7 +10,10 @@ use chacha20poly1305::{
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
-use zafe_core::{backup::KdfParams, durable};
+use zafe_core::{
+    backup::{self, BackupError, KdfParams},
+    durable,
+};
 use zafe_proto::version::{self, Format};
 use zeroize::Zeroizing;
 
@@ -19,7 +22,6 @@ use super::error::{ZafeError, ZafeErrorKind};
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const HEADER_LEN: usize = 2 + 12 + SALT_LEN + NONCE_LEN;
-pub const MIN_PASSWORD_CHARS: usize = 10;
 
 #[flutter_rust_bridge::frb(ignore)]
 #[derive(Serialize, Deserialize, Default)]
@@ -164,13 +166,10 @@ fn open_with(path: &Path, password: &str) -> Result<Open, ZafeError> {
 }
 
 fn check_new_password(password: &str) -> Result<(), ZafeError> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(ZafeError::new(
-            ZafeErrorKind::InvalidInput,
-            format!("use at least {MIN_PASSWORD_CHARS} characters"),
-        ));
+    match desktop_store_password_problem(password.to_owned()) {
+        Some(problem) => Err(ZafeError::new(ZafeErrorKind::InvalidInput, problem)),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn with_open<T>(f: impl FnOnce(&mut Open) -> Result<T, ZafeError>) -> Result<T, ZafeError> {
@@ -190,8 +189,12 @@ pub fn desktop_store_is_open() -> bool {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn desktop_store_min_password_chars() -> u32 {
-    MIN_PASSWORD_CHARS as u32
+pub fn desktop_store_password_problem(password: String) -> Option<String> {
+    match backup::check_passphrase(&password) {
+        Ok(()) => None,
+        Err(BackupError::WeakPassphrase(problem)) => Some(problem),
+        Err(error) => Some(error.to_string()),
+    }
 }
 
 pub fn desktop_store_create(path: String, password: String) -> Result<(), ZafeError> {
@@ -312,6 +315,10 @@ pub fn desktop_store_delete_all() -> Result<(), ZafeError> {
 mod tests {
     use super::*;
 
+    const FIRST: &str = "velvet-Harbor-quarry-91x";
+    const SECOND: &str = "lantern orbit pickle granite";
+    const CHOSEN_BEFORE_THE_CHECK: &str = "aaaaaaaaaa";
+
     fn reset() {
         *STORE.lock().unwrap() = None;
     }
@@ -326,8 +333,8 @@ mod tests {
             .join("secrets.bin")
             .to_string_lossy()
             .into_owned();
-        assert!(desktop_store_create(path.clone(), "short".into()).is_err());
-        desktop_store_create(path.clone(), "correct horse".into()).unwrap();
+        assert!(desktop_store_create(path.clone(), "aaaaaaaaaa".into()).is_err());
+        desktop_store_create(path.clone(), FIRST.into()).unwrap();
         desktop_store_write("a".into(), "1".into()).unwrap();
         desktop_store_write("b".into(), "2".into()).unwrap();
         desktop_store_write("a".into(), "3".into()).unwrap();
@@ -336,19 +343,70 @@ mod tests {
         assert!(desktop_store_read("a".into()).is_err());
         let wrong = desktop_store_unlock(path.clone(), "wrong horse".into()).unwrap_err();
         assert_eq!(wrong.kind, ZafeErrorKind::WrongPassword);
-        desktop_store_unlock(path.clone(), "correct horse".into()).unwrap();
+        desktop_store_unlock(path.clone(), FIRST.into()).unwrap();
         assert_eq!(
             desktop_store_read("a".into()).unwrap().as_deref(),
             Some("3")
         );
         assert_eq!(desktop_store_read("b".into()).unwrap(), None);
-        assert!(desktop_store_check_password("correct horse".into()).unwrap());
-        assert!(!desktop_store_check_password("correct horsE".into()).unwrap());
-        desktop_store_change_password("correct horse".into(), "battery staple".into()).unwrap();
+        assert!(desktop_store_check_password(FIRST.into()).unwrap());
+        assert!(!desktop_store_check_password("velvet-Harbor-quarry-91X".into()).unwrap());
+        desktop_store_change_password(FIRST.into(), SECOND.into()).unwrap();
         reset();
-        assert!(desktop_store_unlock(path.clone(), "correct horse".into()).is_err());
-        desktop_store_unlock(path.clone(), "battery staple".into()).unwrap();
+        assert!(desktop_store_unlock(path.clone(), FIRST.into()).is_err());
+        desktop_store_unlock(path.clone(), SECOND.into()).unwrap();
         assert_eq!(desktop_store_read_all().unwrap().len(), 1);
+        reset();
+    }
+
+    #[test]
+    fn a_new_password_is_as_strong_as_a_backups() {
+        for weak in [
+            "",
+            "aaaaaaaaaa",
+            "password12",
+            "Zafe vault 2026",
+            "1234567890",
+        ] {
+            assert!(
+                desktop_store_password_problem(weak.into()).is_some(),
+                "{weak}"
+            );
+        }
+        for strong in [FIRST, SECOND] {
+            assert_eq!(desktop_store_password_problem(strong.into()), None);
+        }
+    }
+
+    #[test]
+    fn a_weak_password_chosen_before_still_opens_its_store() {
+        let _serial = SERIAL.lock().unwrap();
+        reset();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("secrets.bin");
+        let salt = [7; SALT_LEN];
+        let params = KdfParams::DEFAULT;
+        save(&Open {
+            path: path.clone(),
+            salt,
+            params,
+            key: derive(CHOSEN_BEFORE_THE_CHECK, &salt, params).unwrap(),
+            entries: vec![("a".into(), "1".into())],
+        })
+        .unwrap();
+        let path = path.to_string_lossy().into_owned();
+        desktop_store_unlock(path.clone(), CHOSEN_BEFORE_THE_CHECK.into()).unwrap();
+        assert!(desktop_store_check_password(CHOSEN_BEFORE_THE_CHECK.into()).unwrap());
+        assert_eq!(
+            desktop_store_read("a".into()).unwrap().as_deref(),
+            Some("1")
+        );
+        let change =
+            |to: &str| desktop_store_change_password(CHOSEN_BEFORE_THE_CHECK.into(), to.into());
+        assert!(change("bbbbbbbbbb").is_err());
+        change(FIRST).unwrap();
+        reset();
+        desktop_store_unlock(path, FIRST.into()).unwrap();
         reset();
     }
 
@@ -359,18 +417,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("secrets.bin");
         let p = path.to_string_lossy().into_owned();
-        desktop_store_create(p.clone(), "correct horse".into()).unwrap();
+        desktop_store_create(p.clone(), FIRST.into()).unwrap();
         desktop_store_write("a".into(), "1".into()).unwrap();
         reset();
         let mut bytes = std::fs::read(&path).unwrap();
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
         std::fs::write(&path, &bytes).unwrap();
-        assert!(desktop_store_unlock(p.clone(), "correct horse".into()).is_err());
+        assert!(desktop_store_unlock(p.clone(), FIRST.into()).is_err());
         let mut newer = std::fs::read(&path).unwrap();
         newer[0] = 9;
         std::fs::write(&path, &newer).unwrap();
-        assert!(desktop_store_unlock(p, "correct horse".into()).is_err());
+        assert!(desktop_store_unlock(p, FIRST.into()).is_err());
         reset();
     }
 

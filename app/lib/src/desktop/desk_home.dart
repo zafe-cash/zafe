@@ -23,7 +23,6 @@ import '../features/home/server_trust.dart';
 import '../features/home/unapproved_spend.dart';
 import '../features/payments/payment_input.dart';
 import '../features/payments/payment_page_model.dart';
-import '../features/payments/unapproved_words.dart';
 import '../features/send/payment_drafts.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
@@ -270,6 +269,9 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
         if (act != null)
           DeskButton(
             label: act,
+            kind: act == 'Review' && isOffline(deskFailure(ref))
+                ? DeskButtonKind.secondary
+                : DeskButtonKind.primary,
             busy: _busy.contains(item.key),
             onPressed: item.runs == null
                 ? item.open
@@ -331,7 +333,9 @@ class _Balance extends ConsumerWidget {
     final fiat = total == null || hide
         ? null
         : fiatText(total, ref.watch(zecPriceProvider));
-    final held = hide ? null : heldLine(balance);
+    final held = hide
+        ? null
+        : heldLine(balance, ref.watch(proposalsProvider).items);
     final lines = [?held, ?fiat];
     final short = deskIsShort(context);
     return Column(
@@ -424,6 +428,7 @@ class _Foot extends ConsumerWidget {
     final empty = vault.balance?.totalZat == BigInt.zero && held == null;
     final trouble = vault.canSign ? ref.watch(clockTroubleProvider) : null;
     final offline = isOffline(deskFailure(ref));
+    final isHiding = vault.canSign && ref.watch(hiddenActivityProvider) != null;
     final off = held != null || trouble != null || offline;
     final reason = held != null
         ? held!.stage == rust_members.MemberChangeStage.done
@@ -465,7 +470,9 @@ class _Foot extends ConsumerWidget {
             else ...[
               DeskButton(
                 label: canSign ? 'New payment' : 'Draft a payment',
-                kind: off ? DeskButtonKind.onHeroGhost : DeskButtonKind.onHero,
+                kind: off || isHiding
+                    ? DeskButtonKind.onHeroGhost
+                    : DeskButtonKind.onHero,
                 height: 44,
                 leading: DeskIcons.plus,
                 keycap: off ? null : deskKeys('N'),

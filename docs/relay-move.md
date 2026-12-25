@@ -240,7 +240,8 @@ included, could do it to every listed relay.
   place of "the entry's mailbox is the mailbox". `log_append` finds the mailbox from the entry
   header, so labelled mailboxes have their own routes that take the label (no `RELAY_API` bump;
   a 404 means an older relay, shown as "Needs an update" in the server list).
-- **Envelopes and signed requests use the label**, so nothing from one relay verifies on another.
+- **Envelopes and signed requests use the label**, and requests are signed for one server's address, so
+  nothing from one relay verifies on another.
 - Existing vaults keep their current id where they are; their next move gets a label.
 
 ### 4.7 Edge cases
@@ -386,9 +387,12 @@ Code: `crates/zafe-core/src/moves.rs` (formats, `MoveState`) and `node/relay_mov
 `announce_version`, `write_target`); bridge `app/rust/src/api/relay_move.rs`.
 
 - **Formats.** `envelope::Kind::MoveNotice`, `Arrival`, `MoveCancelled` (appended). Their
-  payload is `moves::MoveMessage` (`MOVE_MESSAGE` 1: `Arrival { target, signature,
+  payload is `moves::MoveMessage` (`MOVE_MESSAGE` 2: `Arrival { target, signature,
   create_token }`, `Notice { target, mover, signature, create_token, moved }`, `Cancelled {
-  move_id }`), length-prefixed and **padded to a multiple of 1 KiB**: a 2-of-3 signing
+  move_id }`), length-prefixed and **padded to a multiple of 1 KiB**,
+  then sealed under ML-KEM-768 inside the envelope (every kind, so the lengths don't tell them apart): the
+  create token lets its holder create and restore vaults on a private server until its operator
+  changes it, so it is a lasting secret like the log key. The size: a 2-of-3 signing
   request for one spend is ~0.7 KB, so a move message is one size bucket with the signing
   traffic rather than "the size of a vote" exactly (votes are log entries, not envelopes).
   `VaultEvent::VaultMoved { target, arrivals, at }` (`VAULT_EVENT` 10); `MoveTarget` is

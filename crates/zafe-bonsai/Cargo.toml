@@ -17,6 +17,7 @@ pczt = { version = "=0.11.0", features = ["orchard", "transparent", "zip-48", "z
 rand_chacha = "0.10"
 rand_core = "0.10"
 secrecy = "0.8"
+serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 transparent = { package = "zcash_transparent", version = "=0.13.1", features = ["pq-signing", "transparent-inputs"] }
 zcash_address = "=0.15.1"

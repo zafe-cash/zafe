@@ -172,7 +172,7 @@ List<(String, String?, Widget)> relayCases() => [
             Padding(
               padding: const EdgeInsets.all(16),
               child: NoticeCard(
-                title: 'Money left without approval',
+                title: '80 TAZ was sent without approval in Zafe',
                 body: kUnapprovedSpendText,
                 onTap: _noop,
               ),

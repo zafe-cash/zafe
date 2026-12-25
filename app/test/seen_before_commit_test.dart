@@ -107,7 +107,7 @@ final _pages = [
   _Page(
     'a request while the server may hide activity',
     '/proposal/a',
-    'Approve',
+    'Approve anyway',
     () => [_address(payee), _alert(kMayHide)],
     items: [pay('a')],
     contact: contactWith(knowMore: [ravi]),
@@ -115,7 +115,7 @@ final _pages = [
   _Page(
     'a request with a long message before the warning',
     '/proposal/a',
-    'Approve',
+    'Approve anyway',
     () => [_address(payee), _alert(kMayHide)],
     items: [pay('a', memo: longMessage)],
     contact: contactWith(knowMore: [ravi]),
@@ -179,7 +179,7 @@ final _pages = [
     () => [
       _address(fullAddress),
       find.ancestor(
-        of: find.text('Only one can go out'),
+        of: find.textContaining('Only one can go out'),
         matching: find.byType(InfoStrip),
       ),
     ],
@@ -188,6 +188,20 @@ final _pages = [
     items: [
       pay('rv', amount: 15, author: ravi, approvals: [ravi], waits: false),
     ],
+  ),
+  _Page(
+    'the review of a payment that waits',
+    '/send',
+    'Propose and approve',
+    () => [
+      _address(fullAddress),
+      find.ancestor(
+        of: find.textContaining('Waits until'),
+        matching: find.byType(InfoStrip),
+      ),
+    ],
+    quote: quoteOf(sendsAt: heightAt(goesOut)),
+    payments: [toFullAddress],
   ),
   _Page(
     'the review of many payees',
@@ -201,14 +215,14 @@ final _pages = [
     'a member change that leaves money stuck',
     '/signers/change/c1',
     'Approve the change',
-    () => [_alert('at an old address'), _alert('Every signer must approve')],
+    () => [_alert('at an old address'), _alert('Every payment will need')],
     changes: [_cutsOff],
   ),
   _Page(
     'proposing a member change that leaves money stuck',
     '/signers/change',
     'Propose',
-    () => [_alert('at an old address'), _alert('Every signer must approve')],
+    () => [_alert('at an old address'), _alert('Every payment will need')],
     preview: previewWith(everyone: true, stuckAtOld: [stuckAfter()]),
   ),
   _Page(
@@ -385,8 +399,7 @@ void main() {
           if (commit.evaluate().isNotEmpty) {
             expect(eyes.sawAll, isTrue, reason: 'could commit unseen');
             await tester.tap(commit);
-          } else if (rest.evaluate().isNotEmpty &&
-              page.commit != 'Move it first') {
+          } else if (rest.evaluate().isNotEmpty) {
             await tester.tap(rest);
             await tester.pump();
             expect(calls, isEmpty);
@@ -460,12 +473,14 @@ void main() {
     await settleTaps(tester);
     expect(_tappable('Approve'), findsNothing);
     var taps = 0;
+    var step = -60.0;
     while (_tappable('Approve').evaluate().isEmpty && taps++ < 30) {
       final rest = _tappable(ActionButton.seeRest);
       if (rest.evaluate().isNotEmpty) {
         await tester.tap(rest);
       } else {
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -80));
+        if (position.pixels >= position.maxScrollExtent) step = 60;
+        await tester.drag(find.byType(Scrollable).first, Offset(0, step));
       }
       await settleTaps(tester);
     }
@@ -509,11 +524,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(_tappable('Approve'), findsNothing);
-    await tester.tap(_tappable(ActionButton.seeRest));
-    await settleTaps(tester);
     expect(_alert(kMayHide).hitTestable(), findsOneWidget);
     expect(calls, isEmpty);
-    expect(_tappable('Approve'), findsOneWidget);
+    expect(_tappable('Approve anyway'), findsOneWidget);
   });
 
   testWidgets('a screen reader hears the button and is taken to the warning', (
@@ -540,16 +553,16 @@ void main() {
       tester,
       _page('a request while the server may hide activity'),
     );
-    expect(find.bySemanticsLabel('Approve'), findsNothing);
+    expect(find.bySemanticsLabel('Approve anyway'), findsNothing);
     tester.semantics.tap(find.semantics.byLabel(ActionButton.seeRest));
     await settleTaps(tester);
     expect(calls, isEmpty);
-    expect(focused, [tester.getSemantics(_alert(kMayHide)).id]);
+    expect(focused, [tester.getSemantics(_address(payee)).id]);
     expect(
       tester.getSemantics(_alert(kMayHide)).label,
       contains('may be hiding'),
     );
-    tester.semantics.tap(find.semantics.byLabel('Approve'));
+    tester.semantics.tap(find.semantics.byLabel('Approve anyway'));
     await settleTaps(tester);
     expect(calls.first, 'unlock');
     semantics.dispose();
@@ -569,7 +582,7 @@ void main() {
     await tester.tapAt(spot);
     await settleTaps(tester);
     expect(calls, isEmpty);
-    expect(_tappable('Approve'), findsOneWidget);
+    expect(_tappable('Approve anyway'), findsOneWidget);
   });
 
   testWidgets('every payee shows its amount and message in full', (

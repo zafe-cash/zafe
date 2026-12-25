@@ -205,6 +205,26 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     );
   }
 
+  bool _otherHistory = false;
+
+  Future<void> _reload() async {
+    try {
+      await ref.read(proposalsProvider.notifier).reloadHistory();
+    } catch (e) {
+      if (mounted) setState(() => _otherHistory = showsOtherHistory(e));
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {
+      _otherHistory = false;
+      _repaired = reloadHistoryDone;
+    });
+  }
+
+  bool _canFollow(SyncFailure? failure) =>
+      failure != null &&
+      (failure.canFollowRelay || (failure.canReloadHistory && _otherHistory));
+
   Future<void> _follow() async {
     if (!await showAppConfirm(
       context,
@@ -452,7 +472,17 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           onPressed: _restore,
         ),
       ],
-      if (failure?.canFollowRelay ?? false) ...[
+      if (failure?.canReloadHistory ?? false) ...[
+        const SizedBox(height: AppSpacing.xs),
+        ActionButton(
+          label: reloadHistoryLabel,
+          busyLabel: 'Getting history...',
+          variant: AppButtonVariant.secondary,
+          errorFallback: 'Couldn\'t get the history.',
+          onPressed: _reload,
+        ),
+      ],
+      if (_canFollow(failure)) ...[
         const SizedBox(height: AppSpacing.xs),
         ActionButton(
           label: 'Follow the server instead',

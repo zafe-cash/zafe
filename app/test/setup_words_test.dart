@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
@@ -39,17 +40,26 @@ void main() {
   });
 
   for (final scale in [1.0, 2.0]) {
-    testWidgets('both answers and the words are in view at $scale', (
+    testWidgets('the words come first, then both answers, at $scale', (
       tester,
     ) async {
       await _setup(tester, scale);
+      expect(find.text(kReadOnACall).hitTestable(), findsOneWidget);
+      if (scale > 1.3) {
+        expect(find.text(kAllReadAndMatch(3)), findsNothing);
+        for (var i = 0; i < 6; i++) {
+          final rest = find.text(ActionButton.seeRest);
+          if (rest.evaluate().isEmpty) break;
+          await tester.tap(rest);
+          await settleTaps(tester);
+        }
+      }
       for (final answer in [kAllReadAndMatch(3), kDontMatch]) {
         final rect = tester.getRect(find.text(answer));
         expect(rect.bottom, lessThanOrEqualTo(_small.height));
         expect(find.text(answer).hitTestable(), findsOneWidget);
       }
-      expect(find.text('regular').hitTestable(), findsOneWidget);
-      expect(shownText(tester), contains('All 3 of you'));
+      expect(shownText(tester), contains(kSomeoneMissing));
     });
   }
 

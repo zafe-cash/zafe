@@ -8074,6 +8074,7 @@ dependencies = [
  "sapling-crypto",
  "secp256k1",
  "secrecy",
+ "serde",
  "thiserror 2.0.21",
  "zcash_address",
  "zcash_keys",

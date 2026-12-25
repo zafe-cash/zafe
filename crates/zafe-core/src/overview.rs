@@ -9,10 +9,12 @@ use zafe_bonsai::{
 };
 
 use crate::{
+    address_left::address_left,
     chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins, Tap},
     history::{Direction, HistoryRow},
     node,
+    pairs::Crowd,
     payees::PayeeBook,
     payments::{Desk, PayError, PaymentStatus},
     reading::Reading,
@@ -81,6 +83,7 @@ pub struct PolicyChangeView {
     pub rules: Option<Rules>,
     pub starts: Starts,
     pub approvals: Vec<([u8; 32], u64)>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub approve_by: Option<u32>,
     pub accepted: bool,
     pub lapsed: bool,
@@ -135,6 +138,7 @@ pub struct Overview {
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
     pub unapproved: Vec<Unapproved>,
+    pub address_left: Option<TxId>,
     pub paid_before: Vec<PaidBefore>,
     pub payees: PayeeBook,
     pub knows_earlier_payments: bool,
@@ -217,6 +221,7 @@ fn policy_of(desk: &Reading) -> Result<PolicyView, PayError> {
                 rules: logged.change.rules,
                 starts: logged.change.starts,
                 approvals: logged.approved_at.clone(),
+                declined: logged.declined.clone(),
                 approve_by: rules_now
                     .and_then(|rules| last_approval_height(logged.change.starts, rules.delay)),
                 accepted: logged.accepted,
@@ -238,11 +243,15 @@ fn spender_of(desk: &Reading, payment: &LoggedPayment, status: PaymentStatus) ->
         .cancel
         .as_ref()
         .is_some_and(|cancel| cancel.id == spender);
-    Some(match state.payment(&spender) {
+    let logged = desk
+        .known_in(state, &spender)
+        .or_else(|| state.payment(&spender).map(AsRef::as_ref));
+    let sends_it_home = |other: &LoggedPayment| {
+        other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
+    };
+    Some(match logged {
         _ if is_its_cancel => Spender::ItsCancel(spender),
-        Some(other) if other.purpose == Purpose::ToOurselves && other.replaces.contains(&id) => {
-            Spender::ItsCancel(spender)
-        }
+        Some(other) if sends_it_home(other) => Spender::ItsCancel(spender),
         Some(other) => match other.purpose {
             Purpose::Move { change } => Spender::MemberChange(change),
             _ => Spender::Payment(spender),
@@ -284,10 +293,9 @@ fn view_in(
     let id = payment.live.id;
     let spender = spender_of(desk, payment, status);
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
-    let replacement = state
-        .payments
-        .values()
-        .find(|other| other.purpose == Purpose::ToOurselves && other.replaces.contains(&id));
+    let replacement = desk.known_payments_in(state).into_iter().find(|other| {
+        other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
+    });
     let asked_by = payment.cancel.as_ref().and_then(|cancel| cancel.asked_by);
     let taken_back_by = payment.is_taken_back().then_some(payment.author);
     PaymentView {
@@ -318,7 +326,7 @@ fn view_in(
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,
         sent_anyway: is_mined && !state.still_wants(payment),
-        cancels: payment.replaces.clone(),
+        cancels: desk.replaced_by(state, payment),
         one_member_cancels: payment.cancel.is_some(),
         cancelled_by: replacement.map(|other| other.live.id),
         canceller: asked_by
@@ -329,11 +337,7 @@ fn view_in(
                 .competing(&payment.live.coins)
                 .into_iter()
                 .filter(|other| *other != id)
-                .filter(|other| {
-                    state
-                        .payment(other)
-                        .is_some_and(|other| !matches!(other.purpose, Purpose::Move { .. }))
-                })
+                .filter(|other| desk.known_in(state, other).is_some())
                 .collect(),
             _ => Vec::new(),
         },
@@ -350,7 +354,7 @@ fn paid_before(desk: &Reading) -> Vec<PaidBefore> {
     let chain = desk.chain();
     desk.earlier_states()
         .iter()
-        .flat_map(|state| state.payments.values())
+        .flat_map(|state| desk.known_payments_in(state))
         .filter_map(|payment| Some((payment, chain.history.mined_at(&payment.live.id)?)))
         .flat_map(|(payment, height)| {
             payees_of(payment).into_iter().map(move |payee| PaidBefore {
@@ -417,7 +421,12 @@ impl Overview {
             }
             let logged = std::iter::once(state)
                 .chain(desk.earlier_states())
-                .find_map(|known| Some((known, known.payment(&movement.id)?)));
+                .find_map(|known| {
+                    let logged = desk
+                        .known_in(known, &movement.id)
+                        .or_else(|| known.payment(&movement.id).map(AsRef::as_ref));
+                    Some((known, logged?))
+                });
             let Some((state, payment)) = logged else {
                 let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
                 if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
@@ -461,7 +470,7 @@ impl Overview {
             payments: desk
                 .payments()
                 .into_iter()
-                .filter(|(payment, _)| !matches!(payment.purpose, Purpose::Move { .. }))
+                .filter(|(payment, _)| !payment.is_a_move())
                 .map(|(payment, status)| view_of(desk, payment, status))
                 .chain(desk.state_before().into_iter().flat_map(|before| {
                     desk.waiting_before()
@@ -471,6 +480,7 @@ impl Overview {
                 .collect(),
             received,
             unapproved,
+            address_left: address_left(history, desk.facts.current, state),
             paid_before: paid_before(desk),
             payees: PayeeBook::of(desk),
             knows_earlier_payments: !desk.lacks_earlier_logs(),
@@ -506,6 +516,7 @@ pub struct JoinerView {
     pub identity: Option<[u8; 32]>,
     pub stage: JoinerStage,
     pub words: Option<String>,
+    pub has_started: bool,
     pub confirmed_by_me: bool,
 }
 
@@ -530,12 +541,14 @@ pub struct ChangeView {
     pub leaving: Vec<[u8; 32]>,
     pub staying: Vec<[u8; 32]>,
     pub joiners: Vec<JoinerView>,
+    pub crowd: Crowd,
     pub old_size: (u16, u16),
     pub new_size: (u16, u16),
     pub everyone_must_approve: bool,
     pub ready: Vec<[u8; 32]>,
     pub ready_needed: u16,
     pub approvers: Vec<[u8; 32]>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub approve_by: Option<u32>,
     pub sends_at: Option<u32>,
     pub moving: u64,
@@ -574,6 +587,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
                     words: candidate
                         .and_then(|candidate| candidate.compared.as_ref())
                         .map(|compared| compared.words.clone()),
+                    has_started: candidate.is_some_and(|candidate| candidate.has_started),
                     confirmed_by_me: candidate.is_some_and(|candidate| candidate.confirmed),
                 }
             })
@@ -591,6 +605,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
                     .compared
                     .as_ref()
                     .map(|compared| compared.words.clone()),
+                has_started: candidate.has_started,
                 confirmed_by_me: candidate.confirmed,
             })
             .collect(),
@@ -600,6 +615,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
             identity: None,
             stage: JoinerStage::Invited,
             words: None,
+            has_started: false,
             confirmed_by_me: false,
         });
     }
@@ -637,10 +653,9 @@ fn change_view(
         .max_by_key(|moves| moves.approvers.len());
     let moves = settled.or(most_signed);
     let payments: Vec<&LoggedPayment> = moves
-        .iter()
-        .flat_map(|moves| &moves.payments)
-        .filter_map(|id| state.payment(id))
-        .map(|payment| payment.as_ref())
+        .into_iter()
+        .flat_map(|moves| state.moved_by(moves))
+        .map(AsRef::as_ref)
         .collect();
     let now = desk.coins_now();
     let tap = &mine.tap;
@@ -687,10 +702,12 @@ fn change_view(
                 .map(|member| member.identity.sig_pk)
         })
         .collect();
+    let declined = desk.declined(change);
     let approvers: Vec<[u8; 32]> = moves
         .iter()
         .flat_map(|moves| &moves.approvers)
         .filter_map(|member| state.author_of(member))
+        .filter(|approver| declined.iter().all(|(who, _)| who != approver))
         .collect();
     let joiners = joiners_of(change, candidates);
     let i_stay = change.stays(&me);
@@ -729,6 +746,7 @@ fn change_view(
         ready,
         ready_needed: change.terms.threshold,
         approvers,
+        declined,
         approve_by: payments
             .first()
             .filter(|_| matches!(status, ChangeStatus::Formed))
@@ -771,6 +789,7 @@ fn change_view(
             && my_key.is_some_and(|key| !change.signed_by_another(&key)),
         staying,
         joiners,
+        crowd: Crowd::Usual,
         action,
     })
 }
@@ -806,7 +825,14 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
             tap: may_sign.then(|| desk.tap(&change.id).ok()).flatten(),
             has_saved: desk.has_saved(change),
         };
-        views.push(change_view(desk, change, &candidates, &mine)?);
+        let view = change_view(desk, change, &candidates, &mine)?;
+        views.push(ChangeView {
+            crowd: match candidates.is_empty() {
+                true => Crowd::Usual,
+                false => desk.crowd(&change.id)?,
+            },
+            ..view
+        });
     }
     Ok(views)
 }

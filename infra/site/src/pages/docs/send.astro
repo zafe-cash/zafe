@@ -38,7 +38,7 @@ import Doc from '../../layouts/Doc.astro';
   <dl class="doc-fixes">
     <div><dt>“The rest is locked”</dt><dd>An open payment locks its amount and often some more, which comes back when it is sent. Wait for that payment to finish, cancel it, or send less.</dd></div>
     <div><dt>“Looks like an address paid before, but it’s a different one”</dt><dd>It could be a thief’s copy. Call the recipient and compare the underlined part. See <a href="/docs/approve#lookalikes">Addresses that look alike</a>.</dd></div>
-    <div><dt>“Only one can go out”</dt><dd>This payment uses the same money as an earlier one. Whichever goes out first drops the other.</dd></div>
+    <div><dt>“Only one can go out”</dt><dd>This payment uses the same money as an earlier one. Whichever goes out first wins, and the other must be proposed again.</dd></div>
     <div><dt>“Waiting for a cancel to confirm”</dt><dd>The payment being cancelled pays the same address or holds the same money, and could still go out. Leave the page open: you can propose as soon as the cancel confirms, usually in a minute or two.</dd></div>
     <div><dt>It waits for approvals</dt><dd>See <a href="/docs/waiting-and-expired">Follow or cancel a payment</a>.</dd></div>
     <div><dt>“This needs a newer version of Zafe”</dt><dd><a href="/docs/updates">Update Zafe</a>, then try again.</dd></div>

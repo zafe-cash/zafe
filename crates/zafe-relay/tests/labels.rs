@@ -11,10 +11,10 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CreateMailbox, ForgetPush, InboxAck,
-        InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LogRead, LogResponse,
-        MailboxInfo, MembersRead, PostEnvelope, PushPlatform, RegisterPush, RelayInfo, Reseed,
-        ReseedResponse, Seal, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
-        UNKNOWN_MAILBOX,
+        InboxAckResponse, InboxRead, InboxResponse, InfoRead, Join, LabelledAppend, LogRead,
+        LogResponse, MailboxInfo, PostEnvelope, PushPlatform, RegisterPush, RelayInfo,
+        RelayRequest, Reseed, ReseedResponse, Seal, ServerName, Signed, WaitRequest, WaitResponse,
+        CREATE_TOKEN_HEADER, UNKNOWN_MAILBOX,
     },
     Envelope, Identity, Kind, LogEntry, LogKey, MailboxId,
 };
@@ -37,14 +37,14 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     send(app, Request::post(path).body(Body::from(body)).unwrap()).await
 }
 
-fn signed_body<T: serde::Serialize + serde::de::DeserializeOwned>(
-    who: &Identity,
-    payload: T,
-) -> Vec<u8> {
-    Signed::new(who, payload).unwrap().to_bytes().unwrap()
+fn signed_body<T: RelayRequest>(who: &Identity, payload: T) -> Vec<u8> {
+    Signed::new(who, &ServerName::of("localhost"), payload)
+        .unwrap()
+        .to_bytes()
+        .unwrap()
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -186,8 +186,12 @@ async fn a_labelled_mailbox_holds_one_vault_whatever_its_label() {
         LogEntry::create(&ids[1], &key, OTHER_VAULT, 2, head, b"other", &mut rng).unwrap();
     let (status, result) = append_to(&app, &ids[1], LABEL, &foreign).await;
     assert_eq!((status, result), (StatusCode::BAD_REQUEST, None));
-    let mut moved =
-        Signed::new(&ids[1], LabelledAppend::new([9; 16], &log[2], NOW).unwrap()).unwrap();
+    let mut moved = Signed::new(
+        &ids[1],
+        &ServerName::of("localhost"),
+        LabelledAppend::new([9; 16], &log[2], NOW).unwrap(),
+    )
+    .unwrap();
     moved.payload.mailbox = LABEL;
     let (status, _) = call(&app, "/v1/log/append-labelled", moved.to_bytes().unwrap()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -320,7 +324,7 @@ async fn other_routes_work_with_labels_unchanged() {
         StatusCode::OK
     );
 
-    let read = MembersRead {
+    let read = InfoRead {
         mailbox: LABEL,
         timestamp: NOW,
     };

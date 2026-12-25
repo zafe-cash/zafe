@@ -121,7 +121,7 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   bottom sheets, NN/g "do not stack bottom sheets", Zashi/Signal/Safe/Rainbow settings):
   Settings' first level is Privacy (Use Tor first, Hide amounts), Security (Lock app, an
   `AppMenu` on the row), <vault> (Back up, Viewing key, How it's protected, Server), This
-  phone (Zcash server, Notifications), App (Theme, Payment sounds, Diagnostic report,
+  phone (Zcash server, Notifications), App (Theme, Sounds, Diagnostic report,
   Open-source licenses). Zcash server is a screen (`/zcash-server`; presets with live checks, "Custom
   server" opens a field in place, Test and save), also from Welcome's cog. Diagnostic
   report (`/diagnostics`) and Status (`/status`) are screens too. Confirmations use
@@ -706,19 +706,12 @@ Learned while studying it:
   bootstrap): every amount goes through `amountWithTicker(text, hide:)`. Vizor's
   `hideAmountIfPrivacyMode` only appends the unit to the *mask*, so passing a bare amount
   drops the ticker when visible. Payment rows use a 3-star mask (Vizor's activity rows).
-- **Payment sounds** (`docs/sounds.md`): one three-strike signature (E6, B6, E7) cut per
-  moment: approve, ready (this approval completed the signatures), sent, received,
-  failed. Synthesized by `scripts/sounds/sounds.py` (deterministic; regenerate the app's
-  `res/raw/pay_*.ogg` with `scripts/sounds/build.sh`, never edit the Oggs). Played by
-  `PaymentFeedback.play(moment, sound:)` → `xyz.zafe/payment_feedback` (`MainActivity`:
-  SoundPool, sonification usage, silent unless the ringer is normal; haptic taps in the
-  sound's tempo, kept in sync with `PaymentFeedback.taps`). Setting "Payment sounds"
-  (`paymentSoundsProvider`, `zafe_payment_sounds`, default on, read in the bootstrap)
-  mutes the sound only. Received plays from `ReceivedNotifier.refresh` for new txids that
-  are unmined or ≤ 2 confirmations, in the foreground, never on a first load. iOS: no
-  handler (haptics only); needs CAF/M4A copies. Payment sounds are a signature, not UI
-  feedback: keep them clean, short, open intervals (the user rejected chimes, bass
-  "tactile" thuds and bright major-third runs).
+- **Sounds** ([sounds.md](sounds.md)): six moments rendered from ruido's glass theme (approve,
+  ready, sent, received, failed, warning), silent everywhere else (user decision 2026-12-26: few
+  of them). `PaymentFeedback.play(moment, sound:)` → `xyz.zafe/payment_feedback`; the haptic taps
+  in `MainActivity` and `PaymentFeedback.taps` keep the sound's tempo. Setting "Sounds"
+  (`paymentSoundsProvider`, `zafe_payment_sounds`, default on) mutes the sound only. iOS: no
+  handler (haptics only); needs CAF/M4A copies.
 - **Balance card + dollars** (2026-10-06, after Vizor): one total (pending included; what
   can't be spent yet adds one "0.001 ZEC confirming" line, and pending payments show as
   "Pending" in activity rows) and a dollar line
@@ -908,8 +901,9 @@ Learned while studying it:
   high). Text form `zafe-backup-v1:` + base64url. Passphrase: since 2026-10-16 the app
   always generates it (12 BIP-39 words, 128 bits; `ExportScreen`, words shown once, "Copy words" through
   `copySecret`) and the member types 3 random words back before export (the old "Suggest" filled both fields,
-  so nothing checked the words were saved). Restore takes the words or an old typed passphrase (`zxcvbn` 4 still
-  enforced in Rust for those), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
+  so nothing checked the words were saved). Restore takes the words or an old typed passphrase. A typed one passes
+  `backup::check_passphrase`: 12 list words with at least 10 different ones and not in list order, or `zxcvbn` 4 with
+  and without its spaces; the computer's password uses the same check when it is chosen (never to open a store), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
   (`/backup-prompt`) and shows a Home reminder **once the vault holds money** until `summary.json` has `backedUp` (an empty
   vault leaves it to the Signers tab's backup card, which has "Back up now" while this phone has none; 2026-10-22)
   (set by export, and by restoring). CLI: `zafe backup --passphrase …` prints the text form.
@@ -937,6 +931,12 @@ Learned while studying it:
   only while in view **and unlocked** (`seen.dart`); on unlock it records what is already
   loaded. A phone posts `Notice.locked`, never `full`: `flutter_local_notifications` has no
   public version, and Android shows a private one in full where the owner allows it.
+  When the history can't be read, the check tells money that left (`NoticeKind.left`), never whether it was
+  approved: spends the saved copy doesn't know, or the chain alone (`moneyOutOnChain`) without a copy; a check that can read it records the same
+  txids quietly (`spentTxids`), so only new ones are told. `FailedChecks` (`failed_checks.json` in the
+  vault's folder) counts days of failed checks while something answered; after 3, `NoticeKind.unchecked`. A balance
+  proves nothing (it loads from the copy): the open app resets the count only after the log itself was
+  read, in view (`ProposalsNotifier`).
   Table and reasons: `ui3/DESIGN.md` 5.8. A tap goes through `routeOfNotice`.
   A signer change's room is a mailbox of its own: signers register for its pushes from the
   background check (`registerChangeRooms`), the newcomer from the join screen, and both

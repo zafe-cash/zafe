@@ -163,6 +163,7 @@ class _DeskLimit extends ConsumerWidget {
               clock,
               vault.myKeyHex,
               names,
+              isNoteBelow: now != null && actions.isNotEmpty,
             )) {
               (final title, final body) => DeskNext(
                 title,
@@ -504,8 +505,16 @@ class _DeskLimitChange extends ConsumerWidget {
                   kind: DeskButtonKind.ghost,
                   onPressed: () => _leave(context),
                 ),
+                if (view.canWarn)
+                  DeskButton(
+                    label: kWarnOthers,
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => view.warnOthers(context),
+                  ),
                 DeskActionButton(
-                  label: view.approveLabel,
+                  label: ref.watch(hiddenActivityProvider) == null
+                      ? view.approveLabel
+                      : kApproveAnyway,
                   large: true,
                   kind: ref.watch(hiddenActivityProvider) == null
                       ? DeskButtonKind.primary

@@ -1,12 +1,13 @@
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
-import '../../core/security/desktop_secrets.dart' show aDevice, thisDevice;
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' as rust;
+import '../onboarding/setup_words.dart' show loseOneLoseAll;
 import '../payments/payment_page_model.dart' show joinAnd, zecText;
-import '../policy/policy_words.dart'
-    show kOneCantStopChange, stopsWhen, tellYourself;
+import '../policy/policy_words.dart' show kOneCantStopChange, stopsWhen;
+import '../proposals/objection_words.dart';
 
 enum ChangeAct {
   showInvite,
@@ -18,6 +19,7 @@ enum ChangeAct {
   callOff,
   putAway,
   removeVault,
+  warnOthers,
   notNow,
 }
 
@@ -89,7 +91,12 @@ class ChangePageModel {
   final ChangeAct? ask;
   final String? askAgainNote;
 
-  List<ChangeButton> get buttons => [?primary, ?secondary, ?tertiary];
+  List<ChangeButton> get buttons => [
+    ?primary,
+    if (tertiary?.act == ChangeAct.warnOthers) ?tertiary,
+    ?secondary,
+    if (tertiary?.act != ChangeAct.warnOthers) ?tertiary,
+  ];
 }
 
 class ChangeInput {
@@ -368,17 +375,38 @@ String handover(ChangeInput input, {required bool isAsked}) {
   ].join(' ');
 }
 
+bool canObject(ChangeInput input) {
+  final c = input.change;
+  return !input.isWatching &&
+      changeOpen(c) &&
+      !changeEnded(c) &&
+      c.proposer != input.me &&
+      !c.approvals.contains(input.me) &&
+      c.action != rust.MemberChangeAction.nothing;
+}
+
 String howToSayNo(ChangeInput input) {
   final c = input.change;
-  final by = c.approveByHeight;
-  final day = by == null || input.clock == null
-      ? ''
-      : ' by ${input.clock!.day(by)}';
-  final tell = c.proposer == input.me
-      ? ''
-      : ' ${tellYourself(input.who(c.proposer))}';
-  return 'To say no, don\'t approve. Without ${c.oldThreshold} approvals$day, nothing moves.$tell';
+  final what = c.movingZat == BigInt.zero
+      ? 'the signers'
+      : c.leftBehindZat > BigInt.zero || c.stuckAtOldZat > BigInt.zero
+      ? 'the money'
+      : 'all the money';
+  final verb = c.movingZat == BigInt.zero ? 'change' : 'move';
+  return objectionNote(
+    threshold: c.oldThreshold,
+    members: [...c.staying, ...c.leaving],
+    approvals: c.approvals,
+    proposer: c.proposer,
+    me: input.me,
+    nameOf: input.who,
+    one: '${verb}s $what',
+    many: '$verb $what',
+  );
 }
+
+String warnAboutChange(ChangeInput input) =>
+    warnAbout('signer change', vaultName: input.vaultName);
 
 String? changedMind(ChangeInput input) {
   final c = input.change;
@@ -397,14 +425,17 @@ List<String> stayWarnings({
   required BigInt stuckZat,
   required bool lateCoinsCanFollow,
   required bool everyoneMustApprove,
+  required int members,
 }) => [
   if (stuckZat > BigInt.zero)
     '${zecText(stuckZat)} at the old address gets stuck: after this change nobody can move it in Zafe.',
   if (!lateCoinsCanFollow)
     'After this change nobody can move money sent to the old address in Zafe.',
-  if (everyoneMustApprove)
-    'Every signer must approve every payment. One $aDevice lost without a backup locks the vault.',
+  if (everyoneMustApprove) everyoneNeeded(members),
 ];
+
+String everyoneNeeded(int signers) =>
+    'Every payment will need ${signers == 2 ? 'both' : 'all $signers'} signers. ${loseOneLoseAll(signers)}';
 
 List<String> changeWarnings(ChangeInput input) {
   final c = input.change;
@@ -416,6 +447,7 @@ List<String> changeWarnings(ChangeInput input) {
     stuckZat: c.blockers.isEmpty ? c.stuckIfApprovedZat : BigInt.zero,
     lateCoinsCanFollow: c.lateCoinsCanFollow,
     everyoneMustApprove: c.everyoneMustApprove,
+    members: c.newMembers,
   );
 }
 
@@ -428,7 +460,9 @@ class StuckLine {
     required this.body,
     this.offer = StuckOffer.none,
     this.movePayment,
+    required this.amountZat,
   });
+  final BigInt amountZat;
   final String address;
   final String title;
   final String body;
@@ -459,6 +493,7 @@ List<StuckLine> stuckLines(
           'It needs ${old.required_} of its signers and ${old.holders == 0 ? 'none stays' : 'only ${old.holders} ${old.holders == 1 ? 'stays' : 'stay'}'}.';
       return StuckLine(
         address: old.address,
+        amountZat: old.amountZat,
         title: '${zecText(old.amountZat)} at an old address gets stuck',
         body: switch (offer) {
           StuckOffer.move =>
@@ -473,6 +508,15 @@ List<StuckLine> stuckLines(
       );
     }(),
 ];
+
+bool movesNow(List<StuckLine> lines) =>
+    lines.any((line) => line.offer == StuckOffer.move);
+
+bool canMoveFirst(List<StuckLine> lines) =>
+    lines.any((line) => line.offer != StuckOffer.none);
+
+String leaveBehind(String act, List<StuckLine> lines) =>
+    '$act and leave ${zecText(lines.fold(BigInt.zero, (sum, line) => sum + line.amountZat))} behind';
 
 enum BlockerAct { openPayment, combine, wait }
 
@@ -536,7 +580,17 @@ String whoRemoved(ChangeInput input) {
 
 String leftKeyNote(rust.MemberChangeInfo c) => c.lateCoinsCanFollow
     ? 'The others don\'t need your key any more. You can remove this vault.'
-    : 'Zafe can\'t move money sent to the old address now. Your key still counts there: keep its backup.';
+    : 'Zafe can\'t move money sent to the old address now. Your key still counts there.';
+
+String keepBackupLine(DateTime? on) =>
+    'You ${on == null ? 'have a backup' : 'saved a backup on ${dayOf(on)}'}. Keep it.';
+
+String removeLeftBody({required bool isNeeded, required bool isBackedUp}) =>
+    !isNeeded
+    ? 'This deletes your key from $thisDevice. The others don\'t need it any more.'
+    : isBackedUp
+    ? 'This deletes your key from $thisDevice. It still counts at the old address: keep its backup.'
+    : 'No backup was made on $thisDevice. This deletes your key for good, and it still counts at the old address.';
 
 bool swapsOne(rust.MemberChangeInfo c) =>
     c.joining == 1 && c.leaving.length == 1;
@@ -550,11 +604,19 @@ bool swapsOne(rust.MemberChangeInfo c) =>
   final leaver = c.leaving.single;
   if (leaver == input.me || c.proposer == input.me) return null;
   final name = input.who(leaver);
+  final compared = c.joiners.where((j) => j.confirmedByMe).firstOrNull;
+  if (compared != null) {
+    final key = compared.member;
+    final named = key != null && input.names.nameOf(key) != null;
+    return (
+      title:
+          'You compared words with ${named ? input.who(key) : 'the new signer'}',
+      body: 'If $name didn\'t read them to you, it isn\'t $name\'s new device.',
+    );
+  }
   return (
-    title: 'Is it a new phone for $name?',
-    body: c.joiners.any((j) => j.confirmedByMe)
-        ? 'Only if $name read you the safety words. If not, it\'s someone new.'
-        : 'Call $name. It is only if $name reads you the same safety words.',
+    title: 'Is it a new device for $name?',
+    body: 'Call $name. It is only if $name reads you the same safety words.',
   );
 }
 
@@ -698,12 +760,17 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
       : whose;
   switch (action) {
     case rust.MemberChangeAction.waitForJoiners:
+      final hasStarted = c.joiners.any(
+        (j) => j.words == null && j.hasStarted && !j.confirmedByMe,
+      );
       title = waiting > 0
           ? 'Waiting for $waiting to join'
-          : 'Waiting for the new signer\'s $aDevice';
+          : 'Waiting for the new signer\'s device';
       body = waiting == 0
           ? input.isWatching
                 ? 'Safety words show on your phone.'
+                : hasStarted
+                ? 'It started on the safety words. Ask them to keep Zafe open.'
                 : 'Safety words show here once it is open in Zafe.'
           : c.proposer == me
           ? 'Send the invite only to them.'
@@ -810,8 +877,11 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     secondary:
         takeBack ??
         (putsOff ? const ChangeButton(ChangeAct.notNow, 'Not now') : null),
+    tertiary: canObject(input)
+        ? const ChangeButton(ChangeAct.warnOthers, kWarnOthers, quiet: true)
+        : null,
     ask: primary?.act,
-    askAgainNote: putsOff ? howToSayNo(input) : null,
+    askAgainNote: canObject(input) ? howToSayNo(input) : null,
   );
 }
 

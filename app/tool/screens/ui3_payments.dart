@@ -968,7 +968,7 @@ List<Shot> paymentShots() => [
       title: 'Waiting',
       next: _goesOut,
       alert: const Alert(
-        'The cancel wasn\'t sent',
+        'The cancel hasn\'t gone through',
         body: 'No connection. It still goes out $goesOutDay.',
       ),
       steps: _approved(),

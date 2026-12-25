@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/change_screens.dart'
@@ -269,10 +270,12 @@ void main() {
     );
     expect(find.text('Remove from this computer'), findsOneWidget);
     expect(
-      find.textContaining('Your key still counts there: keep its backup.'),
+      find.textContaining(
+        'Your key still counts there. Back it up before you remove it.',
+      ),
       findsOneWidget,
     );
-    await press(tester, 'Back up now');
+    await press(tester, 'Back up first');
     expect(where(router), '/export');
   });
 
@@ -291,7 +294,7 @@ void main() {
     expect(where(router), '/signers');
     expect(await tabTo(tester, 'Ravi'), isTrue);
     await key(tester, LogicalKeyboardKey.enter);
-    for (final item in ['Rename', 'Lost or new phone', 'Replace']) {
+    for (final item in ['Rename', 'Lost or new device', 'Replace']) {
       await key(tester, LogicalKeyboardKey.arrowDown);
       expect(focused(), item);
     }
@@ -604,14 +607,10 @@ void main() {
         path: '/receive',
       );
       expect(find.text('Request an amount'), findsNothing);
-      expect(
-        tester
-            .widgetList<Opacity>(find.byType(Opacity))
-            .any((o) => o.opacity < 0.5),
-        isTrue,
-      );
+      expect(find.byType(PrettyQrView), findsNothing);
+      expect(find.text('Copy vault address'), findsNothing);
     }
-    expect(find.textContaining('Ask its signers'), findsOneWidget);
+    expect(find.textContaining('for the new address'), findsOneWidget);
   });
 
   desk('a newcomer gets no address before they are a signer', (tester) async {
@@ -663,14 +662,11 @@ void main() {
       ),
       path: '/activity',
     );
-    await press(tester, 'Left without approval');
+    await press(tester, 'Sent without approval');
     expect(where(router), isNot('/activity'));
   });
 
-  for (final (what, change, columns) in [
-    ('four', changeWords, 2),
-    ('six', changeSixWords, 3),
-  ]) {
+  for (final (what, change, columns) in [('six', changeWords, 3)]) {
     desk('$what safety words are all in view, in even rows', (tester) async {
       await pumpDesk(
         tester,

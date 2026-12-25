@@ -294,12 +294,12 @@ class SettingsScreen extends ConsumerWidget {
                         icon: paymentSounds
                             ? AppIcons.sound
                             : AppIcons.soundOff,
-                        label: 'Payment sounds',
+                        label: 'Sounds',
                         onTap: () =>
                             ref.read(paymentSoundsProvider.notifier).toggle(),
                         trailing: AppSwitch(
                           value: paymentSounds,
-                          semanticsLabel: 'Payment sounds',
+                          semanticsLabel: 'Sounds',
                           onChanged: (_) =>
                               ref.read(paymentSoundsProvider.notifier).toggle(),
                         ),

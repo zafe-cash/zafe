@@ -1,12 +1,17 @@
+use rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use zafe_proto::{
     version::{self, DecodeError, Format},
-    Identity, IdentityPublic, MailboxId,
+    Envelope, Identity, IdentityPublic, MailboxId,
 };
 
-use crate::file_key::FileKey;
+use crate::{
+    file_key::FileKey,
+    pq::{PqKeys, PqPublic},
+};
 
 const ARRIVAL_DOMAIN: &[u8] = b"Zafe relay move arrival v1";
+const MESSAGE_CONTEXT: &[u8] = b"Zafe relay move message v2";
 const STATE_KEY_DOMAIN: &str = "Zafe relay move state key v2";
 const MOVE_ID_DOMAIN: &str = "Zafe relay move id v1";
 
@@ -117,7 +122,35 @@ pub enum MoveMessage {
     },
 }
 
+fn message_context(label: &MailboxId, from: &IdentityPublic, to: &IdentityPublic) -> Vec<u8> {
+    [MESSAGE_CONTEXT, label, &from.sig_pk, &to.sig_pk].concat()
+}
+
 impl MoveMessage {
+    pub fn seal<R: RngCore + CryptoRng>(
+        &self,
+        me: &Identity,
+        to: &IdentityPublic,
+        pq_key: &PqPublic,
+        label: &MailboxId,
+        rng: &mut R,
+    ) -> Vec<u8> {
+        let context = message_context(label, me.public(), to);
+        pq_key.seal(&context, &self.to_padded(), rng)
+    }
+
+    pub fn open(
+        me: &Identity,
+        from: &IdentityPublic,
+        label: &MailboxId,
+        envelope: &Envelope,
+    ) -> Option<Self> {
+        let sealed = envelope.open(me, from).ok()?;
+        let context = message_context(label, from, me.public());
+        let padded = PqKeys::derive(me.seeds()).open(&context, &sealed).ok()?;
+        Self::from_padded(&padded).ok()
+    }
+
     pub fn to_padded(&self) -> Vec<u8> {
         let body = postcard::to_allocvec(self).expect("encodable");
         let mut inner = (body.len() as u32).to_le_bytes().to_vec();
@@ -237,6 +270,8 @@ pub(crate) fn unix_now() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use rand::{rngs::StdRng, SeedableRng};
+
     use super::*;
 
     #[test]
@@ -286,6 +321,21 @@ mod tests {
         let cancel = MoveMessage::Cancelled { move_id: [2; 16] }.to_padded();
         assert_eq!(cancel.len(), MOVE_PAD_BYTES, "every kind looks the same");
 
+        let mut rng = StdRng::seed_from_u64(1);
+        let [me, to] = [(); 2].map(|()| Identity::generate(&mut rng));
+        let pq_keys = PqKeys::derive(to.seeds());
+        let with_a_token = MoveMessage::Arrival {
+            target: target.clone(),
+            signature: vec![5; 64],
+            create_token: Some("the server's token".into()),
+        };
+        let mut sealed = |message: &MoveMessage| {
+            message
+                .seal(&me, to.public(), pq_keys.public(), &target.label, &mut rng)
+                .len()
+        };
+        assert_eq!(sealed(&msg), sealed(&with_a_token));
+
         let link = MoveLink::of(&target);
         let text = format!(
             "I'm moving our Zafe vault Grants to relay.dao.org. Open this to move too: {}",
@@ -294,5 +344,57 @@ mod tests {
         assert_eq!(MoveLink::decode(&text).unwrap(), link);
         assert!(link.encode().starts_with(MOVE_LINK_BASE));
         assert!(MoveLink::decode("https://zafe.cash/move#zz").is_err());
+    }
+
+    #[test]
+    fn a_move_message_stays_shut_to_whoever_breaks_only_the_envelope() {
+        let mut rng = StdRng::seed_from_u64(2);
+        let [me, to, other] = [(); 3].map(|()| Identity::generate(&mut rng));
+        let label = [3; 16];
+        let message = MoveMessage::Arrival {
+            target: MoveTarget {
+                vault_id: [1; 16],
+                move_id: [2; 16],
+                relay: "https://relay.dao.org".into(),
+                label,
+                base_index: 7,
+                base_hash: [4; 32],
+                expiry: 99,
+            },
+            signature: vec![5; 64],
+            create_token: Some("the server's token".into()),
+        };
+        let pq_keys = PqKeys::derive(to.seeds());
+        let sealed = message.seal(&me, to.public(), pq_keys.public(), &label, &mut rng);
+        let envelope = Envelope::sealed(
+            &me,
+            to.public(),
+            label,
+            1,
+            zafe_proto::envelope::Kind::Arrival,
+            &sealed,
+            &mut rng,
+        )
+        .unwrap();
+        let classical = envelope.open(&to, me.public()).unwrap();
+        let shows = |text: &str| {
+            classical
+                .windows(text.len())
+                .any(|part| part == text.as_bytes())
+        };
+        assert!(!shows("the server's token") && !shows("relay.dao.org"));
+        assert!(MoveMessage::from_padded(&classical).is_err());
+        assert_eq!(
+            MoveMessage::open(&to, me.public(), &label, &envelope),
+            Some(message)
+        );
+        assert_eq!(
+            MoveMessage::open(&to, me.public(), &[4; 16], &envelope),
+            None
+        );
+        assert_eq!(
+            MoveMessage::open(&other, me.public(), &label, &envelope),
+            None
+        );
     }
 }

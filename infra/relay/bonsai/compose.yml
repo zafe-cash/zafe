@@ -42,6 +42,7 @@ services:
     environment:
       RUST_LOG: zafe_relay=info
       ZAFE_RELAY_CLIENT_IP_HEADER: x-forwarded-for
+      ZAFE_RELAY_NAMES: ${SERVER_DOMAIN:?}
       ZAFE_RELAY_MAX_DB_MB: ${MAX_DB_MB:?}
       ZAFE_RELAY_MAX_LOG_MB: ${MAX_LOG_MB:?}
     env_file:

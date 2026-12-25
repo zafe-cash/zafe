@@ -15,7 +15,7 @@ if [[ -z "${ZAFE_E2E_SKIP_BUILD:-}" ]]; then
 fi
 umask 077
 mkdir -p "$WORK"
-ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
+ZAFE_RELAY_NAMES="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
 RELAY_PID=$!
 trap 'kill "$RELAY_PID" 2>/dev/null || true' EXIT
 sleep 1

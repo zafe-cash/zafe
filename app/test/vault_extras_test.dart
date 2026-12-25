@@ -113,6 +113,7 @@ void main() {
     expect('No connection'.allMatches(shown).length, 1);
     expect(shown, contains('Nothing can be approved or cancelled.'));
     expect(shown, contains('Shown as of Dec 22, 14:05.'));
+    expect(shown, contains('To stop it, ask Maya or Ravi.'));
     await tester.tap(find.text('New payment'), warnIfMissed: false);
     await settleTaps(tester);
     expect(find.text('COMPOSE ROUTE'), findsNothing);
@@ -212,7 +213,7 @@ void main() {
     await settleTaps(tester);
     await tester.pump(const Duration(seconds: 2));
     final shown = shownText(tester);
-    expect('The cancel wasn\'t sent'.allMatches(shown).length, 1);
+    expect('The cancel hasn\'t gone through'.allMatches(shown).length, 1);
     expect(shown, isNot(contains('Something went wrong')));
     expect(calls, ['unlock', 'cancel w']);
   });

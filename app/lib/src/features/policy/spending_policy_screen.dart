@@ -29,6 +29,7 @@ import '../../core/widgets/point_row.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
+import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault.dart' show SpendingPolicy;
@@ -36,7 +37,9 @@ import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart' show daysText, joinAnd;
 import '../signers/join_change_screen.dart' show notASignerYet;
 import '../payments/payment_widgets.dart';
+import '../proposals/objection_words.dart';
 import '../proposals/proposal_timeline.dart';
+import '../proposals/tell_sheet.dart' show showTellSheet;
 import '../payments/payment_acts.dart' show kNoUndo;
 import 'policy_words.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
@@ -147,8 +150,9 @@ String _needs(rust.PolicyChangeInfo change, int k) {
   rust.PolicyInfo policy,
   ChainClock? clock,
   String? me,
-  SignerNames names,
-) {
+  SignerNames names, {
+  required bool isNoteBelow,
+}) {
   final at = policy.nextHeight!;
   final by = _scheduled(policy);
   final who = by == null
@@ -157,7 +161,7 @@ String _needs(rust.PolicyChangeInfo change, int k) {
           if (a.author != me) memberLabel(a.author, me: me, names: names), if (by.approvals.any((a) => a.author == me)) 'you'])}.';
   return (
     clock == null ? 'Changes soon' : 'Changes ${clock.day(at)}',
-    '${changeSummary(policy.now, policy.next)}.$who $kOneCantStopChange',
+    '${changeSummary(policy.now, policy.next)}.$who${isNoteBelow ? '' : ' $kOneCantStopChange'}',
   );
 }
 
@@ -347,8 +351,13 @@ class _ChangeView {
   _ChangeView(this.change, this.policy, WidgetRef ref)
     : clock = ref.watch(chainClockProvider),
       vault = ref.watch(vaultProvider),
-      names = ref.watch(signerNamesProvider);
+      names = ref.watch(signerNamesProvider),
+      vaultName =
+          ref.watch(activeVaultNameProvider) ??
+          ref.watch(vaultProvider).summary?.name ??
+          'the vault';
 
+  final String vaultName;
   final rust.PolicyChangeInfo change;
   final rust.PolicyInfo policy;
   final ChainClock? clock;
@@ -366,6 +375,7 @@ class _ChangeView {
       policy.nextHeight != null && now != null && change.policy == now;
   bool get canApprove =>
       vault.canSign && changeOpen(change) && !change.approvedByMe;
+  bool get canWarn => canApprove && !keeps && change.author != me;
   ChangeStrip get strip => _changeWords(change, kind, clock, k, n);
   String get approveLabel => _approveLabel(now, change.policy, kind);
   String get asks =>
@@ -381,10 +391,28 @@ class _ChangeView {
   String? get tag => keeps || change.policy == null
       ? null
       : changeTag(now, change.policy, kind);
-  String get sayNoLine => sayNo(
-    tell: change.author == me ? null : who,
-    threshold: k,
-    goesAhead: keeps,
+  String get sayNoLine {
+    final verb = changeVerb(now, change.policy, kind);
+    final note = objectionNote(
+      threshold: k,
+      members: vault.summary!.members,
+      approvals: [for (final a in change.approvals) a.author],
+      proposer: change.author,
+      me: me,
+      nameOf: (key) => memberLabel(key, me: me, names: names),
+      one: keeps ? 'keeps the limit' : verb,
+      many: keeps ? 'keep the limit' : verb.replaceFirst('s ', ' '),
+      canGoWrong: !keeps,
+    );
+    return keeps ? '$note Without enough, the change goes ahead.' : note;
+  }
+
+  void warnOthers(BuildContext context) => unawaited(
+    showTellSheet(
+      context,
+      warnAboutLimit(vaultName: vaultName),
+      title: kWarnOthers,
+    ),
   );
   String get undoLine => switch (change.startsAtHeight) {
     null => kNoUndo,
@@ -561,9 +589,16 @@ class SpendingPolicyScreen extends ConsumerWidget {
     final now = policy.now;
     final open = _openChange(policy);
     final nextHeight = policy.nextHeight;
+    final undo = _undoOf(policy);
     Widget? top;
     if (nextHeight != null) {
-      final (title, body) = _scheduledWords(policy, clock, me, names);
+      final (title, body) = _scheduledWords(
+        policy,
+        clock,
+        me,
+        names,
+        isNoteBelow: now != null && undo == null && vault.canSign,
+      );
       top = InfoStrip(title, body: body, ring: 0);
     } else if (open != null) {
       final (title, body) = _openWords(policy, open, clock, k);
@@ -572,7 +607,6 @@ class SpendingPolicyScreen extends ConsumerWidget {
         child: InfoStrip(title, body: body, ring: 0),
       );
     }
-    final undo = _undoOf(policy);
     if (undo != null && top != null) {
       top = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1079,7 +1113,9 @@ class PolicyChangeScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ActionButton(
-                  label: view.approveLabel,
+                  label: ref.watch(hiddenActivityProvider) == null
+                      ? view.approveLabel
+                      : kApproveAnyway,
                   variant: ref.watch(hiddenActivityProvider) == null
                       ? AppButtonVariant.primary
                       : AppButtonVariant.secondary,
@@ -1092,6 +1128,16 @@ class PolicyChangeScreen extends ConsumerWidget {
                     if (context.mounted) _leave(context);
                   },
                 ),
+                if (view.canWarn) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  AppButton(
+                    expand: true,
+                    variant: AppButtonVariant.secondary,
+                    leading: const AppIcon(AppIcons.share, size: 20),
+                    onPressed: () => view.warnOthers(context),
+                    child: const Text(kWarnOthers),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xs),
                 AppButton(
                   expand: true,

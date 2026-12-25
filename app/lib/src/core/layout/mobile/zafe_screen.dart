@@ -18,7 +18,10 @@ class ZafeScreen extends StatefulWidget {
     this.nav,
     this.pinAtLargeText = false,
     this.commits = false,
+    this.tail = const [],
   });
+
+  final List<Widget> tail;
 
   final String title;
   final List<Widget> children;
@@ -58,7 +61,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
         onBack: widget.onBack,
         showBack: widget.showBack,
         bottom: widget.bottom,
-        children: widget.children,
+        children: [...widget.children, ...widget.tail],
       );
     }
     final colors = context.colors;
@@ -78,7 +81,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
                 MobileTopNav.back(
                   title: widget.title,
                   titleMaxLines: large ? 2 : 1,
-                  height: large
+                  height: large && widget.title.isNotEmpty
                       ? kMobileTopNavHeight + 60
                       : kMobileTopNavHeight,
                   onBack: widget.showBack
@@ -118,6 +121,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
                                   children: _listed([
                                     ...widget.children,
                                     if (bottom != null && !pinned) bottom,
+                                    ...widget.tail,
                                   ]),
                                 ),
                               ),

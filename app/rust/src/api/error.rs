@@ -1,11 +1,11 @@
 use zafe_bonsai::payment::PaymentError;
 use zafe_core::{
-    chain_access::ChainError,
+    chain_access::{ChainError, NotSentBecause},
     lightwalletd::ServerError,
     link::LinkError,
     net::NetFailure,
     node::NodeError,
-    payments::{PayError, PaymentStatus},
+    payments::{NotSent, PayError, PaymentStatus},
     price::PriceError,
     relay_client::RelayClientError,
 };
@@ -28,6 +28,7 @@ pub enum ZafeErrorKind {
     LogCopyInvalid,
     RelayMembership,
     RelayLostVault,
+    RelayOtherAddress,
     Tls,
     NetworkTimeout,
     ServerBehind,
@@ -89,6 +90,8 @@ pub enum ZafeErrorKind {
     ServerBusy,
     DiskFull,
     LinkedVaultPhoneFirst,
+    CoinsMayBeSpent,
+    SendRefused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +136,17 @@ impl std::fmt::Display for ZafeError {
 }
 
 impl std::error::Error for ZafeError {}
+
+impl From<&NotSent> for ZafeError {
+    fn from(why: &NotSent) -> Self {
+        let kind = match why.because {
+            NotSentBecause::CoinsMayBeSpent => ZafeErrorKind::CoinsMayBeSpent,
+            NotSentBecause::Refused => ZafeErrorKind::SendRefused,
+            NotSentBecause::NoAnswer => ZafeErrorKind::Network,
+        };
+        Self::new(kind, why.to_string()).at(ZafeEndpoint::Lightwalletd)
+    }
+}
 
 fn net_kind(failure: NetFailure) -> ZafeErrorKind {
     match failure {
@@ -196,6 +210,9 @@ impl From<NodeError> for ZafeError {
             }
             NodeError::Relay(RelayClientError::Status { status: 410, .. }) => {
                 ZafeErrorKind::InviteExpired
+            }
+            NodeError::Relay(RelayClientError::Status { status: 421, .. }) => {
+                ZafeErrorKind::RelayOtherAddress
             }
             NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::ServerBusy,
             NodeError::Relay(RelayClientError::StorageFull { detail })
@@ -281,7 +298,9 @@ impl From<ChainError> for ZafeError {
             }
             ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
             ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
-            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
+            ChainError::Files(_) | ChainError::StillReading { .. } => {
+                Self::new(ZafeErrorKind::Other, e.to_string())
+            }
         }
     }
 }

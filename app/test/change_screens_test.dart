@@ -13,6 +13,7 @@ import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
+import 'package:zafe/src/features/signers/words_block.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/words_differ_provider.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart'
@@ -138,7 +139,12 @@ void main() {
     expect(shown, contains('Remove Ravi'));
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Was 2 of 3.'));
-    expect(shown, contains('Every signer must approve every payment.'));
+    expect(
+      shown,
+      contains(
+        'Every payment will need both signers. If either loses their device and backup, the money is lost for good.',
+      ),
+    );
     expect(shown, isNot(contains('Nobody will be able to move 3')));
     expect(shown, contains('remove that signer alone first'));
     expect(
@@ -159,7 +165,7 @@ void main() {
   ) async {
     final calls = await _open(tester, '/signers/change?leave=$ravi');
     final shown = shownText(tester);
-    expect(shown, isNot(contains('Every signer must approve')));
+    expect(shown, isNot(contains('Every payment will need')));
     expect(shown, contains('The money moves when 2 of 3 approve'));
     await tester.tap(find.text('Propose'));
     await settleTaps(tester);
@@ -182,11 +188,88 @@ void main() {
     expect(shown, contains('Not compared'));
     await tester.tap(find.text('Compare safety words').last);
     await settleTaps(tester);
-    expect(shownText(tester), contains('regular fancy about business'));
+    expect(
+      pairWords('regular fancy about business orange trap'),
+      findsOneWidget,
+    );
     await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
-    expect(calls, ['unlock', 'words regular fancy about business']);
+    expect(calls, ['unlock', 'words regular fancy about business orange trap']);
   });
+
+  testWidgets('change page: an invite too many people use says the way out', (
+    tester,
+  ) async {
+    Future<String> shown(String proposer, rust.RoomCrowd crowd) async {
+      final c = change(
+        'c1',
+        proposer: proposer,
+        stage: rust.MemberChangeStage.waitingForJoiners,
+        action: rust.MemberChangeAction.waitForJoiners,
+        crowd: crowd,
+        joiners: [
+          joiner(words: null, state: rust.JoinerState.joined, hasStarted: true),
+        ],
+      );
+      await _open(tester, '/signers/change/c1', changes: [c]);
+      final text = shownText(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      return text;
+    }
+
+    final usual = await shown(me, rust.RoomCrowd.usual);
+    expect(usual, contains('It started on the safety words.'));
+    expect(usual, isNot(contains('opened this invite')));
+    expect(
+      await shown(me, rust.RoomCrowd.full),
+      contains('Take this change back and propose it again.'),
+    );
+    expect(
+      await shown(maya, rust.RoomCrowd.unusual),
+      contains('ask Maya to take this change back'),
+    );
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('six words fit a small phone whole, in order, at $scale', (
+      tester,
+    ) async {
+      const words = 'mushroom abstract language category disagree mountain';
+      SharedPreferences.setMockInitialValues({});
+      await pumpRoute(
+        tester,
+        location: '/words',
+        routes: {'/words': (_) => ChangeWordsScreen(id: 'c1', joiner: nina)},
+        size: const Size(360, 640),
+        textScale: scale,
+        overrides: [
+          ...vaultOverrides(items: const [], calls: [], changes: false),
+          ...homeOverrides(),
+          ...changeOverrides(
+            changes: [
+              change('c1', joiners: [joiner(words: words)]),
+            ],
+          ),
+        ],
+      );
+      await settleTaps(tester);
+      expect(tester.takeException(), isNull);
+      Rect? before;
+      for (final word in words.split(' ')) {
+        final box = tester.getRect(find.text(word));
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(360));
+        if (before case final last?) {
+          final isAfter =
+              box.top >= last.bottom - 1 ||
+              (box.top == last.top && box.left >= last.right);
+          expect(isAfter, isTrue, reason: '$word comes after the last');
+        }
+        before = box;
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('words that differ remove the stranger after a confirm', (
     tester,
@@ -548,7 +631,7 @@ void main() {
       contains('2 $kZcashDefaultCurrencyTicker at an old address gets stuck'),
     );
     expect(find.text('Open its move'), findsOneWidget);
-    await tester.tap(find.text('Propose'));
+    await tester.tap(find.textContaining('leave 2'));
     await settleTaps(tester);
     expect(calls, contains('propose leave=1 join=0 k=2'));
   });
@@ -859,8 +942,9 @@ void main() {
       ),
     ]);
     await settleTaps(tester);
-    expect(shownText(tester), contains('regular fancy about business'));
-    expect(shownText(tester), isNot(contains('Waiting for their phone')));
+    expect(find.byType(WordsBlock), findsOneWidget);
+    expect(find.text('regular'), findsOneWidget);
+    expect(shownText(tester), isNot(contains('Waiting for their device')));
     changes.show([
       change(
         'c1',
@@ -898,7 +982,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Confirmed'), findsOneWidget);
       expect(find.text(kReadOutAndMatch), findsNothing);
-      expect(shownText(tester), contains('regular fancy about business'));
+      expect(find.byType(WordsBlock), findsOneWidget);
+      expect(find.text('regular'), findsOneWidget);
     }
     await settleTaps(tester);
     expect(find.text('Who was that?'), findsOneWidget);

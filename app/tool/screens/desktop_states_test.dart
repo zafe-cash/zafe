@@ -139,7 +139,9 @@ class _Api implements RustLibApi {
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
   @override
-  int crateApiDesktopStoreDesktopStoreMinPasswordChars() => 10;
+  String? crateApiDesktopStoreDesktopStorePasswordProblem({
+    required String password,
+  }) => password.length < 12 ? 'Add a few unrelated words.' : null;
 
   @override
   rust_payments.AddressCheck crateApiPaymentsCheckAddress({

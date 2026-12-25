@@ -8,8 +8,8 @@ import Doc from '../../layouts/Doc.astro';
   <h2>What the page says</h2>
   <dl class="doc-fixes">
     <div><dt>Proposed</dt><dd>It needs more approvals. Tap <strong>Tell them</strong> to ask the others to open Zafe. Notifications can be late or off, and <a href="/docs/servers">servers other than Zafe’s</a> don’t send them.</dd></div>
-    <div><dt>Waiting</dt><dd>Approved, but over the <a href="/docs/spending-policy">spending limit</a>. On the day shown, any signer’s phone sends it: when Zafe checks in the background, or when they open it. If no phone has sent it 2 days later, it can’t go out any more. Any signer can cancel it before it goes out. A cancel takes a few minutes and a connection.</dd></div>
-    <div><dt>Ready to send</dt><dd>Approved and due. Any signer’s phone sends it when Zafe next checks, in the background or when opened. Until one does, Home says <strong>Approved, not sent yet</strong>. To send it now, tap <strong>Send now</strong>.</dd></div>
+    <div><dt>Waiting</dt><dd>Approved, but over the <a href="/docs/spending-policy">spending limit</a>. On the day shown, any signer’s device sends it: when Zafe checks in the background, or when they open it. If no phone has sent it 2 days later, it can’t go out any more. Any signer can cancel it before it goes out. A cancel takes a few minutes and a connection.</dd></div>
+    <div><dt>Ready to send</dt><dd>Approved and due. Any signer’s device sends it when Zafe next checks, in the background or when opened. Until one does, Home says <strong>Approved, not sent yet</strong>. To send it now, tap <strong>Send now</strong>.</dd></div>
     <div><dt>Not approved</dt><dd>A payment that waits needs its approvals within a day of being proposed. This one didn’t get them. The signer who proposed it can tap <strong>Propose again</strong>.</dd></div>
     <div><dt>Expired</dt><dd>It wasn’t sent in time. The money is still in the vault, and can be spent right away. The signer who proposed it can tap <strong>Propose again</strong>, and everyone approves again. If it was within the spending limit, <strong>Counts to the limit</strong> shows for how long it still counts, about 3 to 4 hours: until then a network delay could still let it through.</dd></div>
   </dl>
@@ -40,9 +40,11 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“The cancel wasn’t sent”</dt><dd>The line below it says why. Zafe keeps trying while the app is open; to try now, tap <strong>Send the cancel again</strong>. Until a cancel gets through, the payment can still go out.</dd></div>
+    <div><dt>“The cancel hasn’t gone through”</dt><dd>The payment can still go out. Zafe keeps trying while the app is open. Tap <strong>Try again</strong> or <strong>Pick another server</strong>, or ask another signer to open Zafe. If the server gave a reason, it is under <strong>Details</strong>.</dd></div>
+    <div><dt>“Checking whether it already went out”</dt><dd>The Zcash server says the money may be spent: the payment or another cancel may have gone through first. Tap <strong>Check now</strong>. The page changes once the network shows which.</dd></div>
     <div><dt>“Sent anyway”</dt><dd>The cancel was too late, or someone sent the payment from another app. Ask the other signers.</dd></div>
-    <div><dt>“Money left without approval in Zafe”</dt><dd>Enough signers’ keys approved it outside Zafe. Tap the warning for what to do: call everyone, don’t receive here, and move the rest to a new vault on phones that weren’t used.</dd></div>
+    <div><dt>“… was sent without approval in Zafe”</dt><dd>Enough signers’ keys approved it outside Zafe. Tap the warning for what to do: call everyone, don’t receive here, and move the rest to a new vault on phones that weren’t used.</dd></div>
+    <div><dt>“… left the vault”</dt><dd>The vault’s history can’t be read right now, so Zafe can’t tell if this was approved, or if the vault moved to a new address. Ask the other signers, and tap <strong>Open Status</strong> to see why.</dd></div>
     <div><dt>“Payments resume when 1 more signer moves to …”</dt><dd>The vault’s server is down and a move is under way. See <a href="/docs/move-servers">Move to another server</a>.</dd></div>
   </dl>
 </Doc>

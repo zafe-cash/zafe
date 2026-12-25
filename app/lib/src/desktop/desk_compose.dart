@@ -460,6 +460,7 @@ extension _DeskCompose on _SendScreenState {
     final everyone = [for (final (_, address) in checked) address];
     final checks = _checksOf(everyone);
     final lookalikes = _lookalikes(everyone);
+    final isHiding = ref.watch(hiddenActivityProvider) != null;
     PayeeLines? payeesOf(int row) {
       final position = checked.indexWhere((c) => c.$1 == row);
       return position < 0
@@ -562,7 +563,13 @@ extension _DeskCompose on _SendScreenState {
                 else
                   DeskActionButton(
                     key: _deskPropose,
-                    label: kProposeAndApprove,
+                    label: proposeLabel(
+                      isHiding: isHiding,
+                      isDoubted: lookalikes.isNotEmpty,
+                    ),
+                    kind: isHiding || lookalikes.isNotEmpty
+                        ? DeskButtonKind.secondary
+                        : DeskButtonKind.primary,
                     large: true,
                     busyLabel: _busy ? 'Building transaction...' : null,
                     errorFallback: kNoProposal,
@@ -576,6 +583,7 @@ extension _DeskCompose on _SendScreenState {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const PaymentsResumeLine(),
+                if (!linked) const DeskHiddenActivity(),
                 if (_deskCameIn case final line?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -891,7 +899,7 @@ extension _DeskCompose on _SendScreenState {
         _DeskField(
           label: 'Message',
           mustSee: (index, _memo),
-          trailing: memoLen > 0
+          trailing: memoLen > kCountsMessageFrom
               ? '$memoLen/512'
               : 'co-signers and the payee see it',
           trailingColor: memoLen > 512 ? d.destructiveText : null,

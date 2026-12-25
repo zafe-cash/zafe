@@ -48,6 +48,7 @@ import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../policy/policy_words.dart' show shownDelayDays;
 import '../vaults/vault_actions.dart';
+import 'words_block.dart';
 
 part '../../desktop/desk_join_change.dart';
 
@@ -413,7 +414,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           vaultId: vault.activeId!,
           name: info.name,
           body: words != null && !confirmed && _over.isEmpty
-              ? '${differJoining(shortKey(info.proposer))} $kLeavingRemoves'
+              ? '$kDifferJoining $kLeavingRemoves'
               : null,
         ),
       ),
@@ -454,14 +455,15 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.s),
         ],
+        CrowdAlert(_step?.crowd ?? rust.RoomCrowd.usual, way: kNewInviteWay),
         if (words == null || confirmed) ...[
           const OnboardingBanner('join_doorway'),
           const SizedBox(height: AppSpacing.md),
           InfoStrip(
             confirmed ? 'Waiting for the vault' : kWaitingForSigners,
             body: confirmed
-                ? inviterConfirms(info.proposer)
-                : wordsShowOnce(info.proposer),
+                ? kInviterConfirms
+                : wordsShow(hasStarted: proposer?.hasStarted ?? false),
             icon: AppIcons.users,
           ),
         ] else
@@ -490,13 +492,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.s),
-                  Text(
-                    words,
-                    textAlign: TextAlign.center,
-                    style: AppTypography.headlineLarge.copyWith(
-                      color: colors.text.accent,
-                    ),
-                  ),
+                  WordsBlock(words),
                   const SizedBox(height: AppSpacing.s),
                   Text(
                     readTheseTo(info.proposer),
@@ -528,29 +524,22 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   }
 }
 
-String get kWaitingForSigners => isDesktopPlatform
-    ? 'Waiting for the signers'
-    : 'Waiting for the signers\' phones';
+const kWaitingForSigners = 'Waiting for the signers';
 
-String get kTheirsClosed => isDesktopPlatform
-    ? 'Zafe isn\'t open on their device yet'
-    : 'Their phone isn\'t open yet';
-
-String inviterConfirms(String proposer) =>
-    '${shortKey(proposer)}, who invited you, confirms your words on their $aDevice. Keep Zafe open.';
-
-String wordsShowOnce(String proposer) =>
-    'Your safety words show once ${shortKey(proposer)}, who invited you, has Zafe open.';
+String get kInviterConfirms =>
+    'The person who sent you the invite confirms your words on their device. Keep Zafe open.';
 
 String readTheseTo(String proposer) =>
-    'Call ${shortKey(proposer)}, who invited you, and read these to them. $kNotInThatChat';
+    'Call $kWhoInvited. They read their code, ${shortKey(proposer)}, then you read these words. $kNotInThatChat';
+
+const kNewInviteWay = 'ask $kWhoInvited for a new invite';
 
 const kEachAsks =
-    'Each other signer calls you too. Read them the words under their code.';
+    'When another signer calls, ask for the code on their screen. Read them the words under it.';
 const kAskFirst = 'Ask the signer who invited you before you go on.';
 const kWaitingToApprove = 'Waiting for the signers to approve';
 const kStillAsks =
-    'One who hasn\'t compared yet calls you. Read them the words under their code.';
+    'One who hasn\'t compared yet calls you. Ask for the code on their screen and read them the words under it.';
 
 String joinedTitle(String name) =>
     'You become a signer of $name when the change is done';
@@ -580,7 +569,7 @@ class _PeerWords extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    p.words ?? kTheirsClosed,
+                    p.words ?? noWordsYet(hasStarted: p.hasStarted),
                     style: AppTypography.labelLarge.copyWith(
                       color: p.words == null
                           ? colors.text.muted

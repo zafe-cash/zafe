@@ -111,7 +111,7 @@ void main() {
     expect(model.lookalikes, isEmpty);
     expect(
       model.firstLine,
-      'First payment to this address. Check it with Maya on a call.',
+      'First payment to this address. Ask Maya if the payee confirmed it on a call.',
     );
   });
 
@@ -212,7 +212,7 @@ void main() {
     );
     expect(shown, contains('u1l8xun4qpz0… …'));
     expect(shown, isNot(contains('First payment')));
-    await tester.tap(find.text('Approve and send'));
+    await tester.tap(find.text('Maya checked it. Approve and send'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve ask']);
   });
@@ -233,7 +233,7 @@ void main() {
         size: const Size(360, 640),
         textScale: 2,
       );
-      expect(find.text('Approve and send'), findsNothing);
+      expect(find.textContaining('Approve and send'), findsNothing);
       expect(find.text('See the rest'), findsOneWidget);
       expect(calls, isEmpty);
       expect(tester.takeException(), isNull);
@@ -243,7 +243,7 @@ void main() {
         await settleTaps(tester);
         taps++;
       }
-      await tester.tap(find.text('Approve and send'));
+      await tester.tap(find.text('Maya checked it. Approve and send'));
       await settleTaps(tester);
       expect(calls, ['unlock', 'approve ask']);
     },
@@ -296,7 +296,7 @@ void main() {
       ),
     );
     expect(shownText(tester), contains(_title));
-    await tester.tap(find.text('Propose and approve'));
+    await tester.tap(find.text('I checked it. Propose and approve'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 1']);
   });

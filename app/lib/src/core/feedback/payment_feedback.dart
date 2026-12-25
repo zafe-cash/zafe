@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../security/desktop_secrets.dart';
 
-enum PaymentMoment { approve, ready, sent, received, failed }
+enum PaymentMoment { approve, ready, sent, received, failed, warning }
 
 abstract final class PaymentFeedback {
   static const _channel = MethodChannel('xyz.zafe/payment_feedback');
@@ -13,10 +13,11 @@ abstract final class PaymentFeedback {
   @visibleForTesting
   static const taps = <PaymentMoment, List<int>>{
     PaymentMoment.approve: [0],
-    PaymentMoment.ready: [0, 120],
-    PaymentMoment.sent: [0, 130, 260],
-    PaymentMoment.received: [0, 110],
-    PaymentMoment.failed: [0, 120],
+    PaymentMoment.ready: [0, 75],
+    PaymentMoment.sent: [0, 75, 150],
+    PaymentMoment.received: [0, 90],
+    PaymentMoment.failed: [0, 90],
+    PaymentMoment.warning: [0, 140],
   };
 
   static Future<bool> _playNative(

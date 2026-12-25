@@ -81,7 +81,7 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
-foreach(moment approve ready sent received failed)
+foreach(moment approve ready sent received failed warning)
   install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/res/raw/pay_${moment}.ogg"
     DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/sounds" COMPONENT Runtime)
 endforeach(moment)

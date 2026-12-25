@@ -6,6 +6,8 @@ import '../features/link/link_records.dart'
     show kDraftPrefix, kLinkedComputersPayload;
 import '../features/link/on_the_phone.dart' show changeWaitsOnPhone;
 import '../features/payments/payment_page_model.dart' show zecText;
+import '../features/payments/unapproved_words.dart'
+    show kUnapprovedLocked, kUnapprovedTitleBelow;
 import '../features/signers/change_model.dart'
     show ChangeInput, changeHeadline, joinersToCompare, leftKeyNote;
 import '../rust/api/link.dart' as rust_link;
@@ -21,6 +23,7 @@ String receivedItem(String txid) => '${NoticeKind.received.prefix}$txid';
 String unapprovedItem(String txid) => '${NoticeKind.unapproved.prefix}$txid';
 String policyItem(String id) => '${NoticeKind.policy.prefix}$id';
 String signersItem(String id) => '${NoticeKind.signers.prefix}$id';
+String leftItem(String txid) => '${NoticeKind.left.prefix}$txid';
 String oldAddressItem(String address) =>
     '${NoticeKind.oldAddress.prefix}$address';
 
@@ -30,6 +33,8 @@ enum NoticeKind {
   computers(kLinkedComputersPayload),
   received('rx:'),
   unapproved('sp:'),
+  left('out:'),
+  unchecked('unchecked'),
   policy('pc:'),
   signers('mc:'),
   oldAddress('lc:'),
@@ -318,6 +323,12 @@ String? _lastCall(ChainClock? clock, int? height) {
   return clock.day(height);
 }
 
+String? _onLastDay(ChainClock? clock, int? height) {
+  if (clock == null || height == null || height <= 0) return null;
+  final left = height - clock.height;
+  return left <= 0 || left > _blocksInADay ? null : clock.day(height);
+}
+
 String? _dayAhead(ChainClock? clock, int? height) =>
     clock == null || height == null || clock.reached(height)
     ? null
@@ -343,15 +354,59 @@ ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
     notice: _notice(
       f,
       item,
-      locked: const NoticeText(
-        'Money left a vault without approval in Zafe',
-        kUnapprovedSpendText,
-      ),
-      title: 'money left without approval in Zafe',
+      locked: const NoticeText(kUnapprovedLocked, kUnapprovedSpendText),
+      title: kUnapprovedTitleBelow,
       body: kUnapprovedSpendText,
     ),
   );
 }
+
+List<ItemNow> knownToHaveLeft(List<String> txids) => [
+  for (final txid in txids) ItemNow(leftItem(txid), const ['left']),
+];
+
+List<ItemNow> leftUnchecked(
+  List<rust.MoneyOut> left, {
+  required String vaultName,
+  required bool hideAmounts,
+}) => [
+  for (final out in left)
+    ItemNow(
+      leftItem(out.txid),
+      const ['left'],
+      isPast: true,
+      notice: Notice(
+        leftItem(out.txid),
+        locked: const NoticeText(
+          'Money left a vault',
+          'Open Zafe to check it.',
+        ),
+        full: NoticeText(
+          '$vaultName: money left',
+          [
+            if (!hideAmounts) '${zecText(out.leftZat)}.',
+            'Open Zafe to check it.',
+          ].join(' '),
+        ),
+      ),
+    ),
+];
+
+ItemNow cannotCheck(String vaultName) => ItemNow(
+  NoticeKind.unchecked.prefix,
+  const ['failing'],
+  notice: Notice(
+    NoticeKind.unchecked.prefix,
+    locked: const NoticeText(
+      'Zafe can\'t check a vault',
+      'Open Zafe to see why.',
+    ),
+    full: NoticeText(
+      '$vaultName: Zafe can\'t check it',
+      'Open Zafe to see why.',
+    ),
+  ),
+);
 
 ItemNow _received(VaultFacts f, rust.ReceivedInfo r) {
   final item = receivedItem(r.txid);
@@ -473,10 +528,20 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
       );
     case rust.ProposalStage.approved:
       if (passed(p.expiryHeight)) return quiet('late');
+      final last = _onLastDay(clock, p.expiryHeight);
       return ItemNow(
         p.id,
-        const ['ready'],
-        notice: p.isMine
+        ['ready', if (last != null) 'lastDay'],
+        quietAfter: last == null ? const {} : const {'ready'},
+        quietWithin: const Duration(hours: 1),
+        notice: last != null
+            ? same(
+                'payment is approved but not sent',
+                f.isLinked
+                    ? 'Send it on your phone. After $last it can\'t go out.'
+                    : 'Any signer can send it. After $last it can\'t go out.',
+              )
+            : p.isMine
             ? same(
                 'payment is approved but not sent',
                 f.isLinked ? 'Send it on your phone.' : 'Open Zafe to send it.',
@@ -683,7 +748,9 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
               ? 'Open Zafe on your phone.'
               : 'Open Zafe to see what is left to do.',
           title: 'you are no longer a signer',
-          body: leftKeyNote(c),
+          body: c.lateCoinsCanFollow
+              ? leftKeyNote(c)
+              : '${leftKeyNote(c)} Keep a backup of it.',
         );
       }
       if (!c.canFollow) return ItemNow(item, const ['moved']);

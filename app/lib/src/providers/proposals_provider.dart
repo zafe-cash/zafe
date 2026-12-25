@@ -9,11 +9,13 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/formatting/chain_day.dart';
+import '../features/payments/cancel_words.dart' show kMayBeOut, kSendNotThrough;
 import '../notifications/actionable.dart' show actionableCount;
 import '../notifications/notices.dart' show VaultFacts;
 import '../notifications/seen.dart';
 import 'member_changes_provider.dart';
-import '../notifications/vault_watch.dart' show reregisterPush;
+import '../notifications/vault_watch.dart'
+    show recordHistoryRead, reregisterPush;
 import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
@@ -29,11 +31,20 @@ import 'relay_move_provider.dart';
 import 'vault_provider.dart';
 
 class SendState {
-  const SendState({this.txid, this.error});
+  const SendState({this.txid, this.error, this.mayBeOut = false});
+
+  SendState.failed(Object why)
+    : txid = null,
+      error = zafeErrorMessage(why),
+      mayBeOut = why is ZafeError && why.kind == ZafeErrorKind.coinsMayBeSpent;
 
   final String? txid;
 
   final String? error;
+
+  final bool mayBeOut;
+
+  String get problem => mayBeOut ? kMayBeOut : kSendNotThrough;
 
   bool get running => error == null && txid == null;
 }
@@ -63,6 +74,8 @@ class ProposalsState {
   final Object? error;
 
   final DateTime? refreshedAt;
+
+  bool get hasReadHistory => refreshedAt != null && error == null;
 
   final Map<String, SendState> sends;
 
@@ -140,6 +153,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     final sends = id == _sendsOf ? stateOrNull?.sends : null;
     _sendsOf = id;
     _policy = null;
+    _spentRecorded = null;
     ref.listen(lastSeenProvider, (_, last) {
       if (last?.vaultKey == key && !state.loaded) {
         state = _copyOf(last, state.sends);
@@ -297,6 +311,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     state = state.copyWith(items: items, loaded: true, payees: payees);
     final id = vault.activeId!;
     recordInView();
+    if (vault.canSign) unawaited(_recordHistoryRead(vault));
     await _loadFacts(vault);
     if (_isOver(vault)) return;
     rust.PolicyInfo? policy;
@@ -364,6 +379,23 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       contact: contact,
       earlier: earlier,
     );
+  }
+
+  List<String>? _spentRecorded;
+
+  Future<void> _recordHistoryRead(VaultState vault) async {
+    try {
+      final spent = await rust.spentTxids(
+        source: vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+      if (_isOver(vault) || !appInView(ref)) return;
+      final isNews = !listEquals(spent, _spentRecorded);
+      _spentRecorded = spent;
+      await recordHistoryRead(vault.activeId!, spent: spent, isNews: isNews);
+    } catch (e) {
+      debugPrint('spent money not recorded: ${describeError(e)}');
+    }
   }
 
   rust.PolicyInfo? _policy;
@@ -500,6 +532,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     return restored;
   }
 
+  Future<void> reloadHistory() async {
+    await rust_relay_log.reloadHistory(source: _vault.source!);
+    await refreshFresh();
+  }
+
   Future<int> followRelay() async {
     final vault = _vault;
     final dropped = await rust_relay_log.followRelay(
@@ -518,14 +555,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       name: name,
     );
     await refreshFresh();
-  }
-
-  Future<String?> cancel(String id) async {
-    final result = await cancelPayment(id);
-    if (cancelProblem(result) case final problem?) {
-      throw UserFacingError('$kCancelNotSent. $problem');
-    }
-    return result.replacedBy;
   }
 
   Future<rust.CancelResult> cancelPayment(String id) async {
@@ -570,12 +599,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       _setSend(id, SendState(txid: txid));
     } catch (e) {
       debugPrint('send failed: ${describeError(e)}');
-      _setSend(
-        id,
-        SendState(
-          error: zafeErrorMessage(e, fallback: 'Send failed. Try again.'),
-        ),
-      );
+      _setSend(id, SendState.failed(e));
     }
     refreshSoon();
     unawaited(ref.read(vaultProvider.notifier).sync());

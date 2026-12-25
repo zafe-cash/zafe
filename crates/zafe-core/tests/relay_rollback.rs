@@ -8,8 +8,8 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     log_cache::LogCache,
     node::{
-        create_vault, follow_relay, install_log_copy, load_state, reseed_relay, set_name,
-        NodeError, Reseeded, VaultMaterial,
+        create_vault, follow_relay, install_log_copy, load_state, reload_log, reseed_relay,
+        set_name, LogAnchor, NodeError, Reseeded, VaultMaterial,
     },
     relay_client::RelayClient,
 };
@@ -450,8 +450,7 @@ async fn a_copy_that_does_not_verify_is_an_error_until_the_member_follows_the_re
     let cache = LogCache::in_dir(w.dir.path().join("copy-0"));
     let mut saved = cache.read(&mailbox).unwrap();
     saved.last_mut().unwrap().ciphertext[30] ^= 1;
-    cache.remove(&mailbox);
-    assert!(cache.write(&mailbox, &saved).unwrap());
+    cache.replace(&mailbox, &saved).unwrap();
 
     let err = len(&w, 0, &w.url).await.unwrap_err();
     assert!(matches!(err, NodeError::LogCopyInvalid(_)), "{err:?}");
@@ -462,6 +461,107 @@ async fn a_copy_that_does_not_verify_is_an_error_until_the_member_follows_the_re
     assert_eq!(out.entries, total);
     assert_eq!(out.dropped, 1, "only the damaged entry differs");
     assert_eq!(len(&w, 0, &w.url).await.unwrap(), total);
+}
+
+async fn reload(w: &World, i: usize, url: &str) -> Result<(), NodeError> {
+    let m = &w.vault.material[i];
+    reload_log(
+        &w.client(i, url),
+        &w.vault.ids[i],
+        m.ids(),
+        &m.descriptor,
+        &m.log_key(),
+        NOW,
+    )
+    .await
+}
+
+fn damage(w: &World, i: usize, how: impl FnOnce(&mut Vec<u8>)) {
+    let vault = hex::encode(w.vault.material[i].descriptor.vault_id);
+    let copy = w.dir.path().join(format!("copy-{i}/{vault}.log"));
+    let mut bytes = std::fs::read(&copy).unwrap();
+    how(&mut bytes);
+    std::fs::write(&copy, bytes).unwrap();
+}
+
+async fn leave_note(w: &World, i: usize, url: &str, seen: &LogAnchor) {
+    let m = &w.vault.material[i];
+    w.client(i, url)
+        .leave_note(&w.vault.ids[i], m.label(), seen, NOW)
+        .await
+        .unwrap();
+}
+
+const NOW: u64 = 1_790_000_000;
+
+#[tokio::test]
+async fn a_damaged_copy_is_said_and_one_step_gets_it_back() {
+    let w = world().await;
+    name(&w, 1, &w.url, "Bob").await;
+    let total = len(&w, 0, &w.url).await.unwrap();
+    damage(&w, 0, |bytes| bytes.truncate(40));
+    for _ in 0..2 {
+        let err = len(&w, 0, &w.url).await.unwrap_err();
+        assert!(matches!(err, NodeError::LogCopyInvalid(_)), "{err:?}");
+    }
+    name(&w, 2, &w.url, "Carol").await;
+    reload(&w, 0, &w.url).await.unwrap();
+    assert_eq!(len(&w, 0, &w.url).await.unwrap(), total + 1);
+    reload(&w, 0, &w.url).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_damaged_copy_is_not_replaced_by_less_than_this_phone_saw() {
+    let w = world().await;
+    let old = rewound(&w, "damaged-old").await;
+    name(&w, 1, &w.url, "Bob").await;
+    let total = len(&w, 0, &w.url).await.unwrap();
+    damage(&w, 0, Vec::clear);
+    let err = reload(&w, 0, &old).await.unwrap_err();
+    assert!(
+        matches!(err, NodeError::RelayRolledBack { local_len } if local_len == total),
+        "{err:?}"
+    );
+    let bare = RelayClient::new(&old).with_log_cache(None);
+    let mut rng = StdRng::seed_from_u64(5);
+    set_name(
+        &bare,
+        &w.vault.ids[1],
+        &w.vault.material[1],
+        "Zed",
+        &mut rng,
+    )
+    .await
+    .unwrap();
+    let err = reload(&w, 0, &old).await.unwrap_err();
+    assert!(matches!(err, NodeError::RelayForked { .. }), "{err:?}");
+    let err = len(&w, 0, &old).await.unwrap_err();
+    assert!(matches!(err, NodeError::LogCopyInvalid(_)), "{err:?}");
+
+    let m = &w.vault.material[0];
+    follow_relay(&w.client(0, &old), &w.vault.ids[0], m.ids(), &m.log_key())
+        .await
+        .unwrap();
+    assert_eq!(len(&w, 0, &old).await.unwrap(), total);
+}
+
+#[tokio::test]
+async fn a_damaged_copy_is_not_replaced_by_less_than_the_others_saw() {
+    let w = world().await;
+    len(&w, 0, &w.url).await.unwrap();
+    let old = rewound(&w, "damaged-vouched").await;
+    name(&w, 1, &w.url, "Bob").await;
+    let m = &w.vault.material[1];
+    let (seen, _) = load_state(&w.client(1, &w.url), &w.vault.ids[1], m)
+        .await
+        .unwrap();
+    leave_note(&w, 1, &old, &LogAnchor::of(&seen)).await;
+    damage(&w, 0, |bytes| bytes.truncate(40));
+    let err = reload(&w, 0, &old).await.unwrap_err();
+    assert!(matches!(err, NodeError::RelayRolledBack { .. }), "{err:?}");
+    leave_note(&w, 1, &w.url, &LogAnchor::of(&seen)).await;
+    reload(&w, 0, &w.url).await.unwrap();
+    assert_eq!(len(&w, 0, &w.url).await.unwrap(), seen.len());
 }
 
 #[tokio::test]

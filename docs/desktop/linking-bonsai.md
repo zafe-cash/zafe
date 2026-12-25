@@ -42,7 +42,7 @@ bridge's `linked.rs` and `linked_seat.rs` never name those types; tests read the
   history that doesn't add up, and once a day.
 - **That the vault's server shows every entry:** at most once an hour it reads the notes members leave
   there (spec "Cancelling") and compares them with its log. A member who knows more entries, or silence
-  for 3 days, is kept for the screen (`vault_contact`). It hears its owner's phone too, and never leaves a
+  for 3 days on which it synced, is kept for the screen (`vault_contact`). It hears its owner's phone too, and never leaves a
   note. As on a phone this only warns.
 - **A new vault after a member change:** see below. The phone's word is not enough.
 

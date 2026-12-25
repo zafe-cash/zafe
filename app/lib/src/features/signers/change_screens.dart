@@ -46,7 +46,10 @@ import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../home/server_trust.dart'
     show ServerTrustCards, approvingIsPaused, hiddenActivityProvider;
 import '../onboarding/onboarding_art.dart' show OnboardingBanner;
+import '../onboarding/setup_words.dart' show kGetBackIn;
+import '../../core/storage/vault_summaries.dart';
 import '../payments/payment_widgets.dart';
+import '../proposals/objection_words.dart' show kApproveAnyway, kWarnOthers;
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -66,10 +69,12 @@ import '../../desktop/desk_unlinked.dart' show canFollow;
 import '../../desktop/desk_words.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
-import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
+import '../backup/backup_prompt_screen.dart'
+    show backupDateProvider, backupStatusProvider;
 import '../payments/payment_page_model.dart' show zecText;
 import 'change_model.dart';
 import 'safety_words.dart';
+import 'words_block.dart';
 
 part '../../desktop/desk_change.dart';
 part '../../desktop/desk_change_plan.dart';
@@ -282,18 +287,29 @@ class LeftCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = changePage(changeInputOf(ref, change));
+    final backup = _leaverBackup(ref, change);
+    void backUp() => context.push('/export');
+    final lines = [model.sub, ?model.stripBody, ?backup.line];
     if (isDesktopPlatform) {
       return DeskNextCard(
         icon: DeskIcons.signers,
         title: model.headline,
-        lines: [model.sub, ?model.stripBody],
+        lines: lines,
         onOpen: () => context.push('/signers/change/${change.id}'),
         actions: [
           if (model.primary case final remove?)
             DeskButton(
               label: remove.label,
-              kind: DeskButtonKind.secondary,
+              kind: backup.isMissing
+                  ? DeskButtonKind.ghost
+                  : DeskButtonKind.secondary,
               onPressed: () => removeLeftVault(context, ref, change),
+            ),
+          if (backup.isMissing)
+            DeskButton(
+              label: kBackUpFirst,
+              leading: DeskIcons.lock,
+              onPressed: backUp,
             ),
         ],
       );
@@ -307,14 +323,25 @@ class LeftCard extends ConsumerWidget {
             onTap: () => context.push('/signers/change/${change.id}'),
             child: NextLine(
               model.headline,
-              body: [model.sub, ?model.stripBody].join('\n'),
+              body: lines.join('\n'),
               icon: AppIcons.users,
             ),
           ),
           const SizedBox(height: AppSpacing.s),
+          if (backup.isMissing) ...[
+            AppButton(
+              expand: true,
+              leading: const AppIcon(AppIcons.lock, size: 20),
+              onPressed: backUp,
+              child: const Text(kBackUpFirst),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           AppButton(
             expand: true,
-            variant: AppButtonVariant.secondary,
+            variant: backup.isMissing
+                ? AppButtonVariant.ghost
+                : AppButtonVariant.secondary,
             onPressed: () => removeLeftVault(context, ref, change),
             child: Text(model.primary!.label),
           ),
@@ -324,20 +351,45 @@ class LeftCard extends ConsumerWidget {
   }
 }
 
-void removeLeftVault(
+const kBackUpFirst = 'Back up first';
+
+({bool isMissing, String? line}) _leaverBackup(
+  WidgetRef ref,
+  rust.MemberChangeInfo c,
+) {
+  if (c.lateCoinsCanFollow || !ref.watch(canSignProvider)) {
+    return (isMissing: false, line: null);
+  }
+  return switch (ref.watch(backupStatusProvider).value) {
+    null => (isMissing: false, line: null),
+    false => (isMissing: true, line: 'Back it up before you remove it.'),
+    true => (
+      isMissing: false,
+      line: keepBackupLine(ref.watch(backupDateProvider).value),
+    ),
+  };
+}
+
+Future<void> removeLeftVault(
   BuildContext context,
   WidgetRef ref,
   rust.MemberChangeInfo change,
-) {
+) async {
   final vault = ref.read(vaultProvider);
+  final isBackedUp =
+      change.lateCoinsCanFollow ||
+      (await VaultSummaries.read(vault.activeId!)).backedUp;
+  if (!context.mounted) return;
   unawaited(
     confirmRemoveVault(
       context,
       ref,
       vaultId: vault.activeId!,
       name: vault.summary?.name ?? 'this vault',
-      body:
-          'This deletes your key from $thisDevice. ${change.lateCoinsCanFollow ? 'The others don\'t need it any more.' : 'It still counts at the old address: keep its backup.'}',
+      body: removeLeftBody(
+        isNeeded: !change.lateCoinsCanFollow,
+        isBackedUp: isBackedUp,
+      ),
     ),
   );
 }
@@ -473,7 +525,7 @@ class Blockers extends ConsumerWidget {
 
 const kKnowFirst = 'Know this first';
 
-String newPhoneOf(String name) => 'New phone for $name';
+String newPhoneOf(String name) => 'New device for $name';
 
 class GroupLabel extends StatelessWidget {
   const GroupLabel(this.text, {super.key});
@@ -489,23 +541,74 @@ class GroupLabel extends StatelessWidget {
   );
 }
 
-class StuckMoney extends ConsumerWidget {
-  const StuckMoney({super.key, required this.stuck});
-  final List<rust.LateCoinsInfo> stuck;
+List<StuckLine> stuckLinesOf(WidgetRef ref, List<rust.LateCoinsInfo> stuck) {
+  final changes = ref.watch(memberChangesProvider);
+  return stuckLines(
+    stuck,
+    late: changes.late,
+    canMove: !changes.changes.any(changeHoldsPayments),
+  );
+}
+
+class MoveFirstButton extends ConsumerWidget {
+  const MoveFirstButton(this.lines, {super.key, this.isMain = false});
+  final List<StuckLine> lines;
+  final bool isMain;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final changes = ref.watch(memberChangesProvider);
-    final lines = stuckLines(
-      stuck,
-      late: changes.late,
-      canMove: !changes.changes.any(changeHoldsPayments),
-    );
+    final moves = movesNow(lines);
+    final asked = lines
+        .where((line) => line.offer == StuckOffer.openMove)
+        .firstOrNull;
+    if (!moves && asked == null) return const SizedBox.shrink();
+    void open() => openProposal(context, asked!.movePayment!);
     if (isDesktopPlatform) {
-      return _DeskStuck(
-        lines: lines,
-        onMove: () => _moveStuck(context, ref, lines),
-      );
+      final kind = isMain ? DeskButtonKind.primary : DeskButtonKind.secondary;
+      return moves
+          ? DeskActionButton(
+              label: kMoveFirst,
+              kind: kind,
+              afterSeen: isMain,
+              errorFallback: 'Couldn\'t move it.',
+              onPressed: () => _moveStuck(context, ref, lines),
+            )
+          : DeskButton(label: kOpenItsMove, kind: kind, onPressed: open);
+    }
+    final variant = isMain
+        ? AppButtonVariant.primary
+        : AppButtonVariant.secondary;
+    return moves
+        ? ActionButton(
+            label: kMoveFirst,
+            variant: variant,
+            resetAfterDone: true,
+            afterSeen: isMain,
+            errorFallback: 'Couldn\'t move it.',
+            onPressed: () => _moveStuck(context, ref, lines),
+          )
+        : AppButton(
+            expand: true,
+            variant: variant,
+            onPressed: open,
+            child: const Text(kOpenItsMove),
+          );
+  }
+}
+
+const kMoveFirst = 'Move it first';
+const kOpenItsMove = 'Open its move';
+
+class StuckMoney extends ConsumerWidget {
+  const StuckMoney({super.key, required this.stuck, this.movesBelow = false});
+  final List<rust.LateCoinsInfo> stuck;
+  final bool movesBelow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lines = stuckLinesOf(ref, stuck);
+    if (isDesktopPlatform) {
+      return _DeskStuck(lines: lines, movesBelow: movesBelow);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -521,25 +624,10 @@ class StuckMoney extends ConsumerWidget {
               address: line.address,
             ),
           ),
-          if (line.offer == StuckOffer.openMove) ...[
-            const SizedBox(height: AppSpacing.xs),
-            AppButton(
-              expand: true,
-              variant: AppButtonVariant.secondary,
-              onPressed: () => openProposal(context, line.movePayment!),
-              child: const Text('Open its move'),
-            ),
-          ],
         ],
-        if (lines.any((line) => line.offer == StuckOffer.move)) ...[
+        if (!movesBelow && canMoveFirst(lines)) ...[
           const SizedBox(height: AppSpacing.xs),
-          ActionButton(
-            label: 'Move it first',
-            variant: AppButtonVariant.secondary,
-            resetAfterDone: true,
-            errorFallback: 'Couldn\'t move it.',
-            onPressed: () => _moveStuck(context, ref, lines),
-          ),
+          MoveFirstButton(lines),
         ],
       ],
     );
@@ -662,6 +750,9 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
     });
     final blocked = preview?.blockers.isNotEmpty ?? false;
     final leaver = _leaver(me, names);
+    final stuck = stuckLinesOf(ref, preview?.stuckAtOldAddresses ?? const []);
+    final movesFirst = !blocked && canMoveFirst(stuck);
+    final propose = widget.joining > 0 ? 'Propose and invite' : 'Propose';
     final points = planPoints(
       leaver: leaver,
       threshold: summary.threshold,
@@ -689,6 +780,8 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         found: found,
         points: points,
         leaver: leaver,
+        stuck: movesFirst ? stuck : const [],
+        propose: movesFirst ? leaveBehind('Propose', stuck) : propose,
         onDone: proposed,
       );
     }
@@ -707,17 +800,29 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (movesFirst) ...[
+                  MoveFirstButton(stuck, isMain: true),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 ActionButton(
-                  label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
+                  label: movesFirst ? leaveBehind('Propose', stuck) : propose,
+                  variant: movesFirst
+                      ? AppButtonVariant.secondary
+                      : AppButtonVariant.primary,
                   doneLabel: 'Proposed',
                   enabled: preview != null && !blocked,
                   afterSeen: true,
+                  otherShowsRest: movesNow(stuck),
                   onPressed: () => _propose(k),
                   onDone: proposed,
                 ),
               ],
             ),
       children: [
+        if (leaver != null) ...[
+          RestoreFirst(leaver),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (widget.leaving.isNotEmpty)
           MobileSurfaceCard(
             cornerRadius: AppRadii.large,
@@ -731,7 +836,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                       me: me,
                       name: names.nameOf(key),
                       trailing: SignerTag(
-                        label: leaver == null ? 'Leaves' : 'Old phone',
+                        label: leaver == null ? 'Leaves' : 'Old device',
                         color: colors.text.secondary,
                         background: colors.background.neutralSubtleOpacity,
                       ),
@@ -751,7 +856,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                 Expanded(
                   child: Text(
                     leaver != null
-                        ? '$leaver joins again on the new phone, with an invite'
+                        ? '$leaver joins again on the new device, with an invite'
                         : widget.joining == 1
                         ? 'A new signer joins with an invite'
                         : '${widget.joining} new signers join with an invite',
@@ -831,11 +936,15 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             const SizedBox(height: AppSpacing.md),
             const GroupLabel(kKnowFirst),
           ],
-          StuckMoney(stuck: preview.stuckAtOldAddresses),
+          StuckMoney(
+            stuck: preview.stuckAtOldAddresses,
+            movesBelow: movesFirst,
+          ),
           for (final warning in stayWarnings(
             stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
             lateCoinsCanFollow: preview.lateCoinsCanFollow,
             everyoneMustApprove: preview.everyoneMustApprove,
+            members: n,
           )) ...[const SizedBox(height: AppSpacing.s), AlertCard(warning)],
           if (!preview.lateCoinsCanFollow) ...[
             const SizedBox(height: AppSpacing.xs),
@@ -855,11 +964,52 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
   }
 }
 
+class RestoreFirst extends StatelessWidget {
+  const RestoreFirst(this.name, {super.key});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = 'Does $name have a backup?';
+    final body =
+        'If the old device wasn\'t stolen, $name can restore it on the new one. Nothing moves.\nNo backup, or stolen? Carry on.';
+    void tell() =>
+        unawaited(showTellSheet(context, kRestoreHow, title: 'Tell $name how'));
+    if (isDesktopPlatform) {
+      return _DeskWithAction(
+        notice: DeskNext(title, body: body, icon: DeskIcons.lock, lifted: true),
+        action: DeskButton(
+          label: 'Tell $name how',
+          kind: DeskButtonKind.secondary,
+          onPressed: tell,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InfoStrip(title, body: body, icon: AppIcons.lock),
+        const SizedBox(height: AppSpacing.xs),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          leading: const AppIcon(AppIcons.share, size: 20),
+          onPressed: tell,
+          child: Text('Tell $name how'),
+        ),
+      ],
+    );
+  }
+}
+
+const kRestoreHow =
+    'Install Zafe on the new device, open $kGetBackIn and choose your backup file. You need its 12 words.';
+
 const kStillMoves = 'Until they agree, the vault still moves.';
 
 String inviteOnlyTo(String? leaver) => leaver == null
     ? 'Send it only to the new signer, over a channel you trust. Anyone with it can join.'
-    : 'Send it only to $leaver. Anyone with it can join, so don\'t use a chat the lost phone can open.';
+    : 'Send it only to $leaver. Anyone with it can join, so don\'t use a chat the lost device can open.';
 const kWordsFollow =
     'Each signer compares safety words with whoever joins before approving.';
 const kNoInvite = 'This change has no invite';
@@ -983,7 +1133,7 @@ class ChangeInviteScreen extends ConsumerWidget {
   }
 }
 
-String get kWaitingForTheirs => 'Waiting for their $aDevice';
+String get kWaitingForTheirs => 'Waiting for their device';
 
 String askForWords(String me) =>
     'Call the new signer. They read you the words under your code, ${shortKey(me)}. $kNotInThatChat';
@@ -1161,13 +1311,7 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.s),
-                Text(
-                  words,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.headlineLarge.copyWith(
-                    color: colors.text.accent,
-                  ),
-                ),
+                WordsBlock(words),
                 if (!confirmed) ...[
                   const SizedBox(height: AppSpacing.s),
                   Text(
@@ -1384,6 +1528,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     _leavePage();
   }
 
+  void _warnOthers() {
+    final input = _inputNow();
+    if (input == null) return;
+    unawaited(
+      showTellSheet(context, warnAboutChange(input), title: kWarnOthers),
+    );
+  }
+
   void _leavePage() {
     if (!mounted) return;
     if (context.canPop()) {
@@ -1393,11 +1545,15 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     }
   }
 
-  bool _keyUnsaved(rust.MemberChangeInfo c) =>
-      c.action == rust.MemberChangeAction.left &&
-      !c.lateCoinsCanFollow &&
-      ref.watch(canSignProvider) &&
-      ref.watch(backupStatusProvider).value == false;
+  ({bool isMissing, String? line}) _backupOf(rust.MemberChangeInfo c) =>
+      c.action == rust.MemberChangeAction.left
+      ? _leaverBackup(ref, c)
+      : (isMissing: false, line: null);
+
+  String? _stripBody(rust.MemberChangeInfo c, ChangePageModel model) {
+    final parts = [?model.stripBody, ?_backupOf(c).line];
+    return parts.isEmpty ? null : parts.join(' ');
+  }
 
   List<String> _differ(rust.MemberChangeInfo c) {
     final differ = ref.watch(wordsDifferProvider);
@@ -1416,10 +1572,34 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       !(quiet && b.act == ChangeAct.notNow) &&
       !(stopping?.myVote == MyVote.approved && b.act == ChangeAct.callOff);
 
-  Widget _button(rust.MemberChangeInfo c, ChangeButton b, {required bool top}) {
+  List<StuckLine> _movesFirst(
+    rust.MemberChangeInfo c,
+    List<ChangeButton> buttons,
+  ) {
+    if (!buttons.any((b) => b.act == ChangeAct.approve)) return const [];
+    final lines = stuckLinesOf(ref, c.stuckAtOldAddresses);
+    return canMoveFirst(lines) ? lines : const [];
+  }
+
+  String _approveLabel(ChangeButton b, List<StuckLine> stuck) =>
+      ref.watch(hiddenActivityProvider) != null
+      ? kApproveAnyway
+      : stuck.isNotEmpty
+      ? leaveBehind('Approve', stuck)
+      : b.label;
+
+  Widget _button(
+    rust.MemberChangeInfo c,
+    ChangeButton b, {
+    required bool top,
+    List<StuckLine> stuck = const [],
+  }) {
     final doubted =
-        b.act == ChangeAct.approve && ref.watch(hiddenActivityProvider) != null;
-    final variant = b.quiet || doubted
+        b.act == ChangeAct.approve &&
+        (stuck.isNotEmpty || ref.watch(hiddenActivityProvider) != null);
+    final variant = b.act == ChangeAct.removeVault && _backupOf(c).isMissing
+        ? AppButtonVariant.ghost
+        : b.quiet || doubted
         ? AppButtonVariant.secondary
         : top
         ? AppButtonVariant.primary
@@ -1455,13 +1635,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         );
       case ChangeAct.approve:
         return ActionButton(
-          label: b.label,
+          label: _approveLabel(b, stuck),
           variant: variant,
           icon: AppIcons.check,
           doneLabel: 'Approved',
           enabled: !approvingIsPaused(ref),
           resetAfterDone: true,
           afterSeen: true,
+          otherShowsRest: movesNow(stuck),
           onPressed: () => _approve(c),
         );
       case ChangeAct.follow:
@@ -1494,6 +1675,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           variant: variant,
           onPressed: () => _actions.putAway(c.id),
           onDone: _leavePage,
+        );
+      case ChangeAct.warnOthers:
+        return AppButton(
+          expand: true,
+          variant: variant,
+          leading: const AppIcon(AppIcons.share, size: 20),
+          onPressed: _warnOthers,
+          child: Text(b.label),
         );
       case ChangeAct.notNow:
         return AppButton(
@@ -1551,6 +1740,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         for (final b in model.buttons)
           if (_shows(b, quiet: quiet, stopping: stopping)) b,
     ];
+    final stuck = _movesFirst(c, buttons);
     return ZafeScreen(
       title: 'Signer change',
       commits: true,
@@ -1564,18 +1754,22 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                   PageNote(note),
                   const SizedBox(height: AppSpacing.xs),
                 ],
-                if (_keyUnsaved(c)) ...[
+                if (_backupOf(c).isMissing) ...[
                   AppButton(
                     expand: true,
                     leading: const AppIcon(AppIcons.lock, size: 20),
                     onPressed: () => context.push('/export'),
-                    child: const Text('Back up now'),
+                    child: const Text(kBackUpFirst),
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                if (stuck.isNotEmpty) ...[
+                  MoveFirstButton(stuck, isMain: true),
                   const SizedBox(height: AppSpacing.xs),
                 ],
                 for (final (i, b) in buttons.indexed) ...[
                   if (i > 0) const SizedBox(height: AppSpacing.xs),
-                  _button(c, b, top: i == 0),
+                  _button(c, b, top: i == 0, stuck: stuck),
                 ],
                 if (model.askAgainNote case final note?) ...[
                   const SizedBox(height: AppSpacing.xxs),
@@ -1629,6 +1823,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         const SizedBox(height: AppSpacing.md),
         if (buttons.any((b) => b.act == ChangeAct.approve))
           const ServerTrustCards(),
+        CrowdAlert(
+          changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
+          way: crowdWay(c, me: me, names: names),
+        ),
         if (stopping case final asked?) ...[
           MustSee(
             what: asked.id,
@@ -1637,13 +1835,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
               body: stoppingBody(asked),
               onTap: () => openProposal(context, asked.id),
             ),
-          ),
-          const SizedBox(height: AppSpacing.s),
-        ],
-        if (model.whose case final line?) ...[
-          MustSee(
-            what: line,
-            child: InfoStrip(line.title, body: line.body, icon: AppIcons.user),
           ),
           const SizedBox(height: AppSpacing.s),
         ],
@@ -1657,13 +1848,20 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         ],
         if (model.showsStrip && !blocked && differ.isEmpty)
           MustSee(
-            what: (model.stripTitle, model.stripBody),
+            what: (model.stripTitle, _stripBody(c, model)),
             child: InfoStrip(
               model.stripTitle,
-              body: model.stripBody,
+              body: _stripBody(c, model),
               icon: model.stripIcon,
             ),
           ),
+        if (model.whose case final line?) ...[
+          const SizedBox(height: AppSpacing.s),
+          MustSee(
+            what: line,
+            child: InfoStrip(line.title, body: line.body, icon: AppIcons.user),
+          ),
+        ],
         if (blocked) ...[
           Blockers(
             title: 'Before it can be approved',
@@ -1676,7 +1874,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             const GroupLabel(kKnowFirst),
           ],
         ],
-        StuckMoney(stuck: c.stuckAtOldAddresses),
+        StuckMoney(stuck: c.stuckAtOldAddresses, movesBelow: stuck.isNotEmpty),
         for (final warning in model.warnings) ...[
           const SizedBox(height: AppSpacing.s),
           AlertCard(warning),

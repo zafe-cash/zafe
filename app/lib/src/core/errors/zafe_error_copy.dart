@@ -1,5 +1,4 @@
 import '../../rust/api/error.dart';
-import '../../rust/api/vault_ops.dart' show CancelResult;
 import '../security/desktop_secrets.dart';
 import '../storage/old_vault.dart';
 
@@ -15,23 +14,6 @@ class UserFacingError implements Exception {
 
 bool needsBackup(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
-
-const kCancelNotSent = 'The cancel wasn\'t sent';
-const _kTriesAgain = 'Zafe keeps trying while the app is open.';
-const _kMostOfWhatItSaid = 80;
-
-String? cancelProblem(CancelResult cancel) {
-  if (cancel.refused == null) return null;
-  final said = (cancel.networkSaid ?? '')
-      .replaceAll(RegExp(r'[^A-Za-z0-9_.:()-]+'), ' ')
-      .trim();
-  final short = said.length > _kMostOfWhatItSaid
-      ? said.substring(0, _kMostOfWhatItSaid)
-      : said;
-  return short.isEmpty
-      ? 'No Zcash server has taken it yet. $_kTriesAgain'
-      : 'The Zcash server refused it: "$short". $_kTriesAgain';
-}
 
 String zafeErrorMessage(
   Object error, {
@@ -78,9 +60,11 @@ String zafeErrorMessage(
     ZafeErrorKind.relayForked =>
       'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other signers first.',
     ZafeErrorKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Check with the other signers, then follow the server.',
+      '$thisDeviceTitle\'s saved history is damaged. Get it again from the sync status on Home.',
     ZafeErrorKind.relayMembership =>
       'The server\'s signers or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
+    ZafeErrorKind.relayOtherAddress =>
+      'The server doesn\'t answer for this address. Check the address, or ask whoever runs the server.',
     ZafeErrorKind.tls =>
       'Couldn\'t connect securely to the ${_server(error.endpoint)}. '
           'Check its address in Settings.',
@@ -173,6 +157,10 @@ String zafeErrorMessage(
     ZafeErrorKind.oldVaultUnreadable =>
       'Zafe couldn\'t read this vault\'s key, and changed nothing. Keep the app '
           'and write to support@zafe.cash.',
+    ZafeErrorKind.coinsMayBeSpent =>
+      'The Zcash server says its money may already be spent. The page changes once the network shows it.',
+    ZafeErrorKind.sendRefused =>
+      'The Zcash server refused it. Zafe keeps trying while the app is open. You can also pick another server in Settings.',
     ZafeErrorKind.diskFull => 'There isn\'t enough disk space on $thisDevice.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||

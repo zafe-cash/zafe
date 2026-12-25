@@ -112,6 +112,7 @@ extension _DeskChange on _ChangeScreenState {
         for (final b in model.buttons)
           if (_shows(b, quiet: quiet, stopping: stopping)) b,
     ];
+    final stuck = _movesFirst(c, buttons);
     final differ = _differ(c);
     final art = _artOf(input);
     final risky = model.warnings.isNotEmpty || c.stuckAtOldAddresses.isNotEmpty;
@@ -125,7 +126,7 @@ extension _DeskChange on _ChangeScreenState {
         title: 'Signers',
         titleFocus: true,
         takesNote: true,
-        bar: _bar(input, model, buttons, differ),
+        bar: _bar(input, model, buttons, differ, stuck),
         child: DeskArtScene(
           art: art.art,
           muted: art.muted,
@@ -172,6 +173,10 @@ extension _DeskChange on _ChangeScreenState {
               ),
               SizedBox(height: gap),
               if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
+              CrowdAlert(
+                changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
+                way: crowdWay(c, me: input.me, names: input.names),
+              ),
               if (changes.isServerBusy) ...[
                 DeskNext(
                   kServerBusyTitle,
@@ -203,7 +208,10 @@ extension _DeskChange on _ChangeScreenState {
                     c.stuckAtOldAddresses.isNotEmpty)
                   const _DeskGroup(kKnowFirst),
               ],
-              StuckMoney(stuck: c.stuckAtOldAddresses),
+              StuckMoney(
+                stuck: c.stuckAtOldAddresses,
+                movesBelow: stuck.isNotEmpty,
+              ),
               for (final warning in model.warnings) _DeskWarning(warning),
               if (stopping != null) ...[
                 DeskNext(
@@ -216,7 +224,12 @@ extension _DeskChange on _ChangeScreenState {
                 ),
                 const SizedBox(height: 10),
               ],
+              if (model.showsStrip && !blocked && differ.isEmpty) ...[
+                if (risky) const SizedBox(height: 10),
+                _strip(input, model),
+              ],
               if (model.whose case final line?) ...[
+                const SizedBox(height: 10),
                 MustSee(
                   what: line,
                   child: DeskNext(
@@ -226,11 +239,6 @@ extension _DeskChange on _ChangeScreenState {
                     lifted: true,
                   ),
                 ),
-                const SizedBox(height: 10),
-              ],
-              if (model.showsStrip && !blocked && differ.isEmpty) ...[
-                if (risky) const SizedBox(height: 10),
-                _strip(input, model),
               ],
               if (model.note case final note?) _DeskNote(note),
               if (model.steps.isNotEmpty) ...[
@@ -269,7 +277,7 @@ extension _DeskChange on _ChangeScreenState {
         : null;
     return DeskNext(
       model.stripTitle,
-      body: model.stripBody,
+      body: _stripBody(c, model),
       icon: deskIconFor(model.stripIcon),
       share: share,
       lifted: true,
@@ -307,22 +315,14 @@ extension _DeskChange on _ChangeScreenState {
     ChangePageModel model,
     List<ChangeButton> buttons,
     List<String> differ,
+    List<StuckLine> stuck,
   ) {
     final c = input.change;
     final canSign = !input.isWatching;
-    final approves = c.approvals.contains(input.me);
     final note =
         _note ??
         (canSign ? model.askAgainNote : null) ??
         changedMind(input) ??
-        (canSign &&
-                changeOpen(c) &&
-                !changeEnded(c) &&
-                c.proposer != input.me &&
-                !approves &&
-                c.action != rust.MemberChangeAction.nothing
-            ? howToSayNo(input)
-            : null) ??
         (canSign || canFollow(ref.watch(linkProblemProvider))
             ? null
             : _onThePhone(input));
@@ -330,9 +330,10 @@ extension _DeskChange on _ChangeScreenState {
         canSign &&
         c.action == rust.MemberChangeAction.waitForOthers &&
         !changeEnded(c);
-    final unsaved = _keyUnsaved(c);
+    final unsaved = _backupOf(c).isMissing;
     final actions = [
-      for (final b in _inOrder(buttons)) _deskButton(input, b, differ),
+      for (final b in _inOrder(buttons)) _deskButton(input, b, differ, stuck),
+      if (stuck.isNotEmpty) MoveFirstButton(stuck, isMain: true),
       if (asks)
         DeskButton(
           label: kTellThem,
@@ -342,8 +343,7 @@ extension _DeskChange on _ChangeScreenState {
         ),
       if (unsaved)
         DeskButton(
-          label: 'Back up now',
-          kind: DeskButtonKind.secondary,
+          label: kBackUpFirst,
           leading: DeskIcons.lock,
           onPressed: () => context.push('/export'),
         ),
@@ -361,11 +361,17 @@ extension _DeskChange on _ChangeScreenState {
 
   bool _approves(ChangeButton b) => b.act == ChangeAct.approve;
 
-  Widget _deskButton(ChangeInput input, ChangeButton b, List<String> differ) {
+  Widget _deskButton(
+    ChangeInput input,
+    ChangeButton b,
+    List<String> differ,
+    List<StuckLine> stuck,
+  ) {
     final c = input.change;
     final first = changePage(input).primary?.act == b.act;
     final doubted =
-        b.act == ChangeAct.approve && ref.watch(hiddenActivityProvider) != null;
+        b.act == ChangeAct.approve &&
+        (stuck.isNotEmpty || ref.watch(hiddenActivityProvider) != null);
     final kind = b.quiet || doubted || (b.act == ChangeAct.approve && !first)
         ? DeskButtonKind.secondary
         : first
@@ -408,12 +414,13 @@ extension _DeskChange on _ChangeScreenState {
       case ChangeAct.approve:
         return DeskActionButton(
           key: key,
-          label: b.label,
+          label: _approveLabel(b, stuck),
           kind: kind,
           leading: DeskIcons.check,
           doneLabel: 'Approved',
           enabled: !approvingIsPaused(ref),
           afterSeen: true,
+          otherShowsRest: movesNow(stuck),
           onPressed: () => _approve(c),
         );
       case ChangeAct.follow:
@@ -450,6 +457,13 @@ extension _DeskChange on _ChangeScreenState {
           kind: kind,
           onPressed: () => _actions.putAway(c.id),
           onDone: _leavePage,
+        );
+      case ChangeAct.warnOthers:
+        return DeskButton(
+          key: key,
+          label: b.label,
+          kind: kind,
+          onPressed: _warnOthers,
         );
       case ChangeAct.notNow:
         return DeskButton(
@@ -663,16 +677,16 @@ class _DeskBlockers extends StatelessWidget {
 }
 
 class _DeskStuck extends StatelessWidget {
-  const _DeskStuck({required this.lines, required this.onMove});
+  const _DeskStuck({required this.lines, required this.movesBelow});
 
   final List<StuckLine> lines;
-  final Future<void> Function() onMove;
+  final bool movesBelow;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final line in lines) ...[
+      for (final (i, line) in lines.indexed) ...[
         const SizedBox(height: 10),
         _DeskWithAction(
           notice: DeskNext(
@@ -682,20 +696,9 @@ class _DeskStuck extends StatelessWidget {
             tone: DeskTone.warn,
             lifted: true,
           ),
-          action: switch (line.offer) {
-            StuckOffer.openMove => DeskButton(
-              label: 'Open its move',
-              kind: DeskButtonKind.secondary,
-              onPressed: () => openProposal(context, line.movePayment!),
-            ),
-            StuckOffer.move => DeskActionButton(
-              label: 'Move it first',
-              kind: DeskButtonKind.secondary,
-              errorFallback: 'Couldn\'t move it.',
-              onPressed: onMove,
-            ),
-            StuckOffer.none => null,
-          },
+          action: movesBelow || i > 0 || !canMoveFirst(lines)
+              ? null
+              : MoveFirstButton(lines),
         ),
       ],
     ],

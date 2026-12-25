@@ -14,10 +14,11 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, CreateMailbox, InboxAck, InboxAckResponse, InboxRead,
-        InboxResponse, Join, LabelledAppend, LeaveNote, LogRead, LogResponse, MailboxInfo,
-        MailboxesRead, MailboxesResponse, MembersRead, NotesResponse, PostEnvelope, PushPlatform,
-        ReaderGrant, ReaderList, ReaderRevoke, ReadersResponse, RegisterPush, Reseed, Seal,
-        SetThreshold, Signed, WaitRequest, WaitResponse, READER_REVOKED, TOO_MANY_READERS,
+        InboxResponse, InfoRead, Join, LabelledAppend, LeaveNote, LogRead, LogResponse,
+        MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead, NotesRead, NotesResponse,
+        PostEnvelope, PushPlatform, ReaderGrant, ReaderList, ReaderRevoke, ReadersResponse,
+        RegisterPush, RelayRequest, Reseed, Seal, ServerName, SetThreshold, Signed, WaitRequest,
+        WaitResponse, READER_REVOKED, TOO_MANY_READERS,
     },
     Envelope, Identity, IdentityPublic, Kind, LogEntry, LogKey, MailboxId, Recipient,
 };
@@ -61,13 +62,16 @@ impl World {
         (status, body.to_vec())
     }
 
-    async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+    async fn signed<T: RelayRequest>(
         &self,
         path: &str,
         who: &Identity,
         payload: T,
     ) -> (StatusCode, Vec<u8>) {
-        let body = Signed::new(who, payload).unwrap().to_bytes().unwrap();
+        let body = Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap();
         self.call(path, body).await
     }
 
@@ -279,7 +283,11 @@ async fn a_reader_reads_the_log_waits_and_reads_and_acks_only_its_own_inbox() {
         mailbox: VAULT,
         timestamp: w.now(),
     };
-    let (status, body) = w.signed("/v1/mailbox/info", reader, members.clone()).await;
+    let info = InfoRead {
+        mailbox: VAULT,
+        timestamp: w.now(),
+    };
+    let (status, body) = w.signed("/v1/mailbox/info", reader, info).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(decode_body::<MailboxInfo>(&body).unwrap().members.len(), 3);
     assert_eq!(
@@ -677,12 +685,12 @@ async fn a_reader_never_extends_a_mailboxs_life_nor_changes_its_counters() {
     w.advance(10 * DAY);
     assert_eq!(w.read_log(&reader).await.0, StatusCode::OK);
     assert_eq!(w.inbox(&reader).await.0, StatusCode::OK);
-    let members = MembersRead {
+    let info = InfoRead {
         mailbox: VAULT,
         timestamp: w.now(),
     };
     assert_eq!(
-        w.signed("/v1/mailbox/info", &reader, members).await.0,
+        w.signed("/v1/mailbox/info", &reader, info).await.0,
         StatusCode::OK
     );
     let wait = WaitRequest {
@@ -749,7 +757,7 @@ async fn reader_signatures_are_checked_before_the_mailbox_is_looked_up() {
         reader: *w.readers[0].public(),
         timestamp: w.now(),
     };
-    let mut forged = Signed::new(owner, grant).unwrap();
+    let mut forged = Signed::new(owner, &ServerName::of("localhost"), grant).unwrap();
     forged.signature[0] ^= 1;
     let (status, _) = w.call("/v1/reader/grant", forged.to_bytes().unwrap()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -758,7 +766,7 @@ async fn reader_signatures_are_checked_before_the_mailbox_is_looked_up() {
         reader: w.readers[0].public().sig_pk,
         timestamp: w.now(),
     };
-    let mut forged = Signed::new(owner, revoke).unwrap();
+    let mut forged = Signed::new(owner, &ServerName::of("localhost"), revoke).unwrap();
     forged.signature[0] ^= 1;
     let (status, _) = w
         .call("/v1/reader/revoke", forged.to_bytes().unwrap())
@@ -1012,7 +1020,7 @@ async fn a_non_member_learns_nothing_about_the_vault_id_from_a_grant() {
 }
 
 async fn notes(w: &World, who: &Identity) -> (StatusCode, Vec<Signed<LeaveNote>>) {
-    let read = MembersRead {
+    let read = NotesRead {
         mailbox: VAULT,
         timestamp: w.now(),
     };
@@ -1044,7 +1052,7 @@ async fn members_leave_one_note_each_and_their_linked_computers_only_read_them()
         let (status, _) = w.signed(route, &w.ids[0], note(&w, len)).await;
         assert_eq!(status, StatusCode::OK);
     }
-    let mut padded = Signed::new(&w.ids[1], note(&w, 7))
+    let mut padded = Signed::new(&w.ids[1], &ServerName::of("localhost"), note(&w, 7))
         .unwrap()
         .to_bytes()
         .unwrap();

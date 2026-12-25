@@ -60,6 +60,9 @@ List<Override> Function() _trust({
       vault: vault,
       policy: policyNow(changes: [limitChange('p1', policy: policyOf(200))]),
       serverClock: serverClock(check),
+      clockNow: check == rust.HeightCheck.wrongTime
+          ? now.add(const Duration(hours: 3))
+          : null,
       review: check == rust.HeightCheck.fits
           ? null
           : reviewRefused(
@@ -167,7 +170,7 @@ void main() {
       ),
       DeskShot(
         '14-just-became-signer',
-        () => signersWith(vault: JoinedVaultState(total: 0)),
+        () => signersWith(vault: JoinedVaultState()),
       ),
       DeskShot(
         '15-setup-invite',
