@@ -153,10 +153,13 @@ extension _DeskPlan on _ChangePlanState {
           ],
           const SizedBox(height: 8),
           for (final point in points)
-            DeskPoint(
-              icon: deskIconFor(point.icon),
-              title: point.title,
-              body: point.body,
+            MustSee(
+              what: point,
+              child: DeskPoint(
+                icon: deskIconFor(point.icon),
+                title: point.title,
+                body: point.body,
+              ),
             ),
           if (DeskSeats.isCrowd(
             staying.length + leaving.length + joining.length,

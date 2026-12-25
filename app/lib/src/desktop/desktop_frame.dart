@@ -24,6 +24,7 @@ import '../providers/other_vaults_waiting_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
+import 'desk_scene.dart' show deskIsShort;
 import 'desk_unlinked.dart';
 import 'desk_update_line.dart';
 import 'desktop_kit.dart';
@@ -464,7 +465,10 @@ class _NavItem extends StatelessWidget {
           onTap: () => context.go(place.path),
           builder: (context, hover) => Container(
             constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: deskIsShort(context) ? 4 : 8,
+            ),
             decoration: BoxDecoration(
               color: selected || hover ? d.window : null,
               borderRadius: BorderRadius.circular(11),
