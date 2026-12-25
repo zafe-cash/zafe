@@ -6,12 +6,19 @@ use std::{
 
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
-    link,
-    node::{load_state, read_inbox},
+    link::{
+        self,
+        computer::{await_hello, PendingLink, MAX_MAILBOXES},
+        LinkError,
+    },
+    node::{load_state, read_inbox, NodeError},
     relay_client::RelayClient,
 };
 use zafe_proto::{
-    relay::{encode_body, InboxRead, InboxResponse, Signed, READ_PAGE},
+    relay::{
+        encode_body, InboxRead, InboxResponse, MailboxesRead, MailboxesResponse, RelayRequest,
+        Signed, READ_PAGE,
+    },
     Identity, LogEntry,
 };
 
@@ -65,6 +72,43 @@ async fn an_inbox_that_repeats_a_page_is_refused() {
 async fn an_inbox_without_an_end_is_refused() {
     let (relay, _) = relay_with_an_inbox(|after| after + 1..after + 1 + READ_PAGE).await;
     assert_eq!(both_reads_end(&relay).await, [false, false]);
+}
+
+#[tokio::test]
+async fn a_linking_computer_reads_only_so_many_mailboxes() {
+    const NOW: u64 = 1_790_000_000;
+    for (listed, limit) in [(MAX_MAILBOXES, MAX_MAILBOXES), (5000, 0)] {
+        let reads = Arc::new(Mutex::new(0));
+        let seen = reads.clone();
+        let mailboxes = (0..listed as u128).map(u128::to_le_bytes).collect();
+        let list = encode_body(&MailboxesResponse { mailboxes }).unwrap();
+        let empty = encode_body(&InboxResponse { envelopes: vec![] }).unwrap();
+        let router = axum::Router::new()
+            .route(
+                MailboxesRead::ROUTE,
+                axum::routing::post(move || async move { list }),
+            )
+            .route(
+                InboxRead::ROUTE,
+                axum::routing::post(move || {
+                    *seen.lock().unwrap() += 1;
+                    async move { empty }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let link = PendingLink::new(&url, NOW, &mut StdRng::seed_from_u64(6)).unwrap();
+        let answer = await_hello(&RelayClient::new(&url), &link, NOW).await;
+        match limit {
+            0 => assert!(
+                matches!(answer, Err(NodeError::Link(LinkError::Contested))),
+                "{answer:?}"
+            ),
+            _ => assert!(matches!(answer, Ok(None)), "{answer:?}"),
+        }
+        assert_eq!(*reads.lock().unwrap(), limit);
+    }
 }
 
 #[tokio::test]

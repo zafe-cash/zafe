@@ -94,6 +94,8 @@ impl Confirmed {
     }
 }
 
+pub const MAX_MAILBOXES: usize = 16;
+
 struct Hello {
     cursor: u64,
     member: IdentityPublic,
@@ -103,7 +105,11 @@ struct Hello {
 async fn scan_hellos(relay: &RelayClient, link: &PendingLink) -> Result<Vec<Hello>, NodeError> {
     let (me, code) = (&link.identity, &link.code);
     let mut found = Vec::new();
-    for label in relay.mailboxes(me).await? {
+    let labels = relay.mailboxes(me).await?;
+    if labels.len() > MAX_MAILBOXES {
+        return Err(LinkError::Contested.into());
+    }
+    for label in labels {
         let mut dropped = Vec::new();
         let mut guard = ReplayGuard::default();
         let mut pages = relay.inbox_pages(me, label, 0);
@@ -269,10 +275,9 @@ pub async fn abandon(
     pinned: Option<&Pinned>,
 ) -> Result<(), NodeError> {
     let me = &link.identity;
-    let mut labels = relay.mailboxes(me).await?;
-    labels.extend(pinned.map(|p| p.ids.label));
-    labels.sort();
-    labels.dedup();
+    let listed = relay.mailboxes(me).await?;
+    let mut labels: Vec<_> = pinned.map(|p| p.ids.label).into_iter().collect();
+    labels.extend(listed.into_iter().take(MAX_MAILBOXES));
     for label in labels {
         match relay.revoke_reader(me, label, me.public().sig_pk).await {
             Ok(()) | Err(RelayClientError::Status { status: 403, .. }) => {}
@@ -402,7 +407,7 @@ pub async fn unlink(
     let mut first_error = let_go(relay, me, view.label()).await.err();
     match relay.mailboxes(me).await {
         Ok(labels) => {
-            for label in labels {
+            for label in labels.into_iter().take(MAX_MAILBOXES) {
                 if let Err(error) = let_go(relay, me, label).await {
                     first_error.get_or_insert(error);
                 }
