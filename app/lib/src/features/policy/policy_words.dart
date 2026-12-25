@@ -1,3 +1,4 @@
+import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
@@ -59,9 +60,9 @@ List<String> changedParts(SpendingPolicy? now, SpendingPolicy? next) {
     if (next.limitZat != now.limitZat)
       'Limit ${limitNumber(now)} \u2192 ${limitText(next)}',
     if (next.periodDays != now.periodDays)
-      'Every ${now.periodDays} \u2192 ${daysText(next.periodDays)}',
+      'Counted over ${now.periodDays} \u2192 ${daysText(next.periodDays)}',
     if (next.delayDays != now.delayDays)
-      'Out after ${shownDelayDays(now)} \u2192 ${daysText(shownDelayDays(next))}',
+      'Wait ${shownDelayDays(now)} \u2192 ${daysText(shownDelayDays(next))}',
   ];
 }
 
@@ -69,19 +70,39 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
   if (now == null) {
     return next == null
         ? ''
-        : 'Over it, out after ${daysText(shownDelayDays(next))}';
+        : 'Larger payments wait ${daysText(shownDelayDays(next))}.';
   }
   if (next == null) {
     return 'Now ${limitText(now)} in ${daysText(now.periodDays)}, and larger payments wait ${daysText(shownDelayDays(now))}.';
   }
-  final same = [
-    if (next.limitZat == now.limitZat) 'limit ${limitText(now)}',
-    if (next.periodDays == now.periodDays) 'every ${daysText(now.periodDays)}',
+  return [
+    if (next.limitZat == now.limitZat) 'The limit stays ${limitText(now)}.',
+    if (next.periodDays == now.periodDays)
+      'Still counted over ${daysText(now.periodDays)}.',
     if (next.delayDays == now.delayDays)
-      'out after ${daysText(shownDelayDays(now))}',
-  ];
-  return same.isEmpty ? '' : 'Still ${same.join(', ')}';
+      'Larger payments still wait ${daysText(shownDelayDays(now))}.',
+  ].join(' ');
 }
+
+String approveInTime(SpendingPolicy policy) =>
+    'Waits ${daysText(shownDelayDays(policy))}, and any signer can cancel. Approve it in the first day, so ${daysText(policy.delayDays)} ${policy.delayDays == 1 ? 'is' : 'are'} left to cancel.';
+
+const kOneCantStopChange = 'One signer alone can\'t stop it.';
+
+String stopsWhen(ChainClock? clock, int at, int k, int n) =>
+    'Stops when $k of $n agree${clock == null ? '' : ', before ${clock.day(at)}'}. $kOneCantStopChange';
+
+String sayNo({
+  required String? tell,
+  required int threshold,
+  required bool goesAhead,
+}) => [
+  'To say no, don\'t approve.',
+  goesAhead
+      ? 'Without $threshold approvals the change goes ahead.'
+      : 'Without $threshold approvals nothing changes.',
+  if (tell != null) 'Zafe doesn\'t tell the others: call $tell.',
+].join(' ');
 
 String changeSummary(SpendingPolicy? now, SpendingPolicy? next) {
   if (next == null) return kTurnOff;

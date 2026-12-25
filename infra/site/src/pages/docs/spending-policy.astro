@@ -6,7 +6,7 @@ import Doc from '../../layouts/Doc.astro';
   <h2>How it works</h2>
   <ul>
     <li>Up to the limit, a payment goes out as soon as enough signers approve.</li>
-    <li>Past the limit, it goes out 2, 4 or 8 days after it was proposed. It needs its approvals in the first day.</li>
+    <li>Past the limit, it goes out 2, 4 or 8 days after it was proposed. It needs its approvals in the first day, so the rest of the time is left to cancel.</li>
     <li>While it waits, any one signer can cancel it. That gives you time to stop a payment nobody expected.</li>
     <li>The limit counts what left the vault in the last 1, 7 or 30 days, whichever you pick, and open payments. Payments that waited don’t count.</li>
   </ul>
@@ -25,7 +25,7 @@ import Doc from '../../layouts/Doc.astro';
   <p>
     Lowering the limit starts as soon as enough signers approve. Raising it waits first, and so does
     turning it off (<strong>Turn off</strong>). The page shows the day it starts. Until then, <strong>Ask to cancel the change</strong> stops it if as many
-    signers agree. To say no to a change, don’t approve it: without enough approvals nothing changes.
+    signers agree. To say no to a change, don’t approve it, and call whoever asked: Zafe doesn’t tell the others. Without enough approvals nothing changes. One signer alone can’t stop a change, only a payment that waits.
   </p>
 
   <h2>What it can’t do</h2>

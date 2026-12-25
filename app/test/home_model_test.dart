@@ -79,7 +79,7 @@ void main() {
   });
 
   test('held line says what can be spent now, and only while some is held', () {
-    expect(heldLine(_balance()), '42.3748 to spend now');
+    expect(heldLine(_balance()), '42.3748 to spend now. Payments hold 100.');
     expect(heldLine(_balance(held: 0)), isNull);
     expect(heldLine(null), isNull);
   });
@@ -217,7 +217,7 @@ void main() {
     );
     expect(
       unchangedParts(now, _policy(200)),
-      'Still every 7 days, out after 2 days',
+      'Still counted over 7 days. Larger payments still wait 2 days.',
     );
     expect(changedParts(now, null), ['Turn off the limit']);
     expect(unchangedParts(now, null), startsWith('Now 50'));

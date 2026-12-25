@@ -35,6 +35,7 @@ import '../payments/payment_page_model.dart' show daysText, joinAnd;
 import '../signers/join_change_screen.dart' show notASignerYet;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
+import '../payments/payment_acts.dart' show kNoUndo;
 import 'policy_words.dart';
 
 void _leave(BuildContext context) =>
@@ -87,10 +88,7 @@ class PolicyRuleCard extends StatelessWidget {
             'Goes out when $threshold of $members approve.',
           ),
           const DetailDivider(),
-          part(
-            'Over the limit',
-            'Waits ${daysText(shownDelayDays(policy))}, and any signer can cancel. It must be approved in the first day.',
-          ),
+          part('Over the limit', approveInTime(policy)),
         ],
       ),
     );
@@ -216,7 +214,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
               if (a.author != me) memberLabel(a.author, me: me, names: names), if (by.approvals.any((a) => a.author == me)) 'you'])}.';
       top = InfoStrip(
         clock == null ? 'Changes soon' : 'Changes ${clock.day(nextHeight)}',
-        body: '${changeSummary(now, policy.next)}.$who',
+        body: '${changeSummary(now, policy.next)}.$who $kOneCantStopChange',
         ring: 0,
       );
     } else if (open != null) {
@@ -327,11 +325,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
                   },
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                PageNote(
-                  clock == null
-                      ? 'Stops when $k of $n agree.'
-                      : 'Stops when $k of $n agree, before ${clock.day(nextHeight)}.',
-                ),
+                PageNote(stopsWhen(clock, nextHeight, k, n)),
               ],
             )
           : open != null || notYet
@@ -808,7 +802,12 @@ class PolicyChangeScreen extends ConsumerWidget {
                     if (!await confirmUnlock(
                       context,
                       ref,
-                      reason: 'Approve this limit change. It can\'t be undone.',
+                      reason: [
+                        'Approve this limit change.',
+                        starts == null
+                            ? kNoUndo
+                            : stopsWhen(clock, starts, k, n),
+                      ].join(' '),
                       action: 'Approve',
                     )) {
                       throw const ActionCancelled();
@@ -828,9 +827,11 @@ class PolicyChangeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 PageNote(
-                  keeps
-                      ? 'To say no, don\'t approve. Without $k approvals the change goes ahead.'
-                      : 'To say no, don\'t approve. Without $k approvals nothing changes.${c.author == me ? '' : ' Tell $who why.'}',
+                  sayNo(
+                    tell: c.author == me ? null : who,
+                    threshold: k,
+                    goesAhead: keeps,
+                  ),
                 ),
               ],
             ),

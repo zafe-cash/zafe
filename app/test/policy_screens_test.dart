@@ -200,12 +200,18 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Maya asks to change the spending limit'));
     expect(shown, contains('Limit 50 \u2192 200'));
-    expect(shown, contains('Still every 7 days, out after 2 days'));
+    expect(
+      shown,
+      contains('Still counted over 7 days. Larger payments still wait 2 days.'),
+    );
     expect(shown, contains('Raises the limit'));
     expect(shown, contains('Starts $out, if approved'));
     expect(shown, contains('Ends if 2 of 3 haven\'t approved by'));
     expect(shown, contains('To say no, don\'t approve.'));
-    expect(shown, contains('nothing changes. Tell Maya why.'));
+    expect(
+      shown,
+      contains('nothing changes. Zafe doesn\'t tell the others: call Maya.'),
+    );
     expect(shown, contains('Approved by Maya'));
     expect(find.text('Not now'), findsOneWidget);
     await tester.tap(find.text('Approve raising the limit'));
