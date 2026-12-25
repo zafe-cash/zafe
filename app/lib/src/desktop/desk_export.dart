@@ -26,7 +26,10 @@ extension _DeskExport on _ExportScreenState {
     if (_done != null) {
       step = 2;
       body = [
-        const DeskHeading(title: 'Backup ready', sub: kKeepApart),
+        const DeskTitle(
+          key: ValueKey('ready'),
+          child: DeskHeading(title: 'Backup ready', sub: kKeepApart),
+        ),
         const SizedBox(height: 22),
         Wrap(
           spacing: 10,
@@ -49,7 +52,11 @@ extension _DeskExport on _ExportScreenState {
             ),
           ],
         ),
-        if (_textCopiedAt != null) ClipboardCountdown(copiedAt: _textCopiedAt!),
+        if (_textCopiedAt != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ClipboardCountdown(copiedAt: _textCopiedAt!),
+          ),
         if (_isKept) ...[
           const SizedBox(height: 18),
           Align(
@@ -61,10 +68,13 @@ extension _DeskExport on _ExportScreenState {
     } else if (_showWords) {
       step = 0;
       body = [
-        const DeskHeading(
-          title: 'Write these 12 words down',
-          sub:
-              'Or keep them in a password manager. Zafe can\'t show them again.',
+        const DeskTitle(
+          key: ValueKey('words'),
+          child: DeskHeading(
+            title: 'Write these 12 words down',
+            sub:
+                'Or keep them in a password manager. Zafe can\'t show them again.',
+          ),
         ),
         const SizedBox(height: 18),
         DeskWordGrid(words: _words),
@@ -95,7 +105,10 @@ extension _DeskExport on _ExportScreenState {
           ],
         ),
         if (_wordsCopiedAt != null)
-          ClipboardCountdown(copiedAt: _wordsCopiedAt!),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ClipboardCountdown(copiedAt: _wordsCopiedAt!),
+          ),
       ];
     } else {
       step = 1;

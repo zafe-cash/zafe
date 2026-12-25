@@ -40,9 +40,9 @@ import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
-import 'package:zafe/src/rust/frb_generated.dart';
 
-import '../../test/support/fakes.dart' show FakeSentBefore, change;
+import '../../test/support/fakes.dart'
+    show FakeSentBefore, change, emptyPreferences, mockBridge;
 import '../../test/support/payments.dart' show sentBeforeTheChange;
 import 'desktop_render_test.dart' show loadDesktopFonts;
 
@@ -224,20 +224,6 @@ class _Unlinked extends UnlinkedDays {
       state = {...state, vaultId: DateTime(2026, 12, 9)};
     }
   }
-}
-
-class _Api implements RustLibApi {
-  @override
-  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
-
-  @override
-  BigInt? crateApiPaymentsParseZec({required String text}) => null;
-
-  @override
-  int crateApiPaymentsMemoLength({required String memo}) => memo.length;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 List<Override> _base({
@@ -441,7 +427,8 @@ class _Changes extends MemberChangesNotifier {
 void main() {
   testWidgets('linked computer: frames 30 to 34 and view mode', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    RustLib.initMock(api: _Api());
+    mockBridge();
+    emptyPreferences();
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
       Platform.environment['DESKTOP_PREVIEW_OUT'] ?? 'build/desktop_preview',

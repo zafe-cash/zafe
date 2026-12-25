@@ -37,6 +37,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../../core/errors/zafe_error_copy.dart' show UserFacingError;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_document.dart' show DeskTitle;
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
 

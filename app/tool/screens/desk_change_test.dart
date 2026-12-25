@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:zafe/src/rust/api/members.dart';
 
 import '../../test/support/desk_change.dart';
@@ -24,7 +23,7 @@ Future<void> _press(WidgetTester tester, String label) async {
 }
 
 Future<void> _down(WidgetTester tester) async {
-  await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+  await tester.dragFrom(const Offset(600, 300), const Offset(0, -900));
 }
 
 void main() {

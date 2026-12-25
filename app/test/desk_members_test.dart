@@ -274,6 +274,20 @@ void main() {
     expect(find.text('Ravi P'), findsOneWidget);
   });
 
+  desk('Esc leaves the backup from any step', (tester) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeBackup]),
+      path: _change,
+    );
+    await press(tester, 'Back up now');
+    await press(tester, 'I saved them');
+    await press(tester, 'Show the words again');
+    expect(where(router), '/export');
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(where(router), _change);
+  });
+
   desk('a linked computer sees every change and can decide none', (
     tester,
   ) async {

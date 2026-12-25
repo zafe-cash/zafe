@@ -275,11 +275,7 @@ void main() {
         _away,
         path: '/activity',
         act: (t) async {
-          await t.pump(const Duration(seconds: 1));
-          await t.drag(
-            find.textContaining('Since you looked').first,
-            const Offset(0, -420),
-          );
+          await t.dragFrom(const Offset(600, 300), const Offset(0, -330));
         },
       ),
       DeskShot(
