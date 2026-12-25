@@ -612,6 +612,26 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     assert_eq!(to_vault(&splits), 0, "a split leaves no change");
 
     let pczt = wallet.propose(&[pay(all)], 8064, &[]).unwrap();
+    let every = tx::spent_nullifiers(&pczt).unwrap();
+    assert_eq!(every.len(), NOTES);
+    for free in 1..NOTES {
+        wallet
+            .reserve(&[NoteHold {
+                owner: [4; 32],
+                nullifiers: every[free..].to_vec(),
+                expiry_height: *waiting.global().expiry_height(),
+            }])
+            .unwrap();
+        let most = wallet.largest_payment(&[], &recipient_ua).unwrap();
+        let fee = marginal * free.max(2) as u64;
+        assert_eq!(most, free as u64 * NOTE_ZAT - fee, "{free} notes");
+        assert_eq!(wallet.fee_for(&[pay(most)]).unwrap(), fee, "{free} notes");
+        assert!(
+            wallet.fee_for(&[pay(most + 1)]).is_err(),
+            "{free} notes can't pay one zatoshi more"
+        );
+    }
+    wallet.reserve(&[]).unwrap();
     println!(
         "{NOTES} spends: a proposal of {} bytes",
         pczt.clone().serialize().unwrap().len()
@@ -632,6 +652,25 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     let verified = verify_pczt(&pczt, &vault_fvk, &expected).expect("co-signers accept it");
     assert_eq!(verified.change_total_zat, 0);
     assert_eq!(verified.fee_zat, NOTES as u64 * marginal);
+    for (split, amounts) in [
+        (&splits, vec![10 * NOTE_ZAT, split]),
+        (&one_note, vec![NOTE_ZAT / 4, NOTE_ZAT / 4, last]),
+    ] {
+        let expected = Expectations {
+            payments: amounts
+                .into_iter()
+                .map(|amount_zat| Payment {
+                    recipient,
+                    amount_zat,
+                    memo: *MemoBytes::empty().as_array(),
+                })
+                .collect(),
+            ..expected
+        };
+        let verified =
+            verify_pczt(split, &vault_fvk, &expected).expect("co-signers accept a split");
+        assert_eq!(verified.change_total_zat, 0);
+    }
 
     let id = [2u8; 16];
     let mut leader = Leader::new(id, &pczt, &verified, 2).unwrap();
