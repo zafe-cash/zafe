@@ -2693,7 +2693,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             || self.facts.tip() >= payment.live.expiry;
         let finished = match &payment.cancel {
             Some(cancel) if cancel.asked_by.is_some() => {
-                self.files.forget_ready(id.as_ref())?;
+                if !self.state.moves_with_consent(id) {
+                    self.files.forget_ready(id.as_ref())?;
+                }
                 let is_done = self.facts.view.is_surely_past(payment.live.expiry)
                     || !self.state.can_send_cancel(payment);
                 if is_done || self.has_kept(&cancel.id) {

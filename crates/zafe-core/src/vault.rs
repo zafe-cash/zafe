@@ -1261,6 +1261,11 @@ impl VaultState {
             .filter_map(|record| self.payments.get(record))
     }
 
+    pub(crate) fn moves_with_consent(&self, id: &TxId) -> bool {
+        self.records_of(id)
+            .any(|known| known.is_a_move() && known.is_fully_approved())
+    }
+
     pub fn can_be_taken_back(&self, payment: &LoggedPayment, author: &[u8; 32]) -> bool {
         let is_only_theirs = |known: &Arc<LoggedPayment>| known.author == *author;
         payment.author == *author

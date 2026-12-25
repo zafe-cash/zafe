@@ -6660,6 +6660,8 @@ mod relogged;
 #[path = "log_records/flood.rs"]
 mod flood;
 
+#[path = "log_records/false_cancel.rs"]
+mod false_cancel;
 #[path = "log_records/false_move.rs"]
 mod false_move;
 

@@ -30,7 +30,8 @@ A signature does cover the coin values. An approval given to a true record isn't
    from an earlier address and a move can't be taken back.
 4. **A stop applies to the transaction.** A cancel someone asked for and a decline count for every
    record of the transaction, those logged later too. A cancel's signature belongs to one record's
-   cancel.
+   cancel. A move of a change with k approvals is stopped only by a cancel that reaches the chain:
+   asking for one, by logging the move again as a payment, doesn't make a phone drop the move.
 5. **Safety reads the union.** For the limit, for coins held and for what a move must leave alone, a
    transaction is one thing: the largest amount any possible record gives, and every signature valid for
    any of them. A record is possible when its coins exist with the values it states.
@@ -84,7 +85,7 @@ For each: can one more record of the same transaction (a) weaken a true one, (b)
 | Leaving out a change's own sets | records of that change's moves, not their IDs | no | no |
 | `fate`, `was_called_off` | the known record, and names logged before k approvals (6, 7) | no: relogging a mined cancel or adding a name ends nothing | no: a way out is joined only if a record says what it stops |
 | `way_out_of`, `coin_to_take_back`, `others_holding`, late and combined coins | the known record (6) and the union (5) | no | no |
-| `keep_approved`, sending | records with k approvals of their own; the file is the finished transaction | no | no |
+| `keep_approved`, sending | records with k approvals of their own; the file is the finished transaction. A cancel deletes it unless it is also a move with k approvals | no: a cancel others can sign goes out first | no: one nobody can sign deletes nothing of a move |
 | `relay_move::droppable` | entries only; an approval or a cancel is never dropped | no | no |
 
 In zafe-bonsai an equal transaction ID means "the same transaction, whatever a record says about it":
@@ -153,6 +154,10 @@ with changed coin values and bytes, and takes back what they can. Honest phones 
 `Model::broken` is the invariants in a few lines: no payment that an honest member cancelled in time is
 mined, no more than the limit leaves without a wait, no honest tap is refused, a change by k honest
 members completes, a change called off by k doesn't, and honest phones agree.
+
+It doesn't put an entry between an honest phone's reading of the log and its writing, so the rule for
+taking back is tested on its own
+(`a_copy_of_someones_payment_cant_be_logged_and_taken_back_against_them`).
 
 Every test has fixed seeds. For more of them:
 

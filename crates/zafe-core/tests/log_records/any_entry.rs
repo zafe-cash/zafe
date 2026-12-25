@@ -9,6 +9,8 @@ use zafe_bonsai::{
 };
 
 use super::{
+    false_cancel::varint,
+    false_move::log_the_moves_as_payments_and_cancel,
     relogged::{log_it_again_as_a_move, pay_everything_to, rival_vault, their_signature, Planted},
     *,
 };
@@ -106,16 +108,7 @@ struct Lies {
     rival: Option<[u8; 32]>,
     change: Option<[u8; 32]>,
     expected: Vec<TxId>,
-}
-
-fn varint(mut value: u64) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    while value >= 0x80 {
-        bytes.push((value as u8) | 0x80);
-        value >>= 7;
-    }
-    bytes.push(value as u8);
-    bytes
+    has_a_policy: bool,
 }
 
 fn id_of(pczt: &[u8]) -> Option<TxId> {
@@ -201,7 +194,8 @@ impl Lies {
         let Some(formed) = state.change(&change).and_then(|known| known.formed.clone()) else {
             return;
         };
-        let mut bench = Bench::of(member, None, 7 * DAY).await;
+        let rules = self.has_a_policy.then(policy);
+        let mut bench = Bench::of(member, rules, 7 * DAY).await;
         bench.coins = coins.to_vec();
         let window = state
             .descriptor
@@ -211,7 +205,7 @@ impl Lies {
         let timing = Timing {
             tip: bench.tip,
             window,
-            delay: None,
+            delay: self.has_a_policy.then_some(Delay::OneDay),
         };
         let to = formed.next.vault();
         let whole = zafe_bonsai::payment::propose_whole_move(
@@ -285,7 +279,7 @@ impl Lies {
             .iter()
             .flat_map(|change| &change.moves)
             .collect();
-        let event = match self.rng.gen_range(0..9) {
+        let event = match self.rng.gen_range(0..10) {
             0..=2 => {
                 let pczt = picked.pczt.clone();
                 return self.as_a_payment(world, &pczt).await;
@@ -323,6 +317,12 @@ impl Lies {
                 },
                 _ => return,
             },
+            8 if picked.cancel.is_some() => VaultEvent::Cancel {
+                record: picked.record,
+                signature: None,
+                at: NOW,
+            },
+            8 => return,
             _ => match self.rival.filter(|_| self.rng.gen_bool(0.1)) {
                 Some(change) => VaultEvent::ChangeTakeBack { change, at: NOW },
                 None => return,
@@ -425,6 +425,7 @@ async fn tell(story: Story, seed: u64) -> (usize, Option<String>) {
         rival: None,
         change: None,
         expected: Vec::new(),
+        has_a_policy: false,
     };
     let mut model = Model::default();
     let coins: &[u64] = match story {
@@ -437,8 +438,10 @@ async fn tell(story: Story, seed: u64) -> (usize, Option<String>) {
         Story::CancelsWhatWaits | Story::StaysUnderTheLimit | Story::CallsAChangeOff => {
             Some(policy())
         }
+        Story::RemovesTheLiar if seed.is_multiple_of(2) => Some(policy()),
         _ => None,
     };
+    lies.has_a_policy = policy.is_some();
     let mut world = world((2, 3), 90_000 + seed, policy, coins).await;
     match story {
         Story::CancelsWhatWaits => cancels_what_waits(&mut world, &mut lies, &mut model).await,
@@ -574,6 +577,9 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
         lies.as_a_move(world, change, &coins, ahead).await;
         lies.some(world, 1).await;
     }
+    if lies.rng.gen_bool(0.5) {
+        log_the_moves_as_payments_and_cancel(&mut world.members[LIAR], change, false).await;
+    }
     for who in HONEST {
         let approve = async |member: &mut Member| member.approve_change(change).await;
         let answer = tap(world, lies, who, approve).await;
@@ -583,6 +589,19 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
         lies.some(world, 1).await;
     }
     model.change_due = Some(change);
+    let is_signable = lies.rng.gen_bool(0.3);
+    log_the_moves_as_payments_and_cancel(&mut world.members[LIAR], change, is_signable).await;
+    lies.some(world, 1).await;
+    for who in HONEST {
+        world.members[who].sync().await;
+    }
+    let status = world.members[proposer].change(change).await;
+    if let ChangeStatus::Approved {
+        sends_at: Some(sends_at),
+    } = status
+    {
+        world.chain.mine_to(sends_at);
+    }
     world.members[proposer].sync().await;
     world.chain.mine(1);
 }
