@@ -523,6 +523,13 @@ class VaultNotifier extends Notifier<VaultState> {
   Future<void> sync({bool force = true}) =>
       _syncRun.run(force, (f) => _syncOnce(force: f));
 
+  Future<void> syncToEnd() async {
+    await sync();
+    while (ref.mounted && _syncRun.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
+
   Future<void> _syncOnce({required bool force}) async {
     final material = state.material;
     final view = state.view;

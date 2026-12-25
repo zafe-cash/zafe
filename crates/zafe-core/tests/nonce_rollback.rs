@@ -60,6 +60,7 @@ fn view() -> ChainView {
         tip: TIP,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     }
 }
 
@@ -1399,6 +1400,7 @@ async fn a_background_check_that_cant_approve_keeps_the_nonce() {
         tip: TIP - 1000,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     };
     let refreshed = refresh_dead_rounds(
         &relay,

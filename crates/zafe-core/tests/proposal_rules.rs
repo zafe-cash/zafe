@@ -37,6 +37,7 @@ fn view() -> ChainView {
         tip: TIP,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     }
 }
 

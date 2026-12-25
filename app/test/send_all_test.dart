@@ -33,17 +33,17 @@ class _Api implements RustLibApi {
 }
 
 class _State extends VaultState {
-  _State({required this.signer})
+  _State({required this.signer, int spendable = 123456789})
     : super(
         activeId: 'aa',
         balances: {
           'aa': Balance(
             height: 100,
-            spendableZat: BigInt.from(123456789),
+            spendableZat: BigInt.from(spendable),
             lockedZat: BigInt.zero,
             changePendingZat: BigInt.zero,
             incomingPendingZat: BigInt.zero,
-            totalZat: BigInt.from(123456789),
+            totalZat: BigInt.from(spendable),
           ),
         },
       );
@@ -66,11 +66,16 @@ class _State extends VaultState {
 }
 
 class _Vault extends VaultNotifier {
-  _Vault({required this.signer});
+  _Vault({required this.signer, this.synced = 123456789});
   final bool signer;
+  final int synced;
 
   @override
   VaultState build() => _State(signer: signer);
+
+  @override
+  Future<void> syncToEnd() async =>
+      state = _State(signer: signer, spendable: synced);
 }
 
 class _Shown extends PrivacyModeNotifier {
@@ -99,6 +104,7 @@ class _Proposals extends ProposalsNotifier {
 Future<void> _open(
   WidgetTester tester, {
   bool signer = true,
+  int synced = 123456789,
   required Future<BigInt> Function() answer,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -107,7 +113,9 @@ Future<void> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        vaultProvider.overrideWith(() => _Vault(signer: signer)),
+        vaultProvider.overrideWith(
+          () => _Vault(signer: signer, synced: synced),
+        ),
         proposalsProvider.overrideWith(() => _Proposals(answer)),
         privacyModeProvider.overrideWith(_Shown.new),
       ],
@@ -220,6 +228,38 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '0.4');
     await tester.pump();
     expect(again, findsNothing);
+  });
+
+  testWidgets('money spent since the last sync is not left for later', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      synced: 50002000,
+      answer: () async => BigInt.from(50000000),
+    );
+    await tester.tap(find.text('Send all'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('0.5'), findsOneWidget);
+    expect(find.textContaining('again for the rest'), findsNothing);
+  });
+
+  testWidgets('money that arrived since the last sync is sent too', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      synced: 200002000,
+      answer: () async => BigInt.from(200000000),
+    );
+    await tester.tap(find.text('Send all'));
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Finish & review'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2 of 3 signers'), findsOneWidget);
   });
 
   testWidgets('a linked computer has no Send all', (tester) async {

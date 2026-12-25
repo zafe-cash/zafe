@@ -2158,9 +2158,11 @@ fn wire__crate__api__proposals__largest_payment_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_relay_url = <String>::sse_decode(&mut deserializer);
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             let api_db_dir = <String>::sse_decode(&mut deserializer);
             let api_db_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_material = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_others =
                 <Vec<crate::api::proposals::PaymentInput>>::sse_decode(&mut deserializer);
@@ -2169,9 +2171,11 @@ fn wire__crate__api__proposals__largest_payment_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok = crate::api::proposals::largest_payment(
+                        api_relay_url,
                         api_lightwalletd_url,
                         api_db_dir,
                         api_db_key,
+                        api_seeds,
                         api_material,
                         api_others,
                         api_address,
@@ -7257,6 +7261,7 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             52 => crate::api::error::ZafeErrorKind::Unlinked,
             53 => crate::api::error::ZafeErrorKind::NotLinkedHere,
             54 => crate::api::error::ZafeErrorKind::LinkedVaultMoved,
+            55 => crate::api::error::ZafeErrorKind::MoneyUsed,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -9232,6 +9237,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::Unlinked => 52.into_dart(),
             Self::NotLinkedHere => 53.into_dart(),
             Self::LinkedVaultMoved => 54.into_dart(),
+            Self::MoneyUsed => 55.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10588,6 +10594,7 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::Unlinked => 52,
                 crate::api::error::ZafeErrorKind::NotLinkedHere => 53,
                 crate::api::error::ZafeErrorKind::LinkedVaultMoved => 54,
+                crate::api::error::ZafeErrorKind::MoneyUsed => 55,
                 _ => {
                     unimplemented!("");
                 }

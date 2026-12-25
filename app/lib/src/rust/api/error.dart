@@ -95,4 +95,5 @@ enum ZafeErrorKind {
   unlinked,
   notLinkedHere,
   linkedVaultMoved,
+  moneyUsed,
 }

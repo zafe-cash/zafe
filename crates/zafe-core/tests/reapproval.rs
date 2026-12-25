@@ -38,6 +38,7 @@ fn view() -> ChainView {
         tip: TIP,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     }
 }
 
@@ -1390,6 +1391,7 @@ async fn a_tap_keeps_its_answer_when_the_add_cannot_run() {
         tip: TIP - 100,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     };
     let before = log_len(&relay, &ids[a], &ms[a]).await;
     let tapped = approve(

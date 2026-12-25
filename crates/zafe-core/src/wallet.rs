@@ -82,7 +82,9 @@ pub enum WalletError {
     TooManyNotes,
     #[error("not enough unreserved funds: part of the balance is held by open proposals")]
     FundsReserved,
-    #[error("a cancelled payment's funds were just moved: try again in a few minutes")]
+    #[error(
+        "an earlier payment that used this money is still settling: try again in about 15 minutes"
+    )]
     NotesSpent,
     #[error("wallet database: wrong key or not encrypted")]
     WrongKey,

@@ -380,9 +380,11 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<BigInt> crateApiProposalsLargestPayment({
+    required String relayUrl,
     required String lightwalletdUrl,
     required String dbDir,
     required List<int> dbKey,
+    required List<int> seeds,
     required List<int> material,
     required List<PaymentInput> others,
     required String address,
@@ -2823,9 +2825,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<BigInt> crateApiProposalsLargestPayment({
+    required String relayUrl,
     required String lightwalletdUrl,
     required String dbDir,
     required List<int> dbKey,
+    required List<int> seeds,
     required List<int> material,
     required List<PaymentInput> others,
     required String address,
@@ -2834,9 +2838,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(relayUrl, serializer);
           sse_encode_String(lightwalletdUrl, serializer);
           sse_encode_String(dbDir, serializer);
           sse_encode_list_prim_u_8_loose(dbKey, serializer);
+          sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(material, serializer);
           sse_encode_list_payment_input(others, serializer);
           sse_encode_String(address, serializer);
@@ -2852,7 +2858,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiProposalsLargestPaymentConstMeta,
-        argValues: [lightwalletdUrl, dbDir, dbKey, material, others, address],
+        argValues: [
+          relayUrl,
+          lightwalletdUrl,
+          dbDir,
+          dbKey,
+          seeds,
+          material,
+          others,
+          address,
+        ],
         apiImpl: this,
       ),
     );
@@ -2862,9 +2877,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "largest_payment",
         argNames: [
+          "relayUrl",
           "lightwalletdUrl",
           "dbDir",
           "dbKey",
+          "seeds",
           "material",
           "others",
           "address",

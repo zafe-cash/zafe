@@ -25,13 +25,20 @@ import '../core/storage/wallet_key.dart';
 import 'respond_policy.dart';
 
 class SendState {
-  const SendState({this.progress, this.error, this.timedOut = false});
+  const SendState({
+    this.progress,
+    this.error,
+    this.timedOut = false,
+    this.moneyUsed = false,
+  });
 
   final rust.SendProgress? progress;
 
   final String? error;
 
   final bool timedOut;
+
+  final bool moneyUsed;
 
   bool get running => error == null && progress?.stage != rust.SendStage.sent;
 }
@@ -383,9 +390,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     final vault = _vault;
     final paths = await ZafePaths.get();
     return rust.largestPayment(
+      relayUrl: _endpoints.relayUrl,
       lightwalletdUrl: _endpoints.lightwalletdUrl,
       dbDir: paths.dbDir,
       dbKey: walletKeyFor(vault.identity!, vault.activeId!),
+      seeds: vault.identity!,
       material: vault.material!,
       others: others,
       address: address,
@@ -671,6 +680,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       SendState(
         error: zafeErrorMessage(e, fallback: 'Send failed. Try again.'),
         timedOut: e is ZafeError && e.kind == ZafeErrorKind.timeout,
+        moneyUsed: e is ZafeError && e.kind == ZafeErrorKind.moneyUsed,
       ),
     );
   }

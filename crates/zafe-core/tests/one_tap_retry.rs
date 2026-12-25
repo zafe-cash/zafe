@@ -33,6 +33,7 @@ fn view() -> ChainView {
         tip: TARGET_HEIGHT - 1,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     }
 }
 

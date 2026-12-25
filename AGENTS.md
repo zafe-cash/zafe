@@ -360,7 +360,9 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   every live one **earlier in the log** (a later one can't stall logged proposals; it may
   duplicate one). `propose` spends a wallet note of each: `wallet::ForcedInputs` adds them to
   every `select_spendable_notes` result, fee recomputed; all spent shallow → `NotesSpent`
-  ("try again in a few minutes").
+  ("try again in about 15 minutes"). **Trust `dropped` only in a `settled` view** (server height
+  = the wallet's scanned tip before and after the mempool read): `node::settled_view` syncs and
+  retries, `check_vote` says sync first.
 - **Sweeps**: a `Proposal` with **no payments** spends a cancelled proposal's notes back to the
   vault so a signed cancelled tx can never mine (`invalidate` also takes every other live
   one's). UI must handle `payments.isEmpty`. A proposal's `nullifiers` include padding spends:
@@ -932,7 +934,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   from 0.4.x, `THS_SKIP_IMAGE_PULL=1 ths update 0.5.1` (else it pulls Docker images).
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
-  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 31700. `down.sh` stops it.
+  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 31700, `send_all_e2e` 31800. `down.sh` stops it.
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
   proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.

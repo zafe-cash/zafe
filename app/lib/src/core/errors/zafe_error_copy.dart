@@ -130,6 +130,8 @@ String zafeErrorMessage(
       'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
+    ZafeErrorKind.moneyUsed =>
+      'Another payment already used this money, so this one can\'t be sent.',
     ZafeErrorKind.other => fallback,
   };
 }

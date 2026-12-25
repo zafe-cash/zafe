@@ -2087,6 +2087,7 @@ mod proposal_rules {
             tip,
             spends,
             dropped: vec![],
+            settled: true,
         };
         let live = |v: &ChainView| {
             node::still_sendable(&s, v)
@@ -2142,6 +2143,7 @@ mod proposal_rules {
                     tip,
                     spends: vec![],
                     dropped: vec![],
+                    settled: true,
                 },
             )
         };
@@ -2265,6 +2267,7 @@ mod proposal_attacks {
             tip: TIP,
             spends: vec![],
             dropped: vec![],
+            settled: true,
         };
         let vote = |id: u8| node::check_vote(&s, &[id; 16], &view).map_err(|e| e.to_string());
         assert_eq!(
@@ -2324,10 +2327,22 @@ mod proposal_attacks {
             tip: TIP,
             spends: vec![],
             dropped: vec![txid],
+            settled: true,
         };
         assert!(
             node::check_vote(&s, &[2; 16], &view).is_err(),
             "a payment that doesn't respend a dropped signed one: both can mine"
+        );
+        let unsettled = ChainView {
+            settled: false,
+            ..view.clone()
+        };
+        assert!(
+            matches!(
+                node::check_vote(&s, &[2; 16], &unsettled),
+                Err(node::NodeError::NotReady(m)) if m.contains("let the vault sync")
+            ),
+            "with newer blocks out, a missing payment may be mined: sync, don't refuse or accept"
         );
         let pending = ChainView {
             dropped: vec![],

@@ -318,6 +318,7 @@ fn info(
     let sendable: Vec<ProposalId> = match &view {
         Some(view) => node::still_sendable(state, view)
             .iter()
+            .filter(|p| view.settled || p.status != ProposalStatus::Broadcast)
             .map(|p| p.id)
             .collect(),
         None => state
@@ -873,13 +874,16 @@ pub fn estimate_fee(
 }
 
 pub fn largest_payment(
+    relay_url: String,
     lightwalletd_url: String,
     db_dir: String,
     db_key: Vec<u8>,
+    seeds: Vec<u8>,
     material: Vec<u8>,
     others: Vec<PaymentInput>,
     address: String,
 ) -> Result<u64, ZafeError> {
+    let me = identity(&seeds)?;
     let m = self::material(&material)?;
     let net = network(&m.descriptor.network)?;
     let address = address.trim();
@@ -889,9 +893,16 @@ pub fn largest_payment(
     } else {
         payment_requests(&m, &others)?
     };
+    let relay = vault_relay(&relay_url, &m);
+    let (_, state) = runtime().block_on(node::load_state(&relay, &me, &m))?;
     let _guard = wallet_lock();
     runtime().block_on(async {
         let mut wallet = open_wallet(&db_dir, &db_key, &lightwalletd_url, &m).await?;
+        let mut client = connect(&lightwalletd_url).await?;
+        catch_up(&mut wallet, &mut client, false).await?;
+        let me = me.public().sig_pk;
+        let sent = sent_txs(&db_dir, &m);
+        node::reserve_notes(&state, &me, &mut wallet, &mut client, &sent).await?;
         Ok(wallet.largest_payment(&others, address)?)
     })
 }
@@ -1228,24 +1239,25 @@ fn chain_view(
     db_dir: &str,
     db_key: &[u8],
     lightwalletd_url: &str,
+    relay: &RelayClient,
+    me: &Identity,
     m: &VaultMaterial,
-    state: Option<&VaultState>,
 ) -> Result<node::ChainView, ZafeError> {
-    if let Some(view) = super::vault::synced_view(&m.descriptor.vault_id) {
+    let vault_id = m.descriptor.vault_id;
+    if let Some(view) = super::vault::synced_view(&vault_id).filter(|v| v.settled) {
         return Ok(view);
     }
+    let (_, state) = runtime().block_on(node::load_state(relay, me, m))?;
     let _guard = wallet_lock();
-    runtime().block_on(async {
-        let wallet = open_wallet(db_dir, db_key, lightwalletd_url, m).await?;
-        let view = node::ChainView::of(&wallet)?;
-        Ok(match state {
-            Some(state) => {
-                view.with_mempool(state, &mut connect(lightwalletd_url).await?)
-                    .await?
-            }
-            None => view,
-        })
-    })
+    let view = runtime().block_on(async {
+        let mut wallet = open_wallet(db_dir, db_key, lightwalletd_url, m).await?;
+        let mut client = connect(lightwalletd_url).await?;
+        let sent = sent_txs(db_dir, m);
+        let me = me.public().sig_pk;
+        Ok::<_, ZafeError>(node::settled_view(&state, &me, &mut wallet, &mut client, &sent).await?)
+    })?;
+    super::vault::record_synced(vault_id, view.clone());
+    Ok(view)
 }
 
 pub fn review_proposal(
@@ -1262,9 +1274,10 @@ pub fn review_proposal(
     let net = network(&m.descriptor.network)?;
     let id = parse_id(&proposal_id)?;
     let mut watch = crate::diag::Stopwatch::new("review");
-    let (_, state) = runtime().block_on(node::load_state(&vault_relay(&relay_url, &m), &me, &m))?;
+    let relay = vault_relay(&relay_url, &m);
+    let (_, state) = runtime().block_on(node::load_state(&relay, &me, &m))?;
     watch.lap("log");
-    let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, Some(&state))?;
+    let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &relay, &me, &m)?;
     let tip = view.tip;
     watch.lap("tip");
     let reviewed = node::review(&state, &m, &net, &view, id);
@@ -1317,10 +1330,10 @@ pub fn approve_proposal(
     let net = network(&m.descriptor.network)?;
     let id = parse_id(&proposal_id)?;
     let mut watch = crate::diag::Stopwatch::new("approve");
-    let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, None)?;
+    let relay = vault_relay(&relay_url, &m);
+    let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &relay, &me, &m)?;
     watch.lap("tip");
     let (mut store, mut pool) = stores(&state_dir, &seeds, &m)?;
-    let relay = vault_relay(&relay_url, &m);
     let approved = runtime().block_on(async {
         if again {
             node::approve_again(
@@ -1504,7 +1517,7 @@ pub fn answer_signing_requests(
     watch.lap("relay");
     let due = node::refresh_due(&relay, &m, &me.public().sig_pk, tip, &store);
     match due.map_err(ZafeError::from).and_then(|due| {
-        due.then(|| chain_view(&db_dir, &db_key, &lightwalletd_url, &m, None))
+        due.then(|| chain_view(&db_dir, &db_key, &lightwalletd_url, &relay, &me, &m))
             .transpose()
     }) {
         Ok(None) => {}
@@ -1623,10 +1636,10 @@ pub fn send_with_progress(
             txid: None,
             error: None,
         });
-        let txid = runtime().block_on(async {
+        let sent = runtime().block_on(async {
             let mut client = connect(&lightwalletd_url).await?;
-            Ok::<_, ZafeError>({
-                let sent = Box::pin(node::send_ready(
+            Ok::<_, ZafeError>(
+                Box::pin(node::send_ready(
                     &relay,
                     &me,
                     &m,
@@ -1636,11 +1649,24 @@ pub fn send_with_progress(
                     &mut client,
                     &mut OsRng,
                 ))
-                .await?;
-                sent_txs(&db_dir, &m).put(&sent);
-                sent
-            })
+                .await,
+            )
         })?;
+        let txid = match sent {
+            Err(node::NodeError::Refused { sent, reason }) => settle_refusal(
+                &relay,
+                &lightwalletd_url,
+                &db_dir,
+                &db_key,
+                &me,
+                &m,
+                id,
+                sent,
+                reason,
+            )?,
+            sent => sent?,
+        };
+        sent_txs(&db_dir, &m).put(&txid);
         watch.lap("prove+broadcast");
         store_own_send(&db_dir, &db_key, &m, tip, &txid.raw);
         watch.lap("store");
@@ -1681,7 +1707,7 @@ pub fn send_with_progress(
                 Ok(bytes) => node::decode_used_commitments(&bytes)?,
                 Err(_) => BTreeSet::new(),
             };
-            let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &m, Some(&state))?;
+            let view = chain_view(&db_dir, &db_key, &lightwalletd_url, &relay, &me, &m)?;
             let (mut store, mut pool) = stores(&state_dir, &seeds, &m)?;
             let sent = runtime().block_on(Box::pin(node::request_signatures(
                 &relay, &me, &m, &net, &view, id, &used, &silent, &mut store, &mut pool, &mut OsRng,
@@ -1701,7 +1727,7 @@ pub fn send_with_progress(
         error: None,
     });
 
-    runtime().block_on(async {
+    let sent = runtime().block_on(async {
         let own: Option<Vec<Vec<u8>>> = match fs::read(&own_path) {
             Ok(bytes) => Some(node::decode_own_shares(&bytes)?),
             Err(_) => {
@@ -1766,23 +1792,68 @@ pub fn send_with_progress(
                      send",
                 ));
             }
+            Err(node::NodeError::Refused { sent, reason }) => return Ok(Err((sent, reason))),
             Err(e) => return Err(e.into()),
         };
-        sent_txs(&db_dir, &m).put(&sent);
-        store_own_send(&db_dir, &db_key, &m, tip, &sent.raw);
-        let txid = sent.txid;
-        let _ = fs::remove_file(&req_path);
-        let _ = fs::remove_file(&own_path);
-        let mut display = txid;
-        display.reverse();
-        on_progress(SendProgress {
-            stage: SendStage::Sent,
-            received: request.signers.len() as u32,
-            needed: request.signers.len() as u32,
-            txid: Some(hex::encode(display)),
-            error: None,
-        });
-        Ok::<_, ZafeError>(())
+        Ok::<_, ZafeError>(Ok(sent))
+    })?;
+    let sent = match sent {
+        Err((sent, reason)) => settle_refusal(
+            &relay,
+            &lightwalletd_url,
+            &db_dir,
+            &db_key,
+            &me,
+            &m,
+            id,
+            sent,
+            reason,
+        )?,
+        Ok(sent) => sent,
+    };
+    sent_txs(&db_dir, &m).put(&sent);
+    store_own_send(&db_dir, &db_key, &m, tip, &sent.raw);
+    let _ = fs::remove_file(&req_path);
+    let _ = fs::remove_file(&own_path);
+    let mut display = sent.txid;
+    display.reverse();
+    on_progress(SendProgress {
+        stage: SendStage::Sent,
+        received: request.signers.len() as u32,
+        needed: request.signers.len() as u32,
+        txid: Some(hex::encode(display)),
+        error: None,
+    });
+    Ok(())
+}
+
+fn settle_refusal(
+    relay: &RelayClient,
+    lightwalletd_url: &str,
+    db_dir: &str,
+    db_key: &[u8],
+    me: &Identity,
+    m: &VaultMaterial,
+    id: ProposalId,
+    sent: Box<node::Sent>,
+    reason: String,
+) -> Result<node::Sent, ZafeError> {
+    let _guard = wallet_lock();
+    runtime().block_on(async {
+        let mut wallet = open_wallet(db_dir, db_key, lightwalletd_url, m).await?;
+        let mut client = connect(lightwalletd_url).await?;
+        Ok(Box::pin(node::settle_refusal(
+            relay,
+            me,
+            m,
+            &mut wallet,
+            &mut client,
+            id,
+            sent,
+            reason,
+            &mut OsRng,
+        ))
+        .await?)
     })
 }
 

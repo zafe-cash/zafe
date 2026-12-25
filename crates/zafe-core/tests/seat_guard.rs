@@ -1019,6 +1019,7 @@ async fn a_parked_device_refuses_even_when_it_cannot_discard() {
         tip: 10,
         spends: Vec::new(),
         dropped: Vec::new(),
+        settled: true,
     };
     let requested = request_signatures(
         &a,

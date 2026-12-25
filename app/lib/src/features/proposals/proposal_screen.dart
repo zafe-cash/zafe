@@ -10,7 +10,6 @@ import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/config/network_upgrade.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
-import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
@@ -27,6 +26,7 @@ import '../../rust/api/proposals.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
 import 'proposal_parts.dart';
 import 'proposal_status.dart';
+import 'sending_screen.dart' show confirmCancelPayment, moneyUsedAdvice;
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_home.dart' show linkedAside;
 import '../../desktop/desk_machine_gate.dart' show seatAllowedHere;
@@ -178,16 +178,18 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     if (mounted) context.push('/proposal/${widget.id}/send');
   }
 
+  String _moneyUsedAdvice(rust.ProposalInfo p) => moneyUsedAdvice(
+    p,
+    me: ref.read(vaultProvider).myKeyHex,
+    names: ref.watch(signerNamesProvider),
+  );
+
   Future<void> _cancel(rust.ProposalInfo p) async {
-    final cancel = await showAppConfirm(
+    final send = ref.read(proposalsProvider).sends[p.id];
+    final cancel = await confirmCancelPayment(
       context,
-      title: 'Cancel this payment?',
-      body: p.maybeSigned
-          ? 'It may already be signed, so it can still be sent until it expires. The next payment spends its funds, so only one of them can go out.'
-          : 'Signers stop working on it and its funds become available for new '
-                'payments. This can\'t be undone.',
-      confirmLabel: 'Cancel payment',
-      cancelLabel: 'Keep it',
+      p,
+      moneyUsed: send?.moneyUsed ?? false,
     );
     if (!cancel || !mounted) throw const ActionCancelled();
     await ref.read(proposalsProvider.notifier).cancel(widget.id);
@@ -436,6 +438,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                     ? p.ready
                           ? 'Every signature is in. Building the transaction; keep Zafe open.'
                           : 'The private transaction proof is built on $thisDevice meanwhile. Keep Zafe open.'
+                    : send.moneyUsed
+                    ? '${send.error!} ${_moneyUsedAdvice(p)}'
                     : send.error!,
                 style: AppTypography.bodySmall.copyWith(
                   color: sending
@@ -446,17 +450,21 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ],
           ),
         ),
-        if (!sending && (p.needsReapproval || p.canApproveAgain)) ...[
+        if (!sending &&
+            !send.moneyUsed &&
+            (p.needsReapproval || p.canApproveAgain)) ...[
           const SizedBox(height: AppSpacing.sm),
           ..._approveAgain(note),
         ] else if (!sending) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            expand: true,
-            leading: const AppIcon(AppIcons.renew, size: 20),
-            onPressed: _startSend,
-            child: const Text('Try again'),
-          ),
+          if (!send.moneyUsed) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              expand: true,
+              leading: const AppIcon(AppIcons.renew, size: 20),
+              onPressed: _startSend,
+              child: const Text('Try again'),
+            ),
+          ],
           if (send.timedOut && !p.ready) ...[
             const SizedBox(height: AppSpacing.s),
             AppButton(
@@ -837,6 +845,9 @@ extension on _ProposalScreenState {
           const [],
           false,
         );
+      }
+      if (send.moneyUsed) {
+        return ('${send.error!} ${_moneyUsedAdvice(p)}', [?cancel], true);
       }
       final failed =
           '${send.error ?? 'Not sent yet'} Nothing was sent; the vault\'s funds haven\'t moved.';

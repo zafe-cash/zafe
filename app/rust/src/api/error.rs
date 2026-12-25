@@ -61,6 +61,7 @@ pub enum ZafeErrorKind {
     Unlinked,
     NotLinkedHere,
     LinkedVaultMoved,
+    MoneyUsed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +189,7 @@ impl From<NodeError> for ZafeError {
             NodeError::RelayMembership(_) => ZafeErrorKind::RelayMembership,
             NodeError::RelayLostVault { .. } => ZafeErrorKind::RelayLostVault,
             NodeError::NotReady(_) => ZafeErrorKind::NotReady,
+            NodeError::MoneyUsed => ZafeErrorKind::MoneyUsed,
             NodeError::Timeout(_) => ZafeErrorKind::Timeout,
             NodeError::KeygenStalled { .. } => ZafeErrorKind::KeygenIncomplete,
             NodeError::Verification(_)

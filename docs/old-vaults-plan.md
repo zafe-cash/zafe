@@ -15,7 +15,7 @@ vaults, a new app or a new server, and neither does the notice.
 
 ## Step 1: release the notice now
 
-Release 0.1.32 from `old-vault-notice`. It doesn't depend on any decision below. In the app:
+Release 0.1.33 from `old-vault-notice`. It doesn't depend on any decision below. In the app:
 
 - Home says "Move your money out now", with a button that opens a payment. While the vault holds more
   than 0.0001 ZEC it can be hidden for a week at most. An emptied vault says when it is
@@ -28,8 +28,8 @@ Release 0.1.32 from `old-vault-notice`. It doesn't depend on any decision below.
 - A creator with an unfinished setup is told the invite no longer works, with **Cancel setup**.
 
 Order: merge (this publishes zafe.cash and the docs at once; no server deploys, because nothing under
-`relay-deploy.yml`'s paths changed), tag `v0.1.32`, try
-it on a phone, then tag `mainnet-v0.1.32` on the same commit and promote it as essential to 100%. The
+`relay-deploy.yml`'s paths changed), tag `v0.1.33`, try
+it on a phone, then tag `mainnet-v0.1.33` on the same commit and promote it as essential to 100%. The
 server didn't change, so mainnet's needs no promotion.
 
 ## Step 2: reach people who don't open the app
@@ -94,7 +94,7 @@ It is `null`. Text such as `'1 March 2099'` fills in the card, page, Settings an
 **Building an app that can still create vaults**, for test flows: `--dart-define=ZAFE_NEW_VAULTS=true`.
 
 **What must change on `bonsai`** (branch `bonsai-oldvault`, read at `46dbab54`): its last old version is
-0.1.31 (`kLastOldVersion` and its docs page), make it 0.1.32. Both branches add `/docs/old-vaults`,
+0.1.31 (`kLastOldVersion` and its docs page), make it 0.1.33. Both branches add `/docs/old-vaults`,
 `kDocsOldVaultsUrl` and the route `/old-vault`. Drop "Don't update Zafe yet" at the merge, and keep
 "move your money out" first.
 

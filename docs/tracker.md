@@ -222,19 +222,23 @@ Done:
 - [x] Cancel a vault setup (2026-10-12): the creator deletes the mailbox; joiners leave.
 - [x] Mainnet beta: a "beta" label, no vault or fund cap (decided 2026-10-07).
 
-- [ ] **(you)** Money out of the old vaults: release 0.1.32 now
+- [ ] **(you)** Money out of the old vaults: release 0.1.33 now
       ([old-vaults-plan.md](old-vaults-plan.md); branch `old-vault-notice`, 2026-12-25). Home card and
       page while a vault holds money (hidden for a week at most), a notification per vault that repeats
       monthly while money stays, **Send all** (`VaultWallet::largest_payment`, at most 50 received
       payments at a time), create and join stopped (`kNewVaults`), a way out of an unfinished setup. Restore, Send all
       and an emptied vault ran on the emulator (2026-12-25). All six app flows passed
       on the emulator with the release code (`b9ea535d`, 2026-12-25). A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
+- [x] A payment proposed while the last one was being mined was refused as a double spend (found in
+      0.1.32's testnet dry run, 2026-12-25; `tests/send_all_e2e.rs`). 0.1.32 stays a testnet tag;
+      mainnet gets 0.1.33. A missing payment counts as dropped only when the server's height is the
+      wallet's scanned tip before and after the mempool read (`ChainView.settled`).
 - [ ] The site's hero loops, showcase and social image still present Zafe as a wallet to start with;
       the home and download pages' words don't any more (2026-12-25).
 
 ## App
 
-- [ ] **Faster sync** (2026-12-21; not in 0.1.32): `sync::run` waits on every request in turn:
+- [ ] **Faster sync** (2026-12-21; not in 0.1.33): `sync::run` waits on every request in turn:
       three subtree-root RPCs per pass, then per 1,000-block batch `GetBlockRange`, then
       `GetTreeState`, then the scan. Measured on a PC: fetch 0.5-0.95 s per batch vs scan
       0.04-0.15 s; a pass with one new block 1.5-2.7 s; about 10 s per pass on the phone.

@@ -56,6 +56,10 @@ pub enum NodeError {
     InvalidShares(Vec<Identifier>),
     #[error("protocol: {0}")]
     Protocol(String),
+    #[error("protocol: broadcast rejected: {reason}")]
+    Refused { sent: Box<Sent>, reason: String },
+    #[error("another payment already used this payment's money")]
+    MoneyUsed,
     #[error("this device's setup state: {0}")]
     Io(String),
     #[error(transparent)]
@@ -2189,18 +2193,46 @@ pub struct ChainView {
     pub tip: u32,
     pub spends: Vec<crate::wallet::VaultSpend>,
     pub dropped: Vec<[u8; 32]>,
+    pub settled: bool,
+}
+
+const SETTLE_TRIES: u32 = 3;
+
+pub async fn settled_view<P: Parameters + Clone + Send + Sync + 'static>(
+    state: &VaultState,
+    me: &[u8; 32],
+    wallet: &mut VaultWallet<P>,
+    lightwalletd: &mut Client,
+    sent: &SentTxs,
+) -> Result<ChainView, NodeError> {
+    for _ in 0..SETTLE_TRIES {
+        reserve_notes(state, me, wallet, lightwalletd, sent).await?;
+        let view = ChainView::of(wallet)?
+            .with_mempool(state, lightwalletd)
+            .await?;
+        if view.settled {
+            return Ok(view);
+        }
+        wallet.sync(lightwalletd).await?;
+    }
+    Err(NodeError::NotReady(
+        "new blocks came in while this was being prepared: let the vault sync, then try again"
+            .into(),
+    ))
 }
 
 impl ChainView {
     pub fn of<P: Parameters + Clone + Send + Sync + 'static>(
         wallet: &VaultWallet<P>,
     ) -> Result<Self, NodeError> {
+        let tip = wallet
+            .chain_height()?
+            .ok_or_else(|| NodeError::NotReady("wallet not synced".into()))?;
         Ok(Self {
-            tip: wallet
-                .chain_height()?
-                .ok_or_else(|| NodeError::NotReady("wallet not synced".into()))?,
+            tip,
             spends: wallet.vault_spends()?,
             dropped: Vec::new(),
+            settled: !wallet.needs_scan(tip)?,
         })
     }
 
@@ -2216,12 +2248,16 @@ impl ChainView {
             .filter_map(|p| p.txid)
             .collect();
         if !pending.is_empty() {
+            let before = crate::wallet::latest_height(lightwalletd).await?;
             let mempool = crate::wallet::mempool_txids(lightwalletd).await?;
+            let after = crate::wallet::latest_height(lightwalletd).await?;
             self.dropped = pending
                 .into_iter()
                 .filter(|txid| !mempool.contains(txid))
                 .collect();
+            self.settled &= before == self.tip && after == self.tip;
         }
+        self.settled |= self.dropped.is_empty();
         Ok(self)
     }
 
@@ -2291,9 +2327,20 @@ pub fn check_vote(
             "this payment was built on blocks too old to approve".into(),
         ));
     }
-    if still_sendable(state, chain).iter().any(|w| {
+    let mut apart = still_sendable(state, chain);
+    apart.retain(|w| {
         w.log_index < p.log_index && !w.nullifiers.iter().any(|nf| p.nullifiers.contains(nf))
-    }) {
+    });
+    if !chain.settled
+        && !apart.is_empty()
+        && apart.iter().all(|w| w.status == ProposalStatus::Broadcast)
+    {
+        return Err(NodeError::NotReady(
+            "an earlier payment may just have been confirmed: let the vault sync, then try again"
+                .into(),
+        ));
+    }
+    if !apart.is_empty() {
         return Err(NodeError::Verification(
             "a cancelled or dropped payment can still be sent, and this one doesn't spend its \
              funds: both could go out"
@@ -2375,10 +2422,7 @@ pub async fn propose_loaded<
     let fvk = material.vault_keys()?.fvk().clone();
     let me_pk = me.public().sig_pk;
     for _ in 0..3 {
-        reserve_notes(state, &me_pk, wallet, lightwalletd, sent).await?;
-        let chain_view = ChainView::of(wallet)?
-            .with_mempool(state, lightwalletd)
-            .await?;
+        let chain_view = settled_view(state, &me_pk, wallet, lightwalletd, sent).await?;
         let must_spend: Vec<Vec<[u8; 32]>> = still_sendable(state, &chain_view)
             .iter()
             .map(|w| w.nullifiers.clone())
@@ -2390,8 +2434,7 @@ pub async fn propose_loaded<
         ) {
             Err(crate::wallet::WalletError::NotesSpent) => {
                 return Err(NodeError::NotReady(
-                    "a cancelled payment's funds were just moved: try again in a few minutes"
-                        .into(),
+                    crate::wallet::WalletError::NotesSpent.to_string(),
                 ))
             }
             other => other?,
@@ -2458,9 +2501,7 @@ pub async fn invalidate<P: Parameters + Clone + Send + Sync + 'static, R: RngCor
             "only a cancelled payment can be made unsendable".into(),
         ));
     }
-    let chain_view = ChainView::of(wallet)?
-        .with_mempool(&state, lightwalletd)
-        .await?;
+    let chain_view = settled_view(&state, &me.public().sig_pk, wallet, lightwalletd, sent).await?;
     let mut swept = vec![target];
     swept.extend(
         still_sendable(&state, &chain_view)
@@ -2482,7 +2523,6 @@ pub async fn invalidate<P: Parameters + Clone + Send + Sync + 'static, R: RngCor
     .encode(wallet.params());
     let recipient = zcash_address::ZcashAddress::try_from_encoded(&internal).map_err(proto)?;
 
-    reserve_notes(&state, &me.public().sig_pk, wallet, lightwalletd, sent).await?;
     let pczt = wallet.propose_sweep(
         &nullifiers,
         &owners,
@@ -3482,7 +3522,8 @@ pub async fn broadcast(signed: Pczt, lightwalletd: &mut Client) -> Result<Sent, 
     let mut raw = Vec::new();
     transaction.write(&mut raw).map_err(proto)?;
     let txid = *transaction.txid().as_ref();
-    if let Err(m) = send_raw(&raw, lightwalletd).await? {
+    let sent = Sent { txid, raw };
+    if let Err(m) = send_raw(&sent.raw, lightwalletd).await? {
         if m.to_ascii_lowercase().contains("consensus branch id") {
             return Err(NodeError::Wallet(crate::wallet::WalletError::AppOutdated(
                 m,
@@ -3492,10 +3533,61 @@ pub async fn broadcast(signed: Pczt, lightwalletd: &mut Client) -> Result<Sent, 
             .await
             .is_ok_and(|txids| txids.contains(&txid));
         if !already {
-            return Err(NodeError::Protocol(format!("broadcast rejected: {m}")));
+            return Err(NodeError::Refused {
+                sent: Box::new(sent),
+                reason: m,
+            });
         }
     }
-    Ok(Sent { txid, raw })
+    Ok(sent)
+}
+
+pub async fn settle_refusal<
+    P: Parameters + Clone + Send + Sync + 'static,
+    R: RngCore + CryptoRng,
+>(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+    wallet: &mut VaultWallet<P>,
+    lightwalletd: &mut Client,
+    proposal: ProposalId,
+    sent: Box<Sent>,
+    reason: String,
+    rng: &mut R,
+) -> Result<Sent, NodeError> {
+    wallet.sync(lightwalletd).await?;
+    let (mut chain, mut state) = load_state(relay, me, material).await?;
+    let p = state
+        .proposals
+        .get(&proposal)
+        .ok_or_else(|| NodeError::Protocol("unknown proposal".into()))?;
+    let mined: Vec<_> = wallet
+        .vault_spends()?
+        .into_iter()
+        .filter(|s| s.mined_height.is_some())
+        .collect();
+    if mined.iter().any(|s| s.txid == sent.txid) {
+        if p.status == ProposalStatus::Approved {
+            let event = VaultEvent::SignedBroadcast {
+                proposal,
+                tx: sent.raw.clone(),
+            };
+            if let Err(e) =
+                append_event(relay, me, material, &mut chain, &mut state, &event, rng).await
+            {
+                tracing::warn!("a mined payment is not in the log yet: {e}");
+            }
+        }
+        return Ok(*sent);
+    }
+    if mined
+        .iter()
+        .any(|s| s.nullifiers.iter().any(|nf| p.nullifiers.contains(nf)))
+    {
+        return Err(NodeError::MoneyUsed);
+    }
+    Err(NodeError::Refused { sent, reason })
 }
 
 async fn send_raw(raw: &[u8], lightwalletd: &mut Client) -> Result<Result<(), String>, NodeError> {

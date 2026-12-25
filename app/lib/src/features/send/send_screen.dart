@@ -344,7 +344,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       all = await ref
           .read(proposalsProvider.notifier)
           .largestPayment(others: others, address: address);
-      part = await _leavesSome(others, address, all);
+      var left = await _leftAfter(others, address, all);
+      if (left != BigInt.zero) {
+        await ref.read(vaultProvider.notifier).syncToEnd();
+        left = await _leftAfter(others, address, all);
+      }
+      part = left > BigInt.zero;
     } catch (e) {
       problem =
           e is ZafeError &&
@@ -373,7 +378,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     });
   }
 
-  Future<bool> _leavesSome(
+  Future<BigInt> _leftAfter(
     List<rust.PaymentInput> others,
     String address,
     BigInt amount,
@@ -383,9 +388,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         ...others,
         rust.PaymentInput(address: address, amountZat: amount, memo: ''),
       ]);
-      return _spendable > _addedTotal + amount + fee;
+      return _spendable - _addedTotal - amount - fee;
     } catch (_) {
-      return false;
+      return BigInt.zero;
     }
   }
 
