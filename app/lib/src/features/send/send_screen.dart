@@ -1278,10 +1278,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                           ),
                           child: Column(
                             children: [
-                              if (!batch && _sentMemo.isNotEmpty) ...[
-                                DetailRow(label: 'Message', value: _sentMemo),
-                                const DetailDivider(),
-                              ],
                               FutureBuilder<rust.PaymentQuote>(
                                 future: quoting,
                                 builder: (context, snap) {
