@@ -141,8 +141,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       An updated phone keeps the old vault, shows it on its own page and can write a backup that 0.1.31
       and 0.1.32 restore (2026-12-25). App and docs name 0.1.32 as the last old version (branch
       `old-vault-notice`): release it first, then point README's old-version link at its tag.
-      Still open: a server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so a restored vault can't pay once
-      that server is promoted. Keep the old server running until the old vaults are empty.
+      A server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so the new vaults get a second server beside the
+      old one (prepared 2026-12-25, not live: [`two-servers.md`](two-servers.md)).
+- [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
+      into `main` before them.
+- [ ] No alert when a server is down or its disk fills up, for either server.
 - [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
       ths#479.
 - [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.

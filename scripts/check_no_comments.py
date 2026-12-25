@@ -585,7 +585,7 @@ def lexer_for(path: str, text: str) -> Lexer | None:
         return PythonLexer(text)
     if suffix in {".yml", ".yaml"}:
         return YamlLexer(text)
-    if suffix in {".toml", ".properties", ".metadata", ".caddy", ".cmake"} or name in {"Caddyfile", "CMakeLists.txt"}:
+    if suffix in {".toml", ".properties", ".metadata", ".caddy", ".cmake", ".env"} or name in {"Caddyfile", "CMakeLists.txt"}:
         return HashLexer(text)
     if name in {".gitignore", ".dockerignore", ".assetsignore", "Dockerfile", "_headers", "_redirects"}:
         return HashLexer(text, line_start_only=True)

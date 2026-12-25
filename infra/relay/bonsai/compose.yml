@@ -1,0 +1,93 @@
+x-box: &box
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: ["/tmp:size=16m"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpu_shares: 256
+  oom_score_adj: 500
+
+x-data: &data
+  type: bind
+  source: ${STORE:?}/data
+  target: /data
+  bind:
+    create_host_path: false
+
+x-litestream: &litestream
+  <<: *box
+  profiles: [replica]
+  image: litestream/litestream:0.3.13@sha256:027eda2a89a86015b9797d2129d4dd447e8953097b4190e1d5a30b73e76d8d58
+  mem_limit: 256m
+  memswap_limit: 256m
+  cpus: 0.5
+  pids_limit: 64
+  env_file:
+    - path: ${CONFIG:?}/litestream.env
+      required: false
+  networks: [edge]
+  volumes:
+    - *data
+    - ./litestream.yml:/etc/litestream.yml:ro
+
+services:
+  bonsai:
+    <<: *box
+    image: ${IMAGE:?}
+    mem_limit: ${RELAY_MEMORY:?}
+    memswap_limit: ${RELAY_MEMORY:?}
+    cpus: 1.0
+    pids_limit: 256
+    environment:
+      RUST_LOG: zafe_relay=info
+      ZAFE_RELAY_CLIENT_IP_HEADER: x-forwarded-for
+      ZAFE_RELAY_MAX_DB_MB: ${MAX_DB_MB:?}
+      ZAFE_RELAY_MAX_LOG_MB: ${MAX_LOG_MB:?}
+    env_file:
+      - path: ${CONFIG:?}/server.env
+        required: false
+    depends_on:
+      restore:
+        condition: service_completed_successfully
+        required: false
+    networks:
+      edge:
+        aliases: ["bonsai-${NETWORK:?}"]
+    volumes:
+      - *data
+
+  backup:
+    <<: *box
+    image: ${IMAGE:?}
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    network_mode: none
+    volumes:
+      - *data
+      - ./backup.sh:/backup.sh:ro
+      - type: bind
+        source: ${STORE:?}/backups
+        target: /backups
+        bind:
+          create_host_path: false
+
+  restore:
+    <<: *litestream
+    restart: "no"
+    command: ["restore", "-config", "/etc/litestream.yml", "-if-db-not-exists", "-if-replica-exists", "/data/relay.sqlite"]
+
+  litestream:
+    <<: *litestream
+    command: ["replicate", "-config", "/etc/litestream.yml"]
+    depends_on:
+      bonsai:
+        condition: service_started
+
+networks:
+  edge:
+    name: zafe-bonsai-${NETWORK:?}
+    external: true

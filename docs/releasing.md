@@ -1,10 +1,10 @@
 # Releasing the Android app
 
 Testnet APKs (tags `v*`) are built and signed by `.github/workflows/release.yml`.
-**Mainnet beta APKs** (tags `mainnet-v*`, package `xyz.zafe.zafe`, relay
-`https://relay.zafe.cash`) come from `.github/workflows/release-mainnet.yml`, with the same
+**Mainnet beta APKs** (tags `mainnet-v*`, package `xyz.zafe.zafe`) come from `.github/workflows/release-mainnet.yml`, with the same
 signing key and `android-release` environment (its tag policy lists both `v*` and
-`mainnet-v*`). It refuses to build unless `relay.zafe.cash/health` answers `ok`. The
+`mainnet-v*`). It refuses to build unless the app's server is the one in
+`infra/relay/bonsai/name.txt` and answers with this commit's version (`scripts/check_server_name.py`). The
 release notes say "beta, not audited"; the external audit is still open
 (`docs/tracker.md`, M2). A sideloaded APK carries our upload-key signature and a Play
 install is re-signed by Play, so Play can't update a sideloaded install (uninstall first).

@@ -1,0 +1,321 @@
+#!/bin/bash
+set -euo pipefail
+umask 022
+
+SERVER_NAME=
+APP=/opt/zafe-bonsai
+STORES=/var/lib/zafe-bonsai
+EDGE=/opt/zafe-relay
+EDGE_PROJECT=zafe-relay
+IMAGE_REPO=ghcr.io/zafe-cash/zafe-relay-bonsai
+RELAY_API=3
+[ -f /etc/zafe-bonsai.conf ] && . /etc/zafe-bonsai.conf
+
+die() { echo "zafe-bonsai: $*" >&2; exit 1; }
+
+network=${1:-}
+case $network in testnet | mainnet) ;; *) die "usage: zafe-bonsai <testnet|mainnet> <command>" ;; esac
+[ "$(id -u)" = 0 ] || die "must run through sudo"
+if [ $# -gt 1 ]; then
+    operator=yes
+    words=("${@:2}")
+else
+    operator=
+    [ "${SUDO_USER:-}" = "zafe-bonsai-$network" ] || die "wrong user for $network"
+    command=${SSH_ORIGINAL_COMMAND:-}
+    [[ $command =~ ^[a-z0-9:\ -]{1,200}$ ]] || die "bad command"
+    read -r -a words <<<"$command"
+fi
+action=${words[0]}
+
+[[ $SERVER_NAME =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || die "SERVER_NAME is not set in /etc/zafe-bonsai.conf"
+if [ "$network" = testnet ]; then domain=testnet.$SERVER_NAME; else domain=$SERVER_NAME; fi
+config=$APP/$network
+upstream=bonsai-$network
+edge_network=zafe-bonsai-$network
+project=zafe-bonsai-$network
+digest_re='^sha256:[0-9a-f]{64}$'
+export NETWORK=$network CONFIG=$config STORE=$STORES/$network
+
+exec 9>"/var/lock/$project.lock"
+flock -w 600 9 || die "another $network deploy is running"
+
+dc() {
+    docker compose -p "$project" -f "$APP/compose.yml" \
+        --env-file "$APP/$network.env" --env-file "$config/image.env" "$@"
+}
+
+container() {
+    docker ps -q --no-trunc --filter "label=com.docker.compose.project=$1" \
+        --filter "label=com.docker.compose.service=$2"
+}
+
+old_side() {
+    docker ps -a -q --no-trunc --filter "label=com.docker.compose.project=$EDGE_PROJECT" | sort |
+        xargs -r docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}} {{.State.Pid}} {{.RestartCount}}'
+}
+
+api_of() { grep -o '"relay_api":[0-9]*' | cut -d: -f2; }
+
+new_line() { [[ ${1:-} =~ ^[0-9]+$ ]] && [ "$1" -ge "$RELAY_API" ]; }
+
+preflight() {
+    local probe=$project-preflight got=
+    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker run -d --name "$probe" --network none --user 10001:10001 --read-only --tmpfs /tmp \
+        --memory 256m --cpus 1 -e ZAFE_RELAY_DB=:memory: "$1" >/dev/null || die "$1 does not start"
+    for _ in $(seq 20); do
+        got=$(docker exec "$probe" bash -c \
+            'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /v1/info HTTP/1.0\r\n\r\n" >&3; cat <&3' 2>/dev/null |
+            api_of) && break
+        sleep 0.5
+    done
+    docker rm -f "$probe" >/dev/null 2>&1 || true
+    new_line "$got" || die "refused: $1 speaks relay API '${got:-none}', the new server needs $RELAY_API or later"
+}
+
+healthy() {
+    local got
+    for _ in $(seq "${1:-30}"); do
+        got=$(docker exec "$edge" wget -T 5 -qO- "http://$upstream:8080/v1/info" 2>/dev/null | api_of) || true
+        new_line "$got" && return 0
+        sleep 2
+    done
+    return 1
+}
+
+in_store() {
+    local script=$1
+    shift
+    dc run --rm --no-deps -T --entrypoint /bin/sh backup -c "$script" sh "$@"
+}
+
+schema() {
+    in_store '[ -f /data/relay.sqlite ] || { echo 0; exit; }; sqlite3 /data/relay.sqlite "PRAGMA user_version"'
+}
+
+copy_database() { in_store 'exec /bin/sh /backup.sh deploy'; }
+
+put_back() {
+    [[ $1 =~ ^relay-[0-9TZ]+-(nightly|deploy)\.sqlite\.gz$ ]] || die "not a backup name: $1"
+    in_store 'set -e
+        gunzip -c "/backups/$1" >/data/restoring.sqlite
+        [ "$(sqlite3 /data/restoring.sqlite "PRAGMA integrity_check")" = ok ]
+        rm -rf /data/relay.sqlite-wal /data/relay.sqlite-shm /data/.relay.sqlite-litestream
+        mv /data/restoring.sqlite /data/relay.sqlite' "$1" || die "could not put back $1; the server is stopped"
+}
+
+record() { sed -n "s/^$1=//p" "$config/previous.env" 2>/dev/null; }
+
+go_back() {
+    local image backup was
+    image=$(record IMAGE)
+    [ -n "$image" ] || die "nothing to go back to"
+    backup=$(record BACKUP)
+    was=$(record SCHEMA)
+    dc stop
+    if [ "$(schema)" != "$was" ]; then
+        [ -n "$backup" ] || die "the database changed format and there is no copy from before"
+        echo "the database changed format: putting back $backup"
+        put_back "$backup"
+    fi
+    printf 'IMAGE=%s\n' "$image" >"$config/image.env"
+    dc up -d --remove-orphans
+    healthy || die "the previous image is not healthy either: $image"
+    rm -f "$config/previous.env"
+    write_record "$image"
+    echo "back on $image"
+}
+
+write_record() {
+    local at
+    at=$(date -u +%s)
+    if [ "$(jq -r .image "$config/deployed.json" 2>/dev/null)" = "$1" ]; then
+        at=$(jq -r .at "$config/deployed.json")
+    fi
+    printf '{"image":"%s","domain":"%s","at":%s}\n' "$1" "$domain" "$at" >"$config/deployed.json.new"
+    mv "$config/deployed.json.new" "$config/deployed.json"
+}
+
+caddy() { docker exec "$edge" caddy "$1" --config /etc/caddy/Caddyfile; }
+
+publish() {
+    local file=$EDGE/caddy/bonsai/$network.caddy want
+    want=$(sed "s/SERVER_DOMAIN/$domain/; s/UPSTREAM/$upstream/" "$APP/site.caddy")
+    if [ -f "$file" ] && [ "$(cat "$file")" = "$want" ]; then
+        return 0
+    fi
+    install -d -m755 "$EDGE/caddy/bonsai"
+    rm -f "$config/site.previous"
+    [ ! -f "$file" ] || cp "$file" "$config/site.previous"
+    printf '%s\n' "$want" >"$file.new"
+    mv "$file.new" "$file"
+    if ! caddy validate >"$config/caddy.log" 2>&1 || ! caddy reload >>"$config/caddy.log" 2>&1; then
+        if [ -f "$config/site.previous" ]; then mv "$config/site.previous" "$file"; else rm -f "$file"; fi
+        tail -3 "$config/caddy.log" >&2
+        die "Caddy refused the site for $domain; it keeps running what it had"
+    fi
+    echo "$domain now points at the new server"
+}
+
+unpublish() {
+    [ -f "$EDGE/caddy/bonsai/$network.caddy" ] || return 0
+    rm -f "$EDGE/caddy/bonsai/$network.caddy"
+    caddy reload
+    echo "$domain is off"
+}
+
+find_edge() {
+    edge=$(container "$EDGE_PROJECT" caddy)
+    [ -n "$edge" ] || die "Caddy is not running"
+    grep -q 'import /etc/caddy/bonsai/' "$EDGE/caddy/Caddyfile" &&
+        docker inspect -f '{{json .NetworkSettings.Networks}}' "$edge" | jq -e --arg n "$edge_network" 'has($n)' >/dev/null ||
+        die "the old server's files don't know the new one yet (docs/two-servers.md, step 4)"
+}
+
+soak_check() {
+    local file=$APP/testnet/deployed.json image at hours
+    [[ $1 =~ $digest_re ]] || die "bad digest"
+    [[ $2 =~ ^[0-9]{1,4}$ ]] || die "bad soak hours"
+    [ -f "$file" ] || die "no testnet deploy record"
+    image=$(jq -r .image "$file")
+    at=$(jq -r .at "$file")
+    [ "$image" = "$IMAGE_REPO@$1" ] || die "testnet runs $image: promote what testnet runs"
+    hours=$((($(date -u +%s) - at) / 3600))
+    [ "$hours" -ge "$2" ] || die "that image has run on testnet for $hours h, the minimum is $2 h"
+    echo "testnet has run $image for $hours h"
+}
+
+pull() {
+    local token login
+    token=$(timeout 10 cat || true)
+    login=$(mktemp -d)
+    if [ -n "$token" ]; then
+        printf '%s' "$token" | docker --config "$login" login "${IMAGE_REPO%%/*}" -u deploy --password-stdin >/dev/null
+    fi
+    docker --config "$login" pull -q "$1" || { rm -rf "$login"; die "cannot pull $1"; }
+    rm -rf "$login"
+}
+
+deploy() {
+    local image=$IMAGE_REPO@$1 before current backup='' was=0
+    find_edge
+    for dir in data backups; do
+        [ -d "$STORE/$dir" ] || die "$STORE/$dir is missing: its disk is not mounted"
+    done
+    [ "$network" = testnet ] || [ -f "$config/litestream.env" ] || die "mainnet needs its Litestream secrets first"
+    before=$(old_side)
+    pull "$image"
+    preflight "$image"
+    current=$(sed -n 's/^IMAGE=//p' "$config/image.env" 2>/dev/null || true)
+    if [ -n "$current" ] && [ -n "$(container "$project" bonsai)" ]; then
+        backup=$(copy_database)
+        was=$(schema)
+    fi
+    if [ -n "$current" ] && [ "$current" != "$image" ]; then
+        printf 'IMAGE=%s\nSCHEMA=%s\nBACKUP=%s\n' "$current" "$was" "$backup" >"$config/previous.env"
+    fi
+    printf 'IMAGE=%s\n' "$image" >"$config/image.env"
+    if ! dc up -d --remove-orphans || ! healthy; then
+        echo "not healthy on $image" >&2
+        dc logs --tail 30 bonsai >&2 || true
+        if [ -z "$current" ]; then
+            dc down
+            rm -f "$config/image.env"
+        elif [ "$current" != "$image" ]; then
+            go_back >&2
+        fi
+        exit 1
+    fi
+    write_record "$image"
+    publish
+    docker image prune -af --filter until=168h --filter label=cash.zafe.line=bonsai >/dev/null
+    if [ "$(old_side)" != "$before" ]; then
+        diff <(echo "$before") <(old_side) >&2 || true
+        die "deployed, but a container of the old server changed meanwhile: look at it now"
+    fi
+    echo "deployed $network $image; the old server was not touched"
+}
+
+write_secret() {
+    local file=$config/$1
+    (umask 077 && printf '%s\n' "$2" >"$file.new" && mv "$file.new" "$file")
+    echo "wrote $1"
+}
+
+secrets() {
+    local content keys old
+    content=$(head -c 16384)
+    case $1 in
+    server)
+        if [ -z "$content" ]; then rm -f "$config/server.env"; echo "removed server.env"; return; fi
+        keys="ZAFE_FCM_SERVICE_ACCOUNT_JSON='[^']+'|ZAFE_RELAY_CREATE_TOKEN='[A-Za-z0-9]{16,128}'"
+        [ "$(grep -Evcx "$keys" <<<"$content")" = 0 ] || die "bad server secrets"
+        [ -z "$(cut -d= -f1 <<<"$content" | sort | uniq -d)" ] || die "duplicate keys"
+        write_secret server.env "$content"
+        ;;
+    litestream)
+        [ "$network" = mainnet ] || die "only mainnet has a replica"
+        keys='LITESTREAM_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|BUCKET|ENDPOINT|REGION)'
+        [ "$(grep -Ecx "$keys='[^']+'" <<<"$content")" = 5 ] && [ "$(wc -l <<<"$content")" = 5 ] &&
+            [ "$(cut -d= -f1 <<<"$content" | sort -u | wc -l)" = 5 ] || die "bad litestream env"
+        for old in BUCKET ACCESS_KEY_ID; do
+            old=$(grep "^LITESTREAM_$old=" <<<"$content")
+            ! grep -qxF "$old" "$EDGE/litestream.env" 2>/dev/null ||
+                die "${old%%=*} is the old server's: the new one needs its own"
+        done
+        write_secret litestream.env "$content"
+        ;;
+    *) die "usage: secrets <server|litestream>" ;;
+    esac
+}
+
+count() { [ "${#words[@]}" = "$1" ] || die "usage: $2"; }
+
+case $action in
+secrets)
+    count 2 "secrets <server|litestream>"
+    secrets "${words[1]}"
+    ;;
+check)
+    count 3 "check <digest> <soak hours>"
+    [ "$network" = mainnet ] || die "check is for mainnet"
+    soak_check "${words[1]}" "${words[2]}"
+    ;;
+deploy)
+    [[ ${words[1]:-} =~ $digest_re ]] || die "bad digest"
+    if [ "$network" = mainnet ]; then
+        count 3 "deploy <digest> <soak hours>"
+        soak_check "${words[1]}" "${words[2]}"
+    else
+        count 2 "deploy <digest>"
+    fi
+    deploy "${words[1]}"
+    ;;
+status)
+    count 1 status
+    dc ps
+    jq . "$config/deployed.json"
+    df -h "$STORE"
+    ;;
+backup | rollback | restore | unpublish | stop)
+    [ -n "$operator" ] || die "$action is for an operator on the server"
+    find_edge
+    case $action in
+    backup) count 1 backup; copy_database ;;
+    rollback) count 1 rollback; copy_database; go_back ;;
+    restore)
+        count 2 "restore <backup file name>"
+        copy_database
+        dc stop
+        put_back "${words[1]}"
+        dc up -d
+        healthy || die "not healthy after the restore"
+        echo "restored ${words[1]}"
+        ;;
+    unpublish) count 1 unpublish; unpublish ;;
+    stop) count 1 stop; unpublish; dc stop ;;
+    esac
+    ;;
+*) die "unknown command" ;;
+esac
