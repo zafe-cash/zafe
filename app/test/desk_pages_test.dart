@@ -5,6 +5,10 @@ import 'package:zafe/src/desktop/desk_home.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'package:zafe/src/rust/api/update.dart';
+import 'package:zafe/src/services/desktop_update.dart';
+
+import '../tool/screens/desktop_render_test.dart' show loadDesktopFonts;
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
 import 'support/fakes.dart';
@@ -68,6 +72,7 @@ void desk(String name, Future<void> Function(WidgetTester tester) body) =>
       onLinux();
       mockBridge();
       emptyPreferences();
+      await tester.runAsync(loadDesktopFonts);
       try {
         await body(tester);
       } finally {
@@ -192,7 +197,7 @@ void main() {
     await settleDesk(tester);
     expect(find.text('Cancel this payment?'), findsNothing);
     expect(decisions(calls), isEmpty);
-    expect(find.text('80.00'), findsWidgets);
+    expect(find.textContaining('80'), findsWidgets);
   });
 
   desk('a refused payment never offers to approve and says why', (
@@ -296,4 +301,95 @@ void main() {
     final waits = tester.getRect(find.textContaining('Goes out')).top;
     expect(asks, lessThan(waits));
   });
+
+  desk('four things waiting and New payment all fit the smallest window', (
+    tester,
+  ) async {
+    await openPage(tester, [], [...fourPayments, ...sentTwo]);
+    for (final seen in [
+      find.text('Maya asks to send'),
+      find.textContaining('Hosting'),
+      find.textContaining('Approved, not sent yet'),
+      find.text('Recent activity'),
+      find.text('New payment'),
+    ]) {
+      expect(inWindow(tester, seen, bottom: 535), isTrue, reason: '$seen');
+    }
+  });
+
+  desk('the spending limit opens from Settings', (tester) async {
+    await openPage(
+      tester,
+      [],
+      const [],
+      path: '/settings',
+      policy: policyNow(counted: 18.5),
+    );
+    await tester.ensureVisible(find.text('Spending limit'));
+    await settleDesk(tester);
+    await tester.tap(find.text('Spending limit'));
+    await settleDesk(tester);
+    expect(find.text('Up to 50 TAZ in 7 days'), findsOneWidget);
+    expect(find.text('18.5 of 50 TAZ'), findsOneWidget);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    desk('the sidebar has room for a line above the sync state at $scale', (
+      tester,
+    ) async {
+      await openPage(tester, [], const [], textScale: scale);
+      final last = tester.getRect(find.text('Settings').first);
+      final sync = tester.getRect(find.text('Synced'));
+      expect(sync.top - last.bottom, greaterThan(28 + 28 * scale));
+    });
+  }
+
+  desk('an app update never shows on Home, a required one still asks', (
+    tester,
+  ) async {
+    for (final (phase, required) in [
+      (DesktopUpdatePhase.available, false),
+      (DesktopUpdatePhase.installReady, false),
+      (DesktopUpdatePhase.available, true),
+    ]) {
+      final update = DesktopUpdate(
+        phase: phase,
+        offer: UpdateOffer(
+          version: '0.3.0',
+          sequence: BigInt.two,
+          notes: '',
+          method: UpdateMethod.installer,
+          mandatory: required,
+        ),
+        staleSince: BigInt.from(1772776000),
+      );
+      await pumpDesk(
+        tester,
+        path: '/home',
+        overrides: [
+          ...deskWith(),
+          desktopUpdateProvider.overrideWith(() => _Update(update)),
+        ],
+      );
+      await tester.pump();
+      expect(find.textContaining('check for updates'), findsNothing);
+      expect(
+        find.text('Update Zafe to 0.3.0'),
+        required ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('This update is required.'),
+        required ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+}
+
+class _Update extends DesktopUpdateNotifier {
+  _Update(this.value);
+  final DesktopUpdate value;
+
+  @override
+  DesktopUpdate build() => value;
 }

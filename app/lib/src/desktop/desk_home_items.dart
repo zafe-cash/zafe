@@ -25,7 +25,7 @@ extension _DeskItems on _DeskHomeState {
       ..._news(vault),
     ] else
       ..._linked(vault),
-    ..._app(vault),
+    ..._app(),
   ];
 
   List<DeskItem> _trust() => [
@@ -431,17 +431,7 @@ extension _DeskItems on _DeskHomeState {
     ];
   }
 
-  List<DeskItem> _app(VaultState vault) {
-    final sending = ref
-        .watch(proposalsProvider)
-        .sends
-        .values
-        .any((s) => s.running);
-    final update = ref.watch(desktopUpdateProvider);
-    final card = vault.canSign
-        ? desktopUpdateCard(update, sending: sending)
-        : null;
-    final stale = vault.canSign ? desktopStaleCard(update) : null;
+  List<DeskItem> _app() {
     return [
       if (ref.watch(proposalsProvider.select((p) => p.newerVersionEntries)) > 0)
         const DeskItem(
@@ -450,39 +440,6 @@ extension _DeskItems on _DeskHomeState {
           lines: [kUpdateZafeBody],
           icon: DeskIcons.warn,
           tone: DeskTone.warn,
-        ),
-      if (ref.watch(appUpdateProvider) == AppUpdateState.ready)
-        DeskItem(
-          key: 'restart',
-          title: 'Update ready',
-          lines: [
-            sending
-                ? 'Restarts after the payment is sent'
-                : 'Restart Zafe to finish updating',
-          ],
-          icon: kDeskTurn,
-          act: sending ? null : 'Restart',
-          runs: sending
-              ? null
-              : () => ref.read(appUpdateProvider.notifier).restart(),
-        ),
-      if (stale != null)
-        DeskItem(
-          key: 'stale',
-          title: stale.title,
-          lines: [stale.memo],
-          icon: kDeskTurn,
-        ),
-      if (card != null)
-        DeskItem(
-          key: 'update',
-          title: card.title,
-          lines: [card.memo],
-          icon: kDeskTurn,
-          act: card.action,
-          runs: card.action == null
-              ? null
-              : () => ref.read(desktopUpdateProvider.notifier).act(),
         ),
       for (final n in ref.watch(appNoticesProvider))
         DeskItem(

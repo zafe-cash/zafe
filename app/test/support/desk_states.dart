@@ -352,7 +352,11 @@ List<Override> newcomerHome({List<String> over = const []}) =>
     deskWith(vault: JoinedVaultState(total: 0), inEffect: false, over: over);
 
 List<Override> linkedHome({List<rust.ProposalInfo> items = const []}) =>
-    deskWith(items: items, vault: LinkedVaultState());
+    deskWith(
+      items: items,
+      vault: LinkedVaultState(),
+      policy: policyNow(counted: 18.5),
+    );
 
 const bigAmount = 1234567.12345678;
 

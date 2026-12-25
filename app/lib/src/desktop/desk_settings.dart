@@ -155,6 +155,12 @@ class _DeskSettings extends ConsumerWidget {
                 ),
               if (canSign)
                 _DeskRow(
+                  label: 'Spending limit',
+                  value: policyShort(ref.watch(policyProvider).value?.now),
+                  onTap: () => context.push('/spending-policy'),
+                ),
+              if (canSign)
+                _DeskRow(
                   label: 'Server',
                   value: moving
                       ? 'Moving...'

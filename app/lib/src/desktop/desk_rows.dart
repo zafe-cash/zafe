@@ -208,16 +208,17 @@ class DeskNextRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = context.desk.hero;
     final icon = this.icon;
+    final short = deskIsShort(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: EdgeInsets.only(top: short ? 4 : 6),
       child: DeskHover(
         semanticsLabel: [title, ?amount, ?detail].join(', '),
         onTap: onOpen,
         radius: 12,
         ring: h.text,
         builder: (context, hover) => Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+          constraints: BoxConstraints(minHeight: short ? 40 : 42),
+          padding: EdgeInsets.fromLTRB(14, short ? 4 : 6, 12, short ? 4 : 6),
           decoration: BoxDecoration(
             color: Color.alphaBlend(
               hover && onOpen != null ? h.chipLine : h.chip,

@@ -60,7 +60,7 @@ class DeskVaultScene extends StatelessWidget {
                       constraints: BoxConstraints(minHeight: box.maxHeight),
                       child: Padding(
                         padding: short
-                            ? const EdgeInsets.fromLTRB(32, 20, 24, 20)
+                            ? const EdgeInsets.fromLTRB(32, 16, 24, 18)
                             : const EdgeInsets.fromLTRB(48, 42, 32, 32),
                         child: FocusTraversalGroup(
                           child: Column(

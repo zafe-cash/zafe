@@ -55,7 +55,6 @@ import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
-import '../services/app_update.dart';
 import '../services/desktop_update.dart';
 import 'desk_dial.dart';
 import 'desk_rows.dart';
@@ -417,7 +416,7 @@ class _Foot extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: kDeskColumn),
           child: _Recent(lines: lines),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: deskIsShort(context) ? 8 : 12),
         if (reason != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
