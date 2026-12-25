@@ -15,6 +15,31 @@ import '../../providers/sent_before_provider.dart';
 import '../payments/payment_widgets.dart';
 import 'activity_feed.dart';
 import 'past_words.dart';
+import '../../core/privacy/privacy_mask.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_payment.dart' show DeskTxId;
+import '../../desktop/desktop_kit.dart';
+import '../../rust/api/vault_ops.dart' show UnloggedSpend;
+
+part '../../desktop/desk_left.dart';
+
+const kLeftLabel = 'Sent, fee included';
+
+List<(String, String)> leftFacts(UnloggedSpend spend, ChainClock? clock) {
+  final at = UnloggedActivity(spend, clock: clock).time;
+  return [
+    if (at != null)
+      (
+        'Sent',
+        spend.blockTimeSecs > 0 ? momentOf(at) : 'about ${momentOf(at)}',
+      ),
+    if (spend.minedHeight > 0) ...[
+      ('Block', '${spend.minedHeight}'),
+      ('Confirmations', '${spend.confirmations}'),
+    ],
+  ];
+}
 
 class LeftScreen extends ConsumerWidget {
   const LeftScreen({super.key, required this.txid});
@@ -22,6 +47,7 @@ class LeftScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform) return _DeskLeft(txid: txid);
     final colors = context.colors;
     final before = ref.watch(sentBeforeProvider);
     final spend = before.byTxid(txid);
@@ -43,29 +69,19 @@ class LeftScreen extends ConsumerWidget {
         ],
       );
     }
-    final at = UnloggedActivity(
-      spend,
-      clock: ref.watch(chainClockProvider),
-    ).time;
     final facts = [
-      if (at != null)
-        DetailRow(
-          label: 'Sent',
-          value: spend.blockTimeSecs > 0
-              ? momentOf(at)
-              : 'about ${momentOf(at)}',
-        ),
-      if (spend.minedHeight > 0) ...[
-        DetailRow(label: 'Block', value: '${spend.minedHeight}'),
-        DetailRow(label: 'Confirmations', value: '${spend.confirmations}'),
-      ],
+      for (final (label, value) in leftFacts(
+        spend,
+        ref.watch(chainClockProvider),
+      ))
+        DetailRow(label: label, value: value),
       TxIdRow(txid: spend.txid),
     ];
     return ZafeScreen(
       title: 'Sent',
       children: [
         PaymentCard(
-          label: 'Sent, fee included',
+          label: kLeftLabel,
           amountText: ZecAmount.fromZatoshi(spend.leftZat).receipt.amountText,
           hidden: ref.watch(privacyModeProvider),
         ),

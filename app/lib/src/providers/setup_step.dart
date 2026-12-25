@@ -21,4 +21,6 @@ String quietSilenceKey(String vaultId) => 'zafe_vault_${vaultId}_quietSilence';
 
 String quietChangesKey(String vaultId) => 'zafe_vault_${vaultId}_quietChanges';
 
+String lastLookKey(String vaultId) => 'zafe_vault_${vaultId}_lastLook';
+
 String wordsDifferKey(String vaultId) => 'zafe_vault_${vaultId}_wordsDiffer';
