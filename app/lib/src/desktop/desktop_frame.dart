@@ -22,6 +22,7 @@ import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import 'desk_unlinked.dart';
+import 'desk_update_line.dart';
 import 'desktop_kit.dart';
 import 'desktop_popover.dart';
 import 'desktop_status.dart';
@@ -351,6 +352,7 @@ class _Sidebar extends ConsumerWidget {
               ),
             ),
             Container(height: 1, color: d.line),
+            const DeskUpdateLine(),
             const _SidebarFoot(),
           ],
         ),

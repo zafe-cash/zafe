@@ -1,3 +1,4 @@
+pub mod computer;
 pub mod elevate;
 pub mod error;
 pub mod trust;

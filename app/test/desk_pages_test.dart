@@ -8,6 +8,7 @@ import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/rust/api/update.dart';
 import 'package:zafe/src/services/desktop_update.dart';
 
@@ -536,46 +537,52 @@ void main() {
     });
   }
 
-  desk('an app update never shows on Home, a required one still asks', (
-    tester,
-  ) async {
-    for (final (phase, required) in [
-      (DesktopUpdatePhase.available, false),
-      (DesktopUpdatePhase.installReady, false),
-      (DesktopUpdatePhase.available, true),
-    ]) {
-      final update = DesktopUpdate(
-        phase: phase,
-        offer: UpdateOffer(
-          version: '0.3.0',
-          sequence: BigInt.two,
-          notes: '',
-          method: UpdateMethod.installer,
-          mandatory: required,
-        ),
-        staleSince: BigInt.from(1772776000),
-      );
-      await pumpDesk(
-        tester,
-        path: '/home',
-        overrides: [
-          ...deskWith(),
-          desktopUpdateProvider.overrideWith(() => _Update(update)),
-        ],
-      );
-      await tester.pump();
-      expect(find.textContaining('check for updates'), findsNothing);
-      expect(
-        find.text('Update Zafe to 0.3.0'),
-        required ? findsOneWidget : findsNothing,
-      );
-      expect(
-        find.text('This update is required.'),
-        required ? findsOneWidget : findsNothing,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-    }
-  });
+  desk(
+    'an app update stays out of Home, a required one asks once it is ready',
+    (tester) async {
+      for (final (ready, required) in [
+        (false, false),
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        final update = DesktopUpdate(
+          phase: ready
+              ? DesktopUpdatePhase.ready
+              : DesktopUpdatePhase.available,
+          ready: ready ? const ReadyUpdate(version: '0.3.0') : null,
+          offer: UpdateOffer(
+            version: '0.3.0',
+            sequence: BigInt.two,
+            notes: '',
+            method: UpdateMethod.installer,
+            mandatory: required,
+          ),
+          staleSince: BigInt.from(1772776000),
+        );
+        await pumpDesk(
+          tester,
+          path: '/home',
+          overrides: [
+            ...deskWith(),
+            desktopUpdateProvider.overrideWith(() => _Update(update)),
+          ],
+        );
+        await settleDesk(tester);
+        expect(
+          find.descendant(
+            of: find.byType(DeskHome),
+            matching: find.textContaining('pdate'),
+          ),
+          findsNothing,
+        );
+        final asks = ready && required ? findsOneWidget : findsNothing;
+        expect(find.text('Update Zafe to 0.3.0'), asks);
+        expect(find.text('This update is required.'), asks);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
 
   desk('at twice the text size the password box opens on its title', (
     tester,

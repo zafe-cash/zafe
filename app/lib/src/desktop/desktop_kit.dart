@@ -112,6 +112,8 @@ abstract final class DeskIcons {
       '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/>';
   static const key =
       '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>';
+  static const relaunch =
+      '<path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 5v6h-6"/>';
   static const updown = '<path d="M8 10l4-4 4 4M8 14l4 4 4-4"/>';
   static const back = '<path d="M15 6l-6 6 6 6"/>';
   static const forward = '<path d="M9 6l6 6-6 6"/>';

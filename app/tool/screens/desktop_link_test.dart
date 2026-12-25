@@ -45,6 +45,7 @@ import '../../test/support/fakes.dart'
     show FakeSentBefore, change, emptyPreferences, mockBridge;
 import '../../test/support/payments.dart' show sentBeforeTheChange;
 import 'desktop_render_test.dart' show loadDesktopFonts;
+import 'desktop_cases.dart' show previewSizes;
 
 const _owner =
     'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
@@ -502,10 +503,7 @@ void main() {
     };
     for (final MapEntry(key: name, value: build) in frames.entries) {
       if (!want(name)) continue;
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
+      for (final (size, scale, tag) in previewSizes) {
         for (final (theme, data) in [
           ('light', AppThemeData.light),
           ('dark', AppThemeData.dark),
@@ -551,8 +549,8 @@ void main() {
         if (!want(name) && !want('sweep')) continue;
         final shots = linked && (at == '/home' || at == '/send');
         for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          if (shots) (const Size(940, 560), 2.0, '-min-200'),
+          previewSizes.first,
+          if (shots) ...previewSizes.skip(1),
         ]) {
           for (final (theme, data) in [
             ('light', AppThemeData.light),
@@ -624,10 +622,7 @@ void main() {
         final name =
             'before${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
         if (!want(name)) continue;
-        for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          (const Size(940, 560), 2.0, '-min-200'),
-        ]) {
+        for (final (size, scale, tag) in previewSizes) {
           tester.view.devicePixelRatio = 1;
           tester.view.physicalSize = size;
           final boundary = GlobalKey();
@@ -668,10 +663,7 @@ void main() {
         final name = 'receive${linked ? '-linked' : ''}-$state';
         if (!want(name)) continue;
         final moved = linked && stage == members.MemberChangeStage.done;
-        for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          (const Size(940, 560), 2.0, '-min-200'),
-        ]) {
+        for (final (size, scale, tag) in previewSizes) {
           for (final (theme, data) in [
             ('light', AppThemeData.light),
             ('dark', AppThemeData.dark),

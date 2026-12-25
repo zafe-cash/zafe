@@ -447,22 +447,54 @@ mod windows {
             .ok_or_else(|| fail("the runner has no folder"))?
             .to_path_buf();
         trust::trusted_folder(&app)?;
-        trust::trusted_folder(&app.join(UPDATE_DIR))?;
-        trust::trusted_folder(&dir)?;
-        let release = installed(&app)?;
+        let zafe = app.join("zafe.exe");
         let setup = dir.join(SETUP_NAME);
-        trust::refuse_link(&setup)?;
+        wait_until_closed(&zafe);
+        let ran = checked(&app, &dir, &setup).and_then(|()| run_setup(&dir, &setup));
+        let removed = remove_with_retries(&setup);
+        if open_as_desktop_user(&zafe).is_err() {
+            tell(if ran.is_ok() {
+                "Zafe is updated. Open Zafe again."
+            } else {
+                "Zafe wasn't updated. Open Zafe again."
+            });
+        }
+        ran.and(removed)
+    }
+
+    fn checked(app: &Path, dir: &Path, setup: &Path) -> Result<(), InstallError> {
+        trust::trusted_folder(&app.join(UPDATE_DIR))?;
+        trust::trusted_folder(dir)?;
+        let release = installed(app)?;
+        trust::refuse_link(setup)?;
         check_staged(
-            &dir,
+            dir,
             zafe_update::FEED_KEYS,
             (&release.0, release.1),
             unix_now(),
-        )?;
+        )
+    }
+
+    fn wait_until_closed(program: &Path) {
+        for _ in 0..100 {
+            let closed = std::fs::OpenOptions::new()
+                .write(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(program)
+                .is_ok();
+            if closed {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+
+    fn run_setup(dir: &Path, setup: &Path) -> Result<(), InstallError> {
         let tmp = dir.join(TMP_DIR);
         std::fs::create_dir(&tmp).map_err(|e| fail(format!("{}: {e}", tmp.display())))?;
         trust::trusted_folder(&tmp)?;
-        let mut command = Command::new(&setup);
-        command.args(SETUP_ARGS).current_dir(&dir).env_clear();
+        let mut command = Command::new(setup);
+        command.args(SETUP_ARGS).current_dir(dir).env_clear();
         for name in KEPT_ENV {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
@@ -482,15 +514,11 @@ mod windows {
         let status = command
             .status()
             .map_err(|e| fail(format!("{}: {e}", setup.display())))?;
-        let removed = remove_with_retries(&setup);
         let _ = std::fs::remove_dir_all(&tmp);
         if !status.success() {
             return Err(fail(format!("the installer stopped ({status})")));
         }
-        if open_as_desktop_user(&app.join("zafe.exe")).is_err() {
-            tell("Zafe is updated. Open Zafe again.");
-        }
-        removed
+        Ok(())
     }
 
     fn tell(text: &str) {

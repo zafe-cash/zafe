@@ -87,6 +87,7 @@ pub enum ZafeErrorKind {
     OldInvite,
     OldVaultUnreadable,
     ServerBusy,
+    DiskFull,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -24,6 +24,7 @@ import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'desktop_render_test.dart' show loadDesktopFonts;
+import 'desktop_cases.dart' show previewSizes;
 
 const _txid =
     '83c52fae3762bea4c5ae0e7bf8e81865ae1a39dfc3875568bc47a896918f162f';
@@ -128,10 +129,7 @@ void main() {
     FlutterError.onError = errors.add;
     for (final MapEntry(key: name, value: (build, extra)) in pages.entries) {
       if (only != null && !name.startsWith(only)) continue;
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
+      for (final (size, scale, tag) in previewSizes) {
         for (final (theme, data) in [
           ('light', AppThemeData.light),
           ('dark', AppThemeData.dark),

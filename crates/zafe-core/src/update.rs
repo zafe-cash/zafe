@@ -1,15 +1,12 @@
-use std::{
-    fs::File,
-    io::{Read, Write},
-    path::Path,
-    time::Duration,
-};
+use std::{fs::File, io::Read, path::Path, time::Duration};
 
 use sha2::{Digest, Sha256};
 use zafe_proto::version::UnsupportedVersion;
 
 use crate::net::NetFailure;
 use crate::tor::{self, Purpose, Route};
+
+pub mod stage;
 
 pub const FEED_BASE: &str = "https://zafe.cash/desktop";
 pub const FEED_FILE: &str = "latest.json";
@@ -49,6 +46,12 @@ pub enum UpdateError {
     Download(String),
     #[error("the download doesn't match the update feed's sha256")]
     HashMismatch,
+    #[error("not enough disk space for the update")]
+    NoSpace,
+    #[error("another Zafe is downloading this update")]
+    Busy,
+    #[error("the update feed has expired")]
+    Expired,
     #[error("{0}")]
     File(String),
 }
@@ -309,38 +312,6 @@ pub fn accept_chunk(
     }
 }
 
-pub async fn download(file: &FeedFile, dest: &Path) -> Result<(), UpdateError> {
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(dest)
-        .map_err(|e| file_error(dest, e))?;
-    let result = async {
-        let mut hasher = Sha256::new();
-        let mut offset = 0;
-        while offset < file.size {
-            let end = (offset + CHUNK_BYTES).min(file.size) - 1;
-            let reply = get(&file.url, Some((offset, end)), file.size - offset).await?;
-            accept_chunk(reply.status, offset, end, file.size, &reply.body)?;
-            hasher.update(&reply.body);
-            out.write_all(&reply.body)
-                .map_err(|e| file_error(dest, e))?;
-            offset += reply.body.len() as u64;
-        }
-        out.sync_all().map_err(|e| file_error(dest, e))?;
-        if <[u8; 32]>::from(hasher.finalize()) != file.sha256 {
-            return Err(UpdateError::HashMismatch);
-        }
-        Ok(())
-    }
-    .await;
-    if result.is_err() {
-        drop(out);
-        let _ = std::fs::remove_file(dest);
-    }
-    result
-}
-
 pub fn open_verified(path: &Path, sha256: &[u8; 32]) -> Result<File, UpdateError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -364,50 +335,4 @@ pub fn open_verified(path: &Path, sha256: &[u8; 32]) -> Result<File, UpdateError
         return Err(UpdateError::HashMismatch);
     }
     Ok(file)
-}
-
-pub fn fresh_dir(parent: &Path, prefix: &str) -> Result<std::path::PathBuf, UpdateError> {
-    for _ in 0..8 {
-        let dir = parent.join(format!("{prefix}{:016x}", rand::random::<u64>()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(file_error(&dir, e)),
-        }
-    }
-    Err(UpdateError::File(format!(
-        "no fresh folder under {}",
-        parent.display()
-    )))
-}
-
-pub async fn replace_file(target: &Path, file: &FeedFile) -> Result<(), UpdateError> {
-    let dir = target
-        .parent()
-        .ok_or_else(|| UpdateError::File(format!("{} has no folder", target.display())))?;
-    let name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| UpdateError::File(format!("{} has no name", target.display())))?;
-    let temp = dir.join(format!(".{name}.update-{:016x}", rand::random::<u64>()));
-    download(file, &temp).await?;
-    let finish = || -> Result<(), UpdateError> {
-        drop(open_verified(&temp, &file.sha256)?);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755))
-                .map_err(|e| file_error(&temp, e))?;
-        }
-        std::fs::rename(&temp, target).map_err(|e| file_error(target, e))?;
-        if let Ok(d) = File::open(dir) {
-            let _ = d.sync_all();
-        }
-        Ok(())
-    };
-    let result = finish();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    result
 }

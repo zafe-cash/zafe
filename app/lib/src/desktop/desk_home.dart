@@ -56,12 +56,10 @@ import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
-import '../services/desktop_update.dart';
 import 'desk_dial.dart';
 import 'desk_rows.dart';
 import 'desk_scene.dart';
 import 'desk_waiting.dart';
-import 'desktop_dialog.dart' show showDeskConfirm;
 import 'desktop_frame.dart' show deskFailure;
 import 'desktop_kit.dart';
 
@@ -80,7 +78,6 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
   final _busy = <String>{};
   final _errors = <String, String>{};
   bool _all = false;
-  String? _askedUpdate;
   final _stops = <String, FocusNode>{};
   List<String> _order = const [];
 
@@ -131,35 +128,6 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
     return KeyEventResult.handled;
   }
 
-  void _askForUpdate(DesktopUpdate update, bool sending) {
-    final version = update.offer?.version;
-    if (!update.mandatory ||
-        version == null ||
-        sending ||
-        update.phase != DesktopUpdatePhase.available ||
-        _askedUpdate == version) {
-      return;
-    }
-    final card = desktopUpdateCard(update, sending: false);
-    final action = card?.action;
-    if (card == null || action == null) return;
-    _askedUpdate = version;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final ok = await showDeskConfirm(
-        context,
-        title: card.title,
-        body: update.relayRequires
-            ? 'Your vault\'s server needs a newer Zafe.'
-            : 'This update is required.',
-        confirmLabel: action,
-        cancelLabel: 'Later',
-        destructive: false,
-      );
-      if (ok) unawaited(ref.read(desktopUpdateProvider.notifier).act());
-    });
-  }
-
   Future<void> _run(DeskItem item) async {
     final runs = item.runs;
     if (runs == null || !_busy.add(item.key)) return;
@@ -184,14 +152,6 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
   Widget build(BuildContext context) {
     final vault = ref.watch(vaultProvider);
     if (vault.summary == null) return const SizedBox.shrink();
-    final sending = ref
-        .watch(proposalsProvider)
-        .sends
-        .values
-        .any((s) => s.running);
-    if (vault.canSign) {
-      _askForUpdate(ref.watch(desktopUpdateProvider), sending);
-    }
     final changes = ref.watch(memberChangesProvider);
     final held = heldBy(changes.changes);
     final over = held?.stage == rust_members.MemberChangeStage.done;

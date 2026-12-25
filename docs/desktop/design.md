@@ -81,7 +81,9 @@ ours:
 - **Sidebar**: one floating panel, 232 wide, inset 10 from the window edges, radius 16.
   Top: the vault switcher (logo tile, vault name, "2 of 3 · Shielded", chevrons). Nav: Home,
   Activity, Signers, Settings, 40 high, icon + label; the current one is a window-coloured
-  pill with a hairline. Bottom: sync state ("Synced", or "Server not answering" in gold) and
+  pill with a hairline. When an update is ready, one quiet line above the sync state:
+  "Relaunch to update", dimmed with what it waits for while something is under way. No Home
+  card, toast, notification or badge. Bottom: sync state ("Synced", or "Server not answering" in gold) and
   a lock button. No counts.
 - **New payment**: a floating button bottom right (52 high, radius 18, brand, shadow), "New
   payment" + Ctrl N, on Home, Activity and Signers. Content fades out under it.

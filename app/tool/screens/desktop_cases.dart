@@ -16,6 +16,15 @@ import 'package:zafe/src/features/onboarding/setup_screen.dart';
 
 import 'desktop_render_test.dart' show shoot;
 
+final previewSizes = [
+  (const Size(1280, 800), 1.0, ''),
+  if (Platform.environment['DESKTOP_ALL_SIZES'] != null) ...[
+    (const Size(1440, 900), 1.0, '-1440'),
+    (const Size(940, 560), 1.0, '-min'),
+  ],
+  (const Size(940, 560), 2.0, '-min-200'),
+];
+
 Future<void> renderDesktopCases(
   WidgetTester tester,
   Directory out,

@@ -184,6 +184,7 @@ class _DeskSettings extends ConsumerWidget {
           _DeskGroup(
             title: 'App',
             rows: [
+              const DeskUpdateRow(version: _appVersion),
               _DeskRow(
                 label: 'Theme',
                 trailing: DeskSegmented<ThemeMode>(
@@ -219,13 +220,6 @@ class _DeskSettings extends ConsumerWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 22),
-          Center(
-            child: Text(
-              'Zafe v$_appVersion',
-              style: DesktopType.monoShort.copyWith(color: d.muted),
-            ),
           ),
         ],
       ),

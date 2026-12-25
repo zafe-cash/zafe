@@ -170,6 +170,7 @@ String zafeErrorMessage(
     ZafeErrorKind.oldVaultUnreadable =>
       'Zafe couldn\'t read this vault\'s key, and changed nothing. Keep the app '
           'and write to support@zafe.cash.',
+    ZafeErrorKind.diskFull => 'There isn\'t enough disk space on $thisDevice.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||
     ZafeErrorKind.memberChangeNotReady ||

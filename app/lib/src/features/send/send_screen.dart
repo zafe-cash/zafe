@@ -49,6 +49,7 @@ import '../../rust/api/payments.dart' as rust;
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_parts.dart' show RecipientsCard;
+import '../../services/relaunch_guard.dart';
 import 'recipients_csv.dart';
 import '../scan/qr_scan_screen.dart' show ScannedRecipient;
 import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
@@ -142,6 +143,13 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     });
   }
 
+  void _noteWriting() => ref
+      .read(relaunchGuardProvider)
+      .noteWriting(
+        _added.isNotEmpty ||
+            [_address.text, _amount.text, _memo].any((t) => t.isNotEmpty),
+      );
+
   bool get _paysPublicly => _check?.isPublic ?? false;
 
   String get _sentMemo => _paysPublicly ? '' : _memo;
@@ -168,6 +176,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
     if (isDesktopPlatform) {
       _addressFocus.addListener(_deskRefresh);
+      _address.addListener(_noteWriting);
+      _amount.addListener(_noteWriting);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _addressFocus.requestFocus();
       });
@@ -509,7 +519,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     _followVault();
-    if (isDesktopPlatform) return _desk();
+    if (isDesktopPlatform) {
+      _noteWriting();
+      return _desk();
+    }
     if (notASignerYet(ref)) {
       return const NotASignerYet(title: 'New payment', body: kPayAfterChange);
     }
