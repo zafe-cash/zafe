@@ -276,11 +276,13 @@ class StatusRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (amountText != null && !large && !amountOnDetail)
+              if (amountText != null && !large && !amountOnDetail) ...[
+                const SizedBox(width: AppSpacing.xs),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 128),
                   child: amountText,
                 ),
+              ],
             ],
           ),
         ),
@@ -396,7 +398,7 @@ class PaymentRow extends ConsumerWidget {
       title: title,
       detail: recentDetail(
         p,
-        memos: lastMemos(ref.watch(proposalsProvider).items),
+        before: memoBefore(p, ref.watch(proposalsProvider).items),
       ),
       icon: sent ? AppIcons.checkCircle : AppIcons.cross,
       faded: !sent,

@@ -84,6 +84,24 @@ void main() {
     expect(heldLine(null), isNull);
   });
 
+  test('a row without a message recalls only an earlier one', () {
+    rust.ProposalInfo sent(String id, String memo, int day) => pay(
+      id,
+      memo: memo,
+      stage: rust.ProposalStage.sent,
+      settled: DateTime(2026, 12, day),
+    );
+    final middle = sent('b', '', 10);
+    final items = [sent('a', 'Rent', 5), middle, sent('c', 'Audit', 15)];
+    expect(memoBefore(middle, items), 'Rent');
+    expect(memoBefore(middle, [middle, sent('c', 'Audit', 15)]), isNull);
+    expect(memoBefore(items.first, items), isNull);
+    expect(
+      recentDetail(middle, before: 'Rent').split('\n').first,
+      endsWith('"Rent" before'),
+    );
+  });
+
   test('in progress: collecting, waiting, cancelling, never what needs me', () {
     final items = inProgress([
       pay('a', author: me, approvals: [me]),

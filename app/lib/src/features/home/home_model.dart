@@ -70,12 +70,27 @@ String payeeLine(rust.ProposalInfo p) {
   return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
 }
 
-Map<String, String> lastMemos(List<rust.ProposalInfo> items) => {
-  for (final known in paidBefore(items))
-    if (known.memo.isNotEmpty) known.address: known.memo,
-};
+String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
+  final at = recentTime(p);
+  if (at == null ||
+      p.payments.length != 1 ||
+      p.payments.first.memo.isNotEmpty) {
+    return null;
+  }
+  final address = p.payments.first.address;
+  final earlier = [
+    for (final x in items)
+      if (x.stage == rust.ProposalStage.sent &&
+          x.payments.length == 1 &&
+          x.payments.first.address == address &&
+          x.payments.first.memo.isNotEmpty)
+        if (recentTime(x) case final sent? when sent < at)
+          (sent, x.payments.first.memo),
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  return earlier.firstOrNull?.$2;
+}
 
-String rowLabel(rust.ProposalInfo p, {Map<String, String> memos = const {}}) {
+String rowLabel(rust.ProposalInfo p, {String? before}) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return '${p.payments.length} recipients';
   final payment = p.payments.first;
@@ -83,7 +98,7 @@ String rowLabel(rust.ProposalInfo p, {Map<String, String> memos = const {}}) {
       ? payment.memo
       : [
           'To ${compactAddress(payment.address)}',
-          if (memos[payment.address] case final memo?) '"$memo" before',
+          if (before != null) '"$before" before',
         ].join(' · ');
 }
 
@@ -340,14 +355,11 @@ BigInt? recentTime(rust.ProposalInfo p) {
   return p.createdAt > BigInt.zero ? p.createdAt : null;
 }
 
-String recentDetail(
-  rust.ProposalInfo p, {
-  Map<String, String> memos = const {},
-}) {
+String recentDetail(rust.ProposalInfo p, {String? before}) {
   final at = recentTime(p);
   final hasMessage = p.payments.length == 1 && p.payments.first.memo.isNotEmpty;
   return [
-    rowLabel(p, memos: memos),
+    rowLabel(p, before: before),
     if (at != null) momentOfSeconds(at),
   ].join(hasMessage ? ' · ' : '\n');
 }
