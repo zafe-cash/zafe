@@ -15,16 +15,15 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
-import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard;
 import '../../core/widgets/action_button.dart';
-import '../signers/change_model.dart' show changeHoldsPayments, kSwitchLabel;
+import '../signers/change_model.dart' show kSwitchLabel;
 import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
+import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -73,29 +72,16 @@ class ReceiveScreen extends ConsumerWidget {
     }
     final compact = compactAddress(address);
 
-    MemberChangeInfo? held;
-    for (final c in ref.watch(memberChangesProvider).changes) {
-      if (changeHoldsPayments(c)) held = c;
-    }
-
+    final held = changeReplacingAddress(ref);
     final warned = held != null;
-    final moved = held?.stage == MemberChangeStage.done;
 
     return ZafeScreen(
       title: 'Receive',
       children: [
         if (held case final change?) ...[
           AlertCard(
-            moved
-                ? 'This is the old address'
-                : 'This address is being replaced',
-            body: moved
-                ? change.canFollow
-                      ? 'The vault has moved. Switch to see the new address.'
-                      : 'The vault has moved. The new address shows here in a few minutes.'
-                : change.lateCoinsCanFollow
-                ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
-                : 'Signers are changing. Money sent here after the move can\'t be moved.',
+            replacedTitle(change),
+            body: replacedBody(change),
             onTap: () => context.push('/signers/change/${change.id}'),
           ),
           if (change.canFollow) ...[

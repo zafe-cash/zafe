@@ -15,12 +15,25 @@ import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
+import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
+import '../features/receive/replaced_address.dart';
+import '../features/signers/change_model.dart' show kSwitchLabel;
+import '../features/signers/change_screens.dart'
+    show followChange, kNotSwitchedYet;
+import '../providers/link_problem_provider.dart';
+import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
+import '../rust/api/members.dart' show MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
+import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
 import 'desktop_page.dart';
+import 'desktop_status.dart' show DeskNotice;
 import 'keeper.dart';
+
+bool _changedSigners(Object? e) =>
+    e is ZafeError && e.kind == ZafeErrorKind.linkedVaultChanged;
 
 class DeskReceive extends ConsumerStatefulWidget {
   const DeskReceive({super.key});
@@ -33,6 +46,8 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   final _qr = GlobalKey();
   bool _copied = false;
   String? _saved;
+  String? _notSwitched;
+  bool _switching = false;
   Timer? _reset;
 
   @override
@@ -74,6 +89,59 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     if (mounted && where != null) setState(() => _saved = 'Saved');
   }
 
+  Future<void> _switch(Future<String?> Function() follow) async {
+    if (_switching) return;
+    setState(() {
+      _switching = true;
+      _notSwitched = null;
+    });
+    String? problem;
+    try {
+      problem = await follow();
+    } on ActionCancelled {
+      problem = null;
+    } catch (e) {
+      problem = zafeErrorMessage(e);
+    }
+    if (mounted) {
+      setState(() {
+        _switching = false;
+        _notSwitched = problem;
+      });
+    }
+  }
+
+  Future<String?> _followHere(MemberChangeInfo change) async =>
+      await followChange(context, ref, change) ? null : kNotSwitchedYet;
+
+  Widget _movedWithoutAddress(bool canSwitch) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 40),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          canSwitch
+              ? ref.watch(followErrorProvider) ?? kVaultMovedSwitch
+              : kVaultMovedSoon,
+          textAlign: TextAlign.center,
+          style: DesktopType.body.copyWith(color: context.desk.muted),
+        ),
+        if (canSwitch) ...[
+          const SizedBox(height: 18),
+          DeskButton(
+            label: kSwitchLabel,
+            large: true,
+            busy: _switching,
+            onPressed: () => _switch(() async {
+              await followLinkedMove(ref);
+              return null;
+            }),
+          ),
+        ],
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
@@ -82,6 +150,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
       (_, _) => setState(() {
         _copied = false;
         _saved = null;
+        _notSwitched = null;
       }),
     );
     final summary = ref.watch(vaultProvider).summary;
@@ -92,7 +161,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
       return DeskPushedPage(
         title: 'Receive',
         child: Center(
-          child: found.hasError
+          child: _changedSigners(found.error)
+              ? _movedWithoutAddress(
+                  _changedSigners(ref.watch(linkProblemProvider)),
+                )
+              : found.hasError
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -115,7 +188,9 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
       );
     }
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
-    return DeskPushedPage(
+    final held = changeReplacingAddress(ref);
+    final warned = held != null;
+    final page = DeskPushedPage(
       title: 'Receive',
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(40, 46, 40, 40),
@@ -124,46 +199,49 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
-                RepaintBoundary(
-                  key: _qr,
-                  child: Container(
-                    width: 300,
-                    height: 300,
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: d.paper,
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: deskRaisedShadow(d),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Semantics(
-                          label: 'QR code of the vault address',
-                          child: PrettyQrView.data(
-                            data: address,
-                            errorCorrectLevel: QrErrorCorrectLevel.H,
-                            decoration: PrettyQrDecoration(
-                              shape: PrettyQrSquaresSymbol(
-                                color: d.paperInk,
-                                rounding: 0.3,
+                Opacity(
+                  opacity: warned ? 0.35 : 1,
+                  child: RepaintBoundary(
+                    key: _qr,
+                    child: Container(
+                      width: 300,
+                      height: 300,
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: d.paper,
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: deskRaisedShadow(d),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Semantics(
+                            label: 'QR code of the vault address',
+                            child: PrettyQrView.data(
+                              data: address,
+                              errorCorrectLevel: QrErrorCorrectLevel.H,
+                              decoration: PrettyQrDecoration(
+                                shape: PrettyQrSquaresSymbol(
+                                  color: d.paperInk,
+                                  rounding: 0.3,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: d.paper,
-                            borderRadius: BorderRadius.circular(20),
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: d.paper,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const ZafeLogoTile(
+                              size: 58,
+                              radius: 16,
+                              mark: 40,
+                            ),
                           ),
-                          child: const ZafeLogoTile(
-                            size: 58,
-                            radius: 16,
-                            mark: 40,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -183,6 +261,9 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                     DeskButton(
                       label: _copied ? 'Copied' : 'Copy vault address',
                       leading: _copied ? DeskIcons.check : null,
+                      kind: warned
+                          ? DeskButtonKind.secondary
+                          : DeskButtonKind.primary,
                       onPressed: () => _copy(address),
                     ),
                     DeskButton(
@@ -190,27 +271,44 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                       kind: DeskButtonKind.secondary,
                       onPressed: () => _save(name),
                     ),
-                    DeskButton(
-                      label: 'Request an amount',
-                      kind: DeskButtonKind.secondary,
-                      onPressed: () => showDeskDialog<void>(
-                        context,
-                        builder: (_) => const DeskRequest(),
+                    if (!warned)
+                      DeskButton(
+                        label: 'Request an amount',
+                        kind: DeskButtonKind.secondary,
+                        onPressed: () => showDeskDialog<void>(
+                          context,
+                          builder: (_) => const DeskRequest(),
+                        ),
                       ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Address of $name. Anyone can send to it; only the vault can spend.',
-                  textAlign: TextAlign.center,
-                  style: DesktopType.body.copyWith(color: d.muted),
-                ),
+                if (!warned) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Address of $name. Anyone can send to it; only the vault can spend.',
+                    textAlign: TextAlign.center,
+                    style: DesktopType.body.copyWith(color: d.muted),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+    return Column(
+      children: [
+        if (held != null)
+          DeskNotice(
+            title: replacedTitle(held),
+            body: _notSwitched ?? replacedBody(held),
+            action: held.canFollow ? kSwitchLabel : null,
+            onAction: _switching
+                ? null
+                : () => _switch(() => _followHere(held)),
+          ),
+        Expanded(child: page),
+      ],
     );
   }
 }
@@ -256,7 +354,10 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
       vaultAddressProvider.select((a) => a.value),
       (_, _) => setState(() => _copied = false),
     );
-    final (link, problem) = _link(ref.watch(vaultAddressProvider));
+    final held = changeReplacingAddress(ref);
+    final (link, problem) = held == null
+        ? _link(ref.watch(vaultAddressProvider))
+        : (null, replacedTitle(held));
     Widget box(Widget child) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(

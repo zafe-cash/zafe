@@ -85,7 +85,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       while they are confirmed, and a copied backup ends with **Done**.
 - [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
-- [ ] Receive on a computer doesn't warn that the address was replaced; the phone does.
+- [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
+      (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a
