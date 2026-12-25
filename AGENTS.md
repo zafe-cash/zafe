@@ -151,9 +151,12 @@ either. The ones that lose money when broken:
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
   `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
-- **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
-  history error (once), a lower height with a later time, a big drop, and once a day; the copy is written only
-  while the clock is sure.
+- **A history of any size only takes time** (`read_chain`, docs/log-records.md "The chain's history"): blocks
+  are read in ranges that are halved when they are too large, only what the vault needs of a transaction is
+  kept, and the old copy serves until a new read is complete and adds up. The whole history is checked again
+  after a change of server, a history error, a lower height with a later time, a big drop, and once a day, at
+  most `CHECK_BYTES` a visit (`chain-check.bin`). A payment is surely past only up to `read_to`. Files are
+  written only while the clock is sure.
 - **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
   chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
   can't be read goes to `History.set_aside`; only what no honest server could show is an error.
@@ -161,9 +164,13 @@ either. The ones that lose money when broken:
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.
 - **Reuse a logged way out only if this phone's check passes against its own list of what is replaced**
-  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one. Ways home and moves are the same bytes
-  on every phone, so a member can log one first: `add_payment`/`add_move` let it be logged again when the first
-  entry was taken back or called it a payment. Never make a rule that a guessed transaction ID can use up.
+  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one.
+- **A transaction ID names no record** ([docs/log-records.md](docs/log-records.md)): it doesn't cover coin
+  values, purpose or cancel, and any member can log it first. Records are never replaced, removed or refused
+  because of an earlier one. Consent (`Approval`, `TakeBack`) names a record; a stop (`Cancel`, `Decline`)
+  counts for the transaction; safety reads the union (`Facts::live`); every phone acts on the same record
+  (`Facts::known`, first true one). Never look a payment up by ID in `state.payments` or decide by
+  `state.payment` where `Facts` is at hand.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
 - **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
@@ -288,7 +295,9 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `ChangeMessage::{Over, Done, Name}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
-  2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
+  2026-12-25: `CHAIN_COPY` 3 (what the vault needs of each transaction; older ones are read again from the
+  chain; also the format of `chain-check.bin`), records in place under `VAULT_EVENT` 15 (`Approval`, `Cancel`
+  and `TakeBack` name a record, `moves_id` hashes records), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
