@@ -72,6 +72,7 @@ done
 
 cleanup() {
   touch "$LAB/stop"
+  kill $(jobs -p) 2>/dev/null || true
   docker rm -f -v "${CONTAINERS[@]}" >/dev/null 2>&1 || true
   docker volume rm "${VOLUMES[@]}" >/dev/null 2>&1 || true
   docker network rm "${NETWORKS[@]}" >/dev/null 2>&1 || true
@@ -268,7 +269,7 @@ if by_key new-testnet zafe-testnet "deploy $D0 testnet.old.localhost" >/dev/null
 if inside sudo -u zafe-bonsai-testnet sudo -n /usr/local/sbin/zafe-deploy testnet >/dev/null 2>&1; then fail "sudo reaches the old wrapper"; fi
 if inside sudo -u zafe-bonsai-testnet sudo -n /usr/local/sbin/zafe-bonsai testnet stop >/dev/null 2>&1; then fail "sudo takes extra words"; fi
 echo "each key reaches its own network of its own server and nothing else"
-docker rm -f zafelab-accounts >/dev/null
+docker rm -f -v zafelab-accounts >/dev/null
 
 step "the new server's files, for the Docker run"
 mkdir -p "$LAB/zafe-bonsai/testnet" "$LAB/zafe-bonsai/mainnet" "$LAB/disks/testnet" "$LAB/disks/mainnet"
@@ -361,7 +362,7 @@ new_works $NEW_MAIN mA
 
 step "the new mainnet comes back from its replica on an empty disk"
 sleep 12
-docker rm -f zafe-bonsai-mainnet-litestream-1 zafe-bonsai-mainnet-bonsai-1 zafe-bonsai-mainnet-restore-1 >/dev/null
+docker rm -f -v zafe-bonsai-mainnet-litestream-1 zafe-bonsai-mainnet-bonsai-1 zafe-bonsai-mainnet-restore-1 >/dev/null
 for bucket in old new; do in_replica GET $bucket | grep -o '<Key>[^/]*' | sort | uniq -c; done
 docker run --rm -v "$LAB/disks/mainnet/data:/d" --entrypoint /bin/sh "$NEW_IMAGE" -c 'rm -rf /d/* /d/.relay*'
 operator mainnet start 2>&1 | tail -1

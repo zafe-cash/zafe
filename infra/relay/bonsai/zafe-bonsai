@@ -61,7 +61,7 @@ new_line() { [[ ${1:-} =~ ^[0-9]+$ ]] && [ "$1" -ge "$RELAY_API" ]; }
 
 preflight() {
     local probe=$project-preflight got=
-    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker rm -f -v "$probe" >/dev/null 2>&1 || true
     docker run -d --name "$probe" --network none --user 10001:10001 --read-only --tmpfs /tmp \
         --memory 256m --cpus 1 -e ZAFE_RELAY_DB=:memory: "$1" >/dev/null || die "$1 does not start"
     for _ in $(seq 20); do
@@ -70,7 +70,7 @@ preflight() {
             api_of) && break
         sleep 0.5
     done
-    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker rm -f -v "$probe" >/dev/null 2>&1 || true
     new_line "$got" || die "refused: $1 speaks relay API '${got:-none}', the new server needs $RELAY_API or later"
 }
 
