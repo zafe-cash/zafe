@@ -3188,13 +3188,13 @@ async fn a_vault_that_acts_under_lies(seed: u64) {
         } else {
             hours as u32 * 144
         });
-        for who in 0..3 {
-            world.members[who].now = NOW + secs;
-            world.members[who].chain = honest.clone();
-            let cache = LogCache::in_dir(world.members[who].dir.path().join("log"));
-            world.members[who].relay = relay.clone().with_log_cache(Some(cache));
+        for member in &mut world.members {
+            member.now = NOW + secs;
+            member.chain = honest.clone();
+            let cache = LogCache::in_dir(member.dir.path().join("log"));
+            member.relay = relay.clone().with_log_cache(Some(cache));
             if dice.gen_bool(0.6) {
-                world.members[who].sync().await;
+                member.sync().await;
             }
         }
         honest.mine(1);
@@ -3291,12 +3291,12 @@ async fn a_vault_that_acts_under_lies(seed: u64) {
         secs += DAY_SECS;
         honest.mine(3456);
         honest.set(|node| node.later_secs = secs);
-        for who in 0..3 {
-            world.members[who].now = NOW + secs;
-            world.members[who].chain = honest.clone();
-            let cache = LogCache::in_dir(world.members[who].dir.path().join("log"));
-            world.members[who].relay = relay.clone().with_log_cache(Some(cache));
-            world.members[who].sync().await;
+        for member in &mut world.members {
+            member.now = NOW + secs;
+            member.chain = honest.clone();
+            let cache = LogCache::in_dir(member.dir.path().join("log"));
+            member.relay = relay.clone().with_log_cache(Some(cache));
+            member.sync().await;
         }
     }
     honest.mine(1);
