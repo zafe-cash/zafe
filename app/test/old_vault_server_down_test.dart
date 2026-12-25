@@ -7,7 +7,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
+import 'package:zafe/src/core/storage/zafe_paths.dart';
+import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
 import 'package:zafe/src/features/old_vault/old_vault_words.dart';
+import 'package:zafe/src/notifications/vault_updates.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -64,7 +67,8 @@ class _Api implements RustLibApi {
 }
 
 void main() {
-  test('a vault with money hears about it while its server is down', () async {
+  test('vaults with money hear about it while their server is down, and again '
+      'a month later across restarts', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -89,16 +93,50 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     RustLib.initMock(api: _Api());
     final store = ZafeSecureStore.instance;
-    await store.add(id: _vaultId, identity: Uint8List(64), invite: 'invite');
-    await store.writeMaterial(_vaultId, [1]);
-    await store.writeBalance(_vaultId, BigInt.from(5000000));
+    for (final id in ['aa', 'bb', 'cc']) {
+      await store.add(id: id, identity: Uint8List(64), invite: 'invite');
+      await store.writeMaterial(id, [1]);
+      await store.writeBalance(id, BigInt.from(id == 'cc' ? 900 : 5000000));
+    }
 
-    await checkVaultAndNotify();
-    await checkVaultAndNotify();
+    Future<List<String>> toldAfterRestart() async {
+      shown.clear();
+      SharedPreferences.resetStatic();
+      await checkVaultAndNotify();
+      return [for (final n in shown) '${n['payload']}'];
+    }
 
-    expect(shown, hasLength(1));
-    expect(shown.single['title'], 'Ops fund: move your money out now');
-    final android = shown.single['platformSpecifics'] as Map;
+    Future<void> age(String id, int days) async => OldVaultReminder.rest(
+      await SharedPreferences.getInstance(),
+      id,
+      now: DateTime.now().subtract(Duration(days: days)),
+    );
+
+    final both = [
+      notificationPayload('aa', kOldVaultPayload),
+      notificationPayload('bb', kOldVaultPayload),
+    ];
+    expect(await toldAfterRestart(), both);
+    final first = shown.first;
+    expect(await toldAfterRestart(), isEmpty);
+    await age('aa', 29);
+    await age('bb', 31);
+    expect(await toldAfterRestart(), [both.last]);
+    expect(await toldAfterRestart(), isEmpty);
+    await age('aa', 31);
+    await OldVaultSnooze.start('aa');
+    expect(await toldAfterRestart(), isEmpty, reason: 'hidden for a week');
+    await OldVaultSnooze.startIn(
+      File('${(await ZafePaths.get()).vaultDir('aa')}/old_vault_hidden.txt'),
+      now: DateTime.now().subtract(const Duration(days: 8)),
+    );
+    expect(await toldAfterRestart(), [both.first]);
+    await age('aa', 31);
+    await store.writeBalance('aa', BigInt.zero);
+    expect(await toldAfterRestart(), isEmpty, reason: 'emptied');
+
+    expect(first['title'], 'Ops fund: move your money out now');
+    final android = first['platformSpecifics'] as Map;
     expect(android['style'], AndroidNotificationStyle.bigText.index);
     expect(
       (android['styleInformation'] as Map)['bigText'],

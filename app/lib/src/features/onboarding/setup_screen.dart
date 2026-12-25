@@ -21,6 +21,7 @@ import '../../core/widgets/dot_qr_shape.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/vault_provider.dart';
 import '../old_vault/old_vault_notice.dart' show kNewVaults;
+import '../old_vault/old_vault_words.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault.dart' as rust;
 import 'invite_link.dart';
@@ -58,7 +59,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(startWatchWithPrimer(context));
-      if (mounted) unawaited(ref.read(vaultProvider.notifier).renewInvite());
+      if (mounted && kNewVaults) {
+        unawaited(ref.read(vaultProvider.notifier).renewInvite());
+      }
     });
   }
 
@@ -153,7 +156,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         title: creator ? 'Cancel this setup?' : 'Leave this setup?',
         body: creator
             ? 'The invite stops working and those who joined see that you cancelled.${kNewVaults ? ' You can set it up again.' : ''}'
-            : 'You\'ll need a new invite to join again.',
+            : kNewVaults
+            ? 'You\'ll need a new invite to join again.'
+            : 'You can\'t join again.',
         confirmLabel: creator ? 'Cancel setup' : 'Leave',
         cancelLabel: 'Keep waiting',
       );
@@ -179,7 +184,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final go = await showAppConfirm(
       context,
       title: 'Abandon this setup?',
-      body: 'No keys or funds exist yet. Start over with a new invite.',
+      body: kNewVaults
+          ? 'No keys or funds exist yet. Start over with a new invite.'
+          : 'No keys or funds exist yet. You can\'t start this vault again.',
       confirmLabel: 'Abandon setup',
       cancelLabel: 'Keep waiting',
     );
@@ -196,6 +203,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   String? _tapError;
 
   bool _stopped = false;
+
+  String get _safetyStopped =>
+      'The safety check changed after $yourDevice took part. Don\'t make '
+      'keys with this setup: abandon it$_startAgain.';
+
+  static const _startAgain = kNewVaults
+      ? ' and start again with a new invite'
+      : '';
+
+  static const _cancelledByCreator =
+      'The creator cancelled this setup.${kNewVaults ? ' Ask them for a new invite.' : ''}';
+
+  String? _endedWords(VaultState vault) {
+    final m = vault.membership;
+    if (kNewVaults ||
+        _gone ||
+        m == null ||
+        m.sealed ||
+        m.members.length >= (vault.inviteInfo?.members ?? 0)) {
+      return null;
+    }
+    return m.isCreator ? kSetupStoppedCreator : kSetupStoppedMember;
+  }
 
   Future<void> _confirm(String words) async {
     setState(() {
@@ -244,12 +274,19 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     }
 
+    final ended = _endedWords(vault);
     Widget? bottom;
     if (_gone && !sealed) {
       bottom = AppButton(
         expand: true,
         onPressed: () => _cancel(creator: false, confirm: false),
         child: const Text('Leave setup'),
+      );
+    } else if (ended != null) {
+      bottom = AppButton(
+        expand: true,
+        onPressed: _leaving ? null : () => _cancel(creator: isCreator),
+        child: Text(isCreator ? 'Cancel setup' : 'Leave setup'),
       );
     } else if (sealed && words != null && !started && !_stopped) {
       bottom = ActionButton(
@@ -272,13 +309,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         children: [
           if (_gone && !sealed) ...[
             _Hint(
+              busy: false,
               text: isCreator
                   ? 'This setup is no longer on the server.'
-                  : 'The creator cancelled this setup. Ask them for a new invite.',
+                  : _cancelledByCreator,
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          if (!sealed && isCreator) ...[
+          if (ended != null) ...[
+            _Hint(text: ended, busy: false),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (!sealed && isCreator && kNewVaults) ...[
             _InviteCard(
               invite: vault.invite!,
               vaultName: info.name,
@@ -291,6 +333,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             members: membership?.members ?? const [],
             expected: info.members,
             threshold: info.threshold,
+            ended: ended != null,
             myKeyHex: _myKeyHex(vault),
             waiting: !sealed
                 ? const []
@@ -299,11 +342,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 : membership?.waitingFor ?? const [],
           ),
           const SizedBox(height: AppSpacing.md),
-          if ((_stopped
-                  ? 'The safety check changed after $yourDevice took part. Don\'t '
-                        'make keys with this setup: abandon it and start again with a '
-                        'new invite.'
-                  : _tapError ?? _error)
+          if ((_stopped ? _safetyStopped : _tapError ?? _error)
               case final error?)
             Text(
               error,
@@ -311,7 +350,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 color: context.colors.text.warning,
               ),
             ),
-          if (!sealed && !_gone && !_stopped)
+          if (!sealed && !_gone && !_stopped && ended == null)
             _Hint(
               text: 'You can close Zafe. It tells you when it\'s your turn.',
             ),
@@ -333,7 +372,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               ),
             ),
           ],
-          if (!sealed && !_gone && !_stopped) ...[
+          if (!sealed && !_gone && !_stopped && ended == null) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
               expand: true,
@@ -446,8 +485,10 @@ class _MembersCard extends StatelessWidget {
     required this.threshold,
     required this.myKeyHex,
     this.waiting = const [],
+    this.ended = false,
   });
 
+  final bool ended;
   final List<String> members;
   final int expected;
   final int threshold;
@@ -463,24 +504,28 @@ class _MembersCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              children: [
+                Text(
                   'Members',
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              Text(
-                '${members.length} of $expected joined',
-                style: AppTypography.labelMedium.copyWith(
-                  color: colors.text.secondary,
+                Text(
+                  '${members.length} of $expected joined',
+                  style: AppTypography.labelMedium.copyWith(
+                    color: colors.text.secondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           for (final m in members)
@@ -503,34 +548,45 @@ class _MembersCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.s),
-                  Text(
-                    '${m.substring(0, 8)}...${m.substring(m.length - 6)}',
-                    style: AppTypography.codeSmall.copyWith(
-                      color: colors.text.primary,
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
+                      children: [
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.xs,
+                          children: [
+                            Text(
+                              '${m.substring(0, 8)}...${m.substring(m.length - 6)}',
+                              style: AppTypography.codeSmall.copyWith(
+                                color: colors.text.primary,
+                              ),
+                            ),
+                            if (m == myKeyHex)
+                              Text(
+                                'You',
+                                style: AppTypography.labelMedium.copyWith(
+                                  color: colors.text.secondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (waiting.contains(m))
+                          Text(
+                            'Waiting',
+                            style: AppTypography.labelMedium.copyWith(
+                              color: colors.text.muted,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (m == myKeyHex) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'You',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.secondary,
-                      ),
-                    ),
-                  ],
-                  if (waiting.contains(m)) ...[
-                    const Spacer(),
-                    Text(
-                      'Waiting',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.muted,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
-          for (var i = members.length; i < expected; i++)
+          for (var i = members.length; i < expected && !ended; i++)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
               child: Row(
@@ -647,16 +703,19 @@ class SetupSafetyWordsCard extends StatelessWidget {
 }
 
 class _Hint extends StatelessWidget {
-  const _Hint({required this.text});
+  const _Hint({required this.text, this.busy = true});
   final String text;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Row(
       children: [
-        AppIcon(AppIcons.loader, size: 16, color: colors.icon.muted),
-        const SizedBox(width: AppSpacing.xs),
+        if (busy) ...[
+          AppIcon(AppIcons.loader, size: 16, color: colors.icon.muted),
+          const SizedBox(width: AppSpacing.xs),
+        ],
         Expanded(
           child: Text(
             text,

@@ -173,6 +173,11 @@ void main() {
         'This phone couldn\'t read the vault\'s wallet data. Try again.',
       ),
       (
+        ZafeErrorKind.invalidInput,
+        'Too many small payments came in to send this at once. Send part of it '
+            'first.',
+      ),
+      (
         ZafeErrorKind.other,
         'Couldn\'t work it out. Enter part of the balance instead.',
       ),
@@ -181,7 +186,10 @@ void main() {
         tester,
         answer: () async => throw ZafeError(
           kind: kind,
-          message: 'TransactionTooLarge { estimated_size: 2000001 }',
+          message: kind == ZafeErrorKind.invalidInput
+              ? 'too many small payments came in to send this at once. Send '
+                    'part of it first'
+              : 'TransactionTooLarge { estimated_size: 2000001 }',
           endpoint: ZafeEndpoint.none,
           members: const [],
         ),

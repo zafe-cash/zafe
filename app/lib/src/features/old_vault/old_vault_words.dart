@@ -3,8 +3,9 @@ const String? kOldVaultsEnd = null;
 const kOldVaultEmptyTitle = 'This vault is empty';
 
 const kOldVaultWhy =
-    'Zcash developers ask everyone to empty vaults like this one. If the '
-    'network freezes this kind of money first, it can\'t be recovered.';
+    'Zcash developers ask everyone to empty vaults like this one. If money is '
+    'still here when the network freezes it, or switches to its new private '
+    'system, it can\'t be recovered.';
 
 const kOldVaultLeftoverTitle = 'Almost nothing is left here';
 
@@ -37,6 +38,14 @@ const kOldVaultMove = 'Move money out';
 const kOldVaultLater = 'Hide for a week';
 
 const kNewVaultsTitle = 'No new vaults for now';
+
+const kSetupStoppedCreator =
+    'This invite no longer works: Zafe has stopped making this kind of vault. '
+    'Cancel the setup. No money is in it.';
+
+const kSetupStoppedMember =
+    'This setup can\'t finish: Zafe has stopped making this kind of vault. '
+    'Leave it. No money is in it.';
 
 const kNewVaultsWhy =
     'Zcash is ending the kind of vault Zafe makes. We\'re building a new kind; '

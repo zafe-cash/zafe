@@ -11,10 +11,7 @@ extension _DeskSetup on _SetupScreenState {
     final words = membership?.safetyNumber;
     final me = _myKeyHex(vault);
     final members = membership?.members ?? const <String>[];
-    final problem = _stopped
-        ? 'The safety check changed after your device took part. Don\'t make '
-              'keys with this setup: abandon it and start again with a new invite.'
-        : _tapError ?? _error;
+    final problem = _stopped ? _safetyStopped : _tapError ?? _error;
 
     if ((started && membership != null) || _keysReady || _confirming) {
       final waiting = membership?.keygenWaitingFor ?? const <String>[];
@@ -182,6 +179,7 @@ extension _DeskSetup on _SetupScreenState {
     }
 
     final gone = _gone && !sealed;
+    final ended = _endedWords(vault);
     final link = vault.invite == null ? null : inviteLink(vault.invite!);
     return DeskCeremony(
       step: 1,
@@ -205,16 +203,17 @@ extension _DeskSetup on _SetupScreenState {
                   gone
                       ? (isCreator
                             ? 'This setup is no longer on the server.'
-                            : 'The creator cancelled this setup. Ask them for a new invite.')
-                      : isCreator
-                      ? 'Send it only to your co-signers, over a channel you trust. Anyone with it can join, for 3 days.'
-                      : 'You can close Zafe. It tells you when it\'s your turn.',
+                            : _SetupScreenState._cancelledByCreator)
+                      : ended ??
+                            (isCreator && kNewVaults
+                                ? 'Send it only to your co-signers, over a channel you trust. Anyone with it can join, for 3 days.'
+                                : 'You can close Zafe. It tells you when it\'s your turn.'),
                   textAlign: TextAlign.center,
                   style: DesktopType.lede.copyWith(
                     color: gone ? d.destructiveText : d.muted,
                   ),
                 ),
-                if (isCreator && link != null && !gone) ...[
+                if (kNewVaults && isCreator && link != null && !gone) ...[
                   const SizedBox(height: 30),
                   Container(
                     width: 240,
@@ -276,7 +275,10 @@ extension _DeskSetup on _SetupScreenState {
                 else
                   DeskButton(
                     label: isCreator ? 'Cancel setup' : 'Leave setup',
-                    kind: DeskButtonKind.ghost,
+                    large: ended != null,
+                    kind: ended != null
+                        ? DeskButtonKind.primary
+                        : DeskButtonKind.ghost,
                     onPressed: _leaving
                         ? null
                         : () => unawaited(_cancel(creator: isCreator)),

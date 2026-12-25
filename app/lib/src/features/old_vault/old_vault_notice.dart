@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/docs_links.dart';
@@ -73,6 +74,42 @@ class OldVaultSnooze {
         '${now.toUtc().toIso8601String()}\n${end ?? ''}',
         flush: true,
       );
+    } catch (_) {}
+  }
+}
+
+class OldVaultReminder {
+  static const pause = Duration(days: 30);
+
+  static String _key(String vaultId) => 'zafe_old_vault_told_$vaultId';
+
+  static bool due(
+    SharedPreferences prefs,
+    String vaultId, {
+    required DateTime now,
+    String? end = kOldVaultsEnd,
+  }) {
+    final [at, ...rest] = (prefs.getString(_key(vaultId)) ?? '').split('\n');
+    final told = DateTime.tryParse(at);
+    if (told == null || rest.join() != (end ?? '')) return true;
+    final since = now.difference(told);
+    return since.isNegative || since >= pause;
+  }
+
+  static Future<void> rest(
+    SharedPreferences prefs,
+    String vaultId, {
+    required DateTime now,
+    String? end = kOldVaultsEnd,
+  }) => prefs.setString(
+    _key(vaultId),
+    '${now.toUtc().toIso8601String()}\n${end ?? ''}',
+  );
+
+  static Future<void> opened(String vaultId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await rest(prefs, vaultId, now: DateTime.now());
     } catch (_) {}
   }
 }
@@ -233,16 +270,29 @@ class OldVaultCard extends ConsumerWidget {
   }
 }
 
-class OldVaultNoticeScreen extends ConsumerWidget {
+class OldVaultNoticeScreen extends ConsumerStatefulWidget {
   const OldVaultNoticeScreen({super.key});
 
-  Future<void> _later(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<OldVaultNoticeScreen> createState() =>
+      _OldVaultNoticeScreenState();
+}
+
+class _OldVaultNoticeScreenState extends ConsumerState<OldVaultNoticeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final id = ref.read(vaultProvider).activeId;
+    if (id != null) unawaited(OldVaultReminder.opened(id));
+  }
+
+  Future<void> _later() async {
     await hideOldVaultAlarm(ref);
-    if (context.mounted) context.pop();
+    if (mounted) context.pop();
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final funded = ref.watch(oldVaultFundedProvider).value;
     final alarm = ref.watch(oldVaultAlarmProvider).value ?? false;
     final rest = funded == false ? ref.watch(oldVaultRestProvider) : null;
@@ -273,7 +323,7 @@ class OldVaultNoticeScreen extends ConsumerWidget {
             AppButton(
               expand: true,
               variant: AppButtonVariant.ghost,
-              onPressed: () => unawaited(_later(context, ref)),
+              onPressed: () => unawaited(_later()),
               child: const Text(kOldVaultLater),
             )
           else
@@ -332,6 +382,7 @@ class OldVaultNoticeBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final sendAll = canSign ? 'Send all' : 'Send all on your phone';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -361,10 +412,10 @@ class OldVaultNoticeBody extends StatelessWidget {
                 'A shielded wallet one of you holds, or split across your own '
                 'wallets. Whoever holds a wallet controls what\'s in it.',
           ),
-          const PointRow(
+          PointRow(
             icon: AppIcons.plane,
             title: 'Send a small amount first',
-            body: 'Payments work as before. Once it arrives, use Send all.',
+            body: 'Payments work as before. Once it arrives, use $sendAll.',
           ),
           PointRow(
             icon: AppIcons.lock,
@@ -378,7 +429,7 @@ class OldVaultNoticeBody extends StatelessWidget {
           body: empty
               ? kOldVaultDust
               : 'Money in a waiting payment, or still confirming, comes free '
-                    'later. Use Send all again. $kOldVaultDust',
+                    'later. Use $sendAll again. $kOldVaultDust',
           last: true,
         ),
       ],

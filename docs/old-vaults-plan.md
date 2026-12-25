@@ -23,7 +23,9 @@ Release 0.1.32 from `old-vault-notice`. It doesn't depend on any decision below.
 - **Send all** pays out the balance less the fee.
 - Creating and joining vaults is off. Restoring a backup and moving a seat still work. A setup already
   started on a phone can finish, because the others may already have their keys.
-- Each vault with money gets one notification.
+- A vault with money gets a notification, then one a month while the money stays. None comes while the
+  card is hidden, or within a month of someone opening the page.
+- A creator with an unfinished setup is told the invite no longer works, with **Cancel setup**.
 
 Order: merge (this publishes zafe.cash and the docs at once; no server deploys, because nothing under
 `relay-deploy.yml`'s paths changed), tag `v0.1.32`, try

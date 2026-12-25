@@ -111,33 +111,122 @@ void main() {
     );
   });
 
-  test('a vault with money is told once, and only when it can hear', () async {
+  test(
+    'money left in a vault is told again a month later, not sooner',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final start = DateTime.utc(2026, 12, 25, 9);
+      final money = BigInt.from(5000000);
+      final shown = <String>[];
+      var enabled = true;
+      var hidden = Duration.zero;
+      Future<int> check(int day, {String id = 'aa', BigInt? zat}) async {
+        final before = shown.length;
+        await tellAboutOldVault(
+          prefs: prefs,
+          vaultId: id,
+          vaultName: id,
+          balanceZat: zat ?? money,
+          now: start.add(Duration(days: day)),
+          hidden: () async => hidden,
+          enabled: () async => enabled,
+          show: (u) async {
+            expect(u.proposalId, kOldVaultPayload);
+            shown.add(u.title);
+          },
+        );
+        return shown.length - before;
+      }
+
+      enabled = false;
+      expect(await check(0), 0);
+      enabled = true;
+      expect(await check(0, zat: BigInt.zero), 0);
+      expect(await check(0, zat: kOldVaultLeftoverZat), 0);
+      expect(await check(0), 1);
+      expect(shown, ['aa: move your money out now']);
+      expect(await check(0), 0);
+      expect(await check(29), 0);
+      expect(
+        await check(3, id: 'bb'),
+        1,
+        reason: 'each vault has its own month',
+      );
+      expect(await check(30, id: 'bb'), 0);
+      hidden = const Duration(days: 2);
+      expect(await check(30), 0, reason: 'hidden for a week');
+      hidden = Duration.zero;
+      expect(await check(32), 1);
+      expect(await check(61), 0);
+      expect(await check(62, zat: BigInt.zero), 0, reason: 'emptied');
+      expect(await check(62), 1);
+      await OldVaultReminder.rest(
+        prefs,
+        'aa',
+        now: start.add(const Duration(days: 90)),
+      );
+      expect(await check(92), 0, reason: 'its page was opened on day 90');
+      expect(await check(119), 0);
+      expect(await check(120), 1);
+      expect(
+        OldVaultReminder.due(
+          prefs,
+          'aa',
+          now: start.add(const Duration(days: 121)),
+          end: '1 March 2099',
+        ),
+        isTrue,
+        reason: 'a date set later is told at once',
+      );
+    },
+  );
+
+  testWidgets('opening the page counts as told, for that vault only', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final shown = <VaultUpdate>[];
-    var enabled = false;
-    Future<void> check(String id, BigInt? zat) => tellAboutOldVault(
-      prefs: prefs,
-      vaultId: id,
-      vaultName: 'Ops fund',
-      balanceZat: zat,
-      enabled: () async => enabled,
-      show: (u) async => shown.add(u),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          vaultProvider.overrideWith(_Vault.new),
+          oldVaultAlarmProvider.overrideWith((ref) async => true),
+        ],
+        child: MaterialApp(
+          builder: (_, child) =>
+              AppTheme(data: AppThemeData.light, child: child!),
+          home: const OldVaultNoticeScreen(),
+        ),
+      ),
     );
-    final money = BigInt.from(5000000);
-    await check('aa', money);
-    expect(shown, isEmpty);
-    enabled = true;
-    await check('aa', null);
-    await check('aa', BigInt.zero);
-    await check('aa', kOldVaultLeftoverZat);
-    expect(shown, isEmpty);
-    await check('aa', money);
-    await check('aa', money);
-    expect(shown.single.title, 'Ops fund: move your money out now');
-    expect(shown.single.proposalId, kOldVaultPayload);
-    await check('bb', money);
-    expect(shown, hasLength(2));
+    await tester.pump();
+    final now = DateTime.now();
+    expect(OldVaultReminder.due(prefs, 'aa', now: now), isFalse);
+    expect(OldVaultReminder.due(prefs, 'bb', now: now), isTrue);
+  });
+
+  testWidgets('a linked computer is sent to the phone for Send all', (
+    tester,
+  ) async {
+    for (final canSign in [true, false]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) =>
+              AppTheme(data: AppThemeData.light, child: child!),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OldVaultNoticeBody(canSign: canSign),
+            ),
+          ),
+        ),
+      );
+      expect(find.textContaining('Send all'), findsNWidgets(2));
+      expect(
+        find.textContaining('Send all on your phone'),
+        canSign ? findsNothing : findsNWidgets(2),
+      );
+    }
   });
 
   testWidgets('the card leads to a payment, hides per vault, and leaves an '

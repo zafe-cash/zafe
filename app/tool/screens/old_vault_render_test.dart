@@ -8,17 +8,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/features/old_vault/old_vault_notice.dart';
+import 'package:zafe/src/features/onboarding/setup_screen.dart';
+import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
+const _me = '1d426b3769983ed225fd919e80f48a4de61c76cdf31e4c805e78b81873000bef';
+
 class _Api implements RustLibApi {
+  @override
+  String crateApiVaultIdentityPublicKey({required List<int> seeds}) => _me;
+
+  @override
+  rust.InviteInfo crateApiVaultParseInvite({required String invite}) =>
+      const rust.InviteInfo(
+        vaultId: 'aa',
+        name: 'Ops fund',
+        threshold: 2,
+        members: 3,
+        creatorHex: _me,
+      );
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _State extends VaultState {
-  const _State();
+  _State()
+    : super(
+        vaults: [
+          StoredVault(id: 'aa', identity: Uint8List(32), invite: 'invite'),
+        ],
+        activeId: 'aa',
+        membership: const rust.SetupProgress(
+          members: [_me],
+          sealed: false,
+          isCreator: true,
+          waitingFor: [],
+          started: false,
+          keygenWaitingFor: [],
+        ),
+      );
 
   @override
   bool get canSign => true;
@@ -26,7 +59,21 @@ class _State extends VaultState {
 
 class _Vault extends VaultNotifier {
   @override
-  VaultState build() => const _State();
+  VaultState build() => _State();
+
+  @override
+  Future<rust.SetupProgress> setupStep({String? confirmed}) async =>
+      state.membership!;
+}
+
+class _Linked extends StatelessWidget {
+  const _Linked();
+
+  @override
+  Widget build(BuildContext context) => const ZafeScreen(
+    title: 'This vault',
+    children: [OldVaultNoticeBody(canSign: false)],
+  );
 }
 
 Future<void> _loadFonts() async {
@@ -49,6 +96,12 @@ Future<void> _loadFonts() async {
 void main() {
   testWidgets('render the old vault notice', (tester) async {
     RustLib.initMock(api: _Api());
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/shared_preferences'),
+      (call) async => call.method == 'getAll'
+          ? <String, Object>{'flutter.$kNotificationsPrimedKey': true}
+          : true,
+    );
     await tester.runAsync(_loadFonts);
     final out = Directory(
       Platform.environment['SCREEN_PREVIEW_OUT'] ?? 'build/screen_preview',
@@ -86,6 +139,8 @@ void main() {
           children: [OldVaultNoticeBody(canSign: true, end: '1 March 2099')],
         ),
       ),
+      ('page_linked', const _Linked()),
+      ('setup', const SetupScreen()),
       ('no_create', const NewVaultsStoppedScreen()),
       ('no_join', const NewVaultsStoppedScreen(invited: true)),
     ];

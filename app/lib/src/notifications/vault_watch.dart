@@ -9,8 +9,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../features/old_vault/old_vault_notice.dart' show oldVaultHoldsMoney;
-import '../features/old_vault/old_vault_words.dart' show kOldVaultsEnd;
+import '../features/old_vault/old_vault_notice.dart'
+    show OldVaultReminder, OldVaultSnooze, oldVaultHoldsMoney;
 import '../core/config/network_config.dart';
 import '../core/config/endpoints.dart';
 import '../core/diagnostics/crash_log.dart';
@@ -485,15 +485,16 @@ Future<void> tellAboutOldVault({
   required String vaultId,
   required String vaultName,
   required BigInt? balanceZat,
+  required DateTime now,
+  required Future<Duration> Function() hidden,
   required Future<bool> Function() enabled,
   required Future<void> Function(VaultUpdate) show,
 }) async {
   if (balanceZat == null || !oldVaultHoldsMoney(balanceZat)) return;
-  final key = 'zafe_old_vault_told_$vaultId';
-  final mark = kOldVaultsEnd ?? '';
-  if (prefs.getString(key) == mark || !await enabled()) return;
+  if (!OldVaultReminder.due(prefs, vaultId, now: now)) return;
+  if (await hidden() > Duration.zero || !await enabled()) return;
   await show(oldVaultUpdate(vaultName: vaultName));
-  await prefs.setString(key, mark);
+  await OldVaultReminder.rest(prefs, vaultId, now: now);
 }
 
 Future<void> _checkSetup(
@@ -623,6 +624,8 @@ Future<void> _checkVault(
         vaultId: v.id,
         vaultName: vaultName,
         balanceZat: (await VaultSummaries.read(v.id)).balanceZat,
+        now: DateTime.now(),
+        hidden: () => OldVaultSnooze.left(v.id),
         enabled: notificationsEnabled,
         show: (u) => _notifySetup(v.id, u.proposalId, u.title, u.body),
       );
