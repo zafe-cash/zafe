@@ -28,6 +28,7 @@ pub enum ZafeErrorKind {
     LogCopyInvalid,
     RelayMembership,
     RelayLostVault,
+    RelayOtherAddress,
     Tls,
     NetworkTimeout,
     ServerBehind,
@@ -194,6 +195,9 @@ impl From<NodeError> for ZafeError {
             }
             NodeError::Relay(RelayClientError::Status { status: 410, .. }) => {
                 ZafeErrorKind::InviteExpired
+            }
+            NodeError::Relay(RelayClientError::Status { status: 421, .. }) => {
+                ZafeErrorKind::RelayOtherAddress
             }
             NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::ServerBusy,
             NodeError::Relay(RelayClientError::StorageFull { detail })

@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1389352826;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 813346812;
 
 // Section: executor
 
@@ -2910,6 +2910,43 @@ fn wire__crate__api__payments__memo_length_impl(
         },
     )
 }
+fn wire__crate__api__vault_ops__money_out_on_chain_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "money_out_on_chain",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
+            let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::money_out_on_chain(
+                        api_source,
+                        api_lightwalletd_url,
+                    )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__members__move_late_coins_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4615,6 +4652,41 @@ fn wire__crate__api__vault__setup_step_impl(
         },
     )
 }
+fn wire__crate__api__vault_ops__spent_txids_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "spent_txids",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
+            let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok =
+                        crate::api::vault_ops::spent_txids(api_source, api_lightwalletd_url)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__update__start_installer_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -6231,6 +6303,18 @@ impl SseDecode for Vec<crate::api::members::MemberChangeInfo> {
     }
 }
 
+impl SseDecode for Vec<crate::api::vault_ops::MoneyOut> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = vec![];
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::vault_ops::MoneyOut>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::vault_ops::PastPayment> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6656,6 +6740,18 @@ impl SseDecode for crate::api::members::MemberChangeStage {
             6 => crate::api::members::MemberChangeStage::CalledOff,
             7 => crate::api::members::MemberChangeStage::Lapsed,
             _ => unreachable!("Invalid variant for MemberChangeStage: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::vault_ops::MoneyOut {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_txid = <String>::sse_decode(deserializer);
+        let mut var_leftZat = <u64>::sse_decode(deserializer);
+        return crate::api::vault_ops::MoneyOut {
+            txid: var_txid,
+            left_zat: var_leftZat,
         };
     }
 }
@@ -7931,65 +8027,66 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             12 => crate::api::error::ZafeErrorKind::LogCopyInvalid,
             13 => crate::api::error::ZafeErrorKind::RelayMembership,
             14 => crate::api::error::ZafeErrorKind::RelayLostVault,
-            15 => crate::api::error::ZafeErrorKind::Tls,
-            16 => crate::api::error::ZafeErrorKind::NetworkTimeout,
-            17 => crate::api::error::ZafeErrorKind::ServerBehind,
-            18 => crate::api::error::ZafeErrorKind::WrongNetwork,
-            19 => crate::api::error::ZafeErrorKind::TorConnecting,
-            20 => crate::api::error::ZafeErrorKind::TorFailed,
-            21 => crate::api::error::ZafeErrorKind::VaultNotOnRelay,
-            22 => crate::api::error::ZafeErrorKind::Other,
-            23 => crate::api::error::ZafeErrorKind::InviteExpired,
-            24 => crate::api::error::ZafeErrorKind::CreateTokenRefused,
-            25 => crate::api::error::ZafeErrorKind::VaultMoved,
-            26 => crate::api::error::ZafeErrorKind::MoveInProgress,
-            27 => crate::api::error::ZafeErrorKind::MoveNotFound,
-            28 => crate::api::error::ZafeErrorKind::MoveExpired,
-            29 => crate::api::error::ZafeErrorKind::MoveStale,
-            30 => crate::api::error::ZafeErrorKind::TwoMoves,
-            31 => crate::api::error::ZafeErrorKind::MoveCancelled,
-            32 => crate::api::error::ZafeErrorKind::MoveUnconfirmed,
-            33 => crate::api::error::ZafeErrorKind::MoveConflict,
-            34 => crate::api::error::ZafeErrorKind::WrongPassword,
-            35 => crate::api::error::ZafeErrorKind::LinkBadCode,
-            36 => crate::api::error::ZafeErrorKind::LinkExpired,
-            37 => crate::api::error::ZafeErrorKind::LinkOtherServer,
-            38 => crate::api::error::ZafeErrorKind::LinkContested,
-            39 => crate::api::error::ZafeErrorKind::LinkTaken,
-            40 => crate::api::error::ZafeErrorKind::LinkBadMaterial,
-            41 => crate::api::error::ZafeErrorKind::TooManyReaders,
-            42 => crate::api::error::ZafeErrorKind::Unlinked,
-            43 => crate::api::error::ZafeErrorKind::NotLinkedHere,
-            44 => crate::api::error::ZafeErrorKind::LinkedVaultMoved,
-            45 => crate::api::error::ZafeErrorKind::LinkedVaultChanged,
-            46 => crate::api::error::ZafeErrorKind::OnYourPhone,
-            47 => crate::api::error::ZafeErrorKind::NotAvailableYet,
-            48 => crate::api::error::ZafeErrorKind::BackupFirst,
-            49 => crate::api::error::ZafeErrorKind::OffTheClock,
-            50 => crate::api::error::ZafeErrorKind::PaymentRefused,
-            51 => crate::api::error::ZafeErrorKind::AlreadyApproved,
-            52 => crate::api::error::ZafeErrorKind::NotEnoughFunds,
-            53 => crate::api::error::ZafeErrorKind::PaymentOver,
-            54 => crate::api::error::ZafeErrorKind::BadChainData,
-            55 => crate::api::error::ZafeErrorKind::MembersChanging,
-            56 => crate::api::error::ZafeErrorKind::PaymentsInTheWay,
-            57 => crate::api::error::ZafeErrorKind::TooManyProposals,
-            58 => crate::api::error::ZafeErrorKind::MovedToNewMembers,
-            59 => crate::api::error::ZafeErrorKind::MemberChangeNotReady,
-            60 => crate::api::error::ZafeErrorKind::SaveNextVaultFirst,
-            61 => crate::api::error::ZafeErrorKind::WordsNotConfirmed,
-            62 => crate::api::error::ZafeErrorKind::PolicyChangePending,
-            63 => crate::api::error::ZafeErrorKind::StuckAmountChanged,
-            64 => crate::api::error::ZafeErrorKind::WordsDiffer,
-            65 => crate::api::error::ZafeErrorKind::TooFewOldKeys,
-            66 => crate::api::error::ZafeErrorKind::AskAMemberForVault,
-            67 => crate::api::error::ZafeErrorKind::ProposeChangeAgain,
-            68 => crate::api::error::ZafeErrorKind::QuoteChanged,
-            69 => crate::api::error::ZafeErrorKind::ServersDisagree,
-            70 => crate::api::error::ZafeErrorKind::OldBackup,
-            71 => crate::api::error::ZafeErrorKind::OldInvite,
-            72 => crate::api::error::ZafeErrorKind::OldVaultUnreadable,
-            73 => crate::api::error::ZafeErrorKind::ServerBusy,
+            15 => crate::api::error::ZafeErrorKind::RelayOtherAddress,
+            16 => crate::api::error::ZafeErrorKind::Tls,
+            17 => crate::api::error::ZafeErrorKind::NetworkTimeout,
+            18 => crate::api::error::ZafeErrorKind::ServerBehind,
+            19 => crate::api::error::ZafeErrorKind::WrongNetwork,
+            20 => crate::api::error::ZafeErrorKind::TorConnecting,
+            21 => crate::api::error::ZafeErrorKind::TorFailed,
+            22 => crate::api::error::ZafeErrorKind::VaultNotOnRelay,
+            23 => crate::api::error::ZafeErrorKind::Other,
+            24 => crate::api::error::ZafeErrorKind::InviteExpired,
+            25 => crate::api::error::ZafeErrorKind::CreateTokenRefused,
+            26 => crate::api::error::ZafeErrorKind::VaultMoved,
+            27 => crate::api::error::ZafeErrorKind::MoveInProgress,
+            28 => crate::api::error::ZafeErrorKind::MoveNotFound,
+            29 => crate::api::error::ZafeErrorKind::MoveExpired,
+            30 => crate::api::error::ZafeErrorKind::MoveStale,
+            31 => crate::api::error::ZafeErrorKind::TwoMoves,
+            32 => crate::api::error::ZafeErrorKind::MoveCancelled,
+            33 => crate::api::error::ZafeErrorKind::MoveUnconfirmed,
+            34 => crate::api::error::ZafeErrorKind::MoveConflict,
+            35 => crate::api::error::ZafeErrorKind::WrongPassword,
+            36 => crate::api::error::ZafeErrorKind::LinkBadCode,
+            37 => crate::api::error::ZafeErrorKind::LinkExpired,
+            38 => crate::api::error::ZafeErrorKind::LinkOtherServer,
+            39 => crate::api::error::ZafeErrorKind::LinkContested,
+            40 => crate::api::error::ZafeErrorKind::LinkTaken,
+            41 => crate::api::error::ZafeErrorKind::LinkBadMaterial,
+            42 => crate::api::error::ZafeErrorKind::TooManyReaders,
+            43 => crate::api::error::ZafeErrorKind::Unlinked,
+            44 => crate::api::error::ZafeErrorKind::NotLinkedHere,
+            45 => crate::api::error::ZafeErrorKind::LinkedVaultMoved,
+            46 => crate::api::error::ZafeErrorKind::LinkedVaultChanged,
+            47 => crate::api::error::ZafeErrorKind::OnYourPhone,
+            48 => crate::api::error::ZafeErrorKind::NotAvailableYet,
+            49 => crate::api::error::ZafeErrorKind::BackupFirst,
+            50 => crate::api::error::ZafeErrorKind::OffTheClock,
+            51 => crate::api::error::ZafeErrorKind::PaymentRefused,
+            52 => crate::api::error::ZafeErrorKind::AlreadyApproved,
+            53 => crate::api::error::ZafeErrorKind::NotEnoughFunds,
+            54 => crate::api::error::ZafeErrorKind::PaymentOver,
+            55 => crate::api::error::ZafeErrorKind::BadChainData,
+            56 => crate::api::error::ZafeErrorKind::MembersChanging,
+            57 => crate::api::error::ZafeErrorKind::PaymentsInTheWay,
+            58 => crate::api::error::ZafeErrorKind::TooManyProposals,
+            59 => crate::api::error::ZafeErrorKind::MovedToNewMembers,
+            60 => crate::api::error::ZafeErrorKind::MemberChangeNotReady,
+            61 => crate::api::error::ZafeErrorKind::SaveNextVaultFirst,
+            62 => crate::api::error::ZafeErrorKind::WordsNotConfirmed,
+            63 => crate::api::error::ZafeErrorKind::PolicyChangePending,
+            64 => crate::api::error::ZafeErrorKind::StuckAmountChanged,
+            65 => crate::api::error::ZafeErrorKind::WordsDiffer,
+            66 => crate::api::error::ZafeErrorKind::TooFewOldKeys,
+            67 => crate::api::error::ZafeErrorKind::AskAMemberForVault,
+            68 => crate::api::error::ZafeErrorKind::ProposeChangeAgain,
+            69 => crate::api::error::ZafeErrorKind::QuoteChanged,
+            70 => crate::api::error::ZafeErrorKind::ServersDisagree,
+            71 => crate::api::error::ZafeErrorKind::OldBackup,
+            72 => crate::api::error::ZafeErrorKind::OldInvite,
+            73 => crate::api::error::ZafeErrorKind::OldVaultUnreadable,
+            74 => crate::api::error::ZafeErrorKind::ServerBusy,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -8151,131 +8248,135 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__members__member_change_invite_impl(port, ptr, rust_vec_len, data_len)
         }
         79 => wire__crate__api__members__member_changes_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__members__move_late_coins_impl(port, ptr, rust_vec_len, data_len),
-        84 => {
+        81 => {
+            wire__crate__api__vault_ops__money_out_on_chain_impl(port, ptr, rust_vec_len, data_len)
+        }
+        82 => wire__crate__api__members__move_late_coins_impl(port, ptr, rust_vec_len, data_len),
+        85 => {
             wire__crate__api__members__next_vault_material_impl(port, ptr, rust_vec_len, data_len)
         }
-        85 => wire__crate__api__link__notify_readers_moved_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__members__payments_at_the_old_address_impl(
+        86 => wire__crate__api__link__notify_readers_moved_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__members__payments_at_the_old_address_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__vault_ops__payments_before_member_changes_impl(
+        97 => wire__crate__api__vault_ops__payments_before_member_changes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        97 => {
+        98 => {
             wire__crate__api__members__preview_member_change_impl(port, ptr, rust_vec_len, data_len)
         }
-        98 => {
+        99 => {
             wire__crate__api__members__propose_member_change_impl(port, ptr, rust_vec_len, data_len)
         }
-        99 => wire__crate__api__vault_ops__propose_payment_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__vault_ops__propose_payment_as_quoted_impl(
+        100 => wire__crate__api__vault_ops__propose_payment_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__vault_ops__propose_payment_as_quoted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => wire__crate__api__vault_ops__propose_policy_change_impl(
+        102 => wire__crate__api__vault_ops__propose_policy_change_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        102 => wire__crate__api__members__put_member_change_away_impl(
+        103 => wire__crate__api__members__put_member_change_away_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        103 => wire__crate__api__vault_ops__quote_payment_impl(port, ptr, rust_vec_len, data_len),
-        104 => {
+        104 => wire__crate__api__vault_ops__quote_payment_impl(port, ptr, rust_vec_len, data_len),
+        105 => {
             wire__crate__api__vault_ops__quote_policy_change_impl(port, ptr, rust_vec_len, data_len)
         }
-        106 => wire__crate__api__members__ready_for_member_change_impl(
+        107 => wire__crate__api__members__ready_for_member_change_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        107 => {
+        108 => {
             wire__crate__api__vault_ops__received_payments_impl(port, ptr, rust_vec_len, data_len)
         }
-        108 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__vault_ops__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
-        110 => {
+        109 => wire__crate__api__vault__register_push_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__vault_ops__reject_proposal_impl(port, ptr, rust_vec_len, data_len),
+        111 => {
             wire__crate__api__relay_move__relay_move_notice_impl(port, ptr, rust_vec_len, data_len)
         }
-        111 => {
+        112 => {
             wire__crate__api__relay_move__relay_move_status_impl(port, ptr, rust_vec_len, data_len)
         }
-        112 => wire__crate__api__relay_log__reload_history_impl(port, ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__update__replace_app_image_impl(port, ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__vault_ops__review_proposal_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__link__revoke_pending_links_impl(port, ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__members__say_my_name_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__members__seat_in_effect_impl(port, ptr, rust_vec_len, data_len),
-        120 => {
+        113 => wire__crate__api__relay_log__reload_history_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__vault__renew_invite_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__update__replace_app_image_impl(port, ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__relay_log__restore_relay_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__vault_ops__review_proposal_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__link__revoke_pending_links_impl(port, ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__members__say_my_name_impl(port, ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__members__seat_in_effect_impl(port, ptr, rust_vec_len, data_len),
+        121 => {
             wire__crate__api__vault_ops__seat_since_height_impl(port, ptr, rust_vec_len, data_len)
         }
-        121 => wire__crate__api__linked__send_draft_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__vault_ops__send_proposal_impl(port, ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__vault_ops__sent_before_member_changes_impl(
+        122 => wire__crate__api__linked__send_draft_impl(port, ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__vault_ops__send_proposal_impl(port, ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__vault_ops__sent_before_member_changes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        124 => wire__crate__api__vault_ops__set_aside_transactions_impl(
+        125 => wire__crate__api__vault_ops__set_aside_transactions_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
-        129 => {
+        126 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__vault_ops__spent_txids_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
+        131 => {
             wire__crate__api__relay_move__start_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        132 => wire__crate__api__members__take_back_member_change_impl(
+        134 => wire__crate__api__members__take_back_member_change_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        134 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__vault_ops__unapproved_spend_details_impl(
+        136 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__vault_ops__unapproved_spend_details_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => {
+        142 => {
             wire__crate__api__vault_ops__unapproved_spends_impl(port, ptr, rust_vec_len, data_len)
         }
-        141 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
-        142 => {
+        143 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
+        144 => {
             wire__crate__api__linked__unlink_this_computer_impl(port, ptr, rust_vec_len, data_len)
         }
-        143 => {
+        145 => {
             wire__crate__api__update__update_checks_enabled_impl(port, ptr, rust_vec_len, data_len)
         }
-        144 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__vault_ops__vault_contact_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__vault_ops__vault_policy_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__vault_ops__vault_contact_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__vault_ops__vault_policy_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -8312,31 +8413,31 @@ fn pde_ffi_dispatcher_sync_impl(
         72 => wire__crate__api__linked__linked_vault_info_impl(ptr, rust_vec_len, data_len),
         73 => wire__crate__api__linked__linked_vault_summary_impl(ptr, rust_vec_len, data_len),
         80 => wire__crate__api__payments__memo_length_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__relay_move__move_share_text_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__linked__new_link_code_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__vault__nu7_activation_height_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__old_vault__old_invite_facts_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__old_vault__old_vault_facts_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__vault__parse_invite_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__link__parse_link_code_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__relay_move__parse_move_link_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__payments__parse_payment_request_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__payments__parse_zec_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__payments__payment_request_uri_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__members__read_join_invite_impl(ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
-        131 => {
+        83 => wire__crate__api__relay_move__move_share_text_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__linked__new_link_code_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__vault__nu7_activation_height_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__old_vault__old_invite_facts_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__old_vault__old_vault_facts_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__vault__parse_invite_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__link__parse_link_code_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__relay_move__parse_move_link_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__payments__parse_payment_request_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__payments__parse_zec_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__payments__payment_request_uri_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__members__read_join_invite_impl(ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
+        133 => {
             wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len)
         }
-        133 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__vault__vault_sizes_impl(ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__vault__vault_sizes_impl(ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9251,6 +9352,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::members::MemberChangeStage>
     for crate::api::members::MemberChangeStage
 {
     fn into_into_dart(self) -> crate::api::members::MemberChangeStage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::MoneyOut {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.txid.into_into_dart().into_dart(),
+            self.left_zat.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::MoneyOut
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::MoneyOut>
+    for crate::api::vault_ops::MoneyOut
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::MoneyOut {
         self
     }
 }
@@ -10659,65 +10781,66 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::LogCopyInvalid => 12.into_dart(),
             Self::RelayMembership => 13.into_dart(),
             Self::RelayLostVault => 14.into_dart(),
-            Self::Tls => 15.into_dart(),
-            Self::NetworkTimeout => 16.into_dart(),
-            Self::ServerBehind => 17.into_dart(),
-            Self::WrongNetwork => 18.into_dart(),
-            Self::TorConnecting => 19.into_dart(),
-            Self::TorFailed => 20.into_dart(),
-            Self::VaultNotOnRelay => 21.into_dart(),
-            Self::Other => 22.into_dart(),
-            Self::InviteExpired => 23.into_dart(),
-            Self::CreateTokenRefused => 24.into_dart(),
-            Self::VaultMoved => 25.into_dart(),
-            Self::MoveInProgress => 26.into_dart(),
-            Self::MoveNotFound => 27.into_dart(),
-            Self::MoveExpired => 28.into_dart(),
-            Self::MoveStale => 29.into_dart(),
-            Self::TwoMoves => 30.into_dart(),
-            Self::MoveCancelled => 31.into_dart(),
-            Self::MoveUnconfirmed => 32.into_dart(),
-            Self::MoveConflict => 33.into_dart(),
-            Self::WrongPassword => 34.into_dart(),
-            Self::LinkBadCode => 35.into_dart(),
-            Self::LinkExpired => 36.into_dart(),
-            Self::LinkOtherServer => 37.into_dart(),
-            Self::LinkContested => 38.into_dart(),
-            Self::LinkTaken => 39.into_dart(),
-            Self::LinkBadMaterial => 40.into_dart(),
-            Self::TooManyReaders => 41.into_dart(),
-            Self::Unlinked => 42.into_dart(),
-            Self::NotLinkedHere => 43.into_dart(),
-            Self::LinkedVaultMoved => 44.into_dart(),
-            Self::LinkedVaultChanged => 45.into_dart(),
-            Self::OnYourPhone => 46.into_dart(),
-            Self::NotAvailableYet => 47.into_dart(),
-            Self::BackupFirst => 48.into_dart(),
-            Self::OffTheClock => 49.into_dart(),
-            Self::PaymentRefused => 50.into_dart(),
-            Self::AlreadyApproved => 51.into_dart(),
-            Self::NotEnoughFunds => 52.into_dart(),
-            Self::PaymentOver => 53.into_dart(),
-            Self::BadChainData => 54.into_dart(),
-            Self::MembersChanging => 55.into_dart(),
-            Self::PaymentsInTheWay => 56.into_dart(),
-            Self::TooManyProposals => 57.into_dart(),
-            Self::MovedToNewMembers => 58.into_dart(),
-            Self::MemberChangeNotReady => 59.into_dart(),
-            Self::SaveNextVaultFirst => 60.into_dart(),
-            Self::WordsNotConfirmed => 61.into_dart(),
-            Self::PolicyChangePending => 62.into_dart(),
-            Self::StuckAmountChanged => 63.into_dart(),
-            Self::WordsDiffer => 64.into_dart(),
-            Self::TooFewOldKeys => 65.into_dart(),
-            Self::AskAMemberForVault => 66.into_dart(),
-            Self::ProposeChangeAgain => 67.into_dart(),
-            Self::QuoteChanged => 68.into_dart(),
-            Self::ServersDisagree => 69.into_dart(),
-            Self::OldBackup => 70.into_dart(),
-            Self::OldInvite => 71.into_dart(),
-            Self::OldVaultUnreadable => 72.into_dart(),
-            Self::ServerBusy => 73.into_dart(),
+            Self::RelayOtherAddress => 15.into_dart(),
+            Self::Tls => 16.into_dart(),
+            Self::NetworkTimeout => 17.into_dart(),
+            Self::ServerBehind => 18.into_dart(),
+            Self::WrongNetwork => 19.into_dart(),
+            Self::TorConnecting => 20.into_dart(),
+            Self::TorFailed => 21.into_dart(),
+            Self::VaultNotOnRelay => 22.into_dart(),
+            Self::Other => 23.into_dart(),
+            Self::InviteExpired => 24.into_dart(),
+            Self::CreateTokenRefused => 25.into_dart(),
+            Self::VaultMoved => 26.into_dart(),
+            Self::MoveInProgress => 27.into_dart(),
+            Self::MoveNotFound => 28.into_dart(),
+            Self::MoveExpired => 29.into_dart(),
+            Self::MoveStale => 30.into_dart(),
+            Self::TwoMoves => 31.into_dart(),
+            Self::MoveCancelled => 32.into_dart(),
+            Self::MoveUnconfirmed => 33.into_dart(),
+            Self::MoveConflict => 34.into_dart(),
+            Self::WrongPassword => 35.into_dart(),
+            Self::LinkBadCode => 36.into_dart(),
+            Self::LinkExpired => 37.into_dart(),
+            Self::LinkOtherServer => 38.into_dart(),
+            Self::LinkContested => 39.into_dart(),
+            Self::LinkTaken => 40.into_dart(),
+            Self::LinkBadMaterial => 41.into_dart(),
+            Self::TooManyReaders => 42.into_dart(),
+            Self::Unlinked => 43.into_dart(),
+            Self::NotLinkedHere => 44.into_dart(),
+            Self::LinkedVaultMoved => 45.into_dart(),
+            Self::LinkedVaultChanged => 46.into_dart(),
+            Self::OnYourPhone => 47.into_dart(),
+            Self::NotAvailableYet => 48.into_dart(),
+            Self::BackupFirst => 49.into_dart(),
+            Self::OffTheClock => 50.into_dart(),
+            Self::PaymentRefused => 51.into_dart(),
+            Self::AlreadyApproved => 52.into_dart(),
+            Self::NotEnoughFunds => 53.into_dart(),
+            Self::PaymentOver => 54.into_dart(),
+            Self::BadChainData => 55.into_dart(),
+            Self::MembersChanging => 56.into_dart(),
+            Self::PaymentsInTheWay => 57.into_dart(),
+            Self::TooManyProposals => 58.into_dart(),
+            Self::MovedToNewMembers => 59.into_dart(),
+            Self::MemberChangeNotReady => 60.into_dart(),
+            Self::SaveNextVaultFirst => 61.into_dart(),
+            Self::WordsNotConfirmed => 62.into_dart(),
+            Self::PolicyChangePending => 63.into_dart(),
+            Self::StuckAmountChanged => 64.into_dart(),
+            Self::WordsDiffer => 65.into_dart(),
+            Self::TooFewOldKeys => 66.into_dart(),
+            Self::AskAMemberForVault => 67.into_dart(),
+            Self::ProposeChangeAgain => 68.into_dart(),
+            Self::QuoteChanged => 69.into_dart(),
+            Self::ServersDisagree => 70.into_dart(),
+            Self::OldBackup => 71.into_dart(),
+            Self::OldInvite => 72.into_dart(),
+            Self::OldVaultUnreadable => 73.into_dart(),
+            Self::ServerBusy => 74.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11226,6 +11349,16 @@ impl SseEncode for Vec<crate::api::members::MemberChangeInfo> {
     }
 }
 
+impl SseEncode for Vec<crate::api::vault_ops::MoneyOut> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::vault_ops::MoneyOut>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::vault_ops::PastPayment> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11549,6 +11682,14 @@ impl SseEncode for crate::api::members::MemberChangeStage {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::vault_ops::MoneyOut {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.txid, serializer);
+        <u64>::sse_encode(self.left_zat, serializer);
     }
 }
 
@@ -12518,65 +12659,66 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::LogCopyInvalid => 12,
                 crate::api::error::ZafeErrorKind::RelayMembership => 13,
                 crate::api::error::ZafeErrorKind::RelayLostVault => 14,
-                crate::api::error::ZafeErrorKind::Tls => 15,
-                crate::api::error::ZafeErrorKind::NetworkTimeout => 16,
-                crate::api::error::ZafeErrorKind::ServerBehind => 17,
-                crate::api::error::ZafeErrorKind::WrongNetwork => 18,
-                crate::api::error::ZafeErrorKind::TorConnecting => 19,
-                crate::api::error::ZafeErrorKind::TorFailed => 20,
-                crate::api::error::ZafeErrorKind::VaultNotOnRelay => 21,
-                crate::api::error::ZafeErrorKind::Other => 22,
-                crate::api::error::ZafeErrorKind::InviteExpired => 23,
-                crate::api::error::ZafeErrorKind::CreateTokenRefused => 24,
-                crate::api::error::ZafeErrorKind::VaultMoved => 25,
-                crate::api::error::ZafeErrorKind::MoveInProgress => 26,
-                crate::api::error::ZafeErrorKind::MoveNotFound => 27,
-                crate::api::error::ZafeErrorKind::MoveExpired => 28,
-                crate::api::error::ZafeErrorKind::MoveStale => 29,
-                crate::api::error::ZafeErrorKind::TwoMoves => 30,
-                crate::api::error::ZafeErrorKind::MoveCancelled => 31,
-                crate::api::error::ZafeErrorKind::MoveUnconfirmed => 32,
-                crate::api::error::ZafeErrorKind::MoveConflict => 33,
-                crate::api::error::ZafeErrorKind::WrongPassword => 34,
-                crate::api::error::ZafeErrorKind::LinkBadCode => 35,
-                crate::api::error::ZafeErrorKind::LinkExpired => 36,
-                crate::api::error::ZafeErrorKind::LinkOtherServer => 37,
-                crate::api::error::ZafeErrorKind::LinkContested => 38,
-                crate::api::error::ZafeErrorKind::LinkTaken => 39,
-                crate::api::error::ZafeErrorKind::LinkBadMaterial => 40,
-                crate::api::error::ZafeErrorKind::TooManyReaders => 41,
-                crate::api::error::ZafeErrorKind::Unlinked => 42,
-                crate::api::error::ZafeErrorKind::NotLinkedHere => 43,
-                crate::api::error::ZafeErrorKind::LinkedVaultMoved => 44,
-                crate::api::error::ZafeErrorKind::LinkedVaultChanged => 45,
-                crate::api::error::ZafeErrorKind::OnYourPhone => 46,
-                crate::api::error::ZafeErrorKind::NotAvailableYet => 47,
-                crate::api::error::ZafeErrorKind::BackupFirst => 48,
-                crate::api::error::ZafeErrorKind::OffTheClock => 49,
-                crate::api::error::ZafeErrorKind::PaymentRefused => 50,
-                crate::api::error::ZafeErrorKind::AlreadyApproved => 51,
-                crate::api::error::ZafeErrorKind::NotEnoughFunds => 52,
-                crate::api::error::ZafeErrorKind::PaymentOver => 53,
-                crate::api::error::ZafeErrorKind::BadChainData => 54,
-                crate::api::error::ZafeErrorKind::MembersChanging => 55,
-                crate::api::error::ZafeErrorKind::PaymentsInTheWay => 56,
-                crate::api::error::ZafeErrorKind::TooManyProposals => 57,
-                crate::api::error::ZafeErrorKind::MovedToNewMembers => 58,
-                crate::api::error::ZafeErrorKind::MemberChangeNotReady => 59,
-                crate::api::error::ZafeErrorKind::SaveNextVaultFirst => 60,
-                crate::api::error::ZafeErrorKind::WordsNotConfirmed => 61,
-                crate::api::error::ZafeErrorKind::PolicyChangePending => 62,
-                crate::api::error::ZafeErrorKind::StuckAmountChanged => 63,
-                crate::api::error::ZafeErrorKind::WordsDiffer => 64,
-                crate::api::error::ZafeErrorKind::TooFewOldKeys => 65,
-                crate::api::error::ZafeErrorKind::AskAMemberForVault => 66,
-                crate::api::error::ZafeErrorKind::ProposeChangeAgain => 67,
-                crate::api::error::ZafeErrorKind::QuoteChanged => 68,
-                crate::api::error::ZafeErrorKind::ServersDisagree => 69,
-                crate::api::error::ZafeErrorKind::OldBackup => 70,
-                crate::api::error::ZafeErrorKind::OldInvite => 71,
-                crate::api::error::ZafeErrorKind::OldVaultUnreadable => 72,
-                crate::api::error::ZafeErrorKind::ServerBusy => 73,
+                crate::api::error::ZafeErrorKind::RelayOtherAddress => 15,
+                crate::api::error::ZafeErrorKind::Tls => 16,
+                crate::api::error::ZafeErrorKind::NetworkTimeout => 17,
+                crate::api::error::ZafeErrorKind::ServerBehind => 18,
+                crate::api::error::ZafeErrorKind::WrongNetwork => 19,
+                crate::api::error::ZafeErrorKind::TorConnecting => 20,
+                crate::api::error::ZafeErrorKind::TorFailed => 21,
+                crate::api::error::ZafeErrorKind::VaultNotOnRelay => 22,
+                crate::api::error::ZafeErrorKind::Other => 23,
+                crate::api::error::ZafeErrorKind::InviteExpired => 24,
+                crate::api::error::ZafeErrorKind::CreateTokenRefused => 25,
+                crate::api::error::ZafeErrorKind::VaultMoved => 26,
+                crate::api::error::ZafeErrorKind::MoveInProgress => 27,
+                crate::api::error::ZafeErrorKind::MoveNotFound => 28,
+                crate::api::error::ZafeErrorKind::MoveExpired => 29,
+                crate::api::error::ZafeErrorKind::MoveStale => 30,
+                crate::api::error::ZafeErrorKind::TwoMoves => 31,
+                crate::api::error::ZafeErrorKind::MoveCancelled => 32,
+                crate::api::error::ZafeErrorKind::MoveUnconfirmed => 33,
+                crate::api::error::ZafeErrorKind::MoveConflict => 34,
+                crate::api::error::ZafeErrorKind::WrongPassword => 35,
+                crate::api::error::ZafeErrorKind::LinkBadCode => 36,
+                crate::api::error::ZafeErrorKind::LinkExpired => 37,
+                crate::api::error::ZafeErrorKind::LinkOtherServer => 38,
+                crate::api::error::ZafeErrorKind::LinkContested => 39,
+                crate::api::error::ZafeErrorKind::LinkTaken => 40,
+                crate::api::error::ZafeErrorKind::LinkBadMaterial => 41,
+                crate::api::error::ZafeErrorKind::TooManyReaders => 42,
+                crate::api::error::ZafeErrorKind::Unlinked => 43,
+                crate::api::error::ZafeErrorKind::NotLinkedHere => 44,
+                crate::api::error::ZafeErrorKind::LinkedVaultMoved => 45,
+                crate::api::error::ZafeErrorKind::LinkedVaultChanged => 46,
+                crate::api::error::ZafeErrorKind::OnYourPhone => 47,
+                crate::api::error::ZafeErrorKind::NotAvailableYet => 48,
+                crate::api::error::ZafeErrorKind::BackupFirst => 49,
+                crate::api::error::ZafeErrorKind::OffTheClock => 50,
+                crate::api::error::ZafeErrorKind::PaymentRefused => 51,
+                crate::api::error::ZafeErrorKind::AlreadyApproved => 52,
+                crate::api::error::ZafeErrorKind::NotEnoughFunds => 53,
+                crate::api::error::ZafeErrorKind::PaymentOver => 54,
+                crate::api::error::ZafeErrorKind::BadChainData => 55,
+                crate::api::error::ZafeErrorKind::MembersChanging => 56,
+                crate::api::error::ZafeErrorKind::PaymentsInTheWay => 57,
+                crate::api::error::ZafeErrorKind::TooManyProposals => 58,
+                crate::api::error::ZafeErrorKind::MovedToNewMembers => 59,
+                crate::api::error::ZafeErrorKind::MemberChangeNotReady => 60,
+                crate::api::error::ZafeErrorKind::SaveNextVaultFirst => 61,
+                crate::api::error::ZafeErrorKind::WordsNotConfirmed => 62,
+                crate::api::error::ZafeErrorKind::PolicyChangePending => 63,
+                crate::api::error::ZafeErrorKind::StuckAmountChanged => 64,
+                crate::api::error::ZafeErrorKind::WordsDiffer => 65,
+                crate::api::error::ZafeErrorKind::TooFewOldKeys => 66,
+                crate::api::error::ZafeErrorKind::AskAMemberForVault => 67,
+                crate::api::error::ZafeErrorKind::ProposeChangeAgain => 68,
+                crate::api::error::ZafeErrorKind::QuoteChanged => 69,
+                crate::api::error::ZafeErrorKind::ServersDisagree => 70,
+                crate::api::error::ZafeErrorKind::OldBackup => 71,
+                crate::api::error::ZafeErrorKind::OldInvite => 72,
+                crate::api::error::ZafeErrorKind::OldVaultUnreadable => 73,
+                crate::api::error::ZafeErrorKind::ServerBusy => 74,
                 _ => {
                     unimplemented!("");
                 }

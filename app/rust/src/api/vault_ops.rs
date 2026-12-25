@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
@@ -729,6 +729,32 @@ pub fn unapproved_spends(
             txid: spend.id.to_string(),
             mined_height: spend.facts.height,
         })
+        .collect())
+}
+
+pub struct MoneyOut {
+    pub txid: String,
+    pub left_zat: u64,
+}
+
+pub fn money_out_on_chain(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<MoneyOut>, ZafeError> {
+    source.acting_seat()?.money_out_on_chain(&lightwalletd_url)
+}
+
+pub fn spent_txids(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<String>, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    let received: BTreeSet<TxId> = seen.received.iter().map(|coin| coin.id).collect();
+    Ok(seen
+        .on_chain
+        .iter()
+        .filter(|(id, _)| !received.contains(id))
+        .map(|(id, _)| id.to_string())
         .collect())
 }
 
