@@ -34,6 +34,8 @@ import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
+import '../home/server_trust.dart' show hiddenActivityProvider;
+import '../payments/payment_acts.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
@@ -88,7 +90,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       if (!await confirmUnlock(
         context,
         ref,
-        reason: 'Approve this payment. It can\'t be undone.',
+        reason: _approveReason(),
         action: 'Approve',
       )) {
         throw const ActionCancelled();
@@ -107,6 +109,16 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     } finally {
       _voting = false;
     }
+  }
+
+  String _approveReason() {
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    return p == null
+        ? 'Approve this payment'
+        : [
+            'Approve this payment.',
+            ?approveAct(p, clock: ref.read(chainClockProvider)).line,
+          ].join(' ');
   }
 
   void _afterApprove() {
@@ -302,6 +314,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         input(),
         review: review.value,
         policy: ref.watch(policyProvider).value?.now,
+        counted: ref.watch(policyProvider).value?.countedZat,
         isMoving:
             !_holdRequest &&
             ref.watch(
@@ -329,7 +342,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               act: () => _cancelPayment('Cancel'),
             )
           : null;
-      final note = model.note == null ? null : PageNote(model.note!);
+      final noteText = large ? model.shortNote : model.note;
+      final note = noteText == null ? null : PageNote(noteText);
       return ZafeScreen(
         title: 'Payment request',
         pinAtLargeText: true,
@@ -341,6 +355,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             if (asks) ...[
               ActionButton(
                 label: model.approveLabel,
+                variant: ref.watch(hiddenActivityProvider) == null
+                    ? AppButtonVariant.primary
+                    : AppButtonVariant.secondary,
                 icon: AppIcons.check,
                 doneLabel: 'Approved',
                 enabled: model.canApprove || _holdRequest,
@@ -364,9 +381,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                   Expanded(flex: 3, child: cancel),
                 ],
               ),
-            if (!large && note != null) ...[
+            if (note != null) ...[const SizedBox(height: AppSpacing.xs), note],
+            if (large && cancel != null && asks) ...[
               const SizedBox(height: AppSpacing.xs),
-              note,
+              cancel,
             ],
           ],
         ),
@@ -376,13 +394,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             const SizedBox(height: AppSpacing.s),
           ],
           PaymentRequestBody(input: input(), model: model),
-          if (large) ...[
-            if (note != null) ...[const SizedBox(height: AppSpacing.s), note],
-            if (cancel != null && asks) ...[
-              const SizedBox(height: AppSpacing.s),
-              cancel,
-            ],
-          ],
         ],
       );
     }
@@ -435,7 +446,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   Future<bool> _askCancel() {
     final vault = ref.read(vaultProvider);
     final p = ref.read(proposalsProvider).byId(widget.id);
-    final alone = p == null || p.oneMemberCancels;
     final isOld = p?.isAtTheOldAddress ?? false;
     final rest = [
       for (final m in vault.summary!.members)
@@ -452,9 +462,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
-        alone
-            ? 'It can still go out until the cancel confirms.'
-            : 'The cancel needs ${vault.summary!.threshold} approvals. Until then this payment can still be sent.',
+        if (p != null) cancelWarning(p, vault.myKeyHex),
       ].join(' '),
     );
   }
@@ -706,6 +714,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       ];
     }
     return [
+      if (model.approvalsWorkUntil case final day?) ...[
+        PageNote(stillSendsLine(p, day)),
+        const SizedBox(height: AppSpacing.xs),
+      ],
       if (model.note case final note?) ...[
         PageNote(note),
         const SizedBox(height: AppSpacing.s),

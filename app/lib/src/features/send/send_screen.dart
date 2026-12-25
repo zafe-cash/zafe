@@ -649,6 +649,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final memoLen = rust.memoLength(memo: _sentMemo);
     final clock = ref.watch(chainClockProvider);
     final policy = ref.watch(policyProvider).value?.now;
+    final counted = ref.watch(policyProvider).value?.countedZat ?? BigInt.zero;
     final waitsAt = tooMuch ? null : _typedQuote?.sendsAtHeight;
     final label = tooMuch
         ? 'Not enough $kZcashDefaultCurrencyTicker'
@@ -683,6 +684,17 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   ref.watch(privacyModeProvider)
                       ? kRestLocked
                       : _heldLine(clock) ?? kRestLocked,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.text.secondary,
+                  ),
+                ),
+              ],
+              if (policy != null &&
+                  waitsAt == null &&
+                  !ref.watch(privacyModeProvider)) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  limitLeft(policy, counted + _addedTotal),
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -758,7 +770,14 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             ),
                             if (policy != null) ...[
                               const SizedBox(height: AppSpacing.xs),
-                              PageNote(policyLine(policy)),
+                              PageNote(
+                                limitReason(
+                                  _addedTotal + amount!,
+                                  counted,
+                                  policy,
+                                  fallback: policyLine(policy),
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -973,6 +992,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final fee = _feeOf(payments);
     final clock = ref.watch(chainClockProvider);
     final policy = ref.watch(policyProvider).value?.now;
+    final counted = ref.watch(policyProvider).value?.countedZat ?? BigInt.zero;
     final proposals = ref.watch(proposalsProvider).items;
     rust.ProposalInfo? known(String id) {
       for (final p in proposals) {
@@ -1132,8 +1152,14 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                           ? 'Waits before it goes out'
                                           : 'Waits until ${clock.day(at)}',
                                       body: [
-                                        if (policy != null) policyLine(policy),
-                                        'Any signer can cancel.',
+                                        if (policy != null)
+                                          limitReason(
+                                            total,
+                                            counted,
+                                            policy,
+                                            fallback: policyLine(policy),
+                                          ),
+                                        '$kAnyCanCancel $kCancelTakes',
                                       ].join(' '),
                                     ),
                                   ),

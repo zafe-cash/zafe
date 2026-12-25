@@ -22,6 +22,7 @@ import 'package:zafe/src/providers/seen_cancels_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
+import 'package:zafe/src/core/storage/member_names.dart' show SignerNames;
 import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
@@ -356,6 +357,7 @@ List<Override> vaultOverrides({
   rust.ChainClockInfo? serverClock,
   rust.ContactInfo? contact,
   Set<String> backups = const {},
+  SignerNames? signerNames,
   rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
   sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
@@ -378,7 +380,7 @@ List<Override> vaultOverrides({
           ..holdPropose = holdPropose,
   ),
   privacyModeProvider.overrideWith(() => FakePrivacy(hideAmounts)),
-  signerNamesProvider.overrideWithValue(names),
+  signerNamesProvider.overrideWithValue(signerNames ?? names),
   endpointsProvider.overrideWith(FakeEndpoints.new),
   deviceAuthProvider.overrideWithValue(
     DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock, hold: holdUnlock)),

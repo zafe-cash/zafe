@@ -133,16 +133,6 @@ class PaymentPageBody extends ConsumerWidget {
         DetailRow(label: 'Block', value: '${facts.minedHeight}'),
         DetailRow(label: 'Confirmations', value: '${facts.confirmations}'),
       ],
-      if (model.approvalsWorkUntil case final day?)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-          child: Text(
-            'Someone with these approvals could still send it from another app until $day.',
-            style: AppTypography.bodySmall.copyWith(
-              color: context.colors.text.secondary,
-            ),
-          ),
-        ),
       if (txid != null) TxIdRow(txid: txid),
     ];
     final alert = switch (model.alert) {

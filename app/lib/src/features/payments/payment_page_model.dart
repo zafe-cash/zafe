@@ -221,12 +221,53 @@ class PaymentPageInput {
 }
 
 const kWontSend = 'Zafe won\'t send it.';
+const kAnyCanCancel = 'Any signer can cancel.';
+const kCancelTakes = 'It takes a few minutes and a connection.';
+const kFromBeforeCanCancel = 'Any signer from before the change can cancel.';
 
 String? _approvalsWorkUntil(PaymentPageInput input) {
   final p = input.proposal;
-  if (p.approvals.isEmpty) return null;
+  if (p.approvals.isEmpty || p.threshold - p.approvals.length > 1) return null;
   final day = input.day(p.expiryHeight);
   return day.isEmpty ? null : day;
+}
+
+String stillSendsLine(rust.ProposalInfo p, String day) {
+  final risk = p.approvals.length < p.threshold
+      ? 'If another signer approves it in other software, it can still go out until $day.'
+      : 'Other software can still send it until $day.';
+  final ends =
+      p.oneMemberCancels &&
+      (p.stage == rust.ProposalStage.rejected ||
+          p.stage == rust.ProposalStage.notApproved);
+  return ends ? '$risk ${cancelLabel(p)} ends that.' : risk;
+}
+
+String cancelWarning(rust.ProposalInfo p, String? me) {
+  if (!p.oneMemberCancels) {
+    return 'The cancel needs ${p.threshold} approvals. Until then this payment can still be sent.';
+  }
+  final missing = p.threshold - {...p.approvals, ?me}.length;
+  return missing <= 0
+      ? 'It can still go out until the cancel confirms. That takes a few minutes and a connection.'
+      : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s phone signs it' : '$missing more signers\' phones sign it'}.';
+}
+
+String _howItGoesOut(PaymentPageInput input) {
+  final last = input.day(input.proposal.expiryHeight);
+  return last.isEmpty
+      ? 'A signer\'s phone sends it.'
+      : 'A signer\'s phone sends it. If none has, open Zafe before $last.';
+}
+
+String? _callBefore(PaymentPageInput input, List<String> rest) {
+  if (rest.isEmpty) return null;
+  final clock = input.clock;
+  final at = input.proposal.sendsAtHeight;
+  final day = clock == null || at == null || clock.height >= at
+      ? ''
+      : input.day(at);
+  return 'Call ${nameSome(rest)} to open Zafe${day.isEmpty ? '' : ' before $day'}.';
 }
 
 const _slowCancel = Duration(days: 1);
@@ -244,9 +285,7 @@ DateTime? _slowSince(PaymentPageInput input) {
 
 String _canStillGoOut(PaymentPageInput input) {
   final p = input.proposal;
-  if (p.approvals.length < p.threshold) {
-    return 'It has ${p.approvals.length} of the ${p.threshold} approvals it needs to go out.';
-  }
+  if (p.approvals.length < p.threshold) return kWontSend;
   final day = input.day(input.proposal.sendsAtHeight);
   return day.isEmpty ? 'It can still go out.' : 'It can still go out $day.';
 }
@@ -295,6 +334,8 @@ List<PageButton> _again(PageButtonStyle style) => [
 
 String? _againNote(PaymentPageInput input) => switch (input.replacesOld) {
   true => kReplacesNote,
+  false when input.proposal.approvals.length < input.proposal.threshold =>
+    'A new one doesn\'t replace it.',
   false when input.day(input.proposal.expiryHeight).isNotEmpty =>
     'The old one can still go out until ${input.day(input.proposal.expiryHeight)}.',
   _ => null,
@@ -335,8 +376,8 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
       buttons: cancel,
     ),
     rust.ProposalStage.waiting => model.copyWith(
-      nextBody:
-          '$kPaysFromOldAddress Any signer from before the change can cancel.',
+      nextBody: '$kPaysFromOldAddress ${model.nextBody}',
+      note: '$kFromBeforeCanCancel $kCancelTakes',
     ),
     rust.ProposalStage.cancelling => model.copyWith(
       nextBody: '${model.nextBody} $kPaysFromOldAddress',
@@ -531,7 +572,8 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       return PaymentPageModel(
         title: 'Waiting',
         nextTitle: day.isEmpty ? 'Waiting to go out' : 'Goes out $day',
-        nextBody: 'Any signer can cancel.',
+        nextBody: _howItGoesOut(input),
+        note: failed == null ? '$kAnyCanCancel $kCancelTakes' : null,
         ring: _waitShare(input) ?? 0,
         alert: failed == null
             ? null
@@ -562,11 +604,17 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
               : rest.isEmpty || rest.length > 3
               ? 'Waiting for another signer\'s phone'
               : 'Waiting for ${possessiveOr(rest)} phone',
-          nextBody:
-              '${p.threshold - p.cancelSigners.length > 1 ? 'They sign by themselves' : 'It signs by itself'}${slow == null ? ', usually within 15 minutes' : ' once Zafe runs there. The cancel was asked ${dayOf(slow)}'}. ${_canStillGoOut(input)}',
+          nextBody: [
+            _canStillGoOut(input),
+            'The cancel isn\'t final until Zafe runs there.',
+            if (slow != null) 'It was asked ${dayOf(slow)}.',
+          ].join(' '),
           icon: AppIcons.renew,
           note: [
-            if (slow == null) 'Tell them only if it takes longer.',
+            if (slow == null)
+              'Zafe checks by itself. Tell them only if it takes longer.'
+            else
+              ?_callBefore(input, rest),
             if (p.isMine) 'You can propose it again once the cancel confirms.',
           ].join(' '),
           buttons: [
@@ -827,6 +875,7 @@ class RequestModel {
     this.waitLine,
     this.canCancel = false,
     this.note,
+    this.shortNote,
     this.newPayees = const {},
     this.firstLine,
     this.paidBefore,
@@ -845,6 +894,7 @@ class RequestModel {
   final String? waitLine;
   final bool canCancel;
   final String? note;
+  final String? shortNote;
   final Set<String> newPayees;
   final String? firstLine;
 
@@ -980,6 +1030,27 @@ String feeText(BigInt zat) =>
 String policyLine(SpendingPolicy policy) =>
     'Over ${zecText(policy.limitZat)} in ${daysText(policy.periodDays)}.';
 
+String limitReason(
+  BigInt amount,
+  BigInt counted,
+  SpendingPolicy? policy, {
+  required String fallback,
+}) {
+  if (policy == null ||
+      amount > policy.limitZat ||
+      amount + counted <= policy.limitZat) {
+    return fallback;
+  }
+  return 'With ${zecText(counted)} already counted, this is ${zecText(amount + counted)}. $fallback';
+}
+
+String limitLeft(SpendingPolicy policy, BigInt counted) {
+  final left = policy.limitZat - counted;
+  return left <= BigInt.zero
+      ? 'The spending limit is used up. A payment now waits.'
+      : '${zecText(left)} left of the ${zecText(policy.limitZat)} limit';
+}
+
 String daysText(int days) => days == 1 ? '1 day' : '$days days';
 
 String? _firstLine(PaymentPageInput input, Set<String> newPayees) {
@@ -1000,6 +1071,7 @@ RequestModel requestModel(
   PaymentPageInput input, {
   required rust.ReviewInfo? review,
   SpendingPolicy? policy,
+  BigInt? counted,
   bool isMoving = false,
 }) {
   final p = input.proposal;
@@ -1012,7 +1084,14 @@ RequestModel requestModel(
       : day.isEmpty
       ? 'Waits before it goes out'
       : 'Waits until $day';
-  final waitLine = waits && policy != null ? policyLine(policy) : null;
+  final waitLine = waits && policy != null
+      ? limitReason(
+          p.totalZat,
+          counted ?? BigInt.zero,
+          policy,
+          fallback: policyLine(policy),
+        )
+      : null;
   final newPayees = {
     for (final payment in p.payments)
       if (firstPaymentTo(payment.address, input.all, input.earlier))
@@ -1027,7 +1106,12 @@ RequestModel requestModel(
       ? null
       : p.oneMemberCancels
       ? 'Decline is your vote. ${undecided.length == 1 ? undecided.single : 'The others'} can still send it.'
-      : 'If you decline, ${joinOr(undecided)} can still approve it.';
+      : 'If you decline, ${nameSome(undecided)} can still approve it.';
+  final shortNote = note == null
+      ? null
+      : p.oneMemberCancels
+      ? 'Declining won\'t stop it.'
+      : note;
   RequestModel of(
     RequestKind kind, {
     String? pill,
@@ -1045,6 +1129,9 @@ RequestModel requestModel(
     note: kind == RequestKind.over || kind == RequestKind.dontApprove
         ? null
         : note,
+    shortNote: kind == RequestKind.over || kind == RequestKind.dontApprove
+        ? null
+        : shortNote,
     newPayees: newPayees,
     firstLine: _firstLine(input, newPayees),
     paidBefore: _paidBeforeLine(input),

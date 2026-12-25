@@ -15,6 +15,55 @@ void main() {
   final by = 'today, around\u00a010:00';
   final until = dayOf(expires);
 
+  test('software elsewhere is named only one approval short', () {
+    pageFor(List<String> approvals) => paymentPage(
+      inputOf(
+        pay(
+          'a',
+          waits: false,
+          approvals: approvals,
+          threshold: 3,
+          stage: rust.ProposalStage.rejected,
+        ),
+      ),
+    );
+    expect(pageFor([maya]).approvalsWorkUntil, isNull);
+    expect(pageFor([maya, ravi]).approvalsWorkUntil, isNotNull);
+    expect(
+      stillSendsLine(pay('a', approvals: [maya]), 'Friday'),
+      startsWith('If another signer approves it in other software'),
+    );
+    expect(
+      stillSendsLine(pay('a', approvals: [maya, ravi]), 'Friday'),
+      'Other software can still send it until Friday.',
+    );
+  });
+
+  test('a cancel says what it still needs', () {
+    String warning(List<String> approvals, int threshold) =>
+        cancelWarning(pay('a', approvals: approvals, threshold: threshold), me);
+    expect(warning([maya, me], 2), startsWith('It can still go out until'));
+    expect(warning([maya], 2), startsWith('It can still go out until'));
+    expect(
+      warning([maya], 3),
+      'Zafe won\'t send it. The cancel isn\'t final until another signer\'s phone signs it.',
+    );
+    expect(warning([], 3), contains('until 2 more signers\' phones sign it.'));
+  });
+
+  test('the limit adds up what was already counted', () {
+    String reason(num amount, num counted) => limitReason(
+      zat(amount),
+      zat(counted),
+      policy50,
+      fallback: policyLine(policy50),
+    ).replaceAll('\u00a0', ' ');
+    expect(reason(40, 18.5), contains('already counted, this is 58.5'));
+    expect(reason(80, 18.5), startsWith('Over 50'));
+    expect(limitLeft(policy50, zat(18.5)), startsWith('31.5'));
+    expect(limitLeft(policy50, zat(50)), contains('used up'));
+  });
+
   test('dates are days, with the hour only in the last 24 hours', () {
     final clock = clockAt();
     expect(clock.day(heightAt(goesOut)), out);
@@ -139,7 +188,7 @@ void main() {
     ]);
     expect(
       paymentPage(inputOf(p, replacesOld: false)).note,
-      'The old one can still go out until $until.',
+      'A new one doesn\'t replace it.',
     );
     expect(paymentPage(inputOf(p)).note, isNull);
   });
@@ -171,7 +220,11 @@ void main() {
     );
     expect(m.title, 'Waiting');
     expect(m.nextTitle, 'Goes out $out');
-    expect(m.nextBody, 'Any signer can cancel.');
+    expect(
+      m.nextBody,
+      'A signer\'s phone sends it. If none has, open Zafe before $until.',
+    );
+    expect(m.note, '$kAnyCanCancel $kCancelTakes');
     expect(m.ring, isNotNull);
     expect(m.buttons, const [PageButton(PageAct.cancel, _quiet)]);
   });
@@ -204,9 +257,9 @@ void main() {
     expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
     expect(
       mine.nextBody,
-      'It signs by itself, usually within 15 minutes. It has 1 of the 2 approvals it needs to go out.',
+      'Zafe won\'t send it. The cancel isn\'t final until Zafe runs there.',
     );
-    expect(mine.note, startsWith('Tell them only if it takes longer.'));
+    expect(mine.note, startsWith('Zafe checks by itself. Tell them only'));
     expect(mine.note, isNot(contains('only one of the two')));
     expect(mine.buttons, const [
       PageButton(PageAct.tellThem, _quiet),
@@ -359,7 +412,7 @@ void main() {
         ),
       ),
     );
-    expect(m.nextBody, contains('The cancel was asked ${dayOf(asked)}.'));
+    expect(m.nextBody, contains('It was asked ${dayOf(asked)}.'));
     expect(m.nextBody, isNot(contains('15 minutes')));
     expect(m.nextBody, isNot(contains('can still go out')));
   });
@@ -483,7 +536,7 @@ void main() {
     expect(m.alert!.title, 'Money left without approval in Zafe');
     expect(
       m.alert!.body,
-      '100 TAZ left Dec\u00a023, 14:31, so this payment can\'t go out. Ask Maya and Ravi now.',
+      '100 TAZ left Dec\u00a023, 14:31, so this payment can\'t go out. Call Maya and Ravi now.',
     );
     expect(m.alert!.isFirst && m.alert!.isUrgent, isTrue);
     expect(m.buttons, isEmpty);

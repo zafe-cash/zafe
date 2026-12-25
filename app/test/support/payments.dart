@@ -80,6 +80,7 @@ rust.ProposalInfo pay(
   num holds = 100,
   List<rust.PaymentInfo>? payments,
   int? mayGoOutUntil,
+  int threshold = 2,
 }) => rust.ProposalInfo(
   mayGoOutUntilHeight: mayGoOutUntil,
   id: id,
@@ -97,7 +98,7 @@ rust.ProposalInfo pay(
       : rejections.contains(me)
       ? rust.MyVote.rejected
       : rust.MyVote.none,
-  threshold: 2,
+  threshold: threshold,
   rejectionThreshold: 2,
   createdAt: secs(proposedAt),
   txid: txid,

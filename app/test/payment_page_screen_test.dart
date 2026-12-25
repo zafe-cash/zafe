@@ -117,6 +117,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Cancel for everyone'));
+    await tester.pump();
     await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
     for (final label in ['Cancel for everyone', 'Keep it']) {
@@ -219,6 +221,26 @@ void main() {
     await tester.tap(find.text('Approve and send'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve r1']);
+  });
+
+  testWidgets('what Decline does and Cancel show without scrolling at 2.0', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      pay('a1', approvals: [maya]),
+      size: const Size(360, 640),
+      textScale: 2,
+    );
+    await settleTaps(tester);
+    for (final text in [
+      'Decline',
+      'Declining won\'t stop it.',
+      'Cancel for everyone',
+    ]) {
+      expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+      expect(tester.getRect(find.text(text)).bottom, lessThanOrEqualTo(640));
+    }
   });
 
   testWidgets('a request that waits says until when and why', (tester) async {
