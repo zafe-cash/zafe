@@ -316,6 +316,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   bool _filling = false;
   String? _fillProblem;
+  bool _fillPart = false;
+
+  static const _fillPartWords =
+      'The most one payment can carry. Use Send all again for the rest.';
 
   bool get _canSendAll =>
       ref.read(vaultProvider).canSign &&
@@ -331,13 +335,16 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     setState(() {
       _filling = true;
       _fillProblem = null;
+      _fillPart = false;
     });
     BigInt? all;
+    var part = false;
     String? problem;
     try {
       all = await ref
           .read(proposalsProvider.notifier)
           .largestPayment(others: others, address: address);
+      part = await _leavesSome(others, address, all);
     } catch (e) {
       problem =
           e is ZafeError &&
@@ -361,8 +368,25 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         return;
       }
       _fillProblem = problem;
+      _fillPart = part;
       if (all != null) _amount.text = zecDecimal(all);
     });
+  }
+
+  Future<bool> _leavesSome(
+    List<rust.PaymentInput> others,
+    String address,
+    BigInt amount,
+  ) async {
+    try {
+      final fee = await ref.read(proposalsProvider.notifier).estimateFee([
+        ...others,
+        rust.PaymentInput(address: address, amountZat: amount, memo: ''),
+      ]);
+      return _spendable > _addedTotal + amount + fee;
+    } catch (_) {
+      return false;
+    }
   }
 
   String get _title => switch (_step) {
@@ -623,6 +647,15 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   ),
                 ),
               ],
+              if (_fillPart) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _fillPartWords,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.text.secondary,
+                  ),
+                ),
+              ],
               if (_confirming > BigInt.zero) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
@@ -656,7 +689,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                               maxLength: 17,
                             ),
                           ],
-                          onChanged: (_) => setState(() => _fillProblem = null),
+                          onChanged: (_) => setState(() {
+                            _fillProblem = null;
+                            _fillPart = false;
+                          }),
                           textAlign: TextAlign.end,
                           cursorColor: colors.text.accent,
                           style: AppTypography.hero.copyWith(

@@ -69,8 +69,10 @@ who has finished. Ask the groups we know.
 - A single received payment of 0.00001 ZEC or less costs more to send than it is worth. The balance
   leaves it out.
 - Money in a waiting payment, or still confirming, needs a second Send all.
-- Send all was proved and mined with 30 received payments in one go, on a PC. Larger counts and phones
-  aren't measured: if it fails or takes too long, send the balance in parts.
+- One payment uses at most 50 received payments (`MAX_NOTES_PER_PAYMENT`). Proving takes about 15 MB for
+  each: 250 ran out of memory at 3.3 GB on a PC. Send all fills in the oldest
+  50 and says to use it again. On the test chain 60 payments went out as 50, then an exact offer for the
+  last 10; 50 took 102 s on a busy PC. Not measured on a real phone.
 - Money held by a cancelled payment that could still be sent comes back as change and needs a second
   Send all.
 - A vault without enough reachable members can't pay. Restoring backups and moving seats still work,

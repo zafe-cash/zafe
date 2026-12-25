@@ -273,7 +273,7 @@ impl From<WalletError> for ZafeError {
             }
             WalletError::AppOutdated(_) => ZafeErrorKind::UpdateRequired,
             WalletError::Db(_) | WalletError::WrongKey => ZafeErrorKind::WalletDatabase,
-            WalletError::Payment(_) => ZafeErrorKind::InvalidInput,
+            WalletError::Payment(_) | WalletError::TooManyNotes => ZafeErrorKind::InvalidInput,
             WalletError::FundsReserved => ZafeErrorKind::FundsReserved,
             WalletError::Proposal(m) if m.contains("InsufficientFunds") => {
                 ZafeErrorKind::InsufficientFunds
@@ -294,5 +294,21 @@ impl From<anyhow::Error> for ZafeError {
             Ok(w) => w.into(),
             Err(e) => Self::new(ZafeErrorKind::Other, format!("{e:#}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_payment_from_too_many_notes_says_what_to_do() {
+        let e: ZafeError = NodeError::Wallet(WalletError::TooManyNotes).into();
+        assert!(matches!(e.kind, ZafeErrorKind::InvalidInput));
+        assert!(
+            e.message.ends_with("Send part of it first"),
+            "{}",
+            e.message
+        );
     }
 }

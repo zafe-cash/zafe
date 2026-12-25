@@ -140,6 +140,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('1.23454789'), findsOneWidget);
+    expect(find.textContaining('again for the rest'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Finish & review'));
     await tester.pump(const Duration(seconds: 1));
@@ -201,6 +202,24 @@ void main() {
       expect(find.text(words), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a payment that can\'t carry it all says to go again', (
+    tester,
+  ) async {
+    await _open(tester, answer: () async => BigInt.from(50000000));
+    await tester.tap(find.text('Send all'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    final again = find.text(
+      'The most one payment can carry. Use Send all again for the rest.',
+    );
+    expect(find.text('0.5'), findsOneWidget);
+    expect(again, findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '0.4');
+    await tester.pump();
+    expect(again, findsNothing);
   });
 
   testWidgets('a linked computer has no Send all', (tester) async {

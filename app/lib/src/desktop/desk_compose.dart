@@ -210,6 +210,7 @@ extension _DeskCompose on _SendScreenState {
                             ],
                             onChanged: (_) {
                               _fillProblem = null;
+                              _fillPart = false;
                               _deskRefresh();
                             },
                             cursorColor: d.brandText,
@@ -240,6 +241,11 @@ extension _DeskCompose on _SendScreenState {
                             text: _fillProblem!,
                             color: d.destructiveText,
                             icon: DeskIcons.warn,
+                          )
+                        : _fillPart
+                        ? _DeskLine(
+                            text: _SendScreenState._fillPartWords,
+                            color: d.muted,
                           )
                         : tooMuch
                         ? _DeskLine(

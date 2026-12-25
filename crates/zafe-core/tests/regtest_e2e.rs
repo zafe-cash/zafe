@@ -6,11 +6,16 @@ use orchard::{
 };
 use pczt::roles::{prover::Prover, tx_extractor::TransactionExtractor};
 use rand::{rngs::StdRng, SeedableRng};
+use reddsa::frost::redpallas::Identifier;
 use zafe_core::{
+    keygen::KeygenOutput,
     session::{Leader, Member, MemoryNonceStore},
     tx,
     verify::{verify_pczt, Expectations, Payment},
-    wallet::{connect, regtest_network, NoteHold, PaymentRequest, VaultWallet, WalletKey},
+    wallet::{
+        connect, regtest_network, Client, NoteHold, PaymentRequest, VaultWallet, WalletError,
+        WalletKey, MAX_NOTES_PER_PAYMENT,
+    },
 };
 use zcash_client_backend::proto::service::RawTransaction;
 use zcash_keys::{address::UnifiedAddress, keys::UnifiedFullViewingKey};
@@ -68,6 +73,30 @@ impl Regtest {
             "faucet failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+
+    fn send_notes(&self, address: &str, notes: usize, zec: &str) {
+        let ths = std::env::var("THS").unwrap_or_else(|_| "ths".into());
+        let mut left = notes;
+        while left > 0 {
+            let batch = left.min(50);
+            let more: String = (1..batch)
+                .map(|i| format!("&address.{i}={address}&amount.{i}={zec}"))
+                .collect();
+            let uri = format!("zcash:{address}?amount={zec}{more}");
+            let out = Command::new(&ths)
+                .args(["--name", self.name, "wallet", "send", "--from", "1"])
+                .args(["--uri", &uri])
+                .output()
+                .expect("run ths wallet send");
+            assert!(
+                out.status.success(),
+                "send failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            self.mine(6);
+            left -= batch;
+        }
     }
 
     fn mine(&self, blocks: u32) {
@@ -475,6 +504,68 @@ fn tempdir() -> PathBuf {
     dir
 }
 
+async fn sign_and_send(
+    client: &mut Client,
+    members: [&(Identifier, KeygenOutput); 2],
+    pczt: pczt::Pczt,
+    expected: &Expectations,
+    id: [u8; 16],
+) -> usize {
+    let mut rng = StdRng::from_entropy();
+    let vault_fvk = members[0].1.vault_keys.fvk().clone();
+    let verified = verify_pczt(&pczt, &vault_fvk, expected).unwrap();
+    let mut leader = Leader::new(id, &pczt, &verified, 2).unwrap();
+    let mut stores = [MemoryNonceStore::default(), MemoryNonceStore::default()];
+    let member = |i: usize| Member {
+        identifier: members[i].0,
+        key_package: &members[i].1.key_package,
+        vault_fvk: members[i].1.vault_keys.fvk(),
+    };
+    for (i, store) in stores.iter_mut().enumerate() {
+        let (approval, _) = member(i)
+            .approve(id, &pczt, expected, store, &mut rng)
+            .unwrap();
+        assert!(leader.add_approval(approval));
+    }
+    let request = leader.request(&[members[0].0, members[1].0]).unwrap();
+    let mut shares = BTreeMap::new();
+    for (i, store) in stores.iter_mut().enumerate() {
+        shares.insert(
+            members[i].0,
+            member(i).sign(&request, &pczt, expected, store).unwrap(),
+        );
+    }
+    let signatures = leader
+        .aggregate(&request, &shares, &members[0].1.public_key_package)
+        .unwrap();
+    let signed = tx::apply_signatures(pczt, &signatures).unwrap();
+    let proved = Prover::new(signed)
+        .unwrap()
+        .create_ironwood_proof(
+            zafe_core::zrng::zrng(),
+            &ProvingKey::build(OrchardCircuitVersion::PostNu6_3),
+        )
+        .unwrap()
+        .finish();
+    let transaction = TransactionExtractor::new(proved)
+        .with_orchard(&VerifyingKey::build(OrchardCircuitVersion::PostNu6_3))
+        .extract(zafe_core::zrng::zrng())
+        .expect("valid transaction");
+    let mut raw = Vec::new();
+    transaction.write(&mut raw).unwrap();
+    let size = raw.len();
+    let reply = client
+        .send_transaction(RawTransaction {
+            data: raw,
+            height: 0,
+        })
+        .await
+        .expect("send")
+        .into_inner();
+    assert_eq!(reply.error_code, 0, "{}", reply.error_message);
+    size
+}
+
 #[tokio::test]
 #[ignore = "needs ths; starts its own chain"]
 async fn send_all_empties_a_vault_with_many_notes_and_dust() {
@@ -497,7 +588,7 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
     };
     let vault_ua = encode(&vault_fvk);
 
-    let chain = Regtest::start("zafe-empty", 30900);
+    let chain = Regtest::start("zafe-empty", 31700);
     for _ in 0..NOTES {
         chain.send_note(&vault_ua, "0.01");
     }
@@ -672,55 +763,19 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
         assert_eq!(verified.change_total_zat, 0);
     }
 
-    let id = [2u8; 16];
-    let mut leader = Leader::new(id, &pczt, &verified, 2).unwrap();
-    let mut stores = [MemoryNonceStore::default(), MemoryNonceStore::default()];
-    let member = |i: usize| Member {
-        identifier: members[i].0,
-        key_package: &members[i].1.key_package,
-        vault_fvk: members[i].1.vault_keys.fvk(),
-    };
-    for (i, store) in stores.iter_mut().enumerate() {
-        let (approval, _) = member(i)
-            .approve(id, &pczt, &expected, store, &mut rng)
-            .unwrap();
-        assert!(leader.add_approval(approval));
-    }
-    let request = leader.request(&[members[0].0, members[1].0]).unwrap();
-    let mut shares = BTreeMap::new();
-    for (i, store) in stores.iter_mut().enumerate() {
-        shares.insert(
-            members[i].0,
-            member(i).sign(&request, &pczt, &expected, store).unwrap(),
-        );
-    }
-    let signatures = leader
-        .aggregate(&request, &shares, &members[0].1.public_key_package)
-        .unwrap();
-    let signed = tx::apply_signatures(pczt, &signatures).unwrap();
-    let proved = Prover::new(signed)
-        .unwrap()
-        .create_ironwood_proof(
-            zafe_core::zrng::zrng(),
-            &ProvingKey::build(OrchardCircuitVersion::PostNu6_3),
-        )
-        .unwrap()
-        .finish();
-    let transaction = TransactionExtractor::new(proved)
-        .with_orchard(&VerifyingKey::build(OrchardCircuitVersion::PostNu6_3))
-        .extract(zafe_core::zrng::zrng())
-        .expect("valid transaction");
-    let mut raw = Vec::new();
-    transaction.write(&mut raw).unwrap();
-    let reply = client
-        .send_transaction(RawTransaction {
-            data: raw,
-            height: 0,
-        })
-        .await
-        .expect("send")
-        .into_inner();
-    assert_eq!(reply.error_code, 0, "{}", reply.error_message);
+    let raw = sign_and_send(
+        &mut client,
+        [&members[0], &members[1]],
+        pczt,
+        &expected,
+        [2; 16],
+    )
+    .await;
+    println!("{NOTES} spends: a transaction of {raw} bytes");
+    assert!(
+        raw / NOTES * MAX_NOTES_PER_PAYMENT < zafe_proto::relay::MAX_ENTRY_BYTES,
+        "the largest payment still fits in one entry of the vault's history"
+    );
 
     chain.mine(12);
     let mined = chain_tip(&mut client).await;
@@ -736,4 +791,70 @@ async fn send_all_empties_a_vault_with_many_notes_and_dust() {
         "only the note below the fee stays"
     );
     assert!(wallet.largest_payment(&[], &recipient_ua).is_err());
+
+    let many = MAX_NOTES_PER_PAYMENT + 10;
+    chain.send_notes(&vault_ua, many, "0.01");
+    chain.mine(12);
+    let funded = chain_tip(&mut client).await;
+    wait_for_lightwalletd_height(&mut client, funded).await;
+    wallet.sync(&mut client).await.unwrap();
+    let total = many as u64 * NOTE_ZAT;
+    assert_eq!(wallet.balance().unwrap().ironwood_spendable, total);
+    let everything = pay(total - many as u64 * marginal);
+    for refused in [
+        wallet.fee_for(std::slice::from_ref(&everything)).err(),
+        wallet.propose(&[everything], 8064, &[]).err(),
+    ] {
+        assert!(matches!(refused, Some(WalletError::TooManyNotes)));
+    }
+    let part = wallet.largest_payment(&[], &recipient_ua).unwrap();
+    assert_eq!(part, MAX_NOTES_PER_PAYMENT as u64 * (NOTE_ZAT - marginal));
+    assert!(matches!(
+        wallet.fee_for(&[pay(part + 1)]),
+        Err(WalletError::TooManyNotes)
+    ));
+    let beside = wallet
+        .largest_payment(&[pay(NOTE_ZAT / 4)], &recipient_ua)
+        .unwrap();
+    assert_eq!(beside, part - NOTE_ZAT / 4);
+    let pczt = wallet.propose(&[pay(part)], 8064, &[]).unwrap();
+    assert_eq!(
+        tx::spent_nullifiers(&pczt).unwrap().len(),
+        MAX_NOTES_PER_PAYMENT
+    );
+    let proposed = pczt.clone().serialize().unwrap().len();
+    let expected = Expectations {
+        payments: vec![Payment {
+            recipient,
+            amount_zat: part,
+            memo: *MemoBytes::empty().as_array(),
+        }],
+        tip_height: wallet.chain_height().unwrap().unwrap(),
+        ..expected
+    };
+    let started = std::time::Instant::now();
+    let raw = sign_and_send(
+        &mut client,
+        [&members[0], &members[1]],
+        pczt,
+        &expected,
+        [3; 16],
+    )
+    .await;
+    println!(
+        "{MAX_NOTES_PER_PAYMENT} spends: a proposal of {proposed} bytes, a transaction of {raw} \
+         bytes, {:?} to sign, prove and send",
+        started.elapsed()
+    );
+    assert!(proposed.max(raw) < zafe_proto::relay::MAX_ENTRY_BYTES * 9 / 10);
+    chain.mine(12);
+    let mined = chain_tip(&mut client).await;
+    wait_for_lightwalletd_height(&mut client, mined).await;
+    wallet.sync(&mut client).await.unwrap();
+    assert_eq!(wallet.balance().unwrap().total, 10 * NOTE_ZAT);
+    assert_eq!(
+        wallet.largest_payment(&[], &recipient_ua).unwrap(),
+        10 * (NOTE_ZAT - marginal),
+        "then the rest goes"
+    );
 }

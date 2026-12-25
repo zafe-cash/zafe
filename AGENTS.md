@@ -684,6 +684,10 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   never include secrets.
 
 ### Wallet
+- **A payment spends at most `MAX_NOTES_PER_PAYMENT` (50) notes** (plus forced ones): proving takes ~15 MB
+  per action, and a log entry must fit the signed transaction. `largest_payment` (Send all)
+  is the oldest 50 spendable notes minus their exact fee, confirmed by one proposal: upstream picks the
+  oldest first and refuses change of 1-999 zat, so searching for the amount stops short of it.
 - Import the vault UFVK as `AccountPurpose::Spending { derivation: None }` (`ViewOnly` can't
   spend). Birthday ≥ 2. `VaultWallet::create` does network calls before creating the DB file;
   `open` runs `init_wallet_db` (migrations).
@@ -928,7 +932,7 @@ State dir names live in `zafe_core::state_dir`; CLI home files are consts at the
   from 0.4.x, `THS_SKIP_IMAGE_PULL=1 ths update 0.5.1` (else it pulls Docker images).
 - `up.sh` runs ths under `setsid nohup` (pid + log in `~/.cache/zafe-regtest/`). Ports: RPC
   18232, lightwalletd 9067, + offset (multiple of 10). Offsets: harness 0, `regtest_e2e`
-  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 30900. `down.sh` stops it.
+  30000, `bridge_e2e` 30100, `m0-e2e.sh` 30200, `move-e2e.sh` 30300, `link-e2e.sh` 30400, `regtest_e2e`'s Send all test 31700. `down.sh` stops it.
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
   proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.

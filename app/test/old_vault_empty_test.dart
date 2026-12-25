@@ -277,6 +277,78 @@ void main() {
   });
 
   testWidgets(
+    'after a payment that left money, the vault still asks for the rest and is never removable',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+    (tester) async {
+      final desk = defaultTargetPlatform == TargetPlatform.linux;
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = desk
+          ? const Size(1280, 900)
+          : const Size(390, 844);
+      for (final confirmations in [0, 1, kOldVaultSettled]) {
+        for (final path in ['/home', kOldVaultPath]) {
+          final router = GoRouter(
+            initialLocation: path,
+            routes: [
+              for (final (at, screen) in [
+                ('/home', const HomeScreen()),
+                (kOldVaultPath, const OldVaultNoticeScreen()),
+                ('/send', const Text('compose')),
+              ])
+                GoRoute(
+                  path: at,
+                  builder: (context, _) => desk
+                      ? Material(color: context.desk.window, child: screen)
+                      : screen,
+                ),
+            ],
+          );
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey('$path$confirmations'),
+              overrides: _overrides(
+                vault: _state(zat: 10 * 1000000),
+                proposals: [_sent],
+                confirmations: confirmations,
+              ),
+              child: MaterialApp.router(
+                routerConfig: router,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(disableAnimations: true),
+                  child: AppTheme(data: AppThemeData.light, child: child!),
+                ),
+              ),
+            ),
+          );
+          for (var i = 0; i < 6; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+          final where = '$path $confirmations';
+          expect(find.text(kOldVaultEmptyTitle), findsNothing, reason: where);
+          expect(find.text(kOldVaultRemovable), findsNothing, reason: where);
+          expect(find.textContaining('Remove from'), findsNothing);
+          expect(find.text(kOldVaultMove), findsOneWidget, reason: where);
+          await tester.tap(find.text(kOldVaultMove));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.text('compose'), findsOneWidget, reason: where);
+          await tester.pumpWidget(const SizedBox());
+          router.dispose();
+        }
+      }
+    },
+  );
+
+  testWidgets(
     'an empty vault says so, never asks for money, and wakes when it comes',
     variant: const TargetPlatformVariant({
       TargetPlatform.android,

@@ -78,6 +78,8 @@ pub enum WalletError {
     Proposal(String),
     #[error("invalid payment: {0}")]
     Payment(String),
+    #[error("too many small payments came in to send this at once. Send part of it first")]
+    TooManyNotes,
     #[error("not enough unreserved funds: part of the balance is held by open proposals")]
     FundsReserved,
     #[error("a cancelled payment's funds were just moved: try again in a few minutes")]
@@ -86,16 +88,6 @@ pub enum WalletError {
     WrongKey,
     #[error("this wallet can view the vault but never spends from it")]
     ViewOnly,
-}
-
-impl WalletError {
-    fn is_short_of_funds(&self) -> bool {
-        match self {
-            Self::FundsReserved => true,
-            Self::Proposal(m) => m.contains("InsufficientFunds"),
-            _ => false,
-        }
-    }
 }
 
 async fn server_block_hash(client: &mut Client, height: u32) -> Result<[u8; 32], WalletError> {
@@ -111,6 +103,8 @@ async fn server_block_hash(client: &mut Client, height: u32) -> Result<[u8; 32],
         .map_err(|e| server_error(format!("tree state: {e}")))?;
     Ok(state.block_hash().0)
 }
+
+pub const MAX_NOTES_PER_PAYMENT: usize = 50;
 
 const DEEP_REWIND_FIRST: u32 = 10;
 const DEEP_REWIND_STEPS: u32 = 16;
@@ -1268,40 +1262,68 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
             .iter()
             .try_fold(0u64, |sum, p| sum.checked_add(p.amount_zat))
             .ok_or_else(|| WalletError::Payment("amount too large".into()))?;
-        let spendable = self.balance()?.ironwood_spendable;
-        let mut low = 2;
-        let mut high = (self.unspent_note_count()?.max(others.len() + 2)) as u64;
-        let mut best = None;
-        let mut refused = WalletError::Proposal("InsufficientFunds".into());
-        while low <= high {
-            let actions = low + (high - low) / 2;
-            let left = spendable
-                .checked_sub(paid)
-                .and_then(|v| v.checked_sub(actions * marginal))
-                .filter(|v| *v > 0);
-            let Some(left) = left else {
-                high = actions - 1;
-                continue;
-            };
-            let mut payments = others.to_vec();
-            payments.push(PaymentRequest {
-                address: address.to_owned(),
-                amount_zat: left,
-                memo: None,
+        let notes = self.spendable_values()?;
+        let spent = &notes[..notes.len().min(MAX_NOTES_PER_PAYMENT)];
+        let outputs = others.len() + 2;
+        let fee = spent.len().max(outputs) as u64 * marginal;
+        let most = spent
+            .iter()
+            .sum::<u64>()
+            .checked_sub(paid)
+            .and_then(|left| left.checked_sub(fee))
+            .filter(|left| *left > 0);
+        let Some(most) = most else {
+            return Err(if notes.len() > spent.len() {
+                WalletError::TooManyNotes
+            } else {
+                WalletError::Proposal("InsufficientFunds".into())
             });
-            match self.fee_for(&payments) {
-                Ok(_) => {
-                    best = Some(left);
-                    high = actions - 1;
-                }
-                Err(e) if e.is_short_of_funds() => {
-                    refused = e;
-                    low = actions + 1;
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        best.ok_or(refused)
+        };
+        self.fee_with(others, address, most)?;
+        Ok(most)
+    }
+
+    fn spendable_values(&self) -> Result<Vec<u64>, WalletError> {
+        let confirmations = ConfirmationsPolicy::default();
+        let (target_height, _) = self
+            .db
+            .get_target_and_anchor_heights(confirmations.trusted())
+            .map_err(db_err)?
+            .ok_or_else(|| WalletError::Proposal("sync required".into()))?;
+        let found = self
+            .db
+            .select_spendable_notes(
+                self.account,
+                TargetValue::AllFunds(MaxSpendMode::MaxSpendable),
+                &[ShieldedPool::Ironwood],
+                target_height,
+                confirmations,
+                &[],
+                LockFilter::Policy(SpendPolicy::default().locked_input_policy()),
+            )
+            .map_err(db_err)?;
+        let mut oldest_first: Vec<_> = found
+            .ironwood()
+            .iter()
+            .map(|n| (n.note_commitment_tree_position(), n.note().value().inner()))
+            .collect();
+        oldest_first.sort_unstable();
+        Ok(oldest_first.into_iter().map(|(_, value)| value).collect())
+    }
+
+    fn fee_with(
+        &mut self,
+        others: &[PaymentRequest],
+        address: &str,
+        amount_zat: u64,
+    ) -> Result<u64, WalletError> {
+        let mut payments = others.to_vec();
+        payments.push(PaymentRequest {
+            address: address.to_owned(),
+            amount_zat,
+            memo: None,
+        });
+        self.fee_for(&payments)
     }
 
     fn transfer_proposal(
@@ -1362,6 +1384,15 @@ impl<P: Parameters + Clone + Send + Sync + 'static> VaultWallet<P> {
                     WalletError::Proposal(e)
                 }
             })?;
+        let notes: usize = proposal
+            .steps()
+            .iter()
+            .filter_map(|step| step.shielded_inputs())
+            .map(|inputs| inputs.notes().len())
+            .sum();
+        if notes > MAX_NOTES_PER_PAYMENT + must_spend.len() {
+            return Err(WalletError::TooManyNotes);
+        }
         proposal
             .check_transaction_size(&self.params)
             .map_err(|e| WalletError::Proposal(format!("{e:?}")))?;
@@ -2323,6 +2354,209 @@ mod tests {
         assert_eq!(memo_text(&text_memo("hi")), Some("hi".into()));
         assert_eq!(memo_text(&[0xf6]), None);
         assert_eq!(memo_text(&[0xff; 512]), None);
+    }
+
+    fn wallet_that_received(name: &str, values: &[u64]) -> (tempfile::TempDir, Funded) {
+        use orchard::note::{ExtractedNoteCommitment, NoteVersion, RandomSeed, Rho};
+        use orchard::note_encryption::{IronwoodDomain, IronwoodNoteEncryption, COMPACT_NOTE_SIZE};
+        use zcash_client_backend::proto::compact_formats::{
+            ChainMetadata, CompactOrchardAction, CompactTx,
+        };
+        use zcash_note_encryption::Domain;
+
+        let dir = tempfile::Builder::new().prefix(name).tempdir().unwrap();
+        let path = dir.path().join("wallet.sqlite");
+        let net = regtest_network();
+        let ak: [u8; 32] = FullViewingKey::from(&SpendingKey::from_bytes([3u8; 32]).unwrap())
+            .to_bytes()[..32]
+            .try_into()
+            .unwrap();
+        let ufvk = VaultKeys::derive(&VaultSecret::from_bytes([9u8; 32]), &ak)
+            .unwrap()
+            .ufvk()
+            .unwrap();
+        let to_vault = ufvk
+            .orchard()
+            .unwrap()
+            .address_at(0u32, orchard::keys::Scope::External);
+        let start = ChainState::empty(BlockHeight::from_u32(1), BlockHash([0; 32]));
+        let key = WalletKey::random();
+        let mut db = open_wallet_db(&path, &key, net).unwrap();
+        init_wallet_db(&mut db, None).unwrap();
+        db.import_account_ufvk(
+            "vault",
+            &ufvk,
+            &AccountBirthday::from_parts(start.clone(), None),
+            AccountPurpose::Spending { derivation: None },
+            None,
+        )
+        .unwrap();
+
+        let action = |index: usize, value: u64| {
+            let mut unique = [0u8; 32];
+            unique[..8].copy_from_slice(&(index as u64 + 1).to_le_bytes());
+            let rho = Rho::from_bytes(&unique).unwrap();
+            let rseed = (0u8..=255)
+                .find_map(|n| {
+                    let mut seed = unique;
+                    seed[31] = n;
+                    Option::from(RandomSeed::from_bytes(seed, &rho))
+                })
+                .unwrap();
+            let note = orchard::Note::from_parts(
+                to_vault,
+                orchard::value::NoteValue::from_raw(value),
+                rho,
+                rseed,
+                NoteVersion::V3,
+            )
+            .unwrap();
+            let sealed = IronwoodNoteEncryption::new(None, note, [0u8; 512]);
+            CompactOrchardAction {
+                nullifier: unique.to_vec(),
+                cmx: ExtractedNoteCommitment::from(note.commitment())
+                    .to_bytes()
+                    .to_vec(),
+                ephemeral_key: IronwoodDomain::epk_bytes(sealed.epk()).0.to_vec(),
+                ciphertext: sealed.encrypt_note_plaintext().0[..COMPACT_NOTE_SIZE].to_vec(),
+            }
+        };
+        let last = 40u32;
+        let mut received = 0u32;
+        let blocks = (2..=last)
+            .map(|h| {
+                let mut block = CompactBlock {
+                    height: h.into(),
+                    hash: vec![h as u8; 32],
+                    prev_hash: vec![if h == 2 { 0 } else { h as u8 - 1 }; 32],
+                    ..Default::default()
+                };
+                if h == 3 {
+                    received = values.len() as u32;
+                    block.vtx.push(CompactTx {
+                        index: 1,
+                        txid: vec![7; 32],
+                        ironwood_actions: values
+                            .iter()
+                            .enumerate()
+                            .map(|(i, v)| action(i, *v))
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
+                block.chain_metadata = Some(ChainMetadata {
+                    ironwood_commitment_tree_size: received,
+                    ..Default::default()
+                });
+                block
+            })
+            .collect();
+        db.update_chain_tip(BlockHeight::from_u32(last)).unwrap();
+        let cache = MemBlockCache::default();
+        *cache.blocks.lock().unwrap() = blocks;
+        zcash_client_backend::data_api::chain::scan_cached_blocks(
+            &net,
+            &cache,
+            &mut db,
+            BlockHeight::from_u32(2),
+            &start,
+            1_000,
+        )
+        .unwrap();
+        drop(db);
+        let payee = FullViewingKey::from(&SpendingKey::from_bytes([5u8; 32]).unwrap())
+            .address_at(0u32, orchard::keys::Scope::External);
+        let payee = zcash_keys::address::UnifiedAddress::from_receivers(
+            Some(payee),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .encode(&net);
+        let wallet = VaultWallet::open(&path, &key, net).unwrap();
+        (dir, Funded { wallet, payee })
+    }
+
+    struct Funded {
+        wallet: VaultWallet<LocalNetwork>,
+        payee: String,
+    }
+
+    impl Funded {
+        fn send_all(&mut self, others: &[PaymentRequest]) -> Result<u64, WalletError> {
+            self.wallet.largest_payment(others, &self.payee)
+        }
+
+        fn pay(&self, amount_zat: u64) -> PaymentRequest {
+            PaymentRequest {
+                address: self.payee.clone(),
+                amount_zat,
+                memo: None,
+            }
+        }
+
+        fn fee(&mut self, amount_zat: u64) -> Result<u64, WalletError> {
+            let payment = self.pay(amount_zat);
+            self.wallet.fee_for(&[payment])
+        }
+    }
+
+    const FEE: u64 = 1_000;
+
+    #[test]
+    fn send_all_takes_everything_up_to_the_note_limit_and_the_oldest_fifty_past_it() {
+        for count in [1usize, 2, 3, 49, 50, 51, 60, 100] {
+            let values: Vec<u64> = (0..count as u64).map(|i| 100_000 + i * 7).collect();
+            let (_dir, mut vault) = wallet_that_received("zafe-send-all", &values);
+            let spent = count.min(MAX_NOTES_PER_PAYMENT);
+            let fee = spent.max(2) as u64 * FEE;
+            let expected = values[..spent].iter().sum::<u64>() - fee;
+            assert_eq!(vault.send_all(&[]).unwrap(), expected, "{count} notes");
+            assert_eq!(vault.fee(expected).unwrap(), fee, "{count} notes");
+            let above = vault.fee(expected + 1).unwrap_err();
+            assert_eq!(
+                matches!(above, WalletError::TooManyNotes),
+                count > MAX_NOTES_PER_PAYMENT,
+                "{count} notes: {above:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn send_all_skips_dust_and_still_carries_fifty_notes() {
+        for (whole, total) in [(49usize, 49usize), (50, 50), (51, 50), (60, 50), (100, 50)] {
+            let values: Vec<u64> = (0..whole).flat_map(|_| [FEE, 100_000, 1]).collect();
+            let (_dir, mut vault) = wallet_that_received("zafe-send-dust", &values);
+            assert_eq!(
+                vault.send_all(&[]).unwrap(),
+                total as u64 * (100_000 - FEE),
+                "{whole} notes among dust"
+            );
+        }
+        let (_dir, mut only_dust) = wallet_that_received("zafe-only-dust", &[FEE; 60]);
+        assert!(matches!(
+            only_dust.send_all(&[]),
+            Err(WalletError::Proposal(e)) if e.contains("InsufficientFunds")
+        ));
+    }
+
+    #[test]
+    fn send_all_beside_other_payments_leaves_room_for_them_and_their_fee() {
+        let (_dir, mut vault) = wallet_that_received("zafe-send-beside", &[100_000; 60]);
+        let one = [vault.pay(30_000)];
+        assert_eq!(vault.send_all(&one).unwrap(), 50 * 99_000 - 30_000);
+        let many: Vec<_> = (0..49).map(|_| vault.pay(1_000)).collect();
+        assert_eq!(
+            vault.send_all(&many).unwrap(),
+            50 * 100_000 - 49 * 1_000 - 51 * FEE
+        );
+        let too_much = [vault.pay(50 * 99_000)];
+        assert!(matches!(
+            vault.send_all(&too_much),
+            Err(WalletError::TooManyNotes)
+        ));
     }
 
     #[test]
