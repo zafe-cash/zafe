@@ -608,6 +608,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Relay deploy**: `GET /health`; `PORT`/`ZAFE_RELAY_LISTEN`; FCM key from
   `ZAFE_FCM_SERVICE_ACCOUNT(_JSON)`. Docker context must contain every workspace member.
   One machine per SQLite file, never scale out.
+- Compose's `environment:` beats `env_file`: a setting people may change is `${NAME:-default}` there and is set
+  in `.env`; `secrets.env` only reaches settings `compose.yml` doesn't name.
 - **Hosted relays**: testnet `testnet.relay.zafe.cash`, mainnet `relay.zafe.cash` (same VPS,
   compose profiles). **Never deploy by hand**: testnet deploys on push to `main`; mainnet only
   via `relay-mainnet.yml` (promotes a soaked testnet digest, reviewers required). Separate

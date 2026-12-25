@@ -10,7 +10,7 @@ x-relay: &relay
   environment: &relay-env
     RUST_LOG: zafe_relay=info
     ZAFE_RELAY_CLIENT_IP_HEADER: x-forwarded-for
-    ZAFE_RELAY_MAX_DB_MB: "1536"
+    ZAFE_RELAY_MAX_DB_MB: ${ZAFE_RELAY_MAX_DB_MB:-1536}
   networks: [relay]
 
 x-backup: &backup

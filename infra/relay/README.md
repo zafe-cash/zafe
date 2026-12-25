@@ -76,8 +76,8 @@ Runtime contract (both paths):
   (`PRAGMA max_page_count`). Past it writes answer `507` ("this relay is full"). At 90%
   new vaults stop, and so do writes from vaults created (or moved in) in the last 30 days,
   so established vaults keep the rest. Mailboxes are cheap (20 a day per IP), so a public
-  relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each
-  (`vps/compose.yml` has the arithmetic). Without a create token anyone can still fill a
+  relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each,
+  the default of `vps/compose.yml`; there it is changed in `.env`, not in `secrets.env`. Without a create token anyone can still fill a
   public relay with enough mailboxes made a month ahead; watch the database size.
 - Reads stop at 16 MiB of entries or envelopes per page (at least one item), so no member
   can make a page too big for an app to read (64 MiB); pushes go out at most once per
