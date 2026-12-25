@@ -185,7 +185,8 @@ So an app holds two heights, with a type each, and every question uses one of th
 - A payment to someone else that has any approval in the log keeps its hold until it is over for good. That is
   about 3 to 4 hours after its expiry. Its money isn't locked: a new payment may replace it, and then spends one
   of its coins, so only one of the two can be mined. When it may replace only some of them (8 at most), the ones
-  this phone approved come first.
+  this phone approved come first, then the likeliest one of each proposer: no signer can push another's payment
+  out with many of their own.
 - Changing the limit needs no such check. Every way in which it reads the history (is a change of members under
   way) refuses when in doubt.
 

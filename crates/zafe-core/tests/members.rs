@@ -7253,3 +7253,74 @@ async fn coins_being_combined_stay_held_until_the_last_blocks_are_read() {
         PaymentStatus::Mined { .. }
     ));
 }
+
+#[tokio::test]
+async fn late_coins_stay_with_their_move_until_the_last_blocks_are_read() {
+    let mut world = world((2, 3), 909, None, &[30 * ZEC]).await;
+    let leaving = [world.members[2].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    for member in &mut world.members[..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    world.chain.mine(1);
+    for member in &mut world.members[..2] {
+        member.sync().await;
+        assert!(member.follow().await.unwrap());
+    }
+    world.chain.fund(&world.address, &[5 * ZEC]);
+    let moved = async |member: &mut Member| {
+        let late = member.at(async |desk| desk.late_coins()).await.unwrap();
+        late.unwrap().first().map(|late| late.move_payment)
+    };
+    world.members[0]
+        .at(async |desk| desk.move_late_coins(&mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let id = moved(&mut world.members[1]).await.unwrap().unwrap();
+    world.members[1].approve(id).await.unwrap();
+    let state = world.members[0].state().await;
+    let expiry = state.payment(&id).unwrap().live.expiry;
+    world.chain.mine(1);
+    world.chain.set(|node| node.fails_reads = true);
+    world.chain.mine_to(expiry + 40);
+    assert_eq!(moved(&mut world.members[0]).await, Some(Some(id)));
+    world.chain.set(|node| node.fails_reads = false);
+    assert_eq!(moved(&mut world.members[0]).await, None);
+}
+
+#[tokio::test]
+async fn unread_blocks_stop_nobody_from_leaving_a_change() {
+    let mut world = world((2, 3), 910, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    let leaving = [world.members[2].pk()];
+    let first = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, first, &[0, 1]).await;
+    let second = world.members[1].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, second, &[1, 0]).await;
+    world.chain.set(|node| node.swallows = true);
+    for member in &mut world.members[..2] {
+        member.approve_change(second).await.unwrap();
+    }
+    world.chain.mine(40);
+    world.chain.set(|node| node.fails_reads = true);
+    let declined = world.members[1]
+        .at(async |desk| desk.decline_change(&first, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(
+        matches!(declined, Ok(zafe_core::changes::DeclineAnswer::Declined)),
+        "{declined:?}"
+    );
+    world.members[0]
+        .at(async |desk| desk.take_back_change(&first, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.members[0]
+        .at(async |desk| desk.call_off_change(&second, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+}

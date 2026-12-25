@@ -4449,18 +4449,16 @@ async fn paying_again_after_unread_blocks_cant_pay_twice() {
     }
 }
 
-#[tokio::test]
-async fn one_members_payments_that_ran_out_hold_up_nobody() {
-    let mut world = world_on(912, testnet_terms(), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+async fn proposed_dishonestly(world: &mut World, who: usize, amounts: &[u64]) -> Vec<TxId> {
     let mut drafts = Vec::new();
-    for amount in (1..=12).map(|part| part * ZEC / 4) {
-        let draft = world.members[2]
-            .at(async |desk| desk.draft_payment(vec![payee(amount)]))
+    for amount in amounts {
+        let draft = world.members[who]
+            .at(async |desk| desk.draft_payment(vec![payee(*amount)]))
             .await
             .unwrap();
-        drafts.push((amount, draft.unwrap()));
+        drafts.push((*amount, draft.unwrap()));
     }
-    let mut theirs = Vec::new();
+    let mut ids = Vec::new();
     for (amount, pczt) in drafts {
         let id = zafe_bonsai::Pczt::parse(&pczt).unwrap().txid().unwrap();
         let proposed = VaultEvent::Payment {
@@ -4470,18 +4468,88 @@ async fn one_members_payments_that_ran_out_hold_up_nobody() {
             cancel: None,
             at: NOW,
         };
-        world.members[2].log(&proposed).await.unwrap();
-        let approval = sign_without_the_limit(&mut world, 2, id, amount).await;
-        let record = world.members[2].state().await.payment(&id).unwrap().record;
+        world.members[who].log(&proposed).await.unwrap();
+        let approval = sign_without_the_limit(world, who, id, amount).await;
+        let state = world.members[who].state().await;
         let approved = VaultEvent::Approval {
-            record,
+            record: state.payment(&id).unwrap().record,
             approval: approval.encode(),
             cancel: None,
             at: NOW,
         };
-        world.members[2].log(&approved).await.unwrap();
-        theirs.push(id);
+        world.members[who].log(&approved).await.unwrap();
+        ids.push(id);
     }
+    ids
+}
+
+#[tokio::test]
+async fn paying_again_soon_after_the_expiry_spends_a_coin_of_the_first_payment() {
+    for crowd in [0, 12] {
+        let mut world = world_on(913, testnet_terms(), &[50 * ZEC, 30 * ZEC]).await;
+        let first = world.members[0].pay(3 * ZEC).await.unwrap();
+        let amounts: Vec<u64> = (0..crowd).map(|more| 4 * ZEC + more).collect();
+        proposed_dishonestly(&mut world, 2, &amounts).await;
+        world.chain.fund(&world.address, &[90 * ZEC]);
+        let state = world.members[0].state().await;
+        let live = state.payment(&first).unwrap().live.clone();
+        world.chain.mine_to(live.expiry + 200);
+        let secs = u64::from(world.chain.height() - START) * 25;
+        world.chain.set(|node| node.later_secs = secs);
+        for member in &mut world.members {
+            member.now = NOW + secs;
+        }
+        for payer in [0, 1] {
+            let status = world.members[payer].status(first).await;
+            assert_eq!(status, PaymentStatus::Expired);
+            let (checked, replaces) = world.members[payer]
+                .at(async |desk| desk.quote(vec![payee(3 * ZEC)]))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(replaces.contains(&first), "{crowd} {payer}");
+            let shares = checked.coins.iter().any(|coin| live.coins.contains(coin));
+            assert!(shares, "{crowd} {payer}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn unread_blocks_stop_no_cancel_decline_or_take_back() {
+    let mut world = world(914, Some(policy()), &[30 * ZEC, 30 * ZEC, 30 * ZEC]).await;
+    let waiting = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(waiting).await.unwrap();
+    let declined = world.members[0].pay(ZEC).await.unwrap();
+    let mine = world.members[1].pay(2 * ZEC).await.unwrap();
+    for member in &mut world.members {
+        member.state().await;
+    }
+    world.chain.mine(40);
+    world.chain.set(|node| node.fails_reads = true);
+    world.members[2]
+        .at(async |desk| desk.decline(&declined, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.members[1].cancel(mine).await.unwrap();
+    world.members[2].cancel(waiting).await.unwrap();
+    world.chain.set(|node| node.fails_reads = false);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(waiting).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+    assert_eq!(
+        world.members[0].status(mine).await,
+        PaymentStatus::TakenBack
+    );
+}
+
+#[tokio::test]
+async fn one_members_payments_that_ran_out_hold_up_nobody() {
+    let mut world = world_on(912, testnet_terms(), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    let amounts: Vec<u64> = (1..=12).map(|part| part * ZEC / 4).collect();
+    let theirs = proposed_dishonestly(&mut world, 2, &amounts).await;
     let state = world.members[0].state().await;
     let expiry = |id: &TxId| state.payment(id).unwrap().live.expiry;
     let last = theirs.iter().map(expiry).max().unwrap();

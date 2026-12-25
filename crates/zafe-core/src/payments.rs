@@ -1689,6 +1689,15 @@ impl Reading {
                 (std::cmp::Reverse(size), payment.live.order)
             })
         });
+        let mut of_each_author: BTreeMap<[u8; 32], usize> = BTreeMap::new();
+        ids.sort_by_cached_key(|id| {
+            self.facts.known(&self.state, id).map(|payment| {
+                let is_mine = me.is_some_and(|me| payment.live.approvers.contains(&me));
+                let place = of_each_author.entry(payment.author).or_default();
+                *place += 1;
+                (!is_mine, *place)
+            })
+        });
         ids
     }
 

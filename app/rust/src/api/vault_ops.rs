@@ -14,7 +14,6 @@ use zafe_core::{
     changes::DeclineAnswer,
     contact::Contact,
     history,
-    message::shown_message,
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult, Shown, TermsBefore},
@@ -30,7 +29,7 @@ use super::{
 use crate::{
     desk::{Needs, Seat},
     linked_seat::LinkedSeat,
-    seen::{Before, Logged, Seen},
+    seen::{infos_of, Before, Logged, Seen},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -485,15 +484,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
     ProposalInfo {
         author: hex::encode(payment.author),
         is_mine: payment.author == me,
-        payments: payment
-            .payees
-            .iter()
-            .map(|payee| PaymentInfo {
-                address: payee.address.clone(),
-                amount_zat: payee.amount,
-                memo: shown_message(&payee.memo),
-            })
-            .collect(),
+        payments: infos_of(&payment.payees),
         total_zat: payment.payees.iter().map(|payee| payee.amount).sum(),
         stage,
         approvals: all(&payment.approvers),

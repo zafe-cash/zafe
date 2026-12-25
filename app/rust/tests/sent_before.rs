@@ -61,6 +61,8 @@ fn overview(rows: Vec<HistoryRow>, unapproved: &[TxId]) -> Overview {
         },
         clock: Clock::Fits,
         server_height: 100,
+        read_to: 100,
+        unchecked: None,
         wait_from: 100,
         balance: Balance::default(),
         policy: PolicyView {

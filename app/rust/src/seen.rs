@@ -151,7 +151,7 @@ fn still_able_to_go_out(reading: &Reading) -> BTreeMap<TxId, u32> {
         .collect()
 }
 
-fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
+pub(crate) fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
     payees
         .iter()
         .map(|payee| PaymentInfo {
@@ -325,5 +325,23 @@ fn filled(base: &Logged, known: &InTheLog) -> Logged {
             .waits
             .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
         ..base.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_payments_message_shows_its_hidden_characters() {
+        let payee = PayeeTerms {
+            address: "a".into(),
+            amount: 1,
+            memo: "Rent\u{202E}\n\n\n\nChecked on this phone\0".into(),
+        };
+        assert_eq!(
+            infos_of(&[payee])[0].memo,
+            "Rent\u{FFFD}\n\nChecked on this phone"
+        );
     }
 }
