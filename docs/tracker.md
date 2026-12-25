@@ -87,6 +87,15 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
 - [x] Computer pages for the new vaults (2026-12-25): Home, a payment in every state, New payment, the spending limit,
       status with the height check and hidden activity ([desktop/design.md](desktop/design.md) items 4, 6, 9, 35).
+- [x] Computer pages for changing signers (2026-12-25): Signers, rename, the plan, the change in every state,
+      safety words on both sides, joining, what a linked computer sees, Receive, Activity and a payment from
+      before a change ([desktop/design.md](desktop/design.md) items 5, 11, 12, 14, 36). Not run in a desktop build
+      with real vaults yet.
+- [ ] The phone's Receive tells someone who left that "the new address shows here in a few minutes"; it never
+      will. The computer says to ask the signers (`kLeftAddress`); the phone keeps its line for now.
+- [ ] A request to cancel a signer change is a payment without payees, matched on the change page only by being the
+      one open payment of that kind (`_stopping`, computer). A field in `MemberChangeInfo` would say it exactly, and
+      the phone's change page doesn't show it.
 - [ ] Computer: a receipt is copied as text; sharing or saving its picture isn't built (Linux has no file share).
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).

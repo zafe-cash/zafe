@@ -109,9 +109,12 @@ ours:
    when; a wait shows the time dial and Cancel for everyone; nothing to do says so. Wider
    windows give the art and the margins, never the column (580 px).
    `desk_home.dart`, `desk_scene.dart`, `desk_ask.dart`, `desk_waiting.dart`.
-5. **Activity**: day groups ("Today", "Earlier in December"), each row an icon tile, title,
-   memo, the approvers' tiles and the amount with time. A segmented filter (All, Needs you,
-   Sent, Received) and Export. No columns, no counts.
+5. **Activity** (replaced 2026-12-25): what waits first (**In progress**, the ones that need you
+   on top with a gold dot), then what happened **Since you looked** (only when the last look was
+   on an earlier day), then day groups. Rows and titles are the phone's own, payments from before
+   a signer change and past changes included; money that left without approval is marked in the
+   destructive colour. The filter (All, Needs you, Sent, Received) says what is missing when it is
+   empty. Export. No columns, no counts. `desk_activity.dart`, `last_look_provider.dart`.
 6. **A payment** (replaced 2026-12-25): one document in every state, from request to sent. In
    reading order: who asks, the amount, the full address in fives with "First payment to this
    address" or "Paid 2 times" directly under it, one strip saying what happens next, the
@@ -133,12 +136,20 @@ ours:
 10. **Sent**: the coin slot art across the top of the window, "80.00 ZEC is on its way", who
     approved, Done.
 11. **Receive**: a large QR with the logo in the centre, the full address, Copy address,
-    Save QR image, Request an amount.
-12. **Signers**: the rule card ("2 of 3 approve each payment", Replace a lost device), seat
-    cards with tiles and backup status (yours outlined), seat moves as Needs-you style cards.
+    Save QR image, Request an amount. While the address is being replaced, after it was, and for
+    whoever left: why comes first, the QR fades, copying is no longer the main button and nothing
+    can be requested. Someone who isn't a signer yet sees no address.
+12. **Signers** (replaced 2026-12-25): a scene. The stones that hold up the coin across the top,
+    then the rule as the title ("Any 2 of these 3 can send"), a live change if there is one, and
+    the signers as cards standing side by side: face, name, key, and only what is wrong ("No
+    backup", "Last seen Nov 12"). A card opens Rename, Replace, Remove; the last card is Add a
+    signer. More than four signers become compact cards with full names. Backups, then the linked
+    computers. `desk_signers.dart`.
 13. **Settings**: grouped cards on one page: Privacy (Tor first), This computer, the vault.
-14. **Safety words**: four large word cards across the window, member chips confirming,
-    They match / They're different.
+14. **Safety words**: four large word cards. Creating a vault, members confirm as chips. In a
+    signer change each pair has its own words: the signer sees four cards with one person; the
+    joiner sees one row of words per signer beside that signer's key. A mismatch is kept on this
+    computer, marks the change until the words are compared again, and leads back to it.
 15. **Irreversible confirm**: warning icon, one consequence, Keep it (Esc) and the
     destructive action in its own colour.
 16. **Server down**: an amber strip under the window top, the sidebar saying the same,
@@ -185,6 +196,18 @@ ours:
     counted, How it's enforced as a dialog. A change shows old and new ("Limit 50 → 200 ZEC"),
     says when it starts, and asks for approval with a button that names the direction.
     `desk_limit.dart`.
+
+36. **Changing signers** (2026-12-25): one scene. Art across the top, the signers standing on it
+    with Stays / Leaves / Joins under each face, who asked, what changes, then one strip that says
+    what happens next. The art changes with the state: the open doorway while someone joins, the
+    seal for the new backup, the key and vault to approve, the shut vault window while it waits,
+    the stones once it moved, an empty ledger when it ended; the same doorway without its light
+    for whoever left, and the window without its light while something is in the way. Money that
+    gets stuck comes before the calm strip and before Approve. "Before it can be approved" is
+    apart from "Know this first". The bar always says how to say no. More than five signers: the
+    ones who stay are drawn together and named in full under **Will control the money**.
+    `desk_change.dart`, `desk_change_plan.dart`, `desk_change_words.dart`, `desk_seats.dart`,
+    `desk_join_change.dart`.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.
