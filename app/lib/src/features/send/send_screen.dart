@@ -355,6 +355,19 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
   }
 
+  String? get _vaultKey => ref.read(vaultProvider).vaultKey;
+
+  void _followVault() {
+    ref.watch(vaultAddressProvider);
+    ref.listen(vaultProvider.select((v) => v.vaultKey), (_, _) {
+      setState(() {
+        _typedQuote = null;
+        _typedFor = null;
+      });
+      if (_step == _Step.amount) _quoteTyped();
+    });
+  }
+
   bool _isOwn(String address) {
     final own = ref.read(vaultAddressProvider).value;
     return own != null && own == address.trim();
@@ -391,12 +404,17 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
   }
 
-  Future<void> _proposeOnce() async {
+  void _refuseOwn() {
     if (_payments.any((p) => _isOwn(p.address))) {
       throw const UserFacingError(
         'This payment goes to the vault\'s own address. Pick another recipient.',
       );
     }
+  }
+
+  Future<void> _proposeOnce() async {
+    _refuseOwn();
+    final reviewed = _vaultKey;
     if (!await confirmUnlock(
       context,
       ref,
@@ -405,6 +423,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     )) {
       throw const ActionCancelled();
     }
+    if (_vaultKey != reviewed) {
+      throw const UserFacingError(
+        'The vault\'s signers changed. Check this payment again.',
+      );
+    }
+    _refuseOwn();
     if (widget.prefill?.draft?.expired(DateTime.now()) ?? false) {
       throw const UserFacingError(kDraftExpiredMessage);
     }
@@ -428,6 +452,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _followVault();
     if (isDesktopPlatform) return _desk();
     if (notASignerYet(ref)) {
       return const NotASignerYet(
@@ -792,9 +817,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   String? _quoteFor;
 
   Future<rust.PaymentQuote> _quoteOf(List<rust.PaymentInput> payments) {
-    final key = payments
-        .map((p) => '${p.address}|${p.amountZat}|${p.memo}')
-        .join(';');
+    final key = [
+      _vaultKey,
+      for (final p in payments) '${p.address}|${p.amountZat}|${p.memo}',
+    ].join(';');
     if (key != _quoteFor || _quote == null) {
       _quoteFor = key;
       final asked = ref.read(proposalsProvider.notifier).quote(payments);
@@ -850,7 +876,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       return;
     }
     final payments = _payments;
-    final key = payments.map((p) => '${p.address}|${p.amountZat}').join(';');
+    final key = [
+      _vaultKey,
+      for (final p in payments) '${p.address}|${p.amountZat}',
+    ].join(';');
     if (key == _typedFor) return;
     _typedWanted = key;
     _quoteSoon = Timer(const Duration(milliseconds: 350), () async {
@@ -862,7 +891,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         _typedFor = key;
         setState(() => _typedQuote = quote);
       } catch (_) {
-        if (mounted) setState(() => _typedQuote = null);
+        if (mounted && _typedWanted == key) setState(() => _typedQuote = null);
       }
     });
   }
@@ -945,6 +974,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     ];
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     return LayoutBuilder(
+      key: ValueKey(_vaultKey),
       builder: (context, box) {
         final pinned = !large && box.maxHeight >= ZafeScreen.pinBottomHeight;
         return Column(

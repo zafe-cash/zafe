@@ -273,6 +273,7 @@ extension _DeskCompose on _SendScreenState {
                       children: [
                         if (fee != null)
                           FutureBuilder<BigInt>(
+                            key: ValueKey(_vaultKey),
                             future: fee,
                             builder: (context, snap) => _sum(
                               'Network fee',
@@ -319,6 +320,7 @@ extension _DeskCompose on _SendScreenState {
                   ),
                   if (fee != null)
                     FutureBuilder<BigInt>(
+                      key: ValueKey(_vaultKey),
                       future: fee,
                       builder: (context, snap) => snap.hasError
                           ? Padding(

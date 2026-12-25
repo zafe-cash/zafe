@@ -10,10 +10,12 @@ import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
+import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import '../tool/screens/ui3_kit.dart' show me;
 import 'support/fakes.dart';
+import 'support/payments.dart' show members3;
 
 class _Api implements RustLibApi {
   final kept = <String, String>{};
@@ -61,6 +63,17 @@ class _Api implements RustLibApi {
     required List<int> material,
     required String readerHex,
   }) async => unlinked.add((material.first, readerHex));
+
+  @override
+  VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
+      VaultSummary(
+        vaultId: 'vault ${material.first}',
+        name: 'Grants',
+        network: 'main',
+        threshold: 2,
+        members: members3,
+        birthdayHeight: 2,
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) {

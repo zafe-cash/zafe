@@ -14,6 +14,9 @@ import '../onboarding/onboarding_art.dart';
 
 final backupStatusProvider = FutureProvider.autoDispose<bool>((ref) async {
   final id = ref.watch(vaultProvider.select((v) => v.activeId));
+  void reread() => ref.invalidateSelf();
+  VaultSummaries.changes.addListener(reread);
+  ref.onDispose(() => VaultSummaries.changes.removeListener(reread));
   if (id == null) return true;
   return (await VaultSummaries.read(id)).backedUp;
 });

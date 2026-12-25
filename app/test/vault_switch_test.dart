@@ -1,0 +1,609 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override, ProviderListenable;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart'
+    show backupStatusProvider;
+import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/send/send_screen.dart';
+import 'package:zafe/src/notifications/notification_primer.dart';
+import 'package:zafe/src/providers/device_lock_provider.dart';
+import 'package:zafe/src/providers/zec_price_provider.dart';
+import 'package:zafe/src/services/app_update.dart';
+import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
+import 'package:zafe/src/providers/policy_provider.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/relay_move_provider.dart';
+import 'package:zafe/src/providers/unapproved_spends_provider.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/link.dart' as link_api;
+import 'package:zafe/src/rust/api/members.dart' as members_api;
+import 'package:zafe/src/rust/api/payments.dart' as rust;
+import 'package:zafe/src/rust/api/relay_move.dart' as move_api;
+import 'package:zafe/src/rust/api/vault.dart' as rust;
+import 'package:zafe/src/rust/api/vault_log.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+import 'package:zafe/src/rust/frb_generated.dart';
+
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+class _Api extends FakeApi {
+  final held = <int, Completer<void>>{};
+  final offline = <int>{};
+  final attested = <int>[];
+  final watched = <int>[];
+  List<String> backedUp = [me];
+  Uint8List? moved;
+
+  void reset() {
+    held.clear();
+    kept.clear();
+    offline.clear();
+    attested.clear();
+    watched.clear();
+    backedUp = [me];
+    moved = null;
+  }
+
+  final kept = <String, String>{};
+
+  @override
+  Future<String?> crateApiDesktopStoreDesktopStoreRead({
+    required String key,
+  }) async => kept[key];
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreWrite({
+    required String key,
+    required String value,
+  }) async => kept[key] = value;
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreDelete({
+    required String key,
+  }) async => kept.remove(key);
+
+  Future<T> _of<T>(List<int> bytes, T Function(int n) answer) async {
+    final n = bytes.first;
+    if (held[n] case final gate?) await gate.future;
+    if (offline.contains(n)) throw offlineError;
+    return answer(n);
+  }
+
+  @override
+  rust.VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
+      rust.VaultSummary(
+        vaultId: material.first == 2 ? 'next' : vaultId,
+        name: 'Grants',
+        network: 'main',
+        threshold: 2,
+        members: members3,
+        birthdayHeight: 2,
+      );
+
+  @override
+  Future<rust.VaultLog> crateApiVaultLogLoadVaultLog({
+    required List<int> seeds,
+    required List<int> material,
+  }) => _of(
+    material,
+    (n) => rust.VaultLog(
+      newerVersionEntries: 0,
+      sharedNames: const [],
+      backedUp: backedUp,
+      moves: const [],
+      updatedMaterial: n == 1 ? moved : null,
+    ),
+  );
+
+  @override
+  Future<void> crateApiVaultLogAttestBackup({
+    required List<int> seeds,
+    required List<int> material,
+  }) async {
+    attested.add(material.first);
+    backedUp = [me];
+  }
+
+  @override
+  Future<List<rust.ProposalInfo>> crateApiVaultOpsListProposals({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(source.bytes, (n) => [pay('p$n', stage: rust.ProposalStage.sent)]);
+
+  @override
+  Future<String> crateApiVaultOpsVaultAddress({
+    required rust.VaultSource source,
+  }) => _of(source.bytes, (n) => 't3vault$n');
+
+  @override
+  Future<List<members_api.MemberChangeInfo>> crateApiMembersMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(source.bytes, (n) => [change('c$n')]);
+
+  @override
+  Future<List<members_api.LateCoinsInfo>> crateApiMembersLateCoins({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(source.bytes, (_) => const []);
+
+  @override
+  Future<int> crateApiVaultChainTip({required String lightwalletdUrl}) async =>
+      tipHeight;
+
+  @override
+  Future<rust.LastSeen?> crateApiVaultOpsLastSeen({
+    required rust.VaultSource source,
+  }) async => null;
+
+  @override
+  Future<rust.Balance> crateApiVaultOpsVaultBalance({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.Balance(
+      height: tipHeight,
+      tipTimeSecs: secs(now),
+      spendableZat: zat(n * 100),
+      heldZat: BigInt.zero,
+      totalZat: zat(n * 100),
+    ),
+  );
+
+  @override
+  Future<List<rust.ReceivedInfo>> crateApiVaultOpsReceivedPayments({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => [
+      rust.ReceivedInfo(
+        txid: 'r$n',
+        amountZat: zat(1),
+        minedHeight: tipHeight - 100,
+        blockTimeSecs: 0,
+        confirmations: 100,
+        memo: '',
+        isCoinbase: false,
+      ),
+    ],
+  );
+
+  @override
+  Future<List<rust.UnapprovedSpendInfo>> crateApiVaultOpsUnapprovedSpends({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => [rust.UnapprovedSpendInfo(txid: 's$n', minedHeight: tipHeight)],
+  );
+
+  @override
+  Future<rust.PolicyInfo> crateApiVaultOpsVaultPolicy({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.PolicyInfo(
+      height: tipHeight,
+      now: policyOf(n),
+      countedZat: BigInt.zero,
+      changes: const [],
+    ),
+  );
+
+  @override
+  Future<rust.PaymentQuote> crateApiVaultOpsQuotePayment({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+    required List<rust.PaymentInput> payments,
+  }) => _of(
+    source.bytes,
+    (n) => quoteOf(sendsAt: n == 1 ? heightAt(goesOut) : null),
+  );
+
+  @override
+  Future<move_api.RelayMoveStatus?> crateApiRelayMoveRelayMoveStatus({
+    required List<int> seeds,
+    required List<int> material,
+  }) => _of(
+    material,
+    (n) => move_api.RelayMoveStatus(
+      relayUrl: '',
+      host: 'relay$n',
+      link: '',
+      moverHex: me,
+      mine: true,
+      arrived: const [],
+      needed: 2,
+      members: 3,
+      thisPhoneArrived: true,
+      expired: false,
+      cancelled: false,
+      switched: false,
+      movedElsewhere: false,
+    ),
+  );
+
+  @override
+  Future<move_api.RelayMoveNotice?> crateApiRelayMoveRelayMoveNotice({
+    required List<int> seeds,
+    required List<int> material,
+  }) => _of(material, (_) => null);
+
+  @override
+  Future<List<link_api.LinkedComputer>> crateApiLinkLinkedComputers({
+    required List<int> seeds,
+    required List<int> material,
+  }) => _of(
+    material,
+    (n) => [
+      link_api.LinkedComputer(
+        readerHex: 'reader$n',
+        grantedDay: 1,
+        lastSeenDay: 1,
+        revoked: false,
+      ),
+    ],
+  );
+
+  @override
+  Future<List<link_api.LinkDraft>> crateApiLinkLinkDrafts({
+    required List<int> seeds,
+    required List<int> material,
+    required List<String> readers,
+    required bool clean,
+  }) => _of(
+    material,
+    (n) => [
+      link_api.LinkDraft(
+        cursor: BigInt.from(n),
+        readerHex: 'mine',
+        uri: 'zcash:draft$n',
+        createdAt: BigInt.zero,
+        expiresAt: BigInt.from(1 << 40),
+      ),
+    ],
+  );
+
+  @override
+  Future<Uint8List?> crateApiMembersFollowMemberChange({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => Uint8List.fromList([2]);
+
+  @override
+  rust.ScannedRequest crateApiPaymentsParsePaymentRequest({
+    required String networkName,
+    required String text,
+  }) => rust.ScannedRequest(
+    payments: [
+      rust.ScannedPayment(
+        address: payee,
+        amountZat: zat(1),
+        memo: '',
+        label: '',
+        message: '',
+      ),
+    ],
+    problem: '',
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName.toString().contains('WatchVault') &&
+        invocation.namedArguments[#material] is List<int>) {
+      watched.add((invocation.namedArguments[#material] as List<int>).first);
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final api = _Api();
+  var following = 0;
+  final support = Directory.systemTemp.createTempSync('zafe-switch');
+
+  setUpAll(() {
+    RustLib.initMock(api: api);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => support.path,
+        );
+  });
+  setUp(() {
+    following = 0;
+    api.reset();
+    SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+  tearDownAll(() => support.deleteSync(recursive: true));
+
+  Map<String, Object?> shown(ProviderContainer c) => {
+    'proposals': c.read(proposalsProvider).items.firstOrNull?.id,
+    'balance': c.read(vaultProvider).balance?.totalZat,
+    'changes': c.read(memberChangesProvider).changes.firstOrNull?.id,
+    'received': c.read(receivedProvider).items.firstOrNull?.txid,
+    'spends': c.read(unapprovedSpendsProvider).firstOrNull?.txid,
+    'policy': c.read(policyProvider).value?.now?.limitZat,
+    'server move': c.read(relayMoveProvider).status?.host,
+    'computers': c.read(linkedComputersProvider).unknown.firstOrNull?.reader,
+    'drafts': c.read(linkDraftsProvider).firstOrNull?.uri,
+    'address': c.read(vaultAddressProvider).value,
+  };
+
+  Map<String, Object?> about(int n) => {
+    'proposals': 'p$n',
+    'balance': zat(n * 100),
+    'changes': 'c$n',
+    'received': 'r$n',
+    'spends': 's$n',
+    'policy': zat(n),
+    'server move': 'relay$n',
+    'computers': 'reader$n',
+    'drafts': 'zcash:draft$n',
+    'address': 't3vault$n',
+  };
+
+  Future<void> until(ProviderContainer c, Map<String, Object?> wanted) async {
+    bool isThere() =>
+        mapEquals(shown(c), wanted) &&
+        (api.held.isNotEmpty ||
+            following == 0 && !c.read(vaultProvider).syncing);
+    for (var i = 0; i < 200 && !isThere(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await pumpEventQueue(times: 50);
+    expect(shown(c), wanted);
+  }
+
+  Future<ProviderContainer> open({List<Override> overrides = const []}) async {
+    final store = ZafeSecureStore.instance;
+    await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
+    await store.writeMaterial(vaultId, [1]);
+    await LinkRecords.put(
+      vaultId,
+      LinkRecord(
+        reader: 'mine',
+        device: link_api.LinkDevice.linux,
+        at: now,
+        state: LinkState.linked,
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        ...overrides,
+        vaultBootstrapProvider.overrideWithValue(
+          VaultBootstrap(activeId: vaultId, vaults: await store.readAll()),
+        ),
+      ],
+    );
+    addTearDown(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      container.dispose();
+    });
+    for (final watched in <ProviderListenable<Object?>>[
+      proposalsProvider,
+      memberChangesProvider,
+      receivedProvider,
+      unapprovedSpendsProvider,
+      relayMoveProvider,
+      linkedComputersProvider,
+      linkDraftsProvider,
+      policyProvider,
+      backupStatusProvider,
+      vaultAddressProvider,
+    ]) {
+      container.listen<Object?>(watched, (_, _) {});
+    }
+    await container.read(proposalsProvider.notifier).refresh();
+    await container.read(vaultProvider.notifier).sync();
+    await until(container, about(1));
+    return container;
+  }
+
+  final nothing = {for (final k in about(1).keys) k: null};
+
+  Future<void> follow(ProviderContainer c) async {
+    following++;
+    await c.read(memberChangeActionsProvider).follow();
+    following--;
+  }
+
+  test('a change of signers clears what belongs to the old vault', () async {
+    final c = await open();
+    final gate = api.held[2] = Completer();
+    unawaited(follow(c));
+    await until(c, nothing);
+    api.held.clear();
+    gate.complete();
+    await until(c, about(2));
+  });
+
+  test('offline after the switch, nothing of the old vault returns', () async {
+    final c = await open();
+    api.offline.add(2);
+    await follow(c);
+    await pumpEventQueue(times: 100);
+    expect(shown(c), nothing);
+  });
+
+  test('answers about the old vault that land late are dropped', () async {
+    final c = await open();
+    final gate = api.held[1] = Completer();
+    unawaited(c.read(proposalsProvider.notifier).refresh());
+    unawaited(c.read(vaultProvider.notifier).sync());
+    unawaited(c.read(memberChangesProvider.notifier).refresh());
+    unawaited(c.read(receivedProvider.notifier).refresh());
+    unawaited(c.read(unapprovedSpendsProvider.notifier).refresh());
+    unawaited(c.read(relayMoveProvider.notifier).refresh());
+    unawaited(c.read(linkedComputersProvider.notifier).refresh());
+    unawaited(c.read(linkDraftsProvider.notifier).refresh());
+    c.invalidate(policyProvider);
+    await pumpEventQueue(times: 50);
+    unawaited(follow(c));
+    await pumpEventQueue(times: 50);
+    api.held.clear();
+    gate.complete();
+    await until(c, about(2));
+  });
+
+  test('a late server move never puts the old vault back', () async {
+    final c = await open();
+    api.moved = Uint8List.fromList([11]);
+    final gate = api.held[1] = Completer();
+    unawaited(c.read(proposalsProvider.notifier).refresh());
+    await pumpEventQueue();
+    unawaited(follow(c));
+    await pumpEventQueue(times: 50);
+    gate.complete();
+    api.held.clear();
+    await until(c, about(2));
+    expect(c.read(vaultProvider).material, [2]);
+  });
+
+  test('a server move keeps what is shown', () async {
+    final c = await open();
+    final seen = <int>{};
+    c
+      ..listen(proposalsProvider, (_, next) => seen.add(next.items.length))
+      ..listen(
+        vaultProvider,
+        (_, next) => seen.add(next.balance == null ? 0 : 1),
+      );
+    api.moved = Uint8List.fromList([11]);
+    await c.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue(times: 100);
+    expect(c.read(vaultProvider).material, [11]);
+    expect(seen, {1});
+  });
+
+  test('a saved backup is told to the new vault too', () async {
+    api.backedUp = const [];
+    await VaultSummaries.write(vaultId, backedUp: true);
+    final c = await open();
+    expect(api.attested, [1]);
+    api.backedUp = const [];
+    expect(c.read(backupStatusProvider).value, isTrue);
+    await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await c.read(proposalsProvider.notifier).refreshFresh();
+    await until(c, about(2));
+    expect(api.attested, [1, 2]);
+  });
+
+  test('a new key without a backup asks for one by itself', () async {
+    await VaultSummaries.write(vaultId, backedUp: true);
+    final c = await open();
+    expect(c.read(backupStatusProvider).value, isTrue);
+    await follow(c);
+    await until(c, about(2));
+    expect(c.read(backupStatusProvider).value, isFalse);
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(() => pumpEventQueue(times: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> show(WidgetTester tester, ProviderContainer c, Widget screen) {
+    tester.view.physicalSize = const Size(600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    return tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: AppTheme(data: AppThemeData.dark, child: screen),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('an open New payment is worked out again for the new vault', (
+    tester,
+  ) async {
+    final c = (await tester.runAsync(() => open()))!;
+    await show(
+      tester,
+      c,
+      SendScreen(
+        prefill: SendPrefill(
+          payments: [
+            rust.PaymentInput(address: payee, amountZat: zat(8), memo: ''),
+          ],
+        ),
+      ),
+    );
+    await settle(tester);
+    AppButton propose() =>
+        tester.widget(find.widgetWithText(AppButton, 'Propose and approve'));
+    expect(shownText(tester), contains('Waits until'));
+    expect(propose().onPressed, isNotNull);
+
+    final gate = api.held[2] = Completer();
+    await tester.runAsync(() {
+      unawaited(follow(c));
+      return pumpEventQueue(times: 100);
+    });
+    await settle(tester);
+    expect(shownText(tester), isNot(contains('Waits until')));
+    expect(propose().onPressed, isNull);
+
+    api.held.clear();
+    gate.complete();
+    for (var i = 0; i < 20 && following > 0; i++) {
+      await settle(tester);
+    }
+    await settle(tester);
+    expect(shownText(tester), isNot(contains('Waits until')));
+    expect(propose().onPressed, isNotNull);
+    await tester.runAsync(() => until(c, about(2)));
+  });
+
+  testWidgets('Home watches the new vault by itself', (tester) async {
+    final c = (await tester.runAsync(
+      () => open(
+        overrides: [
+          zecPriceProvider.overrideWith(FakePrice.new),
+          appUpdateProvider.overrideWith(FakeUpdate.new),
+          notificationsEnabledProvider.overrideWith((ref) async => true),
+          hasScreenLockProvider.overrideWith((ref) async => true),
+        ],
+      ),
+    ))!;
+    await show(tester, c, const HomeScreen());
+    await settle(tester);
+    expect(api.watched.last, 1);
+    await tester.runAsync(() {
+      unawaited(follow(c));
+      return pumpEventQueue(times: 100);
+    });
+    for (var i = 0; i < 20 && following > 0; i++) {
+      await settle(tester);
+    }
+    expect(api.watched.last, 2);
+    await tester.runAsync(() => until(c, about(2)));
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -1,0 +1,395 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/copy_button.dart';
+import 'package:zafe/src/desktop/desk_receive.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/features/receive/receive_screen.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/linked.dart' as linked_api;
+import 'package:zafe/src/rust/api/vault.dart';
+import 'package:zafe/src/rust/api/vault_log.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
+import 'package:zafe/src/rust/frb_generated.dart';
+
+import '../tool/screens/ui3_kit.dart' show me;
+import 'support/fakes.dart';
+import 'support/payments.dart' show members3;
+
+const _old = 't3oldAddressOfTheVault4TnB7cRf2HsD8';
+const _new = 't3newAddressOfTheVault4TnB7cRf2HsD8';
+
+class _Api implements RustLibApi {
+  bool moved = false;
+  bool offline = false;
+  int asked = 0;
+  final held = <int, Completer<String>>{};
+  final kept = <String, String>{};
+
+  @override
+  Future<String?> crateApiDesktopStoreDesktopStoreRead({
+    required String key,
+  }) async => kept[key];
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreWrite({
+    required String key,
+    required String value,
+  }) async => kept[key] = value;
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreDelete({
+    required String key,
+  }) async => kept.remove(key);
+
+  ZafeError get _changed => const ZafeError(
+    kind: ZafeErrorKind.other,
+    message: '',
+    endpoint: ZafeEndpoint.none,
+  );
+
+  @override
+  linked_api.LinkedVaultInfo crateApiLinkedLinkedVaultInfo({
+    required List<int> view,
+  }) => const linked_api.LinkedVaultInfo(
+    ownerHex: me,
+    relayUrl: 'https://relay.example',
+    labelHex: 'aa',
+  );
+
+  @override
+  Future<VaultLog> crateApiLinkedLoadLinkedVaultLog({
+    required List<int> seeds,
+    required List<int> view,
+  }) async {
+    if (moved && view.first == 1) throw _changed;
+    return VaultLog(
+      newerVersionEntries: 0,
+      sharedNames: const [],
+      backedUp: const [me],
+      moves: const [],
+    );
+  }
+
+  @override
+  Future<VaultLog> crateApiVaultLogLoadVaultLog({
+    required List<int> seeds,
+    required List<int> material,
+  }) async => VaultLog(
+    newerVersionEntries: 0,
+    sharedNames: const [],
+    backedUp: const [me],
+    moves: const [],
+  );
+
+  @override
+  Future<String> crateApiVaultOpsVaultAddress({
+    required ops.VaultSource source,
+  }) async {
+    asked++;
+    if (offline) throw offlineError;
+    if (held[source.bytes.first] case final answer?) return answer.future;
+    if (source.bytes.first == 2) return _new;
+    if (moved && source.kind == ops.VaultSourceKind.linked) throw _changed;
+    return _old;
+  }
+
+  @override
+  VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
+      _summary(material.first);
+
+  @override
+  VaultSummary crateApiLinkedLinkedVaultSummary({required List<int> view}) =>
+      _summary(view.first);
+
+  VaultSummary _summary(int which) => VaultSummary(
+    vaultId: which == 1 ? vaultId : 'next',
+    name: 'Grants',
+    network: 'main',
+    threshold: 2,
+    members: members3,
+    birthdayHeight: 2,
+  );
+
+  @override
+  BigInt? crateApiPaymentsParseZec({required String text}) =>
+      text.isEmpty ? null : BigInt.from(1);
+
+  @override
+  String crateApiPaymentsPaymentRequestUri({
+    required String address,
+    required BigInt amountZat,
+    required String memo,
+  }) => 'zcash:$address';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('IdentityPublicKey')) return me;
+    return Future<Never>.error(offlineError);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final api = _Api();
+  final support = Directory.systemTemp.createTempSync('zafe-address');
+
+  setUpAll(() {
+    RustLib.initMock(api: api);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => support.path,
+        );
+  });
+  setUp(() {
+    api.moved = false;
+    api.offline = false;
+    api.asked = 0;
+    api.held.clear();
+    api.kept.clear();
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+  tearDownAll(() => support.deleteSync(recursive: true));
+
+  Future<ProviderContainer> open({
+    required bool linked,
+    bool isWatched = true,
+  }) async {
+    final bytes = Uint8List.fromList([1]);
+    final store = ZafeSecureStore.instance;
+    if (linked) {
+      await store.addLinked(id: vaultId, identity: Uint8List(32), view: bytes);
+    } else {
+      await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
+      await store.writeMaterial(vaultId, bytes);
+    }
+    final container = ProviderContainer(
+      overrides: [
+        vaultBootstrapProvider.overrideWithValue(
+          VaultBootstrap(activeId: vaultId, vaults: await store.readAll()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(proposalsProvider, (_, _) {});
+    if (isWatched) container.listen(vaultAddressProvider, (_, _) {});
+    await container.read(proposalsProvider.notifier).refresh();
+    container.read(vaultAddressProvider);
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).value, _old);
+    return container;
+  }
+
+  test('a computer drops the address once the vault moved', () async {
+    final container = await open(linked: true);
+    api.moved = true;
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    final error = container.read(proposalsProvider).error;
+    expect((error! as ZafeError).kind, ZafeErrorKind.other);
+    expect(container.read(vaultAddressProvider).value, isNot(_old));
+  });
+
+  test('a computer shows the new address after follow', () async {
+    final container = await open(linked: true);
+    api.moved = true;
+    await container.read(vaultProvider.notifier).replaceView(vaultId, [2]);
+    await container.read(proposalsProvider.notifier).refreshFresh();
+    await pumpEventQueue();
+    expect(container.read(vaultProvider).view!.first, 2);
+    expect(container.read(vaultAddressProvider).value, _new);
+  });
+
+  test('the phone shows the new address after follow', () async {
+    final container = await open(linked: false);
+    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await container.read(proposalsProvider.notifier).refreshFresh();
+    await pumpEventQueue();
+    expect(container.read(vaultProvider).material!.first, 2);
+    expect(container.read(vaultAddressProvider).value, _new);
+  });
+
+  test('no address while the new one is unknown', () async {
+    final container = await open(linked: false);
+    api.held[2] = Completer();
+    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    expect(container.read(vaultAddressProvider).value, isNull);
+    await container.read(proposalsProvider.notifier).refreshFresh();
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).value, isNull);
+    api.held.remove(2)!.complete(_new);
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).value, _new);
+  });
+
+  test('an error drops the address, the next refresh brings it back', () async {
+    final container = await open(linked: false);
+    api.offline = true;
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).hasError, isTrue);
+    expect(container.read(vaultAddressProvider).value, isNull);
+    api.offline = false;
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).value, _old);
+  });
+
+  test('a late answer about the old vault is not shown', () async {
+    final container = await open(linked: false);
+    final late = api.held[1] = Completer();
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await pumpEventQueue();
+    late.complete(_old);
+    await pumpEventQueue();
+    expect(container.read(vaultAddressProvider).value, _new);
+  });
+
+  test('the address stays while the same vault is asked again', () async {
+    final container = await open(linked: false);
+    final seen = <String?>[];
+    container.listen(vaultAddressProvider, (_, next) => seen.add(next.value));
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(seen, everyElement(_old));
+  });
+
+  test('nobody looking at the address, nobody asking for it', () async {
+    final container = await open(linked: false, isWatched: false);
+    final before = api.asked;
+    await container.read(proposalsProvider.notifier).refresh();
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(api.asked, before);
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'an open Receive changes by itself, ${desktop ? 'computer' : 'phone'}',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = desktop
+            ? TargetPlatform.linux
+            : TargetPlatform.android;
+        tester.view.physicalSize = desktop
+            ? const Size(1280, 900)
+            : const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final container = (await tester.runAsync(() => open(linked: false)))!;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: AppTheme(
+                data: AppThemeData.dark,
+                child: const ReceiveScreen(),
+              ),
+            ),
+          ),
+        );
+        await settle(tester);
+        bool shows(String address) =>
+            tester
+                .widgetList<PrettyQrView>(find.byType(PrettyQrView))
+                .isNotEmpty &&
+            (desktop
+                ? tester
+                          .widget<GroupedAddress>(find.byType(GroupedAddress))
+                          .address ==
+                      address
+                : tester.widget<CopyButton>(find.byType(CopyButton)).text ==
+                      address);
+        expect(shows(_old), isTrue);
+
+        api.held[2] = Completer();
+        await tester.runAsync(
+          () => container.read(vaultProvider.notifier).replaceMaterial(
+            vaultId,
+            [2],
+          ),
+        );
+        await settle(tester);
+        expect(find.byType(PrettyQrView), findsNothing);
+        expect(find.textContaining('Copy'), findsNothing);
+        expect(find.textContaining('Share'), findsNothing);
+
+        api.held.remove(2)!.complete(_new);
+        await settle(tester);
+        expect(shows(_new), isTrue);
+
+        api.offline = true;
+        await tester.runAsync(
+          () => container.read(proposalsProvider.notifier).refresh(),
+        );
+        await settle(tester);
+        expect(find.byType(PrettyQrView), findsNothing);
+        expect(find.textContaining('Copy'), findsNothing);
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+  }
+
+  testWidgets('an open amount request changes by itself', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = (await tester.runAsync(() => open(linked: false)))!;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: AppTheme(
+            data: AppThemeData.dark,
+            child: const Material(child: DeskRequest()),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    DeskButton copy() =>
+        tester.widget(find.widgetWithText(DeskButton, 'Copy link'));
+    expect(find.byType(PrettyQrView), findsOneWidget);
+    expect(copy().onPressed, isNotNull);
+
+    api.held[2] = Completer();
+    await tester.runAsync(
+      () =>
+          container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]),
+    );
+    await settle(tester);
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(copy().onPressed, isNull);
+
+    api.held.remove(2)!.complete(_new);
+    await settle(tester);
+    expect(find.byType(PrettyQrView), findsOneWidget);
+    expect(copy().onPressed, isNotNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+}

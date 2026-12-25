@@ -49,7 +49,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
 
   @override
   MemberChangesState build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     return const MemberChangesState();
   }
 
@@ -88,7 +88,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
     _running = true;
     final settled = Completer<void>();
     _settled = settled;
-    final asked = vault.activeId;
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     final url = ref.read(endpointsProvider).lightwalletdUrl;
     try {
       final changes = await rust.memberChanges(
@@ -101,13 +101,13 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       } catch (e) {
         debugPrint('late coins failed: ${describeError(e)}');
       }
-      if (ref.read(vaultProvider).activeId == asked) {
+      if (!isOver()) {
         state = MemberChangesState(changes: changes, late: late, loaded: true);
         recordInView();
       }
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
-      if (ref.read(vaultProvider).activeId != asked) return;
+      if (isOver()) return;
       state = MemberChangesState(
         changes: state.changes,
         late: state.late,
@@ -116,6 +116,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       );
     } finally {
       _running = false;
+      if (isOver()) _again = true;
       if (_again) {
         _again = false;
         await refresh();
@@ -392,15 +393,16 @@ class MemberChangeActions {
 typedef ChangePlan = ({String leaving, int joining, int threshold});
 
 final changePreviewProvider = FutureProvider.autoDispose
-    .family<rust.MemberChangePreview, ChangePlan>(
-      (ref, plan) => ref
+    .family<rust.MemberChangePreview, ChangePlan>((ref, plan) {
+      ref.watch(vaultProvider.select((v) => v.vaultKey));
+      return ref
           .read(memberChangeActionsProvider)
           .preview(
             leaving: plan.leaving.isEmpty ? const [] : plan.leaving.split(','),
             joining: plan.joining,
             threshold: plan.threshold,
-          ),
-    );
+          );
+    });
 
 final changeInviteProvider = FutureProvider.autoDispose.family<String?, String>(
   (ref, id) => ref.read(memberChangeActionsProvider).invite(id),

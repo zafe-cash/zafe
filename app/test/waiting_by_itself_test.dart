@@ -181,7 +181,9 @@ void main() {
       size: const Size(600, 2400),
       overrides: [
         ...vaultOverrides(items: const [], calls: [], quote: quoteOf()),
-        vaultAddressProvider.overrideWith((ref) async => 't3own'),
+        vaultAddressProvider.overrideWithBuild(
+          (_, _) => const AsyncData('t3own'),
+        ),
       ],
     );
     await settleTaps(tester);

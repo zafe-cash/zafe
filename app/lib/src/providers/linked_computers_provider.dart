@@ -74,7 +74,8 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
 
   @override
   LinkedComputersState build() {
-    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
+    final id = ref.read(vaultProvider).activeId;
     _listedAt = null;
     ref.listen(
       proposalsProvider.select((p) => p.refreshedAt),
@@ -155,6 +156,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
         DateTime.now().difference(last) < _listEvery) {
       return;
     }
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     _listedAt = DateTime.now();
     _loading = true;
     try {
@@ -163,7 +165,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
         seeds: vault.identity!,
         material: vault.material!,
       );
-      if (ref.read(vaultProvider).activeId != id) return;
+      if (isOver()) return;
       final byReader = {for (final r in records) r.reader: r};
       final rows = <ComputerRow>[];
       for (final c in listed) {
@@ -193,6 +195,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
       state = LinkedComputersState(rows: rows, records: records, loaded: true);
       recordInView();
     } catch (e) {
+      if (isOver()) return;
       state = LinkedComputersState(
         rows: state.rows,
         records: state.records,
@@ -201,6 +204,7 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
       );
     } finally {
       _loading = false;
+      if (isOver()) unawaited(refresh());
     }
   }
 
@@ -244,7 +248,7 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
 
   @override
   List<rust_link.LinkDraft> build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     ref.listen(
       proposalsProvider.select((p) => p.refreshedAt),
       (_, _) => unawaited(refresh()),
@@ -264,6 +268,7 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
       if (state.isNotEmpty) state = const [];
       return;
     }
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     _loading = true;
     try {
       final drafts = await rust_link.linkDrafts(
@@ -272,7 +277,7 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
         readers: mine,
         clean: true,
       );
-      if (ref.read(vaultProvider).activeId == id) {
+      if (!isOver()) {
         state = drafts;
         recordInView();
       }
@@ -280,6 +285,7 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
       debugPrint('drafts: ${describeError(e)}');
     } finally {
       _loading = false;
+      if (isOver()) unawaited(refresh());
     }
   }
 

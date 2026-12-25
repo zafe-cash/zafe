@@ -7,10 +7,16 @@ import 'last_seen_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
-final policyProvider = FutureProvider.autoDispose<rust.PolicyInfo?>((
+final policyProvider = Provider.autoDispose<AsyncValue<rust.PolicyInfo?>>(
+  (ref) =>
+      ref.watch(_policyOf(ref.watch(vaultProvider.select((v) => v.vaultKey)))),
+);
+
+final _policyOf = FutureProvider.autoDispose.family<rust.PolicyInfo?, String?>((
   ref,
+  key,
 ) async {
-  ref.watch(vaultProvider.select((v) => (v.activeId, v.balance?.height)));
+  ref.watch(vaultProvider.select((v) => v.balance?.height));
   ref.watch(proposalsProvider.select((p) => p.refreshedAt));
   final vault = ref.read(vaultProvider);
   final source = vault.source;
@@ -22,7 +28,7 @@ final policyProvider = FutureProvider.autoDispose<rust.PolicyInfo?>((
       lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
     );
   } catch (_) {
-    if (copy == null || copy.vaultId != vault.activeId) rethrow;
+    if (copy == null || copy.vaultKey != key) rethrow;
     return copy.seen.policy;
   }
 });
@@ -51,7 +57,7 @@ class PolicyActions {
   String get _url => _ref.read(endpointsProvider).lightwalletdUrl;
 
   void _changed() {
-    _ref.invalidate(policyProvider);
+    _ref.invalidate(_policyOf);
     _ref.read(proposalsProvider.notifier).refreshSoon();
   }
 
