@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/theme/material_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/desktop/desk_link.dart';
 import 'package:zafe/src/desktop/desk_send_to_phone.dart';
@@ -315,6 +316,9 @@ Future<void> _pumpApp(
     child: router != null
         ? MaterialApp.router(
             debugShowCheckedModeBanner: false,
+            theme: theme == AppThemeData.dark
+                ? buildMaterialDarkTheme()
+                : buildMaterialLightTheme(),
             routerConfig: router,
             builder: (context, app) => RepaintBoundary(
               key: boundary,
@@ -332,6 +336,9 @@ Future<void> _pumpApp(
           )
         : MaterialApp(
             debugShowCheckedModeBanner: false,
+            theme: theme == AppThemeData.dark
+                ? buildMaterialDarkTheme()
+                : buildMaterialLightTheme(),
             builder: (context, app) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(scale),
