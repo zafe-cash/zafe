@@ -6,8 +6,9 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'vault_ops.dart';
 
-// These functions are ignored because they are not marked as `pub`: `hidden_char`, `memo_bytes`, `memo_text`, `visible_text`
+// These functions are ignored because they are not marked as `pub`: `hidden_char`, `memo_bytes`, `memo_text`, `request_of`, `requested`, `visible_text`
 
 AddressCheck checkAddress({
   required String networkName,
@@ -26,6 +27,9 @@ String paymentRequestUri({
   amountZat: amountZat,
   memo: memo,
 );
+
+DraftRequest draftRequest({required List<PaymentInput> payments}) =>
+    RustLib.instance.api.crateApiPaymentsDraftRequest(payments: payments);
 
 ScannedRequest parsePaymentRequest({
   required String networkName,
@@ -63,6 +67,24 @@ class AddressCheck {
           valid == other.valid &&
           isPublic == other.isPublic &&
           reason == other.reason;
+}
+
+class DraftRequest {
+  final String? uri;
+  final int firstThatFit;
+
+  const DraftRequest({this.uri, required this.firstThatFit});
+
+  @override
+  int get hashCode => uri.hashCode ^ firstThatFit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DraftRequest &&
+          runtimeType == other.runtimeType &&
+          uri == other.uri &&
+          firstThatFit == other.firstThatFit;
 }
 
 class ScannedPayment {

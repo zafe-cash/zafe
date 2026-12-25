@@ -7,9 +7,13 @@ pub const DRAFT_LIFETIME_SECS: u64 = 600;
 pub const DRAFT_MAX_URI_BYTES: usize = 2048;
 pub const DRAFT_SCHEME: &str = "zcash:";
 
+pub fn fits(uri: &str) -> bool {
+    uri.len() <= DRAFT_MAX_URI_BYTES
+}
+
 fn well_formed(uri: &str) -> bool {
     !uri.is_empty()
-        && uri.len() <= DRAFT_MAX_URI_BYTES
+        && fits(uri)
         && uri
             .get(..DRAFT_SCHEME.len())
             .is_some_and(|s| s.eq_ignore_ascii_case(DRAFT_SCHEME))
@@ -24,6 +28,9 @@ pub async fn send_draft(
     now: u64,
 ) -> Result<(), NodeError> {
     let uri = uri.trim();
+    if !fits(uri) {
+        return Err(LinkError::DraftTooLarge.into());
+    }
     if !well_formed(uri) {
         return Err(LinkError::BadDraft.into());
     }

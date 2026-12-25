@@ -237,7 +237,7 @@ impl From<NodeError> for ZafeError {
                 LinkError::Contested => ZafeErrorKind::LinkContested,
                 LinkError::WrongKey | LinkError::BadMaterial(_) => ZafeErrorKind::LinkBadMaterial,
                 LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
-                LinkError::BadDraft => ZafeErrorKind::InvalidInput,
+                LinkError::BadDraft | LinkError::DraftTooLarge => ZafeErrorKind::InvalidInput,
                 LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
                 LinkError::NewMembers | LinkError::NothingToFollow => {
                     ZafeErrorKind::LinkedVaultChanged

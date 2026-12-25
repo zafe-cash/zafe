@@ -67,7 +67,11 @@ every member change its owner follows: removing another member doesn't remove it
 
 - **Reads:** address, balance, payments with their steps, received money, spending policy, member
   changes, money left without approval, CSV.
-- **Drafts:** one `zcash:` request to its own phone, 10 minutes, never approved in the background.
+- **Drafts:** one `zcash:` request to its own phone, with one payment or several, 10 minutes, never
+  approved in the background. A request is at most `DRAFT_MAX_URI_BYTES` (2,048): the composer builds
+  it with `draft_request` and says how many payments fit before anything is sent. The phone lists every
+  payment with its full address, then takes the draft through its own review and quote. The computer
+  drops its draft once its phone proposes the same payments.
 - **Refuses:** approve, reject, cancel, send, propose, any policy or member change. The bridge opens a
   desk only for a member's source; a linked source gets `OnYourPhone`. What it reads says so too: no
   member change carries an action, `can_follow` and `can_take_back` are false, no late money is

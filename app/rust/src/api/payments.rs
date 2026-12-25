@@ -1,9 +1,9 @@
 use zafe_bonsai::payment::{paid_as, PaidAs};
-use zafe_core::network::ZafeNetwork;
+use zafe_core::{link::draft, network::ZafeNetwork};
 use zcash_keys::address::Address;
 use zcash_protocol::memo::{Memo, MemoBytes};
 
-use super::{error::ZafeError, vault::network};
+use super::{error::ZafeError, vault::network, vault_ops::PaymentInput};
 
 pub struct AddressCheck {
     pub valid: bool,
@@ -66,17 +66,12 @@ pub struct ScannedRequest {
     pub problem: String,
 }
 
-#[flutter_rust_bridge::frb(sync)]
-pub fn payment_request_uri(
-    address: String,
-    amount_zat: u64,
-    memo: String,
-) -> Result<String, ZafeError> {
+fn requested(address: &str, amount_zat: u64, memo: &str) -> Result<zip321::Payment, ZafeError> {
     let recipient = zcash_address::ZcashAddress::try_from_encoded(address.trim())
         .map_err(|_| ZafeError::invalid("Invalid address"))?;
     let amount = zcash_protocol::value::Zatoshis::from_u64(amount_zat)
         .map_err(|_| ZafeError::invalid("Invalid amount"))?;
-    let payment = zip321::Payment::new(
+    zip321::Payment::new(
         recipient,
         (amount_zat > 0).then_some(amount),
         memo_bytes(memo.trim())?,
@@ -84,10 +79,50 @@ pub fn payment_request_uri(
         None,
         vec![],
     )
-    .map_err(|_| ZafeError::invalid("This address can't receive this request"))?;
-    zip321::TransactionRequest::new(vec![payment])
+    .map_err(|_| ZafeError::invalid("This address can't receive this request"))
+}
+
+fn request_of(payments: Vec<zip321::Payment>) -> Result<String, ZafeError> {
+    zip321::TransactionRequest::new(payments)
         .map(|request| request.to_uri())
         .map_err(|_| ZafeError::invalid("This request can't be made"))
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn payment_request_uri(
+    address: String,
+    amount_zat: u64,
+    memo: String,
+) -> Result<String, ZafeError> {
+    request_of(vec![requested(&address, amount_zat, &memo)?])
+}
+
+pub struct DraftRequest {
+    pub uri: Option<String>,
+    pub first_that_fit: u32,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn draft_request(payments: Vec<PaymentInput>) -> Result<DraftRequest, ZafeError> {
+    let payments = payments
+        .iter()
+        .map(|p| requested(&p.address, p.amount_zat, &p.memo))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut uri = None;
+    let mut first_that_fit = 0;
+    for count in 1..=payments.len() {
+        let request = request_of(payments[..count].to_vec())?;
+        if !draft::fits(&request) {
+            uri = None;
+            break;
+        }
+        uri = Some(request);
+        first_that_fit = count as u32;
+    }
+    Ok(DraftRequest {
+        uri,
+        first_that_fit,
+    })
 }
 
 #[flutter_rust_bridge::frb(sync)]

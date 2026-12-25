@@ -156,6 +156,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
 
   @protected
+  DraftRequest dco_decode_draft_request(dynamic raw);
+
+  @protected
   EarlierPayment dco_decode_earlier_payment(dynamic raw);
 
   @protected
@@ -766,6 +769,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopStoreEntry sse_decode_desktop_store_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DraftRequest sse_decode_draft_request(SseDeserializer deserializer);
 
   @protected
   EarlierPayment sse_decode_earlier_payment(SseDeserializer deserializer);
@@ -1520,6 +1526,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DesktopStoreEntry self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_draft_request(DraftRequest self, SseSerializer serializer);
 
   @protected
   void sse_encode_earlier_payment(

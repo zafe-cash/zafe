@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/full_address_viewer.dart';
 import 'package:zafe/src/features/scan/qr_scan_screen.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
@@ -207,5 +208,7 @@ void main() {
       ),
     );
     expect(find.text('From your computer (3)'), findsOneWidget);
+    expect(find.byType(FullAddressText), findsNWidgets(3));
+    expect(find.textContaining('12.50'), findsAtLeastNWidgets(3));
   });
 }

@@ -45,6 +45,8 @@ pub enum LinkError {
     OwnerLeft,
     #[error("not a payment request this phone can take as a draft")]
     BadDraft,
+    #[error("too many payments for one request to the phone: send some of them after it")]
+    DraftTooLarge,
     #[error("the vault moved to {to}: the phone links this computer again there")]
     Moved { to: String },
     #[error("the vault has new members: open Zafe on the phone, then follow it here")]

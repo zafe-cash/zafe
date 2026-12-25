@@ -946,6 +946,19 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
         .await,
         Err(NodeError::Link(LinkError::BadDraft))
     ));
+    let over = format!("zcash:?{}", "a".repeat(link::draft::DRAFT_MAX_URI_BYTES));
+    assert!(matches!(
+        link::draft::send_draft(
+            &linked.computer,
+            linked.pending.identity(),
+            &linked.view.owner,
+            linked.view.label(),
+            &over,
+            now(),
+        )
+        .await,
+        Err(NodeError::Link(LinkError::DraftTooLarge))
+    ));
 
     let before = relay.inbox(me, m.label(), 0).await.unwrap();
     let (drafts, _) = link::draft::drafts(&relay, me, m.label(), &reader, now())
