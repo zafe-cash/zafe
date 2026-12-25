@@ -2093,6 +2093,35 @@ List<_Case> _cases() => [
     isNine: true,
     unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
   ),
+  _Case(
+    'unapproved-old-keys',
+    '/unapproved',
+    past: [PastChange(at: now, text: 'A new signer replaces Ravi')],
+    unapproved: [
+      spent(
+        _txid,
+        minedHeight: tipHeight - 900,
+        blockTimeSecs: secs(proposedAt).toInt(),
+      ),
+    ],
+  ),
+  _Case(
+    'home-recalled',
+    '/home',
+    items: [
+      pay(
+        's2',
+        memo: '',
+        stage: rust.ProposalStage.sent,
+        settled: DateTime(2026, 12, 20, 17),
+      ),
+      pay(
+        's1',
+        stage: rust.ProposalStage.sent,
+        settled: DateTime(2026, 12, 12, 17),
+      ),
+    ],
+  ),
   _Case('receive-left', '/receive-real', changes: [_removedMe]),
   _Case(
     'plan-phone',
