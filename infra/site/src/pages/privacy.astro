@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 
-const updated = '27 October 2026';
+const updated = '25 December 2026';
 ---
 
 <Base
@@ -26,7 +26,7 @@ const updated = '27 October 2026';
     <h2>What stays on your phone</h2>
     <ul>
       <li>Your key, in the phone's secure storage (backed by the Android Keystore).</li>
-      <li>Your vaults' balances and payment history, in an encrypted database.</li>
+      <li>Your vaults' history, and what the app read about their address from the blockchain, in encrypted files.</li>
       <li>The names you give vaults and co-signers on this phone.</li>
       <li>
         A log of errors, with addresses, amounts and other personal details removed. It
@@ -54,9 +54,22 @@ const updated = '27 October 2026';
     </p>
     <ul>
       <li>
-        Each member's public keys, and messages and history that are end-to-end encrypted
-        between the vault's members. It can't read them. It does see their size and when
-        they were sent.
+        Each member's public keys, how many members must approve, and the vault's random
+        number on that server.
+      </li>
+      <li>
+        Messages and history, end-to-end encrypted between the vault's members. It can't read
+        them. It does see their size, who sent them and when, and for a message its recipient
+        and its kind, such as an invitation step or a link with a computer.
+      </li>
+      <li>
+        Once a day, a signed note from each member's app: how long a history it has seen, a
+        fingerprint of the last entry, and the time. The other members' apps read it to
+        notice a server that hides something. Only the latest note is kept.
+      </li>
+      <li>
+        If you link a computer: its public keys, which member linked it, and the day it was
+        linked and last connected.
       </li>
       <li>
         If you allow notifications, a notification token, so it can wake your phone through
@@ -70,7 +83,8 @@ const updated = '27 October 2026';
     <p>
       Our servers keep no access logs and don't record IP addresses. They use them only
       briefly, in memory, to limit abuse. Messages waiting for a member are deleted once
-      picked up, and in any case after 30 days; recovery checks after 7 days. A vault's
+      picked up, and in any case after 30 days. A linked computer that hasn't connected for 90
+      days is removed. The server keeps the day a vault was last used. A vault's
       encrypted history is kept while its members use it: a vault is deleted after a year
       with no request from any member, or 30 days after it was created if no member but its
       creator ever connected (an abandoned setup or move). Every member's phone keeps its own

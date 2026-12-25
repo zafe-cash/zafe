@@ -240,7 +240,8 @@ included, could do it to every listed relay.
   place of "the entry's mailbox is the mailbox". `log_append` finds the mailbox from the entry
   header, so labelled mailboxes have their own routes that take the label (no `RELAY_API` bump;
   a 404 means an older relay, shown as "Needs an update" in the server list).
-- **Envelopes and signed requests use the label**, so nothing from one relay verifies on another.
+- **Envelopes and signed requests use the label**, and requests are signed for one server's address, so
+  nothing from one relay verifies on another.
 - Existing vaults keep their current id where they are; their next move gets a label.
 
 ### 4.7 Edge cases
