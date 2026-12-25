@@ -338,11 +338,7 @@ fn view_in<S: ChainServer>(
                 .competing(&payment.live.coins)
                 .into_iter()
                 .filter(|other| *other != id)
-                .filter(|other| {
-                    state
-                        .payment(other)
-                        .is_some_and(|other| !matches!(other.purpose, Purpose::Move { .. }))
-                })
+                .filter(|other| desk.known_in(state, other).is_some())
                 .collect(),
             _ => Vec::new(),
         },
@@ -475,6 +471,7 @@ impl Overview {
             payments: desk
                 .payments()
                 .into_iter()
+                .filter(|(payment, _)| !payment.is_a_move())
                 .map(|(payment, status)| view_of(desk, payment, status))
                 .chain(desk.state_before().into_iter().flat_map(|before| {
                     desk.waiting_before()

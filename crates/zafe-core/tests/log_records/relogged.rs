@@ -117,7 +117,7 @@ pub(super) async fn log_it_again_as_a_move(
     member: &mut Member,
     change: [u8; 32],
     payment: &Planted,
-) {
+) -> bool {
     let state = member.state().await;
     let formed = state.change(&change).unwrap().formed.clone().unwrap();
     let own = their_signature(member, formed.next.vault(), payment).await;
@@ -139,7 +139,7 @@ pub(super) async fn log_it_again_as_a_move(
         },
         at: NOW,
     };
-    member.log(&event).await.unwrap();
+    member.log(&event).await.is_ok()
 }
 
 async fn waiting_payment_and_one_cancel(seed: u64, is_relogged: bool) -> (String, PaymentStatus) {
@@ -161,7 +161,7 @@ async fn waiting_payment_and_one_cancel(seed: u64, is_relogged: bool) -> (String
     let shown = world.members[2].payment(payment.id).await;
     assert!(matches!(shown, PaymentStatus::Waiting { .. }), "{shown:?}");
     if is_relogged {
-        log_it_again_as_a_move(&mut world.members[ATTACKER], change, &payment).await;
+        assert!(log_it_again_as_a_move(&mut world.members[ATTACKER], change, &payment).await);
     }
     let mut taps = Vec::new();
     for who in [2, 1] {
@@ -238,7 +238,7 @@ async fn four_payments_within_the_limit(seed: u64, is_relogged: bool) -> (Vec<St
                 .unwrap();
         ready.push((finished.bytes, payment.amount));
         if is_relogged {
-            log_it_again_as_a_move(&mut world.members[ATTACKER], change, &payment).await;
+            assert!(log_it_again_as_a_move(&mut world.members[ATTACKER], change, &payment).await);
         }
     }
     let counted = world.members[1]

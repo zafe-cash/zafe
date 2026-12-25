@@ -1496,10 +1496,19 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     pub fn payments(&self) -> Vec<(&LoggedPayment, PaymentStatus)> {
-        self.known_payments()
-            .into_iter()
+        let mut payments: Vec<_> = self
+            .state
+            .transactions
+            .keys()
+            .filter_map(|id| {
+                let id = TxId::from_bytes(*id);
+                let known = self.known_in(&self.state, &id);
+                known.or_else(|| self.state.payment(&id).map(AsRef::as_ref))
+            })
             .map(|payment| (payment, self.status(payment)))
-            .collect()
+            .collect();
+        payments.sort_by_key(|(payment, _)| payment.index);
+        payments
     }
 
     pub(crate) fn known_payments(&self) -> Vec<&LoggedPayment> {

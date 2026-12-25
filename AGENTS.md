@@ -20,6 +20,8 @@ cargo fmt --all && cargo clippy --workspace --all-targets     # must be clean
 # local default is pinned older (1.97):
 CARGO_TARGET_DIR=target/stable-check cargo +stable clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+# One dishonest member logs anything (docs/log-records.md); run it longer after a change to the log's rules
+ZAFE_LOG_SEEDS=50 ZAFE_LOG_FIRST_SEED=100 cargo test -p zafe-core --test members any_entry -- --nocapture
 
 # Three `zafe` processes, a relay and NU8 regtest (offset 30500). Needs the NU8 build of `ths`: `THS`,
 # `THS_RUNTIME_DIR`. Builds the CLI with `test-delay`: a day of delay is 12 blocks, debug builds only

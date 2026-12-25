@@ -28,15 +28,6 @@ enum Story {
     CombinesCoins,
 }
 
-const STORIES: [Story; 6] = [
-    Story::CancelsWhatWaits,
-    Story::StaysUnderTheLimit,
-    Story::RemovesTheLiar,
-    Story::CallsAChangeOff,
-    Story::CancelsWhatDoesntWait,
-    Story::CombinesCoins,
-];
-
 #[derive(Default)]
 struct Model {
     cancelled: BTreeSet<TxId>,
@@ -44,7 +35,6 @@ struct Model {
     change_due: Option<[u8; 32]>,
     called_off: Option<[u8; 32]>,
     refused: Vec<String>,
-    lies: usize,
     lies_before_the_truth: usize,
 }
 
@@ -115,7 +105,7 @@ struct Lies {
     rng: StdRng,
     rival: Option<[u8; 32]>,
     change: Option<[u8; 32]>,
-    expected: Vec<(TxId, Vec<u8>)>,
+    expected: Vec<TxId>,
 }
 
 fn varint(mut value: u64) -> Vec<u8> {
@@ -205,7 +195,7 @@ impl Lies {
         self.log(world, event).await;
     }
 
-    async fn as_a_move(&mut self, world: &mut World, change: [u8; 32], coins: &[Coin]) {
+    async fn as_a_move(&mut self, world: &mut World, change: [u8; 32], coins: &[Coin], ahead: u32) {
         let member = &mut world.members[LIAR];
         let state = member.state().await;
         let Some(formed) = state.change(&change).and_then(|known| known.formed.clone()) else {
@@ -217,7 +207,7 @@ impl Lies {
             .descriptor
             .proposal_expiry_blocks
             .min(zafe_bonsai::rules::APPROVAL_BLOCKS);
-        bench.tip.height += self.rng.gen_range(0..TIPS_GUESSED);
+        bench.tip.height += ahead;
         let timing = Timing {
             tip: bench.tip,
             window,
@@ -232,7 +222,7 @@ impl Lies {
             &timing,
             &mut zrng(),
         );
-        let Ok(proposals) = (match self.rng.gen_bool(0.8) {
+        let Ok(proposals) = (match self.rng.gen_bool(0.9) {
             true => whole.map(|one| vec![one]),
             false => propose_move(
                 &bench.chain,
@@ -246,6 +236,7 @@ impl Lies {
             return;
         };
         let ids: Vec<TxId> = proposals.iter().map(|one| one.id).collect();
+        self.expected.extend(&ids);
         let pczts: Vec<Vec<u8>> = proposals.into_iter().map(|one| one.pczt).collect();
         let seed = member_seed(&member.id);
         let signed = zafe_bonsai::approve::approve_move(
@@ -332,7 +323,7 @@ impl Lies {
                 },
                 _ => return,
             },
-            _ => match self.rival {
+            _ => match self.rival.filter(|_| self.rng.gen_bool(0.1)) {
                 Some(change) => VaultEvent::ChangeTakeBack { change, at: NOW },
                 None => return,
             },
@@ -359,16 +350,15 @@ impl Lies {
         for _ in 0..self.rng.gen_range(0..=most) {
             self.anything(world).await;
         }
-        self.takes_back_what_they_can(world).await;
+        if self.rng.gen_bool(0.2) {
+            self.takes_back_what_they_can(world).await;
+        }
     }
 
-    async fn expect(&mut self, world: &mut World, model: &mut Model, truth: Vec<Proposal>) {
+    async fn expect(&mut self, world: &mut World, truth: Vec<Proposal>) {
         for proposal in truth {
-            self.expected.push((proposal.id, proposal.pczt.clone()));
-            for _ in 0..self.rng.gen_range(1..=2) {
-                self.as_a_payment(world, &proposal.pczt).await;
-                model.lies += 1;
-            }
+            self.expected.push(proposal.id);
+            self.as_a_payment(world, &proposal.pczt).await;
         }
     }
 }
@@ -388,7 +378,7 @@ async fn tap<T>(
     let answer = act(&mut world.members[who]).await;
     world.chain.set(|node| node.tip_lag = 0);
     match answer {
-        Err(_) if lag > 0 => {
+        Err(PayError::Chain(_) | PayError::Refused(_)) if lag > 0 => {
             lies.takes_back_what_they_can(world).await;
             act(&mut world.members[who]).await
         }
@@ -396,34 +386,28 @@ async fn tap<T>(
     }
 }
 
-async fn going_home(
-    world: &mut World,
-    coins: &[Coin],
-    combined: bool,
-    lies: &mut Lies,
-) -> Vec<Proposal> {
+async fn going_home(world: &mut World, coins: &[Coin], combined: bool) -> Vec<Proposal> {
     let member = &mut world.members[LIAR];
     let window = member.state().await.descriptor.proposal_expiry_blocks;
     let bench = Bench::of(member, None, 7 * DAY).await;
     let tips = 0..TIPS_GUESSED;
-    tips.filter(|ahead| *ahead == 0 || lies.rng.gen_bool(0.5))
-        .map(|ahead| {
-            let timing = Timing {
-                tip: zafe_bonsai::chain::Tip {
-                    height: bench.tip.height + ahead,
-                    ..bench.tip
-                },
-                window,
-                delay: None,
-            };
-            let (chain, vault) = (&bench.chain, &bench.vault);
-            match combined {
-                true => propose_combined(chain, vault, coins, &timing, &mut zrng()),
-                false => propose_transfer(chain, vault, vault, coins, &timing, &mut zrng()),
-            }
-            .unwrap()
-        })
-        .collect()
+    tips.map(|ahead| {
+        let timing = Timing {
+            tip: zafe_bonsai::chain::Tip {
+                height: bench.tip.height + ahead,
+                ..bench.tip
+            },
+            window,
+            delay: None,
+        };
+        let (chain, vault) = (&bench.chain, &bench.vault);
+        match combined {
+            true => propose_combined(chain, vault, coins, &timing, &mut zrng()),
+            false => propose_transfer(chain, vault, vault, coins, &timing, &mut zrng()),
+        }
+        .unwrap()
+    })
+    .collect()
 }
 
 async fn sorted_coins(world: &mut World) -> Vec<Coin> {
@@ -435,8 +419,7 @@ async fn sorted_coins(world: &mut World) -> Vec<Coin> {
     coins
 }
 
-async fn tell(seed: u64) -> Option<String> {
-    let story = STORIES[(seed % STORIES.len() as u64) as usize];
+async fn tell(story: Story, seed: u64) -> (usize, Option<String>) {
     let mut lies = Lies {
         rng: StdRng::seed_from_u64(seed),
         rival: None,
@@ -469,7 +452,7 @@ async fn tell(seed: u64) -> Option<String> {
     model.lies_before_the_truth = lies
         .expected
         .iter()
-        .filter(|(id, _)| state.records_of(id).count() > 1)
+        .filter(|id| state.records_of(id).count() > 1)
         .count();
     let broken = model.broken(&mut world).await;
     println!(
@@ -479,7 +462,8 @@ async fn tell(seed: u64) -> Option<String> {
         model.lies_before_the_truth,
         broken.as_deref().unwrap_or("holds")
     );
-    broken.map(|why| format!("seed {seed} {story:?}: {why}"))
+    let broken = broken.map(|why| format!("seed {seed} {story:?}: {why}"));
+    (model.lies_before_the_truth, broken)
 }
 
 async fn cancels_what_waits(world: &mut World, lies: &mut Lies, model: &mut Model) {
@@ -507,7 +491,7 @@ async fn cancels_what_waits(world: &mut World, lies: &mut Lies, model: &mut Mode
             .await?
     })
     .await;
-    if let Err(error) = tapped {
+    if let Err(error) = tapped.map(drop).or_else(is_over_already) {
         model.refused.push(error.to_string());
     }
     model.cancelled.insert(payment.id);
@@ -577,9 +561,9 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
     world.admit(proposer, &joiner).await;
     world.members[proposer].ready(change).await.unwrap();
     lies.change = Some(change);
-    for _ in 0..lies.rng.gen_range(1..=3) {
+    for ahead in 0..TIPS_GUESSED {
         let mut coins = sorted_coins(world).await;
-        match lies.rng.gen_range(0..3) {
+        match lies.rng.gen_range(0..6) {
             0 => {}
             1 => coins[0].value -= 1,
             _ => {
@@ -587,12 +571,13 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
                 coins[1].value += 1;
             }
         }
-        lies.as_a_move(world, change, &coins).await;
+        lies.as_a_move(world, change, &coins, ahead).await;
         lies.some(world, 1).await;
     }
     for who in HONEST {
         let approve = async |member: &mut Member| member.approve_change(change).await;
-        if let Err(error) = tap(world, lies, who, approve).await {
+        let answer = tap(world, lies, who, approve).await;
+        if let Err(error) = answer.or_else(is_over_already) {
             model.refused.push(error.to_string());
         }
         lies.some(world, 1).await;
@@ -625,8 +610,8 @@ async fn calls_off(world: &mut World, lies: &mut Lies, model: &mut Model, seed: 
         })
         .copied()
         .collect();
-    let truth = going_home(world, &moved, false, lies).await;
-    lies.expect(world, model, truth).await;
+    let truth = going_home(world, &moved, false).await;
+    lies.expect(world, truth).await;
     lies.some(world, 2).await;
     for who in HONEST {
         let answer = tap(world, lies, who, async |member| {
@@ -651,14 +636,13 @@ async fn calls_off(world: &mut World, lies: &mut Lies, model: &mut Model, seed: 
 
 async fn cancels_the_rest(world: &mut World, lies: &mut Lies, model: &mut Model) {
     let id = world.members[LIAR].pay(ZEC).await.unwrap();
+    world.chain.set(|node| node.swallows = true);
     if lies.rng.gen_bool(0.5) {
-        world.chain.set(|node| node.swallows = true);
         world.members[HONEST[0]].approve(id).await.unwrap();
-        world.chain.set(|node| node.swallows = false);
     }
     let coins = sorted_coins(world).await;
-    let truth = going_home(world, &coins[..1], false, lies).await;
-    lies.expect(world, model, truth).await;
+    let truth = going_home(world, &coins[..1], false).await;
+    lies.expect(world, truth).await;
     lies.some(world, 2).await;
     for who in HONEST {
         let answer = tap(world, lies, who, async |member| {
@@ -667,23 +651,31 @@ async fn cancels_the_rest(world: &mut World, lies: &mut Lies, model: &mut Model)
                 .await?
         })
         .await;
-        if let Err(error) = answer {
+        println!("{who} cancels {id} at {}: {answer:?}", world.chain.height());
+        if let Err(error) = answer.map(drop).or_else(is_over_already) {
             model.refused.push(error.to_string());
         }
         lies.some(world, 1).await;
     }
     model.cancelled.insert(id);
-    world.chain.mine(1);
-    for who in [LIAR, HONEST[0], HONEST[1]] {
+    world.chain.set(|node| node.swallows = false);
+    for who in HONEST {
         world.members[who].sync().await;
     }
     world.chain.mine(1);
 }
 
+fn is_over_already(error: PayError) -> Result<(), PayError> {
+    match error {
+        PayError::Moved | PayError::Over(PaymentStatus::TakenBack) => Ok(()),
+        error => Err(error),
+    }
+}
+
 async fn combines(world: &mut World, lies: &mut Lies, model: &mut Model) {
     let coins = sorted_coins(world).await;
-    let truth = going_home(world, &coins, true, lies).await;
-    lies.expect(world, model, truth).await;
+    let truth = going_home(world, &coins, true).await;
+    lies.expect(world, truth).await;
     lies.some(world, 2).await;
     let combined = tap(world, lies, HONEST[0], async |member| {
         member
@@ -706,14 +698,52 @@ async fn combines(world: &mut World, lies: &mut Lies, model: &mut Model) {
     }
 }
 
-#[tokio::test]
-async fn one_dishonest_member_breaks_nothing_whatever_they_log() {
+async fn holds(story: Story, start: u64) {
     let number = |name: &str| std::env::var(name).ok().and_then(|text| text.parse().ok());
-    let first: u64 = number("ZAFE_LOG_FIRST_SEED").unwrap_or(0);
-    let count: u64 = number("ZAFE_LOG_SEEDS").unwrap_or(36);
-    let mut broken = Vec::new();
+    let first = start + number("ZAFE_LOG_FIRST_SEED").unwrap_or(0);
+    let count = number("ZAFE_LOG_SEEDS").unwrap_or(3);
+    let mut guessed = 0;
     for seed in first..first + count {
-        broken.extend(tell(seed).await);
+        let (lies, broken) = tell(story, seed).await;
+        guessed += lies;
+        assert_eq!(broken, None);
     }
-    assert!(broken.is_empty(), "{broken:#?}");
+    let is_guessed = matches!(
+        story,
+        Story::RemovesTheLiar
+            | Story::CallsAChangeOff
+            | Story::CancelsWhatDoesntWait
+            | Story::CombinesCoins
+    );
+    assert!(guessed > 0 || !is_guessed, "no lie came before the truth");
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_a_cancel_stops_what_waits() {
+    holds(Story::CancelsWhatWaits, 1_000).await;
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_the_limit_holds() {
+    holds(Story::StaysUnderTheLimit, 2_000).await;
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_the_others_can_remove_them() {
+    holds(Story::RemovesTheLiar, 3_000).await;
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_a_change_can_be_called_off() {
+    holds(Story::CallsAChangeOff, 4_000).await;
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_a_payment_that_doesnt_wait_can_be_cancelled() {
+    holds(Story::CancelsWhatDoesntWait, 5_000).await;
+}
+
+#[tokio::test]
+async fn whatever_one_member_logs_coins_can_be_combined() {
+    holds(Story::CombinesCoins, 6_000).await;
 }

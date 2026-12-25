@@ -144,3 +144,20 @@ What a stranger can still do is make phones download. By the fee rule (1,000 zat
 action) shielded actions are the cheapest bytes, about 3.2 KB each: 256 MB costs about 0.8 ZEC and a new
 phone downloads it once. A phone with a copy downloads new blocks once, and at most `CHECK_BYTES` more a
 visit.
+
+## The property test
+
+`crates/zafe-core/tests/log_records/any_entry.rs`. One dishonest member logs entries of the kinds that name
+a payment, in random order, under IDs already used and under the IDs that honest phones will use next,
+with changed coin values and bytes, and takes back what they can. Honest phones act at different heights.
+`Model::broken` is the invariants in a few lines: no payment that an honest member cancelled in time is
+mined, no more than the limit leaves without a wait, no honest tap is refused, a change by k honest
+members completes, a change called off by k doesn't, and honest phones agree.
+
+Every test has fixed seeds. For more of them:
+
+```bash
+ZAFE_LOG_SEEDS=50 ZAFE_LOG_FIRST_SEED=100 cargo test -p zafe-core --test members any_entry -- --nocapture
+```
+
+It doesn't log policy changes, names, or a member's keys and joins: those entries name no payment.
