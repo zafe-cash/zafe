@@ -6,7 +6,7 @@ import '../features/link/link_records.dart'
     show kDraftPrefix, kLinkedComputersPayload;
 import '../features/payments/payment_page_model.dart' show zecText;
 import '../features/signers/change_model.dart'
-    show ChangeInput, changeHeadline, joinersToCompare;
+    show ChangeInput, changeHeadline, joinersToCompare, leftKeyNote;
 import '../rust/api/link.dart' as rust_link;
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/payments.dart' as rust;
@@ -657,9 +657,9 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
           const ['left'],
           isPast: true,
           locked: 'You are no longer a signer of a vault',
-          lockedBody: 'Keep your backup.',
+          lockedBody: 'Open Zafe to see what is left to do.',
           title: 'you are no longer a signer',
-          body: 'Your key still opens the old address. Keep your backup.',
+          body: leftKeyNote(c),
         );
       }
       if (!c.canFollow) return ItemNow(item, const ['moved']);

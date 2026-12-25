@@ -3,3 +3,23 @@ const kComparedAndMatch = 'I compared them. They match.';
 const kWordsConfirmed = 'You confirmed these words';
 const kDontMatch = 'They don\'t match';
 const kNotInThatChat = 'Don\'t send them in the chat the invite came through.';
+
+String everyoneOf(int members) =>
+    members == 2 ? 'Both of you' : 'All $members of you';
+
+String kAllReadAndMatch(int members) => members == 2
+    ? 'We both read them. They match.'
+    : 'All $members of us read them. They match.';
+
+String readTogether(int members) =>
+    '${everyoneOf(members)} read them out, on a call or in person. Someone missing? Call them first.';
+
+const kWhoIsEachCode =
+    'Ask each person for the code on their screen. A stranger with the invite would be one of these.';
+
+const kDifferTitle = 'Different words?';
+const kDifferSetup =
+    'Someone else may be in this setup. Tell the others on a call and start over. Send the next invite another way, not in the same chat. No money is at risk yet.';
+
+String differJoining(String inviter) =>
+    'Someone else may be in between. Call $inviter, who invited you, and ask for a new invite sent another way. This removes the vault from this phone.';

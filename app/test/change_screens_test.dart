@@ -137,7 +137,7 @@ void main() {
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Was 2 of 3.'));
     expect(shown, contains('Every signer must approve every payment.'));
-    expect(shown, isNot(contains('can\'t be moved by the signers who stay.')));
+    expect(shown, isNot(contains('Nobody will be able to move 3')));
     expect(shown, contains('remove that signer alone first'));
     expect(
       shown,
@@ -200,7 +200,7 @@ void main() {
       '/signers/change/c1/words/$nina',
       changes: [c],
     );
-    expect(shownText(tester), contains('beside ${shortKey(me)}'));
+    expect(shownText(tester), contains('under your code, ${shortKey(me)}'));
     await tester.tap(find.text(kDontMatch));
     await settleTaps(tester);
     expect(find.text('The words don\'t match?'), findsOneWidget);
@@ -302,11 +302,11 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Before it can be approved'));
     expect(shown, contains('Approved payment: 80'));
-    expect(shown, contains('The money is in too many pieces'));
+    expect(shown, contains('The money is in too many small amounts'));
     expect(shown, contains('remove that signer alone first'));
     expect(find.text('Approve the change'), findsNothing);
     expect(find.text('Approve the new signer'), findsNothing);
-    await tester.tap(find.text('Join the pieces'));
+    await tester.tap(find.text('Combine the small amounts'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'combine']);
     expect(find.text('PAYMENT c1'), findsOneWidget);
@@ -552,10 +552,7 @@ void main() {
       lateCanFollow: false,
     );
     await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(
-      shownText(tester),
-      contains('can\'t be moved by the signers who stay.'),
-    );
+    expect(shownText(tester), contains('Nobody will be able to move'));
   });
 
   testWidgets('after the move: no switch until the bridge allows it', (
@@ -648,7 +645,7 @@ void main() {
     expect(find.text('Back up now'), findsOneWidget);
   });
 
-  testWidgets('after leaving, Home hides the balance but none of my tasks', (
+  testWidgets('after leaving, Home hides the balance and asks for nothing', (
     tester,
   ) async {
     await _open(
@@ -657,6 +654,7 @@ void main() {
       changes: [
         change(
           'c1',
+          proposer: maya,
           leaving: [me],
           stage: rust.MemberChangeStage.done,
           action: rust.MemberChangeAction.left,
@@ -665,10 +663,35 @@ void main() {
       items: [pay('a')],
     );
     final shown = shownText(tester);
-    expect(shown, contains('You left Grants'));
+    expect(shown, contains('You\'re no longer a signer of Grants'));
     expect(shown, isNot(contains('Vault balance')));
-    expect(shown, contains('Maya asks to send'));
+    expect(shown, contains('Maya asked, and 2 of 3 approved.'));
+    expect(shown, isNot(contains('Maya asks to send')));
     expect(find.text('New payment'), findsNothing);
+  });
+
+  testWidgets('a cancel someone asked for shows first on the change', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [
+        change(
+          'c1',
+          stage: rust.MemberChangeStage.waiting,
+          approvals: [me, maya],
+          movesAt: tipHeight + 2000,
+        ),
+      ],
+      items: [
+        pay('stop', author: maya, approvals: [maya], payments: const []),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains(kSomeoneCancels));
+    expect(shown, contains('1 of 2 approved.'));
+    expect(shown, isNot(contains('Ask to cancel the change')));
   });
 
   testWidgets('Activity keeps one row for a switch this phone made', (
@@ -756,7 +779,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('is at an old address'));
     expect(shown, contains('at an old address can\'t be moved'));
-    expect(shown, contains('Only 1 stayed.'));
+    expect(shown, contains('only 1 stayed.'));
     await tester.tap(find.text('Move it here'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'move late']);

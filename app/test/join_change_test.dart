@@ -223,7 +223,7 @@ void main() {
     expect(find.text('Save your new backup'), findsNothing);
   });
 
-  testWidgets('leaver: after the move keeps the backup, can remove the vault', (
+  testWidgets('leaver: after the move learns who asked, can remove the vault', (
     tester,
   ) async {
     await _change(
@@ -237,8 +237,8 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('You left Grants'));
-    expect(shown, contains('Keep your backup'));
+    expect(shown, contains('You\'re no longer a signer of Grants'));
+    expect(shown, contains('Maya asked, and 2 of 3 approved.'));
     expect(find.text('Remove from this phone'), findsOneWidget);
     expect(find.text('Switch to the new address'), findsNothing);
   });

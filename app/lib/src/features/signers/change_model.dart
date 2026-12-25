@@ -286,7 +286,7 @@ String howToSayNo(ChangeInput input) {
       : ' by ${input.clock!.day(by)}';
   final tell = c.proposer == input.me
       ? ''
-      : ' Tell ${input.who(c.proposer)} why.';
+      : ' Zafe doesn\'t tell the others: call ${input.who(c.proposer)}.';
   return 'To say no, don\'t approve. Without ${c.oldThreshold} approvals$day, nothing moves.$tell';
 }
 
@@ -296,9 +296,9 @@ List<String> stayWarnings({
   required bool everyoneMustApprove,
 }) => [
   if (stuckZat > BigInt.zero)
-    '${zecText(stuckZat)} at the old address can\'t be moved by the signers who stay.',
+    'Nobody will be able to move ${zecText(stuckZat)} at the old address after this.',
   if (!lateCoinsCanFollow)
-    'Money sent to the old address after this can\'t be moved.',
+    'Nobody will be able to move money sent to the old address after this.',
   if (everyoneMustApprove)
     'Every signer must approve every payment. One phone lost without a backup locks the vault.',
 ];
@@ -408,8 +408,8 @@ BlockerLine blockerLine(
       waits: true,
     ),
     _ => BlockerLine(
-      'The money is in too many pieces',
-      'Join them first; that needs $approvals approvals.',
+      'The money is in too many small amounts',
+      'Combine them first. That needs $approvals approvals.',
       BlockerAct.combine,
     ),
   };
@@ -417,6 +417,40 @@ BlockerLine blockerLine(
 
 const kStallNote =
     'If a signer who is leaving keeps holding this up, remove that signer alone first.';
+
+String whoRemoved(ChangeInput input) {
+  final c = input.change;
+  final asked = c.proposer == input.me ? 'You' : input.who(c.proposer);
+  final approved = c.approvals.length < c.oldThreshold
+      ? c.oldThreshold
+      : c.approvals.length;
+  return '$asked asked, and $approved of ${c.oldMembers} approved.';
+}
+
+String leftKeyNote(rust.MemberChangeInfo c) => c.lateCoinsCanFollow
+    ? 'The others don\'t need your key any more. You can remove this vault.'
+    : 'Keep your backup. Money sent to the old address may need your key.';
+
+bool iLeft(rust.MemberChangeInfo c) =>
+    c.stage == rust.MemberChangeStage.done &&
+    c.action == rust.MemberChangeAction.left;
+
+bool swapsOne(rust.MemberChangeInfo c) =>
+    c.joining == 1 && c.leaving.length == 1;
+
+({String title, String body})? newPhoneLine(ChangeInput input) {
+  final c = input.change;
+  if (!swapsOne(c) || !changeOpen(c) || changeEnded(c)) return null;
+  final leaver = c.leaving.single;
+  if (leaver == input.me || c.proposer == input.me) return null;
+  final name = input.who(leaver);
+  return (
+    title: 'Is it a new phone for $name?',
+    body: c.joiners.any((j) => j.confirmedByMe)
+        ? 'Only if $name read you the safety words. If not, it\'s someone new.'
+        : 'Call $name. It is only if $name reads you the same safety words.',
+  );
+}
 
 ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   final c = input.change;
@@ -469,9 +503,10 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeStage.done:
       if (c.action == rust.MemberChangeAction.left) {
         return ChangePageModel(
-          headline: 'You left ${input.vaultName}',
-          sub: 'Your key still opens the old address. Keep your backup.',
-          stripTitle: 'The vault moved',
+          headline: 'You\'re no longer a signer of ${input.vaultName}',
+          sub: whoRemoved(input),
+          stripTitle: 'The vault moved to a new address',
+          stripBody: leftKeyNote(c),
           stripIcon: AppIcons.checkCircle,
           primary: const ChangeButton(
             ChangeAct.removeVault,
@@ -512,9 +547,9 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
         ),
         askAgainNote: input.clock != null && c.movesAtHeight != null
             ? input.clock!.reached(c.movesAtHeight!)
-                  ? 'Stops only if $k of $n agree before it is through.'
-                  : 'Stops when $k of $n agree, before $day.'
-            : 'Stops when $k of $n agree.',
+                  ? 'Stops only if $k of $n agree before it is through. One signer alone can\'t stop it.'
+                  : 'Stops when $k of $n agree, before $day. One signer alone can\'t stop it.'
+            : 'Stops when $k of $n agree. One signer alone can\'t stop it.',
       );
     case rust.MemberChangeStage.waitingForJoiners ||
         rust.MemberChangeStage.open ||
@@ -694,7 +729,7 @@ String lateTitle(rust.LateCoinsInfo late) => late.isStuck
     : '${zecText(late.amountZat)} is at an old address';
 
 String lateBody(rust.LateCoinsInfo late) => late.isStuck
-    ? 'It needs ${late.required_} of its signers. Only ${late.holders} stayed.'
+    ? 'It needs ${late.required_} of its signers, and ${late.holders == 0 ? 'none' : 'only ${late.holders}'} stayed. Nobody can move it.'
     : late.movePayment != null
     ? 'Its move is waiting for approvals.'
     : late.canSign

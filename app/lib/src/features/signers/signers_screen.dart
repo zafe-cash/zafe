@@ -129,8 +129,15 @@ class SignersScreen extends ConsumerWidget {
                                     ),
                                     if (!held) ...[
                                       AppMenuItem(
-                                        label: 'Replace',
+                                        label: 'Lost or new phone',
                                         icon: AppIcons.renew,
+                                        onTap: () => context.push(
+                                          '/signers/change?leave=$m&join=1&phone=1',
+                                        ),
+                                      ),
+                                      AppMenuItem(
+                                        label: 'Replace',
+                                        icon: AppIcons.users,
                                         onTap: () => context.push(
                                           '/signers/change?leave=$m&join=1',
                                         ),

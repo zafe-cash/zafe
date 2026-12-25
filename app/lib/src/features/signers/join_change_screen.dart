@@ -33,7 +33,10 @@ import '../../providers/vault_reads.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
+import '../../rust/api/vault.dart' show SpendingPolicy;
+import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
+import '../policy/policy_words.dart' show shownDelayDays;
 import '../vaults/vault_actions.dart';
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
@@ -363,7 +366,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           const InfoStrip(
             'Waiting for the signers to approve',
             body:
-                'One who hasn\'t compared yet asks you for the words beside their key.',
+                'One who hasn\'t compared yet calls you. Read them the words under their code.',
             icon: AppIcons.users,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -386,6 +389,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ref,
           vaultId: vault.activeId!,
           name: info.name,
+          body: words != null && !confirmed && _over.isEmpty
+              ? differJoining(shortKey(info.proposer))
+              : null,
         ),
       ),
       child: Text(
@@ -425,7 +431,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.s),
         ],
-        if (words == null || confirmed)
+        if (words == null || confirmed) ...[
+          const OnboardingBanner('join_doorway'),
+          const SizedBox(height: AppSpacing.md),
           InfoStrip(
             confirmed
                 ? 'Waiting for the vault'
@@ -434,8 +442,8 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                 ? '${shortKey(info.proposer)}, who invited you, confirms your words on their phone. Keep Zafe open.'
                 : 'Your safety words show once ${shortKey(info.proposer)}, who invited you, has Zafe open.',
             icon: AppIcons.users,
-          )
-        else
+          ),
+        ] else
           MustSee(
             what: words,
             child: MobileSurfaceCard(
@@ -470,7 +478,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. $kNotInThatChat',
+                    'Call ${shortKey(info.proposer)}, who invited you, and read these to them. $kNotInThatChat',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
@@ -483,7 +491,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         if (others.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           const PageNote(
-            'Each other signer asks you for the words beside their key.',
+            'Each other signer calls you too. Read them the words under their code.',
           ),
           const SizedBox(height: AppSpacing.xs),
           _PeerWords(others),
@@ -713,6 +721,16 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
   }
 }
 
+final policyOfInviteProvider = Provider.autoDispose<SpendingPolicy?>((ref) {
+  final invite = ref.watch(vaultProvider.select((v) => v.invite));
+  if (invite == null) return null;
+  try {
+    return rust.readJoinInvite(invite: invite.trim()).policy;
+  } catch (_) {
+    return null;
+  }
+});
+
 class JoinedScreen extends ConsumerWidget {
   const JoinedScreen({super.key});
 
@@ -721,6 +739,7 @@ class JoinedScreen extends ConsumerWidget {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary;
     final name = summary?.name ?? 'the vault';
+    final policy = ref.watch(policyOfInviteProvider);
     return ZafeScreen(
       title: name,
       showBack: false,
@@ -741,9 +760,12 @@ class JoinedScreen extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          summary == null
-              ? ''
-              : '${summary.threshold} of ${summary.members.length} to send. Your backup is saved.',
+          [
+            'Your backup is saved. Now the other signers approve.',
+            policy == null
+                ? 'After that the money moves in a few minutes.'
+                : 'After that the money moves in about ${daysText(shownDelayDays(policy))}.',
+          ].join(' '),
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,

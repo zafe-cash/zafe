@@ -143,6 +143,9 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(memberChangesProvider).changes.any(iLeft)) {
+      return const SizedBox(width: double.infinity);
+    }
     final height = widget.height;
     final colors = context.colors;
     final proposals = ref.watch(proposalsProvider);

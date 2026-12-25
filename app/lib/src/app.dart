@@ -353,6 +353,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         ChangePlanScreen(
           leaving: [?state.uri.queryParameters['leave']],
           joining: int.tryParse(state.uri.queryParameters['join'] ?? '') ?? 0,
+          samePerson: state.uri.queryParameters['phone'] == '1',
         ),
       ),
     ),
@@ -368,6 +369,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
               child: ChangeInviteScreen(
                 id: state.pathParameters['id']!,
                 fresh: state.uri.queryParameters['new'] == '1',
+                samePerson: state.uri.queryParameters['phone'] == '1',
               ),
             ),
           ),

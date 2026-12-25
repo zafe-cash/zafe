@@ -30,7 +30,7 @@ class NoBackupScreen extends StatelessWidget {
         const PointRow(
           icon: AppIcons.users,
           title: 'Ask one of them',
-          body: 'They open Signers, tap your name, then Replace.',
+          body: 'They open Signers, tap your name, then Lost or new phone.',
         ),
         const PointRow(
           icon: AppIcons.link,

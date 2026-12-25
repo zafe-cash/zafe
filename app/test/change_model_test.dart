@@ -165,11 +165,11 @@ void main() {
       lateCanFollow: false,
     );
     final stuck = changeWarnings(_in(c));
-    expect(stuck.first, startsWith('20'));
-    expect(stuck.first, endsWith('can\'t be moved by the signers who stay.'));
+    expect(stuck.first, startsWith('Nobody will be able to move 20'));
+    expect(stuck.first, endsWith('at the old address after this.'));
     expect(
       stuck[1],
-      'Money sent to the old address after this can\'t be moved.',
+      'Nobody will be able to move money sent to the old address after this.',
     );
     final body = changePage(_in(c)).stripBody!;
     expect(body, startsWith('No money moves.'));
@@ -210,7 +210,7 @@ void main() {
       ),
     );
     expect(coins.act, BlockerAct.combine);
-    expect(coins.body, 'Join them first; that needs 2 approvals.');
+    expect(coins.body, 'Combine them first. That needs 2 approvals.');
   });
 
   test('money a change cuts off: how much, where, and whether it can move', () {
@@ -264,7 +264,7 @@ void main() {
     );
     expect(
       m.askAgainNote,
-      'Stops when 2 of 3 agree, before ${dayOf(goesOut)}.',
+      'Stops when 2 of 3 agree, before ${dayOf(goesOut)}. One signer alone can\'t stop it.',
     );
   });
 
@@ -336,8 +336,59 @@ void main() {
         who: ravi,
       ),
     );
-    expect(left.headline, 'You left Grants');
+    expect(left.headline, 'You\'re no longer a signer of Grants');
     expect(left.buttons.single.act, ChangeAct.removeVault);
+  });
+
+  test('someone removed learns who asked and if their key still matters', () {
+    ChangePageModel left({required bool canFollow, String proposer = maya}) =>
+        changePage(
+          _in(
+            change(
+              'a',
+              proposer: proposer,
+              leaving: [ravi],
+              approvals: [maya, me],
+              stage: rust.MemberChangeStage.done,
+              action: rust.MemberChangeAction.left,
+              lateCanFollow: canFollow,
+            ),
+            who: ravi,
+          ),
+        );
+    expect(left(canFollow: true).sub, 'Maya asked, and 2 of 3 approved.');
+    expect(
+      left(canFollow: true, proposer: ravi).sub,
+      'You asked, and 2 of 3 approved.',
+    );
+    expect(left(canFollow: true).stripBody, contains('You can remove this'));
+    expect(left(canFollow: false).stripBody, startsWith('Keep your backup.'));
+  });
+
+  test('a swap of one signer asks if it is only a new phone', () {
+    ({String title, String body})? line({
+      bool compared = false,
+      String proposer = maya,
+    }) => newPhoneLine(
+      _in(
+        change(
+          'a',
+          proposer: proposer,
+          leaving: [ravi],
+          joining: 1,
+          action: rust.MemberChangeAction.compareWords,
+          joiners: [joiner(confirmed: compared)],
+        ),
+      ),
+    );
+    expect(line()!.title, 'Is it a new phone for Ravi?');
+    expect(line()!.body, startsWith('Call Ravi.'));
+    expect(line(compared: true)!.body, startsWith('Only if Ravi read you'));
+    expect(line(proposer: me), isNull);
+    expect(
+      newPhoneLine(_in(change('a', leaving: [ravi], proposer: maya))),
+      isNull,
+    );
   });
 
   test('the one who leaves is asked like the others, without a backup', () {
@@ -383,7 +434,10 @@ void main() {
     final page = changePage(_in(far));
     expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
     expect(page.askAgainNote, startsWith('To say no, don\'t approve.'));
-    expect(page.askAgainNote, endsWith('nothing moves. Tell Maya why.'));
+    expect(
+      page.askAgainNote,
+      endsWith('nothing moves. Zafe doesn\'t tell the others: call Maya.'),
+    );
     expect(
       quietMoment(_in(far)),
       quietMoment(_in(asked(approveBy: tipHeight + 8900))),
@@ -518,7 +572,7 @@ void main() {
     expect(lateTitle(late(stuck: true)), endsWith('can\'t be moved'));
     expect(
       lateBody(late(stuck: true)),
-      'It needs 2 of its signers. Only 1 stayed.',
+      'It needs 2 of its signers, and only 1 stayed. Nobody can move it.',
     );
   });
 }
