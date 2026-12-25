@@ -549,8 +549,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   crate: on macOS it otherwise links Homebrew's dylib, which a cargokit static lib can't carry.
   Tray/window plugins stay on `tray_manager` 0.5 / `window_manager` 0.5 (later lines build
   C++ through `nativeapi` hooks).
-  Payment sounds: Linux plays the Android `.ogg` files (GStreamer); Windows and macOS get
-  WAVs (Vorbis isn't a built-in codec there) from `scripts/sounds/sounds.py` at build time (Python 3).
+  Sounds ([docs/sounds.md](docs/sounds.md): six moments, nothing else): Linux plays the Android
+  `.ogg` files (GStreamer); Windows and macOS builds copy the WAVs (`scripts/sounds/sounds.py`, Python 3).
 - **Updates and releases** ([docs/desktop/release.md](docs/desktop/release.md)): tags
   `desktop-v*` / `desktop-mainnet-v*` make a **draft** release (a human publishes). The feed
   (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in

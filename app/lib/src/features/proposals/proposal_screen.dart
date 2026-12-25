@@ -39,7 +39,9 @@ import '../payments/payment_page.dart';
 import '../payments/cancel_words.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
+
 import 'package:flutter/services.dart';
+
 import '../signers/change_model.dart' show changeHoldsPayments;
 import 'past_words.dart';
 import 'proposal_status.dart';
@@ -155,8 +157,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       final yes = await showCancelConfirm(
         context,
         title: 'Decline this payment?',
-        body:
-            'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
+        body: 'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
         confirmLabel: 'Decline',
         about: namedPayment(p),
       );
@@ -259,6 +260,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final clock = ref.watch(chainClockProvider);
     if (_isRequest(p, send: send, clock: clock)) {
       final model = _requestModel(p);
+      _soundWarning(model);
       final input = _input(p);
       final large = ZafeScreen.largeText(context);
       final asks = model.asksToApprove || _holdRequest;
@@ -500,9 +502,31 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   bool _cancelling = false;
 
+  bool _warned = false;
+
+  void _soundWarning(RequestModel model) {
+    if (_warned ||
+        (model.kind != RequestKind.dontApprove && model.lookalikes.isEmpty)) {
+      return;
+    }
+    _warned = true;
+    unawaited(
+      PaymentFeedback.play(
+        PaymentMoment.warning,
+        sound: ref.read(paymentSoundsProvider),
+      ),
+    );
+  }
+
   void _showCancelFailed(CancelFailure? why) {
     setState(() => _cancelFailed = why);
     if (why == null) return;
+    unawaited(
+      PaymentFeedback.play(
+        PaymentMoment.failed,
+        sound: ref.read(paymentSoundsProvider),
+      ),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final scroll = PrimaryScrollController.maybeOf(context);

@@ -55,6 +55,7 @@ flutter:
     - assets/icons/
     - assets/icons/patina/
     - assets/icons/licenses/
+    - assets/sounds/licenses/
     - assets/illustrations/
     - assets/illustrations/layers/
     - assets/fonts/licenses/
