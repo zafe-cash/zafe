@@ -57,11 +57,14 @@ Future<List<String>> _open(
 void main() {
   setUpAll(mockBridge);
 
-  testWidgets('a busy server never hides what a signer has to look at', (
-    tester,
-  ) async {
+  testWidgets('a busy server is said on Home', (tester) async {
     await _open(tester, '/home', relayError: relayBusyError);
     expect(shownText(tester), contains('Server busy'));
+  });
+
+  testWidgets('news from another signer shows over a busy server', (
+    tester,
+  ) async {
     await _open(
       tester,
       '/home',
