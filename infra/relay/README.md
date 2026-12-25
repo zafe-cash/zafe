@@ -36,7 +36,7 @@ Runtime contract (both paths):
   `ZAFE_RELAY_KEY_RATE` / `ZAFE_RELAY_IP_RATE` (per minute, `0` = off), or
   `ZAFE_RELAY_LIMITS=off`. Behind a proxy set `ZAFE_RELAY_CLIENT_IP_HEADER` (Fly:
   `fly-client-ip`, already in `fly.toml`; Caddy: `x-forwarded-for`, in `vps/compose.yml`),
-  or every client shares the proxy's address. Never point it at a header clients can set
+  or every client shares the proxy's address. An IPv6 client counts by its /64 network. Never point it at a header clients can set
   directly.
 - Creating a vault (mailbox) is free, so creations are capped too: 20 a day per client
   IP (burst 10; `429`), and 8 per signing key (`507`; the app uses a fresh key per
