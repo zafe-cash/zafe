@@ -31,7 +31,7 @@ const kPaymentLinkExpiredMessage =
     'It expired before you unlocked. Open it again to pay.';
 
 const kPaymentLinkNoVaultMessage =
-    'Set up or join a vault, then open the payment link again.';
+    'Restore your vault first, then open the payment link again.';
 
 bool isPaymentLink(String raw) =>
     raw.trimLeft().toLowerCase().startsWith('zcash:');

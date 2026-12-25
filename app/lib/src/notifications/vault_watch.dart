@@ -542,7 +542,7 @@ Future<void> _notifySetup(
   id: notificationPayload(vaultId, what).hashCode & 0x7fffffff,
   title: title,
   body: body,
-  notificationDetails: const NotificationDetails(
+  notificationDetails: NotificationDetails(
     android: AndroidNotificationDetails(
       _channelId,
       _channelName,
@@ -551,10 +551,11 @@ Future<void> _notifySetup(
       importance: Importance.high,
       priority: Priority.high,
       icon: 'ic_notification',
-      color: Color(0xFF00736C),
+      color: const Color(0xFF00736C),
       visibility: NotificationVisibility.private,
+      styleInformation: BigTextStyleInformation(body),
     ),
-    iOS: DarwinNotificationDetails(),
+    iOS: const DarwinNotificationDetails(),
   ),
   payload: notificationPayload(vaultId, what),
 );
@@ -616,6 +617,18 @@ Future<void> _checkVault(
       summary.name,
       await VaultName.read(v.id),
     );
+    try {
+      await tellAboutOldVault(
+        prefs: prefs,
+        vaultId: v.id,
+        vaultName: vaultName,
+        balanceZat: (await VaultSummaries.read(v.id)).balanceZat,
+        enabled: notificationsEnabled,
+        show: (u) => _notifySetup(v.id, u.proposalId, u.title, u.body),
+      );
+    } catch (e) {
+      debugPrint('notice failed for ${v.id}: ${describeError(e)}');
+    }
     rust.ProposalList list;
     try {
       list = await rust.listProposals(
@@ -742,18 +755,6 @@ Future<void> _checkVault(
     debugPrint(
       'vault check: ${summary.name}: ${updates.length} notification(s)',
     );
-    try {
-      await tellAboutOldVault(
-        prefs: prefs,
-        vaultId: v.id,
-        vaultName: vaultName,
-        balanceZat: (await VaultSummaries.read(v.id)).balanceZat,
-        enabled: notificationsEnabled,
-        show: (u) => _notifySetup(v.id, u.proposalId, u.title, u.body),
-      );
-    } catch (e) {
-      debugPrint('notice failed for ${v.id}: ${describeError(e)}');
-    }
     try {
       await _checkLinks(v, vaultName, hideAmounts, endpoints, prefs);
     } catch (e) {

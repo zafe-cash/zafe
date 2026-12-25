@@ -115,13 +115,15 @@ Future<void> _open(
         builder: (_, child) =>
             AppTheme(data: AppThemeData.light, child: child!),
         home: SendScreen(
-          prefill: SendPrefill(payments: [
-            rust.PaymentInput(
-              address: _payee,
-              amountZat: BigInt.zero,
-              memo: '',
-            ),
-          ]),
+          prefill: SendPrefill(
+            payments: [
+              rust.PaymentInput(
+                address: _payee,
+                amountZat: BigInt.zero,
+                memo: '',
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -162,6 +164,35 @@ void main() {
       find.text('What\'s left can\'t pay the network fee'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('any other failure reads as a sentence', (tester) async {
+    for (final (kind, words) in [
+      (
+        ZafeErrorKind.walletDatabase,
+        'This phone couldn\'t read the vault\'s wallet data. Try again.',
+      ),
+      (
+        ZafeErrorKind.other,
+        'Couldn\'t work it out. Enter part of the balance instead.',
+      ),
+    ]) {
+      await _open(
+        tester,
+        answer: () async => throw ZafeError(
+          kind: kind,
+          message: 'TransactionTooLarge { estimated_size: 2000001 }',
+          endpoint: ZafeEndpoint.none,
+          members: const [],
+        ),
+      );
+      await tester.tap(find.text('Send all'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('TransactionTooLarge'), findsNothing);
+      expect(find.text(words), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a linked computer has no Send all', (tester) async {

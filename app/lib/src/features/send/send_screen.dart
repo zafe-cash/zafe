@@ -346,7 +346,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 ZafeErrorKind.fundsReserved,
               }.contains(e.kind)
           ? 'What\'s left can\'t pay the network fee'
-          : describeError(e);
+          : zafeErrorMessage(
+              e,
+              fallback:
+                  'Couldn\'t work it out. Enter part of the balance instead.',
+            );
     }
     if (!mounted) return;
     setState(() {
