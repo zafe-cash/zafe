@@ -1,0 +1,122 @@
+# Records in the vault log
+
+How the app tells apart what members logged. It replaces the rules that looked a payment up by its
+transaction ID and then replaced it, refused it as a repeat or shared it between two uses. Every review
+from the fourth to the eighth found a hole next to one of those rules.
+
+## Why a transaction ID isn't enough
+
+A transaction ID covers the coins a transaction spends, its outputs, its height and its wait. It doesn't
+cover what else a log entry says: the value of each coin, the keys and scripts, the data that opens a
+shielded output, the names of the payees, what the entry is for, its cancel. So:
+
+- Anyone in the vault can log a transaction under its real ID with false details.
+- Most transactions of ours are predictable (a cancel, a move, combined coins), so that entry can come
+  before the honest one.
+- One transaction can be logged for two uses: as a payment to an address and as a move to it.
+
+A signature does cover the coin values. An approval given to a true record isn't valid for a false one.
+
+## Invariants
+
+1. **A record is never replaced or removed.** Every valid entry adds one. What was logged before can't
+   make a valid entry invalid.
+2. **A record is named by everything in it.** For a payment that includes its place in the log and so
+   its author; for a payment of a move, the change and the whole PCZT; for a set of moves, its records.
+   The transaction ID only says which records spend and pay the same.
+3. **Consent names a record.** An approval names one record and is checked against that record only.
+   So does taking back, and only by the record's author.
+4. **A stop applies to the transaction.** A cancel someone asked for and a decline count for every
+   record of the transaction, those logged later too. A cancel's signature belongs to one record's
+   cancel.
+5. **Safety reads the union.** For the limit, for coins held and for what a move must leave alone, a
+   transaction is one thing: the largest amount any possible record gives, and every signature valid for
+   any of them. A record is possible when its coins exist with the values it states.
+6. **Every phone acts on the same record.** That is the one with k approvals; otherwise the first in
+   the log that is true, which means the app's own checks find nothing false in it or its cancel, and
+   that its author didn't take back. Nothing logged later comes before it.
+7. **What stops others takes consent.** An event that ends a change or a payment for others counts with
+   k approvals of the record that says so, or as the one-member cancel.
+
+Replay never decides which record is true: it reads no chain. It keeps the records and the stops. `Facts`
+picks, with the coins of the chain (`Facts::known`). Without a chain (a cancel from the log alone), the
+record with the most approvals is taken, then the first.
+
+Why 6 holds together: an honest phone signs only the first true record, and all phones see the same log
+and the same coins. k approvals include one from an honest member, so a record with k approvals is a true
+one. A dishonest member can log a true copy first; then everybody approves that copy, and the same money
+goes to the same people.
+
+## Each rule, and what it follows from
+
+For each: can one more record of the same transaction (a) weaken a true one, (b) block an honest member?
+
+| Rule | Reads | (a) | (b) |
+|---|---|---|---|
+| `VaultState::add_payment` | nothing about earlier records (1) | no | no |
+| `add_move` | the set by its contents (2); adds records, then approves | no | no: a false set is another set |
+| `add_approval`, `approve_change` | the named record (3) | no | no |
+| `Decline`, asking for a cancel | the transaction (4) | no | only what one member may do anyway |
+| `TakeBack` | the author's own record (3) | no | no: the next record is taken |
+| `Facts::live`: limit, held coins, `rivals` | the union (5) | no: more only counts more | no: a false record isn't possible |
+| `status`, the list, `competing`, `given_up`, `cancelling` | the known record (6) | no | no |
+| `still_replaced`, what a payment replaces | every record's names that share a coin | no: they conflict on the chain | no: a name that shares none is dropped |
+| `may_still_land`, `blocker_of`, `in_the_way`, `busy`, `may_act` | the known record (6) | no: k approvals make it the known one | only through the one-member cancel |
+| Judging a set as of its place (`AsOf`) | records logged before it, then the union | no | no |
+| Leaving out a change's own sets | records of that change's moves, not their IDs | no | no |
+| `fate`, `was_called_off` | the spender's record with k approvals (7) | no: relogging a mined cancel ends nothing | no |
+| `way_out_of`, `coin_to_take_back`, `others_holding`, late and combined coins | the known record (6) and the union (5) | no | no |
+| `keep_approved`, sending | records with k approvals of their own; the file is the finished transaction | no | no |
+| `relay_move::droppable` | entries only; an approval or a cancel is never dropped | no | no |
+
+In zafe-bonsai an equal transaction ID means "the same transaction, whatever a record says about it":
+`period_total`, `held_coins`, `check_padding` and `order_of` leave the transaction in question out of
+what it competes with. They get one `Live` for each transaction. Its order is that of its first possible
+record.
+
+A move and a payment that are the same transaction are both kept. The payment is listed, has its cancel
+and counts toward the limit; the move counts for the change with the approvals given to the change.
+
+## Special cases that are gone
+
+- Using an ID again only after a payment or a taken-back entry (`goes_home`, `is_free_again`).
+- A move that takes a payment's place in the log, and refusing one that belongs to another change
+  (`is_a_move`, `repeats`).
+- Payments shared between sets, signed one by one and rolled back (`shared`, `before`).
+- A cancel known by its transaction ID in the list of checked cancels.
+- "Called off" by an entry nobody approved.
+
+## Bounds
+
+- An entry costs a fixed number of checks. An approval is checked against one record. Records of one
+  transaction are found through an index.
+- Which record is true is decided only for a transaction with more than one, once a visit.
+- There is no count of records that a member could use up for others. What one member can store is the
+  server's rule: at most half the log. Replay and the checks grow with it linearly.
+- A stop is copied to the records of its transaction once (a decline, once for each member).
+
+## The chain's history
+
+Anyone can send the vault transactions, so the history has no upper bound that we choose. A phone reads
+it so that size only takes time:
+
+- **By ranges of blocks.** A range that is too large (`MOST_RANGE_BYTES`) or that the server doesn't
+  answer is halved. One block always fits.
+- **What is kept is small.** Each transaction is read when it arrives and only what the vault needs of it
+  is kept: its coins, amounts and heights. Memory grows with the number of transactions, not with
+  their bytes.
+- **Progress is saved.** The next visit goes on where the last one stopped.
+- **The old copy stays.** When new blocks can't be read, or don't add up, the phone uses its copy and the
+  server's height. It then knows the history only up to `read_to`: a payment whose expiry is later than
+  that is never called expired for good, so its coins stay held and it counts toward the limit.
+- **The full check runs beside it.** Once a day, and after a change of server, the phone reads the whole
+  history again into a second list, at most `CHECK_BYTES` a visit, and takes it when it is complete and
+  adds up. Until then the copy is used. A vault with an ordinary history is checked in one visit, as
+  before.
+- **A new phone** has no copy. It reads everything before it shows a balance or signs, range by range,
+  and goes on after an interruption.
+
+What a stranger can still do is make phones download. By the fee rule (1,000 zatoshis for each logical
+action) shielded actions are the cheapest bytes, about 3.2 KB each: 256 MB costs about 0.8 ZEC and a new
+phone downloads it once. A phone with a copy downloads new blocks once, and at most `CHECK_BYTES` more a
+visit.

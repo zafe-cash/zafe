@@ -422,8 +422,10 @@ what it showed before.
   wins and the `TakeBack` is ignored.
 - **Approved again.** A change whose approved payments lapsed is approved again once a later set has k
   approvals.
-- **The same payments, logged again.** A `ChangeMove` with the payments of a known set adds its author's
-  approval and the payments it names as replaced to that set.
+- **The same payments, logged again.** A `ChangeMove` with exactly the payments of a known set adds its
+  author's approval and the payments it names as replaced to that set. One with the same transaction IDs
+  and other contents is another set. See [log-records.md](log-records.md) for what a record is and which
+  one counts.
 - **Set numbers.** Every proposal takes the next set number. Replay takes 20 proposals from one member in
   one vault (`PayError::TooManyProposals`, checked before a room is made) and `SetsUsed` only up to the
   description's `sets_limit`: the old vault's limit plus 20 for each of its members, the most the old log
