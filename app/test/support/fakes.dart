@@ -198,6 +198,14 @@ class RecordingProposals extends ProposalsNotifier {
     state = state.copyWith(forgetClock: true);
   }
 
+  Object? refuseHistory;
+
+  @override
+  Future<void> reloadHistory() async {
+    calls.add('get history again');
+    if (refuseHistory case final refused?) throw refused;
+  }
+
   void _apply(String call) {
     calls.add(call);
     final next = after?.call(call);

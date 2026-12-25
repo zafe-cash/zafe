@@ -52,8 +52,10 @@ class ZafePaths {
   Future<void> deleteVault(String vaultId) async {
     final dir = Directory(vaultDir(vaultId));
     if (await dir.exists()) await dir.delete(recursive: true);
-    final log = File('$logDir/$vaultId.log');
-    if (await log.exists()) await log.delete();
+    for (final ending in const ['head', 'log']) {
+      final kept = File('$logDir/$vaultId.$ending');
+      if (await kept.exists()) await kept.delete();
+    }
   }
 
   Future<void> deleteOldVault(String vaultId) async {
