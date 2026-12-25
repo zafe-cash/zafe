@@ -31,6 +31,19 @@ String? cancelProblem(CancelResult cancel) {
       : 'The Zcash server refused it: "$short". $_kTriesAgain';
 }
 
+const kCantTellYet =
+    'Zafe hasn\'t read the newest blocks yet. If it doesn\'t catch up, pick '
+    'another Zcash server in Settings.';
+
+String _stillReading(ReadProgress? reading) => [
+  if (reading == null)
+    'Zafe is still reading the vault\'s history.'
+  else
+    'Zafe has read the vault\'s history up to block ${reading.readToHeight} '
+        'of ${reading.serverHeight}.',
+  'Try again in a moment, or pick another Zcash server in Settings.',
+].join(' ');
+
 String zafeErrorMessage(
   Object error, {
   String fallback = 'Something went wrong. Try again.',
@@ -89,6 +102,7 @@ String zafeErrorMessage(
     ZafeErrorKind.serverBehind =>
       'The Zcash server is behind this wallet. Wait a moment, or pick another '
           'one in Settings.',
+    ZafeErrorKind.stillReading => _stillReading(error.reading),
     ZafeErrorKind.wrongNetwork =>
       'The Zcash server is on another network. Pick another one in Settings.',
     ZafeErrorKind.torConnecting =>

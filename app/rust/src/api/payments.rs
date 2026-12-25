@@ -1,5 +1,5 @@
 use zafe_bonsai::payment::{paid_as, PaidAs};
-use zafe_core::network::ZafeNetwork;
+use zafe_core::{message::visible_text, network::ZafeNetwork};
 use zcash_keys::address::Address;
 use zcash_protocol::memo::{Memo, MemoBytes};
 
@@ -182,28 +182,4 @@ fn memo_text(bytes: &[u8]) -> String {
             _ => None,
         })
         .unwrap_or_default()
-}
-
-fn hidden_char(c: char) -> bool {
-    matches!(c,
-        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
-        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FE00}'..='\u{FE0F}'
-        | '\u{FEFF}' | '\u{E0000}'..='\u{E007F}')
-}
-
-fn visible_text(text: &str) -> String {
-    text.chars()
-        .map(|c| if hidden_char(c) { '\u{FFFD}' } else { c })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::visible_text;
-
-    #[test]
-    fn hidden_characters_show_as_replacements() {
-        assert_eq!(visible_text("pay \u{202E}01 ZEC"), "pay \u{FFFD}01 ZEC");
-        assert_eq!(visible_text("plain memo"), "plain memo");
-    }
 }

@@ -155,7 +155,8 @@ class DeskActivityRow extends StatelessWidget {
                 rust.ProposalStage.open ||
                 rust.ProposalStage.waiting ||
                 rust.ProposalStage.notApproved ||
-                rust.ProposalStage.expired => DeskIcons.clock,
+                rust.ProposalStage.expired ||
+                rust.ProposalStage.cantTellYet => DeskIcons.clock,
               };
         title = proposalTitle(p, height: height);
         line = proposalLine(p);

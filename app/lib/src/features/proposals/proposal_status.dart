@@ -69,6 +69,7 @@ String _title(rust.ProposalInfo p) => switch (p.stage) {
   rust.ProposalStage.lost ||
   rust.ProposalStage.cancelled => 'Cancelled',
   rust.ProposalStage.notApproved || rust.ProposalStage.expired => 'Expired',
+  rust.ProposalStage.cantTellYet => 'Can\'t tell yet',
   rust.ProposalStage.sending ||
   rust.ProposalStage.sent => p.sentAnyway ? 'Sent anyway' : 'Sent',
 };

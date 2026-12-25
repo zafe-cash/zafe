@@ -156,6 +156,39 @@ a 1-day delay goes out 2 days after the proposal.
   then shows the date from which it can be proposed.
 - The app shows the date it goes out, not the length of the delay.
 
+### Two heights
+
+A server gives its height in one call and the vault's transactions in another, and only the second can fail.
+So an app holds two heights, with a type each, and every question uses one of them:
+
+- **Chain height** (`Facts::height`, `Tip`): how high the chain is.
+- **Known up to** (`KnownTo`, `Facts::known_to`): the block up to which the app has read what happened. It is
+  never above the chain height, and equal to it when the read worked.
+
+| Question | Height |
+|---|---|
+| Expiry, lock time, fee and network upgrade of a new payment or move | Chain height; a new wait counts from `wait_from` |
+| Is the server's height ahead of the line, is its time right | Chain height |
+| Which policy is in force, what left in this period | Chain height |
+| Is a kept payment due, or too late to send | Chain height |
+| Is a coin or a spend 30 blocks deep, how many confirmations | Known up to |
+| Can a payment still be mined: does it hold its coins, does it count to the limit | Known up to |
+| Is a payment expired, a change over or done by its date, combined or late coins free again | Known up to |
+| May this phone switch to the new vault | Known up to |
+| Is a payment over for good (a cancel is dropped, "propose again" may use other coins) | The lowest height of the phone's line, and never above known up to (`surely_reached`) |
+| May a change of members be previewed, proposed or approved | Both must be equal ([member-changes.md](member-changes.md#a-history-that-isnt-read-to-the-end)) |
+
+- Known up to is the lower of the two, so a mistake there keeps something possible for longer. It never frees a
+  coin early.
+- Between a payment's expiry and the block that covers it, its status is **can't tell yet**
+  (`PaymentStatus::CantTellYet`). On a server that answers, nobody sees it.
+- A payment to someone else that has any approval in the log keeps its hold until it is over for good. That is
+  about 3 to 4 hours after its expiry. Its money isn't locked: a new payment may replace it, and then spends one
+  of its coins, so only one of the two can be mined. When it may replace only some of them (8 at most), the ones
+  this phone approved come first.
+- Changing the limit needs no such check. Every way in which it reads the history (is a change of members under
+  way) refuses when in doubt.
+
 ### Cancelling
 
 **Any one member can cancel a waiting payment, alone.** (Decided 2026-12-23.)

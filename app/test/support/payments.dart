@@ -228,6 +228,7 @@ rust.ChainClockInfo serverClock(rust.HeightCheck check) => rust.ChainClockInfo(
   serverHeight: tipHeight + 90000,
   height: tipHeight + 40,
   waitsFromHeight: tipHeight,
+  readToHeight: tipHeight + 90000,
 );
 
 rust.ContactInfo contactWith({

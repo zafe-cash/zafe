@@ -1,5 +1,6 @@
 import '../../core/config/network_config.dart';
-import '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
+import '../../core/errors/zafe_error_copy.dart'
+    show kCancelNotSent, kCantTellYet;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
@@ -616,6 +617,13 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       );
     case rust.ProposalStage.expired:
       return _expired(input);
+    case rust.ProposalStage.cantTellYet:
+      return const PaymentPageModel(
+        title: 'Can\'t tell yet',
+        nextTitle: 'It may have gone out',
+        nextBody: kCantTellYet,
+        icon: AppIcons.time,
+      );
     case rust.ProposalStage.lost:
       final spender = p.spender;
       final at = p.settledTimeSecs;

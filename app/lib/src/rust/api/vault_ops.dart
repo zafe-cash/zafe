@@ -6,9 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `declines`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_change_id`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
@@ -378,12 +376,16 @@ class ChainClockInfo {
   final int serverHeight;
   final int height;
   final int waitsFromHeight;
+  final int readToHeight;
+  final UncheckedInfo? unchecked;
 
   const ChainClockInfo({
     required this.check,
     required this.serverHeight,
     required this.height,
     required this.waitsFromHeight,
+    required this.readToHeight,
+    this.unchecked,
   });
 
   @override
@@ -391,7 +393,9 @@ class ChainClockInfo {
       check.hashCode ^
       serverHeight.hashCode ^
       height.hashCode ^
-      waitsFromHeight.hashCode;
+      waitsFromHeight.hashCode ^
+      readToHeight.hashCode ^
+      unchecked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -401,7 +405,9 @@ class ChainClockInfo {
           check == other.check &&
           serverHeight == other.serverHeight &&
           height == other.height &&
-          waitsFromHeight == other.waitsFromHeight;
+          waitsFromHeight == other.waitsFromHeight &&
+          readToHeight == other.readToHeight &&
+          unchecked == other.unchecked;
 }
 
 class ChangeDeclineInfo {
@@ -990,6 +996,7 @@ enum ProposalStage {
   cancelled,
   lost,
   expired,
+  cantTellYet,
   sending,
   sent,
 }
@@ -1310,6 +1317,24 @@ class UnapprovedSpendInfo {
           runtimeType == other.runtimeType &&
           txid == other.txid &&
           minedHeight == other.minedHeight;
+}
+
+class UncheckedInfo {
+  final BigInt sinceSecs;
+  final String? stoppedBy;
+
+  const UncheckedInfo({required this.sinceSecs, this.stoppedBy});
+
+  @override
+  int get hashCode => sinceSecs.hashCode ^ stoppedBy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UncheckedInfo &&
+          runtimeType == other.runtimeType &&
+          sinceSecs == other.sinceSecs &&
+          stoppedBy == other.stoppedBy;
 }
 
 class UnloggedSpend {

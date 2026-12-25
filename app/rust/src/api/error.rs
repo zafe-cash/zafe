@@ -88,6 +88,13 @@ pub enum ZafeErrorKind {
     OldInvite,
     OldVaultUnreadable,
     ServerBusy,
+    StillReading,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadProgress {
+    pub read_to_height: u32,
+    pub server_height: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +110,7 @@ pub struct ZafeError {
     pub message: String,
     pub endpoint: ZafeEndpoint,
     pub blocking_payment: Option<String>,
+    pub reading: Option<ReadProgress>,
 }
 
 impl ZafeError {
@@ -112,6 +120,7 @@ impl ZafeError {
             message: message.into(),
             endpoint: ZafeEndpoint::None,
             blocking_payment: None,
+            reading: None,
         }
     }
 
@@ -282,9 +291,15 @@ impl From<ChainError> for ZafeError {
             }
             ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
             ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
-            ChainError::Files(_) | ChainError::StillReading { .. } => {
-                Self::new(ZafeErrorKind::Other, e.to_string())
-            }
+            ChainError::StillReading { read_to, height } => Self {
+                reading: Some(ReadProgress {
+                    read_to_height: read_to,
+                    server_height: height,
+                }),
+                ..Self::new(ZafeErrorKind::StillReading, e.to_string())
+                    .at(ZafeEndpoint::Lightwalletd)
+            },
+            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
         }
     }
 }
@@ -336,6 +351,10 @@ impl From<PayError> for ZafeError {
             PayError::Over(PaymentStatus::Expired) => {
                 (ZafeErrorKind::PaymentOver, Some("this payment expired"))
             }
+            PayError::Over(PaymentStatus::CantTellYet) => (
+                ZafeErrorKind::PaymentOver,
+                Some("this payment's time is over. Its last blocks aren't read yet"),
+            ),
             PayError::Over(PaymentStatus::Mined { .. }) => (
                 ZafeErrorKind::PaymentOver,
                 Some("this payment was already sent"),

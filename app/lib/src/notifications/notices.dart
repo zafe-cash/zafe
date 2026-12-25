@@ -556,6 +556,8 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         'payment was not sent',
         'Its money was already spent.',
       );
+    case rust.ProposalStage.cantTellYet:
+      return quiet('cantTellYet');
     case rust.ProposalStage.stopped:
       return quiet('stopped');
     case rust.ProposalStage.cancelling:

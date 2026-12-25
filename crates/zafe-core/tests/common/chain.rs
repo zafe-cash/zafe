@@ -41,6 +41,9 @@ pub struct Node {
     pub told_apart: Vec<Vault>,
     pub is_down: bool,
     pub never_ends_a_read: bool,
+    pub fails_reads: bool,
+    pub reads_to_fail: usize,
+    pub mines_while_read: bool,
     pub announces: Option<u32>,
 }
 
@@ -202,6 +205,8 @@ fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
             chain: &chain,
             tip,
             wait_from: tip.height,
+            known_to: zafe_bonsai::spending::KnownTo(tip.height),
+            unread: None,
             now_secs: NOW,
             vault: &payer,
             current: &payer,
@@ -229,17 +234,19 @@ impl ChainServer for TestChain {
     }
 
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
-        let node = self.0.lock().unwrap();
+        let mut node = self.0.lock().unwrap();
         if node.is_down {
             return Err(down());
         }
-        Ok(ServerTip {
+        let told = ServerTip {
             tip: Tip {
                 height: node.height - node.tip_lag + node.tip_lead,
                 time_secs: NOW + node.later_secs,
             },
             announced_upgrade: node.announces,
-        })
+        };
+        node.height += u32::from(node.mines_while_read);
+        Ok(told)
     }
 
     async fn transactions(
@@ -251,7 +258,14 @@ impl ChainServer for TestChain {
         if self.0.lock().unwrap().never_ends_a_read {
             std::future::pending::<()>().await;
         }
-        let node = self.0.lock().unwrap();
+        let mut node = self.0.lock().unwrap();
+        if node.fails_reads {
+            return Err(down());
+        }
+        if node.reads_to_fail > 0 {
+            node.reads_to_fail -= 1;
+            return Err(down());
+        }
         let concerns = node.concerns(address);
         Ok(node
             .mined

@@ -126,7 +126,7 @@ impl Computer<'_> {
         };
         let is_settled = reading
             .follows_at(change)
-            .is_some_and(|at| at <= reading.chain().tip.height);
+            .is_some_and(|at| reading.chain().known_to().covers(at));
         if !reading.chain().clock.is_sure() || !is_settled {
             return Ok(());
         }
@@ -248,10 +248,14 @@ impl Computer<'_> {
         if !reading.chain().clock.is_sure() {
             return Err(PayError::OffTheClock);
         }
-        let tip = reading.chain().tip.height;
+        let known_to = reading.chain().known_to();
         let change = reading
             .has_moved()
-            .filter(|change| reading.follows_at(change).is_some_and(|at| at <= tip))
+            .filter(|change| {
+                reading
+                    .follows_at(change)
+                    .is_some_and(|at| known_to.covers(at))
+            })
             .ok_or_else(|| {
                 NodeError::NotReady("the vault's money hasn't settled with its new members".into())
             })?;

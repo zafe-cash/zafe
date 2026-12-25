@@ -56,14 +56,20 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
       them; the chain's history is read in ranges and the old copy serves meanwhile.
       [log-records.md](log-records.md); tests in `tests/log_records/`.
-- [ ] Screens for round 8: say when the history is behind (`ChainView::read_to` below `server_height`), and
-      show progress while a new phone reads a large one (`ChainError::StillReading`), and say when a
-      full check doesn't finish (`ChainView::unchecked`), with another server as the way out. `Overview` and
-      the bridge don't carry these yet, so nobody is told today.
-- [ ] *(check)* Only a payment to someone else keeps its coins held while the phone hasn't read up to its expiry
-      (`Facts::may_have_run_out`). For a move, combined coins and late coins, a server that gives heights but not
-      the new blocks for more than 30 blocks past the expiry makes the coins look free, and `Facts::fate` calls
-      such a move over at its expiry without a margin. It clears once the blocks are read; use `read_to` there too.
+- [ ] Screens for rounds 8 and 9: "Read up to block X" on Home, the payment page and the change page
+      (`ChainClockInfo.read_to_height` below `server_height`), a full check that doesn't finish
+      (`ChainClockInfo.unchecked`), and a change that is refused or a new phone that is still reading
+      (`ZafeErrorKind.stillReading` with `ZafeError.reading`), each with another Zcash server as the way out.
+      "Can't tell yet" (`ProposalStage.cantTellYet`) has plain words only. The bridge has all of it.
+- [ ] The change page lacks the card "the server may be hiding activity" that the payment page has
+      (review 9, finding 6); on a computer its provider returns nothing.
+- [ ] *(known limit)* A Zcash server that answers but leaves a deposit out can strand it in a change that keeps
+      fewer than k old members. A second server would have to learn the vault's addresses; reasons in
+      [member-changes.md](member-changes.md#weaknesses-that-remain). Worth another look before mainnet: ask the
+      person for a second server in exactly that kind of change.
+- [x] Review round 9 (2026-12-26): what happened is judged by the block that was read, not by the server's height
+      (coins, expiry, moves, combined and late coins); no change of members before everything is read; messages of
+      payments are shown without hidden characters. Tests in `tests/members.rs` and `tests/pay.rs`.
 - [ ] A cancel waits at most 40 s for the vault's server and then 40 s for the Zcash server: 80 s when both hang.
 - [x] A history that can't be checked no longer silences the background check (2026-12-26): money that left the
       vault's addresses on chain is told at once, never as approved or not, and after 3 days of failed checks

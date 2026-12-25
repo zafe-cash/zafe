@@ -11,6 +11,7 @@ pub mod lightwalletd;
 pub mod link;
 pub mod log_cache;
 pub mod member_keys;
+pub mod message;
 pub mod moves;
 pub mod net;
 pub mod network;

@@ -176,6 +176,8 @@ fn spend<P: Parameters + Clone>(chain: &Chain<P>, fields: &[&str]) -> Answer {
             chain,
             tip,
             wait_from: height,
+            known_to: zafe_bonsai::spending::KnownTo(height),
+            unread: None,
             now_secs: NOW,
             vault: &from.vault,
             current: home,

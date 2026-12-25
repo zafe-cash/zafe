@@ -960,6 +960,8 @@ extension on _ProposalScreenState {
       case rust.ProposalStage.notApproved:
       case rust.ProposalStage.expired:
         return (null, const [], false);
+      case rust.ProposalStage.cantTellYet:
+        return (kCantTellYet, const [], false);
       case rust.ProposalStage.rejected:
         return ('Rejected. It won\'t be sent.', const [], false);
       case rust.ProposalStage.cancelling:

@@ -318,6 +318,7 @@ String recentTitle(
     rust.ProposalStage.stopped => 'Taken back',
     rust.ProposalStage.lost => 'Not sent',
     rust.ProposalStage.expired => 'Expired',
+    rust.ProposalStage.cantTellYet => 'Can\'t tell yet',
     rust.ProposalStage.open => 'Proposed',
     rust.ProposalStage.waiting => 'Waiting',
     rust.ProposalStage.approved => 'Ready to send',

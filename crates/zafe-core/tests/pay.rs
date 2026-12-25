@@ -537,6 +537,8 @@ async fn an_approval_without_the_cancel_signature_is_ignored() {
             time_secs: NOW,
         },
         wait_from: world.chain.height(),
+        known_to: zafe_bonsai::spending::KnownTo(world.chain.height()),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -922,7 +924,10 @@ async fn sign_without_the_limit(world: &mut World, who: usize, id: TxId, amount:
         .at(async |desk| desk.chain().history.coins_of(0))
         .await
         .unwrap();
-    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+    let chain = world.members[who]
+        .at(async |desk| desk.chain().chain.clone())
+        .await
+        .unwrap();
     let member = &world.members[who];
     let vault = member.material.descriptor.vault().unwrap();
     let seed = member_seed(&member.id);
@@ -930,10 +935,12 @@ async fn sign_without_the_limit(world: &mut World, who: usize, id: TxId, amount:
         chain: &chain,
         tip: Tip {
             height: world.chain.height(),
-            time_secs: NOW,
+            time_secs: world.members[who].now,
         },
         wait_from: world.chain.height(),
-        now_secs: NOW,
+        known_to: zafe_bonsai::spending::KnownTo(world.chain.height()),
+        unread: None,
+        now_secs: world.members[who].now,
         vault: &vault,
         current: &vault,
         past: &[],
@@ -1842,6 +1849,8 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
             chain: &chain,
             tip,
             wait_from: tip.height,
+            known_to: zafe_bonsai::spending::KnownTo(tip.height),
+            unread: None,
             now_secs: NOW,
             vault: &vault,
             current: &vault,
@@ -4371,4 +4380,145 @@ async fn seeded_runs_aimed_at_old_heights() {
 #[tokio::test]
 async fn seeded_runs_aimed_at_our_server_gone_after_a_tap() {
     runs_aimed_at(Corner::OurServerGoneAfterATap).await;
+}
+
+#[tokio::test]
+async fn paying_again_after_unread_blocks_cant_pay_twice() {
+    for coins in [
+        vec![20 * ZEC, 30 * ZEC],
+        vec![30 * ZEC, 20 * ZEC],
+        vec![5 * ZEC, 6 * ZEC, 7 * ZEC],
+    ] {
+        let mut world = world(911, None, &coins).await;
+        let first = world.members[0].pay(3 * ZEC).await.unwrap();
+        world.chain.fund(&world.address, &[50 * ZEC]);
+        world.chain.mine(40);
+        for member in &mut world.members {
+            member.sync().await;
+        }
+        let live = world.members[0]
+            .state()
+            .await
+            .payment(&first)
+            .unwrap()
+            .live
+            .clone();
+        assert!(finish_dishonestly(&mut world, 2, first, 3 * ZEC).await);
+        let read_to = world.chain.height();
+        world.chain.mine_to(live.expiry + 40);
+        let secs = u64::from(world.chain.height() - START) * 25;
+        world.chain.set(|node| {
+            node.later_secs = secs;
+            node.fails_reads = true;
+        });
+        for member in &mut world.members {
+            member.now = NOW + secs;
+        }
+        assert_eq!(
+            world.members[0].status(first).await,
+            PaymentStatus::CantTellYet
+        );
+        let seen = world.members[0]
+            .at(async |desk| zafe_core::overview::Overview::of(desk).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            (seen.read_to, seen.server_height),
+            (read_to, world.chain.height())
+        );
+        assert!(seen.unchecked.is_some());
+        let again = world.members[0].pay(3 * ZEC).await.unwrap();
+        let state = world.members[0].state().await;
+        assert!(state
+            .payment(&again)
+            .unwrap()
+            .live
+            .shares_a_coin(&live.coins));
+        world.members[1].approve(again).await.unwrap();
+        world.chain.set(|node| node.fails_reads = false);
+        world.members[1].sync().await;
+        world.chain.mine(1);
+        assert!(matches!(
+            world.members[1].status(first).await,
+            PaymentStatus::Mined { .. }
+        ));
+        assert!(matches!(
+            world.members[1].status(again).await,
+            PaymentStatus::CoinsSpentElsewhere { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn one_members_payments_that_ran_out_hold_up_nobody() {
+    let mut world = world_on(912, testnet_terms(), &[20 * ZEC, 20 * ZEC, 20 * ZEC]).await;
+    let mut drafts = Vec::new();
+    for amount in (1..=12).map(|part| part * ZEC / 4) {
+        let draft = world.members[2]
+            .at(async |desk| desk.draft_payment(vec![payee(amount)]))
+            .await
+            .unwrap();
+        drafts.push((amount, draft.unwrap()));
+    }
+    let mut theirs = Vec::new();
+    for (amount, pczt) in drafts {
+        let id = zafe_bonsai::Pczt::parse(&pczt).unwrap().txid().unwrap();
+        let proposed = VaultEvent::Payment {
+            pczt,
+            purpose: Purpose::Pay(vec![payee(amount)]),
+            replaces: vec![],
+            cancel: None,
+            at: NOW,
+        };
+        world.members[2].log(&proposed).await.unwrap();
+        let approval = sign_without_the_limit(&mut world, 2, id, amount).await;
+        let record = world.members[2].state().await.payment(&id).unwrap().record;
+        let approved = VaultEvent::Approval {
+            record,
+            approval: approval.encode(),
+            cancel: None,
+            at: NOW,
+        };
+        world.members[2].log(&approved).await.unwrap();
+        theirs.push(id);
+    }
+    let state = world.members[0].state().await;
+    let expiry = |id: &TxId| state.payment(id).unwrap().live.expiry;
+    let last = theirs.iter().map(expiry).max().unwrap();
+    let free = world.members[0].balance().await.2;
+    for blocks in [0, 1, 31, 300, 432, 700, 1000, 1500] {
+        world.chain.mine_to(last + blocks);
+        let secs = u64::from(world.chain.height() - START) * 25;
+        world.chain.set(|node| node.later_secs = secs);
+        for member in &mut world.members {
+            member.now = NOW + secs;
+        }
+        for id in &theirs {
+            assert_eq!(world.members[0].status(*id).await, PaymentStatus::Expired);
+        }
+        let (still_counts, quoted) = world.members[0]
+            .at(async |desk| {
+                let counted = desk.counted().unwrap();
+                (counted, desk.quote(vec![payee(5 * ZEC)]))
+            })
+            .await
+            .unwrap();
+        let (checked, replaces) = quoted.unwrap();
+        println!(
+            "{blocks} after: counted {still_counts}, waits {}, {} coins, fee {}, replaces {}",
+            checked.wait.is_some(),
+            checked.coins.len(),
+            checked.fee,
+            replaces.len()
+        );
+        assert_eq!(world.members[0].balance().await.2, free);
+        assert!(checked.wait.is_none());
+    }
+    let id = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[1].status(id).await,
+        PaymentStatus::Mined { .. }
+    ));
 }

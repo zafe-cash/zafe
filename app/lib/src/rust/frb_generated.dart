@@ -25,14 +25,11 @@ import 'api/vault.dart';
 import 'api/vault_log.dart';
 import 'api/vault_ops.dart';
 import 'api/watch.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -6287,6 +6284,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadProgress dco_decode_box_autoadd_read_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_read_progress(raw);
+  }
+
+  @protected
   RefusalDetail dco_decode_box_autoadd_refusal_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_refusal_detail(raw);
@@ -6341,6 +6344,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UncheckedInfo dco_decode_box_autoadd_unchecked_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_unchecked_info(raw);
+  }
+
+  @protected
   UpdateOffer dco_decode_box_autoadd_update_offer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_update_offer(raw);
@@ -6382,13 +6391,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChainClockInfo dco_decode_chain_clock_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return ChainClockInfo(
       check: dco_decode_height_check(arr[0]),
       serverHeight: dco_decode_u_32(arr[1]),
       height: dco_decode_u_32(arr[2]),
       waitsFromHeight: dco_decode_u_32(arr[3]),
+      readToHeight: dco_decode_u_32(arr[4]),
+      unchecked: dco_decode_opt_box_autoadd_unchecked_info(arr[5]),
     );
   }
 
@@ -7152,6 +7163,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadProgress? dco_decode_opt_box_autoadd_read_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_read_progress(raw);
+  }
+
+  @protected
   RefusalDetail? dco_decode_opt_box_autoadd_refusal_detail(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_refusal_detail(raw);
@@ -7203,6 +7220,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  UncheckedInfo? dco_decode_opt_box_autoadd_unchecked_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_unchecked_info(raw);
   }
 
   @protected
@@ -7435,6 +7458,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       step: dco_decode_proposal_step(arr[0]),
       author: dco_decode_String(arr[1]),
       at: dco_decode_u_64(arr[2]),
+    );
+  }
+
+  @protected
+  ReadProgress dco_decode_read_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ReadProgress(
+      readToHeight: dco_decode_u_32(arr[0]),
+      serverHeight: dco_decode_u_32(arr[1]),
     );
   }
 
@@ -7803,6 +7838,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UncheckedInfo dco_decode_unchecked_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return UncheckedInfo(
+      sinceSecs: dco_decode_u_64(arr[0]),
+      stoppedBy: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
@@ -7978,13 +8025,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ZafeError dco_decode_zafe_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ZafeError(
       kind: dco_decode_zafe_error_kind(arr[0]),
       message: dco_decode_String(arr[1]),
       endpoint: dco_decode_zafe_endpoint(arr[2]),
       blockingPayment: dco_decode_opt_String(arr[3]),
+      reading: dco_decode_opt_box_autoadd_read_progress(arr[4]),
     );
   }
 
@@ -8096,6 +8144,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadProgress sse_decode_box_autoadd_read_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_read_progress(deserializer));
+  }
+
+  @protected
   RefusalDetail sse_decode_box_autoadd_refusal_detail(
     SseDeserializer deserializer,
   ) {
@@ -8162,6 +8218,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UncheckedInfo sse_decode_box_autoadd_unchecked_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_unchecked_info(deserializer));
+  }
+
+  @protected
   UpdateOffer sse_decode_box_autoadd_update_offer(
     SseDeserializer deserializer,
   ) {
@@ -8211,11 +8275,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_serverHeight = sse_decode_u_32(deserializer);
     var var_height = sse_decode_u_32(deserializer);
     var var_waitsFromHeight = sse_decode_u_32(deserializer);
+    var var_readToHeight = sse_decode_u_32(deserializer);
+    var var_unchecked = sse_decode_opt_box_autoadd_unchecked_info(deserializer);
     return ChainClockInfo(
       check: var_check,
       serverHeight: var_serverHeight,
       height: var_height,
       waitsFromHeight: var_waitsFromHeight,
+      readToHeight: var_readToHeight,
+      unchecked: var_unchecked,
     );
   }
 
@@ -9276,6 +9344,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadProgress? sse_decode_opt_box_autoadd_read_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_read_progress(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   RefusalDetail? sse_decode_opt_box_autoadd_refusal_detail(
     SseDeserializer deserializer,
   ) {
@@ -9383,6 +9464,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  UncheckedInfo? sse_decode_opt_box_autoadd_unchecked_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_unchecked_info(deserializer));
     } else {
       return null;
     }
@@ -9676,6 +9770,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_author = sse_decode_String(deserializer);
     var var_at = sse_decode_u_64(deserializer);
     return ProposalStepInfo(step: var_step, author: var_author, at: var_at);
+  }
+
+  @protected
+  ReadProgress sse_decode_read_progress(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_readToHeight = sse_decode_u_32(deserializer);
+    var var_serverHeight = sse_decode_u_32(deserializer);
+    return ReadProgress(
+      readToHeight: var_readToHeight,
+      serverHeight: var_serverHeight,
+    );
   }
 
   @protected
@@ -10059,6 +10164,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UncheckedInfo sse_decode_unchecked_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sinceSecs = sse_decode_u_64(deserializer);
+    var var_stoppedBy = sse_decode_opt_String(deserializer);
+    return UncheckedInfo(sinceSecs: var_sinceSecs, stoppedBy: var_stoppedBy);
+  }
+
+  @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
   }
@@ -10252,11 +10365,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_message = sse_decode_String(deserializer);
     var var_endpoint = sse_decode_zafe_endpoint(deserializer);
     var var_blockingPayment = sse_decode_opt_String(deserializer);
+    var var_reading = sse_decode_opt_box_autoadd_read_progress(deserializer);
     return ZafeError(
       kind: var_kind,
       message: var_message,
       endpoint: var_endpoint,
       blockingPayment: var_blockingPayment,
+      reading: var_reading,
     );
   }
 
@@ -10375,6 +10490,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_read_progress(
+    ReadProgress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_read_progress(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_refusal_detail(
     RefusalDetail self,
     SseSerializer serializer,
@@ -10450,6 +10574,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_unchecked_info(
+    UncheckedInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_unchecked_info(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_update_offer(
     UpdateOffer self,
     SseSerializer serializer,
@@ -10504,6 +10637,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.serverHeight, serializer);
     sse_encode_u_32(self.height, serializer);
     sse_encode_u_32(self.waitsFromHeight, serializer);
+    sse_encode_u_32(self.readToHeight, serializer);
+    sse_encode_opt_box_autoadd_unchecked_info(self.unchecked, serializer);
   }
 
   @protected
@@ -11376,6 +11511,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_read_progress(
+    ReadProgress? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_read_progress(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_refusal_detail(
     RefusalDetail? self,
     SseSerializer serializer,
@@ -11483,6 +11631,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_unchecked_info(
+    UncheckedInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_unchecked_info(self, serializer);
     }
   }
 
@@ -11696,6 +11857,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_proposal_step(self.step, serializer);
     sse_encode_String(self.author, serializer);
     sse_encode_u_64(self.at, serializer);
+  }
+
+  @protected
+  void sse_encode_read_progress(ReadProgress self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.readToHeight, serializer);
+    sse_encode_u_32(self.serverHeight, serializer);
   }
 
   @protected
@@ -11991,6 +12159,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_unchecked_info(UncheckedInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.sinceSecs, serializer);
+    sse_encode_opt_String(self.stoppedBy, serializer);
+  }
+
+  @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
   }
@@ -12127,6 +12302,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.message, serializer);
     sse_encode_zafe_endpoint(self.endpoint, serializer);
     sse_encode_opt_String(self.blockingPayment, serializer);
+    sse_encode_opt_box_autoadd_read_progress(self.reading, serializer);
   }
 
   @protected

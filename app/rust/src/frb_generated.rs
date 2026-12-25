@@ -5836,11 +5836,16 @@ impl SseDecode for crate::api::vault_ops::ChainClockInfo {
         let mut var_serverHeight = <u32>::sse_decode(deserializer);
         let mut var_height = <u32>::sse_decode(deserializer);
         let mut var_waitsFromHeight = <u32>::sse_decode(deserializer);
+        let mut var_readToHeight = <u32>::sse_decode(deserializer);
+        let mut var_unchecked =
+            <Option<crate::api::vault_ops::UncheckedInfo>>::sse_decode(deserializer);
         return crate::api::vault_ops::ChainClockInfo {
             check: var_check,
             server_height: var_serverHeight,
             height: var_height,
             waits_from_height: var_waitsFromHeight,
+            read_to_height: var_readToHeight,
+            unchecked: var_unchecked,
         };
     }
 }
@@ -7021,6 +7026,17 @@ impl SseDecode for Option<crate::api::old_vault::OldVaultFacts> {
     }
 }
 
+impl SseDecode for Option<crate::api::error::ReadProgress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::error::ReadProgress>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::vault_ops::RefusalDetail> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7126,6 +7142,19 @@ impl SseDecode for Option<u64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::vault_ops::UncheckedInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::vault_ops::UncheckedInfo>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -7437,8 +7466,9 @@ impl SseDecode for crate::api::vault_ops::ProposalStage {
             7 => crate::api::vault_ops::ProposalStage::Cancelled,
             8 => crate::api::vault_ops::ProposalStage::Lost,
             9 => crate::api::vault_ops::ProposalStage::Expired,
-            10 => crate::api::vault_ops::ProposalStage::Sending,
-            11 => crate::api::vault_ops::ProposalStage::Sent,
+            10 => crate::api::vault_ops::ProposalStage::CantTellYet,
+            11 => crate::api::vault_ops::ProposalStage::Sending,
+            12 => crate::api::vault_ops::ProposalStage::Sent,
             _ => unreachable!("Invalid variant for ProposalStage: {}", inner),
         };
     }
@@ -7470,6 +7500,18 @@ impl SseDecode for crate::api::vault_ops::ProposalStepInfo {
             step: var_step,
             author: var_author,
             at: var_at,
+        };
+    }
+}
+
+impl SseDecode for crate::api::error::ReadProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_readToHeight = <u32>::sse_decode(deserializer);
+        let mut var_serverHeight = <u32>::sse_decode(deserializer);
+        return crate::api::error::ReadProgress {
+            read_to_height: var_readToHeight,
+            server_height: var_serverHeight,
         };
     }
 }
@@ -7948,6 +7990,18 @@ impl SseDecode for crate::api::vault_ops::UnapprovedSpendInfo {
     }
 }
 
+impl SseDecode for crate::api::vault_ops::UncheckedInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sinceSecs = <u64>::sse_decode(deserializer);
+        let mut var_stoppedBy = <Option<String>>::sse_decode(deserializer);
+        return crate::api::vault_ops::UncheckedInfo {
+            since_secs: var_sinceSecs,
+            stopped_by: var_stoppedBy,
+        };
+    }
+}
+
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
@@ -8177,11 +8231,13 @@ impl SseDecode for crate::api::error::ZafeError {
         let mut var_message = <String>::sse_decode(deserializer);
         let mut var_endpoint = <crate::api::error::ZafeEndpoint>::sse_decode(deserializer);
         let mut var_blockingPayment = <Option<String>>::sse_decode(deserializer);
+        let mut var_reading = <Option<crate::api::error::ReadProgress>>::sse_decode(deserializer);
         return crate::api::error::ZafeError {
             kind: var_kind,
             message: var_message,
             endpoint: var_endpoint,
             blocking_payment: var_blockingPayment,
+            reading: var_reading,
         };
     }
 }
@@ -8266,6 +8322,7 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             72 => crate::api::error::ZafeErrorKind::OldInvite,
             73 => crate::api::error::ZafeErrorKind::OldVaultUnreadable,
             74 => crate::api::error::ZafeErrorKind::ServerBusy,
+            75 => crate::api::error::ZafeErrorKind::StillReading,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -8727,6 +8784,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ChainClockInfo {
             self.server_height.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
             self.waits_from_height.into_into_dart().into_dart(),
+            self.read_to_height.into_into_dart().into_dart(),
+            self.unchecked.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9997,8 +10056,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalStage {
             Self::Cancelled => 7.into_dart(),
             Self::Lost => 8.into_dart(),
             Self::Expired => 9.into_dart(),
-            Self::Sending => 10.into_dart(),
-            Self::Sent => 11.into_dart(),
+            Self::CantTellYet => 10.into_dart(),
+            Self::Sending => 11.into_dart(),
+            Self::Sent => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10058,6 +10118,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::ProposalStepInfo>
     for crate::api::vault_ops::ProposalStepInfo
 {
     fn into_into_dart(self) -> crate::api::vault_ops::ProposalStepInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::error::ReadProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.read_to_height.into_into_dart().into_dart(),
+            self.server_height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::error::ReadProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::error::ReadProgress>
+    for crate::api::error::ReadProgress
+{
+    fn into_into_dart(self) -> crate::api::error::ReadProgress {
         self
     }
 }
@@ -10687,6 +10768,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::UnapprovedSpendInf
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::UncheckedInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.since_secs.into_into_dart().into_dart(),
+            self.stopped_by.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::UncheckedInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::UncheckedInfo>
+    for crate::api::vault_ops::UncheckedInfo
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::UncheckedInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::UnloggedSpend {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -11009,6 +11111,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeError {
             self.message.into_into_dart().into_dart(),
             self.endpoint.into_into_dart().into_dart(),
             self.blocking_payment.into_into_dart().into_dart(),
+            self.reading.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11100,6 +11203,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::OldInvite => 72.into_dart(),
             Self::OldVaultUnreadable => 73.into_dart(),
             Self::ServerBusy => 74.into_dart(),
+            Self::StillReading => 75.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11190,6 +11294,8 @@ impl SseEncode for crate::api::vault_ops::ChainClockInfo {
         <u32>::sse_encode(self.server_height, serializer);
         <u32>::sse_encode(self.height, serializer);
         <u32>::sse_encode(self.waits_from_height, serializer);
+        <u32>::sse_encode(self.read_to_height, serializer);
+        <Option<crate::api::vault_ops::UncheckedInfo>>::sse_encode(self.unchecked, serializer);
     }
 }
 
@@ -12077,6 +12183,16 @@ impl SseEncode for Option<crate::api::old_vault::OldVaultFacts> {
     }
 }
 
+impl SseEncode for Option<crate::api::error::ReadProgress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::error::ReadProgress>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::vault_ops::RefusalDetail> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12163,6 +12279,16 @@ impl SseEncode for Option<u64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::vault_ops::UncheckedInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::vault_ops::UncheckedInfo>::sse_encode(value, serializer);
         }
     }
 }
@@ -12371,8 +12497,9 @@ impl SseEncode for crate::api::vault_ops::ProposalStage {
                 crate::api::vault_ops::ProposalStage::Cancelled => 7,
                 crate::api::vault_ops::ProposalStage::Lost => 8,
                 crate::api::vault_ops::ProposalStage::Expired => 9,
-                crate::api::vault_ops::ProposalStage::Sending => 10,
-                crate::api::vault_ops::ProposalStage::Sent => 11,
+                crate::api::vault_ops::ProposalStage::CantTellYet => 10,
+                crate::api::vault_ops::ProposalStage::Sending => 11,
+                crate::api::vault_ops::ProposalStage::Sent => 12,
                 _ => {
                     unimplemented!("");
                 }
@@ -12408,6 +12535,14 @@ impl SseEncode for crate::api::vault_ops::ProposalStepInfo {
         <crate::api::vault_ops::ProposalStep>::sse_encode(self.step, serializer);
         <String>::sse_encode(self.author, serializer);
         <u64>::sse_encode(self.at, serializer);
+    }
+}
+
+impl SseEncode for crate::api::error::ReadProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.read_to_height, serializer);
+        <u32>::sse_encode(self.server_height, serializer);
     }
 }
 
@@ -12769,6 +12904,14 @@ impl SseEncode for crate::api::vault_ops::UnapprovedSpendInfo {
     }
 }
 
+impl SseEncode for crate::api::vault_ops::UncheckedInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.since_secs, serializer);
+        <Option<String>>::sse_encode(self.stopped_by, serializer);
+    }
+}
+
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
@@ -12952,6 +13095,7 @@ impl SseEncode for crate::api::error::ZafeError {
         <String>::sse_encode(self.message, serializer);
         <crate::api::error::ZafeEndpoint>::sse_encode(self.endpoint, serializer);
         <Option<String>>::sse_encode(self.blocking_payment, serializer);
+        <Option<crate::api::error::ReadProgress>>::sse_encode(self.reading, serializer);
     }
 }
 
@@ -13035,6 +13179,7 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::OldInvite => 72,
                 crate::api::error::ZafeErrorKind::OldVaultUnreadable => 73,
                 crate::api::error::ZafeErrorKind::ServerBusy => 74,
+                crate::api::error::ZafeErrorKind::StillReading => 75,
                 _ => {
                     unimplemented!("");
                 }

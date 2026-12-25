@@ -128,7 +128,8 @@ it so that size only takes time:
 - **Progress is saved.** The next visit goes on where the last one stopped.
 - **The old copy stays.** When new blocks can't be read, or don't add up, the phone uses its copy and the
   server's height. It then knows the history only up to `read_to`: a payment whose expiry is later than
-  that is never called expired for good, so its coins stay held and it counts toward the limit.
+  that is never called expired, so its coins stay held and it counts toward the limit, and no change of
+  members is proposed or approved ([Two heights](bonsai-spec.md#two-heights)).
 - **The full check runs beside it.** Once a day, and after a change of server, the phone reads the whole
   history again into a second list, at most `CHECK_BYTES` a visit, and takes it when it is complete and
   adds up. Until then the copy is used. A vault with an ordinary history is checked in one visit, as

@@ -13,7 +13,9 @@ use zafe_bonsai::{
     keys::{KeyError, MemberSeed},
     payment::{self, paid_as, Balance, Coin, PaidAs, Payee, PaymentError, Proposal, Timing},
     rules::{Delay, PolicyChange, PolicyRefusal, RuleBook, Rules, TimeError, SEND_BLOCKS},
-    spending::{period_total, CoinId, Holds, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS},
+    spending::{
+        period_total, CoinId, Holds, KnownTo, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS,
+    },
     vault::Vault,
     Pczt, TxId,
 };
@@ -22,8 +24,8 @@ use zcash_protocol::memo::MemoBytes;
 
 use crate::{
     chain_access::{
-        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, ReadyPayment,
-        SendError, VaultFiles,
+        chain_from_copy, read_chain, unreachable, ChainError, ChainServer, ChainView, Clock,
+        ReadyPayment, SendError, VaultFiles,
     },
     changes::{ChangeStatus, DeclineAnswer, InTheWay},
     contact::keep_in_touch,
@@ -154,6 +156,7 @@ pub enum PaymentStatus {
     CoinsSpentElsewhere { height: u32 },
     NotApprovedInTime,
     Expired,
+    CantTellYet,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,7 +270,7 @@ impl Facts {
             .collect()
     }
 
-    pub(crate) fn tip(&self) -> u32 {
+    pub(crate) fn height(&self) -> u32 {
         self.view.tip.height
     }
 
@@ -275,13 +278,27 @@ impl Facts {
         self.view.wait_from
     }
 
+    pub(crate) fn known_to(&self) -> KnownTo {
+        self.view.known_to()
+    }
+
     pub(crate) fn is_deep(&self, height: u32) -> bool {
-        height.saturating_add(REORG_MARGIN_BLOCKS) <= self.tip()
+        self.known_to().is_deep(height)
+    }
+
+    pub(crate) fn has_read_everything(&self) -> Result<(), PayError> {
+        if self.view.is_a_copy {
+            return Err(ChainError::from(unreachable("the Zcash server doesn't answer")).into());
+        }
+        match self.view.unread() {
+            Some(unread) => Err(ChainError::from(unread).into()),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn is_live(&self, live: &Live) -> bool {
         let history = &self.view.history;
-        live.can_be_mined(self.tip())
+        live.can_be_mined(self.known_to())
             && history.mined_at(&live.id).is_none()
             && !history
                 .spent_elsewhere(&live.id, &live.coins)
@@ -296,8 +313,8 @@ impl Facts {
         let live = &payment.live;
         let history = &self.view.history;
         matches!(payment.purpose, Purpose::Pay(_))
-            && payment.is_fully_approved()
-            && self.tip() >= live.expiry
+            && !live.approvers.is_empty()
+            && self.height() >= live.expiry
             && self.view.surely_reached <= live.expiry.saturating_add(REORG_MARGIN_BLOCKS)
             && history.mined_at(&live.id).is_none()
             && history.spent_elsewhere(&live.id, &live.coins).is_none()
@@ -316,7 +333,7 @@ impl Facts {
             .filter(|payment| payment.is_fully_approved() && !payment.live.waits)
             .filter(|payment| self.is_live(&payment.live) && self.is_possible(&payment.live))
             .map(|payment| Left {
-                height: self.tip(),
+                height: self.height(),
                 amount: payment.live.outflow,
                 waited: false,
             })
@@ -341,7 +358,7 @@ impl Facts {
             is_in_play.then(|| {
                 let mut live = payment.live.clone();
                 if may_have_run_out {
-                    live.expiry = live.expiry.max(self.tip());
+                    live.expiry = live.expiry.max(self.height());
                 }
                 live.stays_out_of_moves &=
                     keeps_its_hold(payment) && self.can_be_cancelled(payment);
@@ -477,6 +494,8 @@ impl Facts {
             chain: &self.view.chain,
             tip: self.view.tip,
             wait_from: self.wait_from(),
+            known_to: self.known_to(),
+            unread: self.view.unread(),
             now_secs: self.now_secs,
             vault,
             current,
@@ -509,7 +528,7 @@ impl Facts {
 
     fn last_approval_before(&self, state: &VaultState, sends_at: u32) -> u32 {
         self.policy(state)
-            .in_force(self.tip())
+            .in_force(self.height())
             .map_or(0, |rules| sends_at.saturating_sub(rules.delay.blocks()))
     }
 
@@ -520,13 +539,15 @@ impl Facts {
             PaymentStatus::Mined { height }
         } else if let Some(height) = history.spent_elsewhere(&live.id, &live.coins) {
             PaymentStatus::CoinsSpentElsewhere { height }
-        } else if self.tip() >= live.expiry {
+        } else if self.known_to().covers(live.expiry) {
             PaymentStatus::Expired
+        } else if self.height() >= live.expiry {
+            PaymentStatus::CantTellYet
         } else if payment.is_cancelled() {
             PaymentStatus::Cancelled
         } else if state.is_approved(payment) {
             let sends_at = live.expiry.saturating_sub(SEND_BLOCKS);
-            if live.waits && self.tip() < sends_at {
+            if live.waits && self.height() < sends_at {
                 PaymentStatus::Waiting { sends_at }
             } else {
                 PaymentStatus::Approved
@@ -727,6 +748,8 @@ impl Facts {
             chain: &self.view.chain,
             tip: self.view.tip,
             wait_from: self.wait_from(),
+            known_to: self.known_to(),
+            unread: self.view.unread(),
             now_secs: self.now_secs,
             vault: &self.vaults[spends],
             current: self.vault(),
@@ -1030,8 +1053,11 @@ async fn send_kept<S: ChainServer>(
         let settled = history
             .mined_at(&id)
             .or_else(|| history.spent_elsewhere(&id, &coins));
-        let is_long_settled =
-            settled.is_some_and(|height| height.saturating_add(KEEP_SENT_BLOCKS) <= facts.tip());
+        let is_long_settled = settled.is_some_and(|height| {
+            facts
+                .known_to()
+                .covers(height.saturating_add(KEEP_SENT_BLOCKS))
+        });
         if is_long_settled && ready.replaces.is_empty() && view.is_sure() {
             files.forget_ready(&ready.id)?;
             continue;
@@ -1040,11 +1066,11 @@ async fn send_kept<S: ChainServer>(
             .iter()
             .any(|other| other.replaces.contains(&ready.id) && !view.is_surely_past(other.expiry));
         let has_run_out = match ready.replaces.is_empty() {
-            true => facts.tip() >= ready.expiry,
+            true => facts.height() >= ready.expiry,
             false => view.is_surely_past(ready.expiry),
         };
         let is_settled = settled.is_some() && (ready.replaces.is_empty() || view.is_sure());
-        if is_settled || is_cancelled || has_run_out || facts.tip() < ready.lock_height {
+        if is_settled || is_cancelled || has_run_out || facts.height() < ready.lock_height {
             continue;
         }
         let result = match server.send(&ready.bytes).await {
@@ -1422,6 +1448,7 @@ impl Reading {
                         | PaymentStatus::Waiting { .. }
                         | PaymentStatus::Approved
                         | PaymentStatus::Cancelled
+                        | PaymentStatus::CantTellYet
                 )
             })
             .collect()
@@ -1440,7 +1467,7 @@ impl Reading {
     }
 
     pub fn rules(&self) -> Option<Rules> {
-        self.facts.policy(&self.state).in_force(self.facts.tip())
+        self.facts.policy(&self.state).in_force(self.facts.height())
     }
 
     pub fn approve_by(&self, payment: &LoggedPayment) -> Option<u32> {
@@ -1466,7 +1493,7 @@ impl Reading {
             &self.facts.live(&self.state),
             &nothing,
             &self.my_id()?,
-            self.facts.tip(),
+            (self.facts.height(), self.facts.known_to()),
             rules.period,
         ))
     }
@@ -1622,7 +1649,7 @@ impl Reading {
             other.author == payment.author
                 && other.index < payment.index
                 && other.is_cancelled()
-                && ended.saturating_add(BLOCKS_PER_DAY) > self.facts.tip()
+                && ended.saturating_add(BLOCKS_PER_DAY) > self.facts.height()
         })
     }
 
@@ -1653,9 +1680,12 @@ impl Reading {
     }
 
     fn likeliest_first(&self, mut ids: Vec<TxId>) -> Vec<TxId> {
+        let me = self.my_id().ok();
         ids.sort_by_key(|id| {
             self.facts.known(&self.state, id).map(|payment| {
-                let size = (payment.live.approvers.len(), payment.live.outflow);
+                let approvers = &payment.live.approvers;
+                let is_mine = me.is_some_and(|me| approvers.contains(&me));
+                let size = (is_mine, approvers.len(), payment.live.outflow);
                 (std::cmp::Reverse(size), payment.live.order)
             })
         });
@@ -1667,7 +1697,7 @@ impl Reading {
         let holds = Holds {
             live: &live,
             me: &self.my_id()?,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
         let mut kept = ids.to_vec();
         loop {
@@ -1719,13 +1749,14 @@ impl Reading {
         let holds = Holds {
             live: &live,
             me: &self.my_id()?,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
         Ok(payment::balance(
             &self.facts.view.chain,
             self.facts.vault(),
             &self.facts.coins(),
             &holds,
+            self.facts.height(),
         )?)
     }
 
@@ -1786,11 +1817,11 @@ impl<S: ChainServer> Desk<'_, S> {
         let holds = Holds {
             live: &live,
             me: &me,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
         let from = match delay {
             Some(_) => self.facts.wait_from(),
-            None => self.facts.tip(),
+            None => self.facts.height(),
         };
         let timing = Timing {
             tip: Tip {
@@ -1865,13 +1896,13 @@ impl<S: ChainServer> Desk<'_, S> {
         let holds = Holds {
             live: &live,
             me: &me,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
         let free = holds.free(&self.facts.coins(), &[]);
         let mut rivals: Vec<&Live> = live
             .iter()
             .filter(|payment| !payment.waits && payment.outflow > 0)
-            .filter(|payment| !payment.holds_for(&me, holds.tip))
+            .filter(|payment| !payment.holds_for(&me, holds.known_to))
             .filter(|payment| free.iter().any(|coin| payment.coins.contains(&coin.id)))
             .collect();
         rivals.sort_by_key(|payment| (std::cmp::Reverse(payment.outflow), payment.order));
@@ -2272,18 +2303,24 @@ impl<S: ChainServer> Desk<'_, S> {
             | PaymentStatus::Approved => {}
             told @ (PaymentStatus::Mined { .. }
             | PaymentStatus::CoinsSpentElsewhere { .. }
-            | PaymentStatus::Expired)
+            | PaymentStatus::Expired
+            | PaymentStatus::CantTellYet)
                 if is_ready_to_stop && !self.facts.view.is_surely_past(payment.live.expiry) =>
             {
                 over = Some(told);
             }
-            PaymentStatus::Expired if !self.facts.view.is_sure() => {}
+            PaymentStatus::Expired | PaymentStatus::CantTellYet if !self.facts.view.is_sure() => {}
             over => return Err(PayError::Over(over)),
         }
         let asked = self.stop(id, rng).await?;
-        let is_over =
-            |over: &PaymentStatus| self.facts.view.is_sure() && *over != PaymentStatus::Expired;
-        if let Some(over) = over.filter(is_over) {
+        let is_on_chain = |over: &PaymentStatus| {
+            matches!(
+                over,
+                PaymentStatus::Mined { .. } | PaymentStatus::CoinsSpentElsewhere { .. }
+            )
+        };
+        let is_sure = self.facts.view.is_sure();
+        if let Some(over) = over.filter(|over| is_sure && is_on_chain(over)) {
             return Err(PayError::Over(over));
         }
         if let Some(asked) = asked {
@@ -2316,7 +2353,7 @@ impl<S: ChainServer> Desk<'_, S> {
         let holds = Holds {
             live: &live,
             me: &me,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
         let its_own = &self.find(id)?.live.coins;
         let largest = |coins: Vec<Coin>| {
@@ -2339,21 +2376,21 @@ impl<S: ChainServer> Desk<'_, S> {
         coins: &[Coin],
     ) -> Result<Vec<TxId>, PayError> {
         let me = self.my_id()?;
-        let tip = self.facts.tip();
+        let known_to = self.facts.known_to();
         let ids: Vec<CoinId> = coins.iter().map(|coin| coin.id).collect();
         Ok(self
             .facts
             .live(&self.state)
             .into_iter()
             .filter(|other| !replaces.contains(&other.id))
-            .filter(|other| other.holds_for(&me, tip) && other.shares_a_coin(&ids))
+            .filter(|other| other.holds_for(&me, known_to) && other.shares_a_coin(&ids))
             .map(|other| other.id)
             .collect())
     }
 
     pub(crate) fn way_out_of(&self, replaces: &[TxId], also: &[TxId]) -> Option<(TxId, Vec<TxId>)> {
         let me = self.my_id().ok()?;
-        let tip = self.facts.tip();
+        let tip = self.facts.height();
         let replaced: Vec<&LoggedPayment> = replaces
             .iter()
             .filter_map(|id| self.state.payment(id))
@@ -2612,7 +2649,7 @@ impl<S: ChainServer> Desk<'_, S> {
     ) -> Result<[u8; 32], PayError> {
         let change = self.facts.policy(&self.state).propose(
             rules,
-            self.facts.tip(),
+            self.facts.height(),
             self.facts.wait_from(),
         )?;
         let hash = change.hash();
@@ -2757,10 +2794,14 @@ impl<S: ChainServer> Desk<'_, S> {
         let id = &payment.live.id;
         let mined = self.facts.view.history.mined_at(id);
         let may_come_back = payment.is_a_move()
-            && mined
-                .is_some_and(|height| height.saturating_add(KEEP_SENT_BLOCKS) > self.facts.tip());
+            && mined.is_some_and(|height| {
+                !self
+                    .facts
+                    .known_to()
+                    .covers(height.saturating_add(KEEP_SENT_BLOCKS))
+            });
         let is_over = (!self.facts.is_live(&payment.live) && !may_come_back)
-            || self.facts.tip() >= payment.live.expiry;
+            || self.facts.height() >= payment.live.expiry;
         let finished = match &payment.cancel {
             Some(cancel) if cancel.asked_by.is_some() => {
                 if !self.state.moves_with_consent(id) {
@@ -2938,7 +2979,8 @@ pub(crate) fn may_approve(
         | PaymentStatus::CoinsSpentElsewhere { .. }
         | PaymentStatus::Declined
         | PaymentStatus::NotApprovedInTime
-        | PaymentStatus::Expired) => return Err(PayError::Over(over)),
+        | PaymentStatus::Expired
+        | PaymentStatus::CantTellYet) => return Err(PayError::Over(over)),
         PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved => {}
     }
     facts.check_logged(state, seed, payment, &named)

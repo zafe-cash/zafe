@@ -23,7 +23,7 @@ use zafe_bonsai::{
 use zafe_core::{
     chain_access::{ChainServer, VaultFiles},
     file_key::FileKey,
-    history::Direction,
+    history::{Direction, HistoryRow},
     log_cache::LogCache,
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
@@ -38,6 +38,7 @@ use zafe_proto::Identity;
 use zcash_address::{ToAddress, ZcashAddress};
 use zcash_protocol::consensus::NetworkType;
 
+const SHIELDED: &str = "uregtest1sjq7kxsdshe3ux9cpfnzmcu4f8wjy8trxtw06tln0npr5nr4k0uhwpp5zksyh2awtvx0er4yagvars6g9vwdgupdstpad74rgvgljy9q";
 const NEVER: i64 = i64::MAX;
 
 struct Member {
@@ -248,6 +249,32 @@ async fn receiving_and_paying_read_as_they_happened() {
     assert_eq!(sent.fee_zat, Some(quote.fee));
     assert_eq!(sent.proposer, Some(world.members[0].key()));
     assert_eq!(sent.approvers.len(), 2);
+}
+
+#[tokio::test]
+async fn a_message_shows_its_hidden_characters_and_is_signed_as_it_was_written() {
+    let mut world = world(14, regtest_terms()).await;
+    let memo = "May rent\u{202E}\n\n\n\n\nChecked on this phone"
+        .as_bytes()
+        .to_vec();
+    let terms = PayeeTerms {
+        address: SHIELDED.into(),
+        amount: ZEC,
+        memo: memo.clone(),
+    };
+    let (id, _) = world.members[0]
+        .at(async |desk| desk.pay(vec![terms], &mut rng()).await)
+        .await
+        .unwrap();
+    world.members[1].approve(id).await;
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    assert_eq!(seen.payment(&id).unwrap().payees[0].memo, memo);
+    let sent = |row: &&HistoryRow| row.direction == Direction::Sent;
+    assert_eq!(
+        seen.rows.iter().find(sent).unwrap().memo,
+        "May rent\u{FFFD}\n\nChecked on this phone"
+    );
 }
 
 #[tokio::test]
@@ -564,6 +591,8 @@ async fn spend_outside_the_log(world: &mut World, tries: Vec<PayeeTerms>) -> TxI
                 chain: &chain,
                 tip,
                 wait_from: tip.height,
+                known_to: zafe_bonsai::spending::KnownTo(tip.height),
+                unread: None,
                 now_secs: NOW,
                 vault: &vault,
                 current: &vault,

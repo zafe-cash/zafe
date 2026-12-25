@@ -14,6 +14,7 @@ use zafe_core::{
     changes::DeclineAnswer,
     contact::Contact,
     history,
+    message::shown_message,
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult, Shown, TermsBefore},
@@ -142,6 +143,7 @@ pub enum ProposalStage {
     Cancelled,
     Lost,
     Expired,
+    CantTellYet,
     Sending,
     Sent,
 }
@@ -477,6 +479,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
         Stage::Sending => ProposalStage::Sending,
         Stage::Sent => ProposalStage::Sent,
         Stage::Expired => ProposalStage::Expired,
+        Stage::CantTellYet => ProposalStage::CantTellYet,
     };
     let id = payment.id.to_string();
     ProposalInfo {
@@ -488,7 +491,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
             .map(|payee| PaymentInfo {
                 address: payee.address.clone(),
                 amount_zat: payee.amount,
-                memo: String::from_utf8_lossy(&payee.memo).into_owned(),
+                memo: shown_message(&payee.memo),
             })
             .collect(),
         total_zat: payment.payees.iter().map(|payee| payee.amount).sum(),
@@ -1117,6 +1120,13 @@ pub struct ChainClockInfo {
     pub server_height: u32,
     pub height: u32,
     pub waits_from_height: u32,
+    pub read_to_height: u32,
+    pub unchecked: Option<UncheckedInfo>,
+}
+
+pub struct UncheckedInfo {
+    pub since_secs: u64,
+    pub stopped_by: Option<String>,
 }
 
 pub fn chain_clock(
@@ -1135,6 +1145,11 @@ pub fn chain_clock(
         server_height: seen.server_height,
         height: seen.tip.height,
         waits_from_height: seen.wait_from,
+        read_to_height: seen.read_to,
+        unchecked: seen.unchecked.as_ref().map(|unchecked| UncheckedInfo {
+            since_secs: unchecked.since_secs,
+            stopped_by: unchecked.stopped_by.clone(),
+        }),
     })
 }
 
