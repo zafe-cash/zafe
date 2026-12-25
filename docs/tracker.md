@@ -106,6 +106,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
 - [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
       phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.
+- [x] Second fresh review of the phone screens, 37 findings (2026-12-25, branch `bonsai-ui`). Quiet signers: a
+      card while something waits; otherwise a line that can be put away, only once the silence is as long as the
+      vault's wait (`quietNews`), because a server that hides a payment shows nothing else.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

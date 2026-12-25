@@ -96,7 +96,11 @@ class HomeBalanceCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 56),
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(10) > 13
+                ? AppSpacing.xs
+                : 56,
+          ),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -284,7 +288,7 @@ class StatusRow extends StatelessWidget {
 }
 
 String rowAmount(BigInt zat, {required bool hide}) => amountWithTicker(
-  ZecAmount.fromZatoshi(zat).activity.amountText,
+  ZecAmount.fromZatoshi(zat).listed.amountText,
   hide: hide,
   maskLength: 3,
 );

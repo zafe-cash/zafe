@@ -173,18 +173,15 @@ class ActivityScreen extends ConsumerWidget {
             Expanded(
               child: MobileTopScrollFade(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 112),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
                   children: [
                     if (large) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: AppButton(
-                          expand: true,
-                          variant: AppButtonVariant.secondary,
-                          leading: const AppIcon(AppIcons.share, size: 20),
-                          onPressed: () => exportHistory(context, ref),
-                          child: const Text('Export'),
-                        ),
+                      AppButton(
+                        expand: true,
+                        variant: AppButtonVariant.secondary,
+                        leading: const AppIcon(AppIcons.share, size: 20),
+                        onPressed: () => exportHistory(context, ref),
+                        child: const Text('Export'),
                       ),
                       const SizedBox(height: AppSpacing.s),
                     ],

@@ -51,7 +51,7 @@ String deskWhen(DateTime? t, {DateTime? now}) {
       local.month == today.month &&
       local.day == today.day;
   if (sameDay) return 'Today, $clock';
-  return '${local.day} ${_months[local.month - 1]}, $clock';
+  return '${_months[local.month - 1]} ${local.day}, $clock';
 }
 
 String deskDay(DateTime? t, {DateTime? now}) {

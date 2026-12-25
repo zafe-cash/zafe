@@ -149,7 +149,7 @@ void main() {
     );
     expect(
       formatLastSuccess(DateTime(2026, 9, 28, 9, 5), now: now),
-      '28 Sep, 09:05',
+      'Sep 28, 09:05',
     );
   });
 

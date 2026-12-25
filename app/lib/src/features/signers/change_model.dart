@@ -693,5 +693,5 @@ String lateBody(rust.LateCoinsInfo late) => late.isStuck
     : late.movePayment != null
     ? 'Its move is waiting for approvals.'
     : late.canSign
-    ? '${late.required_} of the signers who stayed can move it here.'
+    ? '${late.required_} of you can bring it here.'
     : 'Signers who were in the vault before the change can move it here.';

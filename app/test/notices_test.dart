@@ -16,7 +16,7 @@ import 'support/payments.dart'
 import 'support/proposals.dart';
 
 const _day = 24 * 3600 ~/ kBlockSeconds;
-const _short = 'uregtes .... 3456789';
+const _short = 'uregtes…3456789';
 final _now = DateTime(2026, 12, 22, 14, 5);
 final _names = SignerNames(
   local: const {ravi: 'Ravi'},

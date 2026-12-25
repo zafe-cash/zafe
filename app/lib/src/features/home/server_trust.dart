@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,8 +17,12 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../providers/member_changes_provider.dart';
+import '../../providers/quiet_silence_provider.dart';
+import '../../rust/api/members.dart' as rust_members;
 import '../../rust/api/vault_ops.dart' as rust;
-import '../payments/payment_page_model.dart' show joinAnd;
+import '../policy/policy_words.dart' show shownDelayDays;
+import '../payments/payment_page_model.dart' show joinAnd, joinOr;
 import '../payments/payment_widgets.dart';
 
 const kPaused = 'Paying and approving are paused';
@@ -41,7 +47,7 @@ class ClockTrouble {
 
   String bodyWith(LightwalletdPreset? second) => !canCheck
       ? body
-      : '$body ${second == null ? 'Pick another Zcash server.' : 'If ${second.operator} says the same, paying goes on.'} $kOnlyCancelling';
+      : '$body Payments stop until ${second == null ? 'you pick another server' : 'a second server agrees'}. You can still cancel.';
 
   static ClockTrouble? of(
     rust.ChainClockInfo? info,
@@ -49,10 +55,9 @@ class ClockTrouble {
   ) => switch (info?.check) {
     rust.HeightCheck.ahead => ClockTrouble._(
       label: 'Server ahead',
-      title: 'The Zcash server is too far ahead',
+      title: 'This Zcash server may be wrong',
       why: 'The Zcash server is further ahead than it can be.',
-      body:
-          'It says block ${info!.serverHeight}. This phone expects ${info.height} at most.',
+      body: 'It is further ahead than it should be.',
       canCheck: true,
     ),
     rust.HeightCheck.wrongTime => ClockTrouble._(
@@ -169,30 +174,129 @@ class ServerTrustCards extends ConsumerWidget {
   }
 }
 
+class QuietNews {
+  const QuietNews({required this.title, required this.body, this.spell});
+  final String title;
+  final String body;
+  final DateTime? spell;
+}
+
+QuietNews? quietNews({
+  required DateTime? since,
+  required DateTime now,
+  required rust.PolicyInfo? policy,
+  required List<String> others,
+  required List<int> due,
+  required ChainClock? clock,
+  required int? putAway,
+}) {
+  final rules = policy?.now;
+  if (since == null || rules == null) return null;
+  final who = others.length <= 2 ? joinOr(others) : 'the other signers';
+  final title = 'No news from $who since ${dayOf(since)}';
+  final waiting = [
+    for (final height in due)
+      if (clock == null || !clock.reached(height)) height,
+  ]..sort();
+  if (waiting.isNotEmpty) {
+    final before = clock == null ? '' : ' before ${clock.day(waiting.first)}';
+    return QuietNews(
+      title: title,
+      body:
+          'If one of them cancelled, it may not show here yet. Ask them$before.',
+    );
+  }
+  if (now.difference(since) < Duration(days: shownDelayDays(rules)) ||
+      putAway == since.millisecondsSinceEpoch) {
+    return null;
+  }
+  return QuietNews(
+    title: title,
+    body:
+        'If that\'s unusual, ask them. A payment they made may not show here.',
+    spell: since,
+  );
+}
+
 class QuietSignersStrip extends ConsumerWidget {
   const QuietSignersStrip({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final since = quietSince(
-      ref.watch(proposalsProvider.select((p) => p.contact)),
-      ref.watch(nowProvider)(),
-    );
-    final hasWaits = ref.watch(policyProvider).value?.now != null;
-    if (since == null ||
-        !hasWaits ||
-        ref.watch(hiddenActivityProvider) != null) {
+    if (ref.watch(hiddenActivityProvider) != null) {
       return const SizedBox.shrink();
     }
+    final now = ref.watch(nowProvider)();
+    final contact = ref.watch(proposalsProvider.select((p) => p.contact));
+    final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
+    final names = ref.watch(signerNamesProvider);
+    final policy = ref.watch(policyProvider).value;
+    final news = quietNews(
+      since: quietSince(contact, now),
+      now: now,
+      policy: policy,
+      others: [
+        for (final other in contact?.others ?? const <rust.HeardFrom>[])
+          memberLabel(other.signer, me: me, names: names),
+      ],
+      due: [
+        for (final p in ref.watch(proposalsProvider.select((s) => s.items)))
+          if (p.stage == rust.ProposalStage.waiting) ?p.sendsAtHeight,
+        for (final c in ref.watch(memberChangesProvider).changes)
+          if (c.stage == rust_members.MemberChangeStage.waiting)
+            ?c.movesAtHeight,
+        ?policy?.nextHeight,
+      ],
+      clock: ref.watch(chainClockProvider),
+      putAway: ref.watch(quietSilenceProvider),
+    );
+    if (news == null) return const SizedBox.shrink();
+    final spell = news.spell;
+    if (spell == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: AppTappable(
+          onTap: () => context.go('/signers'),
+          child: InfoStrip(news.title, body: news.body, icon: AppIcons.users),
+        ),
+      );
+    }
+    final colors = context.colors;
+    final quiet = AppTypography.bodySmall.copyWith(
+      color: colors.text.secondary,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppTappable(
-        onTap: () => context.go('/signers'),
-        child: InfoStrip(
-          'No other signer seen since ${dayOf(since)}',
-          body: 'If they cancelled a payment, it may not show here. Ask them.',
-          icon: AppIcons.users,
-        ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: AppTappable(
+              onTap: () => context.go('/signers'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+                child: Text('${news.title}. ${news.body}', style: quiet),
+              ),
+            ),
+          ),
+          AppTappable(
+            onTap: () => unawaited(
+              ref.read(quietSilenceProvider.notifier).putAway(spell),
+            ),
+            semanticsLabel: 'Put this away',
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: AppIcon(
+                  AppIcons.cross,
+                  size: 16,
+                  color: colors.icon.muted,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -265,6 +265,12 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           label: 'Zcash server',
           value: _host(endpoints.lightwalletdUrl),
         ),
+      if (trouble?.canCheck ?? false)
+        if (ref.watch(proposalsProvider.select((p) => p.serverClock))
+            case final said?) ...[
+          DetailRow(label: 'Its newest block', value: '${said.serverHeight}'),
+          DetailRow(label: 'Expected', value: '${said.height} at most'),
+        ],
       if (hidden != null)
         DetailRow(
           label: 'Server',
@@ -324,7 +330,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     final actions = <Widget>[
       if (second != null) ...[
         ActionButton(
-          label: 'Check with ${second.operator}',
+          label: 'Ask a second server',
           busyLabel: 'Checking...',
           errorFallback: 'Couldn\'t reach ${second.operator}.',
           onPressed: () =>
@@ -339,7 +345,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
               ? AppButtonVariant.primary
               : AppButtonVariant.secondary,
           onPressed: () => context.push('/zcash-server'),
-          child: const Text('Zcash server'),
+          child: const Text('Pick another server'),
         ),
         const SizedBox(height: AppSpacing.xs),
       ],
@@ -356,6 +362,8 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
         expand: true,
         variant: suggested == null && failure != null
             ? AppButtonVariant.primary
+            : trouble != null
+            ? AppButtonVariant.ghost
             : AppButtonVariant.secondary,
         onPressed: _retrying ? null : _retry,
         child: Text(

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'tell_sheet.dart';
+import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
@@ -35,7 +37,6 @@ import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import '../signers/change_model.dart' show changeHoldsPayments;
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -237,20 +238,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     if (isDesktopPlatform) return _desk(p, proposals, vault, me, height);
 
     if (p == null) {
+      if (proposals.loaded) return const _NotHere();
       return ZafeScreen(
         title: 'Payment',
         children: [
           const SizedBox(height: 120),
-          Center(
-            child: proposals.loaded
-                ? Text(
-                    'Proposal not found',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: colors.text.secondary,
-                    ),
-                  )
-                : AppLoadingIcon(size: 24, color: colors.icon.muted),
-          ),
+          Center(child: AppLoadingIcon(size: 24, color: colors.icon.muted)),
         ],
       );
     }
@@ -533,11 +526,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
-  Future<void> _tellThem(rust.ProposalInfo p) => SharePlus.instance.share(
-    ShareParams(
-      text: p.stage == rust.ProposalStage.open
-          ? 'Open Zafe: a payment is waiting for your approval.'
-          : 'Open Zafe: a payment is being cancelled and needs you.',
+  Future<void> _tellThem(rust.ProposalInfo p) => showTellSheet(
+    context,
+    tellText(
+      p,
+      vaultName:
+          ref.read(activeVaultNameProvider) ??
+          ref.read(vaultProvider).summary?.name ??
+          'Zafe',
     ),
   );
 
@@ -978,3 +974,40 @@ bool _cancellable(rust.ProposalInfo p) =>
     (p.isMine ||
         p.stage == rust.ProposalStage.waiting ||
         p.oneMemberCancels && p.myVote == rust.MyVote.approved);
+
+class _NotHere extends ConsumerWidget {
+  const _NotHere();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ZafeScreen(
+    title: 'Payment',
+    bottom: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => context.go('/activity'),
+          child: const Text('See activity'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ActionButton(
+          label: 'Check again',
+          busyLabel: 'Checking...',
+          variant: AppButtonVariant.ghost,
+          resetAfterDone: true,
+          onPressed: () => ref.read(proposalsProvider.notifier).refreshFresh(),
+        ),
+      ],
+    ),
+    children: const [
+      InfoStrip(
+        'This payment isn\'t here any more',
+        body:
+            'It may belong to another vault, or this phone is still catching up.',
+      ),
+      SizedBox(height: AppSpacing.md),
+    ],
+  );
+}

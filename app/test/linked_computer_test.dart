@@ -106,7 +106,7 @@ void main() {
     final now = DateTime.utc(2026, 12, 8, 12);
     final today = relayToday(now);
     expect(seenLabel(today, now), 'seen today');
-    expect(seenLabel(today - 26, now), 'seen 12 Nov');
+    expect(seenLabel(today - 26, now), 'seen Nov 12');
     final row = ComputerRow(
       reader: 'r',
       name: 'Computer',

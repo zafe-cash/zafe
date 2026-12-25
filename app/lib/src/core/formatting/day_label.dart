@@ -17,5 +17,5 @@ String? dayOf(BigInt? secs) {
     'Nov',
     'Dec',
   ];
-  return '${at.day} ${months[at.month - 1]}';
+  return '${months[at.month - 1]} ${at.day}';
 }

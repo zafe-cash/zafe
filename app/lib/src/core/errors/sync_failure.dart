@@ -268,7 +268,7 @@ String formatLastSuccess(DateTime? at, {DateTime? now}) {
   if (ago.inHours < 24) return '${ago.inHours} h ago';
   final hh = at.hour.toString().padLeft(2, '0');
   final mm = at.minute.toString().padLeft(2, '0');
-  return '${at.day} ${_months[at.month - 1]}, $hh:$mm';
+  return '${_months[at.month - 1]} ${at.day}, $hh:$mm';
 }
 
 String formatSince(DateTime at, {DateTime? now}) {
@@ -278,7 +278,7 @@ String formatSince(DateTime at, {DateTime? now}) {
     final mm = at.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
-  return '${at.day} ${_months[at.month - 1]}';
+  return '${_months[at.month - 1]} ${at.day}';
 }
 
 DateTime? fromUnixSeconds(BigInt? secs) => secs == null

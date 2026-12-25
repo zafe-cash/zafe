@@ -92,10 +92,10 @@ class PaymentPageBody extends ConsumerWidget {
         DetailRow(label: 'Message', value: payment.memo),
       if (holds)
         DetailRow(
-          label: 'Also locked',
+          label: 'Held with it',
           value: p.stage == rust.ProposalStage.cancelling
-              ? '${zec(checked.changeZat)}, until the cancel confirms'
-              : '${zec(checked.changeZat)}, until it\'s sent',
+              ? '${zec(checked.changeZat)}, back when the cancel is through'
+              : '${zec(checked.changeZat)}, back after it\'s sent',
         ),
       if (checked != null)
         DetailRow(
@@ -118,7 +118,7 @@ class PaymentPageBody extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Text(
-            'Its approvals work in other wallet software until $day.',
+            'Someone with these approvals could still send it from another app until $day.',
             style: AppTypography.bodySmall.copyWith(
               color: context.colors.text.secondary,
             ),

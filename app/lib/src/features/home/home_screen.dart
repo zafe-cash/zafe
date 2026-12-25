@@ -256,6 +256,7 @@ class HomeView extends ConsumerWidget {
     final trouble = ref.watch(clockTroubleProvider);
     final hidden = ref.watch(hiddenActivityProvider);
     final notYet = notASignerYet(ref);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final tor = ref.watch(torProvider);
     final torLabel = tor.homeLabel;
     final failing =
@@ -345,6 +346,7 @@ class HomeView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
                       const UnapprovedAlert(),
+                      if (large) NeedsYou(height: vault.balance?.height),
                       if (left case final change?)
                         LeftCard(change: change)
                       else if (notYet)
@@ -367,12 +369,7 @@ class HomeView extends ConsumerWidget {
                                     movedZat ?? vault.balance!.totalZat,
                                     ref.watch(zecPriceProvider),
                                   ),
-                            heldText: heldLine(
-                              vault.balance,
-                              proposals.items,
-                              clock: clock,
-                              me: vault.myKeyHex,
-                            ),
+                            heldText: heldLine(vault.balance),
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,
                             members: summary.members.length,
@@ -417,8 +414,7 @@ class HomeView extends ConsumerWidget {
                                 ),
                                 child: const Text('Receive'),
                               );
-                              if (MediaQuery.textScalerOf(context).scale(10) >
-                                  13) {
+                              if (large) {
                                 return Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -503,7 +499,7 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      NeedsYou(height: vault.balance?.height),
+                      if (!large) NeedsYou(height: vault.balance?.height),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
                         curve: Curves.easeOutCubic,
@@ -511,11 +507,8 @@ class HomeView extends ConsumerWidget {
                         child: progress.isEmpty
                             ? const SizedBox(width: double.infinity)
                             : Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.xs,
-                                  0,
-                                  AppSpacing.xs,
-                                  AppSpacing.md,
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.md,
                                 ),
                                 child: InProgressCard(
                                   items: progress,
@@ -698,10 +691,7 @@ class _Payments extends StatelessWidget {
       changes,
     ).take(kRecentActivityLimit).toList();
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xs,
-        vertical: AppSpacing.s,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

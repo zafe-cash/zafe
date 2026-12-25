@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
+import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
@@ -82,11 +85,11 @@ void main() {
     await _open(tester, '/status', clock: clock);
     expect(
       shownText(tester),
-      contains(
-        'It says block ${tipHeight + 90000}. This phone expects ${tipHeight + 40} at most.',
-      ),
+      contains('It is further ahead than it should be. Payments stop until'),
     );
-    expect(find.text('Zcash server'), findsWidgets);
+    expect(shownText(tester), contains('${tipHeight + 90000}'));
+    expect(shownText(tester), contains('${tipHeight + 40}'));
+    expect(find.text('Pick another server'), findsOneWidget);
   });
 
   testWidgets('times that don\'t match lead to the servers', (tester) async {
@@ -96,7 +99,7 @@ void main() {
       clock: serverClock(rust.HeightCheck.wrongTime),
     );
     expect(shownText(tester), contains('The times don\'t match'));
-    await tester.tap(find.widgetWithText(AppButton, 'Zcash server'));
+    await tester.tap(find.widgetWithText(AppButton, 'Pick another server'));
     await settleTaps(tester);
     expect(find.text('ZCASH SERVER'), findsOneWidget);
   });
@@ -139,8 +142,9 @@ void main() {
       '/home',
       contact: contactWith(heard: heard, quietSince: since),
     );
-    expect(shownText(tester), contains('No other signer seen since'));
-    await tester.tap(find.textContaining('No other signer seen since'));
+    const title = 'No news from Maya or Ravi since Fri, Dec 18';
+    expect(shownText(tester), contains(title));
+    await tester.tap(find.textContaining('No news from Maya or Ravi'));
     await settleTaps(tester);
     expect(shownText(tester), contains('Last seen Fri, Dec 18'));
     expect('Last seen'.allMatches(shownText(tester)), hasLength(1));
@@ -156,5 +160,75 @@ void main() {
     ]) {
       expect(quietSince(contact, now), isNull);
     }
+  });
+
+  group('quiet signers', () {
+    final since = DateTime(2026, 12, 18);
+    QuietNews? news({
+      List<int> due = const [],
+      int delayDays = 1,
+      int? putAway,
+      DateTime? spell,
+      bool off = false,
+    }) => quietNews(
+      since: spell ?? since,
+      now: now,
+      policy: rust.PolicyInfo(
+        height: tipHeight,
+        now: off
+            ? null
+            : SpendingPolicy(
+                limitZat: zat(50),
+                periodDays: 7,
+                delayDays: delayDays,
+              ),
+        countedZat: BigInt.zero,
+        changes: const [],
+      ),
+      others: const ['Maya', 'Ravi'],
+      due: due,
+      clock: clockAt(),
+      putAway: putAway,
+    );
+
+    test('while something waits: ask before it goes out, never put away', () {
+      final asks = news(
+        due: [heightAt(goesOut)],
+        delayDays: 7,
+        putAway: since.millisecondsSinceEpoch,
+      )!;
+      expect(asks.spell, isNull);
+      expect(asks.body, endsWith('Ask them before ${dayOf(goesOut)}.'));
+    });
+
+    test('nothing known to wait: once the silence is as long as the wait', () {
+      expect(news()!.spell, since);
+      expect(news()!.body, contains('may not show here'));
+      expect(news(delayDays: 7), isNull);
+      expect(news(off: true), isNull);
+    });
+
+    test('put away for this silence, back with the next', () {
+      final away = since.millisecondsSinceEpoch;
+      expect(news(putAway: away), isNull);
+      expect(news(putAway: away, spell: DateTime(2026, 12, 19)), isNotNull);
+    });
+  });
+
+  testWidgets('the quiet line can be put away', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final since = DateTime(2026, 12, 18);
+    await _open(
+      tester,
+      '/home',
+      contact: contactWith(
+        heard: {maya: since, ravi: since},
+        quietSince: since,
+      ),
+    );
+    expect(shownText(tester), contains('No news from'));
+    await tester.tap(find.bySemanticsLabel('Put this away'));
+    await settleTaps(tester);
+    expect(shownText(tester), isNot(contains('No news from')));
   });
 }

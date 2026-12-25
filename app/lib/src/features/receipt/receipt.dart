@@ -64,7 +64,7 @@ String txidLines(String txid) => txid.length == 64
     : txid;
 
 String shortAddress(String a) =>
-    a.length <= 24 ? a : '${a.substring(0, 12)}...${a.substring(a.length - 8)}';
+    a.length <= 24 ? a : '${a.substring(0, 12)}…${a.substring(a.length - 8)}';
 
 String receiptText(Receipt r) {
   final lines = <String>[

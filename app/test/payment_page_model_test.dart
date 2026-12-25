@@ -474,8 +474,11 @@ void main() {
       ),
     );
     expect(m.title, 'Ready to send');
-    expect(m.nextTitle, 'It hasn\'t gone out yet');
-    expect(m.nextBody, 'Any signer can send it before $until.');
+    expect(m.nextTitle, 'Approved, but no phone has sent it yet');
+    expect(
+      m.nextBody,
+      'Any signer can send it now. After $until it can\'t go out.',
+    );
     expect(m.buttons, const [
       PageButton(PageAct.sendNow, _filled),
       PageButton(PageAct.cancel, _ghost),
@@ -572,10 +575,10 @@ void main() {
         'Approved by Maya',
         'You approved',
         'You asked to cancel',
-        'Cancel confirmed',
+        'Cancelled for good',
       ],
     );
-    expect(lines.last.failed, isTrue);
+    expect(lines.last.failed, isFalse);
     expect(lines.every((l) => l.at != null), isTrue);
   });
 

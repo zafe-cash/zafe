@@ -309,7 +309,7 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
   final model = _pageOf(input);
   return switch (p.stage) {
     rust.ProposalStage.open => PaymentPageModel(
-      title: 'Proposed',
+      title: 'Not approved',
       nextTitle: 'Can\'t be approved any more',
       nextBody: 'The vault moved to a new address before it had its approvals.',
       icon: AppIcons.warningCircle,
@@ -321,7 +321,7 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
     ),
     rust.ProposalStage.approved => PaymentPageModel(
       title: 'Not sent yet',
-      nextTitle: 'It hasn\'t gone out yet',
+      nextTitle: 'Approved, but no phone has sent it yet',
       nextBody:
           '$kPaysFromOldAddress Zafe sends it by itself while it is open.',
       icon: AppIcons.plane,
@@ -643,10 +643,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final day = input.day(p.expiryHeight);
       return PaymentPageModel(
         title: 'Ready to send',
-        nextTitle: 'It hasn\'t gone out yet',
+        nextTitle: 'Approved, but no phone has sent it yet',
         nextBody: day.isEmpty
-            ? 'Any signer can send it.'
-            : 'Any signer can send it before $day.',
+            ? 'Any signer can send it now.'
+            : 'Any signer can send it now. After $day it can\'t go out.',
         icon: AppIcons.plane,
         buttons: const [
           PageButton(PageAct.sendNow, PageButtonStyle.filled),
@@ -786,9 +786,8 @@ List<HistoryLine> paymentHistory(PaymentPageInput input) {
       p.spender?.kind == rust.SpenderKind.itsCancel) {
     lines.add(
       HistoryLine(
-        'Cancel confirmed',
+        'Cancelled for good',
         settled == BigInt.zero ? null : settled,
-        failed: true,
       ),
     );
   }
@@ -1074,7 +1073,7 @@ RequestModel requestModel(
         opensStatus: review.detail == rust.RefusalDetail.clock,
         line: switch (review.detail) {
           rust.RefusalDetail.clock =>
-            'The Zcash server\'s blocks don\'t fit the time.',
+            'The Zcash server and this phone disagree on the time. Tap to see which is off.',
           rust.RefusalDetail.unknownMoney => 'It hasn\'t seen this money yet.',
           rust.RefusalDetail.newerFormat => 'Update Zafe.',
           rust.RefusalDetail.policyChanged =>

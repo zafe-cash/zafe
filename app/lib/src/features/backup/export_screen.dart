@@ -41,6 +41,9 @@ import '../../desktop/desktop_kit.dart';
 
 part '../../desktop/desk_export.dart';
 
+const kKeepApart =
+    'Keep the file and the words in different places. Anyone with both can sign for you.';
+
 class ExportScreen extends ConsumerStatefulWidget {
   const ExportScreen({super.key});
 
@@ -176,8 +179,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             icon: AppIcons.checkCircle,
             iconColor: colors.icon.value,
             text: ref.watch(vaultProvider).old == null
-                ? 'Store the file and passphrase apart.'
-                : 'Store the file and passphrase apart, away from this phone. '
+                ? kKeepApart
+                : '$kKeepApart Keep both away from this phone. '
                       'It opens only in Zafe $kLastOldVersion.',
           ),
           const SizedBox(height: AppSpacing.md),
@@ -217,7 +220,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             icon: AppIcons.lock,
             iconColor: colors.icon.accent,
             text:
-                'Anyone with the file and these words can sign for you in "$name".',
+                'Your backup of "$name" is two things: these 12 words, and a file you save next. You need both.',
           ),
           const SizedBox(height: AppSpacing.md),
           BackupWordGrid(words: _words),
@@ -239,7 +242,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ],
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Write them down or keep them in a password manager. Zafe can\'t show them again.',
+            'Write them down or keep them in a password manager. After this backup is made, Zafe can\'t show them.',
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),

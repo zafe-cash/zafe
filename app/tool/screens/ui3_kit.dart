@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -219,6 +220,16 @@ class FakeApi implements RustLibApi {
 
   @override
   int crateApiPaymentsMemoLength({required String memo}) => memo.length;
+
+  @override
+  payments_api.AddressCheck crateApiPaymentsCheckAddress({
+    required String networkName,
+    required String address,
+  }) => payments_api.AddressCheck(
+    valid: true,
+    isPublic: address.startsWith('t'),
+    reason: '',
+  );
 
   @override
   rust.VaultSizes crateApiVaultVaultSizes() =>

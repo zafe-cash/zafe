@@ -29,6 +29,7 @@ class MobileTextField extends StatefulWidget {
     this.enabled = true,
     this.secret = false,
     this.obscure = false,
+    this.maxLines = 1,
     super.key,
   });
 
@@ -67,6 +68,7 @@ class MobileTextField extends StatefulWidget {
 
   final bool secret;
   final bool obscure;
+  final int maxLines;
 
   @override
   State<MobileTextField> createState() => _MobileTextFieldState();
@@ -210,6 +212,8 @@ class _MobileTextFieldState extends State<MobileTextField> {
                     keyboardType: widget.keyboardType,
                     inputFormatters: widget.inputFormatters,
                     obscureText: widget.obscure,
+                    minLines: 1,
+                    maxLines: widget.maxLines,
                     enableSuggestions: !widget.secret,
                     autocorrect: !widget.secret,
                     enableIMEPersonalizedLearning: !widget.secret,

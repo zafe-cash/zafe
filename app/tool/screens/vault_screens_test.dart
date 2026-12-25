@@ -19,6 +19,7 @@ import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/no_backup_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/home/unapproved_spend.dart';
@@ -853,6 +854,16 @@ List<_Case> _cases() => [
     ),
   ),
   _Case(
+    'home-quiet-waiting',
+    '/home',
+    items: [_waiting, _sent1, _sent2],
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case('pay-not-here', '/proposal/nope'),
+  _Case(
     'signers-quiet',
     '/signers',
     contact: contactWith(
@@ -1537,7 +1548,7 @@ List<_Case> _cases() => [
     'joining-confirmed',
     '/setup',
     joining: true,
-    after: (t) => _tap(t, 'They match'),
+    after: (t) => _tap(t, kReadOutAndMatch),
   ),
   const _Case('joined', '/joined', joined: true, inEffect: false, total: 0),
   const _Case(

@@ -77,7 +77,7 @@ void main() {
     );
     expect(shown, contains('Any signer can cancel.'));
     expect(shown, contains('You approved'));
-    expect(shown, contains('Also locked'));
+    expect(shown, contains('Held with it'));
     expect(find.text('Cancel for everyone'), findsOneWidget);
     expect(find.text('Approve'), findsNothing);
   });
@@ -232,7 +232,12 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('This phone can\'t check it now'));
-    expect(shown, contains('The Zcash server\'s blocks don\'t fit the time.'));
+    expect(
+      shown,
+      contains(
+        'The Zcash server and this phone disagree on the time. Tap to see which is off.',
+      ),
+    );
     expect(shown, isNot(contains('core says no')));
     expect(find.text('Cancel for everyone'), findsOneWidget);
     await tester.tap(find.text('Approve'), warnIfMissed: false);
@@ -337,7 +342,7 @@ void main() {
       stage: rust.ProposalStage.approved,
     );
     final calls = await _open(tester, p);
-    expect(shownText(tester), contains('Any signer can send it before'));
+    expect(shownText(tester), contains('Any signer can send it now. After '));
     await tester.tap(find.text('Send now'));
     await settleTaps(tester);
     expect(calls, ['unlock']);
@@ -489,5 +494,37 @@ void main() {
   ) async {
     await _open(tester, pay('h1'), hide: true);
     expect(shownText(tester), contains('80.00'));
+  });
+
+  testWidgets('a payment that is gone offers a way on', (tester) async {
+    await pumpRoute(
+      tester,
+      location: '/proposal/gone',
+      routes: {..._routes(), '/activity': (_) => const Text('ACTIVITY ROUTE')},
+      size: const Size(600, 2400),
+      overrides: vaultOverrides(items: [_waiting], calls: []),
+    );
+    expect(shownText(tester), contains('This payment isn\'t here any more'));
+    expect(find.text('Check again'), findsOneWidget);
+    await tester.tap(find.text('See activity'));
+    await settleTaps(tester);
+    expect(find.text('ACTIVITY ROUTE'), findsOneWidget);
+  });
+
+  testWidgets('Tell them: the text can be edited and names no payment', (
+    tester,
+  ) async {
+    await _open(tester, pay('t', author: me, approvals: [me]));
+    await tester.tap(find.text('Tell them'));
+    await settleTaps(tester);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(
+      field.controller!.text,
+      endsWith(
+        ': a payment is waiting for your approval. Open Zafe to see it.',
+      ),
+    );
+    expect(field.controller!.text, isNot(contains('80')));
+    expect(find.text('Share'), findsOneWidget);
   });
 }

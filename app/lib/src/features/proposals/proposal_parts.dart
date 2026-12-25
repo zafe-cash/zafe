@@ -135,7 +135,7 @@ class RecipientsCard extends ConsumerWidget {
                       amountWithTicker(
                         ZecAmount.fromZatoshi(
                           lines[i].amountZat,
-                        ).activity.amountText,
+                        ).listed.amountText,
                         hide: hide,
                         maskLength: 3,
                       ),

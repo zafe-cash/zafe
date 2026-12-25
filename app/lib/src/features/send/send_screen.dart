@@ -336,8 +336,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   BigInt get _held => ref.read(vaultProvider).balance?.heldZat ?? BigInt.zero;
 
   String get _title => switch (_step) {
-    _Step.recipient => 'Select recipient',
-    _Step.amount => 'Enter amount',
+    _Step.recipient => 'Who to pay',
+    _Step.amount => 'How much',
     _Step.review => 'Review payment',
   };
 
@@ -562,6 +562,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
             ),
         ];
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: ListView(
@@ -630,7 +631,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
             ),
             if (!cramped) ...extras,
             _Cta(
-              label: filled ? 'Continue' : 'Enter address to continue',
+              label: 'Continue',
               onPressed: check?.valid == true && !own
                   ? () => setState(() => _step = _Step.amount)
                   : null,
@@ -649,11 +650,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final clock = ref.watch(chainClockProvider);
     final policy = ref.watch(policyProvider).value?.now;
     final waitsAt = tooMuch ? null : _typedQuote?.sendsAtHeight;
-    final label = amount == null || amount == BigInt.zero
-        ? 'Enter amount to continue'
-        : tooMuch
+    final label = tooMuch
         ? 'Not enough $kZcashDefaultCurrencyTicker'
-        : 'Finish & review';
+        : 'Review';
     return Column(
       children: [
         Expanded(
@@ -668,7 +667,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
-                        '${amountWithTicker(ZecAmount.fromZatoshi(_spendable - _addedTotal).balance.amountText, hide: ref.watch(privacyModeProvider))} available',
+                        '${amountWithTicker(ZecAmount.fromZatoshi(_spendable - _addedTotal).balance.amountText, hide: ref.watch(privacyModeProvider))} to spend now',
                         style: AppTypography.labelLarge.copyWith(
                           color: colors.text.accent,
                           fontWeight: FontWeight.w600,
@@ -947,14 +946,18 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   String? _heldLine(ChainClock? clock) {
     final p = _holder;
-    if (p == null) return null;
+    if (p == null || p.holdsZat < _held) return null;
     final at = p.sendsAtHeight;
-    final until = at != null && !(clock?.reached(at) ?? false)
-        ? at
-        : p.expiryHeight;
-    if (p.holdsZat < _held) return null;
-    final day = clock == null ? '' : ' until ${clock.day(until)}';
-    return 'The rest is locked by the ${zecText(p.totalZat)} payment$day.';
+    final state = switch (p.stage) {
+      rust.ProposalStage.open => 'that isn\'t approved yet',
+      rust.ProposalStage.waiting when at != null && clock != null =>
+        'that goes out ${clock.day(at)}',
+      rust.ProposalStage.waiting => 'that waits to go out',
+      rust.ProposalStage.cancelling => 'that is being cancelled',
+      _ => 'that is ready to send',
+    };
+    final rest = p.holdsZat > p.totalZat ? ' The rest comes back after.' : '';
+    return '${zecText(p.holdsZat)} is held for a payment of ${zecText(p.totalZat)} $state.$rest';
   }
 
   Widget _reviewStep() {
@@ -1281,7 +1284,10 @@ class _Cta extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-    child: AppButton(expand: true, onPressed: onPressed, child: Text(label)),
+    child: SizedBox(
+      width: double.infinity,
+      child: AppButton(expand: true, onPressed: onPressed, child: Text(label)),
+    ),
   );
 }
 

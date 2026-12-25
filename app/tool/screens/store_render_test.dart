@@ -317,12 +317,7 @@ Widget _signers() => ZafeScreen(
       child: Column(
         children: [
           for (final m in _members)
-            SignerRow(
-              keyHex: m,
-              me: _me,
-              name: _names[m],
-              trailing: const BackupLabel(backedUp: true),
-            ),
+            SignerRow(keyHex: m, me: _me, name: _names[m], trailing: null),
         ],
       ),
     ),

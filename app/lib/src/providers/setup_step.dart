@@ -17,4 +17,6 @@ String pushRoomsKey(String vaultId) => 'zafe_vault_${vaultId}_pushRooms';
 
 String seenCancelsKey(String vaultId) => 'zafe_vault_${vaultId}_seenCancels';
 
+String quietSilenceKey(String vaultId) => 'zafe_vault_${vaultId}_quietSilence';
+
 String quietChangesKey(String vaultId) => 'zafe_vault_${vaultId}_quietChanges';

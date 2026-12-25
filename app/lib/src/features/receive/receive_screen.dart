@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/formatting/member_label.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
@@ -68,8 +69,7 @@ class ReceiveScreen extends ConsumerWidget {
         ],
       );
     }
-    final compact =
-        '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
+    final compact = compactAddress(address);
 
     MemberChangeInfo? held;
     for (final c in ref.watch(memberChangesProvider).changes) {

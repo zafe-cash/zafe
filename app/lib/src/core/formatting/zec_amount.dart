@@ -184,6 +184,9 @@ class ZecAmount {
 
   ZecAmountPretty get activity => activityPretty();
 
+  ZecAmountPretty get listed =>
+      _activity(signed: false, denomination: null, minFractionDigits: 2);
+
   ZecAmountPretty activityDetailPretty({String? denomination}) => pretty(
     minFractionDigits: 2,
     denomStyle: ZecDenomStyle.upper,
@@ -200,6 +203,7 @@ class ZecAmount {
   ZecAmountPretty _activity({
     required bool signed,
     required String? denomination,
+    int minFractionDigits = 0,
   }) {
     final abs = zatoshi.abs();
     final whole = abs ~/ zatoshiPerZec;
@@ -211,7 +215,7 @@ class ZecAmount {
 
     return ZecAmountPretty._(
       signed ? zatoshi : abs,
-      minFractionDigits: 0,
+      minFractionDigits: minFractionDigits,
       maxFractionDigits: showFullFraction ? 8 : 4,
       denomStyle: ZecDenomStyle.upper,
       denomination: denomination,

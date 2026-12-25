@@ -509,7 +509,7 @@ void main() {
       movePayment: asked,
     );
     expect(lateTitle(late()), endsWith('is at an old address'));
-    expect(lateBody(late()), '2 of the signers who stayed can move it here.');
+    expect(lateBody(late()), '2 of you can bring it here.');
     expect(lateBody(late(asked: 'p1')), 'Its move is waiting for approvals.');
     expect(
       lateBody(late(canSign: false)),

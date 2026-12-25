@@ -203,7 +203,7 @@ final _pages = [
   _Page(
     'proposing to turn the policy off',
     '/spending-policy/edit',
-    'Propose and approve',
+    'Ask to turn it off',
     () => [
       find.ancestor(
         of: find.textContaining('one signer can\'t cancel alone'),

@@ -459,6 +459,7 @@ class _MembersCard extends StatelessWidget {
             SignerRow(
               keyHex: m,
               me: myKeyHex,
+              name: m == myKeyHex ? 'your code' : null,
               trailing: waiting.contains(m)
                   ? SignerTag(
                       label: 'Waiting',
@@ -490,6 +491,13 @@ class _MembersCard extends StatelessWidget {
                 ],
               ),
             ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Names show once the vault is ready. Until then, ask each person for the code on their screen.',
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
         ],
       ),
     );

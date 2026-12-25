@@ -26,10 +26,7 @@ extension _DeskExport on _ExportScreenState {
     if (_done != null) {
       step = 2;
       body = [
-        const DeskHeading(
-          title: 'Backup ready',
-          sub: 'Store the file and passphrase apart.',
-        ),
+        const DeskHeading(title: 'Backup ready', sub: kKeepApart),
         const SizedBox(height: 22),
         Wrap(
           spacing: 10,

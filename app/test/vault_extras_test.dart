@@ -364,8 +364,8 @@ void main() {
     var shown = shownText(tester);
     expect(shown, isNot(contains('Waits until')));
     expect(shown, contains('42.3748'));
-    expect(shown, contains('The rest is locked by the 80'));
-    expect(find.text('Finish & review'), findsOneWidget);
+    expect(shown, contains('100 TAZ is held for a payment of 80'));
+    expect(find.text('Review'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '60');
     await tester.pump(const Duration(milliseconds: 500));
     await settleTaps(tester);

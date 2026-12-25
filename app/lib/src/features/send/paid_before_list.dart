@@ -7,7 +7,7 @@ import '../../core/widgets/app_tappable.dart';
 import '../payments/payment_page_model.dart';
 
 const _shown = 3;
-const kRestLocked = 'The rest is locked by other payments.';
+const kRestLocked = 'The rest isn\'t ready to spend yet.';
 
 class PaidBeforeList extends StatelessWidget {
   const PaidBeforeList({super.key, required this.known, required this.onPick});

@@ -195,7 +195,7 @@ class _Recipient extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          rowAddress(address),
+          compactAddress(address),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTypography.mono.copyWith(color: card.text),

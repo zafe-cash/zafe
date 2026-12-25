@@ -83,32 +83,16 @@ class SignersScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  MobileSurfaceCard(
-                    cornerRadius: AppRadii.large,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$threshold of ${members.length} to send',
-                          style: AppTypography.headlineSmall.copyWith(
-                            color: colors.text.accent,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    threshold >= members.length
+                        ? 'All ${members.length} must approve to send'
+                        : 'Any $threshold of these ${members.length} can send',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (backedUp != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    BackupHealthCard(
-                      signers: members.length,
-                      threshold: threshold,
-                      backedUp: members.where(backedUp.contains).length,
-                      onBackUp: iNeedBackup
-                          ? () => context.push('/export')
-                          : null,
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.s),
                   MobileSurfaceCard(
                     cornerRadius: AppRadii.large,
                     child: Column(
@@ -120,7 +104,10 @@ class SignersScreen extends ConsumerWidget {
                             me: me,
                             name: names.nameOf(m),
                             note: SignerNote(
-                              backedUp: backedUp?.contains(m),
+                              hasNoBackup:
+                                  backedUp != null &&
+                                  members.any(backedUp.contains) &&
+                                  !backedUp.contains(m),
                               unheardSince: m == me
                                   ? null
                                   : longUnheard(proposals.contact, m, now),
@@ -163,6 +150,17 @@ class SignersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  if (backedUp != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    BackupHealthCard(
+                      signers: members.length,
+                      threshold: threshold,
+                      backedUp: members.where(backedUp.contains).length,
+                      onBackUp: iNeedBackup
+                          ? () => context.push('/export')
+                          : null,
+                    ),
+                  ],
                   if (vault.canSign && !held && !notYet) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
@@ -300,33 +298,22 @@ class BackupHealthCard extends StatelessWidget {
   }
 }
 
-class BackupLabel extends StatelessWidget {
-  const BackupLabel({super.key, required this.backedUp});
-
-  final bool backedUp;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Text(
-      backedUp ? 'Backed up' : 'No backup',
-      style: AppTypography.bodySmall.copyWith(
-        color: backedUp ? colors.text.muted : colors.text.warning,
-      ),
-    );
-  }
-}
-
 class SignerNote extends StatelessWidget {
-  const SignerNote({super.key, this.backedUp, this.unheardSince});
-  final bool? backedUp;
+  const SignerNote({super.key, this.hasNoBackup = false, this.unheardSince});
+  final bool hasNoBackup;
   final DateTime? unheardSince;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (backedUp case final isBackedUp?) BackupLabel(backedUp: isBackedUp),
+      if (hasNoBackup)
+        Text(
+          'No backup',
+          style: AppTypography.bodySmall.copyWith(
+            color: context.colors.text.warning,
+          ),
+        ),
       if (unheardSince case final at?)
         Text(
           'Last seen ${dayOf(at)}',

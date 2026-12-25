@@ -136,7 +136,7 @@ const _months = [
 
 String unlinkedDay(DateTime at) {
   final l = at.toLocal();
-  return '${l.day} ${_months[l.month - 1]}';
+  return '${_months[l.month - 1]} ${l.day}';
 }
 
 class DeskUnlinkedView extends StatelessWidget {
