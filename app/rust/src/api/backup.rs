@@ -19,7 +19,7 @@ impl From<backup::BackupError> for ZafeError {
             Encoding(_) | BadVault(_) => ZafeErrorKind::Other,
         };
         let message = match e {
-            WeakPassphrase(hint) => format!("Passphrase too weak: {hint}"),
+            WeakPassphrase(hint) => format!("Passphrase too weak. {hint}"),
             NotABackup => "This isn't a Zafe vault backup".into(),
             WrongPassphraseOrDamaged => {
                 "These words don't open this backup, or it is damaged".into()

@@ -115,12 +115,16 @@ class _Case {
     this.next,
     this.failChange,
     this.seatFails = false,
+    this.left = false,
+    this.crowd = members.RoomCrowd.usual,
     this.again,
   });
   final Set<String> atOldAddress;
   final List<members.MemberChangeInfo>? next;
   final Object? failChange;
   final bool seatFails;
+  final bool left;
+  final members.RoomCrowd crowd;
   final rust.PaymentQuote? again;
   final bool quiet;
   final List<rust.UnapprovedSpendInfo> unapproved;
@@ -897,6 +901,25 @@ List<_Case> _cases() => [
     ],
   ),
   _Case('change-words-step', '/signers/change/c1', changes: [_wordsAsk]),
+  _Case(
+    'change-crowd',
+    '/signers/change/c1',
+    changes: [
+      change(
+        'c1',
+        stage: members.MemberChangeStage.waitingForJoiners,
+        action: members.MemberChangeAction.waitForJoiners,
+        crowd: members.RoomCrowd.full,
+        joiners: [
+          joiner(
+            words: null,
+            state: members.JoinerState.joined,
+            hasStarted: true,
+          ),
+        ],
+      ),
+    ],
+  ),
   _Case('change-words', '/signers/change/c1/words/$nina', changes: [_wordsAsk]),
   _Case(
     'change-backup',
@@ -1363,6 +1386,16 @@ List<_Case> _cases() => [
   ),
   const _Case('joining-wait', '/setup', joining: true, peers: []),
   const _Case('joining-words', '/setup', joining: true),
+  const _Case(
+    'joining-crowd',
+    '/setup',
+    joining: true,
+    crowd: members.RoomCrowd.unusual,
+    peers: [
+      members.JoinPeer(member: maya, isProposer: true, hasStarted: true),
+      members.JoinPeer(member: ravi, isProposer: false, hasStarted: true),
+    ],
+  ),
   _Case(
     'joining-confirmed',
     '/setup',
@@ -1586,6 +1619,7 @@ List<_Case> _cases() => [
   const _Case('status', '/status'),
   const _Case('primer', '/primer'),
   const _Case('receive', '/receive-real'),
+  const _Case('receive-left', '/receive-real', left: true),
   _Case(
     'home-unapproved',
     '/home',
@@ -1677,7 +1711,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/create': (_) => const CreateVaultScreen(),
   '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
   '/join-change': (_) =>
-      const JoinVaultScreen(initialInvite: 'zafe-join-v1:abc'),
+      const JoinVaultScreen(initialInvite: 'zafe-join-v2:abc'),
   '/receive-real': (_) => const ReceiveScreen(),
   '/settings': (_) => const SettingsScreen(),
   '/signers': (_) => const Scaffold(body: SignersScreen()),
@@ -1767,6 +1801,7 @@ void main() {
               GoRoute(path: path, builder: (_, state) => build(state)),
           ],
         );
+        FakeApi.addressLeft = c.left ? _txid : null;
         final overrides = <Override>[
           ...vaultOverrides(
             notifier: c.vault,
@@ -1823,7 +1858,7 @@ void main() {
           ),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
-          ...joinOverrides(peers: c.peers),
+          ...joinOverrides(peers: c.peers, crowd: c.crowd),
           vaultAddressProvider.overrideWithBuild(
             (_, _) => const AsyncData('t3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu'),
           ),

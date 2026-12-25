@@ -39,7 +39,7 @@ pub enum NodeError {
     BadTerms(String),
     #[error("{0} built another vault from the members' keys: stop, and start a new setup")]
     PolicyMismatch(String),
-    #[error("the four words don't match: stop, and start a new setup")]
+    #[error("the safety words don't match: stop, and start a new setup")]
     WordsDiffer,
     #[error("the vault changed meanwhile: {0}")]
     NoLongerFine(String),
@@ -594,6 +594,7 @@ pub(crate) struct Circle<'a> {
     pub key_record: [u8; 32],
     pub members: &'a [IdentityPublic],
     pub only_with: Option<IdentityPublic>,
+    pub words: usize,
 }
 
 pub(crate) async fn safety_check(
@@ -614,6 +615,7 @@ pub(crate) async fn safety_check(
         key_record: KeyRecord::of(me, network, FIRST_SET).map_err(proto)?.hash(),
         members,
         only_with: None,
+        words: crate::sas::SETUP_WORDS,
     };
     let by_pk = members
         .iter()
@@ -785,7 +787,7 @@ pub(crate) async fn safety_circle<'m>(
     }
     Ok(Safety {
         agreed: Some(Agreed {
-            words: crate::sas::words(&vault, &shown),
+            words: crate::sas::words(&vault, &shown, circle.words),
             members: agreed,
         }),
         waiting_for: Vec::new(),

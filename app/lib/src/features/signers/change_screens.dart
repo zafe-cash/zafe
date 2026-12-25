@@ -37,6 +37,7 @@ import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
 import 'change_model.dart';
+import 'words_block.dart';
 
 ChangeInput changeInputOf(
   WidgetRef ref,
@@ -616,7 +617,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
               ? 'Safety words, then new backups'
               : 'New backups first',
           body: widget.joining > 0
-              ? 'Each signer compares four words with the new signer and saves a new backup before approving.'
+              ? 'Each signer compares safety words with the new signer and saves a new backup before approving.'
               : 'Each signer saves a new backup before approving.',
           last: true,
         ),
@@ -840,13 +841,7 @@ class ChangeWordsScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.s),
-              Text(
-                words,
-                textAlign: TextAlign.center,
-                style: AppTypography.headlineLarge.copyWith(
-                  color: colors.text.accent,
-                ),
-              ),
+              WordsBlock(words),
               const SizedBox(height: AppSpacing.s),
               Text(
                 'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person.',
@@ -1144,6 +1139,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        CrowdAlert(
+          changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
+          way: c.proposer == me
+              ? 'take this change back and propose it again'
+              : 'ask ${memberLabel(c.proposer, me: me, names: names)} to take this change back and propose it again',
+        ),
         InfoStrip(
           model.stripTitle,
           body: model.stripBody,

@@ -69,7 +69,7 @@ member B vault join "$INVITE"
 member C vault join "$INVITE"
 member A vault seal
 
-step "everyone compares four words, then finishes"
+step "everyone compares safety words, then finishes"
 pids=()
 for who in A B C; do member "$who" vault members --wait >"$WORK/words-$who" & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done

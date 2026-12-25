@@ -11,7 +11,7 @@ import 'vault.dart';
 import 'vault_ops.dart';
 
 // These functions are ignored because they are not marked as `pub`: `blockers`, `id32`, `late_info`, `seat`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `member_change_info`
 
 Future<MemberChangePreview> previewMemberChange({
@@ -316,11 +316,21 @@ class JoinPeer {
   final String member;
   final bool isProposer;
   final String? words;
+  final bool hasStarted;
 
-  const JoinPeer({required this.member, required this.isProposer, this.words});
+  const JoinPeer({
+    required this.member,
+    required this.isProposer,
+    this.words,
+    this.hasStarted = false,
+  });
 
   @override
-  int get hashCode => member.hashCode ^ isProposer.hashCode ^ words.hashCode;
+  int get hashCode =>
+      member.hashCode ^
+      isProposer.hashCode ^
+      words.hashCode ^
+      hasStarted.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -329,7 +339,8 @@ class JoinPeer {
           runtimeType == other.runtimeType &&
           member == other.member &&
           isProposer == other.isProposer &&
-          words == other.words;
+          words == other.words &&
+          hasStarted == other.hasStarted;
 }
 
 class JoinRoomSays {
@@ -358,18 +369,23 @@ class JoinRoomSays {
 
 class JoinStep {
   final List<JoinPeer> peers;
+  final RoomCrowd crowd;
   final bool wordsConfirmed;
   final Uint8List? material;
 
   const JoinStep({
     required this.peers,
+    this.crowd = RoomCrowd.usual,
     required this.wordsConfirmed,
     this.material,
   });
 
   @override
   int get hashCode =>
-      peers.hashCode ^ wordsConfirmed.hashCode ^ material.hashCode;
+      peers.hashCode ^
+      crowd.hashCode ^
+      wordsConfirmed.hashCode ^
+      material.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -377,6 +393,7 @@ class JoinStep {
       other is JoinStep &&
           runtimeType == other.runtimeType &&
           peers == other.peers &&
+          crowd == other.crowd &&
           wordsConfirmed == other.wordsConfirmed &&
           material == other.material;
 }
@@ -385,12 +402,14 @@ class JoinerInfo {
   final String? member;
   final JoinerState state;
   final String? words;
+  final bool hasStarted;
   final bool confirmedByMe;
 
   const JoinerInfo({
     this.member,
     required this.state,
     this.words,
+    this.hasStarted = false,
     required this.confirmedByMe,
   });
 
@@ -399,6 +418,7 @@ class JoinerInfo {
       member.hashCode ^
       state.hashCode ^
       words.hashCode ^
+      hasStarted.hashCode ^
       confirmedByMe.hashCode;
 
   @override
@@ -409,6 +429,7 @@ class JoinerInfo {
           member == other.member &&
           state == other.state &&
           words == other.words &&
+          hasStarted == other.hasStarted &&
           confirmedByMe == other.confirmedByMe;
 }
 
@@ -527,6 +548,7 @@ class MemberChangeInfo {
   final List<String> leaving;
   final List<String> staying;
   final List<JoinerInfo> joiners;
+  final RoomCrowd crowd;
   final int oldThreshold;
   final int oldMembers;
   final int newThreshold;
@@ -562,6 +584,7 @@ class MemberChangeInfo {
     required this.leaving,
     required this.staying,
     required this.joiners,
+    this.crowd = RoomCrowd.usual,
     required this.oldThreshold,
     required this.oldMembers,
     required this.newThreshold,
@@ -599,6 +622,7 @@ class MemberChangeInfo {
       leaving.hashCode ^
       staying.hashCode ^
       joiners.hashCode ^
+      crowd.hashCode ^
       oldThreshold.hashCode ^
       oldMembers.hashCode ^
       newThreshold.hashCode ^
@@ -638,6 +662,7 @@ class MemberChangeInfo {
           leaving == other.leaving &&
           staying == other.staying &&
           joiners == other.joiners &&
+          crowd == other.crowd &&
           oldThreshold == other.oldThreshold &&
           oldMembers == other.oldMembers &&
           newThreshold == other.newThreshold &&
@@ -741,3 +766,5 @@ enum MemberChangeStage {
   calledOff,
   lapsed,
 }
+
+enum RoomCrowd { usual, unusual, full }

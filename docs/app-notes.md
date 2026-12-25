@@ -908,8 +908,9 @@ Learned while studying it:
   high). Text form `zafe-backup-v1:` + base64url. Passphrase: since 2026-10-16 the app
   always generates it (12 BIP-39 words, 128 bits; `ExportScreen`, words shown once, "Copy words" through
   `copySecret`) and the member types 3 random words back before export (the old "Suggest" filled both fields,
-  so nothing checked the words were saved). Restore takes the words or an old typed passphrase (`zxcvbn` 4 still
-  enforced in Rust for those), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
+  so nothing checked the words were saved). Restore takes the words or an old typed passphrase. A typed one passes
+  `backup::check_passphrase`: 12 list words with at least 10 different ones and not in list order, or `zxcvbn` 4 with
+  and without its spaces; the computer's password uses the same check when it is chosen (never to open a store), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
   (`/backup-prompt`) and shows a Home reminder **once the vault holds money** until `summary.json` has `backedUp` (an empty
   vault leaves it to the Signers tab's backup card, which has "Back up now" while this phone has none; 2026-10-22)
   (set by export, and by restoring). CLI: `zafe backup --passphrase …` prints the text form.

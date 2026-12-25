@@ -125,6 +125,7 @@ async fn joining(cmd: &MembersCmd, home: &Home, relay: &RelayClient) -> Result<(
         };
         match peer.words {
             Some(words) => println!("{role} {} words: {words}", hex::encode(peer.peer)),
+            None if peer.has_started => println!("{role} {} started", hex::encode(peer.peer)),
             None => println!("{role} {} waiting", hex::encode(peer.peer)),
         }
     }

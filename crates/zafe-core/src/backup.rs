@@ -4,10 +4,11 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
 };
 use rand_core::{CryptoRng, RngCore};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
+use zxcvbn::feedback::Warning;
 
 use zafe_proto::{
     version::{self, Format, UnsupportedVersion},
@@ -26,6 +27,8 @@ const MAX_NAME_CHARS: usize = 64;
 const MAX_NAMES: usize = 256;
 const HEADER_LEN: usize = 7 + 1 + 4 * 3 + 16 + 24;
 const TEXT_PREFIX: &str = "zafe-backup-v1:";
+const PHRASE_WORDS: usize = 12;
+const DISTINCT_WORDS: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KdfParams {
@@ -264,29 +267,84 @@ pub fn from_text(text: &str) -> Result<Vec<u8>, BackupError> {
         .map_err(|_| BackupError::NotABackup)
 }
 
+const EASY_PATTERN: &str = "Patterns are easy to guess.";
+
+fn lowercase_words(passphrase: &str) -> Zeroizing<Vec<String>> {
+    Zeroizing::new(
+        passphrase
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect(),
+    )
+}
+
+fn is_enough_words(words: &[String]) -> bool {
+    use bip0039::language::Language;
+    let is_a_word = |word: &String| bip0039::English::index_of(word).is_some();
+    let distinct: BTreeSet<&String> = words.iter().collect();
+    words.len() >= PHRASE_WORDS && distinct.len() >= DISTINCT_WORDS && words.iter().all(is_a_word)
+}
+
+fn is_in_order(words: &[String]) -> bool {
+    words.is_sorted() || words.iter().rev().is_sorted()
+}
+
+fn what_is_weak(warning: Option<Warning>) -> &'static str {
+    use Warning::*;
+    match warning {
+        Some(RepeatsLikeAaaAreEasyToGuess | RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess) => {
+            "Too much repetition."
+        }
+        Some(
+            StraightRowsOfKeysAreEasyToGuess
+            | ShortKeyboardPatternsAreEasyToGuess
+            | SequencesLikeAbcAreEasyToGuess,
+        ) => EASY_PATTERN,
+        Some(RecentYearsAreEasyToGuess | DatesAreOftenEasyToGuess) => "Dates are easy to guess.",
+        Some(NamesAndSurnamesByThemselvesAreEasyToGuess | CommonNamesAndSurnamesAreEasyToGuess) => {
+            "Names are easy to guess."
+        }
+        Some(
+            ThisIsATop10Password
+            | ThisIsATop100Password
+            | ThisIsACommonPassword
+            | ThisIsSimilarToACommonlyUsedPassword,
+        ) => "Too close to a common password.",
+        Some(AWordByItselfIsEasyToGuess) | None => "Add a few unrelated words.",
+    }
+}
+
 pub fn check_passphrase(passphrase: &str) -> Result<(), BackupError> {
-    let words = passphrase.split_whitespace().count();
-    if words >= 12 {
+    let words = lowercase_words(passphrase);
+    if is_enough_words(&words) {
+        return match is_in_order(&words) {
+            true => Err(BackupError::WeakPassphrase(EASY_PATTERN.into())),
+            false => Ok(()),
+        };
+    }
+    let without_spaces: Zeroizing<String> = Zeroizing::new(passphrase.split_whitespace().collect());
+    let weakest = [passphrase, without_spaces.as_str()]
+        .map(|form| zxcvbn::zxcvbn(form, &["zafe", "vault", "zcash"]))
+        .into_iter()
+        .min_by_key(zxcvbn::Entropy::guesses)
+        .expect("two forms");
+    if weakest.score() >= zxcvbn::Score::Four {
         return Ok(());
     }
-    let entropy = zxcvbn::zxcvbn(passphrase, &["zafe", "vault", "zcash"]);
-    if entropy.score() >= zxcvbn::Score::Four {
-        return Ok(());
-    }
-    let hint = entropy
-        .feedback()
-        .and_then(|f| f.warning().map(|w| w.to_string()))
-        .unwrap_or_else(|| {
-            "use 12 or more words, or a longer passphrase with unrelated words".into()
-        });
-    Err(BackupError::WeakPassphrase(hint))
+    let warning = weakest.feedback().and_then(|feedback| feedback.warning());
+    Err(BackupError::WeakPassphrase(what_is_weak(warning).into()))
 }
 
 pub fn suggest_passphrase<R: RngCore + CryptoRng>(rng: &mut R) -> String {
-    let mut entropy = Zeroizing::new([0u8; 16]);
-    rng.fill_bytes(entropy.as_mut());
-    <bip0039::Mnemonic>::from_entropy(entropy.to_vec())
-        .expect("16 bytes is a valid entropy size")
-        .phrase()
-        .to_owned()
+    loop {
+        let mut entropy = Zeroizing::new([0u8; 16]);
+        rng.fill_bytes(entropy.as_mut());
+        let words = <bip0039::Mnemonic>::from_entropy(entropy.to_vec())
+            .expect("16 bytes is a valid entropy size")
+            .phrase()
+            .to_owned();
+        if check_passphrase(&words).is_ok() {
+            return words;
+        }
+    }
 }

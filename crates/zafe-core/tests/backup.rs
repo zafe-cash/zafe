@@ -172,6 +172,33 @@ fn passphrase_rules() {
     assert!(backup::check_passphrase("Tr0ub4dor&3-quantum-Walrus-Kettle!").is_ok());
     assert!(backup::check_passphrase(PASS).is_ok());
 
+    for weak in [
+        "a a a a a a a a a a a a",
+        "aaaaaaaaaaaa",
+        "a b c d e f g h i j k l",
+        "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        "abandon ability able about above absent absorb abstract absurd abuse access accident",
+        "hunter2 hunter2 hunter2 hunter2",
+        "1 2 3 4 5 6 7 8 9 10 11 12",
+        "",
+    ] {
+        assert!(backup::check_passphrase(weak).is_err(), "{weak}");
+    }
+    let hint = |weak: &str| match backup::check_passphrase(weak) {
+        Err(BackupError::WeakPassphrase(hint)) => hint,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(hint("aaaaaaaaaaaa"), "Too much repetition.");
+    assert_eq!(hint("a a a a a a a a a a a a"), "Too much repetition.");
+    assert_eq!(
+        hint(
+            "abandon ability able about above absent absorb abstract absurd abuse access accident"
+        ),
+        "Patterns are easy to guess."
+    );
+    assert_eq!(hint("horse"), "Add a few unrelated words.");
+
     let mut rng = StdRng::seed_from_u64(4);
     let suggested = backup::suggest_passphrase(&mut rng);
     assert_eq!(suggested.split_whitespace().count(), 12);

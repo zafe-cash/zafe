@@ -152,7 +152,7 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
                 SetupMessage::Keys(record) => {
                     if record.hash() != self.agreed.members[&from].key_record {
                         return Err(NodeError::Verification(format!(
-                            "{} sent other keys than the four words cover: stop, and start a \
+                            "{} sent other keys than the safety words cover: stop, and start a \
                              new setup",
                             hex::encode(&from[..4])
                         )));

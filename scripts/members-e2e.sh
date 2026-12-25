@@ -85,7 +85,7 @@ CHANGE=$(field change <"$WORK/proposed")
 JOIN=$(field invite <"$WORK/proposed")
 refused member B members approve "$CHANGE"
 
-step "D joins by invite and everyone compares four words"
+step "D joins by invite and everyone compares safety words"
 member D members join "$JOIN"
 for _ in 1 2 3 4; do
   member D members joining >/dev/null

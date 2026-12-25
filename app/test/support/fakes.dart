@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/words_block.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:zafe/src/core/config/endpoints.dart';
@@ -101,7 +102,7 @@ class JoiningVaultState extends FakeVaultState {
   Uint8List? get material => null;
 
   @override
-  String? get invite => 'zafe-join-v1:abc';
+  String? get invite => 'zafe-join-v2:abc';
 
   @override
   rust.VaultSummary? get summary => null;
@@ -111,7 +112,7 @@ class JoinedVaultState extends FakeVaultState {
   JoinedVaultState({super.total, super.held});
 
   @override
-  String? get invite => 'zafe-join-v1:abc';
+  String? get invite => 'zafe-join-v2:abc';
 }
 
 class FakeVault extends VaultNotifier {
@@ -391,6 +392,9 @@ Future<void> pumpRoute(
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+Finder pairWords(String words) =>
+    find.byWidgetPredicate((w) => w is WordsBlock && w.words == words);
+
 String shownText(WidgetTester tester) => [
   for (final t in tester.widgetList<Text>(find.byType(Text)))
     t.data ?? t.textSpan?.toPlainText() ?? '',
@@ -406,6 +410,7 @@ class FakeApi implements RustLibApi {
   static Future<bool> Function()? seat;
   static Future<rust.PaymentQuote> Function()? quoteNow;
   static var proposed = 0;
+  static String? addressLeft;
 
   @override
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
@@ -457,12 +462,12 @@ class FakeApi implements RustLibApi {
       members_api.JoinPeer(
         member: me,
         isProposer: true,
-        words: 'regular fancy about business',
+        words: 'regular fancy about business orange trap',
       ),
       members_api.JoinPeer(
         member: maya,
         isProposer: false,
-        words: 'ocean timber lamp verify',
+        words: 'ocean timber lamp verify window copper',
       ),
     ],
     wordsConfirmed: confirmedWords.isNotEmpty,
@@ -510,6 +515,7 @@ class FakeApi implements RustLibApi {
     if (name.contains('SeatInEffect')) {
       if (seat case final now?) return now();
     }
+    if (name.contains('AddressLeftIn')) return Future.value(addressLeft);
     if (name.contains('QuotePayment')) {
       if (quoteNow case final now?) return now();
     }
@@ -640,7 +646,9 @@ members_api.MemberChangeInfo change(
   bool isPutAway = false,
   int? approveBy,
   List<members_api.LateCoinsInfo> stuckAtOld = const [],
+  members_api.RoomCrowd crowd = members_api.RoomCrowd.usual,
 }) => members_api.MemberChangeInfo(
+  crowd: crowd,
   id: id,
   proposer: proposer,
   createdAt: secs(proposedAt),
@@ -683,9 +691,11 @@ members_api.MemberChangeInfo change(
 members_api.JoinerInfo joiner({
   String? key = nina,
   members_api.JoinerState state = members_api.JoinerState.wordsToCompare,
-  String? words = 'regular fancy about business',
+  String? words = 'regular fancy about business orange trap',
   bool confirmed = false,
+  bool hasStarted = false,
 }) => members_api.JoinerInfo(
+  hasStarted: hasStarted,
   member: key,
   state: state,
   words: words,
@@ -755,12 +765,12 @@ class RecordingChangeActions implements MemberChangeActions {
     _maybeFail();
     return members_api.MemberChangeProposed(
       id: 'new',
-      invite: joining > 0 ? 'zafe-join-v1:abc' : null,
+      invite: joining > 0 ? 'zafe-join-v2:abc' : null,
     );
   }
 
   @override
-  Future<String?> invite(String changeId) async => 'zafe-join-v1:abc';
+  Future<String?> invite(String changeId) async => 'zafe-join-v2:abc';
 
   @override
   Future<void> confirmWords(String id, String joiner, String words) async =>
@@ -895,12 +905,12 @@ const joinPeers = [
   members_api.JoinPeer(
     member: maya,
     isProposer: true,
-    words: 'regular fancy about business',
+    words: 'regular fancy about business orange trap',
   ),
   members_api.JoinPeer(
     member: ravi,
     isProposer: false,
-    words: 'ocean timber lamp verify',
+    words: 'ocean timber lamp verify window copper',
   ),
 ];
 
@@ -911,7 +921,9 @@ class FakeJoinActions implements JoinActions {
     this.failWith,
     this.saidOver = const [],
     this.restored = '',
+    this.crowd = members_api.RoomCrowd.usual,
   });
+  final members_api.RoomCrowd crowd;
   final String restored;
   final List<String> saidOver;
 
@@ -932,6 +944,7 @@ class FakeJoinActions implements JoinActions {
       confirmed = confirmedWords;
     }
     return members_api.JoinStep(
+      crowd: crowd,
       peers: peers,
       wordsConfirmed: confirmedWords.isNotEmpty,
     );
@@ -960,6 +973,7 @@ List<Override> joinOverrides({
   String confirmed = '',
   List<String> over = const [],
   String restored = '',
+  members_api.RoomCrowd crowd = members_api.RoomCrowd.usual,
 }) => [
   joinActionsProvider.overrideWith(
     (Ref ref) => FakeJoinActions(
@@ -968,6 +982,7 @@ List<Override> joinOverrides({
       failWith: failWith,
       saidOver: over,
       restored: restored,
+      crowd: crowd,
     )..confirmed = confirmed,
   ),
 ];

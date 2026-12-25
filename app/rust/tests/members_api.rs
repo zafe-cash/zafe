@@ -82,7 +82,7 @@ fn member_change_calls_check_their_input_before_any_server() {
         )),
         ZafeErrorKind::InvalidInput
     );
-    assert!(members::read_join_invite("zafe-join-v1:00".into()).is_err());
+    assert!(members::read_join_invite("zafe-join-v2:00".into()).is_err());
     assert!(members::read_join_invite("zafe-invite-v4:00".into()).is_err());
     assert!(members::approve_member_change(member(), nobody(), change()).is_err());
 }

@@ -37,10 +37,10 @@ Tests behind this: [bonsai-multisig.md](bonsai-multisig.md). Trade-offs against 
 
 ## 3. Creating a vault
 
-Today's flow: create, invite, join, compare four words, done. What differs:
+Today's flow: create, invite, join, compare safety words, done. What differs:
 
 - The key generation rounds go. Each app sends one public key, sealed to the other members.
-- The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
+- The words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
   member's commitment before anything is revealed.
 - Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares the full policy
   hash with the others.
@@ -57,7 +57,9 @@ stay the same.
 
 Approving a change of members saves the new file first, so the money never sits behind keys nobody has
 backed up. An older file still works while the server is up: the old log ends with a pointer to the new
-one, sealed to each member who stays (§7). Without the server it opens only the old address, so Home
+one, sealed to each member who stays (§7). If the server hides that, the phone still sees on the chain
+that the money left for an address it doesn't know, and Receive warns. An empty vault that changed members
+leaves no such trace. Without the server the file opens only the old address, so Home
 shows today's "Back up this vault" until each member has saved again. Signers shows who has.
 
 A member who lost both phone and backup is replaced (§7). More than n − k such losses lose the money.
@@ -204,7 +206,7 @@ so an old one can't be used again.
 ZIP 48 ties an address to its keys, so every change moves the money.
 
 1. A member proposes it: who joins, who leaves, the new k.
-2. Someone new joins by invite and compares four words with the members who approve.
+2. Someone new joins by invite and compares six words with each of the members who approve.
 3. Every app checks each staying member's new key against the one logged ahead of time (§2), and shows
    anything else as a new person.
 4. k members approve. That signs one or more payments that move the coins to the new address, all in one

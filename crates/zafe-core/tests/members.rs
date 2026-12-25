@@ -21,10 +21,13 @@ use zafe_core::{
     log_cache::LogCache,
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
-    node::{append_event, load_state, NodeError, Terms, VaultMaterial},
-    overview::ChangeView,
+    node::{self, append_event, load_state, NodeError, Terms, VaultMaterial},
+    overview::{changes_of, ChangeView, Overview},
+    pairs::{crowd, Crowd, MOST_PAIRS, USUAL_PAIRS},
     payments::{Cancelled, Desk, PayError, PaymentStatus, SendResult},
     relay_client::RelayClient,
+    sas::PAIR_WORDS,
+    state_dir,
     vault::{ChangeSigned, PayeeTerms, Purpose, VaultError, VaultEvent, VaultState},
     zrng::zrng,
 };
@@ -2993,43 +2996,314 @@ async fn payments_from_before_a_change_stay_known_to_those_who_stayed() {
     assert_eq!(newcomer.paid_before, []);
 }
 
+impl Newcomer {
+    async fn say(&self, name: &str) -> Result<usize, NodeError> {
+        say_my_name(
+            &self.relay,
+            &self.id,
+            &self.invite,
+            &join_dir(self.dir.path(), &self.invite),
+            &self.key(),
+            name,
+            &mut rng(),
+        )
+        .await
+    }
+}
+
+impl Member {
+    async fn names(&mut self, change: [u8; 32]) -> Vec<([u8; 32], String)> {
+        self.at(async |desk| {
+            desk.candidates(&change).await.unwrap();
+            desk.claimed_names(&change).unwrap()
+        })
+        .await
+        .unwrap()
+        .into_iter()
+        .collect()
+    }
+}
+
 #[tokio::test]
-async fn a_new_member_says_their_name_to_those_they_compare_words_with() {
+async fn a_new_members_name_waits_for_the_words_and_reaches_only_the_vaults_signers() {
     let mut world = world((2, 3), 96, None, &[30 * ZEC]).await;
     let leaver = world.members[2].pk();
     let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
     let invite = world.members[0].invite(change).await;
     let joiner = Newcomer::new(&world.relay, &invite, 742);
-    let say = async |name: &str| {
-        say_my_name(
-            &joiner.relay,
-            &joiner.id,
-            &joiner.invite,
-            &join_dir(joiner.dir.path(), &joiner.invite),
-            &joiner.key(),
-            name,
-            &mut rng(),
-        )
-        .await
-    };
-    assert!(say("").await.is_err());
-    assert!(say(&"x".repeat(65)).await.is_err());
+    let stranger = Newcomer::new(&world.relay, &invite, 743);
+    stranger.step("").await.unwrap();
+    assert!(joiner.say("").await.is_err());
+    assert!(joiner.say(&"x".repeat(65)).await.is_err());
     world.compare(change, &[0, 1], &joiner).await;
-    assert_eq!(say("Dana").await.unwrap(), 2);
-    assert_eq!(say("Someone else").await.unwrap(), 2);
-    for member in [0, 1] {
-        let names = world.members[member]
-            .at(async |desk| {
-                desk.candidates(&change).await.unwrap();
-                desk.claimed_names(&change).unwrap()
-            })
-            .await
-            .unwrap();
-        assert_eq!(
-            names.into_iter().collect::<Vec<_>>(),
-            [(joiner.id.public().sig_pk, "Dana".to_owned())]
-        );
+    for _ in 0..2 {
+        stranger.step("").await.unwrap();
+        joiner.step("").await.unwrap();
     }
+    assert!(stranger.words_with(joiner.pk()).await.is_some());
+    assert_eq!(joiner.say("Dana").await.unwrap(), 0);
+    for member in [0, 1] {
+        assert_eq!(world.members[member].names(change).await, []);
+    }
+
+    let words = joiner.words_with(world.members[0].pk()).await.unwrap();
+    let formed_before = joiner.material(&words).await;
+    assert!(formed_before.is_none());
+    assert_eq!(joiner.say("Dana").await.unwrap(), 1);
+    let hers = [(joiner.pk(), "Dana".to_owned())];
+    assert_eq!(world.members[0].names(change).await, hers);
+    assert_eq!(world.members[1].names(change).await, []);
+
+    world.members[0].sync().await;
+    world.members[0].sync().await;
+    world.members[1].sync().await;
+    let material = joiner.material(&words).await.unwrap();
+    assert_eq!(joiner.say("Someone else").await.unwrap(), 2);
+    joiner.ready(&material).await;
+    world.members[0].sync().await;
+    assert_eq!(world.members[0].names(change).await, hers);
+    assert_eq!(
+        world.members[1].names(change).await,
+        [(joiner.pk(), "Someone else".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_strangers_name_never_shows() {
+    let mut world = world((2, 3), 98, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let stranger = Newcomer::new(&world.relay, &invite, 744);
+    for _ in 0..3 {
+        stranger.step("").await.unwrap();
+        world.members[0].sync().await;
+    }
+    let words = stranger.words_with(world.members[0].pk()).await.unwrap();
+    assert!(stranger.material(&words).await.is_none());
+    assert_eq!(stranger.say("Dana").await.unwrap(), 1);
+    assert_eq!(world.members[0].names(change).await, []);
+}
+
+fn start_pairs(dir: &std::path::Path, count: usize) {
+    for peer in 0..count {
+        let pair = dir.join(state_dir::PAIRS).join(format!("{peer:064x}"));
+        std::fs::create_dir_all(&pair).unwrap();
+        std::fs::write(pair.join(state_dir::SAFETY_PIN), []).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn one_change_starts_only_so_many_pairs_and_the_people_it_names_still_compare() {
+    const LEFT: usize = 2;
+    let mut world = world((2, 3), 8, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let crowd_of = async |member: &mut Member| {
+        let views = member
+            .at(async |desk| changes_of(desk).await)
+            .await
+            .unwrap()
+            .unwrap();
+        views[0].crowd
+    };
+    let dana = Newcomer::new(&world.relay, &invite, 15);
+    let old_dir = world.members[1]
+        .files
+        .path()
+        .join(state_dir::CHANGES)
+        .join(hex::encode(change));
+    let dana_dir = join_dir(dana.dir.path(), &invite);
+    for _ in 0..2 {
+        world.members[1].sync().await;
+        dana.step("").await.unwrap();
+    }
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Usual);
+    start_pairs(&old_dir, USUAL_PAIRS);
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Unusual);
+    start_pairs(&old_dir, MOST_PAIRS - LEFT - 1);
+    start_pairs(&dana_dir, MOST_PAIRS - LEFT - 1);
+
+    let strangers: Vec<Newcomer> = (100..105)
+        .map(|seed| Newcomer::new(&world.relay, &invite, seed))
+        .collect();
+    for _ in 0..3 {
+        for one in strangers.iter().chain([&dana]) {
+            one.step("").await.unwrap();
+        }
+        world.members[0].sync().await;
+        world.members[1].sync().await;
+        crowd_of(&mut world.members[1]).await;
+    }
+    let old = world.members[1].pk();
+    let mut with_old = 0;
+    let mut with_dana = 0;
+    for one in &strangers {
+        with_old += usize::from(one.words_with(old).await.is_some());
+        with_dana += usize::from(one.words_with(dana.pk()).await.is_some());
+    }
+    assert!((1..=LEFT + 1).contains(&with_old), "{with_old}");
+    assert!(with_dana <= LEFT + 1, "{with_dana}");
+    assert_eq!(crowd_of(&mut world.members[1]).await, Crowd::Full);
+    assert_eq!(crowd(&dana_dir).unwrap(), Crowd::Full);
+
+    let late = Newcomer::new(&world.relay, &invite, 16);
+    for _ in 0..3 {
+        late.step("").await.unwrap();
+        world.members[0].sync().await;
+        world.members[1].sync().await;
+        crowd_of(&mut world.members[1]).await;
+    }
+    assert_eq!(late.words_with(old).await, None);
+    world.compare(change, &[0], &late).await;
+    let words = late.words_with(world.members[0].pk()).await.unwrap();
+    assert_eq!(words.split(' ').count(), PAIR_WORDS);
+    late.step(&words).await.unwrap();
+    world.members[0].sync().await;
+    world.members[0].sync().await;
+    for _ in 0..3 {
+        crowd_of(&mut world.members[1]).await;
+        late.step(&words).await.unwrap();
+    }
+    let named = world.members[1].words_with(change, late.pk()).await;
+    assert!(named.is_some());
+    assert_eq!(late.words_with(old).await, named);
+}
+
+#[tokio::test]
+async fn a_pair_that_never_finishes_is_told_from_a_phone_that_never_opened() {
+    let mut world = world((2, 3), 13, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 17);
+    let silent = Newcomer::new(&world.relay, &invite, 18);
+    let has_started = async |member: &mut Member, who: [u8; 32]| {
+        let candidates = member
+            .at(async |desk| desk.candidates(&change).await)
+            .await
+            .unwrap()
+            .unwrap();
+        let one = candidates
+            .into_iter()
+            .find(|one| one.identity.sig_pk == who)
+            .unwrap();
+        assert!(one.compared.is_none());
+        one.has_started
+    };
+    world
+        .relay
+        .join(&silent.id, invite.room, invite.join_token)
+        .await
+        .unwrap();
+    assert!(!has_started(&mut world.members[1], silent.pk()).await);
+    joiner.step("").await.unwrap();
+    for _ in 0..2 {
+        assert!(has_started(&mut world.members[1], joiner.pk()).await);
+        assert!(!has_started(&mut world.members[1], silent.pk()).await);
+    }
+    let JoinProgress::Waiting { words, .. } = joiner.step("").await.unwrap() else {
+        panic!("not formed yet");
+    };
+    let with = |who: [u8; 32]| words.iter().find(|one| one.peer == who).unwrap().clone();
+    let old = with(world.members[1].pk());
+    assert!(old.has_started && old.words.is_some());
+    let unopened = with(silent.pk());
+    assert!(!unopened.has_started && unopened.words.is_none());
+}
+
+async fn a_server_that_stops_here(member: &Member) -> RelayClient {
+    let server = start_relay_with(zafe_relay::Relay::new()).await;
+    let client = server
+        .clone()
+        .with_log_cache(member.relay.log_cache().cloned());
+    let ids = member.material.ids();
+    node::reseed_relay(&client, &member.id, ids, &member.material.log_key())
+        .await
+        .unwrap();
+    server
+}
+
+async fn address_left(member: &mut Member) -> Option<TxId> {
+    member
+        .at(async |desk| Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap()
+        .address_left
+}
+
+#[tokio::test]
+async fn an_old_backup_on_a_server_that_hides_the_change_learns_its_address_was_left() {
+    let mut world = world((2, 3), 9, None, &[30 * ZEC]).await;
+    let oldest = world.members[1].material.clone();
+    world.members[1].state().await;
+    let before_it = a_server_that_stops_here(&world.members[1]).await;
+    let (change, joiner, material) = world.replace_the_third(11).await;
+    world.members[1].state().await;
+    let formed = Member {
+        relay: world.members[1].relay.clone(),
+        id: Identity::from_seeds(world.members[1].id.seeds().clone()),
+        material: oldest.clone(),
+        files: files_in(&world.members[1].dir, &world.members[1].id, &oldest),
+        chain: world.chain.clone(),
+        dir: tempfile::tempdir().unwrap(),
+        now: NOW,
+    };
+    let once_formed = a_server_that_stops_here(&formed).await;
+    let id = || Identity::from_seeds(formed.id.seeds().clone());
+    let mut hidden = [
+        Member::new(&before_it, id(), oldest.clone(), &world.chain),
+        Member::new(&once_formed, id(), oldest.clone(), &world.chain),
+    ];
+    for restored in &mut hidden {
+        assert_eq!(address_left(restored).await, None);
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    for restored in &mut hidden {
+        assert!(address_left(restored).await.is_some());
+        assert_eq!(restored.total().await, 0);
+    }
+    let mut honest = Member::new(&world.relay, id(), oldest, &world.chain);
+    assert_eq!(address_left(&mut honest).await, None);
+    assert_eq!(address_left(&mut world.members[2]).await, None);
+    assert!(world.members[0].follow().await.unwrap());
+    assert_eq!(address_left(&mut world.members[0]).await, None);
+    let mut dana = joiner.settle(material, &world.chain);
+    assert_eq!(address_left(&mut dana).await, None);
+}
+
+#[tokio::test]
+async fn the_oldest_backup_follows_two_changes_to_the_address_in_use() {
+    let mut world = world((2, 3), 9, None, &[30 * ZEC]).await;
+    let oldest = world.members[1].material.clone();
+    let (change, joiner, material) = world.replace_the_third(11).await;
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert!(world.members[1].follow().await.unwrap());
+    world.members[2] = joiner.settle(material, &world.chain);
+    for member in &mut world.members {
+        member.sync().await;
+    }
+    let (second, _, last) = world.replace_the_third(12).await;
+    world.members[0].approve_change(second).await.unwrap();
+    world.members[1].approve_change(second).await.unwrap();
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    let id = Identity::from_seeds(world.members[1].id.seeds().clone());
+    let mut restored = Member::new(&world.relay, id, oldest, &world.chain);
+    assert!(matches!(restored.pay(ZEC).await, Err(PayError::Moved)));
+    assert!(restored.follow().await.unwrap());
+    assert!(restored.follow().await.unwrap());
+    assert!(!restored.follow().await.unwrap());
+    assert_eq!(next_address(&restored.material), next_address(&last));
+    assert_eq!(address_left(&mut restored).await, None);
 }
 
 #[tokio::test]
