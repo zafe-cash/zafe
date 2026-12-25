@@ -94,6 +94,29 @@ void main() {
     expect(calls, containsAllInOrder(['unlock', 'propose 5']));
   });
 
+  desk('after an import the keys still work', (tester) async {
+    final calls = <String>[];
+    CsvPicker.offer('invoices.csv', fourRows);
+    await compose(tester, calls: calls);
+    await tap(tester, 'Import CSV');
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Propose and approve'), findsNothing);
+    await press(
+      tester,
+      LogicalKeyboardKey.keyN,
+      holding: LogicalKeyboardKey.controlLeft,
+    );
+    expect(find.text('4 recipients · 14.00 TAZ'), findsOneWidget);
+    for (var i = 0; i < 8 && !calls.contains('propose 4'); i++) {
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+        holding: LogicalKeyboardKey.controlLeft,
+      );
+    }
+    expect(calls, contains('propose 4'));
+  });
+
   desk('an unfinished payment is asked about, never dropped', (tester) async {
     CsvPicker.offer('invoices.csv', fourRows);
     await compose(tester);

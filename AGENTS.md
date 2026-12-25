@@ -531,6 +531,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   decode in Rust (`app/rust/src/api/qr.rs`: `rqrr`, then `rxing` for the phone's dots),
   desktop targets only. The lock screen sits above the navigator: it brings its own
   `Overlay` for its text field.
+  A pushed page keeps its own `FocusScope` below its shortcuts (`DeskPushedPage`): when a
+  focused control is removed, focus falls back to the nearest scope, and one above the
+  shortcuts leaves Esc and Ctrl+Enter dead.
   Visual checks: `tool/screens/desktop_render_test.dart`, `desktop_states_test.dart`,
   `desktop_pages_test.dart` (fails on overflow; `DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
   Desktop routes are `DeskRoutePage` (fade + rise): `CupertinoPage` ignores

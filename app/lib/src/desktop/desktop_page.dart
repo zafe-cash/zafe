@@ -150,9 +150,8 @@ class DeskPushedPage extends StatelessWidget {
         : null;
     final shown = note == null ? given : (given! as DeskBarRow).withoutNote();
     return Focus(
-      autofocus: !titleFocus,
       skipTraversal: true,
-      canRequestFocus: !titleFocus,
+      canRequestFocus: false,
       onKeyEvent: (_, event) {
         if (showBack &&
             event is KeyDownEvent &&
@@ -162,62 +161,65 @@ class DeskPushedPage extends StatelessWidget {
         }
         return KeyEventResult.ignored;
       },
-      child: Material(
-        color: d.window,
-        child: Column(
-          children: [
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DeskPageNote(text: note, child: child),
-                  ),
-                  if (showBack)
-                    Positioned(
-                      left: 30,
-                      top: 0,
-                      height: 56,
-                      child: Center(
-                        child: DeskHover(
-                          semanticsLabel: 'Back',
-                          onTap: back,
-                          builder: (context, hover) => Container(
-                            constraints: const BoxConstraints(minHeight: 32),
-                            padding: const EdgeInsets.fromLTRB(7, 4, 12, 4),
-                            decoration: BoxDecoration(
-                              color: hover ? d.window : d.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: d.line),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                DeskIcon(DeskIcons.back, color: d.ink),
-                                const SizedBox(width: 8),
-                                Semantics(
-                                  header: true,
-                                  child: Text(
-                                    title,
-                                    style: DesktopType.body.copyWith(
-                                      color: hover ? d.ink : d.inkSecondary,
+      child: FocusScope(
+        autofocus: true,
+        child: Material(
+          color: d.window,
+          child: Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: DeskPageNote(text: note, child: child),
+                    ),
+                    if (showBack)
+                      Positioned(
+                        left: 30,
+                        top: 0,
+                        height: 56,
+                        child: Center(
+                          child: DeskHover(
+                            semanticsLabel: 'Back',
+                            onTap: back,
+                            builder: (context, hover) => Container(
+                              constraints: const BoxConstraints(minHeight: 32),
+                              padding: const EdgeInsets.fromLTRB(7, 4, 12, 4),
+                              decoration: BoxDecoration(
+                                color: hover ? d.window : d.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: d.line),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  DeskIcon(DeskIcons.back, color: d.ink),
+                                  const SizedBox(width: 8),
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      title,
+                                      style: DesktopType.body.copyWith(
+                                        color: hover ? d.ink : d.inkSecondary,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (shown != null)
-              DeskBottomBar(
-                width: barWidth,
-                child: FocusTraversalGroup(child: shown),
-              ),
-          ],
+              if (shown != null)
+                DeskBottomBar(
+                  width: barWidth,
+                  child: FocusTraversalGroup(child: shown),
+                ),
+            ],
+          ),
         ),
       ),
     );
