@@ -14,12 +14,14 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart';
 import 'package:zafe/src/desktop/desk_update_row.dart';
 import 'package:zafe/src/desktop/desktop_routes.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/update.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
@@ -99,6 +101,11 @@ class _Endpoints extends EndpointsNotifier {
   );
 }
 
+class _Move extends RelayMoveNotifier {
+  @override
+  RelayMoveView build() => const RelayMoveView();
+}
+
 class _Updates extends DesktopUpdateNotifier {
   _Updates(this.update);
 
@@ -111,6 +118,13 @@ class _Updates extends DesktopUpdateNotifier {
 class _Api implements RustLibApi {
   @override
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
+
+  @override
+  Future<List<rust.UnapprovedSpendDetail>>
+  crateApiVaultOpsUnapprovedSpendDetails({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -184,7 +198,10 @@ void main() {
     final problems = <String>[];
     final errors = <FlutterErrorDetails>[];
     final previous = FlutterError.onError;
-    FlutterError.onError = errors.add;
+    FlutterError.onError = (details) {
+      errors.add(details);
+    };
+    try {
     for (final MapEntry(key: name, value: (path, update, wait))
         in _cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
@@ -199,6 +216,7 @@ void main() {
         ]) {
           tester.view.devicePixelRatio = 1;
           tester.view.physicalSize = size;
+          await tester.pumpWidget(const SizedBox());
           final boundary = GlobalKey();
           final seen = errors.length;
           final guard = RelaunchGuard();
@@ -231,6 +249,8 @@ void main() {
                 privacyModeProvider.overrideWith(_Privacy.new),
                 signerNamesProvider.overrideWithValue(SignerNames.none),
                 endpointsProvider.overrideWith(_Endpoints.new),
+                relayMoveProvider.overrideWith(_Move.new),
+                backupStatusProvider.overrideWith((_) => true),
                 desktopUpdateProvider.overrideWith(() => _Updates(update)),
                 relaunchGuardProvider.overrideWithValue(guard),
               ],
@@ -264,7 +284,7 @@ void main() {
 
           await settleFrames();
           if (path == '/settings') {
-            await tester.ensureVisible(find.byType(DeskUpdateRow));
+            await tester.ensureVisible(find.byType(DeskUpdateRow).last);
             await settleFrames();
           }
           for (final e in errors.skip(seen)) {
@@ -285,10 +305,12 @@ void main() {
         }
       }
     }
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 6));
-    FlutterError.onError = previous;
-    debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    } finally {
+      FlutterError.onError = previous;
+      debugDefaultTargetPlatformOverride = null;
+    }
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }

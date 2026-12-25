@@ -449,10 +449,8 @@ mod windows {
         trust::trusted_folder(&app)?;
         let zafe = app.join("zafe.exe");
         let setup = dir.join(SETUP_NAME);
-        let ran = checked(&app, &dir, &setup).and_then(|()| {
-            wait_until_closed(&zafe);
-            run_setup(&dir, &setup)
-        });
+        wait_until_closed(&zafe);
+        let ran = checked(&app, &dir, &setup).and_then(|()| run_setup(&dir, &setup));
         let removed = remove_with_retries(&setup);
         if open_as_desktop_user(&zafe).is_err() {
             tell(if ran.is_ok() {

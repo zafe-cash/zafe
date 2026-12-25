@@ -8,17 +8,17 @@ import 'package:go_router/go_router.dart';
 import '../providers/proposals_provider.dart';
 
 enum RelaunchWait {
-  sending('After this payment is sent'),
-  proposing('After this payment is proposed'),
-  approving('After your approval'),
-  cancelling('After this payment is cancelled'),
-  signers('After this change of signers'),
-  settingUp('After this vault is set up'),
+  sending('After this payment'),
+  proposing('After proposing'),
+  approving('After approving'),
+  cancelling('After cancelling'),
+  signers('After the signer change'),
+  settingUp('After setup'),
   backup('After the backup'),
-  linking('After linking this computer'),
-  writing('After the payment you\'re writing'),
-  limit('After this change of the limit'),
-  moving('After the move to another server');
+  linking('After linking'),
+  writing('After your payment'),
+  limit('After the limit change'),
+  moving('After the server move');
 
   const RelaunchWait(this.words);
 

@@ -165,12 +165,14 @@ class _Line extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: DeskIcon(
-                  DeskIcons.relaunch,
-                  size: 14,
-                  color: onTap == null ? d.muted : d.brandText,
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(20),
+                child: Center(
+                  child: DeskIcon(
+                    DeskIcons.relaunch,
+                    size: 14,
+                    color: onTap == null ? d.muted : d.brandText,
+                  ),
                 ),
               ),
               const SizedBox(width: 6),

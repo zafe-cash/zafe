@@ -169,14 +169,14 @@ void main() {
         .read(relaunchGuardProvider)
         .hold(RelaunchWait.approving, () => work.future);
     await tester.pumpAndSettle();
-    expect(find.text('After your approval'), findsOneWidget);
+    expect(find.text('After approving'), findsOneWidget);
     await tester.tap(find.text(kRelaunchToUpdate), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(app.updates.relaunches, 0);
     work.complete();
     await held;
     await tester.pumpAndSettle();
-    expect(find.text('After your approval'), findsNothing);
+    expect(find.text('After approving'), findsNothing);
   });
 
   _desktopTest('a payment being written is never lost', (tester) async {
@@ -184,10 +184,10 @@ void main() {
     unawaited(app.router.push('/send'));
     app.container.read(relaunchGuardProvider).noteWriting(true);
     await tester.pumpAndSettle();
-    expect(find.text('After the payment you\'re writing'), findsOneWidget);
+    expect(find.text('After your payment'), findsOneWidget);
     app.router.pop();
     await tester.pumpAndSettle();
-    expect(find.text('After the payment you\'re writing'), findsNothing);
+    expect(find.text('After your payment'), findsNothing);
   });
 
   _desktopTest('nothing else can be clicked while it relaunches', (

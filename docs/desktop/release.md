@@ -151,8 +151,8 @@ sudo apt update && sudo apt install zafe-testnet
   verifies against `FEED_KEYS`, is for the installed network and names a version above the
   installed one (both from `{app}\zafe-release.txt`, which the setup writes), hasn't expired,
   and its `windows-x64` sha256 equals the copy's. It then copies itself there and runs
-  `run-update`, which waits for Zafe to close and opens the old Zafe again if the setup fails, which takes no arguments: it derives its folder from its own path, refuses
-  anything but `<Program Files>\<app>\update\<16 hex>`, checks the feed again, and runs the
+  `run-update`, which takes no arguments. It waits for Zafe to close (and opens the old Zafe
+  again if the setup fails), derives its folder from its own path, refuses anything but `<Program Files>\<app>\update\<16 hex>`, checks the feed again, and runs the
   setup with an empty environment except the system variables and `TMP`/`TEMP` in an
   admin-only `tmp` (`/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`). After a
   clean exit it deletes the setup (retried, reported if it stays) and opens `zafe.exe` with the
@@ -175,6 +175,10 @@ sudo apt update && sudo apt install zafe-testnet
   version than the running one shows the line, and the click starts `/opt/<pkg>/zafe`. With a
   newer version in the feed that apt hasn't installed, Settings says "Update with your system
   updater" (without the apt source: the release page).
+- **Opening the new version on Linux** (`openAfter`): a small shell waits for the old Zafe to
+  end, then starts the new one (started earlier, it would hand over to the old one and quit).
+  It reads `/proc/<pid>/stat`, never `/proc/<pid>/exe`: Zafe is undumpable, so its `exe`
+  can't be read and looks already gone.
 - **macOS:** Settings links the release page. Sparkle is not integrated: the build is
   ad-hoc signed and was never run here, Sparkle's docs recommend Developer ID signing, and
   whether it works with ad-hoc builds is unverified. Add it with notarization.

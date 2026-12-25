@@ -80,26 +80,31 @@ class UpdateOps {
         sha256: sha256,
       );
 
-  Future<void> openWhenClosed(String program) async {
-    const inherited = ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD'];
-    await Process.start(
-      '/bin/sh',
-      [
-        '-c',
-        'while [ -e "/proc/\$1/exe" ]; do sleep 0.1; done; '
-            'sleep 0.3; exec "\$0"',
-        program,
-        '$pid',
-      ],
-      mode: ProcessStartMode.detached,
-      workingDirectory: '/',
-      includeParentEnvironment: false,
-      environment: {...Platform.environment}
-        ..removeWhere((name, _) => inherited.contains(name)),
-    );
-  }
+  Future<void> openWhenClosed(String program) => openAfter(program, pid);
 
   Future<void> quit() => DesktopWindow.instance.quit();
+}
+
+const _openAfterExit = r'''
+while { read -r stat < "/proc/$1/stat"; } 2>/dev/null; do
+  case "${stat##*) }" in Z*|X*) break ;; esac
+  sleep 0.1
+done
+sleep 0.3
+exec "$0"
+''';
+
+Future<Process> openAfter(String program, int closing) {
+  const inherited = ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD'];
+  return Process.start(
+    '/bin/sh',
+    ['-c', _openAfterExit, program, '$closing'],
+    mode: ProcessStartMode.detached,
+    workingDirectory: '/',
+    includeParentEnvironment: false,
+    environment: {...Platform.environment}
+      ..removeWhere((name, _) => inherited.contains(name)),
+  );
 }
 
 final updateOpsProvider = Provider<UpdateOps>((ref) => const UpdateOps());
