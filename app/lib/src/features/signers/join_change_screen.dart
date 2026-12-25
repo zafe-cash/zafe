@@ -14,6 +14,7 @@ import '../../core/errors/zafe_error_copy.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_document.dart';
 import '../../desktop/desk_dial.dart';
+import '../../desktop/desk_scene.dart' show DeskArtScene;
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desk_words.dart';
 import '../../desktop/desktop_page.dart';

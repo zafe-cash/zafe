@@ -253,53 +253,45 @@ class _DeskNotYet extends ConsumerWidget {
     return DeskPushedPage(
       title: title,
       titleFocus: true,
-      child: Center(
-        child: step == SeatStep.checking
-            ? const DeskPulse()
-            : SingleChildScrollView(
-                padding: const EdgeInsets.all(40),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DeskIconSeat(
-                        unknown || left ? DeskIcons.warn : DeskIcons.clock,
-                        tone: unknown || left ? DeskTone.warn : DeskTone.calm,
-                      ),
-                      const SizedBox(height: 18),
-                      DeskTitle(
-                        child: Text(
-                          unknown
-                              ? kSeatUnknown
-                              : left
-                              ? kNotASigner
-                              : kNotASignerYet,
-                          textAlign: TextAlign.center,
-                          style: DesktopType.dialogTitle.copyWith(color: d.ink),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        left
-                            ? '${saysOver(over)} Check with the person who invited you.'
-                            : body,
-                        textAlign: TextAlign.center,
-                        style: DesktopType.lede.copyWith(color: d.inkSecondary),
-                      ),
-                      if (unknown) ...[
-                        const SizedBox(height: 20),
-                        DeskButton(
-                          label: 'Try again',
-                          kind: DeskButtonKind.secondary,
-                          onPressed: () => ref.invalidate(seatProvider),
-                        ),
-                      ],
-                    ],
+      child: step == SeatStep.checking
+          ? const Center(child: DeskPulse())
+          : DeskArtScene(
+              art: 'join_doorway',
+              maxWidth: 560,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 28),
+                  DeskTitle(
+                    child: Text(
+                      unknown
+                          ? kSeatUnknown
+                          : left
+                          ? kNotASigner
+                          : kNotASignerYet,
+                      textAlign: TextAlign.center,
+                      style: DesktopType.wordsTitle.copyWith(color: d.ink),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    left
+                        ? '${saysOver(over)} Check with the person who invited you.'
+                        : body,
+                    textAlign: TextAlign.center,
+                    style: DesktopType.lede.copyWith(color: d.inkSecondary),
+                  ),
+                  if (unknown) ...[
+                    const SizedBox(height: 20),
+                    DeskButton(
+                      label: 'Try again',
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () => ref.invalidate(seatProvider),
+                    ),
+                  ],
+                ],
               ),
-      ),
+            ),
     );
   }
 }
