@@ -507,6 +507,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "chain_clock",
         "confirm_height",
         "vault_contact",
+        "set_aside_transactions",
     ];
     let checked: String = include_str!("link_bridge.rs").split_whitespace().collect();
     let mut takes = 0;

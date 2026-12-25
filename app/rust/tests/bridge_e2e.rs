@@ -495,10 +495,8 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     .unwrap();
     change_seen_by(&phones[0], &proposed.id);
     for phone in &mut phones {
-        poll(|| {
-            let change = change_seen_by(phone, &proposed.id);
-            (change.action == MemberChangeAction::SaveAndBackUp).then_some(())
-        });
+        let change = change_seen_by(phone, &proposed.id);
+        assert_eq!(change.action, MemberChangeAction::SaveAndBackUp);
         phone.material =
             members::next_vault_material(phone.source(), server(), proposed.id.clone()).unwrap();
         members::ready_for_member_change(phone.source(), server(), proposed.id.clone(), 1).unwrap();
@@ -636,10 +634,8 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
     assert!(proposed.invite.is_none());
     let id = proposed.id;
     for phone in [&mut *a, &mut *b] {
-        poll(|| {
-            let change = change_seen_by(phone, &id);
-            (change.action == MemberChangeAction::SaveAndBackUp).then_some(())
-        });
+        let change = change_seen_by(phone, &id);
+        assert_eq!(change.action, MemberChangeAction::SaveAndBackUp);
         phone.material =
             members::next_vault_material(phone.source(), server(), id.clone()).unwrap();
         members::ready_for_member_change(phone.source(), server(), id.clone(), 1).unwrap();
