@@ -14,6 +14,11 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_onboarding.dart' show DeskInput;
+import '../../desktop/desktop_dialog.dart';
+import '../../desktop/desktop_kit.dart';
+
+part '../../desktop/desk_rename.dart';
 
 Future<void> showRenameSignerSheet(
   BuildContext context,
@@ -113,6 +118,7 @@ class _RenameSheet extends StatefulWidget {
 class _RenameSheetState extends State<_RenameSheet> {
   late final _name = TextEditingController(text: widget.current);
   final _focus = FocusNode();
+  final _save = GlobalKey<DeskActionButtonState>();
 
   @override
   void initState() {
@@ -129,6 +135,7 @@ class _RenameSheetState extends State<_RenameSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     final colors = context.colors;
     return MobileModalScaffold(
       title: widget.title,

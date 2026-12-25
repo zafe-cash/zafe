@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/widgets/app_menu.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/member_changes_provider.dart';
@@ -28,11 +30,23 @@ import '../home/rename_sheet.dart';
 import '../../core/widgets/line_icon.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
-import '../../desktop/desk_ask.dart' show DeskAsk;
+import '../../desktop/desk_dial.dart' show DeskTone;
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_scene.dart';
 import '../../desktop/desktop_kit.dart';
-import '../../desktop/desktop_page.dart';
+import '../../rust/api/members.dart' show MemberChangeInfo;
 
 part '../../desktop/desk_signers.dart';
+
+String whoCanSend(int threshold, int members) => threshold >= members
+    ? 'All $members must approve to send'
+    : 'Any $threshold of these $members can send';
+
+String linkComputerLabel(int linked) => switch (linked) {
+  0 => 'Link a computer',
+  1 => 'Linked computer',
+  _ => 'Linked computers',
+};
 
 class SignersScreen extends ConsumerWidget {
   const SignersScreen({super.key});
@@ -84,9 +98,7 @@ class SignersScreen extends ConsumerWidget {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   Text(
-                    threshold >= members.length
-                        ? 'All ${members.length} must approve to send'
-                        : 'Any $threshold of these ${members.length} can send',
+                    whoCanSend(threshold, members.length),
                     style: AppTypography.labelLarge.copyWith(
                       color: colors.text.accent,
                       fontWeight: FontWeight.w600,
@@ -178,13 +190,11 @@ class SignersScreen extends ConsumerWidget {
                       variant: AppButtonVariant.secondary,
                       leading: const AppIcon(AppIcons.monitor, size: 20),
                       onPressed: () => context.push('/linked-computers'),
-                      child: Text(switch (ref
-                          .watch(linkedComputersProvider)
-                          .linkedCount) {
-                        0 => 'Link a computer',
-                        1 => 'Linked computer',
-                        _ => 'Linked computers',
-                      }),
+                      child: Text(
+                        linkComputerLabel(
+                          ref.watch(linkedComputersProvider).linkedCount,
+                        ),
+                      ),
                     ),
                   ],
                 ],
