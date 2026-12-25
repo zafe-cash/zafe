@@ -38,7 +38,6 @@ import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/onboarding/welcome_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
 import 'package:zafe/src/features/settings/vault_protection_screen.dart';
-import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
@@ -53,7 +52,6 @@ import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/policy_provider.dart';
-import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
@@ -173,7 +171,6 @@ class _Case {
     this.unapproved = const [],
     this.vault,
     this.keyboard = false,
-    this.quiet = false,
     this.atOldAddress = const {},
     this.next,
     this.failChange,
@@ -213,7 +210,6 @@ class _Case {
   final bool left;
   final members.RoomCrowd crowd;
   final rust.PaymentQuote? again;
-  final bool quiet;
   final List<rust.UnapprovedSpendDetail> unapproved;
   final FakeVault Function()? vault;
   final bool keyboard;
@@ -1212,6 +1208,7 @@ List<_Case> _cases() => [
       pay(
         'a',
         author: maya,
+        asked: DateTime(2026, 12, 19),
         approvals: [maya],
         stage: rust.ProposalStage.cancelling,
         cancelSigners: [maya],
@@ -2438,13 +2435,6 @@ List<_Case> _cases() => [
       ),
     ],
   ),
-  _Case(
-    'home-change-quiet',
-    '/home',
-    changes: [_approveAsk],
-    items: [_sent1],
-    quiet: true,
-  ),
 ];
 
 class _Links extends LinkedComputersNotifier {
@@ -2892,20 +2882,6 @@ void main() {
             failWith: c.failChange,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
             past: MemoryPastChanges(c.past),
-          ),
-          quietChangesProvider.overrideWith(
-            () => FakeQuiet({
-              if (c.quiet)
-                for (final x in c.changes)
-                  quietMoment(
-                    ChangeInput(
-                      change: x,
-                      me: me,
-                      names: names,
-                      clock: clockAt(),
-                    ),
-                  ),
-            }),
           ),
           ...seatOverrides(
             inEffect: c.inEffect,

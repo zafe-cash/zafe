@@ -403,9 +403,9 @@ class _ChangeView {
   String? get tag => keeps || change.policy == null
       ? null
       : changeTag(now, change.policy, kind);
-  String get sayNoLine {
+  SayNoWords? get sayNo {
     final verb = changeVerb(now, change.policy, kind);
-    final note = objectionNote(
+    final words = sayNoWords(
       threshold: k,
       members: vault.summary!.members,
       approvals: [for (final a in change.approvals) a.author],
@@ -418,7 +418,11 @@ class _ChangeView {
       many: keeps ? 'keep the limit' : verb.replaceFirst('s ', ' '),
       canGoWrong: !keeps,
     );
-    return keeps ? '$note Without enough, the change goes ahead.' : note;
+    if (!keeps || words == null) return words;
+    return (
+      title: words.title,
+      body: [?words.body, 'Without enough, the change goes ahead.'].join(' '),
+    );
   }
 
   Iterable<String> get _decliners => change.declined.map((d) => d.member);
@@ -1187,8 +1191,6 @@ class PolicyChangeScreen extends ConsumerWidget {
                         : null,
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xs),
-                PageNote(view.sayNoLine),
               ],
             ),
       children: [
@@ -1243,6 +1245,8 @@ class PolicyChangeScreen extends ConsumerWidget {
         MustSee(what: (view.kind, change.startsAtHeight), child: strip),
         const SizedBox(height: AppSpacing.md),
         ProposalTimeline(steps: _changeSteps(change, view.me, view.names)),
+        if (view.canApprove) SayNoStrip(view.sayNo),
+        const SizedBox(height: AppSpacing.md),
       ],
     );
   }

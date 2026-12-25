@@ -535,6 +535,7 @@ members.MemberChangeInfo watched(members.MemberChangeInfo c) =>
       ready: c.ready,
       readyNeeded: c.readyNeeded,
       approvals: c.approvals,
+      declined: c.declined,
       approveByHeight: c.approveByHeight,
       movesAtHeight: c.movesAtHeight,
       doneAtHeight: c.doneAtHeight,

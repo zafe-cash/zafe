@@ -941,7 +941,6 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(seenCancelsKey(vaultId));
   await prefs.remove(pushRoomsKey(vaultId));
-  await prefs.remove(quietChangesKey(vaultId));
   await prefs.remove(wordsDifferKey(vaultId));
   await prefs.remove(lastLookKey(vaultId));
   await prefs.remove(quietSilenceKey(vaultId));

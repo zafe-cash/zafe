@@ -502,7 +502,6 @@ class _DeskLimitChange extends ConsumerWidget {
       bar: !view.canApprove
           ? null
           : DeskBarRow(
-              note: view.sayNoLine,
               actions: [
                 if (view.canDecline)
                   DeskActionButton(
@@ -587,6 +586,7 @@ class _DeskLimitChange extends ConsumerWidget {
               steps: _changeSteps(change, view.me, view.names),
             ),
           ),
+          if (view.canApprove) DeskBlock(child: SayNoStrip(view.sayNo)),
         ],
       ),
     );

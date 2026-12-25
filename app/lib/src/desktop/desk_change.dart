@@ -106,11 +106,10 @@ extension _DeskChange on _ChangeScreenState {
     final canSign = ref.watch(vaultProvider).canSign;
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
     final stopping = stoppingOf(c, ref.watch(proposalsProvider).items);
-    final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final buttons = [
       if (canSign)
         for (final b in model.buttons)
-          if (_shows(b, quiet: quiet, stopping: stopping)) b,
+          if (_shows(b, stopping: stopping)) b,
     ];
     final stuck = _movesFirst(c, buttons);
     final differ = _differ(c);
@@ -261,6 +260,7 @@ extension _DeskChange on _ChangeScreenState {
                   seats: [...seats.joining, ...seats.staying],
                 ),
               ],
+              if (canSign) SayNoStrip(model.sayNo),
             ],
           ),
         ),
@@ -335,7 +335,11 @@ extension _DeskChange on _ChangeScreenState {
         !changeEnded(c);
     final unsaved = _backupOf(c).isMissing;
     final actions = [
-      for (final b in _inOrder(buttons)) _deskButton(input, b, differ, stuck),
+      for (final b in _inOrder(buttons))
+        if (_approves(b) && movesNow(stuck))
+          DeskOnceSeen(child: _deskButton(input, b, differ, stuck))
+        else
+          _deskButton(input, b, differ, stuck),
       if (stuck.isNotEmpty) MoveFirstButton(stuck, isMain: true),
       if (asks)
         DeskButton(
@@ -356,10 +360,20 @@ extension _DeskChange on _ChangeScreenState {
   }
 
   List<ChangeButton> _inOrder(List<ChangeButton> buttons) {
-    final ordered = buttons.reversed.toList();
-    final approve = ordered.indexWhere((b) => b.act == ChangeAct.approve);
-    if (approve < 0) return ordered;
-    return [...ordered..removeAt(approve), ...buttons.where(_approves)];
+    if (buttons.isEmpty) return buttons;
+    final main = buttons.firstWhere(_approves, orElse: () => buttons.first);
+    int place(ChangeButton b) => b == main
+        ? 3
+        : switch (b.act) {
+            ChangeAct.decline => 1,
+            ChangeAct.warnOthers => 2,
+            _ => 0,
+          };
+    return [
+      for (final at in [0, 1, 2, 3])
+        for (final b in buttons.reversed)
+          if (place(b) == at) b,
+    ];
   }
 
   bool _approves(ChangeButton b) => b.act == ChangeAct.approve;
@@ -423,7 +437,6 @@ extension _DeskChange on _ChangeScreenState {
           doneLabel: 'Approved',
           enabled: !approvingIsPaused(ref),
           afterSeen: true,
-          otherShowsRest: movesNow(stuck),
           onPressed: () => _approve(c),
         );
       case ChangeAct.follow:
@@ -475,13 +488,6 @@ extension _DeskChange on _ChangeScreenState {
           label: b.label,
           kind: kind,
           onPressed: _warnOthers,
-        );
-      case ChangeAct.notNow:
-        return DeskButton(
-          key: key,
-          label: b.label,
-          kind: kind,
-          onPressed: () => _notNow(c),
         );
       case ChangeAct.removeVault:
         return DeskButton(

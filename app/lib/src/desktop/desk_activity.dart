@@ -17,7 +17,6 @@ import '../providers/chain_clock_provider.dart'
     show chainClockProvider, nowProvider;
 import '../providers/last_look_provider.dart';
 import '../providers/member_changes_provider.dart';
-import '../providers/quiet_changes_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/policy_provider.dart';
 import '../providers/privacy_mode_provider.dart';
@@ -78,7 +77,6 @@ class DeskWaitingItem {
 List<DeskWaitingItem> deskWaiting(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
   final proposals = ref.watch(proposalsProvider);
-  final quiet = ref.watch(quietChangesProvider);
   final names = ref.watch(signerNamesProvider);
   final asks = <DeskWaitingItem>[];
   final waits = <DeskWaitingItem>[];
@@ -128,7 +126,7 @@ List<DeskWaitingItem> deskWaiting(WidgetRef ref) {
   for (final c in ref.watch(memberChangesProvider).changes) {
     final card = changeCard(changeInputOf(ref, c));
     if (card == null || c.stage == MemberChangeStage.done) continue;
-    final mine = asksNow(card, quiet);
+    final mine = asksNow(card);
     (mine ? asks : waits).add(
       DeskWaitingItem(
         ProgressItem(

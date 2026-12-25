@@ -47,7 +47,6 @@ import '../providers/member_names_provider.dart';
 import '../providers/policy_provider.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
-import '../providers/quiet_changes_provider.dart';
 import '../providers/quiet_silence_provider.dart';
 import '../providers/received_provider.dart';
 import '../providers/relay_move_provider.dart';

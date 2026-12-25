@@ -25,7 +25,6 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
-import '../../providers/quiet_changes_provider.dart';
 import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -72,8 +71,7 @@ final declinesProvider = NotifierProvider<DeclinesNotifier, Declines>(
   DeclinesNotifier.new,
 );
 
-bool asksNow(ChangeCard card, Set<String> quiet) =>
-    card.needsMe && !card.follows && !quiet.contains(card.moment);
+bool asksNow(ChangeCard card) => card.needsMe && !card.follows;
 
 Future<void> sendNow(
   BuildContext context,
@@ -220,7 +218,6 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
         '';
     final changes = ref.watch(memberChangesProvider);
-    final quiet = ref.watch(quietChangesProvider);
     final move = moveRequest(ref.watch(relayMoveProvider));
     final now = DateTime.now();
     final linkRecords = ref.watch(linkedComputersProvider).records;
@@ -248,7 +245,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         ).length +
         changes.changes
             .map((c) => changeCard(changeInputOf(ref, c)))
-            .where((card) => card != null && asksNow(card, quiet))
+            .where((card) => card != null && asksNow(card))
             .length +
         lateHere
             .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
@@ -366,7 +363,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 : () => openProposal(context, p.id),
           ),
       for (final card in changeCards)
-        if (asksNow(card, quiet))
+        if (asksNow(card))
           RequestCard(
             key: ValueKey('change:${card.id}'),
             tileKey: changes.byId(card.id)!.proposer,

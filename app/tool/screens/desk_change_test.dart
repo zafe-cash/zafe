@@ -37,6 +37,17 @@ final _declined = change(
   waitSecs: twoDays,
 );
 
+final _iDeclined = change(
+  'c1',
+  proposer: maya,
+  action: MemberChangeAction.approve,
+  joiners: [newcomer],
+  ready: [me, maya, nina],
+  approvals: [maya],
+  declined: [me],
+  waitSecs: twoDays,
+);
+
 void main() {
   testWidgets('computer signer change', (tester) async {
     await shootDesk(tester, 'change', [
@@ -46,6 +57,7 @@ void main() {
         ('03-backup', changeBackup),
         ('04-approve', changeApprove),
         ('04b-declined', _declined),
+        ('04c-you-declined', _iDeclined),
         ('05-others-proposer', changeOthers),
         ('06-others-approver', notApprover),
         ('07-leaver-asked', leaverAsk),

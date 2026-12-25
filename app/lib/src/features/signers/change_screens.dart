@@ -35,7 +35,6 @@ import '../../providers/link_problem_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
-import '../../providers/quiet_changes_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/words_differ_provider.dart';
@@ -798,27 +797,33 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       commits: true,
       bottom: n < 2
           ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (movesFirst) ...[
-                  MoveFirstButton(stuck, isMain: true),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                ActionButton(
-                  label: movesFirst ? leaveBehind('Propose', stuck) : propose,
-                  variant: movesFirst
-                      ? AppButtonVariant.secondary
-                      : AppButtonVariant.primary,
-                  doneLabel: 'Proposed',
-                  enabled: preview != null && !blocked,
-                  afterSeen: true,
-                  otherShowsRest: movesNow(stuck),
-                  onPressed: () => _propose(k),
-                  onDone: proposed,
-                ),
-              ],
+          : Builder(
+              builder: (context) {
+                final isAllSeen = SeenGate.allSeenIn(context);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (movesFirst) MoveFirstButton(stuck, isMain: true),
+                    if (movesFirst && isAllSeen)
+                      const SizedBox(height: AppSpacing.xs),
+                    if (!movesNow(stuck) || isAllSeen)
+                      ActionButton(
+                        label: movesFirst
+                            ? leaveBehind('Propose', stuck)
+                            : propose,
+                        variant: movesFirst
+                            ? AppButtonVariant.secondary
+                            : AppButtonVariant.primary,
+                        doneLabel: 'Proposed',
+                        enabled: preview != null && !blocked,
+                        afterSeen: true,
+                        onPressed: () => _propose(k),
+                        onDone: proposed,
+                      ),
+                  ],
+                );
+              },
             ),
       children: [
         if (leaver != null) ...[
@@ -1521,15 +1526,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     if (mounted) context.go('/home');
   }
 
-  void _notNow(rust.MemberChangeInfo c) {
-    unawaited(
-      ref
-          .read(quietChangesProvider.notifier)
-          .notNow(c.id, quietMoment(changeInputOf(ref, c, read: true))),
-    );
-    _leavePage();
-  }
-
   Future<void> _decline(rust.MemberChangeInfo c) async {
     final isLogged = await _actions.decline(c.id);
     if (!isLogged && mounted) setState(() => _note = kNotDeclined);
@@ -1572,12 +1568,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     ];
   }
 
-  bool _shows(
-    ChangeButton b, {
-    required bool quiet,
-    required ProposalInfo? stopping,
-  }) =>
-      !(quiet && b.act == ChangeAct.notNow) &&
+  bool _shows(ChangeButton b, {required ProposalInfo? stopping}) =>
       !(stopping?.myVote == MyVote.approved && b.act == ChangeAct.callOff);
 
   List<StuckLine> _movesFirst(
@@ -1650,7 +1641,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           enabled: !approvingIsPaused(ref),
           resetAfterDone: true,
           afterSeen: true,
-          otherShowsRest: movesNow(stuck),
           onPressed: () => _approve(c),
         );
       case ChangeAct.follow:
@@ -1699,13 +1689,6 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           onPressed: _warnOthers,
           child: Text(b.label),
         );
-      case ChangeAct.notNow:
-        return AppButton(
-          expand: true,
-          variant: variant,
-          onPressed: () => _notNow(c),
-          child: Text(b.label),
-        );
       case ChangeAct.removeVault:
         return AppButton(
           expand: true,
@@ -1747,13 +1730,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final vault = ref.watch(vaultProvider);
     final me = vault.myKeyHex;
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
-    final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final stopping = stoppingOf(c, ref.watch(proposalsProvider).items);
     final differ = _differ(c);
     final buttons = [
       if (vault.canSign)
         for (final b in model.buttons)
-          if (_shows(b, quiet: quiet, stopping: stopping)) b,
+          if (_shows(b, stopping: stopping)) b,
     ];
     final stuck = _movesFirst(c, buttons);
     final declines = buttons.any((b) => b.act == ChangeAct.decline);
@@ -1763,43 +1745,51 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       commits: true,
       bottom: buttons.isEmpty
           ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_note case final note?) ...[
-                  PageNote(note),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                if (_backupOf(c).isMissing) ...[
-                  AppButton(
-                    expand: true,
-                    leading: const AppIcon(AppIcons.lock, size: 20),
-                    onPressed: () => context.push('/export'),
-                    child: const Text(kBackUpFirst),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                if (stuck.isNotEmpty) ...[
-                  MoveFirstButton(stuck, isMain: true),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                for (final (i, b) in buttons.indexed)
-                  if (b.act != ChangeAct.warnOthers || !declines) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.xs),
-                    if (b.act == ChangeAct.decline)
-                      SayNoButtons(
-                        decline: _button(c, b, top: false, stuck: stuck),
-                        onWarn: warns ? _warnOthers : null,
-                      )
-                    else
-                      _button(c, b, top: i == 0, stuck: stuck),
+          : Builder(
+              builder: (context) {
+                final isAllSeen = SeenGate.allSeenIn(context);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_note case final note?) ...[
+                      PageNote(note),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    if (_backupOf(c).isMissing) ...[
+                      AppButton(
+                        expand: true,
+                        leading: const AppIcon(AppIcons.lock, size: 20),
+                        onPressed: () => context.push('/export'),
+                        child: const Text(kBackUpFirst),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    if (stuck.isNotEmpty) ...[
+                      MoveFirstButton(stuck, isMain: true),
+                    ],
+                    for (final (i, b) in buttons.indexed)
+                      if ((b.act != ChangeAct.warnOthers || !declines) &&
+                          (b.act != ChangeAct.approve ||
+                              !movesNow(stuck) ||
+                              isAllSeen)) ...[
+                        if (i > 0 || stuck.isNotEmpty)
+                          const SizedBox(height: AppSpacing.xs),
+                        if (b.act == ChangeAct.decline)
+                          SayNoButtons(
+                            decline: _button(c, b, top: false, stuck: stuck),
+                            onWarn: warns ? _warnOthers : null,
+                          )
+                        else
+                          _button(c, b, top: i == 0, stuck: stuck),
+                      ],
+                    if (model.askAgainNote case final note?) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      PageNote(note),
+                    ],
                   ],
-                if (model.askAgainNote case final note?) ...[
-                  const SizedBox(height: AppSpacing.xxs),
-                  PageNote(note),
-                ],
-              ],
+                );
+              },
             ),
       children: [
         const ChangeWatch(),
@@ -1926,6 +1916,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             ],
           ),
         ],
+        if (vault.canSign) SayNoStrip(model.sayNo),
         const SizedBox(height: AppSpacing.md),
       ],
     );

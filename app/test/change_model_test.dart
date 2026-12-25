@@ -118,7 +118,7 @@ void main() {
     expect(approve.stripTitle, 'All the money moves to a new address');
     expect(approve.stripBody, contains(', about 2 days after 2 of 3 approve.'));
     expect(approve.stripBody, isNot(contains('no time to stop')));
-    expect(approve.askAgainNote, isNull);
+    expect(approve.sayNo, isNull);
     expect(approve.tertiary, isNull);
   });
 
@@ -427,19 +427,22 @@ void main() {
       String who = me,
       double moving = 100,
       double left = 0,
-    }) => changePage(
-      _in(
-        change(
-          'a',
-          action: rust.MemberChangeAction.approve,
-          proposer: proposer,
-          approvals: approvals,
-          leftBehind: left,
-          moving: moving,
+    }) {
+      final words = changePage(
+        _in(
+          change(
+            'a',
+            action: rust.MemberChangeAction.approve,
+            proposer: proposer,
+            approvals: approvals,
+            leftBehind: left,
+            moving: moving,
+          ),
+          who: who,
         ),
-        who: who,
-      ),
-    ).askAgainNote;
+      ).sayNo;
+      return words == null ? null : [words.title, ?words.body].join(' ');
+    }
 
     test('counts what is missing and never sends you to who approved', () {
       expect(
@@ -527,51 +530,31 @@ void main() {
     expect(m.primary!.act, ChangeAct.approve);
   });
 
-  test('an ask can wait: Not now keeps quiet until something changes', () {
-    rust.MemberChangeInfo asked({
-      List<String> ready = const [],
-      int? approveBy,
-      String proposer = maya,
-      bool canTakeBack = false,
-    }) => change(
-      'a',
-      action: rust.MemberChangeAction.saveAndBackUp,
-      proposer: proposer,
-      ready: ready,
-      approveBy: approveBy,
-      canTakeBack: canTakeBack,
-    );
-    final far = asked(approveBy: tipHeight + 9000);
-    final page = changePage(_in(far));
-    expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
+  test('an ask offers Decline and Warn, and nothing to put it off', () {
+    ChangePageModel page({String proposer = maya, bool canTakeBack = false}) =>
+        changePage(
+          _in(
+            change(
+              'a',
+              action: rust.MemberChangeAction.saveAndBackUp,
+              proposer: proposer,
+              approveBy: tipHeight + 9000,
+              canTakeBack: canTakeBack,
+            ),
+          ),
+        );
+    expect(page().sayNo, (
+      title: 'Two more approvals move all the money.',
+      body:
+          'If this looks wrong, call Ravi before Maya. Declining only tells the others.',
+    ));
     expect(
-      page.askAgainNote,
-      'Two more approvals move all the money. If this looks wrong, call Ravi before Maya. Declining only tells the others.',
+      [for (final b in page().buttons) b.act],
+      [ChangeAct.backUp, ChangeAct.decline, ChangeAct.warnOthers],
     );
-    expect(
-      [for (final b in page.buttons) b.act],
-      [
-        ChangeAct.backUp,
-        ChangeAct.decline,
-        ChangeAct.warnOthers,
-        ChangeAct.notNow,
-      ],
-    );
-    expect(
-      quietMoment(_in(far)),
-      quietMoment(_in(asked(approveBy: tipHeight + 8900))),
-    );
-    expect(
-      quietMoment(_in(far)),
-      isNot(
-        quietMoment(_in(asked(approveBy: tipHeight + 9000, ready: [maya]))),
-      ),
-    );
-    final last = asked(approveBy: tipHeight + 100);
-    expect(quietMoment(_in(far)), isNot(quietMoment(_in(last))));
-    final mine = changePage(_in(asked(proposer: me, canTakeBack: true)));
+    final mine = page(proposer: me, canTakeBack: true);
     expect(mine.secondary!.act, ChangeAct.takeBack);
-    expect(mine.askAgainNote, isNull);
+    expect(mine.sayNo, isNull);
   });
 
   test('ended: taken back, cancelled and lapsed; they can be hidden', () {

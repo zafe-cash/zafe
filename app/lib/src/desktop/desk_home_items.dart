@@ -160,7 +160,6 @@ extension _DeskItems on _DeskHomeState {
     VaultState vault,
     rust_members.MemberChangeInfo? held,
   ) {
-    final quiet = ref.watch(quietChangesProvider);
     final names = ref.watch(signerNamesProvider);
     final clock = ref.watch(chainClockProvider);
     final items = <DeskItem>[];
@@ -169,7 +168,7 @@ extension _DeskItems on _DeskHomeState {
       if (card == null || c.stage == rust_members.MemberChangeStage.done) {
         continue;
       }
-      final asks = asksNow(card, quiet);
+      final asks = asksNow(card);
       final moves = held?.id == c.id ? c.movesAtHeight : null;
       final by = moves ?? c.approveByHeight;
       final who = c.proposer == vault.myKeyHex

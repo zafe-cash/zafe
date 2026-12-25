@@ -37,7 +37,6 @@ import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
 import 'unapproved_spend.dart';
 import '../../providers/proposals_provider.dart';
-import '../../providers/quiet_changes_provider.dart';
 import '../../providers/received_provider.dart';
 import '../../providers/sent_before_provider.dart';
 import '../../providers/tor_provider.dart';
@@ -232,7 +231,6 @@ class HomeView extends ConsumerWidget {
     final movedZat = moved != null && moved.movingZat > BigInt.zero
         ? moved.movingZat
         : null;
-    final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
       ...inProgress(
         proposals.items,
@@ -242,7 +240,7 @@ class HomeView extends ConsumerWidget {
       ),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
-            when !asksNow(card, quietChanges) &&
+            when !asksNow(card) &&
                 c.stage != rust_members.MemberChangeStage.done)
           ProgressItem(
             key: 'change:${card.id}',

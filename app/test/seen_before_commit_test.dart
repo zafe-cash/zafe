@@ -386,6 +386,22 @@ void main() {
     await loadAppFonts();
   });
 
+  testWidgets('See the rest stands in for Approve and leave it behind', (
+    tester,
+  ) async {
+    await _open(tester, _page('moving old money first'));
+    final leave = find.textContaining('and leave 2 ');
+    expect(_tappable(ActionButton.seeRest), findsOneWidget);
+    expect(leave, findsNothing);
+    for (var i = 0; i < 20 && leave.evaluate().isEmpty; i++) {
+      await tester.tap(_tappable(ActionButton.seeRest));
+      await tester.pumpAndSettle();
+    }
+    expect(leave, findsOneWidget);
+    expect(find.text('Move it first'), findsOneWidget);
+    expect(find.text(ActionButton.seeRest), findsNothing);
+  });
+
   for (final page in _pages) {
     for (final (size, scale) in _sizes) {
       final at = '${size.width.toInt()}x${size.height.toInt()} at $scale';

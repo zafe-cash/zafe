@@ -21,7 +21,6 @@ enum ChangeAct {
   removeVault,
   decline,
   warnOthers,
-  notNow,
 }
 
 class ChangeStep {
@@ -67,6 +66,7 @@ class ChangePageModel {
     this.tertiary,
     this.ask,
     this.askAgainNote,
+    this.sayNo,
     this.showsStrip = true,
     this.cardTitle,
     this.cardDetail,
@@ -93,6 +93,7 @@ class ChangePageModel {
   final ChangeButton? tertiary;
   final ChangeAct? ask;
   final String? askAgainNote;
+  final SayNoWords? sayNo;
 
   List<ChangeButton> get buttons => [
     ?primary,
@@ -156,29 +157,6 @@ String payAgainLine(ChangeInput input) {
   return at == null || input.clock == null || input.clock!.reached(at)
       ? 'You can pay again in a few minutes.'
       : 'You can pay again from ${input.clock!.day(at)}.';
-}
-
-const _aDayOfBlocks = 24 * 3600 ~/ kBlockSeconds;
-
-bool _lastDay(ChangeInput input) {
-  final by = input.change.approveByHeight;
-  final clock = input.clock;
-  return by != null && clock != null && by - clock.height <= _aDayOfBlocks;
-}
-
-String quietMoment(ChangeInput input) {
-  final c = input.change;
-  return [
-    c.id,
-    c.stage.name,
-    c.action.name,
-    c.blockers.isEmpty ? 'clear' : 'blocked',
-    joinersToCompare(c).length,
-    c.ready.length,
-    c.approvals.length,
-    c.declined.length,
-    _lastDay(input) ? 'last' : 'open',
-  ].join(':');
 }
 
 bool changeOpen(rust.MemberChangeInfo c) =>
@@ -421,7 +399,7 @@ bool canObject(ChangeInput input) {
       c.action != rust.MemberChangeAction.nothing;
 }
 
-String howToSayNo(ChangeInput input) {
+SayNoWords? howToSayNo(ChangeInput input) {
   final c = input.change;
   final what = c.movingZat == BigInt.zero
       ? 'the signers'
@@ -429,7 +407,7 @@ String howToSayNo(ChangeInput input) {
       ? 'the money'
       : 'all the money';
   final verb = c.movingZat == BigInt.zero ? 'change' : 'move';
-  return objectionNote(
+  return sayNoWords(
     threshold: c.oldThreshold,
     members: [...c.staying, ...c.leaving],
     approvals: c.approvals,
@@ -864,12 +842,6 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
       title = 'Nothing to do here';
       body = 'Another change of signers was approved.';
   }
-  final putsOff =
-      takeBack == null &&
-      !declinedByMe(input) &&
-      (primary?.act == ChangeAct.compareWords ||
-          primary?.act == ChangeAct.backUp ||
-          primary?.act == ChangeAct.approve);
   final stalled = !c.lateCoinsCanFollow && (blocked || again);
   if (again) {
     final called = c.stage == rust.MemberChangeStage.calledOff;
@@ -913,9 +885,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     note: stalled ? kStallNote : null,
     steps: steps,
     primary: primary,
-    secondary:
-        takeBack ??
-        (putsOff ? const ChangeButton(ChangeAct.notNow, 'Not now') : null),
+    secondary: takeBack,
     decline: canDecline(input)
         ? const ChangeButton(ChangeAct.decline, kDecline)
         : null,
@@ -923,7 +893,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
         ? const ChangeButton(ChangeAct.warnOthers, kWarnOthers, quiet: true)
         : null,
     ask: primary?.act,
-    askAgainNote: canObject(input) ? howToSayNo(input) : null,
+    sayNo: canObject(input) ? howToSayNo(input) : null,
   );
 }
 
@@ -933,10 +903,8 @@ class ChangeCard {
     required this.title,
     required this.detail,
     required this.needsMe,
-    required this.moment,
     this.follows = false,
   });
-  final String moment;
   final bool follows;
   final String id;
   final String title;
@@ -956,7 +924,6 @@ ChangeCard? changeCard(ChangeInput input) {
         model.ask != null &&
         model.ask != ChangeAct.showInvite &&
         (model.ask == ChangeAct.follow || !declinedByMe(input)),
-    moment: quietMoment(input),
     follows: model.ask == ChangeAct.follow,
   );
 }

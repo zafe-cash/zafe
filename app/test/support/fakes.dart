@@ -41,7 +41,6 @@ import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
-import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -728,14 +727,6 @@ class FakeSeen extends SeenCancels {
   Future<void> markSeen(String proposalId) async {
     state = {...state, proposalId};
   }
-}
-
-class FakeQuiet extends QuietChanges {
-  FakeQuiet([this.quiet = const {}]);
-  final Set<String> quiet;
-
-  @override
-  Set<String> build() => quiet;
 }
 
 class FakePrice extends ZecPriceNotifier {

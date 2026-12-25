@@ -25,7 +25,6 @@ class ActionButton extends StatefulWidget {
     this.size = AppButtonSize.large,
     this.enabled = true,
     this.afterSeen = false,
-    this.otherShowsRest = false,
   });
 
   final String label;
@@ -44,7 +43,6 @@ class ActionButton extends StatefulWidget {
   final AppButtonSize size;
   final bool enabled;
   final bool afterSeen;
-  final bool otherShowsRest;
 
   static const seeRest = 'See the rest';
 
@@ -126,13 +124,12 @@ class _ActionButtonState extends State<ActionButton>
         !gate.allSeen &&
         widget.enabled &&
         _phase == _Phase.idle;
-    final icon = !rest || widget.otherShowsRest
+    final icon = !rest
         ? widget.icon
         : gate.restIsAbove
         ? null
         : AppIcons.arrowDown;
-    final waitsForRest = rest && widget.otherShowsRest;
-    final label = rest && !waitsForRest
+    final label = rest
         ? ActionButton.seeRest
         : done
         ? widget.doneLabel!
@@ -171,7 +168,7 @@ class _ActionButtonState extends State<ActionButton>
                         ScaleTransition(scale: a, child: child),
                     child: KeyedSubtree(key: ValueKey(_phase), child: leading),
                   ),
-            onPressed: !widget.enabled || waitsForRest
+            onPressed: !widget.enabled
                 ? null
                 : _phase == _Phase.idle
                 ? _run

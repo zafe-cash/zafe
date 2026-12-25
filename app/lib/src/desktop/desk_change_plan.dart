@@ -60,24 +60,25 @@ extension _DeskPlan on _ChangePlanState {
           tone: SeatTone.joins,
         ),
     ];
+    final proposing = DeskActionButton(
+      label: propose,
+      kind: stuck.isEmpty ? DeskButtonKind.primary : DeskButtonKind.secondary,
+      doneLabel: 'Proposed',
+      enabled: preview != null && !blocked,
+      afterSeen: true,
+      onPressed: () => _propose(k),
+      onDone: onDone,
+    );
     return DeskDocumentPage(
       crumb: 'Signers',
       bar: n < 2
           ? null
           : DeskBarRow(
               actions: [
-                DeskActionButton(
-                  label: propose,
-                  kind: stuck.isEmpty
-                      ? DeskButtonKind.primary
-                      : DeskButtonKind.secondary,
-                  doneLabel: 'Proposed',
-                  enabled: preview != null && !blocked,
-                  afterSeen: true,
-                  otherShowsRest: movesNow(stuck),
-                  onPressed: () => _propose(k),
-                  onDone: onDone,
-                ),
+                if (movesNow(stuck))
+                  DeskOnceSeen(child: proposing)
+                else
+                  proposing,
                 if (stuck.isNotEmpty) MoveFirstButton(stuck, isMain: true),
               ],
             ),

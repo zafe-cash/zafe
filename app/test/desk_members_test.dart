@@ -465,6 +465,8 @@ void main() {
       'Switch to the new address',
       'Tell them',
       'Not now',
+      'Decline',
+      'Warn the others',
       'See the rest',
       'Add a signer',
       'Link a computer',
@@ -493,6 +495,63 @@ void main() {
         }
       }
     }
+  });
+
+  desk('Decline takes the place of Not now, beside Warn the others', (
+    tester,
+  ) async {
+    for (final c in [changeApprove, changeBackup]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(changes: [c]),
+        path: _change,
+      );
+      expect(find.text('Not now'), findsNothing);
+      final decline = tester.getCenter(find.text('Decline'));
+      final warn = tester.getCenter(find.text('Warn the others'));
+      expect(decline.dx, lessThan(warn.dx));
+    }
+  });
+
+  desk('a plan is proposed only once its last fact was in view', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      size: const Size(940, 560),
+      overrides: signersWith(preview: previewWith(waitSecs: twoDays)),
+      path: '/signers/change?join=1',
+    );
+    expect(find.text('See the rest'), findsOneWidget);
+    await press(tester, 'See the rest');
+    expect(find.text('See the rest'), findsNothing);
+    expect(find.text('Propose and invite'), findsOneWidget);
+  });
+
+  desk('a linked computer stops asking once the phone declined', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(
+        vault: LinkedVaultState(),
+        changes: [
+          watched(
+            change(
+              'c1',
+              proposer: maya,
+              action: MemberChangeAction.approve,
+              ready: [me, maya],
+              approvals: [maya],
+              declined: [me],
+            ),
+          ),
+        ],
+      ),
+      path: _change,
+    );
+    expect(find.text('You declined'), findsOneWidget);
+    expect(find.textContaining('on your phone'), findsNothing);
   });
 
   desk('a linked computer says what to do on the phone', (tester) async {

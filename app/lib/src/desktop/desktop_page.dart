@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/layout/mobile/seen_gate.dart' show MustSee;
+import '../core/layout/mobile/seen_gate.dart' show SeenGate, MustSee;
 import '../core/theme/app_theme.dart';
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
@@ -308,6 +308,14 @@ class DeskBarNote extends StatelessWidget {
   );
 }
 
+class DeskOnceSeen extends StatelessWidget {
+  const DeskOnceSeen({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 class DeskBarRow extends StatelessWidget {
   const DeskBarRow({
     super.key,
@@ -349,12 +357,16 @@ class DeskBarRow extends StatelessWidget {
                 ),
             ],
           );
+    final isAllSeen = SeenGate.allSeenIn(context);
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 12,
       runSpacing: 8,
-      children: actions,
+      children: [
+        for (final action in actions)
+          if (action is! DeskOnceSeen || isAllSeen) action,
+      ],
     );
     return LayoutBuilder(
       builder: (context, box) {

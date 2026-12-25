@@ -727,9 +727,7 @@ void main() {
     expect(shown, contains('You can pay again'));
   });
 
-  testWidgets('Not now logs nothing and Home keeps the request in reach', (
-    tester,
-  ) async {
+  testWidgets('going back logs nothing and Home keeps asking', (tester) async {
     final c = change(
       'c1',
       proposer: maya,
@@ -739,13 +737,13 @@ void main() {
     expect(shownText(tester), contains('Needs you'));
     await tester.tap(find.text('Review'));
     await settleTaps(tester);
-    await tester.tap(find.text('Not now'));
+    expect(find.text('Not now'), findsNothing);
+    await tester.binding.handlePopRoute();
     await settleTaps(tester);
     expect(calls, isEmpty);
     final shown = shownText(tester);
-    expect(shown, isNot(contains('Needs you')));
-    expect(shown, contains('In progress'));
-    await tester.tap(find.text('Save your new backup'));
+    expect(shown, contains('Needs you'));
+    await tester.tap(find.text('Review'));
     await settleTaps(tester);
     expect(find.text('Back up now'), findsOneWidget);
   });

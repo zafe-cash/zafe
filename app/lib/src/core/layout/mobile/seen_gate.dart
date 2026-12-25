@@ -13,6 +13,9 @@ class SeenGate extends StatefulWidget {
   static SeenGateState? watch(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_SeenScope>()?.gate;
 
+  static bool allSeenIn(BuildContext context) =>
+      watch(context)?.allSeen ?? true;
+
   static SeenGateState? read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_SeenScope>()?.gate;
 

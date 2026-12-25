@@ -86,7 +86,9 @@ DeclinedWords? declinedWords({
   );
 }
 
-String objectionNote({
+typedef SayNoWords = ({String title, String? body});
+
+SayNoWords? sayNoWords({
   required int threshold,
   required Iterable<String> members,
   required Iterable<String> approvals,
@@ -100,7 +102,7 @@ String objectionNote({
   bool canGoWrong = true,
 }) {
   final left = threshold - approvals.length;
-  if (left <= 0) return '';
+  if (left <= 0) return null;
   final others = whoCanStillApprove(
     members: members,
     approvals: approvals,
@@ -114,15 +116,18 @@ String objectionNote({
     approvals: approvals,
     me: me,
   );
-  return [
-    moreApprovals(left, one: one, many: many),
+  final rest = [
     if (needsMe) kNotWithoutYou,
     if (canGoWrong && proposer != me && others.isNotEmpty)
       callFirst([
         for (final key in others) nameOf(key),
       ], proposer: nameOf(proposer)),
     if (canDecline && !needsMe) kDeclineStopsNothing,
-  ].join(' ');
+  ];
+  return (
+    title: moreApprovals(left, one: one, many: many),
+    body: rest.isEmpty ? null : rest.join(' '),
+  );
 }
 
 String warnAbout(String what, {required String vaultName}) =>

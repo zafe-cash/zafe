@@ -53,6 +53,27 @@ class SayNoButtons extends StatelessWidget {
   }
 }
 
+class SayNoStrip extends StatelessWidget {
+  const SayNoStrip(this.words, {super.key});
+  final SayNoWords? words;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = this.words;
+    if (words == null) return const SizedBox.shrink();
+    final (:title, :body) = words;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: MustSee(
+        what: words,
+        child: isDesktopPlatform
+            ? DeskNext(title, body: body, icon: DeskIcons.signers, lifted: true)
+            : InfoStrip(title, body: body, icon: AppIcons.users),
+      ),
+    );
+  }
+}
+
 class DeclinedCard extends StatelessWidget {
   const DeclinedCard(this.words, {super.key});
   final DeclinedWords? words;

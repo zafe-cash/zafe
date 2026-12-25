@@ -95,6 +95,14 @@ void main() {
       limit('10-turn-off', policyNow(), path: '$edit?off=1'),
       changing('11-asked-raise', raise),
       changing(
+        '11b-declined',
+        limitChange('p9', policy: policyOf(200), declined: [ravi]),
+      ),
+      changing(
+        '11c-you-declined',
+        limitChange('p10', policy: policyOf(200), declined: [me]),
+      ),
+      changing(
         '12-asked-lower',
         limitChange('p4', policy: policyOf(20), waits: false),
       ),

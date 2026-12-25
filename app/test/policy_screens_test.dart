@@ -220,8 +220,9 @@ void main() {
     expect(shown, contains('Ends if 2 of 3 haven\'t approved by'));
     expect(
       shown,
-      contains(
-        'One more approval raises the limit. If this looks wrong, call Ravi before Maya.',
+      allOf(
+        contains('One more approval raises the limit.'),
+        contains('If this looks wrong, call Ravi before Maya.'),
       ),
     );
     expect(find.text('Warn the others'), findsOneWidget);
