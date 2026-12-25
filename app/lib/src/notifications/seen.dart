@@ -11,6 +11,11 @@ bool appInView(Ref ref) =>
     WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
     !ref.read(appLockedProvider);
 
+final isLookingProvider = Provider<bool Function()>(
+  (ref) =>
+      () => appInView(ref),
+);
+
 void markSeen(Ref ref, String vaultId, VaultFacts facts) {
   if (appInView(ref)) unawaited(recordSeen(vaultId, facts));
 }

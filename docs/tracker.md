@@ -87,6 +87,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).
+- [x] A computer notifies about its open vault when the window is behind others, minimised or locked
+      (2026-12-25). Not run on a real Windows, macOS or Linux desktop.
+- [ ] A linked computer never notifies: the background check reads only vaults this device signs for.
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a

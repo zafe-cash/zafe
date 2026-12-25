@@ -687,8 +687,8 @@ void main() {
     expect(notices.length, greaterThan(40));
     for (final n in notices) {
       final text = '${n.locked.title} ${n.locked.body}';
-      expect(shownText(n, isPhone: true), n.locked);
-      expect(shownText(n, isPhone: false), n.full);
+      expect(shownText(n, onLockedScreen: true), n.locked);
+      expect(shownText(n, onLockedScreen: false), n.full);
       for (final secret in [
         'Grants',
         'Maya',

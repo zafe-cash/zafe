@@ -656,6 +656,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Notifications** (`notifications/notices.dart`, pure; table: `ui3/DESIGN.md` 5.8): a new event is a
   step of an item there, with a test, never a `show` call elsewhere. Phones post only `Notice.locked`: no
   amount, payee, person or vault. Seen means in view and unlocked (`seen.dart`).
+- **Notifications on a computer** (`DesktopWindow.check`, every 2 min): the open vault is skipped only while the
+  person looks at it (lifecycle `resumed`, window focused, unlocked: `isLookingProvider`); while Zafe is locked
+  the text is the phone's lock-screen one.
 - **Due payments go out from any sync**; the 15-minute check is the only timer, no alarm (`spec.md`,
   "Sending when the delay ends"). Keep the vault's first read, which syncs, ahead of everything else.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.
