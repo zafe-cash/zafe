@@ -19,6 +19,7 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
+import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/sent_before_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
@@ -427,7 +428,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     return showCancelConfirm(
       context,
       confirmLabel: p == null ? 'Cancel payment' : cancelLabel(p),
-      about: p == null ? null : namedPayment(p),
+      about: p == null ? null : namedPayment(p, hide: _hidesAmount(p)),
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
@@ -438,9 +439,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     );
   }
 
+  bool _hidesAmount(rust.ProposalInfo p) =>
+      ref.read(privacyModeProvider) && paymentReviewed(p);
+
   UnlockAct? get _named {
     final p = ref.read(proposalsProvider).byId(widget.id);
-    return p == null ? null : namedPayment(p);
+    return p == null ? null : namedPayment(p, hide: _hidesAmount(p));
   }
 
   Future<bool> _askTakeBack() => showCancelConfirm(
@@ -490,7 +494,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ref,
             reason: '$action this payment',
             action: action,
-            act: _actOf((p, {required clock}) => cancelAct(p, action: action)),
+            act: _actOf(
+              (p, {required clock}) =>
+                  cancelAct(p, action: action, hide: _hidesAmount(p)),
+            ),
           )) {
         return false;
       }

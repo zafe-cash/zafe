@@ -569,33 +569,43 @@ class _DeskField extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
               children: [
                 Text(label, style: DesktopType.body.copyWith(color: d.muted)),
-                const Spacer(),
-                for (final (text, tap) in chips) ...[
-                  const SizedBox(width: 6),
-                  DeskHover(
-                    semanticsLabel: text,
-                    onTap: tap,
-                    builder: (context, hover) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: hover && tap != null ? d.line : d.surfaceSunk,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        text,
-                        style: DesktopType.bodyMedium.copyWith(
-                          color: d.inkSecondary,
+                if (chips.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final (text, tap) in chips)
+                        DeskHover(
+                          semanticsLabel: text,
+                          onTap: tap,
+                          builder: (context, hover) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: hover && tap != null
+                                  ? d.line
+                                  : d.surfaceSunk,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              text,
+                              style: DesktopType.bodyMedium.copyWith(
+                                color: d.inkSecondary,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
-                ],
                 if (trailing != null)
                   Text(
                     trailing!,

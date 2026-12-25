@@ -25,6 +25,7 @@ Future<void> openPage(
   rust.PolicyInfo? policy,
   rust.ReviewInfo? review,
   double textScale = 1,
+  bool hideAmounts = false,
 }) => pumpDesk(
   tester,
   path: path,
@@ -35,6 +36,7 @@ Future<void> openPage(
     asksPassword: asksPassword,
     policy: policy,
     review: review,
+    hideAmounts: hideAmounts,
   ),
 );
 
@@ -188,6 +190,32 @@ void main() {
     await tester.tap(find.text('Cancel for everyone').last);
     await settleDesk(tester);
     expect(calls, containsAllInOrder(['unlock', 'cancel w']));
+  });
+
+  desk('the address tools of New payment fit at twice the text size', (
+    tester,
+  ) async {
+    await openPage(tester, [], sentTwo, path: '/send', textScale: 2);
+    expect(find.text('Paid before'), findsOneWidget);
+    expect(find.text('Import CSV'), findsOneWidget);
+    expect(tester.getRect(find.text('Import CSV')).right, lessThan(900));
+    expect(tester.takeException(), isNull);
+  });
+
+  desk('with amounts hidden, the cancel question names the payment without its '
+      'amount', (tester) async {
+    await openPage(tester, [], [waiting], hideAmounts: true);
+    await tester.tap(find.text('Cancel for everyone'));
+    await settleDesk(tester);
+    final asked = find.byType(DeskConfirm);
+    expect(
+      find.descendant(of: asked, matching: find.textContaining('80.00')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: asked, matching: find.textContaining('Q1 grants')),
+      findsOneWidget,
+    );
   });
 
   desk('Cancel on Home asks once before anything is cancelled', (tester) async {

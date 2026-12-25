@@ -78,7 +78,7 @@ class _DeskLimitWaiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DeskDocumentPage(
-    crumb: kLimitTitle,
+    crumb: DeskLocation.of(context)?.place.label ?? 'Settings',
     child: hasError
         ? const DeskNext(kLimitNotLoaded, icon: DeskIcons.warn, lifted: true)
         : const Padding(

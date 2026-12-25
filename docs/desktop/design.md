@@ -104,7 +104,7 @@ ours:
    fallback.
 4. **Home** (replaced 2026-12-25): the vault itself, wall to wall. The door fills the scene on
    deep teal; on it the balance, then **one thing that matters now** as a raised card, the rest
-   as one-line rows under it (the soonest first, at most three before **See all**), and recent
+   as one-line rows under it (the soonest first, at most three before **See all** at 940 × 560, more in a taller window), and recent
    activity, New payment and Receive at the foot. A request says who asks, how much and by
    when; a wait shows the time dial and Cancel for everyone; nothing to do says so. Wider
    windows give the art and the margins, never the column (580 px).

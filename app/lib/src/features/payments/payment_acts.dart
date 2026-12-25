@@ -14,9 +14,10 @@ UnlockAct paymentAct(
   required String title,
   List<(String, String)> facts = const [],
   String? line,
+  bool hide = false,
 }) => UnlockAct(
   title: title,
-  amount: p.payments.isEmpty
+  amount: hide || p.payments.isEmpty
       ? null
       : ZecAmount.fromZatoshi(p.totalZat).receipt.amountText,
   address: p.payments.length == 1 ? p.payments.first.address : null,
@@ -54,7 +55,9 @@ UnlockAct approveAct(rust.ProposalInfo p, {required ChainClock? clock}) =>
       title: 'Approve this payment',
       facts: [('Goes out', goesOutIfApproved(p, clock))],
       line: paymentWaits(p)
-          ? kAnyCanCancel
+          ? p.oneMemberCancels
+                ? kAnyCanCancel
+                : null
           : p.approvals.length + 1 < p.threshold
           ? kApprovalStands
           : kNoUndo,
@@ -67,18 +70,23 @@ UnlockAct sendAct(rust.ProposalInfo p, {required ChainClock? clock}) =>
       facts: const [('Goes out', kNow)],
     );
 
-UnlockAct cancelAct(rust.ProposalInfo p, {required String action}) =>
-    paymentAct(
-      p,
-      title: '$action this payment',
-      facts: [
-        if (p.approvals.length < p.threshold)
-          ('Approvals', '${p.approvals.length} of ${p.threshold}'),
-      ],
-    );
-
-UnlockAct namedPayment(rust.ProposalInfo p) => paymentAct(
+UnlockAct cancelAct(
+  rust.ProposalInfo p, {
+  required String action,
+  bool hide = false,
+}) => paymentAct(
   p,
+  hide: hide,
+  title: '$action this payment',
+  facts: [
+    if (p.approvals.length < p.threshold)
+      ('Approvals', '${p.approvals.length} of ${p.threshold}'),
+  ],
+);
+
+UnlockAct namedPayment(rust.ProposalInfo p, {bool hide = false}) => paymentAct(
+  p,
+  hide: hide,
   title: '',
   facts: [
     if (p.payments.length == 1 && p.payments.single.memo.isNotEmpty)
