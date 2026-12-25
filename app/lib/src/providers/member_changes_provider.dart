@@ -101,7 +101,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
-    if (source == null || vault.isLinked) return;
+    if (source == null) return;
     if (_running) {
       _again = true;
       return _settled?.future;

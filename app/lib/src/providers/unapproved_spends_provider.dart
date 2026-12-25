@@ -34,7 +34,7 @@ class UnapprovedSpendsNotifier
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
-    final source = vault.canSign ? vault.source : null;
+    final source = vault.source;
     if (source == null) return;
     bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     if (_loading) {

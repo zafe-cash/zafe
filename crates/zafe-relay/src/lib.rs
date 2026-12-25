@@ -1214,8 +1214,9 @@ async fn notes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     let who = &req.signer.sig_pk;
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
-    member(&db, &req.payload.mailbox, who)?.ok_or(RelayError::Forbidden)?;
-    relay.touch(&db, &req.payload.mailbox, &mb, who)?;
+    if read_access(&relay, &db, &req.payload.mailbox, who)?.keeps_alive() {
+        relay.touch(&db, &req.payload.mailbox, &mb, who)?;
+    }
     let mut stored = db.prepare_cached(
         "SELECT note FROM notes JOIN members
          ON members.mailbox = notes.mailbox AND members.sig_pk = notes.member

@@ -59,9 +59,11 @@ Future<VaultLog> loadLinkedVaultLog({
 Future<Uint8List> followLinkedMove({
   required List<int> seeds,
   required List<int> view,
+  required String lightwalletdUrl,
 }) => RustLib.instance.api.crateApiLinkedFollowLinkedMove(
   seeds: seeds,
   view: view,
+  lightwalletdUrl: lightwalletdUrl,
 );
 
 Future<void> sendDraft({

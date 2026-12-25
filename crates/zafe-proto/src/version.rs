@@ -20,9 +20,10 @@ pub const MOVE_LINK: u16 = 1;
 pub const DESKTOP_SECRETS: u16 = 1;
 pub const LINK_CODE: u16 = 1;
 pub const LINK_MESSAGE: u16 = 1;
-pub const VIEW_MATERIAL: u16 = 2;
+pub const VIEW_MATERIAL: u16 = 3;
 pub const UPDATE_FEED: u16 = 1;
 pub const LINK_PENDING: u16 = 1;
+pub const LINK_READER: u16 = 1;
 pub const SAFETY_REVEAL: u16 = 1;
 pub const SETUP_MESSAGE: u16 = 1;
 pub const SETUP_LOG_KEY: u16 = 1;
@@ -59,6 +60,7 @@ pub enum Format {
     ViewMaterial,
     UpdateFeed,
     LinkPending,
+    LinkReader,
     SafetyReveal,
     SetupMessage,
     SetupLogKey,
@@ -97,6 +99,7 @@ impl Format {
             Format::ViewMaterial => VIEW_MATERIAL,
             Format::UpdateFeed => UPDATE_FEED,
             Format::LinkPending => LINK_PENDING,
+            Format::LinkReader => LINK_READER,
             Format::SafetyReveal => SAFETY_REVEAL,
             Format::SetupMessage => SETUP_MESSAGE,
             Format::SetupLogKey => SETUP_LOG_KEY,
@@ -135,6 +138,7 @@ impl Format {
             Format::ViewMaterial => "view material",
             Format::UpdateFeed => "update feed",
             Format::LinkPending => "pending computer link",
+            Format::LinkReader => "linked computer key",
             Format::SafetyReveal => "safety reveal",
             Format::SetupMessage => "setup message",
             Format::SetupLogKey => "setup log key",

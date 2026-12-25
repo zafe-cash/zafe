@@ -51,7 +51,7 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
 
     vault_log::set_my_name(seeds.clone(), bytes.clone(), "Alice".into()).unwrap();
     assert_eq!(
-        kind(vault_ops::vault_address(member())),
+        kind(vault_ops::vault_address(member(), nobody())),
         ZafeErrorKind::BackupFirst
     );
     vault_log::attest_backup(seeds.clone(), bytes.clone()).unwrap();
@@ -60,17 +60,17 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
     assert_eq!(log.shared_names[0].name, "Alice");
     assert_eq!(log.backed_up, vec![hex::encode(ids[0].public().sig_pk)]);
     assert!(log.updated_material.is_none());
-    let address = vault_ops::vault_address(member()).unwrap();
+    let address = vault_ops::vault_address(member(), nobody()).unwrap();
     assert_eq!(address, material.descriptor.vault().unwrap().address());
-    assert!(payments::check_address("regtest".into(), address).is_public);
+    assert!(payments::check_address("regtest".into(), address.clone()).is_public);
 
     assert_eq!(
-        kind(vault_ops::vault_address(linked())),
-        ZafeErrorKind::NotAvailableYet
+        vault_ops::vault_address(linked(), nobody()).unwrap(),
+        address
     );
     assert_eq!(
         kind(vault_ops::list_proposals(linked(), nobody())),
-        ZafeErrorKind::NotAvailableYet
+        ZafeErrorKind::Network
     );
     assert_eq!(
         kind(vault_ops::vault_balance(member(), nobody())),

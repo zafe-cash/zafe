@@ -259,8 +259,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     } finally {
       if (view == null) {
         unawaited(ref.read(relayMoveProvider.notifier).refresh());
-        ref.read(memberChangesProvider.notifier).refreshSoon();
       }
+      ref.read(memberChangesProvider.notifier).refreshSoon();
     }
   }
 

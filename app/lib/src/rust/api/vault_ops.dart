@@ -9,11 +9,17 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `balance_in`, `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `seat`, `secs`, `starts_at`, `strongest`
+// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `overview`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
-Future<String> vaultAddress({required VaultSource source}) =>
-    RustLib.instance.api.crateApiVaultOpsVaultAddress(source: source);
+Future<String> vaultAddress({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsVaultAddress(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
 Future<Balance> vaultBalance({
   required VaultSource source,

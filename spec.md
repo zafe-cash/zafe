@@ -435,7 +435,7 @@ m = max(k, n − k + 1) current members have signed the same target, so those le
 old one. Design: [docs/relay-move.md](docs/relay-move.md).
 
 **Linked computers.** A member can link a computer that sees the vault and can't sign. The server lets it
-read and never write.
+read, the members' notes too, and never write.
 
 **Network.** With Tor on, nothing connects directly. There is no telemetry.
 

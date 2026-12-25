@@ -22,6 +22,7 @@ pub struct ViewMaterial {
     pub log_key: [u8; 32],
     pub relay: ViewRelay,
     pub owner: IdentityPublic,
+    pub before: Option<Box<ViewMaterial>>,
 }
 
 impl core::fmt::Debug for ViewMaterial {
@@ -42,6 +43,10 @@ impl ViewMaterial {
         let view: Self = version::decode(Format::ViewMaterial, bytes)?;
         version::check(Format::Descriptor, view.descriptor.version)?;
         Ok(view)
+    }
+
+    pub fn earlier(&self) -> Vec<&ViewMaterial> {
+        std::iter::successors(self.before.as_deref(), |view| view.before.as_deref()).collect()
     }
 
     pub fn ids(&self) -> VaultIds {

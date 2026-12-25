@@ -5,7 +5,7 @@ use zafe_proto::{
 };
 
 use super::{
-    ack, hello_mac_ok, key_nonce, material_context, read, send, words, LinkCode, LinkError,
+    ack, hello_mac_ok, key_nonce, material_context, read, send, words, Inbox, LinkCode, LinkError,
     LinkMessage, MaterialBody, CODE_LIFETIME_SECS,
 };
 use crate::{
@@ -249,7 +249,7 @@ pub async fn await_material(
     let body: MaterialBody =
         postcard::from_bytes(&zeroize::Zeroizing::new(body)).map_err(|_| bad("malformed"))?;
     let view = ViewMaterial::from_bytes(&body.view)?;
-    if view.ids() != pinned.ids || view.owner != pinned.member {
+    if view.ids() != pinned.ids || view.owner != pinned.member || view.before.is_some() {
         return Err(bad("another vault or another phone"));
     }
     if !link.code.listens_on(&view.relay.url) {
@@ -285,7 +285,7 @@ pub async fn abandon(
     Ok(())
 }
 
-fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
+pub(super) fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
     match relay.log_cache() {
         Some(_) => Ok(()),
         None => Err(NodeError::Protocol(
@@ -294,7 +294,7 @@ fn needs_copy(relay: &RelayClient) -> Result<(), NodeError> {
     }
 }
 
-fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> {
+pub(super) fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> {
     if state.descriptor != view.descriptor {
         return Err(NodeError::Protocol(
             "the vault log belongs to another vault".into(),
@@ -315,30 +315,34 @@ fn check_view(view: &ViewMaterial, state: &VaultState) -> Result<(), NodeError> 
     Ok(())
 }
 
-struct MovedNotice {
-    cursor: u64,
+pub(super) struct MovedNotice {
     url: String,
     label: MailboxId,
 }
 
-async fn moved_notice(
-    relay: &RelayClient,
-    me: &Identity,
-    view: &ViewMaterial,
-) -> Result<Option<MovedNotice>, NodeError> {
-    let inbox = read(relay, me, view.label(), &view.owner).await?;
-    Ok(inbox.messages.iter().rev().find_map(|r| match &r.message {
+fn moved_notice(inbox: &Inbox, view: &ViewMaterial) -> Option<MovedNotice> {
+    inbox.messages.iter().rev().find_map(|r| match &r.message {
         LinkMessage::Moved { to, label } => {
             let url = crate::moves::normalize_relay_url(to)?;
             let here = crate::moves::normalize_relay_url(&view.relay.url);
             (here.as_deref() != Some(url.as_str()) || *label != view.label()).then(|| MovedNotice {
-                cursor: r.cursor,
                 url: url.trim_end_matches('/').to_owned(),
                 label: *label,
             })
         }
         _ => None,
-    }))
+    })
+}
+
+pub(super) fn next_views(inbox: &Inbox) -> impl Iterator<Item = &[u8]> {
+    inbox
+        .messages
+        .iter()
+        .rev()
+        .filter_map(|r| match &r.message {
+            LinkMessage::NextVault { sealed } => Some(sealed.as_slice()),
+            _ => None,
+        })
 }
 
 pub async fn follow_moved(
@@ -347,9 +351,8 @@ pub async fn follow_moved(
     view: &ViewMaterial,
 ) -> Result<ViewMaterial, NodeError> {
     needs_copy(relay)?;
-    let notice = moved_notice(relay, me, view)
-        .await?
-        .ok_or_else(|| NodeError::Protocol("the phone sent no move notice".into()))?;
+    let inbox = read(relay, me, view.label(), &view.owner).await?;
+    let notice = moved_notice(&inbox, view).ok_or(LinkError::NothingToFollow)?;
     let next = ViewMaterial {
         relay: crate::view::ViewRelay {
             url: notice.url.clone(),
@@ -370,7 +373,6 @@ pub async fn follow_moved(
         ));
     }
     check_view(&next, &state)?;
-    ack(relay, me, view.label(), &[notice.cursor]).await?;
     Ok(next)
 }
 
@@ -380,11 +382,15 @@ pub async fn load_view(
     view: &ViewMaterial,
 ) -> Result<(Chain, VaultState), NodeError> {
     needs_copy(relay)?;
-    if let Some(notice) = moved_notice(relay, me, view).await? {
+    let inbox = read(relay, me, view.label(), &view.owner).await?;
+    if let Some(notice) = moved_notice(&inbox, view) {
         return Err(LinkError::Moved {
             to: crate::moves::relay_host(&notice.url),
         }
         .into());
+    }
+    if next_views(&inbox).next().is_some() {
+        return Err(LinkError::NewMembers.into());
     }
     let (chain, state) = load_log(relay, me, view.ids(), &view.log_key()).await?;
     check_view(view, &state)?;
@@ -396,7 +402,39 @@ pub async fn unlink(
     me: &Identity,
     view: &ViewMaterial,
 ) -> Result<(), NodeError> {
-    Ok(relay
-        .revoke_reader(me, view.label(), me.public().sig_pk)
-        .await?)
+    let mut first_error = let_go(relay, me, view.label()).await.err();
+    match relay.mailboxes(me).await {
+        Ok(labels) => {
+            for label in labels {
+                if let Err(error) = let_go(relay, me, label).await {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        Err(error) => {
+            first_error.get_or_insert(error);
+        }
+    }
+    let is_elsewhere =
+        |before: &&ViewMaterial| !super::same_relay(&before.relay.url, relay.base_url());
+    for before in view.earlier().into_iter().filter(is_elsewhere) {
+        let there = relay.at(&before.relay.url);
+        if let Err(error) = let_go(&there, me, before.label()).await {
+            tracing::debug!("unlinking in an earlier mailbox: {error}");
+        }
+    }
+    first_error.map_or(Ok(()), |error| Err(error.into()))
+}
+
+async fn let_go(
+    relay: &RelayClient,
+    me: &Identity,
+    label: MailboxId,
+) -> Result<(), RelayClientError> {
+    match relay.revoke_reader(me, label, me.public().sig_pk).await {
+        Err(RelayClientError::ReaderRevoked | RelayClientError::Status { status: 403, .. }) => {
+            Ok(())
+        }
+        other => other,
+    }
 }

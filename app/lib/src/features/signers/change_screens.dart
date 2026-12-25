@@ -1224,12 +1224,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final input = changeInputOf(ref, c);
     final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
-    final me = ref.watch(vaultProvider).myKeyHex;
+    final vault = ref.watch(vaultProvider);
+    final me = vault.myKeyHex;
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
     final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final buttons = [
-      for (final b in model.buttons)
-        if (!quiet || b.act != ChangeAct.notNow) b,
+      if (vault.canSign)
+        for (final b in model.buttons)
+          if (!quiet || b.act != ChangeAct.notNow) b,
     ];
     return ZafeScreen(
       title: 'Signer change',

@@ -92,7 +92,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Spending limit: one dishonest member could finish two honest members' open payments at once (2026-12-23,
       proven by a test). Now only one of them can go out. The app must say "propose it again" for the other.
 - [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the
-      cancel without a `Cancel` entry (a linked computer too, once those work). The core tells it apart
+      cancel without a `Cancel` entry (a linked computer's thief too). The core tells it apart
       (`nobody_asked_to_cancel`); the app still has to show it as an alert.
 - [x] A waiting payment not approved within its 24 hours is refused by every Zafe app (`NotApprovedInTime`), but other
       software can still finish it until it expires. The same goes for one taken back or
@@ -102,7 +102,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       stages with the old words until the new screens are built.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
-- [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
+- [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
+      change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, and the
+      rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Left: a run of the
+      desktop app with a phone, screens for a member change, the height check and silence on the computer, and the
+      user docs page `/docs/phone-and-computer`
+      (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
+- [ ] A computer whose server died before the phone told it of a move isn't in the phone's list, and the phone
+      tries to tell it at each refresh. Show it as unreachable, with Unlink.
+- [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
+      ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
 - [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
       phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.

@@ -9,9 +9,10 @@ use std::{
     },
 };
 
-use common::relay_vault::vault_at;
+use common::relay_vault::{start_relay_holding, vault_at, HeldGrants};
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
+    link::{computer, phone},
     log_cache::LogCache,
     moves::{MoveLink, MoveMessage, MoveTarget},
     node::{
@@ -208,6 +209,7 @@ async fn a_move_with_the_old_relay_alive() {
         &w.ids[1],
         &w.material[1],
         &w.material(1),
+        &w.dir.path().join("pc-before").join("phone"),
     )
     .await
     .unwrap();
@@ -218,6 +220,7 @@ async fn a_move_with_the_old_relay_alive() {
         &w.ids[1],
         &w.material[1],
         &w.material(1),
+        &w.dir.path().join("pc-before").join("phone"),
     )
     .await
     .unwrap();
@@ -237,6 +240,10 @@ async fn a_move_with_the_old_relay_alive() {
         .await
         .unwrap();
     assert_eq!(followed.relay.url, new);
+    let again = zafe_core::link::computer::follow_moved(&pc, pc_me, &pc_view)
+        .await
+        .expect("the notice waits until the app saved the new view");
+    assert_eq!(again.relay, followed.relay);
     assert_eq!(followed.relay.label, started.target.label);
     let (_, read) =
         zafe_core::link::computer::load_view(&pc.at(&followed.relay.url), pc_me, &followed)
@@ -776,4 +783,78 @@ async fn a_straggler_that_never_read_the_notice_cannot_fork_the_old_relay() {
 fn a_cancel_outlives_its_move_on_the_relay() {
     const _: () =
         assert!(zafe_relay::DELIVERY_RETENTION_SECS > zafe_core::moves::MOVE_LIFETIME_SECS);
+}
+
+#[tokio::test]
+async fn an_unlink_while_the_phone_tells_of_a_server_move_holds() {
+    let w = world(2, 3, 31).await;
+    let state = w.dir.path().join("pc").join("phone");
+    let (pc, link, view) = linking::link_a_computer(
+        &w.old(1),
+        &w.ids[1],
+        &w.material(1),
+        &w.dir.path().join("pc"),
+    )
+    .await;
+    let held = Arc::new(HeldGrants::default());
+    let new = start_relay_holding(Relay::new(), held.clone()).await;
+    let started = w.move_to(0, new.base_url()).await.unwrap();
+    assert!(w.follow(1, &started.link).await.unwrap().switched);
+    held.is_on.store(true, Ordering::SeqCst);
+    let (me, here, material, before) = (&w.ids[1], w.here(1), w.material(1), w.old(1));
+    let reader = link.identity().public().sig_pk;
+    let unlink = async {
+        held.asked.notified().await;
+        let unlinked = phone::unlink(&here, me, &material, &reader, &state).await;
+        held.let_go.notify_one();
+        unlinked
+    };
+    let tell = phone::notify_readers_moved(&before, &here, me, &w.material[1], &material, &state);
+    let (_, unlinked) = tokio::join!(tell, unlink);
+    let listed = phone::linked(&here, me, &material).await.unwrap();
+    assert!(
+        listed.iter().all(|reader| reader.revoked),
+        "unlinked, and let in on the new server"
+    );
+    unlinked.unwrap();
+    assert!(computer::follow_moved(&pc, link.identity(), &view)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn a_link_left_open_before_a_server_move_ends_with_the_move() {
+    let w = world(2, 3, 32).await;
+    let state = w.dir.path().join("phone");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let left = computer::PendingLink::new(&w.old, now, &mut StdRng::seed_from_u64(33)).unwrap();
+    let before = w.material(1);
+    phone::grant(&w.old(1), &w.ids[1], &before, left.code(), &state, now)
+        .await
+        .unwrap();
+    let new = serve(Relay::new()).await;
+    let started = w.move_to(0, &new).await.unwrap();
+    assert!(w.follow(1, &started.link).await.unwrap().switched);
+    phone::notify_readers_moved(
+        &w.old(1),
+        &w.here(1),
+        &w.ids[1],
+        &before,
+        &w.material(1),
+        &state,
+    )
+    .await
+    .unwrap();
+    let there = phone::linked(&w.old(1), &w.ids[1], &before).await.unwrap();
+    assert!(there.iter().all(|reader| reader.revoked));
+    let settled = phone::settle_pending(&w.here(1), &w.ids[1], &w.material(1), &state, &[])
+        .await
+        .unwrap();
+    assert_eq!(settled, 1);
+    assert!(phone::pending_grants(&state, &w.ids[1], &w.material(1))
+        .unwrap()
+        .is_empty());
 }

@@ -13,6 +13,7 @@ use crate::{
 pub mod computer;
 pub mod draft;
 pub mod phone;
+pub mod watch;
 
 pub const CODE_PREFIX: &str = "zafe-link-v";
 pub const CODE_LIFETIME_SECS: u64 = 120;
@@ -24,6 +25,7 @@ const WORDS_PERSONAL: &[u8; 16] = b"Zafe_LinkWords__";
 const NONCE_KEY_PERSONAL: &[u8; 16] = b"Zafe_LinkNonceK_";
 const NONCE_PERSONAL: &[u8; 16] = b"Zafe_LinkNonce__";
 const MATERIAL_CONTEXT: &[u8] = b"Zafe link view material v1";
+const NEXT_CONTEXT: &[u8] = b"Zafe link next vault v1";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum LinkError {
@@ -45,6 +47,10 @@ pub enum LinkError {
     BadDraft,
     #[error("the vault moved to {to}: the phone links this computer again there")]
     Moved { to: String },
+    #[error("the vault has new members: open Zafe on the phone, then follow it here")]
+    NewMembers,
+    #[error("the phone hasn't sent the vault's next address yet")]
+    NothingToFollow,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,7 +184,20 @@ pub fn material_context(
     member: &IdentityPublic,
     ids: VaultIds,
 ) -> Vec<u8> {
-    let mut out = MATERIAL_CONTEXT.to_vec();
+    sealing_context(MATERIAL_CONTEXT, reader, member, ids)
+}
+
+pub fn next_context(reader: &IdentityPublic, member: &IdentityPublic, old: VaultIds) -> Vec<u8> {
+    sealing_context(NEXT_CONTEXT, reader, member, old)
+}
+
+fn sealing_context(
+    label: &[u8],
+    reader: &IdentityPublic,
+    member: &IdentityPublic,
+    ids: VaultIds,
+) -> Vec<u8> {
+    let mut out = label.to_vec();
     out.extend_from_slice(&reader.fingerprint());
     out.extend_from_slice(&member.fingerprint());
     out.extend_from_slice(&ids.vault);
@@ -212,6 +231,9 @@ pub enum LinkMessage {
         to: String,
         label: MailboxId,
     },
+    NextVault {
+        sealed: Vec<u8>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -224,7 +246,7 @@ impl LinkMessage {
     pub fn kind(&self) -> Kind {
         match self {
             LinkMessage::Hello { .. } | LinkMessage::Key { .. } => Kind::LinkHello,
-            LinkMessage::Material { .. } => Kind::LinkMaterial,
+            LinkMessage::Material { .. } | LinkMessage::NextVault { .. } => Kind::LinkMaterial,
             LinkMessage::Sync { .. } | LinkMessage::Moved { .. } => Kind::LinkSync,
             LinkMessage::Draft { .. } => Kind::Draft,
         }

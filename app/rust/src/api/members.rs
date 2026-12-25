@@ -8,6 +8,7 @@ use zafe_core::{
     join::{self, JoinInvite, JoinProgress},
     node,
     overview::{self, ChangeAction, ChangeView, JoinerStage},
+    reading::Reading,
     relay_client::RelayClient,
 };
 
@@ -16,7 +17,7 @@ use super::{
     names::SignerName,
     vault::{identity, material, runtime, vault_relay, SpendingPolicy},
     vault_log::claims_worth_showing,
-    vault_ops::VaultSource,
+    vault_ops::{VaultSource, Viewing},
 };
 use crate::desk::Seat;
 
@@ -251,7 +252,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
 }
 
 fn seat(source: &VaultSource) -> Result<Seat, ZafeError> {
-    source.member_seat()
+    source.acting_seat()
 }
 
 fn late_info(late: LateCoins) -> LateCoinsInfo {
@@ -353,6 +354,12 @@ pub fn member_changes(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<MemberChangeInfo>, ZafeError> {
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| {
+            let views = overview::changes_watched(seen)?;
+            Ok(views.into_iter().map(member_change_info).collect())
+        });
+    }
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
         if let Err(error) = desk.sync(&mut OsRng).await {
             eprintln!("tending member changes: {error}");
@@ -479,13 +486,16 @@ pub fn payments_at_the_old_address(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<String>, ZafeError> {
-    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
-        Ok(desk
-            .waiting_before()
+    let ids = |seen: &Reading| -> Vec<String> {
+        seen.waiting_before()
             .iter()
             .map(|(payment, _)| payment.live.id.to_string())
-            .collect())
-    })
+            .collect()
+    };
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| Ok(ids(seen)));
+    }
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
 }
 
 pub fn take_back_member_change(
@@ -526,6 +536,11 @@ pub fn late_coins(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<LateCoinsInfo>, ZafeError> {
+    if let Viewing::Linked(seat) = source.viewing()? {
+        return seat.read(&lightwalletd_url, |seen| {
+            Ok(seen.late_coins()?.into_iter().map(late_info).collect())
+        });
+    }
     seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
         Ok(desk.late_coins()?.into_iter().map(late_info).collect())
     })

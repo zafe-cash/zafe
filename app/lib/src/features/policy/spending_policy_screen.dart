@@ -265,7 +265,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
     if (now == null) {
       return ZafeScreen(
         title: 'Spending limit',
-        bottom: busy
+        bottom: busy || !vault.canSign
             ? null
             : AppButton(
                 expand: true,
@@ -302,7 +302,7 @@ class SpendingPolicyScreen extends ConsumerWidget {
     }
     return ZafeScreen(
       title: 'Spending limit',
-      bottom: undo != null
+      bottom: undo != null || !vault.canSign
           ? null
           : nextHeight != null
           ? Column(
@@ -782,7 +782,7 @@ class PolicyChangeScreen extends ConsumerWidget {
       );
     }
     final keeps = policy.nextHeight != null && now != null && c.policy == now;
-    final canApprove = changeOpen(c) && !c.approvedByMe;
+    final canApprove = vault.canSign && changeOpen(c) && !c.approvedByMe;
     return ZafeScreen(
       title: 'Limit change',
       commits: true,

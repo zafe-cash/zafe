@@ -153,7 +153,7 @@ either. The ones that lose money when broken:
   Regtest is exempt (`NotChecked`).
 - **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
   history error (once), a big drop in height, and once a day; the copy isn't written when `Ahead`.
-- **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
+- **One member's entry may block the others only while it is real**: `Reading::is_worth_waiting_for` (possible,
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
@@ -240,7 +240,8 @@ syncs (which also sends what is approved and due) and `recent_overview` reuses i
 shows is decided in `zafe_core::overview`, not in the bridge or Dart. `last_seen` rebuilds
 the same overview from the phone's log copy and chain copy, with no network: the app shows it at launch and
 offline, dated by the last sync, and never signs from it (`payments::last_seen` ends in an `Overview`). State files live in
-`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
+`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer
+reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultSource::acting_seat`).
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`
@@ -271,6 +272,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
+  Linked computers (2026-12-25): `VIEW_MATERIAL` 3 (`before`), new `LINK_READER` 1, and `NextVault` appended to
+  `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
@@ -289,16 +292,17 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
 - **Linked computers** (`docs/desktop/research-multidevice.md` §2d; `link`, `view`,
   `zafe_relay::readers`): a reader key granted by one member (`/v1/reader/grant`, signed by
   the member, charged to it), at most 2 active per member (409 `TOO_MANY_READERS`). It reads
-  the log, waits, members, info, `/v1/mailboxes` and its own inbox, and sends only to its
+  the log, waits, members, info, notes, `/v1/mailboxes` and its own inbox, and sends only to its
   member (and the member only to its own readers; `Recipient::All` skips them). Never:
-  append, reseed, push, grant. Readers never `touch` (`Access::keeps_alive`);
+  append, leave a note, reseed, push, grant. Readers never `touch` (`Access::keeps_alive`);
   their own `last_seen_day` moves once a day and `prune` drops them after 90 days unseen. A
   revoke (the member or the reader) leaves a tombstone answering `READER_REVOKED` (at most 8
   per member) and takes the reader's inbox, **its own sends** and its seq with their
   counters (as does prune), so churning readers can't fill a vault; a reader's
   sends count against its member's half (`charged_sender`). A grant never moves a key to another member or revives a
   tombstone. The computer holds `ViewMaterial` only (no key, no create token),
-  and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). It
+  and `view.rs`, `link/computer.rs` and `link/watch.rs` never name `VaultMaterial`, a seed or
+  `Desk` (`tests/link.rs`). It
   accepts material only after its own Words match (`Pinned::words_match`), refuses a
   second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
   **The words take the computer's nonce** (in its signed `Key`, keyed from its seeds and the
@@ -312,8 +316,26 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   re-grants on the new relay and tells each reader through the old one
   (`phone::notify_readers_moved`, `LinkMessage::Moved`), and the computer switches only on
   its person's tap, after the new log's `VaultMoved` checks (`computer::follow_moved`).
+- **Linked computers on ZIP 48 vaults** (`docs/desktop/linking-bonsai.md`; `reading.rs`,
+  `link/watch.rs`): `Reading` is everything a vault shows without a key; `Desk` derefs to it and
+  adds what acts. A computer opens only a `Reading`, never syncs or sends. Put a new read on
+  `Reading`, a new act on `Desk`. Once its own chain shows a member change mined it stops showing
+  the address and drafting; 30 deep it is `NewMembers` (`LinkedVaultChanged`) or `OwnerLeft`.
+  It follows only a view from its pinned phone that matches the change in **its own** old log
+  (description, log key hash, mailbox, server) and its own chain. The phone sends that view
+  (`NextVault`) sealed to the ML-KEM key kept at linking (`LINK_READER`), never one the server
+  names. That kept key is the phone's own record: a member change or a server move takes along
+  only computers that have one and unlinks the rest; unlink deletes it before asking the server, so a
+  server that forgets an unlink can't bring a computer back. Unlink covers the earlier mailboxes too.
+  While the log holds a member change with k approvals an address needs a reading made for that question
+  (`address_by`); the chain copy never answers then. `vault_address` takes the Zcash server for that, and the
+  app shows no address while `linkProblemProvider` holds a problem. Telling tries every step and looks for the kept key again after each grant.
+  A computer keeps the same height line and chain copy rules as a phone (`Reading::open`): the line is taken
+  along at Follow (`Computer.earlier_files`), and an address, `follow` and "has moved" need `Clock::is_sure`.
+  It reads the members' notes (`contact::listen`; the one route added for readers) and never leaves one.
+  The app writes `movedFrom` before the material and clears it only for the material it told of.
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
-  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
+  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` and `linked_seat.rs` never name `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never
   `material`. **One gate, `canSign`** (the active vault holds `material`, never "is desktop").
   The phone keeps its own record of computers it linked (`LinkRecords`, written pending

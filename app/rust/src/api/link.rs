@@ -182,6 +182,7 @@ fn reader_key(hex_key: &str) -> Result<[u8; 32], ZafeError> {
 }
 
 pub fn unlink_computer(
+    state_dir: String,
     seeds: Vec<u8>,
     material: Vec<u8>,
     reader_hex: String,
@@ -190,7 +191,8 @@ pub fn unlink_computer(
     let m = self::material(&material)?;
     let reader = reader_key(&reader_hex)?;
     let relay = vault_relay(&m);
-    match runtime().block_on(phone::unlink(&relay, &me, &m, &reader)) {
+    let dir = Path::new(&state_dir);
+    match runtime().block_on(phone::unlink(&relay, &me, &m, &reader, dir)) {
         Ok(()) | Err(NodeError::Relay(RelayClientError::ReaderRevoked)) => Ok(()),
         Err(e) => Err(e.into()),
     }
@@ -282,6 +284,7 @@ pub fn link_draft_lifetime_secs() -> u64 {
 }
 
 pub fn notify_readers_moved(
+    state_dir: String,
     seeds: Vec<u8>,
     old_material: Vec<u8>,
     new_material: Vec<u8>,
@@ -291,5 +294,13 @@ pub fn notify_readers_moved(
     let to = self::material(&new_material)?;
     let old = vault_relay(&from);
     let new = vault_relay(&to);
-    Ok(runtime().block_on(phone::notify_readers_moved(&old, &new, &me, &from, &to))? as u32)
+    let told = runtime().block_on(phone::notify_readers_moved(
+        &old,
+        &new,
+        &me,
+        &from,
+        &to,
+        Path::new(&state_dir),
+    ))?;
+    Ok(told as u32)
 }

@@ -170,7 +170,7 @@ async fn main() -> Result<()> {
             Box::pin(pay::run(cmd, &home, &relay, &cli.server, &mut rng)).await?;
         }
         Command::Restore { passphrase, backup } => pay::restore(&home, &backup, &passphrase)?,
-        Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay)).await?,
+        Command::Link(cmd) => Box::pin(link::run(cmd, &home, &relay, &cli.server)).await?,
         Command::Members(cmd) => {
             Box::pin(members::run(cmd, &home, &relay, &cli.server, &mut rng)).await?;
         }
@@ -408,6 +408,7 @@ async fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> R
                 &home.identity()?,
                 &material,
                 &next,
+                &home.0,
             )
             .await
         }

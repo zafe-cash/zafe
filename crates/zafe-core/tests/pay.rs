@@ -3,7 +3,7 @@ pub mod common;
 use std::sync::Arc;
 
 use common::{
-    chain::{TestChain, NOW, START, ZEC},
+    chain::{chain_like, TestChain, NOW, START, ZEC},
     regtest_terms,
     relay_vault::{start_relay_with, vault_with},
 };
@@ -1804,19 +1804,6 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
     }
     assert_eq!(world.members[2].balance().await, (50 * ZEC, 0, 50 * ZEC));
     world.members[2].pay(2 * ZEC).await.unwrap();
-}
-
-fn chain_like(real: &TestChain) -> TestChain {
-    let copy = TestChain::new();
-    let (height, mined) = {
-        let node = real.0.lock().unwrap();
-        (node.height, node.mined.clone())
-    };
-    copy.set(|node| {
-        node.height = height;
-        node.mined = mined;
-    });
-    copy
 }
 
 async fn push_ahead(member: &mut Member, liar: &TestChain, reads: u32) {

@@ -24,7 +24,7 @@ use crate::api::{
 
 const RECENT: Duration = Duration::from_secs(30);
 
-type Key = ([u8; 16], [u8; 32]);
+pub(crate) type Key = ([u8; 16], [u8; 32]);
 type Turns = HashMap<Key, Arc<tokio::sync::Mutex<()>>>;
 type Seen = HashMap<Key, (Instant, Arc<Overview>)>;
 
@@ -40,7 +40,7 @@ pub(crate) fn configure(vaults_dir: PathBuf) {
     *locked(&VAULTS_DIR) = Some(vaults_dir);
 }
 
-fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
+pub(crate) fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
     locked(&TURNS)
         .get_or_insert_with(HashMap::new)
         .entry(key)
@@ -48,24 +48,60 @@ fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
         .clone()
 }
 
-fn remember(key: Key, overview: Arc<Overview>) {
+pub(crate) fn remember(key: Key, overview: Arc<Overview>) {
     locked(&SEEN)
         .get_or_insert_with(HashMap::new)
         .insert(key, (Instant::now(), overview));
 }
 
-fn forget(key: &Key) {
+pub(crate) fn forget(key: &Key) {
     if let Some(seen) = locked(&SEEN).as_mut() {
         seen.remove(key);
     }
 }
 
-fn recent(key: &Key) -> Option<Arc<Overview>> {
+pub(crate) fn recent(key: &Key) -> Option<Arc<Overview>> {
     locked(&SEEN)
         .as_ref()?
         .get(key)
         .filter(|(at, _)| at.elapsed() < RECENT)
         .map(|(_, overview)| overview.clone())
+}
+
+pub(crate) fn files_dir((vault_id, holder): &Key) -> Result<PathBuf, ZafeError> {
+    Ok(locked(&VAULTS_DIR)
+        .as_ref()
+        .ok_or_else(|| ZafeError::new(ZafeErrorKind::Other, "no place for the vault's files"))?
+        .join(hex::encode(vault_id))
+        .join("state")
+        .join(hex::encode(holder)))
+}
+
+pub(crate) fn compare_heights(
+    key: Key,
+    network: &str,
+    files: &VaultFiles,
+    lightwalletd_url: &str,
+    second_url: &str,
+) -> Result<u32, ZafeError> {
+    runtime().block_on(async {
+        let turn = turn(key);
+        let _turn = turn.lock().await;
+        forget(&key);
+        let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
+        let mut second = Lightwalletd::connect_pooled(second_url, network).await?;
+        let now = now_on(network, &mut server).await?;
+        Ok(confirm_height(&mut server, &mut second, files, now).await?)
+    })
+}
+
+pub(crate) async fn now_on(network: &str, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
+    if network == "regtest" {
+        return Ok(server.tip().await?.tip.time_secs);
+    }
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,25 +124,16 @@ impl Seat {
         let me = identity(seeds)?;
         let material = material(bytes)?;
         let vault_id = material.descriptor.vault_id;
-        let dir = locked(&VAULTS_DIR)
-            .as_ref()
-            .ok_or_else(|| ZafeError::new(ZafeErrorKind::Other, "no place for the vault's files"))?
-            .join(hex::encode(vault_id))
-            .join("state")
-            .join(hex::encode(me.public().sig_pk));
-        let earlier = material.before.as_ref().and_then(|before| {
-            let before_id = before.descriptor.vault_id;
-            let dir = locked(&VAULTS_DIR)
-                .as_ref()?
-                .join(hex::encode(before_id))
-                .join("state")
-                .join(hex::encode(me.public().sig_pk));
-            Some(VaultFiles::new(dir, FileKey::derive(seeds, &before_id)))
-        });
+        let holder = me.public().sig_pk;
+        let files_of = |id: [u8; 16]| {
+            files_dir(&(id, holder)).map(|dir| VaultFiles::new(dir, FileKey::derive(seeds, &id)))
+        };
+        let before = material.before.as_ref();
+        let earlier = before.map(|before| files_of(before.descriptor.vault_id));
         Ok(Self {
-            key: (vault_id, me.public().sig_pk),
-            files: VaultFiles::new(dir, FileKey::derive(seeds, &vault_id)),
-            earlier,
+            key: (vault_id, holder),
+            files: files_of(vault_id)?,
+            earlier: earlier.transpose()?,
             me,
             material,
         })
@@ -125,25 +152,8 @@ impl Seat {
         lightwalletd_url: &str,
         second_url: &str,
     ) -> Result<u32, ZafeError> {
-        runtime().block_on(async {
-            let turn = turn(self.key);
-            let _turn = turn.lock().await;
-            forget(&self.key);
-            let network = &self.material.descriptor.network;
-            let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
-            let mut second = Lightwalletd::connect_pooled(second_url, network).await?;
-            let now = self.now(&mut server).await?;
-            Ok(confirm_height(&mut server, &mut second, &self.files, now).await?)
-        })
-    }
-
-    async fn now(&self, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
-        if self.material.descriptor.network == "regtest" {
-            return Ok(server.tip().await?.tip.time_secs);
-        }
-        Ok(SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs()))
+        let network = &self.material.descriptor.network;
+        compare_heights(self.key, network, &self.files, lightwalletd_url, second_url)
     }
 
     pub fn at_desk<T>(
@@ -166,7 +176,7 @@ impl Seat {
             forget(&self.key);
             let network = &self.material.descriptor.network;
             let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
-            let now = self.now(&mut server).await?;
+            let now = now_on(network, &mut server).await?;
             let relay = vault_relay(&self.material);
             if let Some(earlier) = &self.earlier {
                 self.files.take_clock_of(earlier)?;

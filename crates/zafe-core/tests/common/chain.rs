@@ -4,6 +4,7 @@ use zafe_bonsai::{
     approve::{approve, finish},
     chain::{Chain, Tip},
     check::{Intent, View},
+    history::{read_history, HistoryError, Mined},
     keys::MemberSeed,
     payment::{propose_payment, Coin, Payee, Timing},
     rules::RuleBook,
@@ -37,6 +38,32 @@ pub struct Node {
     pub tip_lag: u32,
     pub later_secs: u64,
     pub tip_lead: u32,
+    pub told_apart: Vec<Vault>,
+}
+
+impl Node {
+    fn concerns(&self, address: &str) -> Vec<bool> {
+        let Some(vault) = self.told_apart.iter().find(|v| v.address() == address) else {
+            return vec![true; self.mined.len()];
+        };
+        let mut related: Vec<Mined> = Vec::new();
+        self.mined
+            .iter()
+            .map(|(height, bytes)| {
+                related.push(Mined {
+                    height: *height,
+                    bytes: bytes.clone(),
+                });
+                match read_history(&[vault], &related) {
+                    Err(HistoryError::Unrelated(_)) => {
+                        related.pop();
+                        false
+                    }
+                    read => read.is_ok(),
+                }
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -100,6 +127,19 @@ impl TestChain {
         }
         self.mine(1);
     }
+}
+
+pub fn chain_like(real: &TestChain) -> TestChain {
+    let twin = TestChain::new();
+    let (height, mined) = {
+        let node = real.0.lock().unwrap();
+        (node.height, node.mined.clone())
+    };
+    twin.set(|node| {
+        node.height = height;
+        node.mined = mined;
+    });
+    twin
 }
 
 fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
@@ -186,17 +226,20 @@ impl ChainServer for TestChain {
 
     async fn transactions(
         &mut self,
-        _: &str,
+        address: &str,
         from: u32,
         to: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
         let node = self.0.lock().unwrap();
+        let concerns = node.concerns(address);
         Ok(node
             .mined
             .iter()
             .enumerate()
             .filter(|(position, (height, _))| {
-                !node.hides.contains(position) && (from..=to).contains(height)
+                concerns[*position]
+                    && !node.hides.contains(position)
+                    && (from..=to).contains(height)
             })
             .map(|(_, (height, bytes))| (u64::from(*height) + node.shift, bytes.clone()))
             .collect())

@@ -317,6 +317,7 @@ abstract class RustLibApi extends BaseApi {
   Future<Uint8List> crateApiLinkedFollowLinkedMove({
     required List<int> seeds,
     required List<int> view,
+    required String lightwalletdUrl,
   });
 
   Future<Uint8List?> crateApiMembersFollowMemberChange({
@@ -500,6 +501,7 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<int> crateApiLinkNotifyReadersMoved({
+    required String stateDir,
     required List<int> seeds,
     required List<int> oldMaterial,
     required List<int> newMaterial,
@@ -758,6 +760,7 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiLinkUnlinkComputer({
+    required String stateDir,
     required List<int> seeds,
     required List<int> material,
     required String readerHex,
@@ -770,7 +773,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiUpdateUpdateChecksEnabled();
 
-  Future<String> crateApiVaultOpsVaultAddress({required VaultSource source});
+  Future<String> crateApiVaultOpsVaultAddress({
+    required VaultSource source,
+    required String lightwalletdUrl,
+  });
 
   Future<Balance> crateApiVaultOpsVaultBalance({
     required VaultSource source,
@@ -2327,6 +2333,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<Uint8List> crateApiLinkedFollowLinkedMove({
     required List<int> seeds,
     required List<int> view,
+    required String lightwalletdUrl,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2334,6 +2341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(view, serializer);
+          sse_encode_String(lightwalletdUrl, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2346,7 +2354,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkedFollowLinkedMoveConstMeta,
-        argValues: [seeds, view],
+        argValues: [seeds, view, lightwalletdUrl],
         apiImpl: this,
       ),
     );
@@ -2355,7 +2363,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLinkedFollowLinkedMoveConstMeta =>
       const TaskConstMeta(
         debugName: "follow_linked_move",
-        argNames: ["seeds", "view"],
+        argNames: ["seeds", "view", "lightwalletdUrl"],
       );
 
   @override
@@ -3619,6 +3627,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<int> crateApiLinkNotifyReadersMoved({
+    required String stateDir,
     required List<int> seeds,
     required List<int> oldMaterial,
     required List<int> newMaterial,
@@ -3627,6 +3636,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(stateDir, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(oldMaterial, serializer);
           sse_encode_list_prim_u_8_loose(newMaterial, serializer);
@@ -3642,7 +3652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkNotifyReadersMovedConstMeta,
-        argValues: [seeds, oldMaterial, newMaterial],
+        argValues: [stateDir, seeds, oldMaterial, newMaterial],
         apiImpl: this,
       ),
     );
@@ -3651,7 +3661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLinkNotifyReadersMovedConstMeta =>
       const TaskConstMeta(
         debugName: "notify_readers_moved",
-        argNames: ["seeds", "oldMaterial", "newMaterial"],
+        argNames: ["stateDir", "seeds", "oldMaterial", "newMaterial"],
       );
 
   @override
@@ -5397,6 +5407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateApiLinkUnlinkComputer({
+    required String stateDir,
     required List<int> seeds,
     required List<int> material,
     required String readerHex,
@@ -5405,6 +5416,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(stateDir, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_list_prim_u_8_loose(material, serializer);
           sse_encode_String(readerHex, serializer);
@@ -5420,7 +5432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiLinkUnlinkComputerConstMeta,
-        argValues: [seeds, material, readerHex],
+        argValues: [stateDir, seeds, material, readerHex],
         apiImpl: this,
       ),
     );
@@ -5428,7 +5440,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiLinkUnlinkComputerConstMeta => const TaskConstMeta(
     debugName: "unlink_computer",
-    argNames: ["seeds", "material", "readerHex"],
+    argNames: ["stateDir", "seeds", "material", "readerHex"],
   );
 
   @override
@@ -5494,12 +5506,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "update_checks_enabled", argNames: []);
 
   @override
-  Future<String> crateApiVaultOpsVaultAddress({required VaultSource source}) {
+  Future<String> crateApiVaultOpsVaultAddress({
+    required VaultSource source,
+    required String lightwalletdUrl,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_vault_source(source, serializer);
+          sse_encode_String(lightwalletdUrl, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5512,14 +5528,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsVaultAddressConstMeta,
-        argValues: [source],
+        argValues: [source, lightwalletdUrl],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiVaultOpsVaultAddressConstMeta =>
-      const TaskConstMeta(debugName: "vault_address", argNames: ["source"]);
+      const TaskConstMeta(
+        debugName: "vault_address",
+        argNames: ["source", "lightwalletdUrl"],
+      );
 
   @override
   Future<Balance> crateApiVaultOpsVaultBalance({

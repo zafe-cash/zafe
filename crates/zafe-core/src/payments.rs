@@ -17,13 +17,13 @@ use zafe_bonsai::{
     vault::Vault,
     Pczt, TxId,
 };
-use zafe_proto::{Chain, Identity};
+use zafe_proto::{Chain, Identity, MailboxId};
 use zcash_protocol::memo::MemoBytes;
 
 use crate::{
     chain_access::{
-        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, NoServer,
-        ReadyPayment, SendError, VaultFiles,
+        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, ReadyPayment,
+        SendError, VaultFiles,
     },
     changes::{ChangeStatus, InTheWay},
     contact::keep_in_touch,
@@ -31,10 +31,11 @@ use crate::{
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
     overview::Overview,
+    reading::{Asked, OwnKey, Past, Reading, Viewer},
     relay_client::RelayClient,
-    state_dir,
     vault::{
-        LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, VaultEvent, VaultState,
+        LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, VaultDescriptor,
+        VaultEvent, VaultState,
     },
     zrng::zrng,
 };
@@ -390,26 +391,26 @@ impl Facts {
     fn check(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         pczt: &[u8],
         purpose: &Purpose,
         replaces: &[TxId],
     ) -> Result<Checked, PayError> {
         let replaces = self.still_replaced(state, replaces);
-        self.with_view(state, seed, purpose, |view, intent| {
+        self.with_view(state, who, purpose, |view, intent| {
             check(view, pczt, intent, &replaces).map_err(PayError::Refused)
         })
     }
 
-    fn check_logged(
+    pub(crate) fn check_logged(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         payment: &LoggedPayment,
     ) -> Result<Checked, PayError> {
         let pczt = &payment.pczt;
         let replaces = &self.still_replaced(state, &payment.replaces);
-        self.with_view(state, seed, &payment.purpose, |view, intent| {
+        self.with_view(state, who, &payment.purpose, |view, intent| {
             let checked = check(view, pczt, intent, replaces).map_err(PayError::Refused)?;
             if let Some(cancel) = &payment.cancel {
                 check_cancel(view, &cancel.pczt, cancels(&payment.live))
@@ -463,7 +464,7 @@ impl Facts {
     fn with_view<T>(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         purpose: &Purpose,
         act: impl FnOnce(&View<'_, ZafeNetwork>, Intent<'_>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
@@ -484,37 +485,37 @@ impl Facts {
         };
         match purpose {
             Purpose::ToOurselves => {
-                self.view_on_any_clock(state, seed, spends, &[], None, |view| act(view, intent))
+                self.view_on_any_clock(state, who, spends, &[], None, |view| act(view, intent))
             }
-            _ => self.view_at(state, seed, spends, |view| act(view, intent)),
+            _ => self.view_at(state, who, spends, |view| act(view, intent)),
         }
     }
 
     pub(crate) fn view_at<T>(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         spends: usize,
         act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
-        self.view_without(state, seed, spends, &[], act)
+        self.view_without(state, who, spends, &[], act)
     }
 
     pub(crate) fn view_without<T>(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         spends: usize,
         ignored: &[TxId],
         act: impl FnOnce(&View<'_, ZafeNetwork>) -> Result<T, PayError>,
     ) -> Result<T, PayError> {
-        self.view_as_of(state, seed, spends, ignored, None, act)
+        self.view_as_of(state, who, spends, ignored, None, act)
     }
 
     pub(crate) fn view_as_of<T>(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         spends: usize,
         ignored: &[TxId],
         as_of: Option<AsOf>,
@@ -523,13 +524,13 @@ impl Facts {
         if self.view.clock == Clock::Ahead {
             return Err(PayError::OffTheClock);
         }
-        self.view_on_any_clock(state, seed, spends, ignored, as_of, act)
+        self.view_on_any_clock(state, who, spends, ignored, as_of, act)
     }
 
     fn view_on_any_clock<T>(
         &self,
         state: &VaultState,
-        seed: &MemberSeed,
+        who: &impl OwnKey,
         spends: usize,
         ignored: &[TxId],
         as_of: Option<AsOf>,
@@ -564,7 +565,7 @@ impl Facts {
             vault: &self.vaults[spends],
             current: self.vault(),
             past: &past,
-            me: own_key(&self.vaults[spends], seed)?,
+            me: who.key_in(&self.vaults[spends])?,
             coins: &coins,
             received: &self.view.history.received,
             nullifiers: &nullifiers,
@@ -630,27 +631,62 @@ fn proof_keys(pczt: &Pczt) -> Option<&'static ProofKeys> {
 }
 
 pub fn vaults_of(material: &VaultMaterial) -> Result<(ZafeNetwork, Vec<Vault>, usize), PayError> {
-    use zcash_protocol::consensus::Parameters;
-    let bad = |error: String| PayError::BadVault(error);
-    let network = ZafeNetwork::from_name(&material.descriptor.network)
-        .ok_or_else(|| bad("unknown network".into()))?;
-    let vaults = material
-        .policies
-        .iter()
-        .map(|policy| Vault::from_policy_bytes(network.network_type(), policy))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| bad(error.to_string()))?;
-    let current = vaults
-        .iter()
-        .position(|vault| vault.policy_hash() == material.descriptor.policy_hash)
-        .ok_or_else(|| bad("the current keys are missing".into()))?;
-    Ok((network, vaults, current))
+    VaultKeys::from(material).vaults()
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct VaultKeys<'a> {
+    pub(crate) descriptor: &'a VaultDescriptor,
+    pub(crate) policies: &'a [Vec<u8>],
+}
+
+impl<'a> From<&'a VaultMaterial> for VaultKeys<'a> {
+    fn from(material: &'a VaultMaterial) -> Self {
+        Self {
+            descriptor: &material.descriptor,
+            policies: &material.policies,
+        }
+    }
+}
+
+impl VaultKeys<'_> {
+    fn vaults(&self) -> Result<(ZafeNetwork, Vec<Vault>, usize), PayError> {
+        use zcash_protocol::consensus::Parameters;
+        let bad = |error: String| PayError::BadVault(error);
+        let network = ZafeNetwork::from_name(&self.descriptor.network)
+            .ok_or_else(|| bad("unknown network".into()))?;
+        let vaults = self
+            .policies
+            .iter()
+            .map(|policy| Vault::from_policy_bytes(network.network_type(), policy))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| bad(error.to_string()))?;
+        let current = vaults
+            .iter()
+            .position(|vault| vault.policy_hash() == self.descriptor.policy_hash)
+            .ok_or_else(|| bad("the current keys are missing".into()))?;
+        Ok((network, vaults, current))
+    }
+
+    fn in_use(&self, next: Vec<Vault>) -> Result<(ZafeNetwork, Vec<Vault>, usize), PayError> {
+        let (network, mut vaults, current) = self.vaults()?;
+        for vault in next {
+            if !vaults.contains(&vault) {
+                vaults.push(vault);
+            }
+        }
+        Ok((network, vaults, current))
+    }
 }
 
 pub fn vault_address(state: &VaultState, me: &Identity) -> Result<String, PayError> {
+    address_for(state, &me.public().sig_pk)
+}
+
+pub(crate) fn address_for(state: &VaultState, member: &[u8; 32]) -> Result<String, PayError> {
     let is_backed_up = state
         .backups
-        .get(&me.public().sig_pk)
+        .get(member)
         .is_some_and(|backup| backup.epoch == state.descriptor.epoch);
     if is_backed_up {
         Ok(state.vault.address())
@@ -669,23 +705,23 @@ pub async fn send_ready<S: ChainServer>(
     files: &VaultFiles,
     now_secs: u64,
 ) -> Result<Vec<Tried>, PayError> {
-    let facts = read_facts(server, material, Vec::new(), files, now_secs).await?;
+    let facts = read_facts(server, material.into(), Vec::new(), files, now_secs).await?;
     send_kept(server, &facts, files).await
 }
 
-async fn read_facts<S: ChainServer>(
+pub(crate) async fn read_facts<S: ChainServer>(
     server: &mut S,
-    material: &VaultMaterial,
+    keys: VaultKeys<'_>,
     next: Vec<Vault>,
     files: &VaultFiles,
     now_secs: u64,
 ) -> Result<Facts, PayError> {
-    let (network, vaults, current) = addresses_in_use(material, next)?;
+    let (network, vaults, current) = keys.in_use(next)?;
     let view = read_chain(
         server,
         network,
         &vaults.iter().collect::<Vec<_>>(),
-        material.descriptor.birthday_height,
+        keys.descriptor.birthday_height,
         files,
         now_secs,
     )
@@ -696,35 +732,34 @@ async fn read_facts<S: ChainServer>(
         current,
         view,
         now_secs,
-        window: material.descriptor.proposal_expiry_blocks,
+        window: keys.descriptor.proposal_expiry_blocks,
         seen_at: files.changes_seen()?,
         moves_seen: files.moves_seen()?,
         cancels_checked: Mutex::default(),
     })
 }
 
-fn facts_from_copy(
-    material: &VaultMaterial,
+pub(crate) fn facts_from_copy(
+    keys: VaultKeys<'_>,
     next: Vec<Vault>,
     files: &VaultFiles,
-    now_secs: u64,
+    now_secs: Option<u64>,
 ) -> Result<Option<Facts>, PayError> {
-    let (network, vaults, current) = addresses_in_use(material, next)?;
-    let view = chain_from_copy(network, &vaults.iter().collect::<Vec<_>>(), files)?;
-    Ok(match view {
-        None => None,
-        Some(view) => Some(Facts {
-            network,
-            vaults,
-            current,
-            view,
-            now_secs,
-            window: material.descriptor.proposal_expiry_blocks,
-            seen_at: files.changes_seen()?,
-            moves_seen: files.moves_seen()?,
-            cancels_checked: Mutex::default(),
-        }),
-    })
+    let (network, vaults, current) = keys.in_use(next)?;
+    let Some(view) = chain_from_copy(network, &vaults.iter().collect::<Vec<_>>(), files)? else {
+        return Ok(None);
+    };
+    Ok(Some(Facts {
+        network,
+        vaults,
+        current,
+        now_secs: now_secs.unwrap_or(view.tip.time_secs),
+        view,
+        window: keys.descriptor.proposal_expiry_blocks,
+        seen_at: files.changes_seen()?,
+        moves_seen: files.moves_seen()?,
+        cancels_checked: Mutex::default(),
+    }))
 }
 
 fn with_kept_cancels(
@@ -841,26 +876,19 @@ pub struct Desk<'a, S> {
     pub(crate) files: &'a VaultFiles,
     pub(crate) seed: MemberSeed,
     pub(crate) log: Chain,
-    pub(crate) state: VaultState,
-    pub(crate) facts: Facts,
-    pub(crate) earlier: Vec<VaultState>,
+    pub(crate) reading: Reading,
     pub(crate) earlier_files: Option<VaultFiles>,
 }
 
-fn addresses_in_use(
-    material: &VaultMaterial,
-    next: Vec<Vault>,
-) -> Result<(ZafeNetwork, Vec<Vault>, usize), PayError> {
-    let (network, mut vaults, current) = vaults_of(material)?;
-    for vault in next {
-        if !vaults.contains(&vault) {
-            vaults.push(vault);
-        }
+impl<S> std::ops::Deref for Desk<'_, S> {
+    type Target = Reading;
+
+    fn deref(&self) -> &Reading {
+        &self.reading
     }
-    Ok((network, vaults, current))
 }
 
-fn next_vaults(state: &VaultState, ids: &[[u8; 32]]) -> Vec<Vault> {
+pub(crate) fn next_vaults(state: &VaultState, ids: &[[u8; 32]]) -> Vec<Vault> {
     state
         .changes
         .iter()
@@ -885,41 +913,22 @@ pub fn last_seen(
     material: &VaultMaterial,
     files: &VaultFiles,
 ) -> Result<Option<Overview>, PayError> {
-    let Some((log, state)) = node::log_from_copy(relay, material)? else {
+    let Some((_, state)) = node::log_from_copy(relay, material)? else {
         return Ok(None);
     };
-    let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
-    let (network, vaults, current) = addresses_in_use(material, next_vaults(&state, &known))?;
-    let Some(view) = chain_from_copy(network, &vaults.iter().collect::<Vec<_>>(), files)? else {
-        return Ok(None);
-    };
-    let facts = Facts {
-        network,
-        vaults,
-        current,
-        now_secs: view.tip.time_secs,
-        view,
-        window: material.descriptor.proposal_expiry_blocks,
-        seen_at: files.changes_seen()?,
-        moves_seen: files.moves_seen()?,
-        cancels_checked: Mutex::default(),
+    let past = Past {
+        states: earlier_states(relay, material),
+        before: before_of(material),
     };
     let state = with_kept_cancels(state, me, files)?;
-    let desk = Desk {
-        no_log: None,
-        earlier: earlier_states(relay, material),
-        earlier_files: None,
-        relay,
-        me,
-        material,
-        server: &mut NoServer,
-        files,
-        seed: member_seed(me),
-        log,
-        state,
-        facts,
-    };
-    Overview::of(&desk).map(Some)
+    Reading::from_copy(material.into(), Viewer::member(me), state, past, files)?
+        .map(|reading| Overview::of(&reading))
+        .transpose()
+}
+
+fn before_of(material: &VaultMaterial) -> Option<MailboxId> {
+    let before = material.before.as_deref()?;
+    Some(before.descriptor.vault_id)
 }
 
 impl<'a, S: ChainServer> Desk<'a, S> {
@@ -932,7 +941,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
         let loaded = Box::pin(node::load_state(relay, me, material)).await?;
-        Self::open_with(relay, me, material, server, files, now_secs, loaded, false).await
+        let asked = Asked {
+            now_secs,
+            chain_copy_will_do: false,
+        };
+        Self::open_with(relay, me, material, server, files, asked, loaded).await
     }
 
     pub async fn open_with_or_without_the_relay(
@@ -943,7 +956,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         files: &'a VaultFiles,
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
-        Self::open_from_copies(relay, me, material, server, files, now_secs, false).await
+        let asked = Asked {
+            now_secs,
+            chain_copy_will_do: false,
+        };
+        Self::open_from_copies(relay, me, material, server, files, asked).await
     }
 
     pub async fn open_to_cancel(
@@ -954,7 +971,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         files: &'a VaultFiles,
         now_secs: u64,
     ) -> Result<Desk<'a, S>, PayError> {
-        Self::open_from_copies(relay, me, material, server, files, now_secs, true).await
+        let asked = Asked {
+            now_secs,
+            chain_copy_will_do: true,
+        };
+        Self::open_from_copies(relay, me, material, server, files, asked).await
     }
 
     async fn open_from_copies(
@@ -963,8 +984,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         material: &'a VaultMaterial,
         server: &'a mut S,
         files: &'a VaultFiles,
-        now_secs: u64,
-        chain_copy_will_do: bool,
+        asked: Asked,
     ) -> Result<Desk<'a, S>, PayError> {
         let (loaded, no_log) = match Box::pin(node::load_state(relay, me, material)).await {
             Ok(loaded) => (loaded, None),
@@ -975,17 +995,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 _ => return Err(error.into()),
             },
         };
-        let mut desk = Self::open_with(
-            relay,
-            me,
-            material,
-            server,
-            files,
-            now_secs,
-            loaded,
-            chain_copy_will_do,
-        )
-        .await?;
+        let mut desk = Self::open_with(relay, me, material, server, files, asked, loaded).await?;
         desk.no_log = no_log;
         Ok(desk)
     }
@@ -1000,40 +1010,18 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         material: &'a VaultMaterial,
         server: &'a mut S,
         files: &'a VaultFiles,
-        now_secs: u64,
+        asked: Asked,
         (log, state): (Chain, VaultState),
-        chain_copy_will_do: bool,
     ) -> Result<Desk<'a, S>, PayError> {
-        let moved_to = |ids: &[[u8; 32]]| next_vaults(&state, ids);
-        let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
-        let mut facts = match read_facts(server, material, moved_to(&known), files, now_secs).await
-        {
-            Err(PayError::Chain(error))
-                if chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
-            {
-                facts_from_copy(material, moved_to(&known), files, now_secs)?.ok_or(error)?
-            }
-            read => read?,
+        let past = Past {
+            states: earlier_states(relay, material),
+            before: before_of(material),
         };
-        let done: Vec<[u8; 32]> = state
-            .changes
-            .iter()
-            .filter(|change| {
-                matches!(
-                    facts.change_status(&state, change),
-                    ChangeStatus::Done { .. }
-                )
-            })
-            .map(|change| change.id)
-            .collect();
-        if done != known {
-            files.keep_record(state_dir::MOVED_TO, &done)?;
-            facts = read_facts(server, material, moved_to(&done), files, now_secs).await?;
-        }
-        note_changes(&mut facts, &state, files)?;
+        let viewer = Viewer::member(me);
+        let reading =
+            Reading::open(server, material.into(), viewer, state, past, files, asked).await?;
         Ok(Self {
             no_log: None,
-            earlier: earlier_states(relay, material),
             earlier_files: None,
             relay,
             me,
@@ -1042,13 +1030,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             files,
             seed: member_seed(me),
             log,
-            state,
-            facts,
+            reading,
         })
-    }
-
-    pub fn state(&self) -> &VaultState {
-        &self.state
     }
 
     pub async fn resend_earlier(&mut self, earlier: &VaultFiles) -> Result<Vec<Tried>, PayError> {
@@ -1088,19 +1071,12 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                 let is_same = |state: &&mut VaultState| {
                     state.descriptor.vault_id == newer.descriptor.vault_id
                 };
-                if let Some(state) = self.earlier.iter_mut().find(is_same) {
+                if let Some(state) = self.reading.earlier.iter_mut().find(is_same) {
                     *state = newer;
                 }
             }
             Err(error) => tracing::warn!("reading the earlier vault's log: {error}"),
         }
-    }
-
-    fn is_only_before(&self, id: &TxId) -> bool {
-        self.state.payment(id).is_none()
-            && self
-                .state_before()
-                .is_some_and(|state| state.payment(id).is_some())
     }
 
     async fn desk_before(&mut self) -> Result<Option<Desk<'_, S>>, PayError> {
@@ -1123,6 +1099,19 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         ))
         .await
         .map(Some)
+    }
+}
+
+impl Reading {
+    pub fn state(&self) -> &VaultState {
+        &self.state
+    }
+
+    fn is_only_before(&self, id: &TxId) -> bool {
+        self.state.payment(id).is_none()
+            && self
+                .state_before()
+                .is_some_and(|state| state.payment(id).is_some())
     }
 
     pub fn terms_before(&self, id: &TxId) -> Option<TermsBefore> {
@@ -1150,10 +1139,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     pub fn state_before(&self) -> Option<&VaultState> {
-        let before = self.material.before.as_deref()?;
+        let before = self.before?;
         self.earlier
             .iter()
-            .find(|state| state.descriptor.vault_id == before.descriptor.vault_id)
+            .find(|state| state.descriptor.vault_id == before)
     }
 
     pub fn waiting_before(&self) -> Vec<(&LoggedPayment, PaymentStatus)> {
@@ -1179,10 +1168,6 @@ impl<'a, S: ChainServer> Desk<'a, S> {
 
     pub fn earlier_states(&self) -> &[VaultState] {
         &self.earlier
-    }
-
-    pub fn material(&self) -> &VaultMaterial {
-        self.material
     }
 
     pub fn chain(&self) -> &ChainView {
@@ -1260,7 +1245,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 
     pub(crate) fn my_id(&self) -> Result<zafe_bonsai::keys::MemberId, PayError> {
-        Ok(own_key(self.facts.vault(), &self.seed)?.public_key)
+        Ok(self.viewer.key_in(self.facts.vault())?.public_key)
     }
 
     fn is_given_up(&self, payment: &LoggedPayment) -> bool {
@@ -1292,7 +1277,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             };
             let is_signed = |payment: &&LoggedPayment| {
                 payment.is_fully_approved()
-                    || own_key(&payment.vault, &self.seed)
+                    || self
+                        .viewer
+                        .key_in(&payment.vault)
                         .is_ok_and(|me| payment.live.approvers.contains(&me.public_key))
             };
             state
@@ -1390,6 +1377,12 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             }
         }
     }
+}
+
+impl<S: ChainServer> Desk<'_, S> {
+    pub fn material(&self) -> &VaultMaterial {
+        self.material
+    }
 
     fn draft_replacing(
         &self,
@@ -1406,7 +1399,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             }
         }
     }
+}
 
+impl Reading {
     pub fn balance(&self) -> Result<Balance, PayError> {
         let given_up = self.given_up();
         let live: Vec<Live> = self
@@ -1435,9 +1430,18 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .ok_or(PayError::UnknownPayment)
     }
 
+    pub fn review_watched(&self, id: &TxId) -> Result<Checked, PayError> {
+        self.review_as(&self.viewer, id)
+    }
+
+    fn review_as(&self, who: &impl OwnKey, id: &TxId) -> Result<Checked, PayError> {
+        self.facts.check_logged(&self.state, who, self.find(id)?)
+    }
+}
+
+impl<S: ChainServer> Desk<'_, S> {
     pub fn review(&self, id: &TxId) -> Result<Checked, PayError> {
-        self.facts
-            .check_logged(&self.state, &self.seed, self.find(id)?)
+        self.review_as(&self.seed, id)
     }
 
     fn build(
@@ -1736,7 +1740,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         if let Some(error) = &self.no_log {
             return Err(PayError::NoLog(error.to_string()));
         }
-        let (facts, seed, material) = (&self.facts, &self.seed, self.material);
+        let Reading { facts, state, .. } = &mut self.reading;
+        let (facts, seed, material) = (&*facts, &self.seed, self.material);
         let me = self.me.public().sig_pk;
         let in_the_way = std::sync::Mutex::new(None);
         let guard = |state: &VaultState| {
@@ -1796,7 +1801,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             self.me,
             self.material,
             &mut self.log,
-            &mut self.state,
+            state,
             event,
             &guard,
             rng,
@@ -1983,7 +1988,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         let kept = self.keep_cancel(payment, cancel)?;
         let mut tried = Vec::new();
         if kept {
-            tried = send_kept(self.server, &self.facts, self.files).await?;
+            tried = send_kept(self.server, &self.reading.facts, self.files).await?;
         }
         match self.log_cancel(id, rng).await {
             Ok(()) => {}
@@ -2142,7 +2147,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             at: self.facts.now_secs,
         };
         self.append(&event, StillFine::Always, rng).await?;
-        note_changes(&mut self.facts, &self.state, self.files)
+        note_changes(&mut self.reading.facts, &self.reading.state, self.files)
     }
 
     pub async fn sync<R: RngCore + CryptoRng>(
@@ -2151,7 +2156,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     ) -> Result<Vec<Tried>, PayError> {
         if self.no_log.is_some() {
             self.keep_approved()?;
-            return send_kept(self.server, &self.facts, self.files).await;
+            return send_kept(self.server, &self.reading.facts, self.files).await;
         }
         self.log_kept_cancels(rng).await;
         let told = Box::pin(keep_in_touch(
@@ -2171,7 +2176,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             tracing::warn!("tending a change of members: {error}");
         }
         self.keep_approved()?;
-        let tried = send_kept(self.server, &self.facts, self.files).await?;
+        let tried = send_kept(self.server, &self.reading.facts, self.files).await?;
         let unlogged: Vec<TxId> = self
             .state
             .payments

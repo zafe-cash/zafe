@@ -169,7 +169,8 @@ async fn a_computer_links_end_to_end_and_reads_the_vault() {
         "no copy, no rollback check: refused"
     );
 
-    phone::unlink(&relay, &ids[0], &materials[0], &me.public().sig_pk)
+    let state = pd(dir.path(), &ids[0]);
+    phone::unlink(&relay, &ids[0], &materials[0], &me.public().sig_pk, &state)
         .await
         .unwrap();
     let err = computer::load_view(&linked.computer, me, view)
@@ -379,7 +380,9 @@ async fn view_material_has_no_member_seeds() {
         log_key,
         relay: ViewRelay { url, label },
         owner,
+        before,
     } = view.clone();
+    assert!(before.is_none());
     assert_eq!(descriptor, m.descriptor);
     assert_eq!((log_key_epoch, log_key), (m.log_key_epoch, m.log_key));
     assert_eq!((url.as_str(), label), (relay.base_url(), m.label()));
@@ -428,11 +431,17 @@ fn the_computer_side_never_names_vault_material() {
         ("view.rs", include_str!("../src/view.rs")),
         ("link/computer.rs", include_str!("../src/link/computer.rs")),
         ("link.rs", include_str!("../src/link.rs")),
+        ("link/watch.rs", include_str!("../src/link/watch.rs")),
     ] {
-        assert!(
-            !source.contains("VaultMaterial"),
-            "{file} names VaultMaterial"
-        );
+        for banned in [
+            "VaultMaterial",
+            "MemberSeed",
+            "member_seed",
+            "own_key",
+            "Desk",
+        ] {
+            assert!(!source.contains(banned), "{file} names {banned}");
+        }
     }
 }
 

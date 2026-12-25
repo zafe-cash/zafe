@@ -556,7 +556,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
                 '/export',
                 '/backup-prompt',
                 '/vault-server',
+                '/spending-policy/edit',
               ].any(loc.startsWith) ||
+              loc == '/signers/change' ||
+              loc.contains(RegExp(r'^/signers/change/[^/]+/')) ||
               (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
         return '/home';
       }
