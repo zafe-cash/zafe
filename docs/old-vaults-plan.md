@@ -25,7 +25,8 @@ Release 0.1.32 from `old-vault-notice`. It doesn't depend on any decision below.
   started on a phone can finish, because the others may already have their keys.
 - Each vault with money gets one notification.
 
-Order: merge (this publishes the docs and redeploys the testnet server from `main`), tag `v0.1.32`, try
+Order: merge (this publishes zafe.cash and the docs at once; no server deploys, because nothing under
+`relay-deploy.yml`'s paths changed), tag `v0.1.32`, try
 it on a phone, then tag `mainnet-v0.1.32` on the same commit and promote it as essential to 100%. The
 server didn't change, so mainnet's needs no promotion.
 

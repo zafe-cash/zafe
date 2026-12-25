@@ -7,15 +7,17 @@ import Doc from '../../layouts/Doc.astro';
     Move your money out now. Every vault made in Zafe so far splits one key between its members, a method
     called FROST. Zcash is moving away from it, and Zcash developers
     <a href="https://github.com/zcash/pqzcash/issues/49">ask everyone to take their money out</a>. Payments
-    work today. If the network freezes this kind of money first, it can’t be recovered. No date is set,
-    and a freeze could come without one.
+    work today. The money can’t be recovered once the network freezes it in an emergency, or once Zcash
+    replaces this kind of shielded money in a planned upgrade. No date is set, and a freeze could come
+    without one.
   </p>
 
   <h2>Move the money out</h2>
   <ol class="doc-steps">
+    <li>Everyone in the vault <a href="/docs/updates">updates Zafe</a>. Versions before 0.1.31 can’t send since Zcash’s December 2026 upgrade.</li>
     <li>Agree on where it goes: a shielded wallet one of you holds, with an address that starts with <code>u1</code>. Whoever holds that wallet controls the money. To avoid trusting one person with all of it, pay each member a part.</li>
     <li>Send 0.01 ZEC first. Tap <strong>New payment</strong>, enter the address, check the review and tap <strong>Propose payment</strong>. The others approve it.</li>
-    <li>When it has arrived, start another payment and tap <strong>Send all</strong> next to the available amount (Zafe 0.1.32 or later: <a href="/docs/updates">update first</a>). It leaves out the network fee.</li>
+    <li>When it has arrived, start another payment and tap <strong>Send all</strong> next to the available amount . It leaves out the network fee. Not there? You need Zafe 0.1.32. Don’t wait for it: enter a little less than the available amount, then send the rest once you have it.</li>
     <li>Keep Zafe and your backup until everything has arrived. Uninstalling Zafe deletes your part of the key.</li>
     <li>Give anyone who pays you a new address.</li>
   </ol>
@@ -32,6 +34,8 @@ import Doc from '../../layouts/Doc.astro';
     <div><dt>A payment is waiting</dt><dd>It holds money until it is sent, cancelled or <a href="/docs/waiting-and-expired">expired</a>. Finish or cancel it, then use <strong>Send all</strong> again. If Zafe says a cancelled payment can still be sent, open it and tap <strong>Make it unsendable</strong> first.</dd></div>
     <div><dt>Money is still confirming</dt><dd>Money you just received, or change from a payment, can be sent a few minutes later.</dd></div>
     <div><dt>You once received a tiny amount</dt><dd>A single payment of 0.00001 ZEC or less costs more to send than it is worth. It can’t be moved, and the balance doesn’t count it.</dd></div>
+    <div><dt>Send all fails or takes too long</dt><dd>A vault that received many payments makes a large one. Enter part of the balance instead, and repeat.</dd></div>
+    <div><dt>The server doesn’t answer</dt><dd>Members approve through the vault’s server. If it stays down, <a href="/docs/move-servers">move the vault to another one</a>. The money is on Zcash, not on the server.</dd></div>
     <div><dt>Someone lost their phone</dt><dd>Restoring a backup and <a href="/docs/lost-phone">moving a seat to a new phone</a> still work.</dd></div>
   </dl>
 

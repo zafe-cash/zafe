@@ -18,7 +18,8 @@ git tag mainnet-v<version> && git push origin mainnet-v<version>  # same commit,
 about 6 minutes) must pass on the release commit.
 
 **Testnet first.** Testnet is the staging step for mainnet: tag the commit `v<version>`,
-install the testnet APK, run the dry run (create, receive, propose, sign, send, restore),
+install the testnet APK, run the dry run (restore, receive, propose, sign, send; from 0.1.32 a
+release can't create a vault, so make one with 0.1.31 or `zafe` first),
 and only then tag `mainnet-v<version>` on the **same commit**. For the restore step, save the
 backup file, or wipe and paste within 60 s of **Copy as text**: Zafe clears a copied
 secret after 60 s (`kSecretClipboardLifetime`), and in a 2-of-2 a lost seat can't be

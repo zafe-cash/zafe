@@ -157,8 +157,7 @@ jobs:
             echo "Zafe $v for **Zcash mainnet** (ZEC), **beta for early users**. The code has not had"
             echo "its external security audit yet: only use money you can afford to lose."
             echo
-            echo "**Update together:** every member of a vault should run the same version. A missed"
-            echo "update never puts funds at risk."
+            echo "**Update together:** every member of a vault should run the same version."
             echo
             echo "**Install (Android 7+, arm64):** download \`$apk\` on the phone, open it and allow"
             echo "installing from your browser or files app when Android asks."
