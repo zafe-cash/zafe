@@ -8,7 +8,7 @@ use std::sync::{
 use common::{
     chain::{chain_like, TestChain, NOW, START, ZEC},
     regtest_terms,
-    relay_vault::{spend_the_budget, start_relay_with, vault_with},
+    relay_vault::{spend_the_budget, start_relay_refusing, start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
@@ -2163,10 +2163,12 @@ async fn a_waiting_payment_is_cancelled_with_the_relay_gone() {
 }
 
 async fn frozen_relay_for(member: &Member) -> RelayClient {
+    copy_onto(start_relay_with(zafe_relay::Relay::new()).await, member).await
+}
+
+async fn copy_onto(relay: RelayClient, member: &Member) -> RelayClient {
     let cache = LogCache::in_dir(member.dir.path().join("log"));
-    let frozen = start_relay_with(zafe_relay::Relay::new())
-        .await
-        .with_log_cache(Some(cache));
+    let frozen = relay.with_log_cache(Some(cache));
     zafe_core::node::reseed_relay(
         &frozen,
         &member.id,
@@ -2244,6 +2246,39 @@ async fn a_phone_notices_a_relay_that_stopped_showing_new_entries() {
         .others
         .iter()
         .all(|other| !other.knows_other_entries));
+}
+
+#[tokio::test]
+async fn a_relay_that_never_shows_notes_counts_as_silence() {
+    let mut world = world(82, None, &[50 * ZEC]).await;
+    let member = &mut world.members[2];
+    member.state().await;
+    let refusing = start_relay_refusing(
+        zafe_relay::Relay::new(),
+        &["/v1/notes/leave", "/v1/notes/read"],
+    )
+    .await;
+    member.relay = copy_onto(refusing, member).await;
+    for day in [0, 2, 3] {
+        member.now = NOW + day * DAY_SECS;
+        member.sync().await;
+        let silence = contact(member).quiet_since(member.now);
+        assert_eq!(silence, (day == 3).then_some(NOW), "day {day}");
+    }
+    assert_eq!(contact(member).read_at, 0);
+}
+
+#[tokio::test]
+async fn a_member_who_cannot_leave_a_note_still_reads_the_others() {
+    let mut world = world(83, None, &[50 * ZEC]).await;
+    let refusing = start_relay_refusing(zafe_relay::Relay::new(), &["/v1/notes/leave"]).await;
+    let member = &mut world.members[2];
+    member.state().await;
+    member.relay = copy_onto(refusing, member).await;
+    member.sync().await;
+    let told = contact(member);
+    assert_eq!((told.read_at, told.left_at), (NOW, 0));
+    assert_eq!(told.others.len(), 2);
 }
 
 #[tokio::test]

@@ -34,6 +34,16 @@ pub struct Contact {
     pub others: Vec<Heard>,
 }
 
+impl Heard {
+    fn nothing_from(member: [u8; 32]) -> Self {
+        Self {
+            member,
+            at: None,
+            knows_other_entries: false,
+        }
+    }
+}
+
 impl Contact {
     pub fn kept(files: &VaultFiles) -> Result<Option<Self>, ChainError> {
         files.record(state_dir::CONTACT)
@@ -71,14 +81,12 @@ struct Told {
 }
 
 impl Told {
-    fn read(note: &[u8], ids: VaultIds, state: &VaultState, now_secs: u64) -> Option<Self> {
-        let note = Signed::<LeaveNote>::from_bytes(note).ok()?;
+    fn read(note: Signed<LeaveNote>, ids: VaultIds, now_secs: u64) -> Option<Self> {
         note.verify().ok()?;
         let told = note.payload;
         let is_ours = told.mailbox == ids.label
             && told.seen_at <= now_secs.saturating_add(CLOCKS_DIFFER_SECS)
-            && told.vault_id == ids.vault
-            && state.descriptor.member(&note.signer.sig_pk).is_some();
+            && told.vault_id == ids.vault;
         is_ours.then_some(Self {
             member: note.signer.sig_pk,
             at: told.seen_at.min(now_secs),
@@ -109,7 +117,10 @@ impl Notes {
         Ok(Self(
             notes
                 .iter()
-                .filter_map(|note| Told::read(note, ids, state, now_secs))
+                .filter_map(|note| Signed::<LeaveNote>::from_bytes(note).ok())
+                .filter(|note| state.descriptor.member(&note.signer.sig_pk).is_some())
+                .take(state.descriptor.members.len())
+                .filter_map(|note| Told::read(note, ids, now_secs))
                 .collect(),
         ))
     }
@@ -139,12 +150,20 @@ fn is_due(last: u64, every: u64, now_secs: u64) -> bool {
     now_secs.abs_diff(last) >= every
 }
 
-fn begin(files: &VaultFiles, now_secs: u64) -> Result<Contact, NodeError> {
+fn begin(files: &VaultFiles, members: Vec<[u8; 32]>, now_secs: u64) -> Result<Contact, NodeError> {
     let mut contact = Contact::kept(files).map_err(own)?.unwrap_or_default();
     if contact.since == 0 || contact.since > now_secs {
         contact.since = now_secs;
+        if contact.others.is_empty() {
+            contact.others = members.into_iter().map(Heard::nothing_from).collect();
+        }
+        keep(files, &contact)?;
     }
     Ok(contact)
+}
+
+fn keep(files: &VaultFiles, contact: &Contact) -> Result<(), NodeError> {
+    files.keep_record(state_dir::CONTACT, contact).map_err(own)
 }
 
 fn members_but(state: &VaultState, me: Option<[u8; 32]>) -> Vec<[u8; 32]> {
@@ -165,17 +184,23 @@ pub(crate) async fn keep_in_touch(
     (log, state): (&Chain, &VaultState),
     now_secs: u64,
 ) -> Result<(), NodeError> {
-    let mut contact = begin(files, now_secs)?;
-    let is_leaving = is_due(contact.left_at, NOTE_EVERY_SECS, now_secs);
-    if !is_leaving && !is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
-        return Ok(());
-    }
-    if is_leaving {
+    let others = members_but(state, Some(me.public().sig_pk));
+    let mut contact = begin(files, others.clone(), now_secs)?;
+    if is_due(contact.left_at, NOTE_EVERY_SECS, now_secs) {
         let anchor = LogAnchor::of(log);
-        relay
+        match relay
             .leave_note(me, material.label(), &anchor, now_secs)
-            .await?;
-        contact.left_at = now_secs;
+            .await
+        {
+            Ok(()) => {
+                contact.left_at = now_secs;
+                keep(files, &contact)?;
+            }
+            Err(error) => tracing::warn!("leaving a note for the other members: {error}"),
+        }
+    }
+    if !is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
+        return Ok(());
     }
     let notes = Notes::read(relay, me, material.ids(), state, now_secs).await?;
     let newer = match notes.all_shown_in(log) {
@@ -183,9 +208,8 @@ pub(crate) async fn keep_in_touch(
         false => Some(Box::pin(node::load_state(relay, me, material)).await?),
     };
     let log = newer.as_ref().map_or(log, |(log, _)| log);
-    let others = members_but(state, Some(me.public().sig_pk));
     contact.hear(&notes, others, log, now_secs);
-    files.keep_record(state_dir::CONTACT, &contact).map_err(own)
+    keep(files, &contact)
 }
 
 pub(crate) async fn listen(
@@ -196,7 +220,8 @@ pub(crate) async fn listen(
     (log, state): (&Chain, &VaultState),
     now_secs: u64,
 ) -> Result<(), NodeError> {
-    let mut contact = begin(files, now_secs)?;
+    let others = members_but(state, None);
+    let mut contact = begin(files, others.clone(), now_secs)?;
     if !is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
         return Ok(());
     }
@@ -206,7 +231,6 @@ pub(crate) async fn listen(
         false => Some(Box::pin(load_view(relay, reader, view)).await?),
     };
     let log = newer.as_ref().map_or(log, |(log, _)| log);
-    let others = members_but(state, None);
     contact.hear(&notes, others, log, now_secs);
-    files.keep_record(state_dir::CONTACT, &contact).map_err(own)
+    keep(files, &contact)
 }
