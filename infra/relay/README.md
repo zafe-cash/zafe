@@ -5,8 +5,11 @@ ciphertext and metadata only), so the host never holds anything that spends or
 decrypts funds, but it does see who talks to which mailbox and when: pick a host you
 trust with that metadata, and keep access logs off.
 
-The hosted relays (testnet and the mainnet beta) run on one VPS through Path B, deployed
-by CI (`.github/workflows/relay-deploy.yml`, `relay-mainnet.yml`). The app calls a relay a
+The hosted relays run on one VPS through Path B, deployed by CI. There are two lines of
+them, because a relay speaks one version only: the **old server** (`vps/`, relay API 2, the
+vaults made up to 0.1.32) deploys from the branch `old-vaults`, and the **new server**
+([`bonsai/`](#the-new-server-bonsai), relay API 3) from `main`. The order of the change and
+each rollback: [`docs/two-servers.md`](../../docs/two-servers.md). The app calls a relay a
 "server". Two paths:
 
 | | Fly.io | VPS (Docker Compose + Caddy) |
@@ -86,9 +89,15 @@ Runtime contract (both paths):
   `www-authenticate: zafe-create-token`). Wrong tokens count against the per-IP creation
   limit. Everything else (joining, signing, reading) needs no token. Rotate it if a member
   leaks it; it is never logged.
-- Upgrades migrate the database at startup (schema 4 today): from schema 1 the quota
-  counters are filled in (one scan); from schema 3 every existing vault counts as used,
-  and seen on the day of the upgrade. Keep a backup before upgrading.
+- Upgrades migrate the database at startup, one way (`RELAY_DB` 11 here; the old line is at
+  9). From 7 to 9 the tables of seat moves and recovery are dropped; older ones are refused.
+  An image never opens a newer database. Don't start this version on an old server's
+  database: the vaults in it can't be read by either app afterwards. Keep a backup before
+  upgrading.
+- Notes (`/v1/notes/leave`, `/v1/notes/read`; table `notes`) have no setting of their own.
+  Each member keeps one signed note of fixed size per vault and a new one replaces it, so a
+  vault holds at most 64. They count toward the request rates and the database cap, and go
+  with the vault when it expires.
 - SIGTERM shuts down gracefully.
 - Exactly **one** instance per database. Don't scale out.
 
@@ -150,12 +159,13 @@ fly ssh sftp get /data/backup.sqlite ./relay-backup.sqlite --app zafe-relay-test
 The relay runs as uid 10001 with a read-only root filesystem, no capabilities and no
 published port; only Caddy reaches it. Access logs stay off.
 
-**Hosted testnet** (`testnet.relay.zafe.cash` on an OVH VPS, Ubuntu 26.04): every push to
-`main` that touches the relay builds the image, pushes it to
+**Hosted old testnet** (`testnet.relay.zafe.cash` on an OVH VPS, Ubuntu 26.04): every push to
+`old-vaults` that touches the relay builds the image, pushes it to
 `ghcr.io/zafe-cash/zafe-relay` (tags `sha-<commit>` and `main`, with build provenance:
 `gh attestation verify oci://ghcr.io/zafe-cash/zafe-relay:main -R zafe-cash/zafe`), and
 deploys that digest. `vps/deploy.sh` on the server pulls it, backs up the database,
-switches, waits for `/health` and **rolls back** to the previous image if it fails.
+switches, waits for `/health` and **rolls back** to the previous image if it fails. Before any of that it starts the image once
+without network or data and refuses it unless it answers relay API 2.
 Actions > Relay deploy > Run workflow redeploys by hand.
 
 One-time setup of a new server (Ubuntu/Debian, you have sudo over SSH):
@@ -172,7 +182,7 @@ ssh-keygen -t ed25519 -N '' -C zafe-relay-mainnet -f relay-mainnet
 scp infra/relay/vps/bootstrap.sh infra/relay/vps/zafe-deploy ubuntu@<host>:
 ssh -t ubuntu@<host> sudo bash bootstrap.sh "'$(cat relay-testnet.pub)'" "'$(cat relay-mainnet.pub)'"
 
-# 3. the GitHub environment `relay-testnet` (deploys from main only) and its settings
+# 3. the GitHub environment `relay-testnet` (deploys from old-vaults only) and its settings
 gh secret set RELAY_TESTNET_SSH_KEY --env relay-testnet < relay-testnet
 ssh-keyscan -t ed25519 <host> | gh secret set RELAY_KNOWN_HOSTS --env relay-testnet
 #    (compare that host key with the one you see over your own SSH session)
@@ -180,7 +190,7 @@ gh variable set RELAY_HOST --env relay-testnet --body <host>
 gh variable set RELAY_DOMAIN --env relay-testnet --body testnet.relay.zafe.cash
 #    the mainnet key goes ONLY into the `relay-mainnet` environment (see Mainnet below)
 
-# 4. deploy: Actions > Relay deploy > Run workflow (or push to main)
+# 4. deploy: Actions > Relay deploy > Run workflow (or push to old-vaults)
 curl https://testnet.relay.zafe.cash/health     # ok
 ```
 
@@ -190,17 +200,17 @@ network has its own unix user (`zafe-testnet`, `zafe-mainnet`) and its own key, 
 sudoers lets that user run exactly that command. `zafe-deploy` (root-owned, installed only
 by `bootstrap.sh`, header documents the grammar) accepts four commands: `sync <commit>`
 (the server downloads `infra/relay/vps/` of that commit from GitHub and refuses a commit
-that is not on `main`: CI sends no files), `secrets <fcm|litestream>` (validated env
+that is not on `old-vaults`, the `BRANCH` in `/etc/zafe-deploy.conf`: CI sends no files), `secrets <fcm|litestream>` (validated env
 lines; testnet may write only its FCM file), `check` and `deploy <digest> <domain>` (image
 must be `ghcr.io/zafe-cash/zafe-relay@sha256:...`, domain pinned per network in
 `/etc/zafe-deploy.conf`; mainnet re-checks that testnet runs the digest and its soak time
 on the server). `deploy.sh` converges only its network's services, so a testnet deploy never
 recreates mainnet containers, and the two relays sit on separate Docker networks. A leaked
-testnet key can therefore choose a `main` commit and an image digest for testnet, and
+testnet key can therefore choose an `old-vaults` commit and an image digest for testnet, and
 nothing else; it cannot read or write mainnet's files or secrets, and cannot deploy mainnet.
 What remains: both relays run under one Docker daemon on one host, and `zafe-deploy` runs
-code from `main` (`deploy.sh`) as root, so anyone who can push to `main` still controls the
-host, and a root exploit from the testnet container would reach mainnet. Protect `main`
+code from `old-vaults` (`deploy.sh`) as root, so anyone who can push there controls the
+host, and a root exploit from the testnet container would reach mainnet. Protect `old-vaults`
 (required reviews) and, for stronger separation, give mainnet its own host. To change the
 wrapper, re-run `bootstrap.sh` (it is idempotent).
 
@@ -209,7 +219,7 @@ above (idempotent; it also retires any old shared `deploy` user and makes `/opt/
 root-owned), then set the new key secrets. A testnet deploy fails between the two.
 
 **Self-hosting without CI:** copy `vps/` to the server, write `.env` with
-`RELAY_TESTNET_IMAGE=ghcr.io/zafe-cash/zafe-relay:main` and
+`RELAY_TESTNET_IMAGE=ghcr.io/zafe-cash/zafe-relay-bonsai:main` (new vaults; `zafe-relay:main` stays the old line) and
 `RELAY_TESTNET_DOMAIN=<your domain>`, create `/var/backups/zafe-relay/testnet` owned by
 uid 10001, and run `docker compose up -d`.
 
@@ -221,7 +231,7 @@ from the `relay-testnet` environment secret `RELAY_FCM_SERVICE_ACCOUNT_JSON`, wh
 deploy writes on every run (removing the secret removes the file). The app must be built
 with the matching Firebase project's `google-services.json` (`docs/releasing.md`).
 
-**Mainnet** (`relay.zafe.cash`, the app's `kMainnetRelayUrl`) runs on the same VPS as a
+**Old mainnet** (`relay.zafe.cash`) runs on the same VPS as a
 second relay (`relay-mainnet`, compose profile `mainnet`) with its own:
 - volume and nightly backup (`backup-mainnet`, `/var/backups/zafe-relay/mainnet`);
 - **Litestream** replica in object storage (`litestream-mainnet`; `restore-mainnet` brings
@@ -246,7 +256,7 @@ One-time setup (not done by CI):
 #    R2 encrypts at rest; there is no bucket versioning to turn off. Any other S3-compatible
 #    bucket works the same (values below).
 # 3. the GitHub environment `relay-mainnet`: required reviewers (not the person who
-#    triggers the run, when there are two), deployment branches = main only
+#    triggers the run, when there are two), deployment branches = old-vaults only
 gh api -X PUT repos/zafe-cash/zafe/environments/relay-mainnet   # then set reviewers in the UI
 #    The mainnet key exists ONLY as this environment secret: the testnet job's environment
 #    has no access to it, and the VPS only lets it run the mainnet deploy.
@@ -260,7 +270,7 @@ gh variable set LITESTREAM_BUCKET --env relay-mainnet --body zafe-mainnet
 gh variable set LITESTREAM_ENDPOINT --env relay-mainnet --body https://<ACCOUNT_ID>.r2.cloudflarestorage.com
 gh variable set LITESTREAM_REGION --env relay-mainnet --body auto
 # 4. the first promotion: the digest testnet runs (/opt/zafe-relay/deployed/testnet.json)
-gh workflow run relay-mainnet.yml -f digest=sha256:<digest>
+gh workflow run relay-mainnet.yml --ref old-vaults -f digest=sha256:<digest>
 curl https://relay.zafe.cash/health     # ok
 shred -u relay-testnet relay-testnet.pub relay-mainnet relay-mainnet.pub   # local copies
 ```
@@ -282,6 +292,90 @@ sudo bash deploy.sh testnet ghcr.io/zafe-cash/zafe-relay@sha256:<old> testnet.re
 # mainnet: the same with `mainnet`, relay-mainnet / backup-mainnet and relay.zafe.cash
 ```
 
+## The new server (`bonsai/`)
+
+It shares the machine and Caddy with the old one, and nothing else.
+
+| | Old (`vps/`) | New (`bonsai/`) |
+|---|---|---|
+| Names | `testnet.relay.zafe.cash`, `relay.zafe.cash` | `testnet.<name>`, `<name>`; the name is the one line in [`bonsai/name.txt`](bonsai/name.txt) |
+| Branch, workflows | `old-vaults`; `relay-deploy.yml`, `relay-mainnet.yml` | `main`; `bonsai-deploy.yml`, `bonsai-mainnet.yml` |
+| Image | `ghcr.io/zafe-cash/zafe-relay`, relay API 2 only | `ghcr.io/zafe-cash/zafe-relay-bonsai`, relay API 3 or later only |
+| Compose project, files | `zafe-relay`, `/opt/zafe-relay` | `zafe-bonsai-testnet` and `zafe-bonsai-mainnet`, `/opt/zafe-bonsai` |
+| Deploy users, wrapper | `zafe-testnet`, `zafe-mainnet`; `zafe-deploy` | `zafe-bonsai-testnet`, `zafe-bonsai-mainnet`; `zafe-bonsai` |
+| GitHub environments | `relay-testnet`, `relay-mainnet` | `bonsai-testnet`, `bonsai-mainnet` |
+| Data and backups | Docker volumes, `/var/backups/zafe-relay` | `/var/lib/zafe-bonsai/<network>`, a disk of fixed size |
+| Replica (mainnet) | bucket `zafe-mainnet` | its own bucket and token; the old ones are refused |
+
+**What a deploy can change.** CI sends an image digest and secrets, no files. The Compose file,
+limits, wrapper and Caddy site come from `bonsai/bootstrap.sh`, which the owner runs on the
+server, so a push to `main` can't change them. A deploy checks the image's version without data or
+network, copies the database, switches, and checks `/v1/info` through Caddy. If that fails it goes
+back to the previous image, and to the copy when the database format changed. It touches Caddy only
+when the name changes: first `caddy validate`, then a reload. It compares every container of the
+old server before and after and fails loudly if one changed.
+
+**Operator commands**, on the server:
+
+```bash
+sudo zafe-bonsai mainnet status
+sudo zafe-bonsai mainnet backup                # copy now, prints its file name
+sudo zafe-bonsai mainnet rollback              # previous image; its database copy if the format changed
+sudo zafe-bonsai mainnet restore <file name>   # from /var/lib/zafe-bonsai/mainnet/backups
+sudo zafe-bonsai mainnet unpublish             # take the name out of Caddy; the server keeps running
+sudo zafe-bonsai mainnet stop                  # that, and stop its containers
+sudo zafe-bonsai mainnet start                 # the same image again: after `stop`, new limits or a new disk
+```
+
+`start` on an empty mainnet disk brings the database back from the replica first.
+
+`rollback` and `restore` lose what was written since the copy when they put one back. Members'
+phones hold the vault's history and can restore it, as below.
+
+**Limits** (`bonsai/testnet.env`, `bonsai/mainnet.env`; change them there, run `bootstrap.sh` again,
+then `start`):
+
+| | Testnet | Mainnet |
+|---|---|---|
+| Database, `ZAFE_RELAY_MAX_DB_MB` | 256 | 512 |
+| One vault's history, `ZAFE_RELAY_MAX_LOG_MB` | 64 | 128 |
+| Memory (relay / backup / Litestream) | 512 / 128 MiB | 768 / 128 / 256 MiB |
+| Fixed disk (data and backups) | 4 GiB | 8 GiB |
+| Backups kept | 7 nightly (04:17 UTC), 2 from deploys | the same, plus the replica |
+
+A vault's history is roughly 6 MiB a year at 10 payments a month, so 128 MiB is a long time for
+most groups. Raising a limit is easy. Lowering one below what a vault already uses stops its
+writes. Request rates, inbox sizes, creation limits and expiry are the defaults above.
+
+**Budget**, assuming the VPS is OVH's VPS-1 with 8 GB of memory and a 75 GB disk (never confirmed;
+check with `free -g` and `df -h /`):
+
+| Disk, GiB | |
+|---|---|
+| The disk | 69.8 |
+| System and images | 9.3 |
+| New server: two fixed disks | 12 |
+| Old mainnet if it ever fills up: 1.5 x 20 copies | 30 |
+| Old testnet if it ever fills up: 1.5 x 20 copies | 30 |
+| **Short by, with everything full** | **11.5** |
+| With `RELAY_TESTNET_MAX_DB_MB=512` in `/opt/zafe-relay/.env` (10 instead of 30) | **8.5 to spare** |
+
+| Memory limit, MiB | |
+|---|---|
+| Two old relays, 768 each | 1536 |
+| Caddy, shared | 512 |
+| New relays, 512 and 768 | 1280 |
+| New sidecars, 2 x 128 and 256 | 512 |
+| **Total** | **3840 of about 7600** |
+
+The old server's backup and Litestream containers have no limit, and still don't: setting one would
+restart them. If memory runs out anyway, the kernel picks the new server's processes first
+(`oom_score_adj`), and under load the old one gets four times its share of the CPU. What they do share
+is Caddy, the disk's speed, the network and the machine itself.
+
+**Test it:** `scripts/two-servers-e2e.sh` runs both lines under Compose on this computer with
+throwaway names (the header variables say what it needs).
+
 ## Backups
 
 What's lost with the database: mailboxes, member lists, undelivered envelopes and the
@@ -298,14 +392,14 @@ relay is recreated or caught up from that phone (`POST /v1/mailbox/reseed`; CLI:
 (signing requests, which are asked for again) and push tokens, not the vault. Still
 restore the newest backup you have.
 
-- **Nightly `sqlite3 .backup`** (VPS: the `backup-testnet` sidecar, `vps/backup.sh`):
+- **Nightly `sqlite3 .backup`** (old server: the `backup-testnet` sidecar, `vps/backup.sh`):
   an online, consistent copy through SQLite's backup API, checked with
   `integrity_check`, gzipped into `/var/backups/zafe-relay/testnet`. One runs at 03:17
   UTC (kept 14 days), one when the sidecar starts without a nightly copy from the last
   day, and one before every deploy (`relay-<time>-once.sqlite.gz`, newest 2 kept). The
   count is bounded because the database cap is sized from it (`vps/compose.yml`). Ship
   that directory off the machine too (restic, rclone, the provider's backups).
-- **Litestream** (mainnet on the VPS: `litestream-mainnet`, config `vps/litestream.yml`):
+- **Litestream** (old mainnet: `litestream-mainnet`, config `vps/litestream.yml`):
   streams the WAL to S3-compatible storage about every second, snapshots every 6 hours,
   keeps two weeks, and `restore-mainnet` restores the database on a fresh volume before
   the relay starts. Point-in-time restore by hand: stop the relay, then
@@ -314,7 +408,7 @@ restore the newest backup you have.
   `sqlite3 .backup` stays as a second, independent copy. Not wired on Fly; use its
   volume snapshots there.
 
-Restore (VPS, in `/opt/zafe-relay`): stop the relay, replace `relay.sqlite` in the volume
+Restore (old server, in `/opt/zafe-relay`; the new one has `zafe-bonsai <network> restore`): stop the relay, replace `relay.sqlite` in the volume
 (deleting stale `-wal`/`-shm`), start it. Backups are readable by root only:
 
 ```bash

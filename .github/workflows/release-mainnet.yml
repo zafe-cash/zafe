@@ -66,8 +66,7 @@ jobs:
           staged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
             --jq ".[] | select(.ref | test(\"^refs/tags/v[0-9]\")) | select(.object.sha == \"$sha\") | .ref")
           [ -n "$staged" ] || { echo "::error::No testnet tag (v*) on this commit. Tag it v<version> first, try it, then tag mainnet-v<version> on the same commit."; missing=1; }
-          [ "$(curl -fsS --max-time 15 https://relay.zafe.cash/health || true)" = ok ] \
-            || { echo "::error::https://relay.zafe.cash/health did not answer ok"; missing=1; }
+          python3 scripts/check_server_name.py --release main || missing=1
           case "$ZAFE_LINK_HOST" in
             '') echo "::error::Set ZAFE_LINK_HOST: without it invites are zafe:// links, which another app can claim"; missing=1 ;;
             *[!a-z0-9.-]*|.*|*.|*..*) echo "::error::ZAFE_LINK_HOST must be a bare lower-case host like zafe.example"; missing=1 ;;
@@ -163,7 +162,7 @@ jobs:
             echo "**Install (Android 7+, arm64):** download \`$apk\` on the phone, open it and allow"
             echo "installing from your browser or files app when Android asks."
             echo
-            echo "Relay: \`https://relay.zafe.cash\` · size $size"
+            echo "Relay: \`https://$(cat infra/relay/bonsai/name.txt)\` · size $size"
             echo
             echo "Verify: \`sha256sum -c $apk.sha256\`; signing certificate SHA-256:"
             echo "\`$cert\` (the same for every release: an update signed otherwise is not ours)."

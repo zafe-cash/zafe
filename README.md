@@ -58,7 +58,7 @@ app/                Flutter app (Android today; iOS not yet built) with a Rust b
                     (flutter_rust_bridge) in app/rust
 infra/regtest       regtest through `ths` (Zakura + lightwalletd, NU7 at height 1; Docker)
 infra/relay         relay Dockerfile and deploy recipes (Fly.io or a VPS); the hosted relays
-                    (testnet.relay.zafe.cash, relay.zafe.cash) are deployed by CI
+                    (an old and a new server, docs/two-servers.md) are deployed by CI
 infra/site          the website (Astro, static, strict CSP): home, /download, /docs,
                     /showcase, /join
 scripts/            end-to-end scripts, benchmarks, brand and illustration generators

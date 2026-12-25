@@ -1,0 +1,9 @@
+SERVER_DOMAIN {
+	request_body {
+		max_size 1MiB
+	}
+	reverse_proxy UPSTREAM:8080 {
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}

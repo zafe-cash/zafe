@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, old-vaults]
     paths-ignore: ['docs/**', '**/*.md', 'infra/site/**']
   pull_request:
     paths-ignore: ['docs/**', '**/*.md', 'infra/site/**']

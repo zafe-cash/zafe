@@ -1,0 +1,96 @@
+name: Bonsai server mainnet
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "Image digest running on testnet (sha256:...)"
+        required: true
+        type: string
+      min_soak_hours:
+        description: "Hours the digest must have run on testnet first"
+        required: false
+        default: "24"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bonsai-deploy-mainnet
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/zafe-cash/zafe-relay-bonsai
+
+jobs:
+  promote:
+    name: Promote to mainnet
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: bonsai-mainnet
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the inputs
+        env:
+          DIGEST: ${{ inputs.digest }}
+          SOAK: ${{ inputs.min_soak_hours }}
+        run: |
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest must be sha256:<64 hex>"; exit 1; }
+          [[ $SOAK =~ ^[0-9]{1,4}$ ]] || { echo "::error::min_soak_hours must be a number"; exit 1; }
+          case "$(cat infra/relay/bonsai/name.txt)" in
+            *.invalid) echo "::error::infra/relay/bonsai/name.txt has no name yet (docs/two-servers.md)"; exit 1 ;;
+          esac
+      - name: Verify the image's build provenance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh attestation verify "oci://${IMAGE}@${{ inputs.digest }}" \
+            --repo "${{ github.repository }}" \
+            --signer-workflow "${{ github.repository }}/.github/workflows/bonsai-deploy.yml" \
+            --source-ref refs/heads/main \
+            --cert-oidc-issuer https://token.actions.githubusercontent.com
+      - name: SSH setup
+        env:
+          KEY: ${{ secrets.BONSAI_MAINNET_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_KNOWN_HOSTS }}
+          HOST: ${{ vars.RELAY_HOST }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::BONSAI_MAINNET_SSH_KEY is not set (docs/two-servers.md)"; exit 1; }
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host relay\n  HostName %s\n  User zafe-bonsai-mainnet\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' \
+            "$HOST" > ~/.ssh/config
+      - name: Check that testnet runs this digest, and has for long enough
+        env:
+          DIGEST: ${{ inputs.digest }}
+          SOAK: ${{ inputs.min_soak_hours }}
+        run: ssh relay "check $DIGEST $SOAK"
+      - name: Server secrets
+        env:
+          FCM: ${{ secrets.BONSAI_FCM_SERVICE_ACCOUNT_JSON }}
+          CREATE_TOKEN: ${{ secrets.BONSAI_CREATE_TOKEN }}
+          LITESTREAM_ACCESS_KEY_ID: ${{ secrets.BONSAI_LITESTREAM_ACCESS_KEY_ID }}
+          LITESTREAM_SECRET_ACCESS_KEY: ${{ secrets.BONSAI_LITESTREAM_SECRET_ACCESS_KEY }}
+          LITESTREAM_BUCKET: ${{ vars.BONSAI_LITESTREAM_BUCKET }}
+          LITESTREAM_ENDPOINT: ${{ vars.BONSAI_LITESTREAM_ENDPOINT }}
+          LITESTREAM_REGION: ${{ vars.BONSAI_LITESTREAM_REGION }}
+        shell: bash
+        run: |
+          infra/relay/bonsai/secrets.sh litestream | ssh relay 'secrets litestream'
+          infra/relay/bonsai/secrets.sh server | ssh relay 'secrets server'
+      - name: Deploy
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ inputs.digest }}
+          SOAK: ${{ inputs.min_soak_hours }}
+        run: printf '%s' "$TOKEN" | ssh relay "deploy $DIGEST $SOAK"
+      - name: Public check
+        run: python3 scripts/check_server_name.py --live main
