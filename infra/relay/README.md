@@ -63,7 +63,8 @@ Runtime contract (both paths):
   payments a day, one member's half about three and a half), and a move copies it. Tune
   with `ZAFE_RELAY_MAX_INBOX` (envelopes per sender and member),
   `ZAFE_RELAY_MAX_DELIVERY_MB` / `ZAFE_RELAY_MAX_LOG_MB` (MiB), `0` = that quota off, or
-  `ZAFE_RELAY_QUOTAS=off`.
+  `ZAFE_RELAY_QUOTAS=off`. An app refuses an inbox of more than 40 pages (20,000 messages), and a member
+  with such an inbox can't write to the vault: keep members x `ZAFE_RELAY_MAX_INBOX` below that.
 - Database cap (off unless set): `ZAFE_RELAY_MAX_DB_MB` caps the whole SQLite file
   (`PRAGMA max_page_count`). Past it writes answer `507` ("this relay is full"). At 90%
   new vaults stop, and so do writes from vaults created (or moved in) in the last 30 days,

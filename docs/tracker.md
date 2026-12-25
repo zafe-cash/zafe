@@ -41,12 +41,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       transactions. Read in pages by height instead of one answer.
 - [x] Hardening of the server and linked computers (2026-12-25): bounded inbox reads, silence kept from the first
       sync, no plain http to another machine, IPv6 clients counted by /64, short refusals.
-- [ ] Before release, needs a `RELAY_API` bump: signed requests don't say which request they are or for which
+- [ ] *(idea)* Easiest before release, since it needs a `RELAY_API` bump: signed requests don't say which request they are or for which
       server, so one can pass for another of the same shape (`CancelSetup`/`RenewInvite`,
       `MembersRead`/`ForgetPush`/`ReaderList`). Only a server sees them, and it could pass them to another server.
 - [ ] A server that refuses the notes is kept as silence in core, but the app shows "no news" only when notes were
       read in the last 6 hours and someone was heard before (`quietSince` in `server_trust.dart`).
-- [ ] `payments::open_from_copies` waits for the log without a limit of its own: a slow server can hold up a cancel.
+- [ ] *(check)* `payments::open_from_copies` has no overall time limit on reading the log before it uses the copy: can
+      a slow server hold up a cancel?
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
