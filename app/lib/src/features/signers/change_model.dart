@@ -376,7 +376,7 @@ String? changedMind(ChangeInput input) {
 }
 
 const kOldKeyStillCounts =
-    'Your key can still help spend money sent to the old address, so keep its backup, even after you remove the vault here.';
+    'Your key still counts at the old address, so keep its backup in case money gets stuck there, even after you remove the vault here.';
 
 String tellAboutChange(ChangeInput input) =>
     '${input.vaultName}: a change of signers is waiting for you. Open Zafe to see it.';

@@ -108,8 +108,22 @@ void main() {
         path: '/activity',
         () => deskWith(aside: threeAside.take(1).toList()),
       ),
+      for (final (name, path) in [
+        ('17-linked-aside', '/activity'),
+        ('18-linked-busy', '/status'),
+      ])
+        DeskShot(
+          name,
+          path: path,
+          () => deskWith(
+            items: sentTwo,
+            aside: threeAside,
+            vault: LinkedVaultState(),
+            relayError: path == '/status' ? relayBusyError : null,
+          ),
+        ),
       DeskShot(
-        '16-status-quiet',
+        '16-times-dont-match',
         path: '/status',
         () => deskWith(serverClock: serverClock(rust.HeightCheck.wrongTime)),
       ),

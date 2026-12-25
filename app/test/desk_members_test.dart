@@ -236,7 +236,7 @@ void main() {
     );
     expect(find.text('Remove from this computer'), findsOneWidget);
     expect(
-      find.textContaining('Your key can still help spend money'),
+      find.textContaining('Your key still counts at the old address'),
       findsOneWidget,
     );
     await press(tester, 'Back up now');

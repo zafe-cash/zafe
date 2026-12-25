@@ -340,7 +340,7 @@ void main() {
       ),
     );
     expect(left.headline, 'You\'re no longer a signer of Grants');
-    expect(left.sub, contains('keep its backup, even after you remove'));
+    expect(left.sub, contains('keep its backup in case money gets stuck'));
     expect(left.buttons.single.act, ChangeAct.removeVault);
   });
 
