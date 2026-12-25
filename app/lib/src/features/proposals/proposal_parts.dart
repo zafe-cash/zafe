@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/amount_display.dart';
@@ -23,15 +24,17 @@ class RecipientsCard extends ConsumerWidget {
     super.key,
     required this.lines,
     this.onRemove,
-    this.fullAddresses = false,
+    this.inFull = false,
   });
 
   RecipientsCard.fromInputs(
     List<rust.PaymentInput> payments, {
     Key? key,
     void Function(int)? onRemove,
+    bool inFull = false,
   }) : this(
          key: key,
+         inFull: inFull,
          lines: [
            for (final p in payments)
              (address: p.address, amountZat: p.amountZat, memo: p.memo),
@@ -42,10 +45,10 @@ class RecipientsCard extends ConsumerWidget {
   RecipientsCard.fromProposal(
     List<rust.PaymentInfo> payments, {
     Key? key,
-    bool fullAddresses = false,
+    bool inFull = false,
   }) : this(
          key: key,
-         fullAddresses: fullAddresses,
+         inFull: inFull,
          lines: [
            for (final p in payments)
              (address: p.address, amountZat: p.amountZat, memo: p.memo),
@@ -54,12 +57,12 @@ class RecipientsCard extends ConsumerWidget {
 
   final List<RecipientLine> lines;
   final void Function(int index)? onRemove;
-  final bool fullAddresses;
+  final bool inFull;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final hide = ref.watch(privacyModeProvider);
+    final hide = ref.watch(privacyModeProvider) && !inFull;
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       padding: const EdgeInsets.symmetric(
@@ -78,69 +81,72 @@ class RecipientsCard extends ConsumerWidget {
           ),
           for (var i = 0; i < lines.length; i++) ...[
             if (i > 0) const DetailDivider(),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppTappable(
-                          onTap: () => showMobileAddressVerifySheet(
-                            context,
-                            title: 'Recipient ${i + 1}',
-                            address: lines[i].address,
-                          ),
-                          semanticsLabel: 'Recipient ${i + 1} full address',
-                          child: Text(
-                            fullAddresses
-                                ? groupedAddress(lines[i].address)
-                                : compactAddress(lines[i].address),
-                            style: AppTypography.mono.copyWith(
-                              color: colors.text.primary,
+            MustSee(
+              what: lines[i],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppTappable(
+                            onTap: () => showMobileAddressVerifySheet(
+                              context,
+                              title: 'Recipient ${i + 1}',
+                              address: lines[i].address,
+                            ),
+                            semanticsLabel: 'Recipient ${i + 1} full address',
+                            child: Text(
+                              inFull
+                                  ? groupedAddress(lines[i].address)
+                                  : compactAddress(lines[i].address),
+                              style: AppTypography.mono.copyWith(
+                                color: colors.text.primary,
+                              ),
                             ),
                           ),
-                        ),
-                        if (lines[i].memo.isNotEmpty)
-                          Text(
-                            lines[i].memo,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.bodySmall.copyWith(
-                              color: colors.text.secondary,
+                          if (lines[i].memo.isNotEmpty)
+                            Text(
+                              lines[i].memo,
+                              maxLines: inFull ? null : 2,
+                              overflow: inFull ? null : TextOverflow.ellipsis,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: colors.text.secondary,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    amountWithTicker(
-                      ZecAmount.fromZatoshi(
-                        lines[i].amountZat,
-                      ).activity.amountText,
-                      hide: hide,
-                      maskLength: 3,
-                    ),
-                    style: AppTypography.labelLarge.copyWith(
-                      color: colors.text.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (onRemove != null && lines.length > 1) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    AppTappable(
-                      onTap: () => onRemove!(i),
-                      semanticsLabel: 'Remove recipient ${i + 1}',
-                      child: AppIcon(
-                        AppIcons.cross,
-                        size: 18,
-                        color: colors.icon.muted,
+                        ],
                       ),
                     ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      amountWithTicker(
+                        ZecAmount.fromZatoshi(
+                          lines[i].amountZat,
+                        ).activity.amountText,
+                        hide: hide,
+                        maskLength: 3,
+                      ),
+                      style: AppTypography.labelLarge.copyWith(
+                        color: colors.text.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (onRemove != null && lines.length > 1) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      AppTappable(
+                        onTap: () => onRemove!(i),
+                        semanticsLabel: 'Remove recipient ${i + 1}',
+                        child: AppIcon(
+                          AppIcons.cross,
+                          size: 18,
+                          color: colors.icon.muted,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],

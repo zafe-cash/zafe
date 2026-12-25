@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
 
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
@@ -575,10 +576,12 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     final ready = quote != null && !same && (widget.turnOff || typed != null);
     return ZafeScreen(
       title: 'Spending policy',
+      commits: true,
       bottom: ActionButton(
         label: 'Propose and approve',
         doneLabel: 'Proposed',
         enabled: ready,
+        afterSeen: true,
         onPressed: _propose,
         onDone: () {
           if (mounted) _leave(context);
@@ -664,7 +667,10 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
             PolicyRuleCard(policy: typed, threshold: k, members: n),
           ],
         ],
-        if (strip != null) ...[const SizedBox(height: AppSpacing.s), strip],
+        if (strip != null) ...[
+          const SizedBox(height: AppSpacing.s),
+          MustSee(what: (typed, widget.turnOff, starts, by), child: strip),
+        ],
         if (_quoteError case final error?) ...[
           const SizedBox(height: AppSpacing.s),
           PageNote(error, warning: true),
@@ -755,6 +761,7 @@ class PolicyChangeScreen extends ConsumerWidget {
     final canApprove = changeOpen(c) && !c.approvedByMe;
     return ZafeScreen(
       title: 'Policy change',
+      commits: true,
       bottom: !canApprove
           ? null
           : Column(
@@ -769,6 +776,7 @@ class PolicyChangeScreen extends ConsumerWidget {
                   },
                   icon: AppIcons.check,
                   doneLabel: 'Approved',
+                  afterSeen: true,
                   onPressed: () async {
                     if (!await confirmUnlock(
                       context,
@@ -812,11 +820,14 @@ class PolicyChangeScreen extends ConsumerWidget {
             in keeps
                 ? ['Keep ${policyShort(now)}']
                 : changedParts(now, c.policy))
-          Text(
-            part,
-            textAlign: TextAlign.center,
-            style: AppTypography.headlineLarge.copyWith(
-              color: colors.text.accent,
+          MustSee(
+            what: part,
+            child: Text(
+              part,
+              textAlign: TextAlign.center,
+              style: AppTypography.headlineLarge.copyWith(
+                color: colors.text.accent,
+              ),
             ),
           ),
         if (keeps) ...[
@@ -850,7 +861,7 @@ class PolicyChangeScreen extends ConsumerWidget {
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        strip,
+        MustSee(what: (kind, starts), child: strip),
         const SizedBox(height: AppSpacing.md),
         ProposalTimeline(
           steps: [

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../proposals/proposal_status.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
@@ -1007,6 +1008,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         future: quoting,
         builder: (context, snap) => ActionButton(
           label: 'Propose and approve',
+          afterSeen: true,
           busyLabel: 'Building transaction...',
           icon: AppIcons.plane,
           errorFallback: 'Couldn\'t create the proposal. Try again.',
@@ -1020,226 +1022,251 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       key: ValueKey(_vaultKey),
       builder: (context, box) {
         final pinned = !large && box.maxHeight >= ZafeScreen.pinBottomHeight;
-        return Column(
-          children: [
-            Expanded(
-              child: ListView(
-                controller: _reviewScroll,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                children: [
-                  PaymentHero(
-                    label: widget.prefill?.draft != null
-                        ? widget.prefill!.draft!.from
-                        : widget.prefill?.fromLink ?? false
-                        ? (batch ? 'Batch payment request' : 'Payment request')
-                        : (batch ? 'New batch payment' : 'New payment'),
-                    amountText: amount.amountText,
-                    chip: PayeeChip(
-                      address: address,
-                      recipients: payments.length,
-                      onCard: true,
-                      isPublic: batch
-                          ? null
-                          : rust
-                                .checkAddress(
-                                  networkName: kZafeNetwork,
-                                  address: address,
-                                )
-                                .isPublic,
-                      onTap: () => showMobileAddressVerifySheet(
-                        context,
-                        title: 'Full address',
-                        address: address,
-                      ),
-                    ),
-                  ),
-                  if (batch) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    RecipientsCard.fromInputs(
-                      payments,
-                      onRemove: _busy ? null : _removeRecipient,
-                    ),
-                  ],
-                  FutureBuilder<rust.PaymentQuote>(
-                    future: quoting,
-                    builder: (context, snap) {
-                      final quote = snap.data;
-                      if (quote == null) return const SizedBox.shrink();
-                      final first = quote.cancelFirst;
-                      if (first != null) {
-                        final blocking = known(first);
-                        final same =
-                            blocking != null &&
-                            blocking.payments.any(
-                              (x) =>
-                                  payments.any((y) => y.address == x.address),
-                            );
-                        final needsPhone =
-                            blocking != null &&
-                            blocking.cancelSigners.length < blocking.threshold;
-                        return Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.s),
-                          child: AlertCard(
-                            'Waiting for a cancel to confirm',
-                            body: [
-                              same
-                                  ? 'The payment being cancelled pays the same address.'
-                                  : 'The payment being cancelled holds this money.',
-                              needsPhone
-                                  ? 'It needs another signer\'s phone first.'
-                                  : 'That usually takes a minute or two.',
-                              'You can propose this right after.',
-                            ].join(' '),
-                            onTap: blocking == null
-                                ? null
-                                : () => context.push('/proposal/$first'),
-                          ),
-                        );
-                      }
-                      final at = quote.sendsAtHeight;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (at != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.s),
-                              child: InfoStrip(
-                                clock == null
-                                    ? 'Waits before it goes out'
-                                    : 'Waits until ${clock.day(at)}',
-                                body: [
-                                  if (policy != null) policyLine(policy),
-                                  'Any signer can cancel.',
-                                ].join(' '),
-                              ),
-                            ),
-                          if (quote.competesWith.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.s),
-                              child: InfoStrip(
-                                'Only one can go out',
-                                body:
-                                    'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
-                                icon: AppIcons.warningCircle,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  MobileSurfaceCard(
-                    cornerRadius: AppRadii.large,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.md,
-                    ),
-                    child: Column(
+        return SeenGate(
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  controller: _reviewScroll,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!batch && _sentMemo.isNotEmpty) ...[
-                          DetailRow(label: 'Message', value: _sentMemo),
-                          const DetailDivider(),
+                        PaymentHero(
+                          label: widget.prefill?.draft != null
+                              ? widget.prefill!.draft!.from
+                              : widget.prefill?.fromLink ?? false
+                              ? (batch
+                                    ? 'Batch payment request'
+                                    : 'Payment request')
+                              : (batch ? 'New batch payment' : 'New payment'),
+                          amountText: amount.amountText,
+                          chip: PayeeChip(
+                            address: address,
+                            recipients: payments.length,
+                            onCard: true,
+                            full: true,
+                            isPublic: batch
+                                ? null
+                                : rust
+                                      .checkAddress(
+                                        networkName: kZafeNetwork,
+                                        address: address,
+                                      )
+                                      .isPublic,
+                            onTap: () => showMobileAddressVerifySheet(
+                              context,
+                              title: 'Full address',
+                              address: address,
+                            ),
+                          ),
+                        ),
+                        if (batch) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          RecipientsCard.fromInputs(
+                            payments,
+                            inFull: true,
+                            onRemove: _busy ? null : _removeRecipient,
+                          ),
                         ],
                         FutureBuilder<rust.PaymentQuote>(
                           future: quoting,
                           builder: (context, snap) {
-                            final by = snap.data?.approveByHeight;
-                            if (by == null || clock == null) {
-                              return const SizedBox.shrink();
-                            }
-                            return Column(
-                              children: [
-                                DetailRow(
-                                  label: 'Approve by',
-                                  value: clock.day(by),
+                            final quote = snap.data;
+                            if (quote == null) return const SizedBox.shrink();
+                            final first = quote.cancelFirst;
+                            if (first != null) {
+                              final blocking = known(first);
+                              final same =
+                                  blocking != null &&
+                                  blocking.payments.any(
+                                    (x) => payments.any(
+                                      (y) => y.address == x.address,
+                                    ),
+                                  );
+                              final needsPhone =
+                                  blocking != null &&
+                                  blocking.cancelSigners.length <
+                                      blocking.threshold;
+                              return Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.s,
                                 ),
-                                const DetailDivider(),
+                                child: AlertCard(
+                                  'Waiting for a cancel to confirm',
+                                  body: [
+                                    same
+                                        ? 'The payment being cancelled pays the same address.'
+                                        : 'The payment being cancelled holds this money.',
+                                    needsPhone
+                                        ? 'It needs another signer\'s phone first.'
+                                        : 'That usually takes a minute or two.',
+                                    'You can propose this right after.',
+                                  ].join(' '),
+                                  onTap: blocking == null
+                                      ? null
+                                      : () => context.push('/proposal/$first'),
+                                ),
+                              );
+                            }
+                            final at = quote.sendsAtHeight;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (at != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.s,
+                                    ),
+                                    child: InfoStrip(
+                                      clock == null
+                                          ? 'Waits before it goes out'
+                                          : 'Waits until ${clock.day(at)}',
+                                      body: [
+                                        if (policy != null) policyLine(policy),
+                                        'Any signer can cancel.',
+                                      ].join(' '),
+                                    ),
+                                  ),
+                                if (quote.competesWith.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.s,
+                                    ),
+                                    child: MustSee(
+                                      what: quote.competesWith.first,
+                                      child: InfoStrip(
+                                        'Only one can go out',
+                                        body:
+                                            'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
+                                        icon: AppIcons.warningCircle,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             );
                           },
                         ),
-                        DetailRow(
-                          label: 'Approvals',
-                          value:
-                              '${summary.threshold} of ${summary.members.length} signers',
-                        ),
-                        const DetailDivider(),
-                        FutureBuilder<BigInt>(
-                          future: fee,
-                          builder: (context, snap) => DetailRow(
-                            label: 'Network fee',
-                            value: snap.hasData
-                                ? amountWithTicker(
-                                    ZecAmount.fromZatoshi(
-                                      snap.data!,
-                                    ).fee.amountText,
-                                    hide: false,
-                                  )
-                                : snap.hasError
-                                ? 'Unavailable'
-                                : '…',
-                            trailing: AppTappable(
-                              onTap: () => showMobileTxFeeInfoSheet(context),
-                              semanticsLabel: 'About the network fee',
-                              child: AppIcon(
-                                AppIcons.help,
-                                size: 20,
-                                color: colors.icon.muted,
+                        const SizedBox(height: AppSpacing.lg),
+                        MobileSurfaceCard(
+                          cornerRadius: AppRadii.large,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.md,
+                          ),
+                          child: Column(
+                            children: [
+                              if (!batch && _sentMemo.isNotEmpty) ...[
+                                DetailRow(label: 'Message', value: _sentMemo),
+                                const DetailDivider(),
+                              ],
+                              FutureBuilder<rust.PaymentQuote>(
+                                future: quoting,
+                                builder: (context, snap) {
+                                  final by = snap.data?.approveByHeight;
+                                  if (by == null || clock == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Column(
+                                    children: [
+                                      DetailRow(
+                                        label: 'Approve by',
+                                        value: clock.day(by),
+                                      ),
+                                      const DetailDivider(),
+                                    ],
+                                  );
+                                },
                               ),
-                            ),
+                              DetailRow(
+                                label: 'Approvals',
+                                value:
+                                    '${summary.threshold} of ${summary.members.length} signers',
+                              ),
+                              const DetailDivider(),
+                              FutureBuilder<BigInt>(
+                                future: fee,
+                                builder: (context, snap) => DetailRow(
+                                  label: 'Network fee',
+                                  value: snap.hasData
+                                      ? amountWithTicker(
+                                          ZecAmount.fromZatoshi(
+                                            snap.data!,
+                                          ).fee.amountText,
+                                          hide: false,
+                                        )
+                                      : snap.hasError
+                                      ? 'Unavailable'
+                                      : '…',
+                                  trailing: AppTappable(
+                                    onTap: () =>
+                                        showMobileTxFeeInfoSheet(context),
+                                    semanticsLabel: 'About the network fee',
+                                    child: AppIcon(
+                                      AppIcons.help,
+                                      size: 20,
+                                      color: colors.icon.muted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        FutureBuilder<BigInt>(
+                          future: fee,
+                          builder: (context, snap) => snap.hasError
+                              ? Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.sm,
+                                  ),
+                                  child: Text(
+                                    zafeErrorMessage(
+                                      snap.error!,
+                                      fallback: 'Couldn\'t work out the fee.',
+                                    ),
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: colors.text.warning,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: AppSpacing.s),
+                        AppButton(
+                          expand: true,
+                          variant: AppButtonVariant.secondary,
+                          leading: const AppIcon(AppIcons.plus, size: 20),
+                          onPressed: _busy || payments.length >= kMaxRecipients
+                              ? null
+                              : _addRecipient,
+                          child: Text(
+                            payments.length >= kMaxRecipients
+                                ? '$kMaxRecipients recipients at most'
+                                : 'Add another recipient',
+                          ),
+                        ),
+                        if (!pinned) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          ...buttons,
+                        ],
                       ],
                     ),
-                  ),
-                  FutureBuilder<BigInt>(
-                    future: fee,
-                    builder: (context, snap) => snap.hasError
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.sm),
-                            child: Text(
-                              zafeErrorMessage(
-                                snap.error!,
-                                fallback: 'Couldn\'t work out the fee.',
-                              ),
-                              style: AppTypography.bodySmall.copyWith(
-                                color: colors.text.warning,
-                              ),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: AppSpacing.s),
-                  AppButton(
-                    expand: true,
-                    variant: AppButtonVariant.secondary,
-                    leading: const AppIcon(AppIcons.plus, size: 20),
-                    onPressed: _busy || payments.length >= kMaxRecipients
-                        ? null
-                        : _addRecipient,
-                    child: Text(
-                      payments.length >= kMaxRecipients
-                          ? '$kMaxRecipients recipients at most'
-                          : 'Add another recipient',
-                    ),
-                  ),
-                  if (!pinned) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    ...buttons,
                   ],
-                ],
-              ),
-            ),
-            if (pinned)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: buttons,
                 ),
               ),
-          ],
+              if (pinned)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: buttons,
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );

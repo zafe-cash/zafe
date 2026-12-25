@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../theme/app_theme.dart';
 import 'mobile_top_nav.dart';
+import 'seen_gate.dart';
 import '../../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../../desktop/desktop_page.dart' show DeskSubPage;
 
@@ -16,6 +17,7 @@ class ZafeScreen extends StatefulWidget {
     this.showBack = true,
     this.nav,
     this.pinAtLargeText = false,
+    this.commits = false,
   });
 
   final String title;
@@ -25,6 +27,7 @@ class ZafeScreen extends StatefulWidget {
   final bool showBack;
   final Widget? nav;
   final bool pinAtLargeText;
+  final bool commits;
 
   static const double pinBottomHeight = 360;
   static const double largeTextScale = 1.3;
@@ -66,7 +69,7 @@ class _ZafeScreenState extends State<ZafeScreen> {
             key: _bottomKey,
             child: SizedBox(width: double.infinity, child: widget.bottom),
           );
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: colors.background.window,
       body: SafeArea(
         child: Column(
@@ -112,10 +115,10 @@ class _ZafeScreenState extends State<ZafeScreen> {
                                     16,
                                     24,
                                   ),
-                                  children: [
+                                  children: _listed([
                                     ...widget.children,
                                     if (bottom != null && !pinned) bottom,
-                                  ],
+                                  ]),
                                 ),
                               ),
                             ),
@@ -159,5 +162,15 @@ class _ZafeScreenState extends State<ZafeScreen> {
         ),
       ),
     );
+    return widget.commits ? SeenGate(child: screen) : screen;
   }
+
+  List<Widget> _listed(List<Widget> items) => !widget.commits
+      ? items
+      : [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: items,
+          ),
+        ];
 }

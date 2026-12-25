@@ -5,6 +5,7 @@ import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/storage/member_names.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/privacy/privacy_mask.dart';
 import '../../core/theme/app_theme.dart';
@@ -52,17 +53,19 @@ class PaymentPageBody extends ConsumerWidget {
     required this.model,
     this.send,
     this.onAlert,
+    this.asks = false,
   });
 
   final PaymentPageInput input;
   final PaymentPageModel model;
   final SendState? send;
   final VoidCallback? onAlert;
+  final bool asks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = input.proposal;
-    final hide = ref.watch(privacyModeProvider);
+    final hide = ref.watch(privacyModeProvider) && !asks;
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final review =
         _reviewed(p) && !p.isAtTheOldAddress && !pastExpiry(p, input.clock)
@@ -163,6 +166,7 @@ class PaymentPageBody extends ConsumerWidget {
                             )
                             .isPublic),
               onCard: true,
+              full: asks,
               onTap: () => showMobileAddressVerifySheet(
                 context,
                 title: 'Full address',
@@ -180,7 +184,7 @@ class PaymentPageBody extends ConsumerWidget {
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments),
+          RecipientsCard.fromProposal(p.payments, inFull: asks),
         ],
         const SizedBox(height: AppSpacing.md),
         ProposalTimeline(steps: historySteps(input)),
@@ -294,26 +298,29 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ),
         const SizedBox(height: AppSpacing.xs),
         if (amountZat != null)
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
-                    style: AppTypography.hero.copyWith(
-                      color: colors.text.accent,
+          MustSee(
+            what: amountZat,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
+                      style: AppTypography.hero.copyWith(
+                        color: colors.text.accent,
+                      ),
                     ),
-                  ),
-                  TextSpan(
-                    text: ' $kZcashDefaultCurrencyTicker',
-                    style: AppTypography.heroTicker.copyWith(
-                      color: colors.text.value,
+                    TextSpan(
+                      text: ' $kZcashDefaultCurrencyTicker',
+                      style: AppTypography.heroTicker.copyWith(
+                        color: colors.text.value,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                maxLines: 1,
               ),
-              maxLines: 1,
             ),
           ),
         const SizedBox(height: AppSpacing.s),
@@ -350,10 +357,14 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           ),
         if (checked?.isPublic == true) ...[
           const SizedBox(height: AppSpacing.xs),
-          line(
-            p.payments.length > 1
-                ? 'Includes a public address. Anyone can see that payment.'
-                : 'Public address. Anyone can see this payment.',
+          MustSee(
+            what: 'public',
+            clearance: 12,
+            child: line(
+              p.payments.length > 1
+                  ? 'Includes a public address. Anyone can see that payment.'
+                  : 'Public address. Anyone can see this payment.',
+            ),
           ),
         ],
         if (payment != null &&
@@ -368,7 +379,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments, fullAddresses: true),
+          RecipientsCard.fromProposal(p.payments, inFull: true),
         ],
         const SizedBox(height: AppSpacing.md),
         if (model.kind == RequestKind.dontApprove) ...[

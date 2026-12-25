@@ -177,6 +177,14 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   void refreshSoon() {}
 
+  void hear(rust.ContactInfo contact) => state = ProposalsState(
+    items: items,
+    loaded: true,
+    earlier: earlier,
+    serverClock: serverClock,
+    contact: contact,
+  );
+
   Object? refuseCheck;
 
   @override

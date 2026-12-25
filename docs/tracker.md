@@ -104,6 +104,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
+- [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
+      phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

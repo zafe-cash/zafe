@@ -665,6 +665,12 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   through `MemberChangeActions.backedUp` so the backup step can be tested.
 - UX rules (user): minimal text, exact values, no toasts (`ActionButton` + `appNoticesProvider`),
   no dead ends; check 360x640 at 1.0 and 2.0 text scale and both proposer and approver flows.
+- **Seen before commit** (phone): on a page whose tap commits money or signers
+  (`ZafeScreen(commits: true)`, `ActionButton(afterSeen: true)`), wrap what must be weighed
+  (warning, amount, address, each payee, stuck money) in `MustSee`; `AlertCard`, `PayeeChip`,
+  `PaymentHero` and `RecipientsCard` already are. Until all of it was on screen the button reads
+  **See the rest** and only scrolls (`seen_gate.dart`). `MustSee.what` carries the value: a new
+  value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
 - Android themes keep `android:defaultFocusHighlightEnabled=false`: the FlutterView is
   focusable, so after any key press (keyboard, D-pad, `adb input`) Android leaves touch mode

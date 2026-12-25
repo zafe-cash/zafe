@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
@@ -224,7 +225,10 @@ class AlertCard extends StatelessWidget {
         ],
       ),
     );
-    return onTap == null ? card : AppTappable(onTap: onTap!, child: card);
+    return MustSee(
+      what: title,
+      child: onTap == null ? card : AppTappable(onTap: onTap!, child: card),
+    );
   }
 }
 
@@ -263,58 +267,67 @@ class PayeeChip extends StatelessWidget {
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [
-        AppTappable(
-          semanticsLabel: recipients == 1 ? 'Show the full address' : null,
-          onTap: recipients == 1 ? onTap : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.s,
-              vertical: AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: onCard
-                  ? card.chip
-                  : colors.background.neutralSubtleOpacity,
-              borderRadius: BorderRadius.circular(AppRadii.medium),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isPublic != null) ...[
-                  AppIcon(
-                    isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
-                    size: 14,
-                    color: colors.icon.brand,
-                  ),
-                  const SizedBox(width: AppSpacing.xxs),
-                ],
-                Flexible(
-                  child: Text(
-                    text,
-                    style: AppTypography.codeSmall.copyWith(
-                      color: onCard ? card.text : colors.text.accent,
+        MustSee(
+          what: (address, recipients),
+          child: AppTappable(
+            semanticsLabel: recipients == 1 ? 'Show the full address' : null,
+            onTap: recipients == 1 ? onTap : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: onCard
+                    ? card.chip
+                    : colors.background.neutralSubtleOpacity,
+                borderRadius: BorderRadius.circular(AppRadii.medium),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isPublic != null) ...[
+                    AppIcon(
+                      isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
+                      size: 14,
+                      color: colors.icon.brand,
+                    ),
+                    const SizedBox(width: AppSpacing.xxs),
+                  ],
+                  Flexible(
+                    child: Text(
+                      text,
+                      style: AppTypography.codeSmall.copyWith(
+                        color: onCard ? card.text : colors.text.accent,
+                      ),
                     ),
                   ),
-                ),
-                if (recipients == 1) ...[
-                  const SizedBox(width: AppSpacing.xxs),
-                  AppIcon(
-                    AppIcons.chevronForward,
-                    size: 14,
-                    color: colors.icon.muted,
-                  ),
+                  if (recipients == 1) ...[
+                    const SizedBox(width: AppSpacing.xxs),
+                    AppIcon(
+                      AppIcons.chevronForward,
+                      size: 14,
+                      color: colors.icon.muted,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
         if (firstPayment) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            recipients > 1
-                ? 'Includes a first payment to an address'
-                : 'First payment to this address',
-            style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
+          MustSee(
+            what: address,
+            clearance: 12,
+            child: Text(
+              recipients > 1
+                  ? 'Includes a first payment to an address'
+                  : 'First payment to this address',
+              style: AppTypography.bodySmall.copyWith(
+                color: colors.text.warning,
+              ),
+            ),
           ),
         ] else if (paidBefore case final text?) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -367,41 +380,46 @@ class PaymentHero extends StatelessWidget {
                 color: card.textSecondary,
               ),
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                label,
-                style: AppTypography.labelMedium.copyWith(
-                  color: card.textSecondary,
-                  fontWeight: FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTypography.labelMedium.copyWith(
+                    color: card.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.s),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: amountText,
-                    style: AppTypography.hero.copyWith(
-                      color: card.text.withValues(alpha: alpha),
-                      decoration: struck
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
-                      decorationColor: card.text.withValues(alpha: 0.55),
+          MustSee(
+            what: amountText,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: amountText,
+                      style: AppTypography.hero.copyWith(
+                        color: card.text.withValues(alpha: alpha),
+                        decoration: struck
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
+                        decorationColor: card.text.withValues(alpha: 0.55),
+                      ),
                     ),
-                  ),
-                  TextSpan(
-                    text: ' $kZcashDefaultCurrencyTicker',
-                    style: AppTypography.heroTicker.copyWith(
-                      color: card.ticker.withValues(alpha: alpha),
+                    TextSpan(
+                      text: ' $kZcashDefaultCurrencyTicker',
+                      style: AppTypography.heroTicker.copyWith(
+                        color: card.ticker.withValues(alpha: alpha),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                maxLines: 1,
               ),
-              maxLines: 1,
             ),
           ),
           if (next != null) ...[const SizedBox(height: AppSpacing.sm), next!],

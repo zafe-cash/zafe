@@ -326,6 +326,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       return ZafeScreen(
         title: 'Payment request',
         pinAtLargeText: true,
+        commits: true,
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,6 +336,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               icon: AppIcons.check,
               doneLabel: 'Approved',
               enabled: model.canApprove || _holdRequest,
+              afterSeen: true,
               onPressed: _approveRequest,
               onDone: _afterApprove,
             ),
@@ -379,11 +381,15 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         ? paymentPage(input(quote: ref.watch(proposeAgainProvider(p.id)).value))
         : first;
     final actions = _actions(p, model, send: send);
+    final asks =
+        !isDesktopPlatform &&
+        model.buttons.any((b) => _commits.contains(b.act));
     return PopScope(
       canPop: !sending,
       child: ZafeScreen(
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
+        commits: asks,
         bottom: actions.isEmpty
             ? null
             : Column(
@@ -396,6 +402,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             input: input(),
             model: model,
             send: send,
+            asks: asks,
             onAlert: model.alert?.opens == null
                 ? null
                 : () => openProposal(context, model.alert!.opens!),
@@ -440,6 +447,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     body: 'Other software could still send it until it expires.',
     confirmLabel: 'Take back',
   );
+
+  static const _commits = {
+    PageAct.approve,
+    PageAct.approveInstead,
+    PageAct.sendNow,
+  };
 
   bool _cancelling = false;
 
@@ -509,6 +522,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           icon: b.style == PageButtonStyle.filled ? AppIcons.check : null,
           variant: variant,
           doneLabel: 'Approved',
+          afterSeen: true,
           onPressed: () => _approveRequest(hold: false),
           onDone: () {
             if (!mounted) return;
@@ -562,6 +576,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           icon: AppIcons.plane,
           variant: variant,
           resetAfterDone: true,
+          afterSeen: true,
           onPressed: _startSend,
         );
     }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
@@ -386,6 +387,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     return ZafeScreen(
       title: 'Joining ${info.name}',
       showBack: false,
+      commits: true,
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -395,6 +397,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
               label: 'They match',
               icon: AppIcons.check,
               doneLabel: 'Confirmed',
+              afterSeen: true,
               onPressed: () => _confirm(words),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -404,10 +407,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       ),
       children: [
         if (_over.isNotEmpty) ...[
-          InfoStrip(
-            saysOver(_over),
-            body: 'Ask the signer who invited you before you go on.',
-            icon: AppIcons.warningCircle,
+          MustSee(
+            what: saysOver(_over),
+            child: InfoStrip(
+              saysOver(_over),
+              body: 'Ask the signer who invited you before you go on.',
+              icon: AppIcons.warningCircle,
+            ),
           ),
           const SizedBox(height: AppSpacing.s),
         ],
@@ -422,45 +428,48 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
             icon: AppIcons.users,
           )
         else
-          MobileSurfaceCard(
-            cornerRadius: AppRadii.large,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      AppIcons.shieldKeyhole,
-                      size: 18,
-                      color: colors.icon.brand,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Safety words',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.secondary,
+          MustSee(
+            what: words,
+            child: MobileSurfaceCard(
+              cornerRadius: AppRadii.large,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AppIcon(
+                        AppIcons.shieldKeyhole,
+                        size: 18,
+                        color: colors.icon.brand,
                       ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        'Safety words',
+                        style: AppTypography.labelMedium.copyWith(
+                          color: colors.text.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  Text(
+                    words,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.headlineLarge.copyWith(
+                      color: colors.text.accent,
                     ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s),
-                Text(
-                  words,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.headlineLarge.copyWith(
-                    color: colors.text.accent,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.s),
-                Text(
-                  'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. If theirs differ, leave.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: colors.text.secondary,
+                  const SizedBox(height: AppSpacing.s),
+                  Text(
+                    'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. If theirs differ, leave.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: colors.text.secondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         if (others.isNotEmpty) ...[

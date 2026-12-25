@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
@@ -465,6 +466,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
     );
     return ZafeScreen(
       title: title,
+      commits: true,
       bottom: n < 2
           ? null
           : Column(
@@ -475,6 +477,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                   label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
                   doneLabel: 'Proposed',
                   enabled: preview != null && !blocked,
+                  afterSeen: true,
                   onPressed: () => _propose(k),
                   onDone: () {
                     final proposed = _proposed;
@@ -495,14 +498,17 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             child: Column(
               children: [
                 for (final key in widget.leaving)
-                  SignerRow(
-                    keyHex: key,
-                    me: me,
-                    name: names.nameOf(key),
-                    trailing: SignerTag(
-                      label: 'Leaves',
-                      color: colors.text.secondary,
-                      background: colors.background.neutralSubtleOpacity,
+                  MustSee(
+                    what: key,
+                    child: SignerRow(
+                      keyHex: key,
+                      me: me,
+                      name: names.nameOf(key),
+                      trailing: SignerTag(
+                        label: 'Leaves',
+                        color: colors.text.secondary,
+                        background: colors.background.neutralSubtleOpacity,
+                      ),
                     ),
                   ),
               ],
@@ -531,29 +537,32 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           ),
         ],
         const SizedBox(height: AppSpacing.s),
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$k of $n to send',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: colors.text.accent,
-                    fontWeight: FontWeight.w600,
+        MustSee(
+          what: (k, n),
+          child: MobileSurfaceCard(
+            cornerRadius: AppRadii.large,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$k of $n to send',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              stepButton(
-                AppIcons.cancel,
-                k > 2 ? () => setState(() => _threshold = k - 1) : null,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              stepButton(
-                AppIcons.plus,
-                k < n ? () => setState(() => _threshold = k + 1) : null,
-              ),
-            ],
+                stepButton(
+                  AppIcons.cancel,
+                  k > 2 ? () => setState(() => _threshold = k - 1) : null,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                stepButton(
+                  AppIcons.plus,
+                  k < n ? () => setState(() => _threshold = k + 1) : null,
+                ),
+              ],
+            ),
           ),
         ),
         if (k != summary.threshold || n != summary.members.length) ...[
@@ -761,6 +770,7 @@ class ChangeWordsScreen extends ConsumerWidget {
     }
     return ZafeScreen(
       title: 'Safety words',
+      commits: true,
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -769,6 +779,7 @@ class ChangeWordsScreen extends ConsumerWidget {
             label: 'They match',
             icon: AppIcons.check,
             doneLabel: 'Confirmed',
+            afterSeen: true,
             onPressed: () async {
               if (!await confirmUnlock(
                 context,
@@ -810,52 +821,55 @@ class ChangeWordsScreen extends ConsumerWidget {
         ],
       ),
       children: [
-        MobileSurfaceCard(
-          cornerRadius: AppRadii.large,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    AppIcons.shieldKeyhole,
-                    size: 18,
-                    color: colors.icon.brand,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'With ${shortKey(joiner)}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: AppTypography.labelMedium.copyWith(
-                          color: colors.text.secondary,
+        MustSee(
+          what: words,
+          child: MobileSurfaceCard(
+            cornerRadius: AppRadii.large,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppIcon(
+                      AppIcons.shieldKeyhole,
+                      size: 18,
+                      color: colors.icon.brand,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'With ${shortKey(joiner)}',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: AppTypography.labelMedium.copyWith(
+                            color: colors.text.secondary,
+                          ),
                         ),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.s),
+                Text(
+                  words,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.headlineLarge.copyWith(
+                    color: colors.text.accent,
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s),
-              Text(
-                words,
-                textAlign: TextAlign.center,
-                style: AppTypography.headlineLarge.copyWith(
-                  color: colors.text.accent,
                 ),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              Text(
-                'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person.',
-                textAlign: TextAlign.center,
-                style: AppTypography.bodySmall.copyWith(
-                  color: colors.text.secondary,
+                const SizedBox(height: AppSpacing.s),
+                Text(
+                  'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colors.text.secondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -979,6 +993,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           icon: AppIcons.check,
           doneLabel: 'Approved',
           resetAfterDone: true,
+          afterSeen: true,
           onPressed: () => _approve(c.stuckAtOldZat),
         );
       case ChangeAct.follow:
@@ -1093,6 +1108,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     ];
     return ZafeScreen(
       title: 'Signer change',
+      commits: true,
       bottom: buttons.isEmpty
           ? null
           : Column(
@@ -1128,11 +1144,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.xs),
         ],
-        Text(
-          model.headline,
-          textAlign: TextAlign.center,
-          style: AppTypography.headlineLarge.copyWith(
-            color: colors.text.accent,
+        MustSee(
+          what: model.headline,
+          child: Text(
+            model.headline,
+            textAlign: TextAlign.center,
+            style: AppTypography.headlineLarge.copyWith(
+              color: colors.text.accent,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.xxs),
@@ -1144,10 +1163,13 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        InfoStrip(
-          model.stripTitle,
-          body: model.stripBody,
-          icon: model.stripIcon,
+        MustSee(
+          what: (model.stripTitle, model.stripBody),
+          child: InfoStrip(
+            model.stripTitle,
+            body: model.stripBody,
+            icon: model.stripIcon,
+          ),
         ),
         if (c.blockers.isNotEmpty && changeOpen(c)) ...[
           const SizedBox(height: AppSpacing.s),
@@ -1169,30 +1191,36 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             child: Column(
               children: [
                 for (final key in c.leaving)
-                  SignerRow(
-                    keyHex: key,
-                    me: me,
-                    name: names.nameOf(key),
-                    trailing: SignerTag(
-                      label: 'Leaves',
-                      color: colors.text.secondary,
-                      background: colors.background.neutralSubtleOpacity,
-                    ),
-                  ),
-                for (final j in c.joiners)
-                  if (j.member case final key?)
-                    SignerRow(
+                  MustSee(
+                    what: key,
+                    child: SignerRow(
                       keyHex: key,
                       me: me,
                       name: names.nameOf(key),
                       trailing: SignerTag(
-                        label: j.confirmedByMe || !changeOpen(c)
-                            ? 'Joins'
-                            : 'Not compared',
-                        color: j.confirmedByMe || !changeOpen(c)
-                            ? colors.text.brand
-                            : colors.text.warning,
+                        label: 'Leaves',
+                        color: colors.text.secondary,
                         background: colors.background.neutralSubtleOpacity,
+                      ),
+                    ),
+                  ),
+                for (final j in c.joiners)
+                  if (j.member case final key?)
+                    MustSee(
+                      what: key,
+                      child: SignerRow(
+                        keyHex: key,
+                        me: me,
+                        name: names.nameOf(key),
+                        trailing: SignerTag(
+                          label: j.confirmedByMe || !changeOpen(c)
+                              ? 'Joins'
+                              : 'Not compared',
+                          color: j.confirmedByMe || !changeOpen(c)
+                              ? colors.text.brand
+                              : colors.text.warning,
+                          background: colors.background.neutralSubtleOpacity,
+                        ),
                       ),
                     ),
               ],

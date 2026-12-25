@@ -13,6 +13,25 @@ final names = SignerNames(
 );
 const payee =
     'u1k3v8m2q9x7h5f4d6s8a0p2o4i6u8y0t2r4e6w8q0z9x7c5v3b1n2m4l6k8j0h2g4f6d8s0a';
+const fullAddress =
+    'u1l8xunezsvhq8fgzfl7404m450nwnd76zshscn6nfys7vyz2ywyh4cc5daaq0c7q2su5lqfh23sp7fkf3kt27ve5948mzpfdvckzaect2jtte308mkwlycj2u0eac077wu70vqcetkxf6nx4rv7n4fvqtxkhd9hk98j4pp7rhukz2';
+final toFullAddress = rust.PaymentInfo(
+  address: fullAddress,
+  amountZat: zat(80),
+  memo: 'Q1 grants',
+);
+final longMessage = List.filled(
+  10,
+  'Grant for the spring audit, second half.',
+).join(' ');
+final manyPayments = [
+  for (var i = 1; i <= 12; i++)
+    rust.PaymentInfo(
+      address: '$payee$i',
+      amountZat: zat(i),
+      memo: 'Grant $i of the spring round, paid once the report is in',
+    ),
+];
 const tipHeight = 3700000;
 
 final now = DateTime(2026, 12, 22, 14, 5);

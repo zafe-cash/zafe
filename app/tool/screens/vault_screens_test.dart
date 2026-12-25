@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +12,7 @@ import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_switch.dart';
 import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
@@ -49,25 +49,9 @@ import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import '../../test/support/fakes.dart';
+import '../../test/support/fonts.dart';
 import '../../test/support/payments.dart';
 import '../../test/support/setup.dart';
-
-Future<void> _loadFonts() async {
-  final families = <String, List<String>>{
-    'DM Sans': ['Regular', 'Medium', 'SemiBold'],
-    'JetBrains Mono': ['Regular', 'Medium'],
-    'Space Grotesk': ['Medium', 'SemiBold'],
-  };
-  for (final MapEntry(key: family, value: weights) in families.entries) {
-    final loader = FontLoader(family);
-    final file = family.replaceAll(' ', '');
-    for (final w in weights) {
-      final bytes = File('assets/fonts/$file-$w.ttf').readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await loader.load();
-  }
-}
 
 class _Policy implements PolicyActions {
   @override
@@ -895,6 +879,53 @@ List<_Case> _cases() => [
     items: [
       pay('a', steps: [_steps.first]),
       _otherSent,
+    ],
+  ),
+  _Case('review-many-payees', '/send?amount=1&many=1', quote: quoteOf()),
+  _Case(
+    'request-server-hides-seen',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+    after: (t) async {
+      final rest = find.widgetWithText(AppButton, ActionButton.seeRest);
+      for (var i = 0; i < 20 && rest.hitTestable().evaluate().isNotEmpty; i++) {
+        await t.tap(rest);
+        await settleTaps(t);
+      }
+    },
+  ),
+  _Case(
+    'request-many-payees',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: manyPayments),
+    ],
+  ),
+  _Case(
+    'request-long-message',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', memo: longMessage, steps: [_steps.first]),
+    ],
+  ),
+  _Case(
+    'request-full-ua',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: [toFullAddress]),
     ],
   ),
   _Case('status-hides', '/status', contact: contactWith(knowMore: [maya])),
@@ -1791,11 +1822,19 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
           ? null
           : SendPrefill(
               payments: [
-                rust.PaymentInput(
-                  address: payee,
-                  amountZat: zat(amount),
-                  memo: s.uri.queryParameters['memo'] ?? '',
-                ),
+                if (s.uri.queryParameters.containsKey('many'))
+                  for (final p in manyPayments)
+                    rust.PaymentInput(
+                      address: p.address,
+                      amountZat: p.amountZat,
+                      memo: p.memo,
+                    )
+                else
+                  rust.PaymentInput(
+                    address: payee,
+                    amountZat: zat(amount),
+                    memo: s.uri.queryParameters['memo'] ?? '',
+                  ),
               ],
             ),
     );
@@ -1848,7 +1887,7 @@ void main() {
   testWidgets('vault screens render without overflow', (tester) async {
     mockBridge();
     emptyPreferences();
-    await tester.runAsync(_loadFonts);
+    await tester.runAsync(loadAppFonts);
     final out = Directory(
       Platform.environment['VAULT_SHOTS_OUT'] ?? 'build/vault_shots',
     )..createSync(recursive: true);
