@@ -36,18 +36,6 @@ bool isUnlinkedError(Object? e) =>
   _ => null,
 };
 
-bool isLinkProblem(Object? e) => linkWait(e) != null || isUnlinkedError(e);
-
-Object? linkProblem(WidgetRef ref) {
-  final asked = ref.watch(proposalsProvider.select((p) => p.error));
-  final synced = ref.watch(vaultProvider.select((v) => v.syncError));
-  return isLinkProblem(asked)
-      ? asked
-      : isLinkProblem(synced)
-      ? synced
-      : null;
-}
-
 bool canFollow(Object? e) =>
     e is ZafeError &&
     (e.kind == ZafeErrorKind.linkedVaultMoved ||
@@ -94,7 +82,7 @@ final unlinkedDaysProvider =
 class FollowError extends Notifier<String?> {
   @override
   String? build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     return null;
   }
 

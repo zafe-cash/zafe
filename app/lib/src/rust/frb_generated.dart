@@ -773,7 +773,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiUpdateUpdateChecksEnabled();
 
-  Future<String> crateApiVaultOpsVaultAddress({required VaultSource source});
+  Future<String> crateApiVaultOpsVaultAddress({
+    required VaultSource source,
+    required String lightwalletdUrl,
+  });
 
   Future<Balance> crateApiVaultOpsVaultBalance({
     required VaultSource source,
@@ -5503,12 +5506,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "update_checks_enabled", argNames: []);
 
   @override
-  Future<String> crateApiVaultOpsVaultAddress({required VaultSource source}) {
+  Future<String> crateApiVaultOpsVaultAddress({
+    required VaultSource source,
+    required String lightwalletdUrl,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_vault_source(source, serializer);
+          sse_encode_String(lightwalletdUrl, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5521,14 +5528,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsVaultAddressConstMeta,
-        argValues: [source],
+        argValues: [source, lightwalletdUrl],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiVaultOpsVaultAddressConstMeta =>
-      const TaskConstMeta(debugName: "vault_address", argNames: ["source"]);
+      const TaskConstMeta(
+        debugName: "vault_address",
+        argNames: ["source", "lightwalletdUrl"],
+      );
 
   @override
   Future<Balance> crateApiVaultOpsVaultBalance({

@@ -290,7 +290,10 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
 
     a_linked_source_never_acts(&code.seeds, &view);
     assert_eq!(
-        kind(vault_ops::vault_address(source(&code.seeds, &view))),
+        kind(vault_ops::vault_address(
+            source(&code.seeds, &view),
+            NO_CHAIN.into()
+        )),
         ZafeErrorKind::BackupFirst,
         "the computer reads the address rules of its phone"
     );
@@ -497,6 +500,12 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "member_changes",
         "late_coins",
         "payments_at_the_old_address",
+        "unapproved_spend_details",
+        "seat_since_height",
+        "payments_before_member_changes",
+        "chain_clock",
+        "confirm_height",
+        "vault_contact",
     ];
     let checked: String = include_str!("link_bridge.rs").split_whitespace().collect();
     let mut takes = 0;

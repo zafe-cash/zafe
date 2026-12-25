@@ -48,6 +48,14 @@ impl Contact {
         (now_secs.saturating_sub(last) >= QUIET_AFTER_SECS).then_some(last)
     }
 
+    fn hear(&mut self, notes: &Notes, members: Vec<[u8; 32]>, log: &Chain, now_secs: u64) {
+        self.others = members
+            .into_iter()
+            .map(|member| notes.heard_from(member, self, log, now_secs))
+            .collect();
+        self.read_at = now_secs;
+    }
+
     fn last_heard(&self, member: &[u8; 32]) -> Option<u64> {
         self.others
             .iter()
@@ -175,11 +183,8 @@ pub(crate) async fn keep_in_touch(
         false => Some(Box::pin(node::load_state(relay, me, material)).await?),
     };
     let log = newer.as_ref().map_or(log, |(log, _)| log);
-    contact.others = members_but(state, Some(me.public().sig_pk))
-        .into_iter()
-        .map(|member| notes.heard_from(member, &contact, log, now_secs))
-        .collect();
-    contact.read_at = now_secs;
+    let others = members_but(state, Some(me.public().sig_pk));
+    contact.hear(&notes, others, log, now_secs);
     files.keep_record(state_dir::CONTACT, &contact).map_err(own)
 }
 
@@ -201,10 +206,7 @@ pub(crate) async fn listen(
         false => Some(Box::pin(load_view(relay, reader, view)).await?),
     };
     let log = newer.as_ref().map_or(log, |(log, _)| log);
-    contact.others = members_but(state, None)
-        .into_iter()
-        .map(|member| notes.heard_from(member, &contact, log, now_secs))
-        .collect();
-    contact.read_at = now_secs;
+    let others = members_but(state, None);
+    contact.hear(&notes, others, log, now_secs);
     files.keep_record(state_dir::CONTACT, &contact).map_err(own)
 }

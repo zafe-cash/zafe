@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
+import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../features/home/sync_status_screen.dart' show currentSyncFailure;
 import '../core/theme/app_theme.dart';
@@ -585,13 +586,13 @@ class DeskSyncState {
 (String, String)? deskLinkWait(WidgetRef ref) {
   final linked = ref.watch(vaultProvider.select((v) => v.isLinked));
   if (!linked) return null;
-  return linkWait(linkProblem(ref));
+  return linkWait(ref.watch(linkProblemProvider));
 }
 
 SyncFailure? deskFailure(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
   if (vault.isLinked) {
-    final problem = linkProblem(ref);
+    final problem = ref.watch(linkProblemProvider);
     if (problem != null) {
       final sync = vault.syncError;
       return homeSyncFailure(syncError: isLinkProblem(sync) ? null : sync);

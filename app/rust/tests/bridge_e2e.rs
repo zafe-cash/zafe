@@ -157,14 +157,14 @@ fn set_up(phones: &mut [Phone; 2], policy: Option<SpendingPolicy>) {
 }
 
 fn fund(phones: &[Phone; 2], times: usize) {
-    let refused = vault_ops::vault_address(phones[0].source()).unwrap_err();
+    let refused = vault_ops::vault_address(phones[0].source(), server()).unwrap_err();
     assert_eq!(refused.kind, ZafeErrorKind::BackupFirst);
     let addresses: Vec<String> = phones
         .iter()
         .map(|phone| {
             phone.here();
             vault_log::attest_backup(phone.seeds.clone(), phone.material.clone()).unwrap();
-            vault_ops::vault_address(phone.source()).unwrap()
+            vault_ops::vault_address(phone.source(), server()).unwrap()
         })
         .collect();
     assert_eq!(addresses[0], addresses[1]);
@@ -320,7 +320,7 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     let mut phones = ["a", "b"].map(|name| Phone::new(root.path(), name));
     set_up(&mut phones, None);
     fund(&phones, 3);
-    let old_address = vault_ops::vault_address(phones[0].source()).unwrap();
+    let old_address = vault_ops::vault_address(phones[0].source(), server()).unwrap();
     let open = vault_ops::propose_payment(phones[0].source(), server(), pay(ZEC)).unwrap();
 
     let proposed =
@@ -429,10 +429,10 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     assert_eq!(spender.kind, SpenderKind::MemberChange);
     assert_eq!(spender.id, proposed.id);
 
-    let new_address = vault_ops::vault_address(carol.source()).unwrap();
+    let new_address = vault_ops::vault_address(carol.source(), server()).unwrap();
     assert_ne!(new_address, old_address);
     assert_eq!(
-        vault_ops::vault_address(phones[0].source()).unwrap(),
+        vault_ops::vault_address(phones[0].source(), server()).unwrap(),
         new_address
     );
     let arrived = carol.balance().total_zat;

@@ -103,10 +103,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
-      change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, but for
-      Receive on the computer: no address while the link has a problem, and a reading made for the question while
-      a change is approved (now it says the money isn't read yet). Left: that, a run of the desktop app
-      with a phone, screens for a member change on the computer, and the user docs page `/docs/phone-and-computer`
+      change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, and the
+      rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Left: a run of the
+      desktop app with a phone, screens for a member change, the height check and silence on the computer, and the
+      user docs page `/docs/phone-and-computer`
       (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
 - [ ] A computer whose server died before the phone told it of a move isn't in the phone's list, and the phone
       tries to tell it at each refresh. Show it as unreachable, with Unlink.

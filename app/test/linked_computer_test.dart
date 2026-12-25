@@ -12,6 +12,7 @@ import 'package:zafe/src/features/send/payment_request_screen.dart';
 import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/providers/link_problem_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;

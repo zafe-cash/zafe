@@ -15,6 +15,7 @@ import 'package:zafe/src/core/widgets/copy_button.dart';
 import 'package:zafe/src/desktop/desk_receive.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
+import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
@@ -35,6 +36,8 @@ const _new = 't3newAddressOfTheVault4TnB7cRf2HsD8';
 class _Api implements RustLibApi {
   bool moved = false;
   bool offline = false;
+  ZafeErrorKind? refused;
+  final servers = <String>[];
   int asked = 0;
   final held = <int, Completer<String>>{};
   final kept = <String, String>{};
@@ -56,7 +59,7 @@ class _Api implements RustLibApi {
   }) async => kept.remove(key);
 
   ZafeError get _changed => const ZafeError(
-    kind: ZafeErrorKind.other,
+    kind: ZafeErrorKind.linkedVaultChanged,
     message: '',
     endpoint: ZafeEndpoint.none,
   );
@@ -76,6 +79,9 @@ class _Api implements RustLibApi {
     required List<int> view,
   }) async {
     if (moved && view.first == 1) throw _changed;
+    if (refused case final kind?) {
+      throw ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
+    }
     return VaultLog(
       newerVersionEntries: 0,
       sharedNames: const [],
@@ -98,8 +104,10 @@ class _Api implements RustLibApi {
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required ops.VaultSource source,
+    required String lightwalletdUrl,
   }) async {
     asked++;
+    servers.add(lightwalletdUrl);
     if (offline) throw offlineError;
     if (held[source.bytes.first] case final answer?) return answer.future;
     if (source.bytes.first == 2) return _new;
@@ -159,6 +167,8 @@ void main() {
   setUp(() {
     api.moved = false;
     api.offline = false;
+    api.refused = null;
+    api.servers.clear();
     api.asked = 0;
     api.held.clear();
     api.kept.clear();
@@ -202,8 +212,42 @@ void main() {
     await container.read(proposalsProvider.notifier).refresh();
     await pumpEventQueue();
     final error = container.read(proposalsProvider).error;
-    expect((error! as ZafeError).kind, ZafeErrorKind.other);
+    expect((error! as ZafeError).kind, ZafeErrorKind.linkedVaultChanged);
     expect(container.read(vaultAddressProvider).value, isNot(_old));
+  });
+
+  for (final kind in [
+    ZafeErrorKind.unlinked,
+    ZafeErrorKind.notLinkedHere,
+    ZafeErrorKind.linkedVaultMoved,
+    ZafeErrorKind.linkedVaultChanged,
+  ]) {
+    test('a computer with ${kind.name} shows no address, whoever still '
+        'answers', () async {
+      final container = await open(linked: true);
+      final late = api.held[1] = Completer();
+      container.invalidate(vaultAddressProvider);
+      await pumpEventQueue();
+      api.refused = kind;
+      await container.read(proposalsProvider.notifier).refresh();
+      late.complete(_old);
+      await pumpEventQueue();
+      final shown = container.read(vaultAddressProvider);
+      expect(shown.value, isNull);
+      expect((shown.error! as ZafeError).kind, kind);
+      api.refused = null;
+      api.held.clear();
+      await container.read(proposalsProvider.notifier).refresh();
+      await pumpEventQueue();
+      expect(container.read(vaultAddressProvider).value, _old);
+    });
+  }
+
+  test('the address is asked for with the chosen Zcash server', () async {
+    final container = await open(linked: true);
+    expect(api.servers.toSet(), {
+      container.read(endpointsProvider).lightwalletdUrl,
+    });
   });
 
   test('a computer shows the new address after follow', () async {

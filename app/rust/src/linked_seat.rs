@@ -5,7 +5,6 @@ use zafe_core::{
     contact::Contact,
     file_key::FileKey,
     link::watch::Computer,
-    node::NodeError,
     overview::Overview,
     payments::PayError,
     reading::Reading,
@@ -129,12 +128,16 @@ impl LinkedSeat {
         Ok(seen.map(|seen| Overview::of(&seen)).transpose()?)
     }
 
-    pub fn address(&self) -> Result<String, ZafeError> {
+    pub fn address(&self, lightwalletd_url: &str) -> Result<String, ZafeError> {
         let known = runtime()
             .block_on(Box::pin(self.computer().known_address()))
             .map_err(watching)?;
-        let not_read = || NodeError::NotReady("the vault's money hasn't been read yet".into());
-        Ok(known.ok_or_else(not_read)?)
+        match known {
+            Some(address) => Ok(address),
+            None => self.read(lightwalletd_url, |seen| {
+                self.computer().address_by(seen).map_err(watching)
+            }),
+        }
     }
 
     pub fn send_draft(&self, uri: &str) -> Result<(), ZafeError> {

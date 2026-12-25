@@ -8,13 +8,14 @@ import '../core/errors/sync_failure.dart';
 import '../core/theme/app_theme.dart';
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
 import '../providers/endpoints_provider.dart';
+import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
 import '../rust/api/linked.dart' as linked_api;
 import 'desk_unlinked.dart'
-    show canFollow, followErrorProvider, followLinkedMove, linkProblem;
+    show canFollow, followErrorProvider, followLinkedMove;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -26,7 +27,7 @@ class DeskStrip extends ConsumerWidget {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
     if (failure == null && wait != null) {
-      final moved = canFollow(linkProblem(ref));
+      final moved = canFollow(ref.watch(linkProblemProvider));
       final followError = moved ? ref.watch(followErrorProvider) : null;
       return DeskNotice(
         title: wait.$1,

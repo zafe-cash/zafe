@@ -477,10 +477,10 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
     }
 }
 
-pub fn vault_address(source: VaultSource) -> Result<String, ZafeError> {
+pub fn vault_address(source: VaultSource, lightwalletd_url: String) -> Result<String, ZafeError> {
     let seat = match source.viewing()? {
         Viewing::Member(seat) => seat,
-        Viewing::Linked(seat) => return seat.address(),
+        Viewing::Linked(seat) => return seat.address(&lightwalletd_url),
     };
     let state = runtime().block_on(async {
         let relay = vault_relay(&seat.material);

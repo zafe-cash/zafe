@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/vault_ops.dart' as rust;
+import 'endpoints_provider.dart';
+import 'link_problem_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -22,11 +24,18 @@ class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
         (p) => (p.refreshedAt, p.error, p.backedUp.contains(me)),
       ),
     );
+    final problem = ref.watch(linkProblemProvider);
+    ref.watch(endpointsProvider.select((e) => e.lightwalletdUrl));
     final source = ref.read(vaultProvider).source;
     if (source == null) {
       _shownFor = null;
       _asking = null;
       return const AsyncData(null);
+    }
+    if (problem != null) {
+      _shownFor = null;
+      _asking = null;
+      return AsyncError(problem, StackTrace.empty);
     }
     final isSame = listEquals(_shownFor, source.bytes);
     _shownFor = source.bytes;
@@ -45,7 +54,12 @@ class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
       _again = false;
       AsyncValue<String?> found;
       try {
-        found = AsyncData(await rust.vaultAddress(source: source));
+        found = AsyncData(
+          await rust.vaultAddress(
+            source: source,
+            lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
+          ),
+        );
       } catch (e, st) {
         found = AsyncError(e, st);
       }

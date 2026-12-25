@@ -328,7 +328,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   only computers that have one and unlinks the rest; unlink deletes it before asking the server, so a
   server that forgets an unlink can't bring a computer back. Unlink covers the earlier mailboxes too.
   While the log holds a member change with k approvals an address needs a reading made for that question
-  (`address_by`); the chain copy never answers then. Telling tries every step and looks for the kept key again after each grant.
+  (`address_by`); the chain copy never answers then. `vault_address` takes the Zcash server for that, and the
+  app shows no address while `linkProblemProvider` holds a problem. Telling tries every step and looks for the kept key again after each grant.
   A computer keeps the same height line and chain copy rules as a phone (`Reading::open`): the line is taken
   along at Follow (`Computer.earlier_files`), and an address, `follow` and "has moved" need `Clock::is_sure`.
   It reads the members' notes (`contact::listen`; the one route added for readers) and never leaves one.
