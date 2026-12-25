@@ -97,6 +97,9 @@ extension _DeskJoin on _JoinChangeState {
                   ),
                   DeskActionButton(
                     label: kReadOutAndMatch,
+                    kind: _over.isEmpty
+                        ? DeskButtonKind.primary
+                        : DeskButtonKind.secondary,
                     leading: DeskIcons.check,
                     doneLabel: 'Confirmed',
                     afterSeen: true,

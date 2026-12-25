@@ -73,12 +73,31 @@ String _sizeChange(rust.MemberChangeInfo c) {
     rust.MemberChangeStage.open
         when c.action != rust.MemberChangeAction.compareWords &&
             c.action != rust.MemberChangeAction.waitForJoiners =>
-      (art: 'restore_key', muted: false, alignment: const Alignment(0, 0.1)),
+      (art: 'restore_key', muted: false, alignment: const Alignment(0, -0.7)),
     _ => (art: 'join_doorway', muted: false, alignment: door),
   };
 }
 
+const kAskedToCancel = 'Asked to cancel this change';
+
 extension _DeskChange on _ChangeScreenState {
+  ProposalInfo? _stopping(rust.MemberChangeInfo c) {
+    if (c.stage != rust.MemberChangeStage.waiting &&
+        c.stage != rust.MemberChangeStage.approved) {
+      return null;
+    }
+    return ref
+        .watch(proposalsProvider)
+        .items
+        .where(
+          (p) =>
+              p.payments.isEmpty &&
+              !p.isAtTheOldAddress &&
+              p.stage == ProposalStage.open,
+        )
+        .firstOrNull;
+  }
+
   Widget _desk(MemberChangesState changes, rust.MemberChangeInfo? c) {
     final d = context.desk;
     if (c == null) {
@@ -104,11 +123,14 @@ extension _DeskChange on _ChangeScreenState {
     final model = changePage(input, backedUp: _backedUp);
     final canSign = ref.watch(vaultProvider).canSign;
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
+    final stopping = _stopping(c);
     final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final buttons = [
       if (canSign)
         for (final b in model.buttons)
-          if (!quiet || b.act != ChangeAct.notNow) b,
+          if (!(quiet && b.act == ChangeAct.notNow) &&
+              !(stopping != null && b.act == ChangeAct.callOff))
+            b,
     ];
     final differ = canSign && changeOpen(c)
         ? [
@@ -118,11 +140,11 @@ extension _DeskChange on _ChangeScreenState {
           ]
         : const <String>[];
     final art = _artOf(input);
+    final risky = model.warnings.isNotEmpty || c.stuckAtOldAddresses.isNotEmpty;
     final seats = _seatsOf(input);
     final crowd = DeskSeats.isCrowd(
       seats.staying.length + seats.leaving.length + seats.joining.length,
     );
-    final lines = MediaQuery.textScalerOf(context).scale(10) > 13;
     final gap = deskIsShort(context) ? 12.0 : 20.0;
     return SeenGate(
       child: DeskPushedPage(
@@ -133,6 +155,7 @@ extension _DeskChange on _ChangeScreenState {
           art: art.art,
           muted: art.muted,
           alignment: art.alignment,
+          dense: risky || blocked || crowd || differ.isNotEmpty,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -141,6 +164,7 @@ extension _DeskChange on _ChangeScreenState {
                 staying: seats.staying,
                 leaving: seats.leaving,
                 joining: seats.joining,
+                swaps: !changeEnded(c),
               ),
               SizedBox(height: gap),
               if (c.action != rust.MemberChangeAction.left)
@@ -179,8 +203,6 @@ extension _DeskChange on _ChangeScreenState {
                 ),
                 const SizedBox(height: 10),
               ],
-              if (model.showsStrip && !blocked && differ.isEmpty)
-                _strip(input, model),
               if (blocked) ...[
                 Blockers(
                   title: 'Before it can be approved',
@@ -193,10 +215,29 @@ extension _DeskChange on _ChangeScreenState {
               ],
               StuckMoney(stuck: c.stuckAtOldAddresses),
               for (final warning in model.warnings) _DeskWarning(warning),
+              if (model.showsStrip && !blocked && differ.isEmpty) ...[
+                if (risky) const SizedBox(height: 10),
+                _strip(input, model),
+              ],
+              if (stopping != null) ...[
+                const SizedBox(height: 10),
+                DeskNext(
+                  kAskedToCancel,
+                  body:
+                      '${stopping.approvals.length} of ${stopping.threshold} approved. Until they agree, the vault still moves.',
+                  icon: DeskIcons.cross,
+                  tone: DeskTone.warn,
+                  lifted: true,
+                  onTap: () => openProposal(context, stopping.id),
+                ),
+              ],
               if (model.note case final note?) _DeskNote(note),
               if (model.steps.isNotEmpty) ...[
                 SizedBox(height: gap),
-                _steps(model.steps, stacked: lines),
+                _steps(
+                  model.steps,
+                  waits: c.action == rust.MemberChangeAction.waitForJoiners,
+                ),
               ],
               if (crowd) ...[
                 const SizedBox(height: 24),
@@ -231,7 +272,7 @@ extension _DeskChange on _ChangeScreenState {
     );
   }
 
-  Widget _steps(List<ChangeStep> steps, {required bool stacked}) {
+  Widget _steps(List<ChangeStep> steps, {required bool waits}) {
     final d = context.desk;
     final next = steps.indexWhere((s) => !s.done);
     final detail = steps.last.detail;
@@ -239,7 +280,11 @@ extension _DeskChange on _ChangeScreenState {
       children: [
         DeskSteps(
           steps: [for (final s in steps) s.title],
-          current: next < 0 ? steps.length : next,
+          current: next < 0
+              ? steps.length
+              : waits && next == 0
+              ? -1
+              : next,
         ),
         if (detail != null) ...[
           const SizedBox(height: 8),
@@ -422,14 +467,21 @@ extension _DeskChange on _ChangeScreenState {
 
 const kChangeOver = 'This change is over';
 
-String? _onThePhone(rust.MemberChangeInfo c, {required bool approves}) =>
-    changeHoldsPayments(c)
-    ? c.stage == rust.MemberChangeStage.done
-          ? null
-          : 'Cancel on your phone'
-    : changeEnded(c) || approves
-    ? null
-    : 'Approve on your phone';
+String? _onThePhone(rust.MemberChangeInfo c, {required bool approves}) {
+  if (c.canFollow) return 'Switch on your phone';
+  if (changeHoldsPayments(c)) {
+    return c.stage == rust.MemberChangeStage.done
+        ? null
+        : 'Cancel on your phone';
+  }
+  if (changeEnded(c) || approves) return null;
+  return switch (c.action) {
+    rust.MemberChangeAction.compareWords => 'Compare words on your phone',
+    rust.MemberChangeAction.saveAndBackUp => 'Back up on your phone',
+    rust.MemberChangeAction.approve => 'Approve on your phone',
+    _ => null,
+  };
+}
 
 ({List<DeskSeat> staying, List<DeskSeat> leaving, List<DeskSeat> joining})
 _seatsOf(ChangeInput input) {
@@ -441,7 +493,11 @@ _seatsOf(ChangeInput input) {
       ? null
       : c.approvals.contains(key)
       ? 'Approved'
-      : open && c.approvals.isEmpty && c.ready.contains(key)
+      : !open
+      ? null
+      : c.approvals.isNotEmpty
+      ? 'Not yet'
+      : c.ready.contains(key)
       ? 'Backup saved'
       : null;
   DeskSeat seat(ChangeSeat s, {bool leaves = false}) => DeskSeat(
@@ -455,6 +511,7 @@ _seatsOf(ChangeInput input) {
     tone: s.tone,
     leaves: leaves,
     note: joiners.contains(s.keyHex) ? null : note(s.keyHex),
+    waits: open && c.approvals.isNotEmpty && !c.approvals.contains(s.keyHex),
   );
   final staying = [
     for (final s in seats.after)

@@ -16,6 +16,7 @@ class DeskSeat {
     this.tone = SeatTone.plain,
     this.leaves = false,
     this.note,
+    this.waits = false,
   });
 
   final String? keyHex;
@@ -24,6 +25,7 @@ class DeskSeat {
   final SeatTone tone;
   final bool leaves;
   final String? note;
+  final bool waits;
 
   Color ink(AppDesktopColors d) => switch (tone) {
     SeatTone.plain => d.muted,
@@ -38,12 +40,14 @@ class DeskSeats extends StatelessWidget {
     required this.staying,
     this.leaving = const [],
     this.joining = const [],
+    this.swaps = true,
     this.alignment = WrapAlignment.center,
   });
 
   final List<DeskSeat> staying;
   final List<DeskSeat> leaving;
   final List<DeskSeat> joining;
+  final bool swaps;
   final WrapAlignment alignment;
 
   static const _most = 5;
@@ -65,7 +69,7 @@ class DeskSeats extends StatelessWidget {
         else
           for (final seat in staying) _Seat(seat),
         for (final seat in leaving) _Seat(seat),
-        if (joining.isNotEmpty && leaving.isNotEmpty)
+        if (swaps && joining.isNotEmpty && leaving.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 17),
             child: DeskIcon(DeskIcons.forward, size: 22, color: d.goldText),
@@ -109,7 +113,9 @@ class _Seat extends StatelessWidget {
               Text(
                 note,
                 textAlign: TextAlign.center,
-                style: DesktopType.body.copyWith(color: d.okText),
+                style: DesktopType.body.copyWith(
+                  color: seat.waits ? d.muted : d.okText,
+                ),
               ),
           ],
         ),
@@ -280,7 +286,11 @@ class _SeatLine extends StatelessWidget {
           Text(
             seat.note ?? seat.label,
             style: DesktopType.body.copyWith(
-              color: seat.note == null ? seat.ink(d) : d.okText,
+              color: seat.note == null
+                  ? seat.ink(d)
+                  : seat.waits
+                  ? d.muted
+                  : d.okText,
             ),
           ),
         ],

@@ -88,8 +88,9 @@ extension _DeskPlan on _ChangePlanState {
           MustSee(
             what: (k, n),
             child: DeskStepperRow(
-              label:
-                  '$k of $n to send${was ? '. Was ${summary.threshold} of ${summary.members.length}.' : ''}',
+              label: was
+                  ? 'To send: ${summary.threshold} of ${summary.members.length} → $k of $n'
+                  : '$k of $n to send',
               value: k,
               min: 2,
               max: n,

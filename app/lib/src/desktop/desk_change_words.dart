@@ -54,7 +54,9 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
         children: [
           const ChangeWatch(),
           SizedBox(height: short ? 8 : 48),
-          Center(child: SignerTile(keyHex: joiner, size: 56)),
+          Center(
+            child: SignerTile(keyHex: joiner, size: short ? 44 : 56),
+          ),
           const SizedBox(height: 10),
           Text(
             'With ${shortKey(joiner)}',
@@ -69,7 +71,7 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
               style: DesktopType.wordsTitle.copyWith(color: d.ink),
             ),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: short ? 14 : 24),
           if (words == null)
             DeskNext(
               confirmed ? kWordsConfirmed : kWaitingForTheirs,
@@ -85,20 +87,23 @@ extension _DeskChangeWords on _ChangeWordsScreenState {
               lifted: true,
             )
           else ...[
-            DeskWords(words),
-            const SizedBox(height: 26),
-            if (confirmed)
+            if (confirmed) ...[
               const DeskNext(
                 kWordsConfirmed,
                 icon: DeskIcons.check,
                 lifted: true,
-              )
-            else
+              ),
+              SizedBox(height: short ? 12 : 18),
+            ],
+            DeskWords(words),
+            if (!confirmed) ...[
+              const SizedBox(height: 24),
               Text(
                 askForWords(me),
                 textAlign: TextAlign.center,
                 style: DesktopType.lede.copyWith(color: d.inkSecondary),
               ),
+            ],
           ],
         ],
       ),
