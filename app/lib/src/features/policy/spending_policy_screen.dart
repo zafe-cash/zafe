@@ -10,6 +10,8 @@ import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../send/send_screen.dart' show zecDecimal;
+import '../home/server_trust.dart'
+    show ServerTrustCards, approvingIsPaused, hiddenActivityProvider;
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
@@ -42,6 +44,7 @@ import '../../core/security/unlock_act.dart';
 import '../../core/storage/member_names.dart';
 import '../../desktop/desk_dial.dart';
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_trust.dart';
 import '../../desktop/desk_scene.dart' show deskIsShort;
 import '../../desktop/desktop_dialog.dart' show DeskDialog, showDeskDialog;
 import '../../desktop/desktop_kit.dart';
@@ -1077,8 +1080,12 @@ class PolicyChangeScreen extends ConsumerWidget {
               children: [
                 ActionButton(
                   label: view.approveLabel,
+                  variant: ref.watch(hiddenActivityProvider) == null
+                      ? AppButtonVariant.primary
+                      : AppButtonVariant.secondary,
                   icon: AppIcons.check,
                   doneLabel: 'Approved',
+                  enabled: !approvingIsPaused(ref),
                   afterSeen: true,
                   onPressed: () => view.approve(context, ref),
                   onDone: () {
@@ -1098,6 +1105,7 @@ class PolicyChangeScreen extends ConsumerWidget {
             ),
       children: [
         const SizedBox(height: AppSpacing.md),
+        if (view.canApprove) const ServerTrustCards(),
         Center(child: SignerTile(keyHex: change.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
         Text(

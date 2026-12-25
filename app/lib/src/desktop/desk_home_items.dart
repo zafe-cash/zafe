@@ -29,22 +29,12 @@ extension _DeskItems on _DeskHomeState {
   ];
 
   List<DeskItem> _trust() => [
-    if (ref.watch(clockTroubleProvider) case final trouble?)
+    for (final news in trustNews(ref))
       DeskItem(
-        key: 'trouble',
+        key: news.key,
         rank: DeskRank.trouble,
-        title: kPaused,
-        lines: ['${trouble.why} $kCancelStillWorks'],
-        icon: DeskIcons.warn,
-        tone: DeskTone.warn,
-        open: () => context.push('/status'),
-      ),
-    if (ref.watch(hiddenActivityProvider) case final hidden?)
-      DeskItem(
-        key: 'hidden',
-        rank: DeskRank.trouble,
-        title: kMayHide,
-        lines: [hidden],
+        title: news.title,
+        lines: [news.body],
         icon: DeskIcons.warn,
         tone: DeskTone.warn,
         open: () => context.push('/status'),

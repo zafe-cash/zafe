@@ -507,7 +507,11 @@ class _DeskLimitChange extends ConsumerWidget {
                 DeskActionButton(
                   label: view.approveLabel,
                   large: true,
+                  kind: ref.watch(hiddenActivityProvider) == null
+                      ? DeskButtonKind.primary
+                      : DeskButtonKind.secondary,
                   doneLabel: 'Approved',
+                  enabled: !approvingIsPaused(ref),
                   afterSeen: true,
                   onPressed: () => view.approve(context, ref),
                 ),
@@ -515,6 +519,7 @@ class _DeskLimitChange extends ConsumerWidget {
             ),
       child: DeskDocument(
         children: [
+          if (view.canApprove) const DeskBlock(child: DeskTrustStrips()),
           DeskBlock(
             child: Row(
               children: [

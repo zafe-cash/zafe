@@ -8,9 +8,11 @@ import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
 import '../providers/link_problem_provider.dart';
+import '../features/signers/change_model.dart' show changeHoldsPayments;
+import '../providers/member_changes_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../features/home/server_trust.dart'
-    show clockTroubleProvider, hiddenActivityProvider, kBehind;
+    show clockTroubleProvider, hiddenActivityProvider, kBehind, kDontApproveYet;
 import '../features/signers/join_change_screen.dart' show notASignerYet;
 import '../providers/chain_clock_provider.dart';
 import '../features/home/sync_status_screen.dart' show currentSyncFailure;
@@ -84,6 +86,13 @@ class DesktopFrame extends ConsumerStatefulWidget {
   ConsumerState<DesktopFrame> createState() => _DesktopFrameState();
 }
 
+final _payingPausedProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(vaultProvider).canSign &&
+          ref.watch(clockTroubleProvider) != null ||
+      ref.watch(memberChangesProvider).changes.any(changeHoldsPayments),
+);
+
 class _DesktopFrameState extends ConsumerState<DesktopFrame> {
   GoRouter? _router;
   String _path = '/home';
@@ -151,6 +160,7 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
           ref.read(unlinkedDaysProvider).containsKey(vault.activeId)) {
         return false;
       }
+      if (ref.read(_payingPausedProvider)) return false;
       if (!_path.startsWith('/send')) context.push('/send');
       return true;
     }
@@ -163,7 +173,8 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
   Widget build(BuildContext context) {
     final d = context.desk;
     final onPlace = deskPlaces.any((p) => p.path == _path);
-    final fab = _withNewPayment.contains(_path);
+    final fab =
+        _withNewPayment.contains(_path) && !ref.watch(_payingPausedProvider);
     final vault = ref.watch(vaultProvider);
     final canSign = vault.canSign;
     final unlinkedOn = vault.isLinked
@@ -679,7 +690,7 @@ DeskSyncState deskSyncState(WidgetRef ref) {
     label = trouble.label;
     warns = true;
   } else if (hides) {
-    label = 'Check server';
+    label = kDontApproveYet;
     warns = true;
   } else if (vault.syncing) {
     label = vault.firstSync ? 'First sync...' : 'Syncing...';

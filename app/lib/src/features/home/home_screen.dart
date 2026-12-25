@@ -270,7 +270,7 @@ class HomeView extends ConsumerWidget {
     } else if (trouble != null) {
       syncLabel = trouble.label;
     } else if (hidden != null) {
-      syncLabel = 'Don\'t approve';
+      syncLabel = kDontApproveYet;
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {

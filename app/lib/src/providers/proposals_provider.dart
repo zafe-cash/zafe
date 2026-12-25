@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/sync_failure.dart' show isServerBusy;
 import '../core/errors/zafe_error_copy.dart';
-import '../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/formatting/chain_day.dart';
@@ -78,10 +77,7 @@ class ProposalsState {
   final rust.EarlierPayments? earlier;
 
   rust.EarlierPayments? get earlierPayments =>
-      earlier ??
-      (isDesktopPlatform
-          ? null
-          : const rust.EarlierPayments(isKnown: false, payments: []));
+      earlier ?? const rust.EarlierPayments(isKnown: false, payments: []);
 
   String get stages =>
       [for (final p in items) '${p.id}:${p.stage.name}'].join(',');
@@ -279,7 +275,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
     state = state.copyWith(items: items, loaded: true);
-    if (vault.isLinked) return;
+    if (vault.isLinked) return _loadFacts(vault);
     final id = vault.activeId!;
     recordInView();
     await _loadFacts(vault);

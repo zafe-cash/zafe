@@ -41,6 +41,8 @@ import '../../rust/api/members.dart' as rust;
 import '../../rust/api/vault.dart' show VaultSummary;
 import '../payments/payment_acts.dart' show kApprovalStands, kNoUndo;
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
+import '../home/server_trust.dart'
+    show ServerTrustCards, approvingIsPaused, hiddenActivityProvider;
 import '../onboarding/onboarding_art.dart' show OnboardingBanner;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
@@ -54,6 +56,7 @@ import '../../core/formatting/zec_amount.dart';
 import '../../core/security/unlock_act.dart';
 import '../../desktop/desk_dial.dart';
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_trust.dart';
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desk_scene.dart';
 import '../../desktop/desk_seats.dart';
@@ -1411,7 +1414,9 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       !(stopping?.myVote == MyVote.approved && b.act == ChangeAct.callOff);
 
   Widget _button(rust.MemberChangeInfo c, ChangeButton b, {required bool top}) {
-    final variant = b.quiet
+    final doubted =
+        b.act == ChangeAct.approve && ref.watch(hiddenActivityProvider) != null;
+    final variant = b.quiet || doubted
         ? AppButtonVariant.secondary
         : top
         ? AppButtonVariant.primary
@@ -1451,6 +1456,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           variant: variant,
           icon: AppIcons.check,
           doneLabel: 'Approved',
+          enabled: !approvingIsPaused(ref),
           resetAfterDone: true,
           afterSeen: true,
           onPressed: () => _approve(c),
@@ -1618,6 +1624,8 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        if (buttons.any((b) => b.act == ChangeAct.approve))
+          const ServerTrustCards(),
         if (stopping case final asked?) ...[
           MustSee(
             what: asked.id,

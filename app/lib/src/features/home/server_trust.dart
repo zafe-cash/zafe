@@ -29,6 +29,7 @@ const kPaused = 'Paying and approving are paused';
 const kCancelStillWorks = 'A waiting payment can still be cancelled.';
 const kOnlyCancelling = 'Until then only cancelling works.';
 const kMayHide = 'Don\'t approve anything yet';
+const kDontApproveYet = 'Don\'t approve';
 const kFundsSafe = 'Your funds are safe.';
 const kBehind = 'A bit behind';
 
@@ -42,6 +43,7 @@ class ClockTrouble {
     required this.body,
     required this.why,
     required this.canCheck,
+    this.isWatching = false,
   });
 
   final String label;
@@ -49,39 +51,49 @@ class ClockTrouble {
   final String body;
   final String why;
   final bool canCheck;
+  final bool isWatching;
 
   String bodyWith(LightwalletdPreset? second) => !canCheck
       ? body
+      : isWatching
+      ? '$body $kFundsSafe'
       : '$body $kFundsSafe Payments stop until ${second == null ? 'you pick another server' : 'a second server agrees'}. You can still cancel.';
 
   static ClockTrouble? of(
     rust.ChainClockInfo? info,
-    ChainClock? clock,
-  ) => switch (info?.check) {
-    rust.HeightCheck.ahead => ClockTrouble._(
-      label: 'Paused',
-      title: 'This Zcash server may be wrong',
-      why: 'The Zcash server is further ahead than it can be.',
-      body: 'It is further ahead than it should be.',
-      canCheck: true,
-    ),
-    rust.HeightCheck.wrongTime => ClockTrouble._(
-      label: 'Paused',
-      title: 'The times don\'t match',
-      why: 'The Zcash server and $thisDevice are at different times.',
-      body: clock == null
-          ? 'Check $thisDevice\'s date and time. If they are right, pick another Zcash server. $kFundsSafe $kOnlyCancelling'
-          : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. $thisDeviceTitle says ${momentOf(clock.now)}. If $thisDevice is right, pick another Zcash server. $kFundsSafe $kOnlyCancelling',
-      canCheck: false,
-    ),
-    _ => null,
-  };
+    ChainClock? clock, {
+    bool isWatching = false,
+  }) {
+    final then = isWatching ? '' : ' $kOnlyCancelling';
+    return switch (info?.check) {
+      rust.HeightCheck.ahead => ClockTrouble._(
+        label: isWatching ? 'Check server' : 'Paused',
+        isWatching: isWatching,
+        title: 'This Zcash server may be wrong',
+        why: 'The Zcash server is further ahead than it can be.',
+        body: 'It is further ahead than it should be.',
+        canCheck: true,
+      ),
+      rust.HeightCheck.wrongTime => ClockTrouble._(
+        label: isWatching ? 'Check server' : 'Paused',
+        isWatching: isWatching,
+        title: 'The times don\'t match',
+        why: 'The Zcash server and $thisDevice are at different times.',
+        body: clock == null
+            ? 'Check $thisDevice\'s date and time. If they are right, pick another Zcash server. $kFundsSafe$then'
+            : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. $thisDeviceTitle says ${momentOf(clock.now)}. If $thisDevice is right, pick another Zcash server. $kFundsSafe$then',
+        canCheck: false,
+      ),
+      _ => null,
+    };
+  }
 }
 
 final clockTroubleProvider = Provider<ClockTrouble?>(
   (ref) => ClockTrouble.of(
     ref.watch(proposalsProvider.select((p) => p.serverClock)),
     ref.watch(chainClockProvider),
+    isWatching: ref.watch(vaultProvider.select((v) => v.isLinked)),
   ),
 );
 
@@ -146,34 +158,43 @@ DateTime? longUnheard(rust.ContactInfo? contact, String signer, DateTime now) {
   return null;
 }
 
+bool approvingIsPaused(WidgetRef ref) =>
+    ref.watch(clockTroubleProvider) != null;
+
+typedef TrustNews = ({String key, String title, String body});
+
+List<TrustNews> trustNews(WidgetRef ref) {
+  final trouble = ref.watch(clockTroubleProvider);
+  final hidden = ref.watch(hiddenActivityProvider);
+  return [
+    if (trouble != null)
+      (
+        key: 'trouble',
+        title: trouble.isWatching ? trouble.title : kPaused,
+        body: trouble.isWatching
+            ? '$kFundsSafe ${trouble.why}'
+            : '$kFundsSafe ${trouble.why} $kCancelStillWorks',
+      ),
+    if (hidden != null) (key: 'hidden', title: kMayHide, body: hidden),
+  ];
+}
+
 class ServerTrustCards extends ConsumerWidget {
   const ServerTrustCards({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final trouble = ref.watch(clockTroubleProvider);
-    final hidden = ref.watch(hiddenActivityProvider);
-    return Column(
-      children: [
-        if (trouble != null) ...[
-          AlertCard(
-            kPaused,
-            body: '$kFundsSafe ${trouble.why} $kCancelStillWorks',
-            onTap: () => context.push('/status'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        if (hidden != null) ...[
-          AlertCard(
-            kMayHide,
-            body: hidden,
-            onTap: () => context.push('/status'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    children: [
+      for (final news in trustNews(ref)) ...[
+        AlertCard(
+          news.title,
+          body: news.body,
+          onTap: () => context.push('/status'),
+        ),
+        const SizedBox(height: AppSpacing.md),
       ],
-    );
-  }
+    ],
+  );
 }
 
 class QuietNews {

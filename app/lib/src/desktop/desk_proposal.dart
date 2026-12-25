@@ -109,6 +109,9 @@ extension _DeskProposal on _ProposalScreenState {
         key: const ValueKey('approve'),
         label: model.approveLabel,
         large: true,
+        kind: ref.watch(hiddenActivityProvider) == null
+            ? DeskButtonKind.primary
+            : DeskButtonKind.secondary,
         doneLabel: 'Approved',
         enabled: model.canApprove || _holdRequest,
         afterSeen: true,

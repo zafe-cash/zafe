@@ -170,6 +170,7 @@ extension _DeskChange on _ChangeScreenState {
                 style: DesktopType.lede.copyWith(color: d.inkSecondary),
               ),
               SizedBox(height: gap),
+              if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
               if (changes.isServerBusy) ...[
                 DeskNext(
                   kServerBusyTitle,
@@ -362,7 +363,9 @@ extension _DeskChange on _ChangeScreenState {
   Widget _deskButton(ChangeInput input, ChangeButton b, List<String> differ) {
     final c = input.change;
     final first = changePage(input).primary?.act == b.act;
-    final kind = b.quiet || (b.act == ChangeAct.approve && !first)
+    final doubted =
+        b.act == ChangeAct.approve && ref.watch(hiddenActivityProvider) != null;
+    final kind = b.quiet || doubted || (b.act == ChangeAct.approve && !first)
         ? DeskButtonKind.secondary
         : first
         ? DeskButtonKind.primary
@@ -408,6 +411,7 @@ extension _DeskChange on _ChangeScreenState {
           kind: kind,
           leading: DeskIcons.check,
           doneLabel: 'Approved',
+          enabled: !approvingIsPaused(ref),
           afterSeen: true,
           onPressed: () => _approve(c),
         );

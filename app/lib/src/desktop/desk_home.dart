@@ -421,7 +421,7 @@ class _Foot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final vault = ref.watch(vaultProvider);
     final empty = vault.balance?.totalZat == BigInt.zero && held == null;
-    final trouble = ref.watch(clockTroubleProvider);
+    final trouble = vault.canSign ? ref.watch(clockTroubleProvider) : null;
     final offline = isOffline(deskFailure(ref));
     final off = held != null || trouble != null || offline;
     final reason = held != null
