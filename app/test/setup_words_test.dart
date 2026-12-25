@@ -82,10 +82,13 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await settleTaps(tester);
+    await tester.ensureVisible(find.text('Join vault'));
+    await settleTaps(tester);
     await tester.tap(find.text('Join vault'));
     await settleTaps(tester);
     expect(find.textContaining('Without a name').hitTestable(), findsOneWidget);
-    expect(find.text('e.g. Alice').hitTestable(), findsOneWidget);
+    expect(find.byType(EditableText).last.hitTestable(), findsOneWidget);
   });
 
   testWidgets('joining without a name takes a second, deliberate tap', (

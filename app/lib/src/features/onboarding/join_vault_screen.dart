@@ -149,13 +149,13 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
       if (!mounted) return;
       final field = _nameKey.currentContext;
       if (field != null) {
-        _myNameFocus.requestFocus();
         unawaited(
           Scrollable.ensureVisible(
             field,
-            alignment: 0.5,
             duration: const Duration(milliseconds: 200),
-          ),
+          ).then((_) {
+            if (mounted) _myNameFocus.requestFocus();
+          }),
         );
       } else if (page != null && page.pixels > 0) {
         page.jumpTo(math.max(0, page.pixels - page.viewportDimension / 2));
@@ -289,30 +289,35 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Text(
-            'Your name',
-            style: AppTypography.labelMedium.copyWith(
-              color: colors.text.secondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          MobileTextField(
+          Column(
             key: _nameKey,
-            controller: _myName,
-            focusNode: _myNameFocus,
-            hintText: 'e.g. Alice',
-            onChanged: (_) => setState(() {}),
-            inputFormatters: [
-              MemberNames.ownName,
-              LengthLimitingTextInputFormatter(MemberNames.maxLength),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Your name',
+                style: AppTypography.labelMedium.copyWith(
+                  color: colors.text.secondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              MobileTextField(
+                controller: _myName,
+                focusNode: _myNameFocus,
+                hintText: 'e.g. Alice',
+                onChanged: (_) => setState(() {}),
+                inputFormatters: [
+                  MemberNames.ownName,
+                  LengthLimitingTextInputFormatter(MemberNames.maxLength),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              PageNote(
+                _askedName && _nameless
+                    ? 'Without a name, the others see only a code for you.'
+                    : 'The other signers see it.',
+                warning: _askedName && _nameless,
+              ),
             ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          PageNote(
-            _askedName && _nameless
-                ? 'Without a name, the others see only a code for you.'
-                : 'The other signers see it.',
-            warning: _askedName && _nameless,
           ),
           const SizedBox(height: AppSpacing.md),
           const InfoStrip(kPublicVaultNote, icon: AppIcons.globe),
