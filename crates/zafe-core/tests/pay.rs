@@ -3631,7 +3631,7 @@ async fn a_server_cant_show_a_waiting_payment_as_sent_before_its_date() {
             Ok(Cancelled::Asked {
                 missing: 0,
                 refused: Some(why)
-            }) if why.because == NotSentBecause::Refused && why.said.is_some()
+            }) if why.because == NotSentBecause::CoinsMayBeSpent
         ),
         "{answer:?}"
     );
