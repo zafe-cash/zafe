@@ -21,6 +21,11 @@ UnlockAct paymentAct(
       ? null
       : ZecAmount.fromZatoshi(p.totalZat).receipt.amountText,
   address: p.payments.length == 1 ? p.payments.first.address : null,
+  payees: [
+    if (p.payments.length > 1 && !hide)
+      for (final x in p.payments)
+        (x.address, ZecAmount.fromZatoshi(x.amountZat).receipt.amountText),
+  ],
   facts: [
     if (p.payments.isEmpty)
       ('To', kFeeOnly)
@@ -105,6 +110,11 @@ UnlockAct proposeAct(
     title: 'Propose and approve this payment',
     amount: ZecAmount.fromZatoshi(total).receipt.amountText,
     address: payments.length == 1 ? payments.first.address : null,
+    payees: [
+      if (payments.length > 1)
+        for (final p in payments)
+          (p.address, ZecAmount.fromZatoshi(p.amountZat).receipt.amountText),
+    ],
     facts: [
       if (payments.length > 1) ('To', '${payments.length} recipients'),
       if (at != null && clock != null) ('Goes out', _capital(clock.day(at))),

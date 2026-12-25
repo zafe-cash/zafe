@@ -259,22 +259,36 @@ class DeskBarRow extends StatelessWidget {
   const DeskBarRow({
     super.key,
     this.note,
+    this.total,
     this.actions = const [],
     this.noteColor,
   });
 
   final String? note;
+  final String? total;
   final List<Widget> actions;
   final Color? noteColor;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final text = note == null
+    final text = note == null && total == null
         ? null
-        : Text(
-            note!,
-            style: DesktopType.body.copyWith(color: noteColor ?? d.muted),
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (total case final total?)
+                Text(
+                  total,
+                  style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                ),
+              if (note case final note?)
+                Text(
+                  note,
+                  style: DesktopType.body.copyWith(color: noteColor ?? d.muted),
+                ),
+            ],
           );
     final buttons = Wrap(
       alignment: WrapAlignment.end,

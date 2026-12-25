@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 
+import '../features/send/payment_drafts.dart';
 import '../providers/proposals_provider.dart';
 
 enum RelaunchWait {
@@ -91,6 +92,7 @@ RelaunchWait? relaunchWait({
   required Iterable<RelaunchWait> underway,
   required Iterable<String> openPages,
   required bool isWriting,
+  bool hasDraft = false,
 }) {
   if (sending) return RelaunchWait.sending;
   for (final wait in RelaunchWait.values) {
@@ -102,7 +104,7 @@ RelaunchWait? relaunchWait({
     }
     if (page == '/send' && isWriting) return RelaunchWait.writing;
   }
-  return null;
+  return hasDraft ? RelaunchWait.writing : null;
 }
 
 List<String> openPages(GoRouter router) {
@@ -131,5 +133,6 @@ RelaunchWait? relaunchWaitNow(
     underway: guard.underway,
     openPages: openPages(router),
     isWriting: guard.isWriting,
+    hasDraft: read(paymentDraftsProvider).isNotEmpty,
   );
 }

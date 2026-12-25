@@ -24,6 +24,7 @@ import '../features/home/unapproved_spend.dart';
 import '../features/payments/payment_input.dart';
 import '../features/payments/payment_page_model.dart';
 import '../features/payments/unapproved_words.dart';
+import '../features/send/payment_drafts.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
 import '../features/relay_move/relay_move_screen.dart' show relayMoveNews;
@@ -470,6 +471,14 @@ class _Foot extends ConsumerWidget {
                 keycap: off ? null : deskKeys('N'),
                 onPressed: off ? null : () => context.push('/send'),
               ),
+              if (ref.watch(paymentDraftsProvider)[vault.activeId]
+                  case final draft?)
+                DeskButton(
+                  label: 'Draft · ${recipientsText(draft.recipients)}',
+                  kind: DeskButtonKind.onHeroGhost,
+                  height: 44,
+                  onPressed: off ? null : () => context.push('/send'),
+                ),
               DeskButton(
                 label: 'Receive',
                 kind: DeskButtonKind.onHeroGhost,

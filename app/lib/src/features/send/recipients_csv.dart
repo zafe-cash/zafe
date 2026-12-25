@@ -76,12 +76,7 @@ RecipientsImport parseRecipientsCsv(
     );
   }
   if (errors.isEmpty && payments.length > room) {
-    errors.add(
-      room <= 0
-          ? 'This payment already has the most recipients it can hold'
-          : 'The file has ${payments.length} recipients, but only $room more fit in '
-                'one payment',
-    );
+    errors.add(tooManyRecipients(payments.length, room));
   }
   if (errors.length > kMaxCsvErrors) {
     final more = errors.length - kMaxCsvErrors;
@@ -94,6 +89,11 @@ RecipientsImport parseRecipientsCsv(
     errors: errors,
   );
 }
+
+String tooManyRecipients(int count, int room) => room <= 0
+    ? 'This payment already has the most recipients it can hold'
+    : 'The file has $count recipients, but only $room more fit in '
+          'one payment';
 
 String _lower(String s) =>
     s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';

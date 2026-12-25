@@ -292,7 +292,7 @@ void main() {
     );
   });
 
-  desk('New payment proposes only from its button', (tester) async {
+  desk('New payment never proposes with a plain Enter', (tester) async {
     final calls = <String>[];
     await pumpDesk(
       tester,
@@ -306,12 +306,11 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await settleDesk(tester);
-    for (final held in [
-      LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.metaLeft,
-    ]) {
-      await press(tester, LogicalKeyboardKey.enter, holding: held);
-    }
+    await press(
+      tester,
+      LogicalKeyboardKey.enter,
+      holding: LogicalKeyboardKey.metaLeft,
+    );
     await press(tester, LogicalKeyboardKey.enter);
     expect(decisions(calls), isEmpty);
     await tester.tap(find.text('Propose and approve'));

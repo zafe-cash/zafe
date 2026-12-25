@@ -146,74 +146,89 @@ class DeskDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               child: Material(
                 type: MaterialType.transparency,
-                child: DeskScrolls(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (art != null)
-                        SizedBox(
-                          height: 170,
-                          child: ColoredBox(color: d.window, child: art),
-                        ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          26,
-                          warning || icon != null ? 26 : 22,
-                          26,
-                          24,
-                        ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      child: DeskScrolls(
                         child: Column(
-                          crossAxisAlignment: centered
-                              ? CrossAxisAlignment.center
-                              : CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (warning || icon != null) ...[
-                              _IconTile(
-                                icon: warning ? warningIcon : icon!,
-                                tone: warning
-                                    ? DeskDialogTone.destructive
-                                    : iconTone,
+                            if (art != null)
+                              SizedBox(
+                                height: 170,
+                                child: ColoredBox(color: d.window, child: art),
                               ),
-                              const SizedBox(height: 14),
-                            ],
-                            Text(
-                              title,
-                              textAlign: centered ? TextAlign.center : null,
-                              style: DesktopType.dialogTitle.copyWith(
-                                color: d.ink,
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                26,
+                                warning || icon != null ? 26 : 22,
+                                26,
+                                0,
                               ),
-                            ),
-                            if (body != null) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                body!,
-                                textAlign: centered ? TextAlign.center : null,
-                                style: DesktopType.body.copyWith(
-                                  color: d.inkSecondary,
-                                ),
-                              ),
-                            ],
-                            ?content,
-                            const SizedBox(height: 24),
-                            Align(
-                              alignment: centered
-                                  ? Alignment.center
-                                  : Alignment.centerRight,
-                              child: Wrap(
-                                alignment: centered
-                                    ? WrapAlignment.center
-                                    : WrapAlignment.end,
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: actions,
+                              child: Column(
+                                crossAxisAlignment: centered
+                                    ? CrossAxisAlignment.center
+                                    : CrossAxisAlignment.start,
+                                children: [
+                                  if (warning || icon != null) ...[
+                                    _IconTile(
+                                      icon: warning ? warningIcon : icon!,
+                                      tone: warning
+                                          ? DeskDialogTone.destructive
+                                          : iconTone,
+                                    ),
+                                    const SizedBox(height: 14),
+                                  ],
+                                  Text(
+                                    title,
+                                    textAlign: centered
+                                        ? TextAlign.center
+                                        : null,
+                                    style: DesktopType.dialogTitle.copyWith(
+                                      color: d.ink,
+                                    ),
+                                  ),
+                                  if (body != null) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      body!,
+                                      textAlign: centered
+                                          ? TextAlign.center
+                                          : null,
+                                      style: DesktopType.body.copyWith(
+                                        color: d.inkSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                  ?content,
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
+                      child: Align(
+                        heightFactor: 1,
+                        alignment: centered
+                            ? Alignment.center
+                            : Alignment.centerRight,
+                        child: Wrap(
+                          alignment: centered
+                              ? WrapAlignment.center
+                              : WrapAlignment.end,
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: actions,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -462,6 +477,22 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
   }
 }
 
+class DeskSunk extends StatelessWidget {
+  const DeskSunk({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    decoration: BoxDecoration(
+      color: context.desk.window,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: child,
+  );
+}
+
 class _ActFacts extends StatelessWidget {
   const _ActFacts({required this.act});
 
@@ -471,12 +502,7 @@ class _ActFacts extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     final muted = DesktopType.body.copyWith(color: d.muted);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: d.window,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return DeskSunk(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
@@ -499,6 +525,7 @@ class _ActFacts extends StatelessWidget {
                 GroupedAddress(address: address),
               ],
             ),
+          if (act.payees.isNotEmpty) _ActPayees(act.payees),
           for (final (label, value) in act.facts)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -517,6 +544,52 @@ class _ActFacts extends StatelessWidget {
           if (act.line case final line?)
             Text(line, style: DesktopType.body.copyWith(color: d.inkSecondary)),
         ],
+      ),
+    );
+  }
+}
+
+class _ActPayees extends StatelessWidget {
+  const _ActPayees(this.payees);
+
+  final List<(String, String)> payees;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final small = MediaQuery.sizeOf(context).height < 700;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.textScalerOf(context).scale(small ? 104 : 208),
+      ),
+      child: DeskScrolls(
+        child: Column(
+          spacing: 6,
+          children: [
+            for (final (address, amount) in payees)
+              Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 24,
+                  children: [
+                    Text(
+                      shortAddress(address),
+                      style: DesktopType.monoShort.copyWith(
+                        color: d.inkSecondary,
+                      ),
+                    ),
+                    Zec(
+                      amount: amount,
+                      style: DesktopType.rowAmount,
+                      tickerStyle: DesktopType.rowTicker,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

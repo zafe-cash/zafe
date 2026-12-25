@@ -38,6 +38,7 @@ import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust_ops;
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
@@ -477,8 +478,13 @@ void main() {
     DeskSendToPhoneView draft(DeskDraftPhase phase, {String? error}) =>
         DeskSendToPhoneView(
           phase: phase,
-          amount: '12.50',
-          address: _addr,
+          payments: [
+            rust_ops.PaymentInput(
+              address: _addr,
+              amountZat: BigInt.from(1250000000),
+              memo: '',
+            ),
+          ],
           uri: 'zcash:$_addr?amount=12.5',
           error: error,
           onShowCode: () {},

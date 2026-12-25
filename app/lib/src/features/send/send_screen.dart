@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,7 @@ import '../payments/payment_page_model.dart';
 import '../payments/payee_words.dart';
 import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
+import 'payment_drafts.dart';
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
@@ -60,6 +62,7 @@ import '../../core/security/desktop_secrets.dart'
     show aDevice, isDesktopPlatform;
 import '../../desktop/desk_dial.dart' show DeskTone;
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_search.dart';
 import '../../desktop/desk_payment.dart' show DeskLookalikes, DeskPayeeLine;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
@@ -127,6 +130,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   Timer? _deskSoon;
   String? _deskSettled;
+  final _deskPropose = GlobalKey<DeskActionButtonState>();
+  int? _deskAt;
+  bool _deskFolded = false;
+  String? _deskCameIn;
+  String? _draftOf;
 
   String get _deskKey => [
     for (final p in _payments) '${p.address}|${p.amountZat}|${p.memo}',
@@ -145,12 +153,15 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     });
   }
 
-  void _noteWriting() => ref
-      .read(relaunchGuardProvider)
-      .noteWriting(
-        _added.isNotEmpty ||
-            [_address.text, _amount.text, _memo].any((t) => t.isNotEmpty),
-      );
+  void _noteWriting() {
+    ref
+        .read(relaunchGuardProvider)
+        .noteWriting(
+          _added.isNotEmpty ||
+              [_address.text, _amount.text, _memo].any((t) => t.isNotEmpty),
+        );
+    _deskKeep();
+  }
 
   bool get _paysPublicly => _check?.isPublic ?? false;
 
@@ -165,6 +176,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   void initState() {
     super.initState();
     final prefill = widget.prefill;
+    if (isDesktopPlatform) _deskOpenDraft();
     if (prefill != null && prefill.payments.isNotEmpty) {
       _added.addAll(prefill.payments.take(prefill.payments.length - 1));
       _edit(prefill.payments.last);
@@ -181,7 +193,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       _address.addListener(_noteWriting);
       _amount.addListener(_noteWriting);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _addressFocus.requestFocus();
+        if (mounted && !_deskFolded) _addressFocus.requestFocus();
       });
     }
   }
@@ -259,6 +271,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final payments = request.payments;
     final room = kMaxRecipients - _added.length;
     if (payments.isEmpty || room <= 0) return;
+    if (isDesktopPlatform) return unawaited(_deskApply(payments));
     setState(() {
       final take = payments.take(room).toList();
       for (final p in take.take(take.length - 1)) {
@@ -290,7 +303,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     memo: _sentMemo,
   );
 
-  List<rust.PaymentInput> get _payments => [..._added, _current];
+  List<rust.PaymentInput> get _payments =>
+      isDesktopPlatform ? _deskPayments : [..._added, _current];
 
   BigInt get _addedTotal =>
       _added.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
@@ -323,44 +337,52 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     });
   }
 
-  Future<void> _importCsv() async {
+  Future<(String, String)?> _pickCsv(
+    Future<void> Function(List<String> errors) fail,
+  ) async {
+    String name;
     List<int>? bytes;
     try {
-      bytes = await (await FilePicker.pickFile())?.readAsBytes();
+      final file = await FilePicker.pickFile();
+      name = file?.name ?? '';
+      bytes = await file?.readAsBytes();
     } catch (_) {
-      bytes = null;
+      return null;
     }
-    if (bytes == null || !mounted) return;
-    Future<void> fail(String message) => showAppMobileSheet<void>(
-      context: context,
-      builder: (_) => _CsvErrorsSheet(errors: [message]),
-    );
+    if (bytes == null || !mounted) return null;
     if (bytes.length > 1024 * 1024) {
-      return fail('That file is too big for a list of recipients');
+      await fail(['That file is too big for a list of recipients']);
+      return null;
     }
-    final String text;
     try {
-      text = utf8.decode(bytes);
+      return (name, utf8.decode(bytes));
     } on FormatException {
-      return fail('That file isn\'t a CSV text file');
+      await fail(['That file isn\'t a CSV text file']);
+      return null;
     }
+  }
+
+  RecipientsImport _readCsv(String text, {required int room}) =>
+      parseRecipientsCsv(
+        text,
+        room: room,
+        checkAddress: (a) =>
+            rust.checkAddress(networkName: kZafeNetwork, address: a),
+        parseAmount: (t) => rust.parseZec(text: t),
+        memoLength: (m) => rust.memoLength(memo: m),
+      );
+
+  Future<void> _importCsv() async {
+    Future<void> fail(List<String> errors) => showAppMobileSheet<void>(
+      context: context,
+      builder: (_) => _CsvErrorsSheet(errors: errors),
+    );
+    final picked = await _pickCsv(fail);
+    if (picked == null) return;
     final onReview = _step == _Step.review;
     final keep = onReview ? _payments : List.of(_added);
-    final result = parseRecipientsCsv(
-      text,
-      room: kMaxRecipients - keep.length,
-      checkAddress: (a) =>
-          rust.checkAddress(networkName: kZafeNetwork, address: a),
-      parseAmount: (t) => rust.parseZec(text: t),
-      memoLength: (m) => rust.memoLength(memo: m),
-    );
-    if (!result.ok) {
-      await showAppMobileSheet<void>(
-        context: context,
-        builder: (_) => _CsvErrorsSheet(errors: result.errors),
-      );
-      return;
-    }
+    final result = _readCsv(picked.$2, room: kMaxRecipients - keep.length);
+    if (!result.ok) return fail(result.errors);
     final all = [...keep, ...result.payments];
     setState(() {
       _added
@@ -525,9 +547,13 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     if (widget.prefill?.draft?.expired(DateTime.now()) ?? false) {
       throw const UserFacingError(kDraftExpiredMessage);
     }
+    final giveBack = _deskTakeDraft();
     setState(() => _busy = true);
     try {
-      final id = await _proposeAsShown(payments, shown);
+      final id = await _proposeAsShown(payments, shown).catchError((Object e) {
+        giveBack();
+        throw e;
+      });
       if (widget.prefill?.draft case final draft?) {
         unawaited(
           ref

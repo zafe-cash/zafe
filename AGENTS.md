@@ -537,6 +537,11 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `RenderingStrategy.raster` under `RasterScale` (`DeskRasterArt`, `WelcomeArt(raster:)`):
   Impeller has no picture cache, so vector art redrawn per frame made transitions lag.
   Test desktop builds locally before pushing (Linux under WSLg: `docs/app-notes.md`).
+- **Payment drafts** (`features/send/payment_drafts.dart`): one per stored vault, in memory only, never
+  written to disk; the composer writes every change through (`_deskKeep`), since a sidebar click calls
+  no handler. It leaves the store while a proposal is being made (coming back can't propose twice) and
+  returns if that fails. A provider nobody watches is paused in Riverpod 3, its `ref.listen` too:
+  `DesktopFrame` listens so a draft sent to the phone is dropped once proposed.
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

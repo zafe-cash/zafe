@@ -473,6 +473,19 @@ class FakeApi implements RustLibApi {
       checks[address] ?? const payees_api.PayeeCheck(),
   ];
 
+  static var draftBytesLeft = 2048;
+
+  @override
+  payments_api.DraftRequest crateApiPaymentsDraftRequest({
+    required List<rust.PaymentInput> payments,
+  }) {
+    final fit = draftBytesLeft ~/ 180;
+    return payments_api.DraftRequest(
+      uri: payments.length > fit ? null : 'zcash:?${payments.length}',
+      firstThatFit: payments.length > fit ? fit : payments.length,
+    );
+  }
+
   static Future<bool> Function()? seat;
   static Future<rust.PaymentQuote> Function()? quoteNow;
   static var proposed = 0;

@@ -45,8 +45,9 @@ ours:
 - No count badges anywhere. "Needs you" lives on Home.
 - Exact values, minimal copy, the same labels as the phone wherever the meaning is the same.
 - Keyboard: Ctrl 1-4 the sidebar, Ctrl N new payment, Ctrl L lock (Cmd on macOS); arrows move
-  between what waits on Home, Enter opens, Esc goes back. **No key decides**: nothing proposes,
-  approves, declines, cancels or sends from a shortcut. Focus starts on the page's title, the
+  between what waits on Home, Enter opens, Esc goes back. **No key decides for others**:
+  nothing approves, declines, cancels or sends from a shortcut. Ctrl Enter presses the main button of
+  the New payment page only, and the password still asks. Focus starts on the page's title, the
   ring is visible, and the decision button is last in the Tab order. A dialog that destroys
   something has no default button and says no Enter; Esc is the safe way out. Enter confirms
   dialogs that destroy nothing, and the password dialog, which names the act in exact values.
@@ -134,7 +135,10 @@ ours:
    Choose an image. Used for invites, recovery and payment requests.
 9. **New payment**: one page, address, amount, message. Before proposing it says when it goes
    out and why (with the sum when only the sum is over the limit), what is held with it, the
-   fee and how many must approve. The button is **Propose and approve**.
+   fee and how many must approve. The button is **Propose and approve**. Several payments are a list
+   of rows; a row opens in place to the full address and its fields, and the total is always in the
+   bottom bar. What was typed is a draft in memory (`payment_drafts.dart`, one per vault): leaving
+   keeps it, Home shows "Draft · 5 recipients", Discard or proposing drops it, quitting loses it.
 10. **Sent**: the coin slot art across the top of the window, "80.00 ZEC is on its way", who
     approved, Done.
 11. **Receive**: a large QR with the logo in the centre, the full address, Copy address,

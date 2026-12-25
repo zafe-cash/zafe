@@ -3,6 +3,7 @@ class UnlockAct {
     required this.title,
     this.amount,
     this.address,
+    this.payees = const [],
     this.facts = const [],
     this.line,
   });
@@ -10,6 +11,7 @@ class UnlockAct {
   final String title;
   final String? amount;
   final String? address;
+  final List<(String, String)> payees;
   final List<(String, String)> facts;
   final String? line;
 

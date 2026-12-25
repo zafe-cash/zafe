@@ -7,11 +7,11 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/zec_amount.dart';
 import '../core/privacy/privacy_mask.dart';
 import '../core/theme/app_theme.dart';
+import '../features/send/payment_drafts.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/linked.dart' as linked_api;
-import '../rust/api/payments.dart' as rust;
 import '../rust/api/vault_ops.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
@@ -20,13 +20,21 @@ const kDraftPickupTime = Duration(minutes: 10);
 
 const _refreshEvery = Duration(seconds: 5);
 
+const kSameAddress =
+    'Your phone must show this same address. If it doesn\'t, don\'t propose it.';
+const kSameAddresses =
+    'Your phone must show these same addresses. If it doesn\'t, don\'t propose '
+    'them.';
+
 Future<bool> showDeskSendToPhone(
-  BuildContext context,
-  rust.PaymentInput payment,
-) async =>
+  BuildContext context, {
+  required List<rust.PaymentInput> payments,
+  required String uri,
+  required SentToPhone sent,
+}) async =>
     await showDeskDialog<bool>(
       context,
-      builder: (_) => DeskSendToPhone(payment: payment),
+      builder: (_) => DeskSendToPhone(payments: payments, uri: uri, sent: sent),
     ) ??
     false;
 
@@ -36,18 +44,18 @@ class DeskSendToPhoneView extends StatelessWidget {
   const DeskSendToPhoneView({
     super.key,
     required this.phase,
-    required this.amount,
-    required this.address,
+    required this.payments,
     required this.uri,
     required this.onShowCode,
     required this.onSendAgain,
     required this.onDone,
     this.error,
+    this.hide = false,
   });
 
+  final bool hide;
   final DeskDraftPhase phase;
-  final String amount;
-  final String address;
+  final List<rust.PaymentInput> payments;
   final String uri;
   final VoidCallback onShowCode;
   final VoidCallback onSendAgain;
@@ -58,6 +66,11 @@ class DeskSendToPhoneView extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     final code = phase == DeskDraftPhase.code;
+    final one = payments.length == 1;
+    final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
+    String text(BigInt zat) => hide
+        ? fixedPrivacyMask(length: 3)
+        : ZecAmount.fromZatoshi(zat).balance.amountText;
     final status = switch (phase) {
       DeskDraftPhase.sending || DeskDraftPhase.waiting => Semantics(
         liveRegion: true,
@@ -101,7 +114,9 @@ class DeskSendToPhoneView extends StatelessWidget {
       title: code ? 'Scan with Zafe on your phone' : 'Check it on your phone',
       body: code
           ? 'On your phone: New payment, then scan.'
-          : 'Read the address there before you propose.',
+          : one
+          ? kSameAddress
+          : kSameAddresses,
       onEscape: onDone,
       content: Column(
         children: [
@@ -113,16 +128,45 @@ class DeskSendToPhoneView extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Zec(
-              amount: amount,
+              amount: text(total),
               style: DesktopType.askAmount,
               tickerStyle: DesktopType.askTicker,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'to ${shortAddress(address)}',
-            textAlign: TextAlign.center,
-            style: DesktopType.monoShort.copyWith(color: d.muted),
+          const SizedBox(height: 12),
+          DeskSunk(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!one)
+                  Text(
+                    recipientsText(payments.length),
+                    style: DesktopType.body.copyWith(color: d.muted),
+                  ),
+                for (final (i, pay) in payments.indexed) ...[
+                  if (!one) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${i + 1}',
+                            style: DesktopType.body.copyWith(color: d.muted),
+                          ),
+                        ),
+                        Zec(
+                          amount: text(pay.amountZat),
+                          style: DesktopType.rowAmount,
+                          tickerStyle: DesktopType.rowTicker,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                  ],
+                  GroupedAddress(address: pay.address),
+                ],
+              ],
+            ),
           ),
           if (status != null) ...[const SizedBox(height: 18), status],
         ],
@@ -132,7 +176,7 @@ class DeskSendToPhoneView extends StatelessWidget {
           DeskButton(
             label: 'Show a code instead',
             kind: DeskButtonKind.secondary,
-            onPressed: uri.isEmpty ? null : onShowCode,
+            onPressed: onShowCode,
           ),
         if (again) DeskButton(label: 'Send again', onPressed: onSendAgain),
         DeskButton(
@@ -147,17 +191,22 @@ class DeskSendToPhoneView extends StatelessWidget {
 }
 
 class DeskSendToPhone extends ConsumerStatefulWidget {
-  const DeskSendToPhone({super.key, required this.payment});
+  const DeskSendToPhone({
+    super.key,
+    required this.payments,
+    required this.uri,
+    required this.sent,
+  });
 
-  final rust.PaymentInput payment;
+  final List<rust.PaymentInput> payments;
+  final String uri;
+  final SentToPhone sent;
 
   @override
   ConsumerState<DeskSendToPhone> createState() => _DeskSendToPhoneState();
 }
 
 class _DeskSendToPhoneState extends ConsumerState<DeskSendToPhone> {
-  late final Set<String> _before;
-  late final String _uri;
   DeskDraftPhase _phase = DeskDraftPhase.sending;
   bool _showCode = false;
   String? _error;
@@ -168,22 +217,7 @@ class _DeskSendToPhoneState extends ConsumerState<DeskSendToPhone> {
   @override
   void initState() {
     super.initState();
-    _before = {for (final p in ref.read(proposalsProvider).items) p.id};
-    final pay = widget.payment;
-    String uri;
-    try {
-      uri = rust.paymentRequestUri(
-        address: pay.address,
-        amountZat: pay.amountZat,
-        memo: pay.memo,
-      );
-    } catch (e) {
-      uri = '';
-      _error = zafeErrorMessage(e);
-      _phase = DeskDraftPhase.failed;
-    }
-    _uri = uri;
-    if (uri.isNotEmpty) unawaited(_send());
+    unawaited(_send());
     unawaited(_watch());
   }
 
@@ -207,7 +241,7 @@ class _DeskSendToPhoneState extends ConsumerState<DeskSendToPhone> {
       if (seeds == null || view == null) {
         throw const UserFacingError('This vault isn\'t linked here.');
       }
-      await linked_api.sendDraft(seeds: seeds, view: view, uri: _uri);
+      await linked_api.sendDraft(seeds: seeds, view: view, uri: widget.uri);
       if (!mounted) return;
       setState(() => _phase = DeskDraftPhase.waiting);
       _missed = Timer(kDraftPickupTime, () {
@@ -234,19 +268,6 @@ class _DeskSendToPhoneState extends ConsumerState<DeskSendToPhone> {
     }
   }
 
-  bool _pickedUp(List<rust.ProposalInfo> items) {
-    final owner = ref.read(vaultProvider).myKeyHex;
-    final pay = widget.payment;
-    return items.any(
-      (p) =>
-          !_before.contains(p.id) &&
-          p.author == owner &&
-          p.payments.length == 1 &&
-          p.payments.first.address == pay.address &&
-          p.payments.first.amountZat == pay.amountZat,
-    );
-  }
-
   void _close(bool picked) {
     if (_closed) return;
     _closed = true;
@@ -256,18 +277,13 @@ class _DeskSendToPhoneState extends ConsumerState<DeskSendToPhone> {
   @override
   Widget build(BuildContext context) {
     ref.listen(proposalsProvider.select((p) => p.items), (_, items) {
-      if (_pickedUp(items)) _close(true);
+      if (widget.sent.isProposedIn(items)) _close(true);
     });
-    final hide = ref.watch(privacyModeProvider);
-    final pay = widget.payment;
-    final amount = hide
-        ? fixedPrivacyMask(length: 3)
-        : ZecAmount.fromZatoshi(pay.amountZat).balance.amountText;
     return DeskSendToPhoneView(
-      phase: _showCode && _uri.isNotEmpty ? DeskDraftPhase.code : _phase,
-      amount: amount,
-      address: pay.address,
-      uri: _uri,
+      phase: _showCode ? DeskDraftPhase.code : _phase,
+      payments: widget.payments,
+      hide: ref.watch(privacyModeProvider),
+      uri: widget.uri,
       error: _error,
       onShowCode: () => setState(() => _showCode = true),
       onSendAgain: () => unawaited(_send()),

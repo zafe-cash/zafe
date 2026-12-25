@@ -8,6 +8,7 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
+import '../core/formatting/member_label.dart' show groupedAddress;
 import '../core/layout/mobile/seen_gate.dart';
 import '../core/widgets/action_button.dart' show ActionButton, ActionCancelled;
 import '../core/theme/app_theme.dart';
@@ -105,6 +106,8 @@ abstract final class DeskIcons {
   static const sent = '<path d="M7 17L17 7M9 7h8v8"/>';
   static const received = '<path d="M12 5v14M6 13l6 6 6-6"/>';
   static const clock = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+  static const search =
+      '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/>';
   static const cross = '<path d="M6 6l12 12M18 6L6 18"/>';
   static const plus = '<path d="M12 5v14M5 12h14"/>';
   static const shield = '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>';
@@ -521,10 +524,8 @@ class Zec extends StatelessWidget {
   }
 }
 
-List<String> addressGroups(String address) => [
-  for (var i = 0; i < address.length; i += 5)
-    address.substring(i, i + 5 > address.length ? address.length : i + 5),
-];
+List<String> addressGroups(String address) =>
+    groupedAddress(address).split(' ');
 
 class GroupedAddress extends StatelessWidget {
   const GroupedAddress({

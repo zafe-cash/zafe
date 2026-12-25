@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
 import '../providers/link_problem_provider.dart';
+import '../features/send/payment_drafts.dart';
 import '../features/signers/change_model.dart' show changeHoldsPayments;
 import '../providers/member_changes_provider.dart';
 import '../providers/proposals_provider.dart';
@@ -171,6 +172,7 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(paymentDraftsProvider, (_, _) {});
     final d = context.desk;
     final onPlace = deskPlaces.any((p) => p.path == _path);
     final fab =
