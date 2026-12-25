@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
-import '../features/onboarding/welcome_art.dart' show WelcomeArt;
+import '../features/onboarding/welcome_art.dart' show WelcomeArt, kWhatZafeIs;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
@@ -120,10 +120,7 @@ class DeskWelcomeTitle extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          'A multisig for Zcash.',
-          style: DesktopType.lede.copyWith(color: d.muted),
-        ),
+        Text(kWhatZafeIs, style: DesktopType.lede.copyWith(color: d.muted)),
       ],
     );
   }

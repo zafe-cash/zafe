@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
 import 'package:zafe/src/features/home/server_trust.dart';
@@ -49,6 +50,7 @@ typedef _Seen = ({
   bool behind,
   bool? canApprove,
   bool approveLeads,
+  bool? canPay,
 });
 
 bool _isPaused(_Trust trust) =>
@@ -88,7 +90,24 @@ Future<_Seen> _look(
     final button = approve.evaluate().isEmpty
         ? null
         : tester.widget(approve.first);
+    final pay = find.byWidgetPredicate(
+      (w) => switch (w) {
+        AppButton(child: Text(data: 'New payment')) => true,
+        DeskActionButton w => w.label == 'New payment',
+        DeskButton w => w.label == 'New payment',
+        _ => false,
+      },
+    );
     return (
+      canPay: path != '/home'
+          ? null
+          : pay.evaluate().isNotEmpty &&
+                switch (tester.widget(pay.first)) {
+                  AppButton b => b.onPressed != null,
+                  DeskActionButton b => b.enabled,
+                  DeskButton b => b.onPressed != null,
+                  _ => false,
+                },
       labels: [
         if (path == '/home')
           for (final label in _signalLabels)
@@ -129,6 +148,9 @@ void main() {
         final phone = await _look(tester, path, trust, onComputer: false);
         final computer = await _look(tester, path, trust, onComputer: true);
         expect('$computer', '$phone', reason: '$name at $path');
+        if (path == '/home') {
+          expect(phone.canPay, !_isPaused(trust), reason: name);
+        }
         if (_asks.contains(path)) {
           expect(phone.canApprove, !_isPaused(trust), reason: '$name $path');
           expect(phone.hides, trust.hides, reason: '$name $path');

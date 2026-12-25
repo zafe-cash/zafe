@@ -31,8 +31,8 @@ class DeskStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
-    if (failure == null && wait != null) {
-      final moved = canFollow(ref.watch(linkProblemProvider));
+    final moved = canFollow(ref.watch(linkProblemProvider));
+    if (wait != null && (moved || failure == null)) {
       final followError = moved ? ref.watch(followErrorProvider) : null;
       return DeskNotice(
         title: wait.$1,
