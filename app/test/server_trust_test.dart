@@ -206,6 +206,7 @@ void main() {
       expect(news()!.body, contains('may not show here'));
       expect(news(delayDays: 7), isNull);
       expect(news(off: true), isNull);
+      expect(news(off: true, due: [heightAt(goesOut)]), isNotNull);
     });
 
     test('put away for this silence, back with the next', () {

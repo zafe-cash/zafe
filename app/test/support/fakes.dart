@@ -151,7 +151,9 @@ class RecordingProposals extends ProposalsNotifier {
     this.earlier = const rust.EarlierPayments(isKnown: true, payments: []),
     this.serverClock,
     this.contact,
+    this.backups = const {},
   });
+  final Set<String> backups;
   final rust.EarlierPayments? earlier;
   final rust.ChainClockInfo? serverClock;
   final rust.ContactInfo? contact;
@@ -169,6 +171,7 @@ class RecordingProposals extends ProposalsNotifier {
     earlier: earlier,
     serverClock: serverClock,
     contact: contact,
+    backedUp: backups,
   );
 
   @override
@@ -349,6 +352,7 @@ List<Override> vaultOverrides({
   rust.PaymentQuote? again,
   rust.ChainClockInfo? serverClock,
   rust.ContactInfo? contact,
+  Set<String> backups = const {},
 }) => [
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
@@ -363,6 +367,7 @@ List<Override> vaultOverrides({
             error: relayError,
             serverClock: serverClock,
             contact: contact,
+            backups: backups,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,

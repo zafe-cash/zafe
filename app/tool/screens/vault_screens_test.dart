@@ -107,7 +107,9 @@ class _Case {
     this.again,
     this.serverClock,
     this.contact,
+    this.backups = const {},
   });
+  final Set<String> backups;
   final rust.ChainClockInfo? serverClock;
   final rust.ContactInfo? contact;
   final Set<String> atOldAddress;
@@ -1002,6 +1004,33 @@ List<_Case> _cases() => [
     after: (t) => _type(t, '12.5'),
   ),
   _Case(
+    'compose-held-open',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [
+      pay('a', author: me, approvals: [me]),
+    ],
+  ),
+  _Case(
+    'compose-held-cancelling',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.cancelling),
+    ],
+  ),
+  _Case(
+    'pay-tell-them',
+    '/proposal/a',
+    items: [
+      pay('a', author: me, approvals: [me]),
+    ],
+    keyboard: true,
+    after: (t) => _tap(t, 'Tell them'),
+  ),
+  _Case(
     'compose-held',
     '/send?amount=0&memo=Q1 grants',
     held: 100,
@@ -1044,6 +1073,7 @@ List<_Case> _cases() => [
   _Case('settings-off', '/settings', policy: _pol(off: true)),
   const _Case('settings-on', '/settings'),
   const _Case('signers', '/signers'),
+  const _Case('signers-one-backup', '/signers', backups: {me}),
   _Case('signers-changing', '/signers', changes: [_approveAsk]),
   _Case(
     'plan-replace',
@@ -1991,6 +2021,7 @@ void main() {
             again: c.again,
             serverClock: c.serverClock,
             contact: c.contact,
+            backups: c.backups,
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),

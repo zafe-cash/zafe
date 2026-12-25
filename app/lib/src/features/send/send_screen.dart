@@ -956,7 +956,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       rust.ProposalStage.cancelling => 'that is being cancelled',
       _ => 'that is ready to send',
     };
-    final rest = p.holdsZat > p.totalZat ? ' The rest comes back after.' : '';
+    final leaves =
+        p.stage != rust.ProposalStage.open &&
+        p.stage != rust.ProposalStage.cancelling;
+    final rest = leaves && p.holdsZat > p.totalZat
+        ? ' The rest comes back after.'
+        : '';
     return '${zecText(p.holdsZat)} is held for a payment of ${zecText(p.totalZat)} $state.$rest';
   }
 

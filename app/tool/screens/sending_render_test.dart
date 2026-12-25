@@ -31,13 +31,13 @@ final _phases =
     <String, (MobileTransactionProgressPhase, String, String, String?)>{
       'sending_progress': (
         MobileTransactionProgressPhase.inProgress,
-        'Sending 80\u00a0TAZ',
+        'Sending\n80 TAZ',
         'Keep Zafe open.',
         'Back to Home',
       ),
       'sending_sent': (
         MobileTransactionProgressPhase.succeeded,
-        '80\u00a0TAZ is on its way',
+        '80 TAZ\nis on its way',
         'Approved by Maya and you.',
         null,
       ),

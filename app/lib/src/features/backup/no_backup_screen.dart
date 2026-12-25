@@ -40,7 +40,8 @@ class NoBackupScreen extends StatelessWidget {
         const PointRow(
           icon: AppIcons.check,
           title: 'The others approve',
-          body: 'After that, your old phone can\'t approve payments here.',
+          body:
+              'Once the money has moved, your old phone can\'t approve payments here.',
           last: true,
         ),
         const SizedBox(height: AppSpacing.md),

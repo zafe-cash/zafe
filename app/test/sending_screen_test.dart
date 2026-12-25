@@ -36,7 +36,7 @@ void main() {
     tester,
   ) async {
     final text = await sent(tester);
-    expect(text, contains('80 TAZ is on its way'));
+    expect(text, contains('80 TAZ\nis on its way'));
     expect(text, contains('Approved by Maya and you.'));
   });
 

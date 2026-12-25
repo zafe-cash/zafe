@@ -102,7 +102,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     final amount =
         p == null || p.payments.isEmpty || ref.watch(privacyModeProvider)
         ? null
-        : zecText(p.totalZat).replaceAll(' ', '\u00a0');
+        : zecText(p.totalZat);
     final me = ref.watch(vaultProvider).myKeyHex;
     final names = ref.watch(signerNamesProvider);
     final approvers = [
@@ -112,11 +112,11 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     ];
     final (phoneTitle, phoneBody) = switch (phase) {
       MobileTransactionProgressPhase.succeeded => (
-        amount == null ? 'On its way' : '$amount is on its way',
+        amount == null ? 'On its way' : '$amount\nis on its way',
         approvers.isEmpty ? '' : 'Approved by ${joinAnd(approvers)}.',
       ),
       MobileTransactionProgressPhase.failed => (title, body),
-      _ => (amount == null ? 'Sending' : 'Sending $amount', 'Keep Zafe open.'),
+      _ => (amount == null ? 'Sending' : 'Sending\n$amount', 'Keep Zafe open.'),
     };
     return MobileTransactionProgressScreen(
       phase: phase,

@@ -166,12 +166,18 @@ class MobileTransactionProgressScreen extends StatelessWidget {
                                         child: Column(
                                           key: ValueKey(phase),
                                           children: [
-                                            Text(
-                                              title,
-                                              key: titleKey,
-                                              textAlign: TextAlign.center,
-                                              style: AppTypography.displayLarge
-                                                  .copyWith(color: titleColor),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                title,
+                                                key: titleKey,
+                                                textAlign: TextAlign.center,
+                                                style: AppTypography
+                                                    .displayLarge
+                                                    .copyWith(
+                                                      color: titleColor,
+                                                    ),
+                                              ),
                                             ),
                                             const SizedBox(
                                               height: AppSpacing.s,

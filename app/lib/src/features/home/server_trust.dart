@@ -190,8 +190,8 @@ QuietNews? quietNews({
   required ChainClock? clock,
   required int? putAway,
 }) {
+  if (since == null) return null;
   final rules = policy?.now;
-  if (since == null || rules == null) return null;
   final who = others.length <= 2 ? joinOr(others) : 'the other signers';
   final title = 'No news from $who since ${dayOf(since)}';
   final waiting = [
@@ -206,7 +206,8 @@ QuietNews? quietNews({
           'If one of them cancelled, it may not show here yet. Ask them$before.',
     );
   }
-  if (now.difference(since) < Duration(days: shownDelayDays(rules)) ||
+  if (rules == null ||
+      now.difference(since) < Duration(days: shownDelayDays(rules)) ||
       putAway == since.millisecondsSinceEpoch) {
     return null;
   }
