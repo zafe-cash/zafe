@@ -209,6 +209,7 @@ class HomeView extends ConsumerWidget {
     ref.watch(linkDraftsProvider);
 
     final failure = currentSyncFailure(ref);
+    final historyError = ref.watch(proposalsProvider.select((p) => p.error));
     final clock = ref.watch(chainClockProvider);
     final proposals = ref.watch(proposalsProvider);
     final hide = ref.watch(privacyModeProvider);
@@ -526,9 +527,10 @@ class HomeView extends ConsumerWidget {
                       if (needsBackup && funded) ...[
                         NoticeCard(
                           title: 'Back up this vault',
-                          body:
-                              'It holds money, and your key lives only on '
-                              '$thisDevice',
+                          body: isHistoryDamaged(historyError)
+                              ? backUpNeedsHistory
+                              : 'It holds money, and your key lives only on '
+                                    '$thisDevice',
                           onTap: () => context.push('/export'),
                         ),
                         const SizedBox(height: AppSpacing.md),

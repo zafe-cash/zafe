@@ -17,8 +17,10 @@ import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/received/received_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -98,6 +100,25 @@ class _Received extends ReceivedNotifier {
   );
 }
 
+class _Failing extends ProposalsNotifier {
+  _Failing(this.kind);
+  final ZafeErrorKind kind;
+
+  @override
+  ProposalsState build() => ProposalsState(
+    loaded: true,
+    error: ZafeError(
+      kind: kind,
+      message: 'detail',
+      endpoint: ZafeEndpoint.relay,
+    ),
+  );
+}
+
+List<Override> _failing(ZafeErrorKind kind) => [
+  proposalsProvider.overrideWith(() => _Failing(kind)),
+];
+
 class _Privacy extends PrivacyModeNotifier {
   @override
   bool build() => false;
@@ -120,6 +141,18 @@ void main() {
       'status': (() => const SyncStatusScreen(), const []),
       'received': (() => const ReceivedScreen(txid: _txid), const []),
       'status-down': (() => const SyncStatusScreen(), const []),
+      'status-damaged': (
+        () => const SyncStatusScreen(),
+        _failing(ZafeErrorKind.logCopyInvalid),
+      ),
+      'status-address': (
+        () => const SyncStatusScreen(),
+        _failing(ZafeErrorKind.relayOtherAddress),
+      ),
+      'export-damaged': (
+        () => const ExportScreen(),
+        _failing(ZafeErrorKind.logCopyInvalid),
+      ),
     };
     final only = Platform.environment['DESKTOP_ONLY'];
     final problems = <String>[];

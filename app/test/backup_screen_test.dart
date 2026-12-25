@@ -8,7 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:zafe/src/core/errors/sync_failure.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/rust/api/backup.dart' as rust;
@@ -19,6 +25,8 @@ import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
 
 class _Api extends FakeApi {
+  Object? refused;
+
   @override
   String crateApiBackupSuggestBackupPassphrase() =>
       List.filled(12, 'zebra').join(' ');
@@ -30,8 +38,13 @@ class _Api extends FakeApi {
     required String invite,
     required List<rust_names.SignerName> names,
     required String passphrase,
-  }) async =>
-      rust.ExportedBackup(bytes: Uint8List.fromList([1]), text: 'zafe-backup');
+  }) async {
+    if (refused case final error?) throw error;
+    return rust.ExportedBackup(
+      bytes: Uint8List.fromList([1]),
+      text: 'zafe-backup',
+    );
+  }
 }
 
 class _Vault extends FakeVaultState {
@@ -39,12 +52,18 @@ class _Vault extends FakeVaultState {
   String? get invite => 'zafe-v2:abc';
 }
 
+ZafeError _error(ZafeErrorKind kind) =>
+    ZafeError(kind: kind, message: 'detail', endpoint: ZafeEndpoint.relay);
+
+final _damaged = _error(ZafeErrorKind.logCopyInvalid);
+
 void main() {
+  final api = _Api();
   TestWidgetsFlutterBinding.ensureInitialized();
   final support = Directory.systemTemp.createTempSync('zafe-backup-screen');
 
   setUpAll(() {
-    RustLib.initMock(api: _Api());
+    RustLib.initMock(api: api);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
@@ -57,6 +76,7 @@ void main() {
         );
   });
   setUp(() {
+    api.refused = null;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final vaults = Directory('${support.path}/vaults');
@@ -77,12 +97,24 @@ void main() {
     WidgetTester tester,
     String from, {
     Size size = const Size(600, 1600),
+    double textScale = 1,
+    Object? relayError,
+    List<Override> overrides = const [],
   }) async {
     await pumpRoute(
       tester,
       location: from,
       size: size,
-      overrides: vaultOverrides(items: const [], calls: [], vault: _Vault()),
+      textScale: textScale,
+      overrides: [
+        ...vaultOverrides(
+          items: const [],
+          calls: [],
+          vault: _Vault(),
+          relayError: relayError,
+        ),
+        ...overrides,
+      ],
       routes: {
         '/backup-prompt': (_) => const BackupPromptScreen(),
         '/settings': (_) => Builder(
@@ -94,6 +126,7 @@ void main() {
         '/export': (s) =>
             ExportScreen(thenHome: s.uri.queryParameters['then'] == 'home'),
         '/home': (_) => const Text('HOME ROUTE'),
+        '/status': (_) => const Text('STATUS ROUTE'),
       },
     );
   }
@@ -171,5 +204,120 @@ void main() {
     await tester.tap(find.text('Leave'));
     await settle(tester);
     expect(find.text('SETTINGS ROUTE'), findsOneWidget);
+  });
+
+  for (final isDesktop in [false, true]) {
+    final where = isDesktop ? 'computer' : 'phone';
+    Future<void> on(Future<void> Function(Size size, double scale) act) async {
+      debugDefaultTargetPlatformOverride = isDesktop
+          ? TargetPlatform.linux
+          : null;
+      try {
+        await (isDesktop
+            ? act(const Size(1280, 1600), 1)
+            : act(const Size(360, 640), 2));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+
+    testWidgets('$where: a damaged history is read again before the backup', (
+      tester,
+    ) async {
+      await on((size, scale) async {
+        await open(
+          tester,
+          '/export',
+          size: size,
+          textScale: scale,
+          relayError: _damaged,
+        );
+        await settle(tester);
+        expect(shownText(tester), contains('saved history is damaged'));
+        expect(find.text('I saved them'), findsNothing);
+        await tester.tap(find.text(reloadHistoryLabel));
+        await settle(tester);
+        expect(shownText(tester), contains('12 words'));
+        expect(shownText(tester), isNot(contains('history is damaged')));
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    testWidgets('$where: a refused backup offers the history, then goes on', (
+      tester,
+    ) async {
+      await on((_, _) async {
+        await open(tester, '/export', size: const Size(1280, 1600));
+        api.refused = _damaged;
+        await make(tester);
+        expect(find.text('Backup ready'), findsNothing);
+        api.refused = null;
+        await tester.tap(find.text(reloadHistoryLabel));
+        await settle(tester);
+        await tester.tap(find.text('Create backup'));
+        await settle(tester);
+        expect(find.text('Backup ready'), findsOneWidget);
+      });
+    });
+
+    testWidgets('$where: another history leads to Status', (tester) async {
+      await on((size, scale) async {
+        await open(
+          tester,
+          '/export',
+          size: size,
+          textScale: scale,
+          relayError: _damaged,
+        );
+        await settle(tester);
+        final proposals = ProviderScope.containerOf(
+          tester.element(find.byType(ExportScreen)),
+        ).read(proposalsProvider.notifier);
+        (proposals as RecordingProposals).refuseHistory = _error(
+          ZafeErrorKind.relayForked,
+        );
+        expect(find.text('Open Status'), findsNothing);
+        await tester.tap(find.text(reloadHistoryLabel));
+        await settle(tester);
+        await tester.tap(find.text('Open Status'));
+        await settle(tester);
+        expect(find.text('STATUS ROUTE'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
+
+  testWidgets('the back-up reminder says the history comes first', (
+    tester,
+  ) async {
+    for (final (error, says) in [
+      (_damaged, backUpNeedsHistory),
+      (null, 'It holds money'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await pumpRoute(
+        tester,
+        location: '/home',
+        size: const Size(360, 640),
+        textScale: 2,
+        routes: {'/home': (_) => HomeView(onRefresh: () async {})},
+        overrides: [
+          ...vaultOverrides(
+            items: const [],
+            calls: [],
+            vault: _Vault(),
+            relayError: error,
+          ),
+          ...homeOverrides(backedUp: false),
+        ],
+      );
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.textContaining(says),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Back up this vault'), findsOneWidget);
+    }
   });
 }
