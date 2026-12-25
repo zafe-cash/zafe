@@ -17,9 +17,11 @@ import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
-import '../features/home/unapproved_spend.dart' show moneyAtRisk;
+import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
+import '../features/receive/address_left_alert.dart';
 import '../features/receive/replaced_address.dart';
+import '../providers/address_left_provider.dart';
 import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
 import '../features/signers/change_screens.dart'
     show followChange, kNotSwitchedYet;
@@ -200,8 +202,10 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     final held = changeReplacingAddress(ref);
     final isOld = held != null && isOldAddress(held);
+    final left = held == null ? ref.watch(addressLeftProvider).value : null;
     final unsafe = moneyAtRisk(ref) && !isOld;
-    final warned = held != null || unsafe;
+    final hasLeft = left != null;
+    final warned = held != null || unsafe || hasLeft;
     final short = deskIsShort(context);
     final size = short ? 230.0 : 300.0;
     return DeskPushedPage(
@@ -213,10 +217,22 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
-                if (unsafe) ...[
+                if (left != null) ...[
+                  DeskNext(
+                    kAddressLeft,
+                    body: kAddressLeftBody,
+                    icon: DeskIcons.warn,
+                    tone: DeskTone.warn,
+                    lifted: true,
+                    onTap: isUnapproved(ref, left)
+                        ? () => context.push('/unapproved')
+                        : null,
+                  ),
+                  if (!unsafe) const SizedBox(height: 18),
+                ] else if (unsafe) ...[
                   DeskNext(
                     kUnapprovedReceive,
-                    body: kUnapprovedReceiveBody,
+                    body: receiveRisk(ref),
                     icon: DeskIcons.warn,
                     tone: DeskTone.danger,
                     lifted: true,
@@ -289,7 +305,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   ),
                   SizedBox(height: short ? 16 : 24),
                 ],
-                if (isOld) ...[
+                if (isOld || (hasLeft && !unsafe)) ...[
                   Text(
                     kOldAddress,
                     style: DesktopType.body.copyWith(color: d.muted),
@@ -305,7 +321,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   ),
                   SizedBox(height: short ? 16 : 24),
                 ],
-                if (!isOld && !unsafe)
+                if (!isOld && !unsafe && !hasLeft)
                   Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 10,
@@ -399,7 +415,11 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
       (_, _) => setState(() => _copied = false),
     );
     final held = changeReplacingAddress(ref);
-    final (link, problem) = moneyAtRisk(ref)
+    final hasLeft =
+        held == null && ref.watch(addressLeftProvider).value != null;
+    final (link, problem) = hasLeft
+        ? (null, kAddressLeft)
+        : moneyAtRisk(ref)
         ? (null, kUnapprovedReceive)
         : held != null
         ? (null, replacedTitle(held))

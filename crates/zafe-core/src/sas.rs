@@ -1,7 +1,10 @@
 use bip0039::{English, Language};
 use zafe_proto::{IdentityPublic, MailboxId};
 
-pub const WORDS: usize = 4;
+pub const SETUP_WORDS: usize = 4;
+pub const LINK_WORDS: usize = 4;
+pub const PAIR_WORDS: usize = 6;
+const BITS_PER_WORD: usize = 11;
 
 fn hash(personal: &[u8; 16], parts: &[&[u8]]) -> [u8; 32] {
     let mut state = blake2b_simd::Params::new()
@@ -34,7 +37,7 @@ pub struct Shown {
     pub bound: [u8; 32],
 }
 
-pub fn words(mailbox: &MailboxId, members: &[Shown]) -> String {
+pub fn words(mailbox: &MailboxId, members: &[Shown], count: usize) -> String {
     let mut sorted: Vec<&Shown> = members.iter().collect();
     sorted.sort_by_key(|m| m.identity);
     let mut parts: Vec<Vec<u8>> = vec![
@@ -47,13 +50,14 @@ pub fn words(mailbox: &MailboxId, members: &[Shown]) -> String {
         parts.push(member.bound.to_vec());
     }
     let refs: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
-    words_of(&hash(b"Zafe_SafetyWord2", &refs))
+    words_of(&hash(b"Zafe_SafetyWord2", &refs), count)
 }
 
-pub(crate) fn words_of(h: &[u8; 32]) -> String {
-    let bits = u64::from_be_bytes(h[..8].try_into().expect("8 bytes"));
-    (0..WORDS)
-        .map(|i| English::word_of(((bits >> (64 - 11 * (i + 1))) & 0x7ff) as usize))
+pub(crate) fn words_of(h: &[u8; 32], count: usize) -> String {
+    let bits = u128::from_be_bytes(h[..16].try_into().expect("16 bytes"));
+    let last = u128::BITS as usize - BITS_PER_WORD;
+    (0..count)
+        .map(|i| English::word_of(((bits >> (last - BITS_PER_WORD * i)) & 0x7ff) as usize))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -90,8 +94,11 @@ mod tests {
                 }
             })
             .collect();
+        for count in [SETUP_WORDS, PAIR_WORDS] {
+            assert_eq!(words(&mailbox, &set, count).split(' ').count(), count);
+        }
+        let words = |mailbox: &MailboxId, set: &[Shown]| words(mailbox, set, PAIR_WORDS);
         let w = words(&mailbox, &set);
-        assert_eq!(w.split(' ').count(), WORDS);
         let mut reversed = set.clone();
         reversed.reverse();
         assert_eq!(w, words(&mailbox, &reversed), "order-independent");
@@ -106,5 +113,25 @@ mod tests {
             normalize("  Apple  BANANA\tcat dog "),
             "apple banana cat dog"
         );
+    }
+
+    #[test]
+    fn every_word_takes_its_own_bits() {
+        let plain = [0; 32];
+        let same = words_of(&plain, PAIR_WORDS);
+        for word in 0..PAIR_WORDS {
+            let bit = word * BITS_PER_WORD;
+            let mut other = plain;
+            other[bit / 8] |= 0x80 >> (bit % 8);
+            let other = words_of(&other, PAIR_WORDS);
+            let changed: Vec<usize> = same
+                .split(' ')
+                .zip(other.split(' '))
+                .enumerate()
+                .filter(|(_, (before, after))| before != after)
+                .map(|(place, _)| place)
+                .collect();
+            assert_eq!(changed, [word]);
+        }
     }
 }

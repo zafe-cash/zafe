@@ -35,6 +35,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart' show UserFacingError;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_document.dart' show DeskTitle;
@@ -75,6 +76,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   bool _showWords = true;
   rust.ExportedBackup? _done;
   bool _isKept = false;
+  bool _wasRefused = false;
+  bool _otherHistory = false;
   DateTime? _wordsCopiedAt;
   DateTime? _textCopiedAt;
 
@@ -96,8 +99,36 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       [for (var i = 0; i < 3; i++) _matches(i)].every((m) => m);
 
   bool _writing = false;
+  bool get _needsHistory {
+    if (_done != null || ref.watch(vaultProvider).old != null) return false;
+    return _wasRefused ||
+        isHistoryDamaged(ref.watch(proposalsProvider.select((p) => p.error)));
+  }
+
+  Future<void> _reloadHistory() async {
+    try {
+      await ref.read(proposalsProvider.notifier).reloadHistory();
+    } catch (e) {
+      if (mounted) setState(() => _otherHistory = showsOtherHistory(e));
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {
+      _otherHistory = false;
+      _wasRefused = false;
+    });
+  }
 
   Future<void> _export() async {
+    try {
+      await _makeBackup();
+    } catch (e) {
+      if (mounted && isHistoryDamaged(e)) setState(() => _wasRefused = true);
+      rethrow;
+    }
+  }
+
+  Future<void> _makeBackup() async {
     if (!await confirmUnlock(
       context,
       ref,
@@ -264,6 +295,40 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             const SizedBox(height: AppSpacing.xs),
             ClipboardCountdown(copiedAt: _textCopiedAt!),
           ],
+        ],
+      );
+    }
+
+    if (_needsHistory) {
+      return ZafeScreen(
+        title: 'Back up vault',
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ActionButton(
+              label: reloadHistoryLabel,
+              busyLabel: 'Getting history...',
+              errorFallback: 'Couldn\'t get the history.',
+              onPressed: _reloadHistory,
+            ),
+            if (_otherHistory) ...[
+              const SizedBox(height: AppSpacing.xs),
+              AppButton(
+                expand: true,
+                variant: AppButtonVariant.secondary,
+                onPressed: () => context.push('/status'),
+                child: const Text('Open Status'),
+              ),
+            ],
+          ],
+        ),
+        children: [
+          _Note(
+            icon: AppIcons.warning,
+            iconColor: colors.icon.accent,
+            text: '$backUpNeedsHistory Your funds are safe.',
+          ),
         ],
       );
     }

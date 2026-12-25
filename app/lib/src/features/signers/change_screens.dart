@@ -71,6 +71,7 @@ import '../backup/backup_prompt_screen.dart'
 import '../payments/payment_page_model.dart' show zecText;
 import 'change_model.dart';
 import 'safety_words.dart';
+import 'words_block.dart';
 
 part '../../desktop/desk_change.dart';
 part '../../desktop/desk_change_plan.dart';
@@ -1307,13 +1308,7 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.s),
-                Text(
-                  words,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.headlineLarge.copyWith(
-                    color: colors.text.accent,
-                  ),
-                ),
+                WordsBlock(words),
                 if (!confirmed) ...[
                   const SizedBox(height: AppSpacing.s),
                   Text(
@@ -1825,6 +1820,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         const SizedBox(height: AppSpacing.md),
         if (buttons.any((b) => b.act == ChangeAct.approve))
           const ServerTrustCards(),
+        CrowdAlert(
+          changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
+          way: crowdWay(c, me: me, names: names),
+        ),
         if (stopping case final asked?) ...[
           MustSee(
             what: asked.id,

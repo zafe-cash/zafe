@@ -38,19 +38,20 @@ that design and code are in the git tag `mainnet-v0.1.31`, and why it was droppe
 
 ## 3. Creating a vault
 
-Today's flow: create, invite, join, compare four words, done. What differs:
+Today's flow: create, invite, join, compare safety words, done. What differs:
 
 - The key generation rounds go. Each app sends one public key, sealed to the other members.
-- The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
+- The words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
   member's commitment before anything is revealed. If someone changed the invite on its way, the words
   differ, before any key is used.
 - The creator picks the network, the first block, how long payments stay open and the policy; the invite
   carries them. A joiner refuses a first block more than 100 blocks above the tip.
-- Every member signs one description of the vault: members, keys, k, policy hash, spending policy and the
-  other settings. Its hash is the vault ID that policy changes and later keys are signed for. The creator
+- Every member signs one description of the vault: members, keys, k, the ZIP 48 policy identifier, the
+  address commitment, spending policy and the other settings. Its hash is the vault ID that policy changes and later keys are signed for. The creator
   writes it as the first log entry, and only then sends the log key.
-- Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares the full policy
-  hash with the others.
+- Each app builds the ZIP 48 policy itself, checks it as ZIP 48 requires, and compares two full 32-byte
+  values with the others: the policy identifier, which covers k, n, the network and each member's seed
+  fingerprint, account and place but no key, and the address commitment, which covers k and every key.
 - ZIP 48 doesn't allow showing the address until the member has confirmed k and n and has a backup of the
   policy. So "Back up" comes before Receive, on that member's phone only. Nobody waits for anyone else's
   backup.
@@ -296,7 +297,7 @@ the history an app reads is partly written by strangers.
 - **Cancelling needs neither our server nor the log.** Every waiting payment that k members approved has k
   cancel signatures in the phone's own copy. The app sends the cancel to the chain first and logs it
   afterwards, also when our server is down, refuses, or the log is full, and when the chain server's
-  history or height doesn't add up. Sending a payment that is due works from the copy too. A cancel that
+  history or height doesn't add up. It waits at most 40 seconds for each read before it goes on with its copy. Sending a payment that is due works from the copy too. A cancel that
   still lacks signatures, and taking back a payment that doesn't wait, need the log.
 - **Nothing a server says makes an app forget, refuse or delay a cancel** while the payment could still be
   mined. The app checks a cancel against the payment itself, not against the server's height, history or
@@ -309,8 +310,8 @@ the history an app reads is partly written by strangers.
 - A cancel that takes k members (a payment that doesn't wait, a change of members) is one payment back to
   ourselves. An app joins one that is already in the log only if it passes its own check and lasts long enough,
   and proposes a new one otherwise, so a false entry by one member stops nobody. It never relies on what the
-  entry says it replaces: it lists that itself. A payment back to ourselves, or a move to new members, can be
-  logged again when the first entry for that transaction was taken back or called it a payment. If other payments hold every
+  entry says it replaces: it lists that itself. Entries for one transaction stand side by side and none
+  replaces another ([docs/log-records.md](docs/log-records.md)). If other payments hold every
   coin of the cancelled one, it names those too: one coin can only go out once anyway.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
@@ -344,7 +345,9 @@ dishonest approvers can hide a payment from the others for the whole wait. The a
   saw, and when. Only the latest per member is kept; it isn't in the log. The server learns nothing it
   didn't know: who synced, and a hash of entries it stores.
 - A note that names entries this phone wasn't shown is reported with its author's name. No note from anyone
-  else for 3 days is reported as "not heard from the others".
+  else for 3 days is reported as "not heard from the others", also when the server refuses to show notes or
+  nobody was ever heard. Only days on which this phone synced count, so time offline is not silence. A note
+  names its server like every request; one left on another server says nothing.
 - A server that hides entries has to hide the notes too, or show old ones, so the phone goes quiet after 3
   days. **That is longer than a 1-day wait**, and a dishonest member can sign fresh notes for a server they
   work with. A dishonest member alone can only claim to know more than they do, under their own name.
@@ -398,7 +401,7 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
 
 1. A member who stays proposes it: who leaves, how many join, the new k. The new vault keeps the spending
    policy in force.
-2. Someone new joins by invite. Each member who will approve compares four words with each new member, one
+2. Someone new joins by invite. Each member who will approve compares six words with each new member, one
    pair at a time; the words cover the new member's keys.
 3. Every app derives the new vault itself: each staying member's key is the one logged ahead of time (§2),
    new members are the ones named by the proposer, and an app approves only if those are the people it
@@ -447,8 +450,10 @@ This replaces today's seat repair and seat moves.
 The server, invites, sealed messages, log, server moves and Tor stay. The server still sees no keys,
 address or amounts. No new routes are needed for payments.
 
-New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change, change
-of members (proposed, joined, ready, move, approval, taken back), sent. They get their own event version.
+New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change (proposed,
+approval, decline), change of members (proposed, joined, ready, move, approval, decline, taken back), sent. A
+decline of a change of members or policy only tells the others: it stops nothing, and an approval by the same
+member replaces it. They get their own event version.
 
 An approval is about 8 KB per coin: ten payments a month with three signers and two coins each is about
 6 MB a year, against a hosted quota of 512 MB.
@@ -480,10 +485,10 @@ builds PQ inputs as final, so setting `lock_time` alone gives a payment that can
 error. The app replaces each input with a non-final one (`pq_inputs_mut`, `PqInput::parse`) before the
 PCZT is created; signers and the final transaction are both checked for it. Tested offline on the released
 crates. Reported as librustzcash#3825. Useful but not needed:
-librustzcash#3777, #3783.
+librustzcash#3783. Zafe writes ZIP 48's policy encoding and identifier (zips#1590, merged 2026-12-22) itself
+until a `zcash_keys` release has both (librustzcash#3777, #3852).
 
-**Before mainnet:** the Bonsai audit is published, ZIP 48's open change (zips#1590) is settled, and a
-vault has been opened from its backup file without Zafe's server.
+**Before mainnet:** the Bonsai audit is published and a vault has been opened from its backup file without Zafe's server.
 
 ## 11. Messages, log and server
 
@@ -497,17 +502,35 @@ and the sealed body: HPKE (X25519, HKDF-SHA256, ChaCha20-Poly1305) per recipient
 seal for key material. Anything for another mailbox, from a non-member, badly signed or out of order is
 dropped.
 
-**Four words.** Each member commits to a random secret, reveals it only after holding every other
-commitment, and compares four BIP-39 words over everyone's keys and secrets. A hostile server gets one
-guess in 2^44. A revealed secret is never used again.
+**Safety words.** Each member commits to a random secret, reveals it only after holding every other
+commitment, and compares BIP-39 words over everyone's keys and secrets. A revealed secret is never used
+again. Creating a vault is one run with one member list, so four words give a hostile server one guess in
+2^44. In a change of members each pair compares on its own and strangers can start pairs, so those are six
+words, and a phone starts at most 256 pairs with people the change doesn't name. A dishonest proposer with
+the server gets at most 2^16 combinations against 2^66: about 2^-50 per change
+([the sum](docs/member-changes.md#odds-of-faking-the-words)).
+
+**Requests.** Every request to the server is signed over its kind (the route), the server it is for and its
+content, so it does nothing as another kind or on another server. The server is named by the address in the
+vault, without `https://`: the phone knows it from the invite and its certificate check, and a server knows
+the addresses it was set up under (`ZAFE_RELAY_NAMES`). A name a server says about itself isn't used, since it
+could name another one. A server with two addresses lists both; one that lists none answers only to apps on
+the same machine.
 
 **Log.** A hash chain of signed entries, encrypted under the vault's log key. Every phone keeps its own
-copy and refuses a server that is missing its last entry, holds a different one or lost the vault.
+copy and refuses a server that is missing its last entry, holds a different one or lost the vault. Beside
+the copy it keeps the length and hash it last saw. A copy that is damaged, gone or older than that is said on
+screen and never treated as a first load. One tap reads the history again from the server, and it is taken
+only if it holds everything left on the phone, that last hash and what the members' notes name. If it doesn't,
+the phone says the server shows another history, and following it anyway takes a warning and an unlock. Until
+then a waiting payment can still be cancelled from the part that is readable.
 Replaying the same log gives every phone the same state; invalid entries are skipped the same way by all.
 
 **Server.** It stores and forwards sealed messages and the encrypted log, and sends pushes with no
-content. It sees mailbox ids, member keys, IP addresses, sizes and timing. It never sees balances,
-addresses, amounts, payees or keys. It can delay or refuse service, and can't forge, read or spend.
+content. It sees mailbox ids, members' public keys, how many must approve, linked computers' keys and the
+days they were seen, push tokens, IP addresses, each message's kind and size, who wrote it and when, and the
+members' daily notes (how long a log each has seen, its last hash and the time). It never sees balances,
+addresses, amounts, payees or private keys. It can delay or refuse service, and can't forge, read or spend.
 Unread messages go after 30 days; hosted servers delete a vault nobody has opened for a year.
 
 **Moving servers.** Each vault records its own server and files itself there under a random label. One

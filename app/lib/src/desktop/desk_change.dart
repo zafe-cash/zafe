@@ -172,6 +172,10 @@ extension _DeskChange on _ChangeScreenState {
               ),
               SizedBox(height: gap),
               if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
+              CrowdAlert(
+                changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
+                way: crowdWay(c, me: input.me, names: input.names),
+              ),
               if (changes.isServerBusy) ...[
                 DeskNext(
                   kServerBusyTitle,

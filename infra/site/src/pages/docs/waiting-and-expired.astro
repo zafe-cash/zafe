@@ -44,6 +44,7 @@ import Doc from '../../layouts/Doc.astro';
     <div><dt>“Checking whether it already went out”</dt><dd>The Zcash server says the money may be spent: the payment or another cancel may have gone through first. Tap <strong>Check now</strong>. The page changes once the network shows which.</dd></div>
     <div><dt>“Sent anyway”</dt><dd>The cancel was too late, or someone sent the payment from another app. Ask the other signers.</dd></div>
     <div><dt>“… was sent without approval in Zafe”</dt><dd>Enough signers’ keys approved it outside Zafe. Tap the warning for what to do: call everyone, don’t receive here, and move the rest to a new vault on phones that weren’t used.</dd></div>
+    <div><dt>“… left the vault”</dt><dd>The vault’s history can’t be read right now, so Zafe can’t tell if this was approved, or if the vault moved to a new address. Ask the other signers, and tap <strong>Open Status</strong> to see why.</dd></div>
     <div><dt>“Payments resume when 1 more signer moves to …”</dt><dd>The vault’s server is down and a move is under way. See <a href="/docs/move-servers">Move to another server</a>.</dd></div>
   </dl>
 </Doc>

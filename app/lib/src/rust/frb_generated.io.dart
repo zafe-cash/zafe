@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/address.dart';
 import 'api/app.dart';
 import 'api/backup.dart';
 import 'api/desktop_store.dart';
@@ -156,6 +157,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChainClockInfo dco_decode_chain_clock_info(dynamic raw);
 
   @protected
+  ChangeDeclineInfo dco_decode_change_decline_info(dynamic raw);
+
+  @protected
+  ChangeDeclineResult dco_decode_change_decline_result(dynamic raw);
+
+  @protected
   ContactInfo dco_decode_contact_info(dynamic raw);
 
   @protected
@@ -252,6 +259,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BookedPayee> dco_decode_list_booked_payee(dynamic raw);
 
   @protected
+  List<ChangeDeclineInfo> dco_decode_list_change_decline_info(dynamic raw);
+
+  @protected
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
@@ -280,6 +290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MemberChangeInfo> dco_decode_list_member_change_info(dynamic raw);
+
+  @protected
+  List<MoneyOut> dco_decode_list_money_out(dynamic raw);
 
   @protected
   List<PastPayment> dco_decode_list_past_payment(dynamic raw);
@@ -366,6 +379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MemberChangeStage dco_decode_member_change_stage(dynamic raw);
+
+  @protected
+  MoneyOut dco_decode_money_out(dynamic raw);
 
   @protected
   MoveLinkInfo dco_decode_move_link_info(dynamic raw);
@@ -525,6 +541,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewInfo dco_decode_review_info(dynamic raw);
+
+  @protected
+  RoomCrowd dco_decode_room_crowd(dynamic raw);
 
   @protected
   ScannedPayment dco_decode_scanned_payment(dynamic raw);
@@ -777,6 +796,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChainClockInfo sse_decode_chain_clock_info(SseDeserializer deserializer);
 
   @protected
+  ChangeDeclineInfo sse_decode_change_decline_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChangeDeclineResult sse_decode_change_decline_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ContactInfo sse_decode_contact_info(SseDeserializer deserializer);
 
   @protected
@@ -877,6 +906,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BookedPayee> sse_decode_list_booked_payee(SseDeserializer deserializer);
 
   @protected
+  List<ChangeDeclineInfo> sse_decode_list_change_decline_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
     SseDeserializer deserializer,
   );
@@ -917,6 +951,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MemberChangeInfo> sse_decode_list_member_change_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<MoneyOut> sse_decode_list_money_out(SseDeserializer deserializer);
 
   @protected
   List<PastPayment> sse_decode_list_past_payment(SseDeserializer deserializer);
@@ -1039,6 +1076,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MemberChangeStage sse_decode_member_change_stage(
     SseDeserializer deserializer,
   );
+
+  @protected
+  MoneyOut sse_decode_money_out(SseDeserializer deserializer);
 
   @protected
   MoveLinkInfo sse_decode_move_link_info(SseDeserializer deserializer);
@@ -1234,6 +1274,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewInfo sse_decode_review_info(SseDeserializer deserializer);
+
+  @protected
+  RoomCrowd sse_decode_room_crowd(SseDeserializer deserializer);
 
   @protected
   ScannedPayment sse_decode_scanned_payment(SseDeserializer deserializer);
@@ -1544,6 +1587,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_change_decline_info(
+    ChangeDeclineInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_change_decline_result(
+    ChangeDeclineResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_contact_info(ContactInfo self, SseSerializer serializer);
 
   @protected
@@ -1670,6 +1725,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_change_decline_info(
+    List<ChangeDeclineInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_desktop_store_entry(
     List<DesktopStoreEntry> self,
     SseSerializer serializer,
@@ -1725,6 +1786,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<MemberChangeInfo> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_money_out(List<MoneyOut> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_past_payment(
@@ -1887,6 +1951,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     MemberChangeStage self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_money_out(MoneyOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_move_link_info(MoveLinkInfo self, SseSerializer serializer);
@@ -2133,6 +2200,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_review_info(ReviewInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_room_crowd(RoomCrowd self, SseSerializer serializer);
 
   @protected
   void sse_encode_scanned_payment(

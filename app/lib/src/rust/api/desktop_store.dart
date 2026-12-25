@@ -17,8 +17,10 @@ bool desktopStoreExists({required String path}) =>
 bool desktopStoreIsOpen() =>
     RustLib.instance.api.crateApiDesktopStoreDesktopStoreIsOpen();
 
-int desktopStoreMinPasswordChars() =>
-    RustLib.instance.api.crateApiDesktopStoreDesktopStoreMinPasswordChars();
+String? desktopStorePasswordProblem({required String password}) => RustLib
+    .instance
+    .api
+    .crateApiDesktopStoreDesktopStorePasswordProblem(password: password);
 
 Future<void> desktopStoreCreate({
   required String path,

@@ -7,7 +7,7 @@ extension _DeskJoin on _JoinChangeState {
     for (final (i, p) in peers.indexed)
       DeskWordsWith(
         member: p.member,
-        words: p.words ?? kTheirsClosed,
+        words: p.words ?? noWordsYet(hasStarted: p.hasStarted),
         tag: p.isProposer ? 'Invited you' : null,
         last: i == peers.length - 1,
       ),
@@ -23,6 +23,8 @@ extension _DeskJoin on _JoinChangeState {
     final confirmed = _confirmed.isNotEmpty;
     final pair = (kJoinRoom, info.proposer);
     final differs = !confirmed && ref.watch(wordsDifferProvider).contains(pair);
+    final hasStarted =
+        _step?.peers.any((p) => p.isProposer && p.hasStarted) ?? false;
     final asks = words != null && !confirmed && !differs;
     final differ = ref.read(wordsDifferProvider.notifier);
     Future<void> remove() =>
@@ -61,7 +63,7 @@ extension _DeskJoin on _JoinChangeState {
                   ? readTheseTo(info.proposer)
                   : confirmed
                   ? kInviterConfirms
-                  : kWordsShowOnce,
+                  : wordsShow(hasStarted: hasStarted),
               style: DesktopType.lede.copyWith(color: d.inkSecondary),
             ),
             if (_over.isNotEmpty) ...[
@@ -73,6 +75,11 @@ extension _DeskJoin on _JoinChangeState {
                 tone: DeskTone.warn,
                 lifted: true,
               ),
+            ],
+            if (_step?.crowd case final crowd?
+                when crowd != rust.RoomCrowd.usual) ...[
+              const SizedBox(height: 18),
+              CrowdAlert(crowd, way: kNewInviteWay),
             ],
             if (asks) ...[const SizedBox(height: 22), DeskWords(words)],
             if (_step == null && _error == null) ...[

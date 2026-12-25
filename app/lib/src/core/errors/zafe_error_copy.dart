@@ -58,9 +58,11 @@ String zafeErrorMessage(
     ZafeErrorKind.relayForked =>
       'The server shows a different history than $thisDevice saw, so Zafe ignores it. Check with the other signers first.',
     ZafeErrorKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Check with the other signers, then follow the server.',
+      '$thisDeviceTitle\'s saved history is damaged. Get it again from the sync status on Home.',
     ZafeErrorKind.relayMembership =>
       'The server\'s signers or approval rule don\'t match this vault, so Zafe ignores it. Your funds are safe. Agree on a new server with the others.',
+    ZafeErrorKind.relayOtherAddress =>
+      'The server doesn\'t answer for this address. Check the address, or ask whoever runs the server.',
     ZafeErrorKind.tls =>
       'Couldn\'t connect securely to the ${_server(error.endpoint)}. '
           'Check its address in Settings.',

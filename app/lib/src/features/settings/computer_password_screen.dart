@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/desktop_secrets.dart' show kChoosePassword;
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
@@ -23,12 +24,12 @@ class _ComputerPasswordScreenState extends State<ComputerPasswordScreen> {
   final _newFocus = FocusNode();
   final _againFocus = FocusNode();
 
-  int get _min => rust.desktopStoreMinPasswordChars();
+  String? get _problem => _new.text.isEmpty
+      ? kChoosePassword
+      : rust.desktopStorePasswordProblem(password: _new.text);
 
   bool get _ready =>
-      _old.text.isNotEmpty &&
-      _new.text.characters.length >= _min &&
-      _again.text == _new.text;
+      _old.text.isNotEmpty && _problem == null && _again.text == _new.text;
 
   @override
   void dispose() {
@@ -108,7 +109,7 @@ class _ComputerPasswordScreenState extends State<ComputerPasswordScreen> {
         _field('New password', _new, _newFocus, next: _againFocus),
         _field('Again', _again, _againFocus),
         Text(
-          mismatch ? 'The passwords differ.' : 'At least $_min characters.',
+          mismatch ? 'The passwords differ.' : _problem ?? 'Strong.',
           style: AppTypography.labelLarge.copyWith(
             color: mismatch ? colors.text.destructive : colors.text.muted,
           ),

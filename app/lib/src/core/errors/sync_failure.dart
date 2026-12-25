@@ -41,6 +41,8 @@ enum SyncFailureKind {
 
   relayMembership,
 
+  relayOtherAddress,
+
   torConnecting,
 
   torFailed,
@@ -75,6 +77,7 @@ class SyncFailure {
     SyncFailureKind.relayForked => 'Server not trusted',
     SyncFailureKind.logCopyInvalid => 'History damaged',
     SyncFailureKind.relayMembership => 'Server not trusted',
+    SyncFailureKind.relayOtherAddress => 'Wrong server address',
     SyncFailureKind.torConnecting => 'Connecting to Tor...',
     SyncFailureKind.torFailed => 'Tor couldn\'t connect',
     SyncFailureKind.other => 'Sync failed',
@@ -102,6 +105,8 @@ class SyncFailure {
     SyncFailureKind.logCopyInvalid =>
       '$thisDeviceTitle\'s saved history is damaged',
     SyncFailureKind.relayMembership => 'The server lists other signers',
+    SyncFailureKind.relayOtherAddress =>
+      'The server doesn\'t answer for this address',
     SyncFailureKind.torConnecting => 'Connecting to Tor',
     SyncFailureKind.torFailed => 'Tor couldn\'t connect',
     SyncFailureKind.other => 'Sync failed',
@@ -141,9 +146,11 @@ class SyncFailure {
     SyncFailureKind.relayForked =>
       'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other signers. If they agree the server is right, you can follow it.',
     SyncFailureKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Your funds are safe. If another signer\'s app works normally, follow the server to replace it.',
+      'Your funds are safe. Get the history again from the server: Zafe checks it against what $thisDevice and the other signers last saw.',
     SyncFailureKind.relayMembership =>
       'The server\'s signers or approval rule don\'t match this vault, so Zafe won\'t use it. Your funds are safe. Agree on a new server with the other signers.',
+    SyncFailureKind.relayOtherAddress =>
+      'Check the vault\'s server address with whoever runs the server. If it has a new one, move the vault there. Your funds are safe.',
     SyncFailureKind.torConnecting =>
       'Connecting to Tor. Nothing is sent until it connects.',
     SyncFailureKind.torFailed =>
@@ -156,9 +163,9 @@ class SyncFailure {
       kind == SyncFailureKind.relayRolledBack ||
       kind == SyncFailureKind.relayLostVault;
 
-  bool get canFollowRelay =>
-      kind == SyncFailureKind.relayForked ||
-      kind == SyncFailureKind.logCopyInvalid;
+  bool get canReloadHistory => kind == SyncFailureKind.logCopyInvalid;
+
+  bool get canFollowRelay => kind == SyncFailureKind.relayForked;
 
   bool get canMoveRelay => switch (kind) {
     SyncFailureKind.relayUnreachable ||
@@ -166,6 +173,7 @@ class SyncFailure {
     SyncFailureKind.relayLostVault ||
     SyncFailureKind.relayForked ||
     SyncFailureKind.relayMembership ||
+    SyncFailureKind.relayOtherAddress ||
     SyncFailureKind.relayOutdated => true,
     _ => false,
   };
@@ -216,6 +224,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     ZafeErrorKind.relayForked => SyncFailureKind.relayForked,
     ZafeErrorKind.logCopyInvalid => SyncFailureKind.logCopyInvalid,
     ZafeErrorKind.relayMembership => SyncFailureKind.relayMembership,
+    ZafeErrorKind.relayOtherAddress => SyncFailureKind.relayOtherAddress,
     ZafeErrorKind.torConnecting => SyncFailureKind.torConnecting,
     ZafeErrorKind.torFailed => SyncFailureKind.torFailed,
     _ => SyncFailureKind.other,
@@ -299,6 +308,25 @@ String formatSince(DateTime at, {DateTime? now}) {
 DateTime? fromUnixSeconds(BigInt? secs) => secs == null
     ? null
     : DateTime.fromMillisecondsSinceEpoch(secs.toInt() * 1000);
+
+const reloadHistoryLabel = 'Get history again';
+
+String get backUpNeedsHistory =>
+    '$thisDeviceTitle\'s saved history is damaged. Get it again first.';
+
+bool isHistoryDamaged(Object? error) =>
+    error is ZafeError && error.kind == ZafeErrorKind.logCopyInvalid;
+
+String get reloadHistoryDone =>
+    '$thisDeviceTitle has the vault\'s history again.';
+
+bool showsOtherHistory(Object error) =>
+    error is ZafeError &&
+    (error.kind == ZafeErrorKind.relayForked ||
+        error.kind == ZafeErrorKind.relayRolledBack);
+
+const relinkForHistory =
+    'The server shows a different history than this computer or a signer saw. Unlink this computer, then link it again.';
 
 const followRelayTitle = 'Follow the server\'s history?';
 

@@ -31,6 +31,7 @@ void main() {
     rust.MemberChangeAction action = rust.MemberChangeAction.nothing,
     List<UnapprovedSpendDetail> spends = const [],
     bool changing = true,
+    Object? historyError,
   }) async {
     await tester.runAsync(loadFonts);
     final calls = <String>[];
@@ -44,7 +45,12 @@ void main() {
         '/unapproved': (_) => const Text('MONEY LEFT ROUTE'),
       },
       overrides: [
-        ...vaultOverrides(items: const [], calls: calls, changes: false),
+        ...vaultOverrides(
+          items: const [],
+          calls: calls,
+          changes: false,
+          relayError: historyError,
+        ),
         ...changeOverrides(
           changes: [
             if (changing)
@@ -118,6 +124,22 @@ void main() {
     await tester.tap(find.text('See what to do'));
     await settleTaps(tester);
     expect(find.text('MONEY LEFT ROUTE'), findsOneWidget);
+  });
+
+  testWidgets('without the history money that left isn\'t called unapproved', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      rust.MemberChangeStage.open,
+      changing: false,
+      spends: [spent('9f' * 32)],
+      historyError: Exception('server away'),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('can\'t tell yet if that was approved'));
+    expect(shown, isNot(contains('without approval')));
+    expectNothingToHandOut();
   });
 
   test('money that left before the last switch warns differently', () {

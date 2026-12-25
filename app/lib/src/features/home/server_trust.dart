@@ -134,16 +134,11 @@ final hiddenActivityProvider = Provider<String?>((ref) {
   return who.isEmpty ? null : knowMoreText(who);
 });
 
-const _contactIsFresh = Duration(hours: 6);
-
-DateTime? quietSince(rust.ContactInfo? contact, DateTime now) {
-  final since = contact?.quietSince;
-  if (since == null) return null;
-  DateTime at(BigInt secs) =>
-      DateTime.fromMillisecondsSinceEpoch(secs.toInt() * 1000);
-  if (now.difference(at(contact!.readAt)) > _contactIsFresh) return null;
-  return contact.others.any((o) => o.lastHeardAt != null) ? at(since) : null;
-}
+DateTime? quietSince(rust.ContactInfo? contact) =>
+    switch (contact?.quietSince) {
+      final since? => DateTime.fromMillisecondsSinceEpoch(since.toInt() * 1000),
+      null => null,
+    };
 
 const kLongAgo = Duration(days: 3);
 
@@ -250,7 +245,7 @@ QuietNews? quietNewsOf(WidgetRef ref) {
   final names = ref.watch(signerNamesProvider);
   final policy = ref.watch(policyProvider).value;
   return quietNews(
-    since: quietSince(contact, now),
+    since: quietSince(contact),
     now: now,
     policy: policy,
     others: [

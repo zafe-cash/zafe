@@ -740,6 +740,30 @@ void main() {
       unapproved: spent('x', left: 100),
     );
     expect(paymentPage(gone).alert!.body, isNot(contains('100')));
+    expect(paymentPage(gone).alert!.title, contains('without approval'));
+  });
+
+  test('a replaced payment isn\'t called unapproved without the history', () {
+    final gone = PaymentPageInput(
+      proposal: pay(
+        'g',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.lost,
+        spender: const rust.SpenderInfo(
+          kind: rust.SpenderKind.unknown,
+          id: 'x',
+        ),
+      ),
+      me: me,
+      members: members3,
+      names: names,
+      clock: clockAt(),
+      unapproved: spent('x', left: 100),
+      hasReadHistory: false,
+    );
+    final alert = paymentPage(gone).alert!;
+    expect(alert.title, contains('left the vault'));
+    expect('${alert.title} ${alert.body}', isNot(contains('approval')));
   });
 
   test('a declined payment that waits can still be cancelled', () {

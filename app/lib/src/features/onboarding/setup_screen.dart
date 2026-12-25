@@ -284,7 +284,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         children: [
           if (_gone && !sealed) ...[
             _Hint(
-              text: isCreator ? 'This setup is no longer on the server.' : 'The creator cancelled this setup. Ask them for a new invite.',
+              text: isCreator
+                  ? 'This setup is no longer on the server.'
+                  : 'The creator cancelled this setup. Ask them for a new invite.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],

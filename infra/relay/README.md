@@ -27,6 +27,13 @@ Runtime contract (both paths):
   what the app's server list checks. The app creates new vaults only on a relay that
   answers it (a 404 shows as "Needs an update").
 - `ZAFE_RELAY_LISTEN` (address) or `PORT` (then `0.0.0.0:$PORT`), default `127.0.0.1:8787`.
+- `ZAFE_RELAY_NAMES`: every address apps reach this server at, without `https://`, separated by
+  commas (`relay.example.com,old.example.com`; a port other than 443 and a path belong to it). An
+  app signs each request for the address its vault has, and the server refuses (`421`) one signed for
+  a name that isn't its own, so another server can't use what it was sent here. Unset, only
+  apps on the same machine (`localhost`, `127.0.0.1`, the emulator's `10.0.2.2`) can use it.
+  `vps/compose.yml` sets it from the domain in `.env`. When the server gets a new address, keep the
+  old one in the list for as long as vaults still use it.
 - `ZAFE_RELAY_DB`: SQLite path. It runs in WAL mode, so the `-wal`/`-shm` files sit next
   to it: the whole directory must be on persistent storage.
 - FCM pushes (optional): `ZAFE_FCM_SERVICE_ACCOUNT=/path/key.json` or
@@ -39,7 +46,7 @@ Runtime contract (both paths):
   `ZAFE_RELAY_KEY_RATE` / `ZAFE_RELAY_IP_RATE` (per minute, `0` = off), or
   `ZAFE_RELAY_LIMITS=off`. Behind a proxy set `ZAFE_RELAY_CLIENT_IP_HEADER` (Fly:
   `fly-client-ip`, already in `fly.toml`; Caddy: `x-forwarded-for`, in `vps/compose.yml`),
-  or every client shares the proxy's address. Never point it at a header clients can set
+  or every client shares the proxy's address. An IPv6 client counts by its /64 network. Never point it at a header clients can set
   directly.
 - Creating a vault (mailbox) is free, so creations are capped too: 20 a day per client
   IP (burst 10; `429`), and 8 per signing key (`507`; the app uses a fresh key per
@@ -66,13 +73,14 @@ Runtime contract (both paths):
   payments a day, one member's half about three and a half), and a move copies it. Tune
   with `ZAFE_RELAY_MAX_INBOX` (envelopes per sender and member),
   `ZAFE_RELAY_MAX_DELIVERY_MB` / `ZAFE_RELAY_MAX_LOG_MB` (MiB), `0` = that quota off, or
-  `ZAFE_RELAY_QUOTAS=off`.
+  `ZAFE_RELAY_QUOTAS=off`. An app refuses an inbox of more than 40 pages (20,000 messages), and a member
+  with such an inbox can't write to the vault: keep members x `ZAFE_RELAY_MAX_INBOX` below that.
 - Database cap (off unless set): `ZAFE_RELAY_MAX_DB_MB` caps the whole SQLite file
   (`PRAGMA max_page_count`). Past it writes answer `507` ("this relay is full"). At 90%
   new vaults stop, and so do writes from vaults created (or moved in) in the last 30 days,
   so established vaults keep the rest. Mailboxes are cheap (20 a day per IP), so a public
-  relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each
-  (`vps/compose.yml` has the arithmetic). Without a create token anyone can still fill a
+  relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each,
+  the default of `vps/compose.yml`; there it is changed in `.env`, not in `secrets.env`. Without a create token anyone can still fill a
   public relay with enough mailboxes made a month ahead; watch the database size.
 - Reads stop at 16 MiB of entries or envelopes per page (at least one item), so no member
   can make a page too big for an app to read (64 MiB); pushes go out at most once per

@@ -170,6 +170,7 @@ class PaymentPageInput {
     this.earlier,
     this.isServerDown = false,
     this.unapproved,
+    this.hasReadHistory = true,
     this.hasLimit = false,
     this.payees = const [],
   });
@@ -178,6 +179,7 @@ class PaymentPageInput {
   final List<PayeeCheck> payees;
 
   final rust.UnapprovedSpendDetail? unapproved;
+  final bool hasReadHistory;
 
   final bool isServerDown;
 
@@ -709,7 +711,9 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           icon: AppIcons.cross,
           struck: true,
           alert: PageAlert(
-            unapprovedTitle(_sentInstead(input)),
+            (input.hasReadHistory ? unapprovedTitle : moneyLeftTitle)(
+              _sentInstead(input),
+            ),
             [
               if (when.isNotEmpty) sentAround(when),
               'It used this payment\'s money, so this one can\'t go out.',

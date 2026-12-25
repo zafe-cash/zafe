@@ -40,6 +40,7 @@ pub struct Node {
     pub tip_lead: u32,
     pub told_apart: Vec<Vault>,
     pub is_down: bool,
+    pub never_ends_a_read: bool,
     pub announces: Option<u32>,
 }
 
@@ -254,6 +255,9 @@ impl ChainServer for TestChain {
         from: u32,
         to: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+        if self.0.lock().unwrap().never_ends_a_read {
+            std::future::pending::<()>().await;
+        }
         let node = self.0.lock().unwrap();
         let concerns = node.concerns(address);
         Ok(node

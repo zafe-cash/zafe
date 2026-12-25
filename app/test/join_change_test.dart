@@ -6,6 +6,7 @@ import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/features/signers/words_block.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 
@@ -23,6 +24,7 @@ Future<List<String>> _join(
   Object? failWith,
   String confirmed = '',
   String restored = '',
+  rust.RoomCrowd crowd = rust.RoomCrowd.usual,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final calls = <String>[];
@@ -45,6 +47,7 @@ Future<List<String>> _join(
         failWith: failWith,
         confirmed: confirmed,
         restored: restored,
+        crowd: crowd,
       ),
     ],
   );
@@ -88,8 +91,11 @@ void main() {
   ) async {
     final calls = await _join(tester);
     final shown = shownText(tester);
-    expect(shown, contains('regular fancy about business'));
-    expect(shown, contains('ocean timber lamp verify'));
+    expect(
+      pairWords('regular fancy about business orange trap'),
+      findsOneWidget,
+    );
+    expect(shown, contains('ocean timber lamp verify window copper'));
     expect(shown, contains(shortKey(ravi)));
     expect(
       shown,
@@ -100,13 +106,43 @@ void main() {
     expect(shown, contains('ask for the code on their screen'));
     await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
-    expect(calls, ['confirm regular fancy about business']);
+    expect(calls, ['confirm regular fancy about business orange trap']);
     expect(shownText(tester), contains('Waiting for the vault'));
     expect(find.text(kReadOutAndMatch), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await settleTaps(tester);
     expect(shownText(tester), contains('Waiting for the vault'));
-    expect(calls, ['confirm regular fancy about business']);
+    expect(calls, ['confirm regular fancy about business orange trap']);
+    await _close(tester);
+  });
+
+  testWidgets('newcomer: a pair that started isn\'t called closed', (
+    tester,
+  ) async {
+    await _join(
+      tester,
+      peers: const [
+        rust.JoinPeer(member: maya, isProposer: true, hasStarted: true),
+        rust.JoinPeer(member: ravi, isProposer: false, hasStarted: true),
+        rust.JoinPeer(member: nina, isProposer: false),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains(wordsShow(hasStarted: true)));
+    expect(shown, isNot(contains(kWordsShowOnce)));
+    expect(shown, contains(noWordsYet(hasStarted: true)));
+    expect(shown, contains(kTheirsClosed));
+    expect(shown, isNot(contains('opened this invite')));
+    await _close(tester);
+  });
+
+  testWidgets('newcomer: an invite many people use says so', (tester) async {
+    await _join(tester, crowd: rust.RoomCrowd.unusual);
+    expect(shownText(tester), contains('Many people opened this invite'));
+    expect(find.text(kReadOutAndMatch), findsOneWidget);
+    await _close(tester);
+    await _join(tester, crowd: rust.RoomCrowd.full);
+    expect(shownText(tester), contains('Too many people opened this invite'));
     await _close(tester);
   });
 
@@ -125,7 +161,7 @@ void main() {
   testWidgets('newcomer: words confirmed before a restart stay confirmed', (
     tester,
   ) async {
-    const words = 'regular fancy about business';
+    const words = 'regular fancy about business orange trap';
     await _join(tester, restored: words, confirmed: words);
     expect(shownText(tester), contains('Waiting for the vault'));
     expect(find.text(kReadOutAndMatch), findsNothing);
@@ -148,7 +184,10 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await settleTaps(tester);
     expect(find.text(kReadOutAndMatch), findsOneWidget);
-    expect(shownText(tester), contains('regular fancy about business'));
+    expect(
+      pairWords('regular fancy about business orange trap'),
+      findsOneWidget,
+    );
     await _close(tester);
   });
 
@@ -203,8 +242,8 @@ void main() {
     await settleTaps(tester);
     final shown = shownText(tester);
     expect(shown, contains('Waiting for the signers to approve'));
-    expect(shown, contains('regular fancy about business'));
-    expect(shown, contains('ocean timber lamp verify'));
+    expect(shown, contains('regular fancy about business orange trap'));
+    expect(shown, contains('ocean timber lamp verify window copper'));
     expect(find.text(kReadOutAndMatch), findsNothing);
     await _close(tester);
   });

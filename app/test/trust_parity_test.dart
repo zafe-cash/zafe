@@ -4,13 +4,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
-import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
+import 'package:zafe/src/features/home/home_model.dart'
+    show backUpBody, kReceiveFirst;
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/features/payments/payment_widgets.dart'
     show LookalikeEnds;
+import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/members.dart'
+    show MemberChangeAction, MemberChangeStage, RoomCrowd;
 import 'package:zafe/src/rust/api/payees.dart' show PayeeStanding;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import 'support/desk_change.dart';
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
 import 'support/fakes.dart';
@@ -25,6 +30,12 @@ final _hides = rust.ContactInfo(
 final _refused = reviewRefused(
   rust.RefusalReason.cantJudge,
   detail: rust.RefusalDetail.clock,
+);
+
+const _damaged = ZafeError(
+  kind: ZafeErrorKind.logCopyInvalid,
+  message: 'copy',
+  endpoint: ZafeEndpoint.relay,
 );
 
 typedef _Trust = ({rust.HeightCheck check, bool hides});
@@ -165,6 +176,77 @@ void main() {
           );
           if (trust.hides) expect(phone.approveLeads, isFalse, reason: path);
         }
+      }
+    });
+  }
+
+  for (final onComputer in [false, true]) {
+    final where = onComputer ? 'computer' : 'phone';
+    testWidgets('$where: money that left is judged only from a read history', (
+      tester,
+    ) async {
+      for (final isRead in [true, false]) {
+        for (final path in ['/home', '/receive', '/unapproved']) {
+          if (onComputer) onLinux();
+          await pumpDesk(
+            tester,
+            path: path,
+            size: const Size(1200, 2600),
+            overrides: signersWith(
+              left: [spent('x')],
+              relayError: isRead ? null : Exception('server away'),
+            ),
+          );
+          final why = '$path read: $isRead';
+          expect(_says('without approval'), isRead, reason: why);
+          expect(_says('left the vault'), !isRead, reason: why);
+          expect(find.text('Open Status').evaluate().isNotEmpty, switch (path) {
+            '/unapproved' => !isRead,
+            _ => anything,
+          }, reason: why);
+          await tester.pumpWidget(const SizedBox.shrink());
+          offLinux();
+        }
+      }
+    });
+
+    testWidgets('$where: an invite many people opened says so', (tester) async {
+      if (onComputer) onLinux();
+      await pumpDesk(
+        tester,
+        path: '/signers/change/c1',
+        size: const Size(1200, 2600),
+        overrides: deskWith(
+          changes: [
+            change(
+              'c1',
+              proposer: maya,
+              stage: MemberChangeStage.waitingForJoiners,
+              action: MemberChangeAction.compareWords,
+              joiners: [joiner()],
+              crowd: RoomCrowd.unusual,
+            ),
+          ],
+        ),
+      );
+      expect(_says('Many people opened this invite'), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      offLinux();
+    });
+
+    testWidgets('$where: a missing backup over a damaged history says how', (
+      tester,
+    ) async {
+      for (final error in [_damaged, null]) {
+        if (onComputer) onLinux();
+        await pumpDesk(
+          tester,
+          size: const Size(1200, 2600),
+          overrides: deskWith(isBackedUp: false, relayError: error),
+        );
+        expect(_says(backUpBody(error)), isTrue, reason: '$error');
+        await tester.pumpWidget(const SizedBox.shrink());
+        offLinux();
       }
     });
   }

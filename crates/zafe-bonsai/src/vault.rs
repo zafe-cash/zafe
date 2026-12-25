@@ -24,7 +24,8 @@ pub const MAX_MEMBERS: usize = 10;
 pub const MIN_REQUIRED: u8 = 2;
 
 const POLICY_HEADER: [u8; 8] = *b"Z48P\x01\x00\x00\x00";
-const POLICY_HASH_PERSONALIZATION: &[u8; 16] = b"ZcashZIP48Policy";
+const POLICY_ID_PERSONALIZATION: &[u8; 16] = b"ZcashZIP48PolID1";
+const FIRST_CHILD: u8 = 0;
 const ORIGIN_PRESENT: u8 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -159,8 +160,12 @@ impl Vault {
         encode_policy(self.network, &self.policy)
     }
 
-    pub fn policy_hash(&self) -> [u8; 32] {
-        policy_hash(&self.policy_bytes())
+    pub fn policy_id(&self) -> [u8; 32] {
+        policy_id(self.network, &self.policy)
+    }
+
+    pub fn commitment_bytes(&self) -> [u8; 32] {
+        *self.commitment().as_bytes()
     }
 
     pub fn from_policy_bytes(network: NetworkType, bytes: &[u8]) -> Result<Self, VaultError> {
@@ -177,7 +182,7 @@ impl Vault {
     }
 
     pub(crate) fn receiver(&self) -> PqP2shReceiver {
-        PqP2shReceiver::from_parts(PqScheme::BONSAI, *self.commitment().as_bytes())
+        PqP2shReceiver::from_parts(PqScheme::BONSAI, self.commitment_bytes())
     }
 
     pub(crate) fn commitment(&self) -> Commitment {
@@ -221,16 +226,48 @@ pub(crate) fn cosigner_id(member: &MemberKey) -> Result<CosignerId, KeyError> {
     ))
 }
 
-pub(crate) fn policy_hash(bytes: &[u8]) -> [u8; 32] {
-    let mut hash = [0u8; 32];
-    hash.copy_from_slice(
+pub(crate) fn policy_id(network: NetworkType, policy: &PqWalletPolicy) -> [u8; 32] {
+    let mut input = policy_parameters(network, policy).to_vec();
+    push_varint(&mut input, policy.cosigners().len() as u64);
+    for cosigner in policy.cosigners() {
+        push_origin(&mut input, network, cosigner.id());
+    }
+    let mut id = [0u8; 32];
+    id.copy_from_slice(
         blake2b_simd::Params::new()
             .hash_length(32)
-            .personal(POLICY_HASH_PERSONALIZATION)
-            .hash(bytes)
+            .personal(POLICY_ID_PERSONALIZATION)
+            .hash(&input)
             .as_bytes(),
     );
-    hash
+    id
+}
+
+fn policy_parameters(network: NetworkType, policy: &PqWalletPolicy) -> [u8; 4] {
+    [
+        network_byte(network),
+        Format::V0.to_byte(),
+        Scheme::BONSAI.to_byte(),
+        policy.required(),
+    ]
+}
+
+fn push_origin(out: &mut Vec<u8>, network: NetworkType, id: &CosignerId) {
+    let origin = PqKeyOrigin::zip48_threshold(
+        network,
+        id.account(),
+        PqKeyIndex::ZERO,
+        Scheme::BONSAI,
+        id.mode(),
+    );
+    out.extend(id.seed_fingerprint().to_bytes());
+    push_varint(out, u64::from(origin.tree().zip_number()));
+    let path = origin.registered_path();
+    push_varint(out, path.len() as u64);
+    for element in path {
+        push_varint(out, u64::from(element));
+    }
+    out.extend([Scheme::BONSAI.to_byte(), id.mode().to_byte()]);
 }
 
 fn network_byte(network: NetworkType) -> u8 {
@@ -250,31 +287,12 @@ fn push_varint(out: &mut Vec<u8>, mut value: u64) {
 
 pub(crate) fn encode_policy(network: NetworkType, policy: &PqWalletPolicy) -> Vec<u8> {
     let mut out = POLICY_HEADER.to_vec();
-    out.extend([
-        network_byte(network),
-        Format::V0.to_byte(),
-        Scheme::BONSAI.to_byte(),
-        policy.required(),
-    ]);
+    out.extend(policy_parameters(network, policy));
+    out.push(FIRST_CHILD);
     push_varint(&mut out, policy.cosigners().len() as u64);
     for cosigner in policy.cosigners() {
-        let id = cosigner.id();
-        let origin = PqKeyOrigin::zip48_threshold(
-            network,
-            id.account(),
-            PqKeyIndex::ZERO,
-            Scheme::BONSAI,
-            id.mode(),
-        );
         out.push(ORIGIN_PRESENT);
-        out.extend(id.seed_fingerprint().to_bytes());
-        push_varint(&mut out, u64::from(origin.tree().zip_number()));
-        let path = origin.registered_path();
-        push_varint(&mut out, path.len() as u64);
-        for element in path {
-            push_varint(&mut out, u64::from(element));
-        }
-        out.extend([Scheme::BONSAI.to_byte(), id.mode().to_byte()]);
+        push_origin(&mut out, network, cosigner.id());
         push_varint(&mut out, cosigner.keys().len() as u64);
         for key in cosigner.keys() {
             out.extend(PublicKey::as_bytes(key));
@@ -317,6 +335,7 @@ impl Reader<'_> {
             Scheme::BONSAI.to_byte(),
         ])?;
         let [required] = self.take()?;
+        self.expect(&[FIRST_CHILD])?;
         let count = usize::try_from(self.varint()?).ok()?;
         if !(MIN_MEMBERS..=MAX_MEMBERS).contains(&count) {
             return None;

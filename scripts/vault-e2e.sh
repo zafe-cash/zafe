@@ -35,6 +35,14 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 member() { local who=$1; shift; "$BIN/zafe" --home "$WORK/$who" "$@"; }
 field() { sed -n "s/^$1 //p" | head -1; }
 ths() { "$THS" --name "$ZAFE_REGTEST_NAME" "$@"; }
+fund() {
+  for _ in $(seq 10); do
+    ths faucet "$1" --amount "$2" >/dev/null 2>"$WORK/faucet" && return 0
+    grep -q "is pending" "$WORK/faucet" || break
+  done
+  cat "$WORK/faucet" >&2
+  fail "the faucet did not pay $1"
+}
 tip() { member A history | field tip; }
 mine() {
   local before; before=$(tip)
@@ -53,7 +61,7 @@ mine_to() { local now; now=$(tip); [[ "$1" -gt "$now" ]] && mine $(($1 - now)); 
 status() { member "$1" payments | awk -v id="$2" '$1 == id' | sed 's/.*approvals [0-9]* //'; }
 expect() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; echo "$1: $2"; }
 start_relay() {
-  ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
+  ZAFE_RELAY_NAMES="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
   RELAY_PID=$!
   for _ in $(seq 50); do
     (exec 3<>"/dev/tcp/127.0.0.1/$RELAY_PORT") 2>/dev/null && return 0
@@ -73,7 +81,7 @@ member B vault join "$INVITE"
 member C vault join "$INVITE"
 member A vault seal
 
-step "everyone compares four words, then finishes"
+step "everyone compares safety words, then finishes"
 pids=()
 for who in A B C; do member "$who" vault members --wait >"$WORK/words-$who" & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid"; done

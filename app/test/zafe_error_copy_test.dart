@@ -12,6 +12,7 @@ void main() {
         ZafeErrorKind.relayLostVault,
         ZafeErrorKind.relayForked,
         ZafeErrorKind.relayMembership,
+        ZafeErrorKind.relayOtherAddress,
       ]) {
         final text = zafeErrorMessage(
           ZafeError(kind: kind, message: 'x', endpoint: ZafeEndpoint.relay),

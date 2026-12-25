@@ -1,6 +1,6 @@
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_proto::{
-    relay::{decode_body, InboxResponse, LogResponse, MembersRead, Signed},
+    relay::{decode_body, InboxResponse, LogResponse, MembersRead, ServerName, Signed},
     version::{self, Format, UnsupportedVersion},
     Envelope, Identity, IdentitySeeds, Kind, LogEntry, LogKey, ProtoError,
 };
@@ -79,6 +79,7 @@ fn relay_bodies_are_versioned_and_requests_sign_the_version() {
     let me = Identity::generate(&mut rng);
     let req = Signed::new(
         &me,
+        &ServerName::of("localhost"),
         MembersRead {
             mailbox: MAILBOX,
             timestamp: 1,

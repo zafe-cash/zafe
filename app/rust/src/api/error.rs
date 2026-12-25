@@ -28,6 +28,7 @@ pub enum ZafeErrorKind {
     LogCopyInvalid,
     RelayMembership,
     RelayLostVault,
+    RelayOtherAddress,
     Tls,
     NetworkTimeout,
     ServerBehind,
@@ -209,6 +210,9 @@ impl From<NodeError> for ZafeError {
             NodeError::Relay(RelayClientError::Status { status: 410, .. }) => {
                 ZafeErrorKind::InviteExpired
             }
+            NodeError::Relay(RelayClientError::Status { status: 421, .. }) => {
+                ZafeErrorKind::RelayOtherAddress
+            }
             NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::ServerBusy,
             NodeError::Relay(RelayClientError::StorageFull { detail })
                 if detail == zafe_proto::relay::LOG_FULL =>
@@ -292,7 +296,9 @@ impl From<ChainError> for ZafeError {
             }
             ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
             ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
-            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
+            ChainError::Files(_) | ChainError::StillReading { .. } => {
+                Self::new(ZafeErrorKind::Other, e.to_string())
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ String receivedItem(String txid) => '${NoticeKind.received.prefix}$txid';
 String unapprovedItem(String txid) => '${NoticeKind.unapproved.prefix}$txid';
 String policyItem(String id) => '${NoticeKind.policy.prefix}$id';
 String signersItem(String id) => '${NoticeKind.signers.prefix}$id';
+String leftItem(String txid) => '${NoticeKind.left.prefix}$txid';
 String oldAddressItem(String address) =>
     '${NoticeKind.oldAddress.prefix}$address';
 
@@ -31,6 +32,8 @@ enum NoticeKind {
   computers(kLinkedComputersPayload),
   received('rx:'),
   unapproved('sp:'),
+  left('out:'),
+  unchecked('unchecked'),
   policy('pc:'),
   signers('mc:'),
   oldAddress('lc:'),
@@ -351,6 +354,53 @@ ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
     ),
   );
 }
+
+List<ItemNow> knownToHaveLeft(List<String> txids) => [
+  for (final txid in txids) ItemNow(leftItem(txid), const ['left']),
+];
+
+List<ItemNow> leftUnchecked(
+  List<rust.MoneyOut> left, {
+  required String vaultName,
+  required bool hideAmounts,
+}) => [
+  for (final out in left)
+    ItemNow(
+      leftItem(out.txid),
+      const ['left'],
+      isPast: true,
+      notice: Notice(
+        leftItem(out.txid),
+        locked: const NoticeText(
+          'Money left a vault',
+          'Open Zafe to check it.',
+        ),
+        full: NoticeText(
+          '$vaultName: money left',
+          [
+            if (!hideAmounts) '${zecText(out.leftZat)}.',
+            'Open Zafe to check it.',
+          ].join(' '),
+        ),
+      ),
+    ),
+];
+
+ItemNow cannotCheck(String vaultName) => ItemNow(
+  NoticeKind.unchecked.prefix,
+  const ['failing'],
+  notice: Notice(
+    NoticeKind.unchecked.prefix,
+    locked: const NoticeText(
+      'Zafe can\'t check a vault',
+      'Open Zafe to see why.',
+    ),
+    full: NoticeText(
+      '$vaultName: Zafe can\'t check it',
+      'Open Zafe to see why.',
+    ),
+  ),
+);
 
 ItemNow _received(VaultFacts f, rust.ReceivedInfo r) {
   final item = receivedItem(r.txid);

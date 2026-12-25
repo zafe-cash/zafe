@@ -163,7 +163,9 @@ only. The phone passed them to a small program on this PC that submitted them.
 
 ## Upstream gaps
 
-- ZIP 48 now specifies the policy encoding (`Z48P`) and policy hash (`ZcashZIP48Policy`):
+- ZIP 48 now specifies the policy encoding (`Z48P`). [zcash/zips#1590](https://github.com/zcash/zips/pull/1590)
+  (merged 2026-12-22) added its `start` field and replaced the policy hash with a policy identifier that
+  covers no keys (`ZcashZIP48PolID1`). Before that:
   zips#1579 was folded into [zcash/zips#1542](https://github.com/zcash/zips/pull/1542) on
   2026-12-18 and [zcash/zips#1578](https://github.com/zcash/zips/issues/1578) is closed. devtool
   `main` still uses its own `ZPQM` messages, batch digest and policy ID; the librustzcash types

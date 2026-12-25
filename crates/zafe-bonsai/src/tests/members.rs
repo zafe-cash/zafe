@@ -65,8 +65,9 @@ fn a_used_set_is_never_used_again() {
 #[test]
 fn a_staying_member_keeps_the_announced_key() {
     let mut forged = member(1, 1);
-    forged.public_key = [6; 40];
+    forged.public_key[39] ^= 1;
     let next = Vault::new(REGTEST, 1, 2, vec![forged, member(2, 1), member(4, 1)]).unwrap();
+    assert_eq!(next.policy_id(), vault(1, 2, &[1, 2, 4]).policy_id());
     assert_eq!(review(next, 0), Err(SetRefusal::NotTheAnnouncedKey));
     assert_eq!(
         review(vault(2, 2, &[1, 2, 4]), 0),

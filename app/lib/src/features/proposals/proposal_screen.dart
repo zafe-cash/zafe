@@ -157,7 +157,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       final yes = await showCancelConfirm(
         context,
         title: 'Decline this payment?',
-        body: 'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
+        body:
+            'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
         confirmLabel: 'Decline',
         about: namedPayment(p),
       );

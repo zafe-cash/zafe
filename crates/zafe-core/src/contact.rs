@@ -1,6 +1,8 @@
+use std::future::Future;
+
 use serde::{Deserialize, Serialize};
 use zafe_proto::{
-    relay::{LeaveNote, Signed},
+    relay::{LeaveNote, ServerName, Signed},
     Chain, Identity,
 };
 
@@ -17,7 +19,9 @@ use crate::{
 pub const NOTE_EVERY_SECS: u64 = 24 * 3600;
 pub const READ_EVERY_SECS: u64 = 3600;
 const CLOCKS_DIFFER_SECS: u64 = 3600;
-pub const QUIET_AFTER_SECS: u64 = 3 * 24 * 3600;
+const DAY_SECS: u64 = 24 * 3600;
+pub const QUIET_AFTER_DAYS: u32 = 3;
+pub const QUIET_AFTER_SECS: u64 = QUIET_AFTER_DAYS as u64 * DAY_SECS;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Heard {
@@ -31,7 +35,19 @@ pub struct Contact {
     pub since: u64,
     pub read_at: u64,
     pub left_at: u64,
+    pub silent_days: u32,
+    pub last_day: u64,
     pub others: Vec<Heard>,
+}
+
+impl Heard {
+    fn nothing_from(member: [u8; 32]) -> Self {
+        Self {
+            member,
+            at: None,
+            knows_other_entries: false,
+        }
+    }
 }
 
 impl Contact {
@@ -43,16 +59,33 @@ impl Contact {
         if self.others.is_empty() {
             return None;
         }
-        let heard = self.others.iter().filter_map(|other| other.at).max();
-        let last = heard.unwrap_or(0).max(self.since);
-        (now_secs.saturating_sub(last) >= QUIET_AFTER_SECS).then_some(last)
+        let last = self.newest().unwrap_or(0).max(self.since);
+        let is_quiet = self.silent_days >= QUIET_AFTER_DAYS
+            && now_secs.saturating_sub(last) >= QUIET_AFTER_SECS;
+        is_quiet.then_some(last)
+    }
+
+    fn count_today(&mut self, now_secs: u64) {
+        let today = now_secs / DAY_SECS;
+        if today > self.last_day {
+            self.silent_days = self.silent_days.saturating_add(1);
+        }
+        self.last_day = today;
+    }
+
+    fn newest(&self) -> Option<u64> {
+        self.others.iter().filter_map(|other| other.at).max()
     }
 
     fn hear(&mut self, notes: &Notes, members: Vec<[u8; 32]>, log: &Chain, now_secs: u64) {
+        let before = self.newest();
         self.others = members
             .into_iter()
             .map(|member| notes.heard_from(member, self, log, now_secs))
             .collect();
+        if self.newest() > before {
+            self.silent_days = 0;
+        }
         self.read_at = now_secs;
     }
 
@@ -71,14 +104,20 @@ struct Told {
 }
 
 impl Told {
-    fn read(note: &[u8], ids: VaultIds, state: &VaultState, now_secs: u64) -> Option<Self> {
-        let note = Signed::<LeaveNote>::from_bytes(note).ok()?;
+    fn read(
+        note: Signed<LeaveNote>,
+        server: &ServerName,
+        ids: VaultIds,
+        now_secs: u64,
+    ) -> Option<Self> {
         note.verify().ok()?;
+        if note.server != *server {
+            return None;
+        }
         let told = note.payload;
         let is_ours = told.mailbox == ids.label
             && told.seen_at <= now_secs.saturating_add(CLOCKS_DIFFER_SECS)
-            && told.vault_id == ids.vault
-            && state.descriptor.member(&note.signer.sig_pk).is_some();
+            && told.vault_id == ids.vault;
         is_ours.then_some(Self {
             member: note.signer.sig_pk,
             at: told.seen_at.min(now_secs),
@@ -109,7 +148,10 @@ impl Notes {
         Ok(Self(
             notes
                 .iter()
-                .filter_map(|note| Told::read(note, ids, state, now_secs))
+                .filter_map(|note| Signed::<LeaveNote>::from_bytes(note).ok())
+                .filter(|note| state.descriptor.member(&note.signer.sig_pk).is_some())
+                .take(state.descriptor.members.len())
+                .filter_map(|note| Told::read(note, relay.name(), ids, now_secs))
                 .collect(),
         ))
     }
@@ -131,6 +173,17 @@ impl Notes {
     }
 }
 
+pub(crate) async fn vouched_for(
+    relay: &RelayClient,
+    who: &Identity,
+    ids: VaultIds,
+    state: &VaultState,
+    now_secs: u64,
+) -> Result<Vec<LogAnchor>, NodeError> {
+    let notes = Notes::read(relay, who, ids, state, now_secs).await?;
+    Ok(notes.0.into_iter().map(|note| note.anchor).collect())
+}
+
 fn own(error: ChainError) -> NodeError {
     NodeError::Protocol(error.to_string())
 }
@@ -139,12 +192,22 @@ fn is_due(last: u64, every: u64, now_secs: u64) -> bool {
     now_secs.abs_diff(last) >= every
 }
 
-fn begin(files: &VaultFiles, now_secs: u64) -> Result<Contact, NodeError> {
+fn begin(files: &VaultFiles, members: Vec<[u8; 32]>, now_secs: u64) -> Result<Contact, NodeError> {
     let mut contact = Contact::kept(files).map_err(own)?.unwrap_or_default();
     if contact.since == 0 || contact.since > now_secs {
         contact.since = now_secs;
+        contact.silent_days = 0;
+        contact.last_day = now_secs / DAY_SECS;
+        if contact.others.is_empty() {
+            contact.others = members.into_iter().map(Heard::nothing_from).collect();
+        }
+        keep(files, &contact)?;
     }
     Ok(contact)
+}
+
+fn keep(files: &VaultFiles, contact: &Contact) -> Result<(), NodeError> {
+    files.keep_record(state_dir::CONTACT, contact).map_err(own)
 }
 
 fn members_but(state: &VaultState, me: Option<[u8; 32]>) -> Vec<[u8; 32]> {
@@ -157,6 +220,29 @@ fn members_but(state: &VaultState, me: Option<[u8; 32]>) -> Vec<[u8; 32]> {
         .collect()
 }
 
+async fn read_notes(
+    files: &VaultFiles,
+    mut contact: Contact,
+    others: Vec<[u8; 32]>,
+    log: &Chain,
+    now_secs: u64,
+    read: impl Future<Output = Result<(Notes, Option<Chain>), NodeError>>,
+) -> Result<(), NodeError> {
+    let before = contact.clone();
+    let heard = match is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
+        true => read.await.map(Some),
+        false => Ok(None),
+    };
+    contact.count_today(now_secs);
+    if let Ok(Some((notes, newer))) = &heard {
+        contact.hear(notes, others, newer.as_ref().unwrap_or(log), now_secs);
+    }
+    if contact != before {
+        keep(files, &contact)?;
+    }
+    heard.map(drop)
+}
+
 pub(crate) async fn keep_in_touch(
     relay: &RelayClient,
     me: &Identity,
@@ -165,27 +251,30 @@ pub(crate) async fn keep_in_touch(
     (log, state): (&Chain, &VaultState),
     now_secs: u64,
 ) -> Result<(), NodeError> {
-    let mut contact = begin(files, now_secs)?;
-    let is_leaving = is_due(contact.left_at, NOTE_EVERY_SECS, now_secs);
-    if !is_leaving && !is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
-        return Ok(());
-    }
-    if is_leaving {
-        let anchor = LogAnchor::of(log);
-        relay
-            .leave_note(me, material.label(), &anchor, now_secs)
-            .await?;
-        contact.left_at = now_secs;
-    }
-    let notes = Notes::read(relay, me, material.ids(), state, now_secs).await?;
-    let newer = match notes.all_shown_in(log) {
-        true => None,
-        false => Some(Box::pin(node::load_state(relay, me, material)).await?),
-    };
-    let log = newer.as_ref().map_or(log, |(log, _)| log);
     let others = members_but(state, Some(me.public().sig_pk));
-    contact.hear(&notes, others, log, now_secs);
-    files.keep_record(state_dir::CONTACT, &contact).map_err(own)
+    let mut contact = begin(files, others.clone(), now_secs)?;
+    if is_due(contact.left_at, NOTE_EVERY_SECS, now_secs) {
+        let anchor = LogAnchor::of(log);
+        match relay
+            .leave_note(me, material.label(), &anchor, now_secs)
+            .await
+        {
+            Ok(()) => {
+                contact.left_at = now_secs;
+                keep(files, &contact)?;
+            }
+            Err(error) => tracing::warn!("leaving a note for the other members: {error}"),
+        }
+    }
+    let heard = async {
+        let notes = Notes::read(relay, me, material.ids(), state, now_secs).await?;
+        let newer = match notes.all_shown_in(log) {
+            true => None,
+            false => Some(Box::pin(node::load_state(relay, me, material)).await?.0),
+        };
+        Ok((notes, newer))
+    };
+    read_notes(files, contact, others, log, now_secs, heard).await
 }
 
 pub(crate) async fn listen(
@@ -196,17 +285,15 @@ pub(crate) async fn listen(
     (log, state): (&Chain, &VaultState),
     now_secs: u64,
 ) -> Result<(), NodeError> {
-    let mut contact = begin(files, now_secs)?;
-    if !is_due(contact.read_at, READ_EVERY_SECS, now_secs) {
-        return Ok(());
-    }
-    let notes = Notes::read(relay, reader, view.ids(), state, now_secs).await?;
-    let newer = match notes.all_shown_in(log) {
-        true => None,
-        false => Some(Box::pin(load_view(relay, reader, view)).await?),
-    };
-    let log = newer.as_ref().map_or(log, |(log, _)| log);
     let others = members_but(state, None);
-    contact.hear(&notes, others, log, now_secs);
-    files.keep_record(state_dir::CONTACT, &contact).map_err(own)
+    let contact = begin(files, others.clone(), now_secs)?;
+    let heard = async {
+        let notes = Notes::read(relay, reader, view.ids(), state, now_secs).await?;
+        let newer = match notes.all_shown_in(log) {
+            true => None,
+            false => Some(Box::pin(load_view(relay, reader, view)).await?.0),
+        };
+        Ok((notes, newer))
+    };
+    read_notes(files, contact, others, log, now_secs, heard).await
 }

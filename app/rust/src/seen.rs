@@ -79,11 +79,14 @@ pub enum Before {
     },
 }
 
-fn in_the_log(state: &VaultState) -> impl Iterator<Item = (String, InTheLog)> + '_ {
-    state.payments.values().map(|payment| {
+fn in_the_log<'a>(
+    reading: &'a Reading,
+    state: &'a VaultState,
+) -> impl Iterator<Item = (String, InTheLog)> + 'a {
+    reading.one_record_each(state).map(|payment| {
         let approvers = payment.live.approvers.iter();
         let known = InTheLog {
-            payment: payment.clone(),
+            payment: Arc::clone(payment),
             approvers: approvers
                 .filter_map(|approver| state.author_of(approver))
                 .collect(),
@@ -110,7 +113,7 @@ fn held_after_settling(
         .payments
         .iter()
         .filter(|view| !is_over(view.stage))
-        .filter_map(|view| state.payment(&view.id))
+        .filter_map(|view| reading.record_for(state, &view.id))
         .flat_map(|payment| payment.live.coins.iter().copied())
         .collect();
     overview
@@ -118,7 +121,7 @@ fn held_after_settling(
         .iter()
         .filter(|view| matches!(view.stage, Stage::Cancelled | Stage::Lost))
         .filter_map(|view| {
-            let payment = state.payment(&view.id)?;
+            let payment = reading.record_for(state, &view.id)?;
             let live = &payment.live;
             let margin_ends = view.settled?.height.saturating_add(REORG_MARGIN_BLOCKS);
             let can_not_be_mined = live.expiry.saturating_add(REORG_MARGIN_BLOCKS + 1);
@@ -141,8 +144,8 @@ fn held_after_settling(
 }
 
 fn still_able_to_go_out(reading: &Reading) -> BTreeMap<TxId, u32> {
-    let payments = reading.state().payments.values();
-    payments
+    reading
+        .one_record_each(reading.state())
         .filter_map(|payment| Some((payment.live.id, reading.may_go_out_until(payment)?)))
         .collect()
 }
@@ -176,7 +179,9 @@ impl Seen {
         Ok(Self {
             held: held_after_settling(reading, &overview, me),
             may_go_out: still_able_to_go_out(reading),
-            log: states.flat_map(in_the_log).collect(),
+            log: states
+                .flat_map(|state| in_the_log(reading, state))
+                .collect(),
             overview,
         })
     }

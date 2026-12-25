@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
 use zafe_bonsai::chain::BLOCK_SECS;
 use zafe_core::{
@@ -8,6 +9,7 @@ use zafe_core::{
     join::{self, JoinInvite, JoinProgress},
     node,
     overview::{self, ChangeAction, ChangeView, JoinerStage},
+    pairs::{self, Crowd},
     reading::Reading,
     relay_client::RelayClient,
 };
@@ -17,7 +19,7 @@ use super::{
     names::SignerName,
     vault::{identity, material, runtime, vault_relay, SpendingPolicy},
     vault_log::claims_worth_showing,
-    vault_ops::{VaultSource, Viewing},
+    vault_ops::{declines, ChangeDeclineInfo, ChangeDeclineResult, VaultSource, Viewing},
 };
 use crate::desk::Seat;
 
@@ -55,13 +57,34 @@ pub enum MemberChangeAction {
     Left,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomCrowd {
+    Usual,
+    Unusual,
+    Full,
+}
+
+impl From<Crowd> for RoomCrowd {
+    fn from(crowd: Crowd) -> Self {
+        match crowd {
+            Crowd::Usual => Self::Usual,
+            Crowd::Unusual => Self::Unusual,
+            Crowd::Full => Self::Full,
+        }
+    }
+}
+
+#[frb]
 pub struct JoinerInfo {
     pub member: Option<String>,
     pub state: JoinerState,
     pub words: Option<String>,
+    #[frb(default = false)]
+    pub has_started: bool,
     pub confirmed_by_me: bool,
 }
 
+#[frb]
 pub struct MemberChangeInfo {
     pub id: String,
     pub proposer: String,
@@ -70,6 +93,8 @@ pub struct MemberChangeInfo {
     pub leaving: Vec<String>,
     pub staying: Vec<String>,
     pub joiners: Vec<JoinerInfo>,
+    #[frb(default = "RoomCrowd.usual")]
+    pub crowd: RoomCrowd,
     pub old_threshold: u16,
     pub old_members: u16,
     pub new_threshold: u16,
@@ -78,6 +103,8 @@ pub struct MemberChangeInfo {
     pub ready: Vec<String>,
     pub ready_needed: u16,
     pub approvals: Vec<String>,
+    #[frb(default = "const []")]
+    pub declined: Vec<ChangeDeclineInfo>,
     pub approve_by_height: Option<u32>,
     pub moves_at_height: Option<u32>,
     pub done_at_height: Option<u32>,
@@ -157,14 +184,20 @@ pub struct JoinInviteInfo {
     pub policy: Option<SpendingPolicy>,
 }
 
+#[frb]
 pub struct JoinPeer {
     pub member: String,
     pub is_proposer: bool,
     pub words: Option<String>,
+    #[frb(default = false)]
+    pub has_started: bool,
 }
 
+#[frb]
 pub struct JoinStep {
     pub peers: Vec<JoinPeer>,
+    #[frb(default = "RoomCrowd.usual")]
+    pub crowd: RoomCrowd,
     pub words_confirmed: bool,
     pub material: Option<Vec<u8>>,
 }
@@ -210,9 +243,11 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
                     JoinerStage::Ready => JoinerState::Ready,
                 },
                 words: joiner.words,
+                has_started: joiner.has_started,
                 confirmed_by_me: joiner.confirmed_by_me,
             })
             .collect(),
+        crowd: view.crowd.into(),
         old_threshold: view.old_size.0,
         old_members: view.old_size.1,
         new_threshold: view.new_size.0,
@@ -221,6 +256,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         ready: names(&view.ready),
         ready_needed: view.ready_needed,
         approvals: names(&view.approvers),
+        declined: declines(&view.declined),
         approve_by_height: view.approve_by,
         moves_at_height: view.sends_at,
         done_at_height,
@@ -502,6 +538,17 @@ pub fn payments_at_the_old_address(
     seat.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
 }
 
+pub fn decline_member_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<ChangeDeclineResult, ZafeError> {
+    let id = id32(&change_id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.decline_change(&id, &mut OsRng).await?.into())
+    })
+}
+
 pub fn take_back_member_change(
     source: VaultSource,
     lightwalletd_url: String,
@@ -632,8 +679,10 @@ pub fn join_step(
                 member: hex::encode(peer.peer),
                 is_proposer: peer.is_proposer,
                 words: peer.words,
+                has_started: peer.has_started,
             })
             .collect(),
+        crowd: pairs::crowd(&dir)?.into(),
         words_confirmed,
         material,
     })

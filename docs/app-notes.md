@@ -901,8 +901,9 @@ Learned while studying it:
   high). Text form `zafe-backup-v1:` + base64url. Passphrase: since 2026-10-16 the app
   always generates it (12 BIP-39 words, 128 bits; `ExportScreen`, words shown once, "Copy words" through
   `copySecret`) and the member types 3 random words back before export (the old "Suggest" filled both fields,
-  so nothing checked the words were saved). Restore takes the words or an old typed passphrase (`zxcvbn` 4 still
-  enforced in Rust for those), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
+  so nothing checked the words were saved). Restore takes the words or an old typed passphrase. A typed one passes
+  `backup::check_passphrase`: 12 list words with at least 10 different ones and not in list order, or `zxcvbn` 4 with
+  and without its spaces; the computer's password uses the same check when it is chosen (never to open a store), trying the input exactly, then trimmed/lowercased/single-spaced. The app prompts right after key generation
   (`/backup-prompt`) and shows a Home reminder **once the vault holds money** until `summary.json` has `backedUp` (an empty
   vault leaves it to the Signers tab's backup card, which has "Back up now" while this phone has none; 2026-10-22)
   (set by export, and by restoring). CLI: `zafe backup --passphrase …` prints the text form.
@@ -930,6 +931,12 @@ Learned while studying it:
   only while in view **and unlocked** (`seen.dart`); on unlock it records what is already
   loaded. A phone posts `Notice.locked`, never `full`: `flutter_local_notifications` has no
   public version, and Android shows a private one in full where the owner allows it.
+  When the history can't be read, the check tells money that left (`NoticeKind.left`), never whether it was
+  approved: spends the saved copy doesn't know, or the chain alone (`moneyOutOnChain`) without a copy; a check that can read it records the same
+  txids quietly (`spentTxids`), so only new ones are told. `FailedChecks` (`failed_checks.json` in the
+  vault's folder) counts days of failed checks while something answered; after 3, `NoticeKind.unchecked`. A balance
+  proves nothing (it loads from the copy): the open app resets the count only after the log itself was
+  read, in view (`ProposalsNotifier`).
   Table and reasons: `ui3/DESIGN.md` 5.8. A tap goes through `routeOfNotice`.
   A signer change's room is a mailbox of its own: signers register for its pushes from the
   background check (`registerChangeRooms`), the newcomer from the join screen, and both

@@ -164,7 +164,7 @@ void main() {
     expect(find.text('VAULT SERVER'), findsOneWidget);
   });
 
-  testWidgets('quiet signers show only when fresh and heard before', (
+  testWidgets('quiet signers show, whether or not they were ever heard', (
     tester,
   ) async {
     final since = DateTime(2026, 12, 18);
@@ -186,12 +186,12 @@ void main() {
       contactWith(
         heard: heard,
         quietSince: since,
-        readAt: now.subtract(const Duration(days: 1)),
+        readAt: now.subtract(const Duration(days: 4)),
       ),
-      contactWith(heard: heard),
     ]) {
-      expect(quietSince(contact, now), isNull);
+      expect(quietSince(contact), since);
     }
+    expect(quietSince(contactWith(heard: heard)), isNull);
   });
 
   group('quiet signers', () {

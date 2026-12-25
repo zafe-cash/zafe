@@ -1,5 +1,6 @@
 import '../../core/formatting/joined.dart';
-import '../../core/security/desktop_secrets.dart' show thisDevice;
+import '../../core/security/desktop_secrets.dart'
+    show thisDevice, thisDeviceTitle;
 import '../../core/widgets/app_icon.dart';
 
 const kUnapprovedPage = 'Unapproved payment';
@@ -9,6 +10,23 @@ const kUnapprovedTitleBelow = 'a payment was $_kSentWithoutApproval';
 
 String unapprovedTitle(String amount) =>
     amount.isEmpty ? kUnapprovedLocked : '$amount was $_kSentWithoutApproval';
+
+const kMoneyLeftPage = 'Money left';
+const kMoneyLeft = 'Money left the vault';
+
+String moneyLeftTitle(String amount) =>
+    amount.isEmpty ? kMoneyLeft : '$amount left the vault';
+
+String get kMoneyLeftUnjudged =>
+    '$thisDeviceTitle can\'t read the vault\'s history right now, so it can\'t tell if this was approved, or if the vault moved to a new address.';
+const kMoneyLeftReceiveBody =
+    '$kMoneyLeft, and Zafe can\'t tell yet if that was approved.';
+
+UnapprovedStep askWhetherApproved(List<String> others) => (
+  icon: AppIcons.users,
+  title: callOthers(others),
+  body: 'Ask if they approved it, or if the signers changed.',
+);
 
 const kUnapprovedReceive = 'Don\'t receive here';
 const kSeeWhatToDo = 'See what to do';

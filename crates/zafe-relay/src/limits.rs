@@ -1,4 +1,9 @@
-use std::{collections::HashMap, hash::Hash, net::IpAddr, sync::Mutex};
+use std::{
+    collections::HashMap,
+    hash::Hash,
+    net::{IpAddr, Ipv6Addr},
+    sync::Mutex,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rate {
@@ -107,12 +112,21 @@ impl<K: Eq + Hash> Buckets<K> {
     }
 }
 
+const IPV6_NETWORK: u128 = !0 << 64;
+
+fn one_client(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() & IPV6_NETWORK).into(),
+        ip => ip,
+    }
+}
+
 pub(crate) fn client_ip(
     headers: &axum::http::HeaderMap,
     header: Option<&str>,
     peer: Option<IpAddr>,
 ) -> Option<IpAddr> {
-    match header {
+    let ip: Option<IpAddr> = match header {
         Some(name) => headers
             .get(name)?
             .to_str()
@@ -123,7 +137,8 @@ pub(crate) fn client_ip(
             .parse()
             .ok(),
         None => peer,
-    }
+    };
+    ip.map(one_client)
 }
 
 #[cfg(test)]
@@ -164,6 +179,15 @@ mod tests {
         b.take("idle", 0).unwrap();
         b.prune(100);
         assert_eq!(b.len(), 1);
+    }
+
+    #[test]
+    fn one_ipv6_network_is_one_client() {
+        let from = |ip: &str| client_ip(&axum::http::HeaderMap::new(), None, ip.parse().ok());
+        assert_eq!(from("2001:db8:1:2::1"), from("2001:db8:1:2:ffff::9"));
+        assert_ne!(from("2001:db8:1:2::1"), from("2001:db8:1:3::1"));
+        assert_eq!(from("::ffff:203.0.113.9"), from("203.0.113.9"));
+        assert_ne!(from("203.0.113.9"), from("203.0.113.10"));
     }
 
     #[test]

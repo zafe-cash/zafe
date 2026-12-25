@@ -760,12 +760,17 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
       : whose;
   switch (action) {
     case rust.MemberChangeAction.waitForJoiners:
+      final hasStarted = c.joiners.any(
+        (j) => j.words == null && j.hasStarted && !j.confirmedByMe,
+      );
       title = waiting > 0
           ? 'Waiting for $waiting to join'
           : 'Waiting for the new signer\'s device';
       body = waiting == 0
           ? input.isWatching
                 ? 'Safety words show on your phone.'
+                : hasStarted
+                ? 'It started on the safety words. Ask them to keep Zafe open.'
                 : 'Safety words show here once it is open in Zafe.'
           : c.proposer == me
           ? 'Send the invite only to them.'

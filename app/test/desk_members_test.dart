@@ -615,10 +615,7 @@ void main() {
     expect(where(router), isNot('/activity'));
   });
 
-  for (final (what, change, columns) in [
-    ('four', changeWords, 2),
-    ('six', changeSixWords, 3),
-  ]) {
+  for (final (what, change, columns) in [('six', changeWords, 3)]) {
     desk('$what safety words are all in view, in even rows', (tester) async {
       await pumpDesk(
         tester,

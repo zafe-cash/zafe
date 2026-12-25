@@ -40,6 +40,7 @@ PaymentPageInput paymentInputOf(
         : const [],
     hasLimit:
         p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
+    hasReadHistory: proposals.hasReadHistory,
     unapproved: ref
         .watch(unapprovedSpendsProvider)
         .where((s) => s.txid == p.spender?.id)

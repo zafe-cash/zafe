@@ -1,7 +1,7 @@
 mod two_members;
 
 use rust_lib_zafe::api::{
-    error::{ZafeError, ZafeErrorKind},
+    error::{ZafeEndpoint, ZafeError, ZafeErrorKind},
     payments, vault, vault_log,
     vault_ops::{self, PaymentInput, VaultSource, VaultSourceKind},
 };
@@ -77,6 +77,10 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
         ZafeErrorKind::Network
     );
     assert_eq!(
+        kind(vault_ops::money_out_on_chain(member(), nobody())),
+        ZafeErrorKind::Network
+    );
+    assert_eq!(
         kind(vault_ops::approve_proposal(
             member(),
             nobody(),
@@ -102,6 +106,31 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
         let source = source(VaultSourceKind::Member, &bytes);
         assert_eq!(kind(vault_ops::vault_balance(source, nobody())), expected);
     }
+}
+
+#[test]
+fn a_server_that_goes_by_another_name_is_its_own_error() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let other = zafe_proto::relay::ServerName::of("relay.example.org");
+    let url = serve(&rt, zafe_relay::Relay::new().with_names([other]).router());
+    let terms = zafe_core::node::Terms::new(
+        &zafe_core::network::ZafeNetwork::from_name("regtest").unwrap(),
+        2,
+    );
+    let refused = rt
+        .block_on(zafe_core::node::create_vault(
+            &RelayClient::new(url),
+            &zafe_proto::Identity::generate(&mut rand::rngs::OsRng),
+            "Grants",
+            2,
+            2,
+            terms,
+            &mut rand::rngs::OsRng,
+        ))
+        .unwrap_err();
+    let refused = ZafeError::from(refused);
+    assert_eq!(refused.kind, ZafeErrorKind::RelayOtherAddress);
+    assert_eq!(refused.endpoint, ZafeEndpoint::Relay);
 }
 
 #[test]

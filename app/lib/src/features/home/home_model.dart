@@ -1,4 +1,6 @@
 import '../../core/config/network_config.dart';
+import '../../core/errors/sync_failure.dart'
+    show backUpNeedsHistory, isHistoryDamaged;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -436,8 +438,9 @@ const kUpdateZafeBody =
     'Other signers use a newer version. Some vault activity '
     'only shows after you update.';
 
-String get backUpBody =>
-    'It holds money, and your key lives only on $thisDevice';
+String backUpBody(Object? historyError) => isHistoryDamaged(historyError)
+    ? backUpNeedsHistory
+    : 'It holds money, and your key lives only on $thisDevice';
 
 String offlineBody(
   DateTime? syncedAt, {

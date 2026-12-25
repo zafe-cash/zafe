@@ -67,7 +67,7 @@ end-to-end tests too.
 These parts of `crates/zafe-core` need extra care and two things in every PR: a test that
 shows the property holds, and an update to `spec.md` in the same change.
 
-- Keys and setup: derivation paths, the four words, what they cover.
+- Keys and setup: derivation paths, the safety words, what they cover and how many tries one word check allows.
 - Checking a payment before signing: never loosen a check without a written reason in the spec.
 - The spending policy: the weekly count, the delay and how a policy changes.
 - Vault log replay (`vault.rs`): every phone must reach the same state from the same log.

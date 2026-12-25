@@ -17,8 +17,10 @@ import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
 import 'package:zafe/src/features/received/received_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
@@ -54,9 +56,13 @@ class _Endpoints extends EndpointsNotifier {
 }
 
 class _State extends VaultState {
-  const _State([this.error]);
+  const _State(this.error, {required this.isSigner});
 
   final Object? error;
+  final bool isSigner;
+
+  @override
+  Uint8List? get material => isSigner ? Uint8List(32) : null;
 
   @override
   Object? get syncError => error;
@@ -73,12 +79,13 @@ class _State extends VaultState {
 }
 
 class _Vault extends VaultNotifier {
-  _Vault([this.error]);
+  _Vault(this.error, {required this.isSigner});
 
   final Object? error;
+  final bool isSigner;
 
   @override
-  VaultState build() => _State(error);
+  VaultState build() => _State(error, isSigner: isSigner);
 }
 
 class _Received extends ReceivedNotifier {
@@ -98,6 +105,25 @@ class _Received extends ReceivedNotifier {
     ],
   );
 }
+
+class _Failing extends ProposalsNotifier {
+  _Failing(this.kind);
+  final ZafeErrorKind kind;
+
+  @override
+  ProposalsState build() => ProposalsState(
+    loaded: true,
+    error: ZafeError(
+      kind: kind,
+      message: 'detail',
+      endpoint: ZafeEndpoint.relay,
+    ),
+  );
+}
+
+List<Override> _failing(ZafeErrorKind kind) => [
+  proposalsProvider.overrideWith(() => _Failing(kind)),
+];
 
 class _Privacy extends PrivacyModeNotifier {
   @override
@@ -122,6 +148,18 @@ void main() {
       'status': (() => const SyncStatusScreen(), const []),
       'received': (() => const ReceivedScreen(txid: _txid), const []),
       'status-down': (() => const SyncStatusScreen(), const []),
+      'status-damaged': (
+        () => const SyncStatusScreen(),
+        _failing(ZafeErrorKind.logCopyInvalid),
+      ),
+      'status-address': (
+        () => const SyncStatusScreen(),
+        _failing(ZafeErrorKind.relayOtherAddress),
+      ),
+      'export-damaged': (
+        () => const ExportScreen(),
+        _failing(ZafeErrorKind.logCopyInvalid),
+      ),
     };
     final only = Platform.environment['DESKTOP_ONLY'];
     final problems = <String>[];
@@ -149,6 +187,7 @@ void main() {
                     name == 'status-down'
                         ? 'transport error: tcp connect error: Connection refused'
                         : null,
+                    isSigner: name == 'status-address',
                   ),
                 ),
                 receivedProvider.overrideWith(_Received.new),

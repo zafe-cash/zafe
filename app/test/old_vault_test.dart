@@ -282,7 +282,7 @@ void main() {
     for (final text in ['zafe-seat-v1:00', 'code zafe-recover-v1:00']) {
       expect(oldCodeMessage(text), kOldSeatCodeMessage, reason: text);
     }
-    for (final text in ['zafe-invite-v4:00', 'zafe-join-v1:00', 'hello']) {
+    for (final text in ['zafe-invite-v4:00', 'zafe-join-v2:00', 'hello']) {
       expect(oldCodeMessage(text), isNull, reason: text);
     }
   });

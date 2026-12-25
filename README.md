@@ -17,7 +17,7 @@ Website: <https://zafe.cash> (the 3D walkthrough is at
 
 ## How it works
 
-- **Vault keys**: each signer's phone makes its own key. Signers compare four words on a call, so
+- **Vault keys**: each signer's phone makes its own key. Signers compare safety words on a call, so
   nobody can slip in. There is no shared secret and no key ceremony.
 - **No blind signing**: before approving, every signer's app checks the payment itself: recipients,
   amounts, memos, change and fee.

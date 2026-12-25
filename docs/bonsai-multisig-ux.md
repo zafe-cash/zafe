@@ -18,9 +18,8 @@ user to accept or reject.
   new confirm ("2 of 3") and the backup. Key batches travel through the relay as signed
   messages and the safety words cover them and the policy. Whether four words meet ZIP 48's
   authentication rules is our reading and should be asked upstream.
-- **One address per vault, like Safe.** The open ZIP change
-  [zcash/zips#1590](https://github.com/zcash/zips/pull/1590) would limit threshold wallets to
-  the address at index 0 for now, and a single address is also valid under the merged text. So
+- **One address per vault, like Safe.** [zcash/zips#1590](https://github.com/zcash/zips/pull/1590)
+  (merged 2026-12-22) limits threshold wallets to the address at index 0 for now. So
   batches, top-ups and address caps never reach the user in v1.
 - **Say the privacy truth in one line and use shielding at the edges.** The vault's balance,
   members' keys, k, and who signed are public. A vault cannot hold shielded funds under
@@ -171,29 +170,28 @@ bytes standard.
   `ZcashZIP48Policy`); [zcash/zips#1578](https://github.com/zcash/zips/issues/1578) is closed.
   What is still provisional is devtool's own `ZPQM` format, batch digest and "policy ID"
   ([zcash-devtool README](https://github.com/zcash/zcash-devtool/blob/main/README.md)).
-- **The text is still moving.** [zcash/zips#1590](https://github.com/zcash/zips/pull/1590)
-  (Kris Nuttycombe, open, reviewed by Nicolas Gailly on 2026-12-19) would: fix the address
+- **The text moved again.** [zcash/zips#1590](https://github.com/zcash/zips/pull/1590)
+  (Kris Nuttycombe, merged 2026-12-22, in Zafe since 2026-12-25) does: add `start` to `Z48P`, fix the address
   window at index 0 ("A wallet MUST NOT give out an address, delegate authority to issue it or
   direct change to it at any child other than 0"), replace the full policy hash with a stable
   policy identifier plus a comparison of the address commitment, define a policy backup, let
   a viewing key delegate address issuance, and disable outgoing-ciphertext recovery for
-  threshold spends. Design so both texts hold.
+  threshold spends. The identifier covers no key, so the commitment comparison is what binds them.
 - **Fee table.** ZIP 48 gives input sizes: 2-of-2 and 2-of-3 are 20 logical actions, 3-of-5
   is 30, 20-of-20 is 197. The 320,000-byte relay limit allows "about twenty 2-of-3 inputs per
   transaction" ([ZIP 48, Size and fees](https://zips.z.cash/zip-0048)).
 
 ## 4. Each constraint, and the experience it should become
 
-### 4.1 Setup: key batches, digests, policy hash
+### 4.1 Setup: key batches, digests, policy identifier
 
 What ZIP 48 requires **[sourced]**:
 - Each cosigner sends its batch "over a channel that authenticates it as the sender, such as a
   meeting in person or an end-to-end-encrypted group whose members have verified each other's
   identities". A wallet "MUST establish the authenticity of each other cosigner's batch
   independently", also when a coordinator hands it an assembled policy.
-- Cosigners "SHOULD confirm that they hold the same policy by comparing the [Wallet policy
-  hash] over an authenticated channel separate from the one that carried the batches", and a
-  comparison "MUST cover all 32 bytes".
+- Cosigners SHOULD compare the wallet policy identifier at setup, and the address commitment before
+  the first use of an address, over an authenticated channel; each comparison covers all 32 bytes.
 - Before showing an address the wallet must have (a) "verified that the threshold k and the
   number of cosigners n match the values agreed upon", by "displaying both values to its user
   and requesting explicit approval", and (b) the user's confirmation "that a backup of the
@@ -215,8 +213,7 @@ relay, a commit-then-reveal four-word check that hashes every key and value in t
    It replaces DKG rounds 1 and 2. There is no `sk` to agree on and nothing secret crosses the
    relay.
 4. **Compare safety words**: four words, now computed over every member's identity key, every
-   batch, k, n and the policy hash (under #1590: the policy identifier and the address
-   commitment). **They match** / **They don't match** (unchanged screen).
+   batch, k, n and the spending policy. **They match** / **They don't match** (unchanged screen).
 5. **Confirm the rule** (new, one screen): the big line is "2 of 3", then "One public
    address" (4.2), then the member names. One button: **Create vault** for the creator, **Join
    vault** for the others. This
@@ -226,7 +223,7 @@ relay, a commit-then-reveal four-word check that hashes every key and value in t
    This is ZIP 48's second MUST. Wording on the locked Receive: "Back up to get your address."
 
 Why this is not a shortcut **[inference]**: the devices compare all 32 bytes of the
-policy hash themselves, over messages signed by identity keys; the people authenticate those
+policy identifier and of the commitment themselves, over messages signed by identity keys; the people authenticate those
 identity keys and the policy with the words. That is the same structure as devtool's spoken
 digests with a shorter human string and a commit-reveal that stops grinding. ZIP 48 allows a
 wallet to "authenticate the cosigner and the contents of the batch directly". Whether 44 bits
@@ -249,7 +246,7 @@ after is the same.
 
 Facts **[sourced]**: no public derivation, so each member supplies a key per address index and
 "the smallest batch caps the addresses". Revision 1 uses the external branch only, so change
-goes to a policy address too. A policy update "only appends keys". #1590 would allow only
+goes to a policy address too. #1590 allows only
 index 0 for issuing and change. Reusing a receiver needs the user's agreement once
 ([ZIP 333](https://zips.z.cash/zip-0333): a wallet reuses an external receiver "only after its
 user has agreed once to the reuse of that receiver").
@@ -371,7 +368,7 @@ Is a hybrid the right default? **[inference + proposal]**
   `bonsai spend` pays Ironwood. The threshold path does not do it yet: devtool's multisig
   `sign` "refuses a PCZT with a Sapling, Orchard or Ironwood part, because it cannot show that
   part". Zafe would build it on `pczt` itself; each approver's device must check the shielded
-  output from the PCZT's own fields (recipient, value), since #1590 would switch off
+  output from the PCZT's own fields (recipient, value), since #1590 switches off
   outgoing-ciphertext recovery for threshold spends. Treat as buildable but unproven.
 - **Defaults**: when a recipient gives a unified address, pay its shielded receiver (already
   what the libraries prefer). On Send, a transparent recipient gets no warning; it is the
@@ -569,7 +566,7 @@ inheritance, voting.
 | Piece | State |
 | --- | --- |
 | Software members, 2-of-3 up to 20 keys, testnet: setup over the relay, approve, send to transparent addresses | **Now.** `pczt` 0.11 (`zip-48`), `zcash_keys` 0.18.1 are released; our testnet run and devtool's regtest test cover it. |
-| ZIP 48 byte encodings and policy hash | **In the merged ZIP**, but may change with [zips#1590](https://github.com/zcash/zips/pull/1590) (identifier instead of hash, index 0 only, policy backup). Version our log entries so a change is one decoder. |
+| ZIP 48 byte encodings and policy identifier | **In the merged ZIP** since [zips#1590](https://github.com/zcash/zips/pull/1590) (2026-12-22). Ours until `zcash_keys` ships them. |
 | Policy and key-batch types, wallet tracking of vault coins and balances | **Waiting**: [librustzcash#3777](https://github.com/zcash/librustzcash/pull/3777), [#3783](https://github.com/zcash/librustzcash/pull/3783), [#3768](https://github.com/zcash/librustzcash/issues/3768). Until then, ask lightwalletd for the address's unspent coins as devtool does (spent coins need a second fetch). |
 | Payouts to shielded addresses from a vault | **Buildable, unproven**: no reference threshold flow shows or signs a shielded part yet. |
 | Mainnet | **Waiting**: the ZIP 48 derivation is provisional and devtool refuses Mainnet; ZIP 274 says "An external audit of this scheme is in progress, and deployment depends on its outcome." |
@@ -610,7 +607,7 @@ inheritance, voting.
 ## Sources
 
 - ZIP 48 revision 1: <https://zips.z.cash/zip-0048>, merged by
-  [zcash/zips#1542](https://github.com/zcash/zips/pull/1542); open follow-up
+  [zcash/zips#1542](https://github.com/zcash/zips/pull/1542); follow-up, merged 2026-12-22,
   [zcash/zips#1590](https://github.com/zcash/zips/pull/1590); encodings
   [#1578](https://github.com/zcash/zips/issues/1578),
   [#1579](https://github.com/zcash/zips/pull/1579).

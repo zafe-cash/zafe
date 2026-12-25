@@ -65,6 +65,36 @@ extension _DeskExport on _ExportScreenState {
           ),
         ],
       ];
+    } else if (_needsHistory) {
+      step = 0;
+      body = [
+        DeskHeading(
+          title: 'Back up vault',
+          sub: '$backUpNeedsHistory Your funds are safe.',
+        ),
+        const SizedBox(height: 22),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            DeskActionButton(
+              alignStart: true,
+              label: reloadHistoryLabel,
+              busyLabel: 'Getting history...',
+              large: true,
+              errorFallback: 'Couldn\'t get the history.',
+              onPressed: _reloadHistory,
+            ),
+            if (_otherHistory)
+              DeskButton(
+                label: 'Open Status',
+                kind: DeskButtonKind.secondary,
+                large: true,
+                onPressed: () => context.push('/status'),
+              ),
+          ],
+        ),
+      ];
     } else if (_showWords) {
       step = 0;
       body = [

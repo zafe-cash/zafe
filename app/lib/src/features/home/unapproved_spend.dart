@@ -85,6 +85,12 @@ bool moneyAtRisk(WidgetRef ref) => sameKeysStill(
   ref.watch(pastChangesProvider).value ?? const [],
 );
 
+bool isHistoryRead(WidgetRef ref) =>
+    ref.watch(proposalsProvider.select((p) => p.hasReadHistory));
+
+String receiveRisk(WidgetRef ref) =>
+    isHistoryRead(ref) ? kUnapprovedReceiveBody : kMoneyLeftReceiveBody;
+
 ({String title, String body, void Function(BuildContext context) open})?
 unapprovedNews(WidgetRef ref) {
   final spends = ref.watch(unapprovedSpendsProvider);
@@ -93,8 +99,15 @@ unapprovedNews(WidgetRef ref) {
   final hide = ref.watch(privacyModeProvider);
   final when = sentAround(_when(ref, latest));
   return (
-    title: unapprovedTitle(_amountOf(latest, hide: hide)),
-    body: [if (when.isNotEmpty) when, askOthersNow(_others(ref))].join(' '),
+    title: isHistoryRead(ref)
+        ? unapprovedTitle(_amountOf(latest, hide: hide))
+        : moneyLeftTitle(_amountOf(latest, hide: hide)),
+    body: [
+      if (when.isNotEmpty) when,
+      isHistoryRead(ref)
+          ? askOthersNow(_others(ref))
+          : 'Zafe can\'t tell yet if it was approved.',
+    ].join(' '),
     open: (context) => context.push('/unapproved'),
   );
 }
@@ -133,8 +146,11 @@ class UnapprovedScreen extends ConsumerWidget {
     final policy = ref.watch(policyProvider).value?.now;
     final proposals = ref.watch(proposalsProvider).items;
     final atRisk = moneyAtRisk(ref);
+    final isJudged = isHistoryRead(ref);
     final steps = summary == null
         ? const <UnapprovedStep>[]
+        : !isJudged
+        ? [askWhetherApproved(_others(ref))]
         : !atRisk
         ? [checkWhenItLeft(_others(ref))]
         : unapprovedSteps(
@@ -144,15 +160,28 @@ class UnapprovedScreen extends ConsumerWidget {
             limitWait: policy == null ? null : daysText(shownDelayDays(policy)),
           );
     return ZafeScreen(
-      title: kUnapprovedPage,
+      title: isJudged ? kUnapprovedPage : kMoneyLeftPage,
+      bottom: isJudged
+          ? null
+          : AppButton(
+              expand: true,
+              onPressed: () => context.push('/status'),
+              child: const Text('Open Status'),
+            ),
       children: [
         AlertCard(
           spends.length == 1
-              ? unapprovedTitle(_amountOf(spends.single, hide: hide))
-              : '${spends.length} payments were sent without approval in Zafe',
+              ? (isJudged ? unapprovedTitle : moneyLeftTitle)(
+                  _amountOf(spends.single, hide: hide),
+                )
+              : isJudged
+              ? '${spends.length} payments were sent without approval in Zafe'
+              : kMoneyLeft,
           urgent: true,
           body: summary == null
               ? null
+              : !isJudged
+              ? kMoneyLeftUnjudged
               : !atRisk
               ? kUnapprovedOldKeys
               : unapprovedMeaning(

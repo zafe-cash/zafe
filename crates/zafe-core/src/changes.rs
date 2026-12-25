@@ -22,12 +22,14 @@ use zafe_proto::{
 use crate::{
     chain_access::{ChainServer, Clock, VaultFiles},
     join::{
-        compare_with, open_from, seal_to, send_sealed, tell_the_room, unless_it_may_answer_later,
-        ChangeMessage, Compared, JoinInvite, RoomMail, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
+        compare_with, has_started_with, open_from, seal_to, send_sealed, tell_the_room,
+        unless_it_may_answer_later, ChangeMessage, Compared, JoinInvite, Pair, RoomMail,
+        MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
     node::{self, NodeError, VaultMaterial, VaultRelay},
+    pairs::{self, Crowd},
     payments::{
         note_changes, own_key, refused, AsOf, Desk, Facts, PayError, PaymentStatus, StillFine,
         Tried,
@@ -37,14 +39,15 @@ use crate::{
     relay_client::RelayClient,
     sas, state_dir,
     vault::{
-        formed_message, log_key_hash, next_label, ChangeSigned, ChangeTerms, Joiner, LoggedChange,
-        LoggedPayment, MemberInfo, MoveSet, Purpose, Room, VaultEvent, VaultState,
+        formed_message, log_key_hash, move_record, next_label, ChangeSigned, ChangeTerms, Joiner,
+        LoggedChange, LoggedPayment, MemberInfo, MoveSet, Purpose, Room, VaultEvent, VaultState,
     },
     zrng::zrng,
 };
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const NAMES: &str = "names";
+const NAMES_ASKED: &str = "names-asked";
 const PUT_AWAY: &str = "put-away";
 pub const MOST_COMBINED_AT_ONCE: usize = 8;
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
@@ -99,6 +102,12 @@ pub enum ChangeStatus {
     Lapsed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeclineAnswer {
+    Declined,
+    ApprovalStands,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moving {
     pub change: [u8; 32],
@@ -142,6 +151,7 @@ pub fn claimed_names(
 pub struct Candidate {
     pub identity: IdentityPublic,
     pub compared: Option<Compared>,
+    pub has_started: bool,
     pub confirmed: bool,
 }
 
@@ -235,6 +245,10 @@ struct NextKey {
     create_token: Option<String>,
 }
 
+fn is_the_one_compared(joiner: &Joiner, compared: &Compared) -> bool {
+    compared.key_record == joiner.keys.hash() && compared.pq_key.to_bytes() == joiner.pq_key
+}
+
 fn change_dir(id: &[u8; 32]) -> String {
     format!("{}/{}", state_dir::CHANGES, hex::encode(id))
 }
@@ -260,12 +274,7 @@ impl Facts {
             return Fate::Mined(height);
         }
         if let Some((spender, at)) = history.spender_of(&live.id, &live.coins) {
-            let called_off = state.payment(&spender).is_some_and(|other| {
-                let is_another_move = matches!(other.purpose, Purpose::Move { .. })
-                    && other.purpose != payment.purpose;
-                is_another_move
-                    || (other.purpose == Purpose::ToOurselves && other.replaces.contains(&live.id))
-            });
+            let called_off = self.is_called_off_by(state, &spender, payment);
             return match called_off || at > live.expiry {
                 true => Fate::Over,
                 false => Fate::Gone(at),
@@ -277,16 +286,30 @@ impl Facts {
         }
     }
 
+    fn is_called_off_by(
+        &self,
+        state: &VaultState,
+        spender: &TxId,
+        payment: &LoggedPayment,
+    ) -> bool {
+        let is_another_move = |other: &Arc<LoggedPayment>| {
+            other.is_a_move() && other.is_fully_approved() && other.purpose != payment.purpose
+        };
+        state.records_of(spender).any(is_another_move)
+            || self.goes_home_instead(state, spender, &payment.live.id)
+    }
+
+    fn goes_home_instead(&self, state: &VaultState, spender: &TxId, id: &TxId) -> bool {
+        self.known(state, spender)
+            .is_some_and(|known| known.purpose == Purpose::ToOurselves)
+            && state.agreed_to_stop(spender, id)
+    }
+
     fn standing(&self, state: &VaultState, change: &LoggedChange, moves: &MoveSet) -> Standing {
         if moves.payments.is_empty() {
             return Standing::Done(None);
         }
-        let payments: Vec<&LoggedPayment> = moves
-            .payments
-            .iter()
-            .filter_map(|id| state.payment(id))
-            .map(|payment| payment.as_ref())
-            .collect();
+        let payments: Vec<&LoggedPayment> = state.moved_by(moves).map(AsRef::as_ref).collect();
         let fates: Vec<Fate> = payments
             .iter()
             .map(|payment| self.fate(state, payment))
@@ -332,23 +355,35 @@ impl Facts {
         }
     }
 
+    pub(crate) fn has_a_standing_approval(
+        &self,
+        state: &VaultState,
+        change: &LoggedChange,
+        who: &[u8; 32],
+    ) -> bool {
+        let required = usize::from(state.vault.required());
+        change
+            .moves
+            .iter()
+            .filter(|moves| {
+                let mut approvers = moves.approvers.iter();
+                approvers.any(|member| state.author_of(member).as_ref() == Some(who))
+            })
+            .any(|moves| {
+                let is_open = moves.approvers.len() >= required || self.has_time(state, moves);
+                is_open && self.standing(state, change, moves) != Standing::Over
+            })
+    }
+
     pub(crate) fn was_called_off(&self, state: &VaultState, change: &LoggedChange) -> bool {
         self.approved_sets(state, change).iter().any(|moves| {
-            moves
-                .payments
-                .iter()
-                .filter_map(|id| state.payment(id))
-                .any(|payment| {
-                    let live = &payment.live;
-                    self.view
-                        .history
-                        .spender_of(&live.id, &live.coins)
-                        .and_then(|(spender, _)| state.payment(&spender))
-                        .is_some_and(|other| {
-                            other.purpose == Purpose::ToOurselves
-                                && other.replaces.contains(&live.id)
-                        })
-                })
+            state.moved_by(moves).any(|payment| {
+                let live = &payment.live;
+                self.view
+                    .history
+                    .spender_of(&live.id, &live.coins)
+                    .is_some_and(|(spender, _)| self.goes_home_instead(state, &spender, &live.id))
+            })
         })
     }
 
@@ -422,13 +457,8 @@ impl Facts {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
         let replaces = self.still_replaced(state, &moving.replaces);
         let terms = self.move_terms(state, change, moving);
-        let other_sets: Vec<TxId> = change
-            .moves
-            .iter()
-            .flat_map(|moves| moves.payments.clone())
-            .collect();
         let as_of = self.as_of(state, change, moving);
-        self.view_as_of(state, who, self.current, &other_sets, as_of, |view| {
+        self.view_as_of(state, who, self.current, Some(&change.id), as_of, |view| {
             check_move_on(view, &moving.pczts, &formed.next, &replaces, terms)
                 .map_err(PayError::Refused)
         })
@@ -450,9 +480,8 @@ impl Facts {
         let first = moving
             .pczts
             .first()
-            .and_then(|pczt| zafe_bonsai::Pczt::parse(pczt).ok())
-            .and_then(|pczt| pczt.txid().ok())
-            .and_then(|id| state.payment(&id).map(|payment| payment.live.clone()));
+            .and_then(|pczt| state.payments.get(&move_record(&moving.change, pczt)))
+            .map(|payment| &payment.live);
         let Some(live) = first else {
             return self.tip();
         };
@@ -506,9 +535,6 @@ impl Facts {
         let history = &self.view.history;
         let is_wanted = payment.is_fully_approved()
             || (payment.is_cancelled() && self.can_be_cancelled(payment));
-        if matches!(payment.purpose, Purpose::Move { .. }) {
-            return false;
-        }
         match history
             .mined_at(&live.id)
             .or_else(|| history.spent_elsewhere(&live.id, &live.coins))
@@ -542,16 +568,15 @@ impl Facts {
     }
 
     pub(crate) fn may_land(&self, state: &VaultState, vault: usize) -> Vec<Blocker> {
-        let mut found: Vec<Blocker> = state
-            .payments
-            .values()
+        let payments = self.known_payments(state);
+        let mut found: Vec<Blocker> = payments
+            .iter()
             .filter(|payment| self.may_still_land(payment))
             .map(|payment| self.blocker_of(payment))
             .collect();
         let history = &self.view.history;
-        let known: Vec<TxId> = state
-            .payments
-            .values()
+        let known: Vec<TxId> = payments
+            .iter()
             .filter(|payment| self.may_still_land(payment))
             .flat_map(|payment| {
                 let live = &payment.live;
@@ -569,7 +594,7 @@ impl Facts {
     }
 
     pub(crate) fn has_time(&self, state: &VaultState, moves: &MoveSet) -> bool {
-        let Some(first) = moves.payments.first().and_then(|id| state.payment(id)) else {
+        let Some(first) = state.moved_by(moves).next() else {
             return true;
         };
         let until = self
@@ -820,6 +845,14 @@ impl Reading {
         self.facts.change_status(&self.state, change)
     }
 
+    pub fn declined(&self, change: &LoggedChange) -> Vec<([u8; 32], u64)> {
+        let has_approved =
+            |who: &[u8; 32]| self.facts.has_a_standing_approval(&self.state, change, who);
+        let mut declined = change.declined.clone();
+        declined.retain(|(who, _)| !has_approved(who));
+        declined
+    }
+
     pub fn predates_this_phone(&self, height: u32) -> bool {
         let earlier_vaults = self.state.earlier.len();
         if self.earlier.len() >= earlier_vaults {
@@ -931,6 +964,7 @@ impl<S: ChainServer> Desk<'_, S> {
             let kept = kept.iter().find(|kept| kept.identity == joiner.identity)?;
             Some(Candidate {
                 identity: kept.identity,
+                has_started: true,
                 confirmed: confirmed.get(&kept.identity.sig_pk) == Some(&kept.words),
                 compared: Some(Compared {
                     identity: kept.identity,
@@ -977,9 +1011,25 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
+    fn named_joiners(change: &LoggedChange) -> Vec<IdentityPublic> {
+        change
+            .formed
+            .iter()
+            .flat_map(|formed| &formed.joiners)
+            .map(|joiner| joiner.identity)
+            .collect()
+    }
+
+    pub fn crowd(&self, id: &[u8; 32]) -> Result<Crowd, PayError> {
+        Ok(pairs::crowd(&self.files.path().join(change_dir(id)))?)
+    }
+
     pub async fn candidates(&self, id: &[u8; 32]) -> Result<Vec<Candidate>, PayError> {
         let change = self.found(id)?;
         if let Some(kept) = self.kept_candidates(change)? {
+            if let Err(error) = self.ask_once_for_names(change, &kept).await {
+                tracing::warn!("reading the new members' names: {error}");
+            }
             return Ok(kept);
         }
         let (Some(room), Some(mail)) = (&change.terms.room, self.room(id).await?) else {
@@ -989,20 +1039,26 @@ impl<S: ChainServer> Desk<'_, S> {
         let record = self.own_record(change)?.hash();
         let confirmed = self.confirmed_words(id)?;
         let dir = self.files.path().join(change_dir(id));
+        let named = Self::named_joiners(change);
         let mut out = Vec::new();
-        let strangers = mail
+        let mut strangers: Vec<&IdentityPublic> = mail
             .members
             .iter()
             .filter(|member| self.state.descriptor.member(&member.sig_pk).is_none())
-            .take(MOST_PEERS);
+            .collect();
+        strangers.sort_by_key(|stranger| !named.contains(stranger));
+        strangers.truncate(MOST_PEERS);
         for identity in strangers {
             let compared = compare_with(
                 &relay,
                 self.me,
                 (room.label, &mail),
-                id,
-                record,
-                identity,
+                Pair {
+                    change: id,
+                    own_record: record,
+                    peer: identity,
+                    is_named: named.contains(identity),
+                },
                 &dir,
                 self.files.key(),
             )
@@ -1013,11 +1069,12 @@ impl<S: ChainServer> Desk<'_, S> {
                 .is_some_and(|compared| confirmed.get(&identity.sig_pk) == Some(&compared.words));
             out.push(Candidate {
                 identity: *identity,
+                has_started: has_started_with(&dir, &identity.sig_pk),
                 compared,
                 confirmed: is_confirmed,
             });
         }
-        if let Err(error) = self.hear_names(id, &mail, &out) {
+        if let Err(error) = self.hear_names(change, &mail, &out) {
             tracing::warn!("reading the new members' names: {error}");
         }
         self.keep_comparisons(change, &out)?;
@@ -1028,15 +1085,37 @@ impl<S: ChainServer> Desk<'_, S> {
         claimed_names(self.files, id)
     }
 
+    async fn ask_once_for_names(
+        &self,
+        change: &LoggedChange,
+        kept: &[Candidate],
+    ) -> Result<(), PayError> {
+        let asked = format!("{}/{NAMES_ASKED}", change_dir(&change.id));
+        let names = self.claimed_names(&change.id)?;
+        let is_nameless = |joiner: &Candidate| !names.contains_key(&joiner.identity.sig_pk);
+        if !kept.iter().any(is_nameless) || self.files.record::<bool>(&asked)?.is_some() {
+            return Ok(());
+        }
+        if let Some(mail) = self.room(&change.id).await? {
+            self.hear_names(change, &mail, kept)?;
+        }
+        Ok(self.files.keep_record(&asked, &true)?)
+    }
+
     fn hear_names(
         &self,
-        id: &[u8; 32],
+        change: &LoggedChange,
         mail: &RoomMail,
         candidates: &[Candidate],
     ) -> Result<(), PayError> {
+        let id = &change.id;
+        let named = Self::named_joiners(change);
         let mut known = self.claimed_names(id)?;
         let is_nameless = |candidate: &&Candidate| {
-            candidate.compared.is_some() && !known.contains_key(&candidate.identity.sig_pk)
+            let is_expected = candidate.confirmed || named.contains(&candidate.identity);
+            is_expected
+                && candidate.compared.is_some()
+                && !known.contains_key(&candidate.identity.sig_pk)
         };
         let nameless: Vec<IdentityPublic> = candidates
             .iter()
@@ -1192,10 +1271,10 @@ impl<S: ChainServer> Desk<'_, S> {
                 .find(|candidate| candidate.identity == joiner.identity)
                 .filter(|candidate| candidate.confirmed)
                 .ok_or(PayError::WordsNotConfirmed(pk))?;
-            let is_the_same = candidate.compared.as_ref().is_some_and(|compared| {
-                compared.key_record == joiner.keys.hash()
-                    && compared.pq_key.to_bytes() == joiner.pq_key
-            });
+            let is_the_same = candidate
+                .compared
+                .as_ref()
+                .is_some_and(|compared| is_the_one_compared(joiner, compared));
             if !is_the_same {
                 return Err(PayError::NotThePersonCompared(pk));
             }
@@ -1796,14 +1875,13 @@ impl<S: ChainServer> Desk<'_, S> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
         let replaces = &self.facts.still_replaced(&self.state, &moving.replaces);
         let terms = self.facts.move_terms(&self.state, change, moving);
-        let other_sets = self.other_sets_of(change);
         let current = self.facts.current;
         let as_of = self.facts.as_of(&self.state, change, moving);
         let approvals: Vec<Approval> = self.facts.view_as_of(
             &self.state,
             &self.seed,
             current,
-            &other_sets,
+            Some(&change.id),
             as_of,
             |view| {
                 approve_move_on(
@@ -1829,14 +1907,6 @@ impl<S: ChainServer> Desk<'_, S> {
             statement: statement.signature,
             payments: approvals.iter().map(Approval::encode).collect(),
         })
-    }
-
-    fn other_sets_of(&self, change: &LoggedChange) -> Vec<TxId> {
-        change
-            .moves
-            .iter()
-            .flat_map(|moves| moves.payments.clone())
-            .collect()
     }
 
     fn is_being_cancelled(&self, coin: &CoinId) -> bool {
@@ -1972,13 +2042,14 @@ impl<S: ChainServer> Desk<'_, S> {
 
     fn build_moves(&self, change: &LoggedChange) -> Result<(Vec<Vec<u8>>, Vec<TxId>), PayError> {
         let formed = change.formed.as_ref().ok_or(PayError::NotFormed)?;
-        let other_sets = self.other_sets_of(change);
         let current = self.facts.current;
-        let (coins, replaced) =
-            self.facts
-                .view_without(&self.state, &self.seed, current, &other_sets, |view| {
-                    Ok(plan_move(view))
-                })?;
+        let (coins, replaced) = self.facts.view_without(
+            &self.state,
+            &self.seed,
+            current,
+            Some(&change.id),
+            |view| Ok(plan_move(view)),
+        )?;
         let delay = self.rules().map(|rules| rules.delay);
         let timing = Timing {
             tip: Tip {
@@ -2016,7 +2087,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .filter(|payment| payment.shares_a_coin(&moved))
             .map(|payment| payment.id)
             .collect();
-        for payment in self.state.payments.values() {
+        for payment in self.known_payments() {
             let id = payment.live.id;
             let is_new = given_up.contains(&id) && !replaces.contains(&id);
             if is_new && payment.live.shares_a_coin(&moved) {
@@ -2312,12 +2383,36 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     fn pczts_of(&self, moves: &MoveSet) -> Vec<Vec<u8>> {
-        moves
-            .payments
-            .iter()
-            .filter_map(|id| self.state.payment(id))
+        self.state
+            .moved_by(moves)
             .map(|payment| payment.pczt.clone())
             .collect()
+    }
+
+    pub async fn decline_change<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<DeclineAnswer, PayError> {
+        let me = self.my_pk();
+        let change = self.found(id)?;
+        match self.change_status(change) {
+            ChangeStatus::TakenBack => return Err(PayError::ChangeTakenBack),
+            ChangeStatus::Done { .. } => return Err(PayError::Moved),
+            _ => {}
+        }
+        if self.facts.has_a_standing_approval(&self.state, change, &me) {
+            return Ok(DeclineAnswer::ApprovalStands);
+        }
+        if change.declined.iter().any(|(who, _)| *who == me) {
+            return Ok(DeclineAnswer::Declined);
+        }
+        let event = VaultEvent::ChangeDecline {
+            change: *id,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await?;
+        Ok(DeclineAnswer::Declined)
     }
 
     pub async fn take_back_change<R: RngCore + CryptoRng>(
@@ -2342,10 +2437,9 @@ impl<S: ChainServer> Desk<'_, S> {
         let moves = self.facts.live_set(&self.state, &change);
         let moves = moves.ok_or_else(|| node_error("only an approved change is called off"))?;
         let all = self.facts.coins();
-        let alive: Vec<(TxId, Coin)> = moves
-            .payments
-            .iter()
-            .filter_map(|id| self.state.payment(id))
+        let alive: Vec<(TxId, Coin)> = self
+            .state
+            .moved_by(moves)
             .filter_map(|payment| {
                 all.iter()
                     .filter(|coin| payment.live.coins.contains(&coin.id))
@@ -2442,9 +2536,8 @@ impl Reading {
                     required: old.required(),
                     can_sign: self.viewer.can_sign_for(old),
                     move_payment: self
-                        .state
-                        .payments
-                        .values()
+                        .known_payments()
+                        .into_iter()
                         .filter(|payment| payment.purpose == Purpose::FromOld { set: old.set() })
                         .find(|payment| {
                             self.facts.is_live(&payment.live)
@@ -2464,9 +2557,8 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<Vec<TxId>, PayError> {
         let waiting: Vec<TxId> = self
-            .state
-            .payments
-            .values()
+            .known_payments()
+            .into_iter()
             .filter(|payment| matches!(payment.purpose, Purpose::FromOld { .. }))
             .filter(|payment| self.status(payment) == PaymentStatus::Open)
             .map(|payment| payment.live.id)
@@ -2529,4 +2621,43 @@ impl<S: ChainServer> Desk<'_, S> {
 
 fn context_id(context: &[u8]) -> [u8; 32] {
     *blake3::hash(context).as_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::{rngs::StdRng, SeedableRng};
+    use zafe_proto::Identity;
+    use zcash_protocol::consensus::NetworkType;
+
+    use super::*;
+    use crate::pq::PqKeys;
+
+    #[test]
+    fn a_new_member_with_any_other_key_is_not_the_one_compared() {
+        let dana = Identity::generate(&mut StdRng::seed_from_u64(1));
+        let keys = KeyRecord::of(&dana, NetworkType::Regtest, 1).unwrap();
+        let pq_key = PqKeys::derive(dana.seeds()).public().clone();
+        let compared = Compared {
+            identity: *dana.public(),
+            words: String::new(),
+            pq_key: pq_key.clone(),
+            key_record: keys.hash(),
+        };
+        let honest = Joiner {
+            identity: *dana.public(),
+            pq_key: pq_key.to_bytes(),
+            keys,
+        };
+        assert!(is_the_one_compared(&honest, &compared));
+        let swaps: [fn(&mut Joiner); 3] = [
+            |joiner| joiner.keys.key.0[39] ^= 1,
+            |joiner| joiner.keys.ahead[0].0[39] ^= 1,
+            |joiner| joiner.pq_key[0] ^= 1,
+        ];
+        for swap in swaps {
+            let mut swapped = honest.clone();
+            swap(&mut swapped);
+            assert!(!is_the_one_compared(&swapped, &compared));
+        }
+    }
 }

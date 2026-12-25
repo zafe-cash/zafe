@@ -14,8 +14,8 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CreateMailbox, InboxAck, InboxAckResponse,
-        InboxRead, InboxResponse, Join, LabelledAppend, PostEnvelope, Seal, Signed,
-        MAX_ACK_CURSORS,
+        InboxRead, InboxResponse, Join, LabelledAppend, PostEnvelope, RelayRequest, Seal,
+        ServerName, Signed, MAX_ACK_CURSORS,
     },
     Envelope, Identity, Kind, LogEntry, LogKey,
 };
@@ -41,7 +41,7 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     )
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -50,7 +50,10 @@ async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
     call(
         app,
         path,
-        Signed::new(who, payload).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await
     .0
@@ -115,7 +118,7 @@ fn to_all(from: &Identity, seq: u64, payload: &[u8]) -> Vec<u8> {
 }
 
 async fn post(app: &Router, who: &Identity, envelope: Vec<u8>) -> (StatusCode, String) {
-    let body = Signed::new(who, PostEnvelope { envelope })
+    let body = Signed::new(who, &ServerName::of("localhost"), PostEnvelope { envelope })
         .unwrap()
         .to_bytes()
         .unwrap();
@@ -229,7 +232,10 @@ async fn append(app: &Router, who: &Identity, entry: &LogEntry) -> (StatusCode, 
         .unwrap()
         .as_secs();
     let request = LabelledAppend::new(MAILBOX, entry, now).unwrap();
-    let body = Signed::new(who, request).unwrap().to_bytes().unwrap();
+    let body = Signed::new(who, &ServerName::of("localhost"), request)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
     call(app, "/v1/log/append-labelled", body).await
 }
 
@@ -331,7 +337,10 @@ async fn inbox_cursors(app: &Router, who: &Identity) -> Vec<u64> {
     let (status, body) = call(
         app,
         "/v1/inbox",
-        Signed::new(who, read).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), read)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -348,7 +357,10 @@ async fn ack(app: &Router, who: &Identity, cursors: Vec<u64>) -> (StatusCode, u6
     let (status, bytes) = call(
         app,
         "/v1/inbox/ack",
-        Signed::new(who, body).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), body)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await;
     let deleted = if status == StatusCode::OK {

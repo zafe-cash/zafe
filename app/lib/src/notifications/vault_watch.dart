@@ -36,6 +36,7 @@ import '../providers/setup_step.dart';
 import '../providers/vault_reads.dart';
 import 'check_lock.dart';
 import 'actionable.dart';
+import 'failed_checks.dart';
 import 'notice_board.dart';
 import 'notices.dart';
 import 'told_store.dart';
@@ -344,7 +345,7 @@ Future<void> _registerToken(String token) async {
       );
       registered++;
     } catch (e) {
-      debugPrint('push: register failed for ${v.id}: ${describeError(e)}');
+      debugPrint('push: register failed: ${describeError(e)}');
     }
   }
   debugPrint('push: registered $platform for $registered vault(s)');
@@ -361,6 +362,31 @@ Future<void> reregisterPush() async {
 
 Future<ToldStore> _toldStore(String vaultId) async =>
     ToldStore(Directory((await ZafePaths.get()).vaultDir(vaultId)));
+
+Future<FailedChecks> _failedChecks(String vaultId) async =>
+    FailedChecks(Directory((await ZafePaths.get()).vaultDir(vaultId)));
+
+Future<void> recordHistoryRead(
+  String vaultId, {
+  required List<String>? spent,
+  bool isNews = true,
+}) async {
+  try {
+    final hadFailed = await (await _failedChecks(vaultId)).worked();
+    if (!hadFailed && !isNews) return;
+    await tellVault(
+      vaultId,
+      VaultFacts(
+        others: {
+          NoticeKind.unchecked: const [],
+          if (spent != null) NoticeKind.left: knownToHaveLeft(spent),
+        },
+      ),
+    );
+  } catch (e) {
+    debugPrint('history read not recorded: ${describeError(e)}');
+  }
+}
 
 Future<void> recordSeen(String vaultId, VaultFacts facts) async {
   try {
@@ -401,12 +427,15 @@ Future<void> _ensureRust() async {
   _rustReady = true;
 }
 
-Future<void> checkVaultAndNotify({String? skipVaultId}) async {
+Future<void> checkVaultAndNotify({
+  String? skipVaultId,
+  DateTime Function() now = DateTime.now,
+}) async {
   await installBackgroundCrashLog();
   final dir = Directory((await ZafePaths.get()).notificationsDir);
   await CheckLock(dir).run(skipVaultId, (skip) async {
     try {
-      await _check(skip);
+      await _check(skip, now);
     } catch (e, st) {
       await _logBackgroundError('check', e, st);
     }
@@ -423,6 +452,16 @@ Future<void> installBackgroundCrashLog() async {
     )..install();
   } catch (_) {}
 }
+
+const _noConnection = {
+  ZafeErrorKind.network,
+  ZafeErrorKind.networkTimeout,
+  ZafeErrorKind.tls,
+  ZafeErrorKind.torConnecting,
+  ZafeErrorKind.torFailed,
+};
+
+const _chainReadTimeout = Duration(minutes: 1);
 
 Future<void> _logBackgroundError(
   String source,
@@ -441,7 +480,7 @@ Future<void> _logBackgroundError(
   await CrashLog.instance?.record('background-$source', error, stack);
 }
 
-Future<void> _check(String? skipVaultId) async {
+Future<void> _check(String? skipVaultId, DateTime Function() now) async {
   WidgetsFlutterBinding.ensureInitialized();
   await _ensureRust();
   await _initNotifications();
@@ -467,7 +506,7 @@ Future<void> _check(String? skipVaultId) async {
   for (final v in vaults) {
     if (v.id == skipVaultId) continue;
     if (v.ready) {
-      await _checkVault(v, hideAmounts, prefs);
+      await _checkVault(v, hideAmounts, prefs, now);
     } else if (v.identity != null && v.invite != null) {
       await (isJoinInvite(v.invite) ? _checkJoin : _checkSetup)(v);
     }
@@ -489,7 +528,6 @@ Future<void> _checkSetup(StoredVault v) async {
       ),
     );
   } catch (e, st) {
-    debugPrint('setup check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('setup', e, st);
   }
 }
@@ -514,7 +552,6 @@ Future<void> _checkJoin(StoredVault v) async {
       ),
     );
   } catch (e, st) {
-    debugPrint('join check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('join', e, st);
   }
 }
@@ -545,6 +582,7 @@ Future<void> _checkVault(
   StoredVault v,
   bool hideAmounts,
   SharedPreferences prefs,
+  DateTime Function() now,
 ) async {
   try {
     final seeds = v.identity!;
@@ -556,8 +594,6 @@ Future<void> _checkVault(
     );
     final lightwalletdUrl = ZafeEndpoints.fromPrefs(prefs).lightwalletdUrl;
     final summary = rust_vault.vaultSummary(material: material);
-    debugPrint('vault check: ${summary.name}');
-
     rust.Balance? balance;
     try {
       balance = await rust.vaultBalance(
@@ -606,27 +642,84 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
-    final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
-    if (log.updatedMaterial case final updated?) {
-      await ZafeSecureStore.instance.writeMaterial(v.id, updated);
-    }
-    List<rust.ProposalInfo> proposals;
+    List<String>? spent;
     try {
+      if (isSigner) {
+        spent = await rust.spentTxids(
+          source: source,
+          lightwalletdUrl: lightwalletdUrl,
+        );
+      }
+    } catch (_) {}
+    final rust_log.VaultLog log;
+    final List<rust.ProposalInfo> proposals;
+    var hasLog = false;
+    try {
+      log = await rust_log.loadVaultLog(seeds: seeds, material: material);
+      hasLog = true;
+      if (log.updatedMaterial case final updated?) {
+        await ZafeSecureStore.instance.writeMaterial(v.id, updated);
+      }
       proposals = await rust.listProposals(
         source: source,
         lightwalletdUrl: lightwalletdUrl,
       );
-    } catch (_) {
+    } catch (e) {
+      var left = spent == null ? null : knownToHaveLeft(spent);
+      var isOnline = hasLog || balance != null || unapproved != null;
+      final fromCopy = hasLog ? null : unapproved;
+      if (fromCopy != null && spent != null) {
+        final unknown = {for (final spend in fromCopy) spend.txid};
+        left = [
+          ...knownToHaveLeft([
+            for (final txid in spent)
+              if (!unknown.contains(txid)) txid,
+          ]),
+          ...leftUnchecked(
+            [
+              for (final spend in fromCopy)
+                rust.MoneyOut(txid: spend.txid, leftZat: spend.leftZat),
+            ],
+            vaultName: vaultName,
+            hideAmounts: hideAmounts,
+          ),
+        ];
+      } else if (isSigner && unapproved == null) {
+        try {
+          final out = await rust
+              .moneyOutOnChain(source: source, lightwalletdUrl: lightwalletdUrl)
+              .timeout(_chainReadTimeout);
+          isOnline = true;
+          left = leftUnchecked(
+            out,
+            vaultName: vaultName,
+            hideAmounts: hideAmounts,
+          );
+        } catch (e) {
+          debugPrint('money out not read: ${describeError(e)}');
+        }
+      }
+      if (e is ZafeError && !_noConnection.contains(e.kind)) isOnline = true;
+      final isLong =
+          isOnline && await (await _failedChecks(v.id)).failed(now());
       await tellVault(
         v.id,
         VaultFacts(
           vaultName: vaultName,
           hideAmounts: hideAmounts,
-          unapproved: unapproved,
+          received: received,
+          unapproved: hasLog ? unapproved : null,
+          clock: ChainClock.of(balance),
+          seatSince: seatSince,
+          others: {
+            NoticeKind.left: ?left,
+            if (isLong) NoticeKind.unchecked: [cannotCheck(vaultName)],
+          },
         ),
       );
       rethrow;
     }
+    await recordHistoryRead(v.id, spent: spent);
     rust.PolicyInfo? policy;
     try {
       policy = await rust.vaultPolicy(
@@ -706,10 +799,9 @@ Future<void> _checkVault(
     try {
       await _checkLinks(v, vaultName, hideAmounts);
     } catch (e) {
-      debugPrint('link check failed for ${v.id}: ${describeError(e)}');
+      debugPrint('link check failed: ${describeError(e)}');
     }
   } catch (e, st) {
-    debugPrint('vault check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('vault', e, st);
   }
 }

@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use zcash_protocol::TxId;
 
 use crate::{
@@ -11,7 +12,7 @@ pub const REORG_MARGIN_BLOCKS: u32 = 30;
 const LONGEST_WAIT_BLOCKS: u32 = APPROVAL_BLOCKS + Delay::SevenDays.blocks() + SEND_BLOCKS;
 const EXACT_GROUP_LIMIT: usize = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct CoinId {
     pub txid: [u8; 32],
     pub index: u32,

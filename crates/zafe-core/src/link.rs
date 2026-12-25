@@ -167,7 +167,10 @@ pub fn words(code: &LinkCode, member: &IdentityPublic, ids: VaultIds, nonce: &[u
         &nonce[..],
     ];
     let h = binding(WORDS_PERSONAL, None, &parts);
-    crate::sas::words_of(h.as_bytes().try_into().expect("32 bytes"))
+    crate::sas::words_of(
+        h.as_bytes().try_into().expect("32 bytes"),
+        crate::sas::LINK_WORDS,
+    )
 }
 
 fn key_nonce(reader: &Identity, member: &IdentityPublic, ids: VaultIds) -> [u8; 32] {
@@ -301,12 +304,9 @@ pub async fn read(
         messages: Vec::new(),
         dropped: Vec::new(),
     };
-    let mut cursor = 0;
     let mut guard = ReplayGuard::default();
-    loop {
-        let page = relay.inbox(me, label, cursor).await?;
-        let Some((last, _)) = page.last() else { break };
-        cursor = *last;
+    let mut pages = relay.inbox_pages(me, label, 0);
+    while let Some(page) = pages.next().await? {
         for (c, envelope) in page {
             let h = &envelope.header;
             if h.mailbox != label || h.from != sender.sig_pk || !is_link_kind(h.kind) {
@@ -409,7 +409,7 @@ mod tests {
         };
         let nonce = [8; 32];
         let base = words(&c, &member, ids, &nonce);
-        assert_eq!(base.split(' ').count(), crate::sas::WORDS);
+        assert_eq!(base.split(' ').count(), crate::sas::LINK_WORDS);
         let other_member = *Identity::generate(&mut rng).public();
         let other_reader = LinkCode {
             reader: other_member,

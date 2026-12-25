@@ -17,16 +17,18 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/address_left_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../home/unapproved_spend.dart' show moneyAtRisk;
+import '../home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../payments/payment_widgets.dart' show AlertCard;
 import '../payments/unapproved_words.dart';
 import '../../core/widgets/action_button.dart';
 import '../signers/change_model.dart' show kSwitchLabel;
 import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
+import 'address_left_alert.dart';
 import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
@@ -77,15 +79,25 @@ class ReceiveScreen extends ConsumerWidget {
       );
     }
     final held = changeReplacingAddress(ref);
-    if (moneyAtRisk(ref) && (held == null || !isOldAddress(held))) {
+    final left = held == null ? ref.watch(addressLeftProvider).value : null;
+    final isUnsafe = moneyAtRisk(ref) && (held == null || !isOldAddress(held));
+    if (left != null) {
       return ZafeScreen(
         title: 'Receive',
         children: [
-          const AlertCard(
-            kUnapprovedReceive,
-            urgent: true,
-            body: kUnapprovedReceiveBody,
-          ),
+          AddressLeftAlert(txid: left),
+          if (!isUnsafe) ...[
+            const SizedBox(height: AppSpacing.md),
+            _OldAddress(address),
+          ],
+        ],
+      );
+    }
+    if (isUnsafe) {
+      return ZafeScreen(
+        title: 'Receive',
+        children: [
+          AlertCard(kUnapprovedReceive, urgent: true, body: receiveRisk(ref)),
           const SizedBox(height: AppSpacing.md),
           AppButton(
             expand: true,

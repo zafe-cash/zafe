@@ -17,6 +17,7 @@ use crate::{
         attest_backup, read_inbox, read_next_log, relay_may_answer_later, safety_circle,
         send_fresh, Circle, NodeError, SeqCounter, VaultMaterial, VaultRelay,
     },
+    pairs,
     pq::{PqKeys, PqPublic},
     relay_client::{RelayClient, RelayClientError},
     sas, state_dir,
@@ -27,9 +28,10 @@ use crate::{
 
 pub const ROOM_PLACES: u16 = 64;
 pub const MOST_PEERS: usize = ROOM_PLACES as usize;
-const PAIR_TERMS: &[u8] = b"Zafe change of members: pair v1";
+const PAIR_TERMS: &[u8] = b"Zafe change of members: pair v2";
 const MESSAGE_CONTEXT: &[u8] = b"Zafe change message v1";
 const NAME_SENT: &str = "name-sent";
+const WORDS_MATCHED: &str = "words-matched";
 const KEYS_SENT: &str = "keys.sent";
 const READY_SENT: &str = "ready.sent";
 
@@ -213,16 +215,39 @@ pub struct Compared {
     pub key_record: [u8; 32],
 }
 
+fn pair_dir(dir: &Path, peer: &[u8; 32]) -> PathBuf {
+    dir.join(state_dir::PAIRS).join(hex::encode(peer))
+}
+
+pub(crate) fn has_started_with(dir: &Path, peer: &[u8; 32]) -> bool {
+    pairs::has_started(&pair_dir(dir, peer))
+}
+
+pub(crate) struct Pair<'a> {
+    pub change: &'a [u8; 32],
+    pub own_record: [u8; 32],
+    pub peer: &'a IdentityPublic,
+    pub is_named: bool,
+}
+
 pub(crate) async fn compare_with(
     relay: &RelayClient,
     me: &Identity,
     (room, mail): (MailboxId, &RoomMail),
-    change: &[u8; 32],
-    own_record: [u8; 32],
-    peer: &IdentityPublic,
+    pair: Pair<'_>,
     dir: &Path,
     key: &FileKey,
 ) -> Result<Option<Compared>, NodeError> {
+    let Pair {
+        change,
+        own_record,
+        peer,
+        is_named,
+    } = pair;
+    let pair_dir = pair_dir(dir, &peer.sig_pk);
+    if !is_named && !pairs::has_started(&pair_dir) && !pairs::has_room(dir)? {
+        return Ok(None);
+    }
     let members = [*me.public(), *peer];
     let circle = Circle {
         domain: next_vault_id(change),
@@ -231,8 +256,8 @@ pub(crate) async fn compare_with(
         key_record: own_record,
         members: &members,
         only_with: Some(*peer),
+        words: sas::PAIR_WORDS,
     };
-    let pair_dir = dir.join(state_dir::PAIRS).join(hex::encode(peer.sig_pk));
     let safety = safety_circle(relay, me, &circle, mail.envelopes(), &pair_dir, key).await?;
     Ok(safety.agreed.and_then(|agreed| {
         let other = agreed.members.get(&peer.sig_pk)?;
@@ -249,6 +274,7 @@ pub(crate) async fn compare_with(
 pub struct PeerWords {
     pub peer: [u8; 32],
     pub words: Option<String>,
+    pub has_started: bool,
     pub is_proposer: bool,
 }
 
@@ -305,12 +331,15 @@ pub async fn say_my_name<R: RngCore + CryptoRng>(
     if name.is_empty() || name.len() > MOST_NAME_BYTES {
         return Err(NodeError::BadTerms("a name of 1 to 64 bytes".into()));
     }
-    let record = own_record(me, invite)?.hash();
+    if !dir.join(WORDS_MATCHED).exists() {
+        return Ok(0);
+    }
+    let own_record = own_record(me, invite)?.hash();
     let mail = RoomMail::read(relay, me, invite.room, None).await?;
+    let mut may_know = named_by_the_proposer(me, invite, &mail.messages(me, &invite.change));
+    may_know.push(invite.proposer);
     let mut peers = mail.members.clone();
-    peers.retain(|peer| peer.sig_pk != me.public().sig_pk);
-    peers.sort_by_key(|peer| peer.sig_pk != invite.proposer);
-    peers.truncate(MOST_PEERS);
+    peers.retain(|peer| peer.sig_pk != me.public().sig_pk && may_know.contains(&peer.sig_pk));
     let (room, change) = (invite.room, &invite.change);
     let mut told = 0;
     for peer in &peers {
@@ -319,7 +348,13 @@ pub async fn say_my_name<R: RngCore + CryptoRng>(
             told += 1;
             continue;
         }
-        let compared = compare_with(relay, me, (room, &mail), change, record, peer, dir, key).await;
+        let pair = Pair {
+            change,
+            own_record,
+            peer,
+            is_named: true,
+        };
+        let compared = compare_with(relay, me, (room, &mail), pair, dir, key).await;
         let compared = match compared {
             Err(error) if relay_may_answer_later(&error) => return Err(error),
             Ok(Some(compared)) => compared,
@@ -353,21 +388,25 @@ pub async fn join_step<R: RngCore + CryptoRng>(
     let mut words = Vec::new();
     let mut proposer = None;
     for peer in &peers {
+        let is_proposer = peer.sig_pk == invite.proposer;
         let compared = compare_with(
             relay,
             me,
             (invite.room, &mail),
-            &invite.change,
-            record.hash(),
-            peer,
+            Pair {
+                change: &invite.change,
+                own_record: record.hash(),
+                peer,
+                is_named: is_proposer,
+            },
             dir,
             key,
         )
         .await
         .or_else(unless_it_may_answer_later)?;
-        let is_proposer = peer.sig_pk == invite.proposer;
         words.push(PeerWords {
             peer: peer.sig_pk,
+            has_started: has_started_with(dir, &peer.sig_pk),
             words: compared.as_ref().map(|compared| compared.words.clone()),
             is_proposer,
         });
@@ -399,6 +438,7 @@ pub async fn join_step<R: RngCore + CryptoRng>(
     if confirmed != proposer.words {
         return Err(NodeError::WordsDiffer);
     }
+    mark(dir, WORDS_MATCHED)?;
     let compared: Vec<[u8; 32]> = words
         .iter()
         .filter(|peer| peer.words.is_some())
@@ -546,22 +586,23 @@ pub struct RoomSays {
     pub is_done: bool,
 }
 
-pub async fn what_the_room_says(
-    relay: &RelayClient,
+fn named_by_the_proposer(
     me: &Identity,
     invite: &JoinInvite,
-) -> Result<RoomSays, NodeError> {
-    let messages = RoomMail::read(relay, me, invite.room, None)
-        .await?
-        .messages(me, &invite.change);
+    messages: &[(IdentityPublic, ChangeMessage)],
+) -> Vec<[u8; 32]> {
     let proposer = messages
         .iter()
         .map(|(sender, _)| sender)
         .find(|sender| sender.sig_pk == invite.proposer);
-    let named: Vec<[u8; 32]> = messages
+    let Some(proposer) = proposer else {
+        return Vec::new();
+    };
+    messages
         .iter()
         .filter_map(|(_, message)| match message {
             ChangeMessage::Formed {
+                terms,
                 descriptor,
                 log_key_epoch,
                 log_key,
@@ -571,16 +612,37 @@ pub async fn what_the_room_says(
                 let key = LogKey::from_bytes(*log_key_epoch, *log_key);
                 let hash = descriptor.hash().ok()?;
                 let signed = formed_message(&invite.change, &hash, &log_key_hash(&key));
-                let is_vouched = proposer?.verify(&signed, vouch).is_ok();
-                is_vouched.then(|| descriptor.member_identities())
+                proposer.verify(&signed, vouch).ok()?;
+                let is_this_change = descriptor.previous.is_some_and(|previous| {
+                    terms.id(&previous).is_ok_and(|id| id == invite.change)
+                });
+                let leaving = terms.leaving.iter().filter(|_| is_this_change).copied();
+                let members = descriptor.member_identities();
+                Some(
+                    members
+                        .into_iter()
+                        .map(|member| member.sig_pk)
+                        .chain(leaving)
+                        .collect::<Vec<_>>(),
+                )
             }
             _ => None,
         })
         .flatten()
-        .map(|member| member.sig_pk)
-        .chain([invite.proposer])
         .filter(|member| *member != me.public().sig_pk)
-        .collect();
+        .collect()
+}
+
+pub async fn what_the_room_says(
+    relay: &RelayClient,
+    me: &Identity,
+    invite: &JoinInvite,
+) -> Result<RoomSays, NodeError> {
+    let messages = RoomMail::read(relay, me, invite.room, None)
+        .await?
+        .messages(me, &invite.change);
+    let mut named = named_by_the_proposer(me, invite, &messages);
+    named.push(invite.proposer);
     let senders_of = |wanted: fn(&ChangeMessage) -> bool| {
         let mut said: Vec<[u8; 32]> = messages
             .iter()

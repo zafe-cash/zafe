@@ -47,6 +47,7 @@ import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../policy/policy_words.dart' show shownDelayDays;
 import '../vaults/vault_actions.dart';
+import 'words_block.dart';
 
 part '../../desktop/desk_join_change.dart';
 
@@ -453,12 +454,15 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.s),
         ],
+        CrowdAlert(_step?.crowd ?? rust.RoomCrowd.usual, way: kNewInviteWay),
         if (words == null || confirmed) ...[
           const OnboardingBanner('join_doorway'),
           const SizedBox(height: AppSpacing.md),
           InfoStrip(
             confirmed ? 'Waiting for the vault' : kWaitingForSigners,
-            body: confirmed ? kInviterConfirms : kWordsShowOnce,
+            body: confirmed
+                ? kInviterConfirms
+                : wordsShow(hasStarted: proposer?.hasStarted ?? false),
             icon: AppIcons.users,
           ),
         ] else
@@ -487,13 +491,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.s),
-                  Text(
-                    words,
-                    textAlign: TextAlign.center,
-                    style: AppTypography.headlineLarge.copyWith(
-                      color: colors.text.accent,
-                    ),
-                  ),
+                  WordsBlock(words),
                   const SizedBox(height: AppSpacing.s),
                   Text(
                     readTheseTo(info.proposer),
@@ -527,16 +525,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
 
 const kWaitingForSigners = 'Waiting for the signers';
 
-const kTheirsClosed = 'Zafe isn\'t open on their device yet';
-
 String get kInviterConfirms =>
     'The person who sent you the invite confirms your words on their device. Keep Zafe open.';
 
-const kWordsShowOnce =
-    'Your safety words show once $kWhoInvited has Zafe open.';
-
 String readTheseTo(String proposer) =>
     'Call $kWhoInvited. They read their code, ${shortKey(proposer)}, then you read these words. $kNotInThatChat';
+
+const kNewInviteWay = 'ask $kWhoInvited for a new invite';
 
 const kEachAsks =
     'When another signer calls, ask for the code on their screen. Read them the words under it.';
@@ -573,7 +568,7 @@ class _PeerWords extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    p.words ?? kTheirsClosed,
+                    p.words ?? noWordsYet(hasStarted: p.hasStarted),
                     style: AppTypography.labelLarge.copyWith(
                       color: p.words == null
                           ? colors.text.muted

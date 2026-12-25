@@ -10,6 +10,7 @@ kill_timeout = "30s"
   PORT = "8080"
   ZAFE_RELAY_DB = "/data/relay.sqlite"
   RUST_LOG = "zafe_relay=info"
+  ZAFE_RELAY_NAMES = "zafe-relay-testnet.fly.dev"
   ZAFE_RELAY_CLIENT_IP_HEADER = "fly-client-ip"
 
 [[mounts]]
