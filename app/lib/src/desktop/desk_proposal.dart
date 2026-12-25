@@ -1,0 +1,247 @@
+part of '../features/proposals/proposal_screen.dart';
+
+extension _DeskProposal on _ProposalScreenState {
+  Widget _desk(
+    rust.ProposalInfo? p,
+    rust.PastPayment? past,
+    ProposalsState proposals,
+    VaultState vault, {
+    required bool isLoaded,
+  }) {
+    final crumb = DeskLocation.of(context)?.place.label ?? 'Home';
+    if (p == null) return _DeskMissing(crumb: crumb, isLoaded: isLoaded);
+    final send = proposalClosed(p) ? null : proposals.sends[p.id];
+    final sending = send?.running ?? false;
+    final clock = ref.watch(chainClockProvider);
+    final linked = !vault.canSign;
+    if (!linked && _isRequest(p, send: send, clock: clock)) {
+      final model = _requestModel(p);
+      _openAskedCancel(model.canCancel);
+      return DeskDocumentPage(
+        key: ValueKey('request ${p.id}'),
+        crumb: crumb,
+        bar: DeskBarRow(
+          note: model.kind == RequestKind.dontApprove
+              ? declineNote(_input(p))
+              : model.note,
+          actions: _deskRequestActions(p, model),
+        ),
+        child: DeskPaymentRequest(
+          input: _input(p),
+          model: model,
+          failed: _cancelFailed,
+        ),
+      );
+    }
+    final model = _pageModel(p, past);
+    final buttons = linked || past != null && !past.proposal.isMine
+        ? const <Widget>[]
+        : _deskActions(p, model, send: send);
+    _openAskedCancel(
+      !linked &&
+          send == null &&
+          model.buttons.any((b) => b.act == PageAct.cancel && b.enabled),
+    );
+    final note = linked || send != null ? null : model.note;
+    return PopScope(
+      canPop: !sending,
+      child: DeskDocumentPage(
+        key: ValueKey('page ${p.id}'),
+        crumb: crumb,
+        showBack: !sending,
+        bar: note == null && buttons.isEmpty
+            ? null
+            : DeskBarRow(note: note, actions: buttons),
+        child: DeskPaymentPage(
+          input: _input(p),
+          model: model,
+          past: past,
+          send: send,
+          isWatching: linked,
+          aside: linked && !pastExpiry(p, clock) ? linkedAside(p) : null,
+          onAlert: _alertOpens(model),
+        ),
+      ),
+    );
+  }
+
+  void _openAskedCancel(bool canCancel) {
+    if (!widget.asksCancel || _askedCancel || !canCancel) return;
+    _askedCancel = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted && await _askCancel()) await _cancelPayment('Cancel');
+    });
+  }
+
+  Future<void> _cancelOnce(String action) async {
+    if (!await _cancelPayment(action)) throw const ActionCancelled();
+  }
+
+  Widget _deskCancel(rust.ProposalInfo p, DeskButtonKind kind) =>
+      DeskActionButton(
+        key: ValueKey('cancel ${p.stage}'),
+        label: cancelLabel(p),
+        kind: kind,
+        ask: _askCancel,
+        onPressed: () => _cancelOnce('Cancel'),
+      );
+
+  List<Widget> _deskRequestActions(rust.ProposalInfo p, RequestModel model) {
+    final asks = model.asksToApprove || _holdRequest;
+    final decline = DeskActionButton(
+      key: const ValueKey('decline'),
+      label: 'Decline',
+      kind: asks ? DeskButtonKind.secondary : DeskButtonKind.ghost,
+      doneLabel: 'Declined',
+      onPressed: _declineRequest,
+      onDone: _endHold,
+    );
+    if (!asks) {
+      return [
+        decline,
+        if (model.canCancel) _deskCancel(p, DeskButtonKind.secondary),
+      ];
+    }
+    return [
+      if (model.canCancel) _deskCancel(p, DeskButtonKind.ghost),
+      decline,
+      DeskActionButton(
+        key: const ValueKey('approve'),
+        label: model.approveLabel,
+        large: true,
+        doneLabel: 'Approved',
+        enabled: model.canApprove || _holdRequest,
+        afterSeen: true,
+        onPressed: _approveRequest,
+        onDone: _afterApprove,
+      ),
+    ];
+  }
+
+  List<Widget> _deskActions(
+    rust.ProposalInfo p,
+    PaymentPageModel model, {
+    required SendState? send,
+  }) {
+    final txid = p.txid ?? send?.txid;
+    if (proposalSent(p) || send?.txid != null) {
+      return [
+        if (txid != null && p.payments.isNotEmpty)
+          DeskCopyButton(
+            label: 'Copy receipt',
+            text: () => receiptText(_receipt(p, txid)),
+          ),
+      ];
+    }
+    if (send != null) {
+      return [
+        if (!send.running) ...[
+          _deskCancel(p, DeskButtonKind.ghost),
+          DeskActionButton(
+            key: const ValueKey('retry'),
+            label: 'Try again',
+            large: true,
+            onPressed: _startSend,
+          ),
+        ],
+      ];
+    }
+    return [for (final b in model.buttons.reversed) _deskButton(p, b)];
+  }
+
+  Widget _deskButton(rust.ProposalInfo p, PageButton b) {
+    final kind = switch (b.style) {
+      PageButtonStyle.filled => DeskButtonKind.primary,
+      PageButtonStyle.quiet => DeskButtonKind.secondary,
+      PageButtonStyle.ghost => DeskButtonKind.ghost,
+    };
+    final key = ValueKey('${b.act} ${p.stage}');
+    final large = b.style == PageButtonStyle.filled;
+    return switch (b.act) {
+      PageAct.approve || PageAct.approveInstead => DeskActionButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        large: large,
+        doneLabel: 'Approved',
+        afterSeen: true,
+        onPressed: () => _approveRequest(hold: false),
+        onDone: _afterApprove,
+      ),
+      PageAct.cancel => _deskCancel(p, kind),
+      PageAct.retryCancel => DeskActionButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        onPressed: () => _cancelOnce('Cancel'),
+      ),
+      PageAct.takeBack => DeskActionButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        ask: _askTakeBack,
+        onPressed: () => _cancelOnce('Take back'),
+      ),
+      PageAct.proposeAgain => DeskButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        large: large,
+        onPressed: b.enabled ? () => _proposeAgain(p) : null,
+      ),
+      PageAct.tellThem => DeskButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        onPressed: () => unawaited(_tellThem(p)),
+      ),
+      PageAct.sendNow => DeskActionButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        large: large,
+        afterSeen: true,
+        onPressed: _startSend,
+      ),
+    };
+  }
+}
+
+class _DeskMissing extends ConsumerWidget {
+  const _DeskMissing({required this.crumb, required this.isLoaded});
+
+  final String crumb;
+  final bool isLoaded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => isLoaded
+      ? DeskDocumentPage(
+          crumb: crumb,
+          bar: DeskBarRow(
+            actions: [
+              DeskActionButton(
+                label: 'Check again',
+                busyLabel: 'Checking...',
+                kind: DeskButtonKind.ghost,
+                onPressed: () =>
+                    ref.read(proposalsProvider.notifier).refreshFresh(),
+              ),
+              DeskButton(
+                label: 'See activity',
+                kind: DeskButtonKind.secondary,
+                onPressed: () => context.go('/activity'),
+              ),
+            ],
+          ),
+          child: DeskNext(
+            kNotHereTitle,
+            body: notHereBody,
+            icon: DeskIcons.warn,
+            lifted: true,
+          ),
+        )
+      : DeskPushedPage(
+          title: crumb,
+          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        );
+}

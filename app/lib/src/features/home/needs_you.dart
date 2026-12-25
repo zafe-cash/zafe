@@ -15,6 +15,7 @@ import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/privacy_mask.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/security/unlock_act.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/animated_keyed_column.dart';
 import '../../core/widgets/app_button.dart';
@@ -30,6 +31,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/payments.dart' as rust;
 import '../../rust/api/vault_ops.dart' as rust;
+import '../payments/payment_acts.dart';
 import '../proposals/proposal_status.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
@@ -73,6 +75,79 @@ final declinesProvider = NotifierProvider<DeclinesNotifier, Declines>(
 bool asksNow(ChangeCard card, Set<String> quiet) =>
     card.needsMe && !card.follows && !quiet.contains(card.moment);
 
+Future<void> sendNow(
+  BuildContext context,
+  WidgetRef ref,
+  rust.ProposalInfo payment,
+) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Send this payment',
+    action: 'Send',
+    act: sendAct(payment, clock: ref.read(chainClockProvider)),
+  )) {
+    return;
+  }
+  if (context.mounted) {
+    unawaited(context.push('/proposal/${payment.id}/send'));
+  }
+}
+
+Future<bool> followRelay(
+  BuildContext context,
+  WidgetRef ref, {
+  required String link,
+  required String vaultName,
+  required String host,
+}) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Move $vaultName to $host',
+    action: 'Move',
+    act: UnlockAct(title: 'Move $vaultName to $host', line: kFundsStay),
+  )) {
+    return false;
+  }
+  await ref.read(relayMoveProvider.notifier).follow(link);
+  return true;
+}
+
+const kFundsStay = 'Your funds don\'t move.';
+
+String moveDetail(MoveRequest move) => move.moved
+    ? 'Move to continue · your funds don\'t move'
+    : '${move.arrived} of ${move.members} moved · your funds don\'t move';
+
+String moveTitle(MoveRequest move, String vaultName) => move.moved
+    ? '$vaultName moved to ${move.host}'
+    : 'Move $vaultName to ${move.host}';
+
+Future<void> moveLateMoney(
+  BuildContext context,
+  WidgetRef ref,
+  LateCoinsInfo late,
+) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Move this money to the vault',
+    action: 'Move',
+    act: UnlockAct(
+      title: 'Move this money to the vault',
+      amount: ZecAmount.fromZatoshi(late.amountZat).receipt.amountText,
+      line: lateBody(late),
+    ),
+  )) {
+    return;
+  }
+  final payments = await ref.read(memberChangeActionsProvider).moveLate();
+  if (context.mounted && payments.isNotEmpty) {
+    openProposal(context, payments.first);
+  }
+}
+
 class NeedsYou extends ConsumerStatefulWidget {
   const NeedsYou({super.key, this.height});
   final int? height;
@@ -81,22 +156,6 @@ class NeedsYou extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<NeedsYou> createState() => _NeedsYouState();
-
-  static Future<void> _send(
-    BuildContext context,
-    WidgetRef ref,
-    String id,
-  ) async {
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Send this payment',
-      action: 'Send',
-    )) {
-      return;
-    }
-    if (context.mounted) unawaited(context.push('/proposal/$id/send'));
-  }
 }
 
 class _NeedsYouState extends ConsumerState<NeedsYou> {
@@ -295,7 +354,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? 'Send now'
                 : 'Review',
             onAction: p.stage == rust.ProposalStage.approved
-                ? () => NeedsYou._send(context, ref, p.id)
+                ? () => sendNow(context, ref, p)
                 : () => openProposal(context, p.id),
           ),
       for (final card in changeCards)
@@ -329,15 +388,11 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         RequestCard(
           key: ValueKey('move:${move.link}'),
           tileKey: move.moverHex,
-          who: move.moved
-              ? '$vaultName moved to ${move.host}'
-              : 'Move $vaultName to ${move.host}',
+          who: moveTitle(move, vaultName),
           by: move.moved
               ? null
               : '${memberLabel(move.moverHex, me: me, names: names)} asked',
-          detail: move.moved
-              ? 'Move to continue · your funds don\'t move'
-              : '${move.arrived} of ${move.members} moved · your funds don\'t move',
+          detail: moveDetail(move),
           action: _following ? 'Moving...' : 'Move',
           onTap: tap(
             () => context.push(
@@ -729,18 +784,7 @@ class _LateCardState extends ConsumerState<_LateCard> {
       _error = null;
     });
     try {
-      if (!await confirmUnlock(
-        context,
-        ref,
-        reason: 'Move this money to the vault',
-        action: 'Move',
-      )) {
-        return;
-      }
-      final payments = await ref.read(memberChangeActionsProvider).moveLate();
-      if (mounted && payments.isNotEmpty) {
-        openProposal(context, payments.first);
-      }
+      await moveLateMoney(context, ref, widget.late);
     } catch (e) {
       if (mounted) {
         setState(

@@ -13,11 +13,11 @@ import '../../core/security/unlock_gate.dart';
 import '../../core/widgets/mobile/mobile_transaction_progress_screen.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
-import '../../rust/api/vault_ops.dart' as rust;
+import '../../providers/chain_clock_provider.dart';
+import '../payments/payment_acts.dart' show sendAct;
 import 'sent_art.dart';
-import '../../core/formatting/zec_amount.dart';
-import '../../core/privacy/privacy_mask.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_payment.dart' show kKeepOpen;
 import '../../desktop/desk_sent.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../providers/privacy_mode_provider.dart';
@@ -96,9 +96,6 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
       _ => ('Sending...', 'Building the transaction and submitting it...'),
     };
 
-    if (isDesktopPlatform) {
-      return _desk(p, phase, title, body);
-    }
     final amount =
         p == null || p.payments.isEmpty || ref.watch(privacyModeProvider)
         ? null
@@ -116,8 +113,9 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         approvers.isEmpty ? '' : 'Approved by ${joinAnd(approvers)}.',
       ),
       MobileTransactionProgressPhase.failed => (title, body),
-      _ => (amount == null ? 'Sending' : 'Sending\n$amount', 'Keep Zafe open.'),
+      _ => (amount == null ? 'Sending' : 'Sending\n$amount', kKeepOpen),
     };
+    if (isDesktopPlatform) return _desk(phase, phoneTitle, phoneBody);
     return MobileTransactionProgressScreen(
       phase: phase,
       title: phoneTitle,
@@ -134,18 +132,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         _ => null,
       },
       onPrimaryAction: switch (phase) {
-        MobileTransactionProgressPhase.failed => () async {
-          if (!await confirmUnlock(
-            context,
-            ref,
-            reason: 'Unlock to send this payment',
-            action: 'Unlock',
-          )) {
-            return;
-          }
-          _announced = null;
-          unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
-        },
+        MobileTransactionProgressPhase.failed => _retry,
         _ => null,
       },
       secondaryActionLabel: switch (phase) {
@@ -163,89 +150,62 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
 }
 
 extension on _SendingScreenState {
+  Future<void> _retry() async {
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    if (!await confirmUnlock(
+      context,
+      ref,
+      reason: 'Unlock to send this payment',
+      action: isDesktopPlatform ? 'Send now' : 'Unlock',
+      act: p == null ? null : sendAct(p, clock: ref.read(chainClockProvider)),
+    )) {
+      return;
+    }
+    _announced = null;
+    unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
+  }
+
   Widget _desk(
-    rust.ProposalInfo? p,
     MobileTransactionProgressPhase phase,
     String title,
     String body,
-  ) {
-    final hide = ref.watch(privacyModeProvider);
-    final payment = p == null || p.payments.isEmpty ? null : p.payments.first;
-    final to = p == null
-        ? ''
-        : payment == null
-        ? 'back to the vault'
-        : p.payments.length > 1
-        ? 'to ${p.payments.length} recipients'
-        : 'to ${shortAddress(payment.address)}';
-    final approved = p == null
-        ? ''
-        : ' · ${p.approvals.length} of ${ref.watch(vaultProvider).summary?.members.length ?? p.threshold} approved';
-    final amount = p == null || payment == null
-        ? null
-        : hide
-        ? fixedPrivacyMask()
-        : ZecAmount.fromZatoshi(p.totalZat).receipt.amountText;
-    Future<void> retry() async {
-      if (!await confirmUnlock(
-        context,
-        ref,
-        reason: 'Unlock to send this payment',
-        action: 'Unlock',
-      )) {
-        return;
-      }
-      _announced = null;
-      unawaited(ref.read(proposalsProvider.notifier).startSend(widget.id));
-    }
-
-    return switch (phase) {
-      MobileTransactionProgressPhase.succeeded => DeskSendMoment(
-        phase: DeskSendPhase.sent,
-        title: 'Sent',
-        amount: amount,
-        body: '$to$approved'.trim(),
-        actions: [
-          DeskButton(
-            label: 'Done',
-            large: true,
-            kind: DeskButtonKind.secondary,
-            autofocus: true,
-            onPressed: () => context.go('/home'),
-          ),
-        ],
-      ),
-      MobileTransactionProgressPhase.failed => DeskSendMoment(
-        phase: DeskSendPhase.failed,
-        title: title,
-        amount: amount,
-        body: body,
-        actions: [
-          DeskButton(
-            label: 'Return home',
-            kind: DeskButtonKind.ghost,
-            onPressed: () => context.go('/home'),
-          ),
-          DeskButton(
-            label: 'Try again',
-            large: true,
-            onPressed: () => unawaited(retry()),
-          ),
-        ],
-      ),
-      _ => DeskSendMoment(
-        phase: DeskSendPhase.sending,
-        title: title,
-        amount: amount,
-        body: '$body Keep Zafe open.',
-        actions: [
-          DeskButton(
-            label: 'Back to Home',
-            kind: DeskButtonKind.ghost,
-            onPressed: () => context.go('/home'),
-          ),
-        ],
-      ),
-    };
-  }
+  ) => DeskSendMoment(
+    phase: switch (phase) {
+      MobileTransactionProgressPhase.succeeded => DeskSendPhase.sent,
+      MobileTransactionProgressPhase.failed => DeskSendPhase.failed,
+      _ => DeskSendPhase.sending,
+    },
+    title: title.replaceAll('\n', ' '),
+    body: body,
+    actions: switch (phase) {
+      MobileTransactionProgressPhase.succeeded => [
+        DeskButton(
+          label: 'Done',
+          large: true,
+          kind: DeskButtonKind.secondary,
+          autofocus: true,
+          onPressed: () => context.go('/home'),
+        ),
+      ],
+      MobileTransactionProgressPhase.failed => [
+        DeskButton(
+          label: 'Return home',
+          kind: DeskButtonKind.ghost,
+          onPressed: () => context.go('/home'),
+        ),
+        DeskButton(
+          label: 'Try again',
+          large: true,
+          onPressed: () => unawaited(_retry()),
+        ),
+      ],
+      _ => [
+        DeskButton(
+          label: 'Back to Home',
+          kind: DeskButtonKind.ghost,
+          onPressed: () => context.go('/home'),
+        ),
+      ],
+    },
+  );
 }

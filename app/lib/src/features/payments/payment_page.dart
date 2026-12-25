@@ -15,7 +15,7 @@ import '../../core/widgets/app_tappable.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../home/server_trust.dart';
-import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../core/security/desktop_secrets.dart' show tapWord, thisDevice;
 import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -42,11 +42,88 @@ List<TimelineStep> historySteps(PaymentPageInput input) => [
     ),
 ];
 
-bool _reviewed(rust.ProposalInfo p) =>
+bool paymentReviewed(rust.ProposalInfo p) =>
     p.stage == rust.ProposalStage.open ||
     p.stage == rust.ProposalStage.waiting ||
     p.stage == rust.ProposalStage.approved ||
     p.stage == rust.ProposalStage.cancelling;
+
+String otherAppLine(String day) =>
+    'Someone with these approvals could still send it from another app until $day.';
+
+String asksLine(rust.ProposalInfo p, String who) =>
+    p.payments.isEmpty ? '$who asks to move funds' : '$who asks to send';
+
+String publicLine(int recipients) => recipients > 1
+    ? 'Includes a public address. Anyone can see that payment.'
+    : 'Public address. Anyone can see this payment.';
+
+const kBackToVault = 'Back to the vault';
+String get checkedHere => 'Checked on $thisDevice';
+String get checkingHere => 'Checking on $thisDevice...';
+
+List<(String, String)> requestFacts(
+  rust.ReviewInfo checked, {
+  required bool hide,
+}) => [
+  _feeFact(checked.feeZat, hide),
+  (
+    'Change to vault',
+    amountWithTicker(
+      ZecAmount.fromZatoshi(checked.changeZat).receipt.amountText,
+      hide: hide,
+    ),
+  ),
+];
+
+(String, String) _feeFact(BigInt fee, bool hide) => (
+  'Network fee',
+  amountWithTicker(ZecAmount.fromZatoshi(fee).fee.amountText, hide: hide),
+);
+
+const kHeldWithIt = 'Held with it';
+
+String backAfterSent(BigInt zat, {required bool hide}) =>
+    '${hide ? fixedPrivacyMask() : zecText(zat)}, back after it\'s sent';
+
+List<(String, String)> paymentFacts(
+  PaymentPageInput input, {
+  required rust.ReviewInfo? checked,
+  required rust.PastPayment? past,
+  required rust.TxChainFacts? mined,
+  required bool hide,
+}) {
+  final p = input.proposal;
+  String zec(BigInt zat) => amountWithTicker(
+    ZecAmount.fromZatoshi(zat).receipt.amountText,
+    hide: hide,
+  );
+  return [
+    if (p.payments.isNotEmpty &&
+        p.holdsZat > p.totalZat &&
+        paymentReviewed(p) &&
+        checked != null &&
+        checked.changeZat > BigInt.zero)
+      (
+        kHeldWithIt,
+        p.stage == rust.ProposalStage.cancelling
+            ? '${zec(checked.changeZat)}, back when the cancel is through'
+            : backAfterSent(checked.changeZat, hide: hide),
+      ),
+    if ((p.stillHeld, input.clock) case (
+      final held?,
+      final clock?,
+    ) when !clock.reached(held.untilHeight))
+      (kHeldWithIt, heldUntil(held, clock, hide: hide)),
+    if (checked?.feeZat ?? past?.feeZat case final fee?) _feeFact(fee, hide),
+    if (checked?.isPublic == true)
+      ('Public address', 'Anyone can see this payment'),
+    if (mined != null) ...[
+      ('Block', '${mined.minedHeight}'),
+      ('Confirmations', '${mined.confirmations}'),
+    ],
+  ];
+}
 
 class PaymentPageBody extends ConsumerWidget {
   const PaymentPageBody({
@@ -72,7 +149,9 @@ class PaymentPageBody extends ConsumerWidget {
     final hide = ref.watch(privacyModeProvider) && !asks;
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final review =
-        _reviewed(p) && !p.isAtTheOldAddress && !pastExpiry(p, input.clock)
+        paymentReviewed(p) &&
+            !p.isAtTheOldAddress &&
+            !pastExpiry(p, input.clock)
         ? ref.watch(proposalReviewProvider(p.id)).value
         : null;
     final checked = review?.verified == true ? review : null;
@@ -81,56 +160,22 @@ class PaymentPageBody extends ConsumerWidget {
         ? ref.watch(txChainFactsProvider(txid)).value
         : null;
     final mined = facts != null && facts.minedHeight > 0;
-    String zec(BigInt zat) => amountWithTicker(
-      ZecAmount.fromZatoshi(zat).receipt.amountText,
-      hide: hide,
-    );
-    final holds =
-        payment != null &&
-        p.holdsZat > p.totalZat &&
-        _reviewed(p) &&
-        checked != null &&
-        checked.changeZat > BigInt.zero;
     final details = <Widget>[
       if (payment != null && p.payments.length == 1 && payment.memo.isNotEmpty)
         DetailRow(label: 'Message', value: payment.memo),
-      if (holds)
-        DetailRow(
-          label: 'Held with it',
-          value: p.stage == rust.ProposalStage.cancelling
-              ? '${zec(checked.changeZat)}, back when the cancel is through'
-              : '${zec(checked.changeZat)}, back after it\'s sent',
-        ),
-      if ((p.stillHeld, input.clock) case (
-        final held?,
-        final clock?,
-      ) when !clock.reached(held.untilHeight))
-        DetailRow(
-          label: 'Held with it',
-          value: heldUntil(held, clock, hide: hide),
-        ),
-      if (checked?.feeZat ?? past?.feeZat case final fee?)
-        DetailRow(
-          label: 'Network fee',
-          value: amountWithTicker(
-            ZecAmount.fromZatoshi(fee).fee.amountText,
-            hide: hide,
-          ),
-        ),
-      if (checked?.isPublic == true)
-        const DetailRow(
-          label: 'Public address',
-          value: 'Anyone can see this payment',
-        ),
-      if (mined) ...[
-        DetailRow(label: 'Block', value: '${facts.minedHeight}'),
-        DetailRow(label: 'Confirmations', value: '${facts.confirmations}'),
-      ],
+      for (final (label, value) in paymentFacts(
+        input,
+        checked: checked,
+        past: past,
+        mined: mined ? facts : null,
+        hide: hide,
+      ))
+        DetailRow(label: label, value: value),
       if (model.approvalsWorkUntil case final day?)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Text(
-            'Someone with these approvals could still send it from another app until $day.',
+            otherAppLine(day),
             style: AppTypography.bodySmall.copyWith(
               color: context.colors.text.secondary,
             ),
@@ -315,12 +360,11 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         switch (model.kind) {
           RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
           RequestKind.dontApprove => AlertCard(model.pill!, body: model.line),
-          RequestKind.cantCheck when model.opensStatus && !isDesktopPlatform =>
-            AlertCard(
-              model.pill!,
-              body: model.line,
-              onTap: () => context.push('/status'),
-            ),
+          RequestKind.cantCheck when model.opensStatus => AlertCard(
+            model.pill!,
+            body: model.line,
+            onTap: () => context.push('/status'),
+          ),
           RequestKind.cantCheck || RequestKind.over => InfoStrip(
             model.pill!,
             body: model.line,
@@ -331,7 +375,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         Center(child: SignerTile(keyHex: p.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
         Text(
-          payment == null ? '$who asks to move funds' : '$who asks to send',
+          asksLine(p, who),
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
@@ -367,7 +411,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         const SizedBox(height: AppSpacing.s),
         if (payment == null)
           Text(
-            'Back to the vault',
+            kBackToVault,
             textAlign: TextAlign.center,
             style: AppTypography.labelLarge.copyWith(
               color: colors.text.secondary,
@@ -401,11 +445,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           MustSee(
             what: 'public',
             clearance: 12,
-            child: line(
-              p.payments.length > 1
-                  ? 'Includes a public address. Anyone can see that payment.'
-                  : 'Public address. Anyone can see this payment.',
-            ),
+            child: line(publicLine(p.payments.length)),
           ),
         ],
         if (payment != null &&
@@ -503,25 +543,15 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                           ),
                           child: Column(
                             children: [
-                              DetailRow(
-                                label: 'Network fee',
-                                value: amountWithTicker(
-                                  ZecAmount.fromZatoshi(
-                                    checked.feeZat,
-                                  ).fee.amountText,
-                                  hide: hide,
-                                ),
-                              ),
-                              const DetailDivider(),
-                              DetailRow(
-                                label: 'Change to vault',
-                                value: amountWithTicker(
-                                  ZecAmount.fromZatoshi(
-                                    checked.changeZat,
-                                  ).receipt.amountText,
-                                  hide: hide,
-                                ),
-                              ),
+                              ...requestFacts(checked, hide: hide)
+                                  .map<Widget>(
+                                    (fact) => DetailRow(
+                                      label: fact.$1,
+                                      value: fact.$2,
+                                    ),
+                                  )
+                                  .expand((w) => [const DetailDivider(), w])
+                                  .skip(1),
                             ],
                           ),
                         ),
@@ -543,7 +573,7 @@ class _Checked extends StatelessWidget {
     final colors = context.colors;
     return Center(
       child: AppTappable(
-        semanticsLabel: 'Checked on this phone',
+        semanticsLabel: checkedHere,
         onTap: () => showDeviceCheckSheet(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
@@ -559,7 +589,7 @@ class _Checked extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
-                  'Checked on this phone',
+                  checkedHere,
                   style: AppTypography.labelLarge.copyWith(
                     color: colors.text.accent,
                   ),
@@ -585,7 +615,10 @@ class _Checking extends ConsumerWidget {
       return AppTappable(
         onTap: () => ref.invalidate(proposalReviewProvider(id)),
         child: Text(
-          zafeErrorMessage(error!, fallback: 'Couldn\'t check. Tap to retry.'),
+          zafeErrorMessage(
+            error!,
+            fallback: 'Couldn\'t check. $tapWord to retry.',
+          ),
           textAlign: TextAlign.center,
           style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
         ),
@@ -599,7 +632,7 @@ class _Checking extends ConsumerWidget {
           const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
-              'Checking on this phone...',
+              checkingHere,
               style: AppTypography.labelLarge.copyWith(
                 color: colors.text.secondary,
               ),

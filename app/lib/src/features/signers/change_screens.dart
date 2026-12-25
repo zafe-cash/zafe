@@ -38,6 +38,9 @@ import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_rows.dart';
+import '../../desktop/desktop_kit.dart';
 import 'change_model.dart';
 import 'safety_words.dart';
 
@@ -89,6 +92,12 @@ class _ChangeWatchState extends ConsumerState<ChangeWatch> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
+const kSignersChanged = 'Signers changed';
+const kShowNewAddress = 'Show the new address';
+
+String switchedBody(PastChange change) =>
+    '${change.text.isEmpty ? '' : '${change.text}. '}The vault has a new address. Give it to whoever pays you.';
+
 class SwitchedCard extends ConsumerWidget {
   const SwitchedCard({super.key});
 
@@ -106,9 +115,8 @@ class SwitchedCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             NextLine(
-              'Signers changed',
-              body:
-                  '${latest.text.isEmpty ? '' : '${latest.text}. '}The vault has a new address. Give it to whoever pays you.',
+              kSignersChanged,
+              body: switchedBody(latest),
               icon: AppIcons.checkCircle,
             ),
             const SizedBox(height: AppSpacing.s),
@@ -118,7 +126,7 @@ class SwitchedCard extends ConsumerWidget {
                 unawaited(actions.seenSwitch());
                 context.push('/receive');
               },
-              child: const Text('Show the new address'),
+              child: const Text(kShowNewAddress),
             ),
             const SizedBox(height: AppSpacing.xs),
             AppButton(
@@ -181,6 +189,22 @@ class _MovedCardState extends ConsumerState<MovedCard> {
   @override
   Widget build(BuildContext context) {
     final c = widget.change;
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.check,
+        title: kMovedTitle,
+        lines: [_note ?? payAgainLine(changeInputOf(ref, c))],
+        onOpen: () => context.push('/signers/change/${c.id}'),
+        actions: [
+          if (c.canFollow)
+            DeskActionButton(
+              label: kSwitchLabel,
+              doneLabel: 'Switched',
+              onPressed: _follow,
+            ),
+        ],
+      );
+    }
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
@@ -215,6 +239,21 @@ class LeftCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = changePage(changeInputOf(ref, change));
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.signers,
+        title: model.headline,
+        lines: [model.sub],
+        onOpen: () => context.push('/signers/change/${change.id}'),
+        actions: [
+          DeskButton(
+            label: model.primary!.label,
+            kind: DeskButtonKind.secondary,
+            onPressed: () => removeLeftVault(context, ref),
+          ),
+        ],
+      );
+    }
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
@@ -250,7 +289,7 @@ void removeLeftVault(BuildContext context, WidgetRef ref) {
       vaultId: vault.activeId!,
       name: vault.summary?.name ?? 'this vault',
       body:
-          'This deletes your key from this phone. Money still at the old address needs it: keep your backup.',
+          'This deletes your key from $thisDevice. Money still at the old address needs it: keep your backup.',
     ),
   );
 }

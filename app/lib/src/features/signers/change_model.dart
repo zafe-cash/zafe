@@ -1,5 +1,6 @@
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
+import '../../core/security/desktop_secrets.dart' show aDevice, thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' as rust;
@@ -300,7 +301,7 @@ List<String> stayWarnings({
   if (!lateCoinsCanFollow)
     'Money sent to the old address after this can\'t be moved.',
   if (everyoneMustApprove)
-    'Every signer must approve every payment. One phone lost without a backup locks the vault.',
+    'Every signer must approve every payment. One $aDevice lost without a backup locks the vault.',
 ];
 
 List<String> changeWarnings(ChangeInput input) {
@@ -473,9 +474,9 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
           sub: 'Your key still opens the old address. Keep your backup.',
           stripTitle: 'The vault moved',
           stripIcon: AppIcons.checkCircle,
-          primary: const ChangeButton(
+          primary: ChangeButton(
             ChangeAct.removeVault,
-            'Remove from this phone',
+            'Remove from $thisDevice',
             quiet: true,
           ),
         );
@@ -539,7 +540,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeAction.waitForJoiners:
       title = waiting > 0
           ? 'Waiting for $waiting to join'
-          : 'Waiting for the new signer\'s phone';
+          : 'Waiting for the new signer\'s $aDevice';
       body = waiting == 0
           ? 'Safety words show here once it is open in Zafe.'
           : c.proposer == me

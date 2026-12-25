@@ -85,6 +85,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       while they are confirmed, and a copied backup ends with **Done**.
 - [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
+- [x] Computer pages for the new vaults (2026-12-25): Home, a payment in every state, New payment, the spending limit,
+      status with the height check and hidden activity ([desktop/design.md](desktop/design.md) items 4, 6, 9, 35).
+- [ ] Computer: a receipt is copied as text; sharing or saving its picture isn't built (Linux has no file share).
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the

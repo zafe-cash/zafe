@@ -644,3 +644,38 @@ class DeskSheetCard extends StatelessWidget {
     );
   }
 }
+
+Future<void> showDeskTell(
+  BuildContext context, {
+  required String title,
+  required String text,
+}) => showDeskDialog<void>(
+  context,
+  builder: (dialog) => DeskDialog(
+    title: title,
+    onEscape: () => Navigator.of(dialog).pop(),
+    content: Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: dialog.desk.window,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          text,
+          style: DesktopType.body.copyWith(color: dialog.desk.ink),
+        ),
+      ),
+    ),
+    actions: [
+      DeskButton(
+        label: 'Close',
+        kind: DeskButtonKind.ghost,
+        onPressed: () => Navigator.of(dialog).pop(),
+      ),
+      DeskCopyButton(label: 'Copy message', text: () => text),
+    ],
+  ),
+);

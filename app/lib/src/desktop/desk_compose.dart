@@ -13,11 +13,6 @@ extension _DeskCompose on _SendScreenState {
         (ref.read(vaultProvider).canSign || _added.isEmpty);
   }
 
-  Future<void> _deskPropose() async {
-    if (!_deskValid) return;
-    await _propose();
-  }
-
   Future<void> _deskSendToPhone() async {
     if (!_deskValid || _busy) return;
     final picked = await showDeskSendToPhone(context, _current);
@@ -40,334 +35,351 @@ extension _DeskCompose on _SendScreenState {
     final ready = _deskValid;
     final paid = _deskPaid();
     final typed = _address.text.trim();
-    final known = paid.where((p) => p.$1 == typed).firstOrNull;
+    final known = paid.where((p) => p.address == typed).firstOrNull;
     final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
-    final fee = ready && !linked ? _feeOf(_payments) : null;
-    final others = summary.threshold - 1;
+    final payments = _payments;
+    final clock = ref.watch(chainClockProvider);
+    final policy = ref.watch(policyProvider).value;
+    final settled = ready && !linked && _deskSettled == _deskKey;
+    if (ready && !linked && !settled && _deskSoon?.isActive != true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _deskSettle();
+      });
+    }
     String zec(BigInt z) => amountWithTicker(
       ZecAmount.fromZatoshi(z).balance.amountText,
       hide: hide,
     );
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () =>
-            unawaited(_deskSubmit()),
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
-            unawaited(_deskSubmit()),
-      },
-      child: DeskPushedPage(
-        title: linked ? 'Draft a payment' : 'New payment',
-        barWidth: 640,
-        onBack: _busy ? () {} : () => context.pop(),
-        bar: Row(
-          children: [
-            Expanded(
-              child: Text(
-                linked
-                    ? 'You propose it on your phone.'
-                    : others <= 0
-                    ? 'You approve it as you propose it.'
-                    : 'You approve it as you propose it. '
-                          '${others == 1 ? 'One more signer approves.' : '$others more signers approve.'}',
-                style: DesktopType.body.copyWith(color: d.muted),
-              ),
-            ),
-            const SizedBox(width: 12),
-            if (linked)
-              DeskButton(
-                label: 'Send to phone',
-                large: true,
-                keycap: 'Ctrl Enter',
-                onPressed: ready ? () => unawaited(_deskSendToPhone()) : null,
-              )
-            else
-              _DeskProposeButton(
-                key: _deskPropose_,
-                enabled: ready && !_busy,
-                onPressed: _deskPropose,
-              ),
-          ],
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(40, 70, 40, 40),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const PaymentsResumeLine(),
-                  for (var i = 0; i < _added.length; i++)
-                    _DeskAddedRow(
-                      index: i + 1,
-                      payment: _added[i],
-                      hide: hide,
-                      onRemove: _busy ? null : () => _removeRecipient(i),
-                    ),
-                  _DeskField(
-                    label: _added.isEmpty
-                        ? 'To'
-                        : 'Recipient ${_added.length + 1}',
-                    chips: [
-                      ('Paste', _paste),
-                      ('Scan', _scan),
-                      if (paid.isNotEmpty)
-                        ('Paid before', () => _pickPaid(paid)),
-                      if (!linked && _added.length < kMaxRecipients - 1)
-                        ('Import CSV', _importCsv),
-                    ],
-                    field: CallbackShortcuts(
-                      bindings: {
-                        const SingleActivator(LogicalKeyboardKey.enter): () =>
-                            _amountFocus.requestFocus(),
-                        const SingleActivator(LogicalKeyboardKey.tab): () =>
-                            _amountFocus.requestFocus(),
-                      },
-                      child: showGrouped
-                          ? DeskHover(
-                              semanticsLabel: 'Edit address',
-                              onTap: _addressFocus.requestFocus,
-                              builder: (context, hover) => Align(
-                                alignment: Alignment.centerLeft,
-                                child: GroupedAddress(
-                                  address: _address.text.trim(),
-                                ),
-                              ),
-                            )
-                          : TextField(
-                              inputFormatters: [
-                                FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                              ],
-                              controller: _address,
-                              focusNode: _addressFocus,
-                              maxLines: null,
-                              minLines: 1,
-                              onChanged: (_) => _validateAddress(),
-                              cursorColor: d.brandText,
-                              style: DesktopType.mono.copyWith(
-                                color: d.inkSecondary,
-                              ),
-                              decoration: InputDecoration(
-                                isCollapsed: true,
-                                border: InputBorder.none,
-                                hintText: 'Zcash address',
-                                hintStyle: DesktopType.lede.copyWith(
-                                  color: d.muted,
-                                  wordSpacing: 0,
-                                ),
-                              ),
-                            ),
-                    ),
-                    below: badAddress
-                        ? _DeskLine(
-                            text: own
-                                ? 'This is the vault\'s own address. Enter a recipient.'
-                                : check!.reason,
-                            color: d.destructiveText,
-                            icon: DeskIcons.warn,
-                          )
-                        : check?.valid == true
-                        ? _DeskLine(
-                            text: [
-                              check!.isPublic
-                                  ? 'Public. Anyone can see this payment'
-                                  : 'Shielded',
-                              if (known case (_, final memo, final day?))
-                                [
-                                  if (memo.isNotEmpty) memo,
-                                  'paid ${_deskDate(day)}',
-                                ].join(', '),
-                            ].join(' · '),
-                            color: check.isPublic ? d.muted : d.okText,
-                            icon: check.isPublic
-                                ? DeskIcons.eye
-                                : DeskIcons.shield,
-                          )
-                        : null,
-                  ),
-                  _DeskField(
-                    label: 'Amount',
-                    chips: [
-                      (
-                        '${zec(available < BigInt.zero ? BigInt.zero : available)} available',
-                        null,
-                      ),
-                    ],
-                    field: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        IntrinsicWidth(
-                          child: TextField(
-                            controller: _amount,
-                            focusNode: _amountFocus,
-                            inputFormatters: [
-                              DecimalAmountInputFormatter(
-                                maxFractionDigits: 8,
-                                maxLength: 17,
-                              ),
-                            ],
-                            onChanged: (_) => _deskRefresh(),
-                            cursorColor: d.brandText,
-                            style: DesktopType.composerAmount.copyWith(
-                              color: tooMuch ? d.destructiveText : d.ink,
-                            ),
-                            decoration: InputDecoration(
-                              isCollapsed: true,
-                              border: InputBorder.none,
-                              hintText: '0',
-                              hintStyle: DesktopType.composerAmount.copyWith(
-                                color: d.line,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          kZcashDefaultCurrencyTicker,
-                          style: DesktopType.composerTicker.copyWith(
-                            color: d.goldText,
-                          ),
-                        ),
-                      ],
-                    ),
-                    below: tooMuch
-                        ? _DeskLine(
-                            text: 'Not enough $kZcashDefaultCurrencyTicker',
-                            color: d.destructiveText,
-                            icon: DeskIcons.warn,
-                          )
-                        : _held > BigInt.zero
-                        ? _DeskLine(
-                            text:
-                                '${zec(_held)} more is held for other payments.',
-                            color: d.muted,
-                          )
-                        : null,
-                  ),
-                  if (!_paysPublicly)
-                    _DeskField(
-                      label: 'Message',
-                      trailing: memoLen > 0
-                          ? '$memoLen/512'
-                          : 'co-signers and the payee see it',
-                      trailingColor: memoLen > 512 ? d.destructiveText : null,
-                      field: _DeskMemo(
-                        value: _memo,
-                        onChanged: (m) => _deskSetMemo(m),
-                      ),
-                      below: memoLen > 512
-                          ? _DeskLine(
-                              text: 'Message is too long',
-                              color: d.destructiveText,
-                              icon: DeskIcons.warn,
-                            )
-                          : null,
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                    child: Wrap(
-                      spacing: 22,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (fee != null)
-                          FutureBuilder<BigInt>(
-                            key: ValueKey(_vaultKey),
-                            future: fee,
-                            builder: (context, snap) => _sum(
-                              'Network fee',
-                              snap.hasData
-                                  ? amountWithTicker(
-                                      ZecAmount.fromZatoshi(
-                                        snap.data!,
-                                      ).fee.amountText,
-                                      hide: false,
-                                    )
-                                  : snap.hasError
-                                  ? 'Unavailable'
-                                  : '…',
-                            ),
-                          ),
-                        _sum(
-                          'Needs',
-                          '${summary.threshold} of ${summary.members.length}',
-                          after: ' approvals',
-                        ),
-                        if (!linked)
-                          if (_added.length < kMaxRecipients - 1)
-                            DeskHover(
-                              semanticsLabel: 'Add another recipient',
-                              onTap: ready ? _addRecipient : null,
-                              builder: (context, hover) => Text(
-                                '+ Add another recipient',
-                                style: DesktopType.bodyMedium.copyWith(
-                                  color: ready ? d.brandText : d.muted,
-                                  decoration: hover
-                                      ? TextDecoration.underline
-                                      : null,
-                                  decorationColor: d.brandText,
-                                ),
-                              ),
-                            )
-                          else
-                            Text(
-                              '$kMaxRecipients recipients at most',
-                              style: DesktopType.body.copyWith(color: d.muted),
-                            ),
-                      ],
-                    ),
-                  ),
-                  if (fee != null)
-                    FutureBuilder<BigInt>(
-                      key: ValueKey(_vaultKey),
-                      future: fee,
-                      builder: (context, snap) => snap.hasError
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                              child: Text(
-                                zafeErrorMessage(
-                                  snap.error!,
-                                  fallback: 'Couldn\'t work out the fee.',
-                                ),
-                                style: DesktopType.body.copyWith(
-                                  color: d.destructiveText,
-                                ),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                ],
-              ),
-            ),
+    if (!linked && notASignerYet(ref)) {
+      return DeskDocumentPage(
+        crumb: 'New payment',
+        child: DeskNext(kPayAfterChange, icon: DeskIcons.warn, lifted: true),
+      );
+    }
+    return FutureBuilder<rust.PaymentQuote>(
+      key: ValueKey(_vaultKey),
+      future: settled ? _quoteOf(payments) : null,
+      builder: (context, snap) {
+        final quote = settled && snap.connectionState == ConnectionState.done
+            ? snap.data
+            : null;
+        final problem = settled && quote == null ? snap.error : null;
+        return DeskDocumentPage(
+          crumb: linked ? 'Draft a payment' : 'New payment',
+          width: 640,
+          onBack: _busy ? () {} : () => context.pop(),
+          bar: DeskBarRow(
+            note: linked ? 'You propose it on your phone.' : null,
+            actions: [
+              if (linked)
+                DeskButton(
+                  label: 'Send to phone',
+                  large: true,
+                  onPressed: ready ? () => unawaited(_deskSendToPhone()) : null,
+                )
+              else
+                DeskActionButton(
+                  label: kProposeAndApprove,
+                  large: true,
+                  busyLabel: 'Building transaction...',
+                  errorFallback: kNoProposal,
+                  enabled: quote != null && quote.cancelFirst == null,
+                  afterSeen: true,
+                  onPressed: _propose,
+                ),
+            ],
           ),
-        ),
-      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const PaymentsResumeLine(),
+              for (var i = 0; i < _added.length; i++)
+                _DeskAddedRow(
+                  index: i + 1,
+                  payment: _added[i],
+                  hide: hide,
+                  onRemove: _busy ? null : () => _removeRecipient(i),
+                ),
+              _DeskField(
+                label: _added.isEmpty ? 'To' : 'Recipient ${_added.length + 1}',
+                chips: [
+                  ('Paste', _paste),
+                  ('Scan', _scan),
+                  if (paid.isNotEmpty) ('Paid before', () => _pickPaid(paid)),
+                  if (!linked && _added.length < kMaxRecipients - 1)
+                    ('Import CSV', _importCsv),
+                ],
+                field: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.enter): () =>
+                        _amountFocus.requestFocus(),
+                    const SingleActivator(LogicalKeyboardKey.tab): () =>
+                        _amountFocus.requestFocus(),
+                  },
+                  child: showGrouped
+                      ? DeskHover(
+                          semanticsLabel: 'Edit address',
+                          onTap: _addressFocus.requestFocus,
+                          builder: (context, hover) => Align(
+                            alignment: Alignment.centerLeft,
+                            child: GroupedAddress(
+                              address: _address.text.trim(),
+                            ),
+                          ),
+                        )
+                      : TextField(
+                          inputFormatters: [
+                            FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                          ],
+                          controller: _address,
+                          focusNode: _addressFocus,
+                          maxLines: null,
+                          minLines: 1,
+                          onChanged: (_) => _validateAddress(),
+                          cursorColor: d.brandText,
+                          style: DesktopType.mono.copyWith(
+                            color: d.inkSecondary,
+                          ),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'Zcash address',
+                            hintStyle: DesktopType.lede.copyWith(
+                              color: d.muted,
+                              wordSpacing: 0,
+                            ),
+                          ),
+                        ),
+                ),
+                below: badAddress
+                    ? _DeskLine(
+                        text: own
+                            ? 'This is the vault\'s own address. Enter a recipient.'
+                            : check!.reason,
+                        color: d.destructiveText,
+                        icon: DeskIcons.warn,
+                      )
+                    : check?.valid == true
+                    ? _DeskLine(
+                        text: [
+                          check!.isPublic ? publicLine(1) : 'Shielded',
+                          if (known != null) known.line,
+                        ].join(' · '),
+                        color: check.isPublic ? d.muted : d.okText,
+                        icon: check.isPublic ? DeskIcons.eye : DeskIcons.shield,
+                      )
+                    : null,
+              ),
+              _DeskField(
+                label: 'Amount',
+                chips: [
+                  (
+                    '${zec(available < BigInt.zero ? BigInt.zero : available)} to spend now',
+                    null,
+                  ),
+                ],
+                field: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    IntrinsicWidth(
+                      child: TextField(
+                        controller: _amount,
+                        focusNode: _amountFocus,
+                        inputFormatters: [
+                          DecimalAmountInputFormatter(
+                            maxFractionDigits: 8,
+                            maxLength: 17,
+                          ),
+                        ],
+                        onChanged: (_) => _deskRefresh(),
+                        cursorColor: d.brandText,
+                        style: DesktopType.composerAmount.copyWith(
+                          color: tooMuch ? d.destructiveText : d.ink,
+                        ),
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: '0',
+                          hintStyle: DesktopType.composerAmount.copyWith(
+                            color: d.line,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      kZcashDefaultCurrencyTicker,
+                      style: DesktopType.composerTicker.copyWith(
+                        color: d.goldText,
+                      ),
+                    ),
+                  ],
+                ),
+                below: tooMuch
+                    ? _DeskLine(
+                        text: 'Not enough $kZcashDefaultCurrencyTicker',
+                        color: d.destructiveText,
+                        icon: DeskIcons.warn,
+                      )
+                    : _held > BigInt.zero
+                    ? _DeskLine(
+                        text: hide
+                            ? kRestLocked
+                            : _heldLine(clock) ?? kRestLocked,
+                        color: d.muted,
+                      )
+                    : null,
+              ),
+              if (quote != null)
+                ..._deskStrips(quote, payments, clock: clock, policy: policy),
+              if (!_paysPublicly)
+                _DeskField(
+                  label: 'Message',
+                  trailing: memoLen > 0
+                      ? '$memoLen/512'
+                      : 'co-signers and the payee see it',
+                  trailingColor: memoLen > 512 ? d.destructiveText : null,
+                  field: _DeskMemo(
+                    value: _memo,
+                    onChanged: (m) => _deskSetMemo(m),
+                  ),
+                  below: memoLen > 512
+                      ? _DeskLine(
+                          text: 'Message is too long',
+                          color: d.destructiveText,
+                          icon: DeskIcons.warn,
+                        )
+                      : null,
+                ),
+              if (_added.length < kMaxRecipients - 1 && !linked)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: DeskButton(
+                    label: 'Add another recipient',
+                    kind: DeskButtonKind.ghost,
+                    leading: DeskIcons.plus,
+                    onPressed: ready && !_busy ? _addRecipient : null,
+                  ),
+                )
+              else if (!linked)
+                Text(
+                  '$kMaxRecipients recipients at most',
+                  style: DesktopType.body.copyWith(color: d.muted),
+                ),
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: _DeskLine(
+                    text: zafeErrorMessage(
+                      problem,
+                      fallback: 'Couldn\'t work out the fee.',
+                    ),
+                    color: d.destructiveText,
+                    icon: DeskIcons.warn,
+                  ),
+                ),
+              const DeskRule(top: 8, bottom: 0),
+              DeskFact(
+                'Approvals',
+                '${summary.threshold} of ${summary.members.length} signers',
+              ),
+              if (quote != null && quote.cancelFirst == null) ...[
+                if (quote.changeZat case final change?
+                    when change > BigInt.zero)
+                  DeskFact(kHeldWithIt, backAfterSent(change, hide: hide)),
+                DeskFact(
+                  'Network fee',
+                  amountWithTicker(
+                    ZecAmount.fromZatoshi(quote.feeZat).fee.amountText,
+                    hide: false,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
-  List<(String, String, DateTime?)> _deskPaid() {
-    final seen = <String>{};
-    final out = <(String, String, DateTime?)>[];
-    final sent =
-        ref
-            .watch(proposalsProvider)
-            .items
-            .where((p) => proposalSent(p))
-            .toList()
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    for (final p in sent) {
-      final when = p.createdAt == BigInt.zero
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(p.createdAt.toInt() * 1000);
-      for (final pay in p.payments) {
-        if (seen.add(pay.address)) out.add((pay.address, pay.memo, when));
-      }
+  List<Widget> _deskStrips(
+    rust.PaymentQuote quote,
+    List<rust.PaymentInput> payments, {
+    required ChainClock? clock,
+    required rust.PolicyInfo? policy,
+  }) {
+    final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
+    Widget strip(Widget child) =>
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+    if (quote.cancelFirst case final first?) {
+      final (title, body) = _cancelFirstWords(first, payments);
+      return [
+        strip(
+          DeskNext(
+            title,
+            body: body,
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+            onTap: _known(first) == null
+                ? null
+                : () => unawaited(context.push('/proposal/$first')),
+          ),
+        ),
+      ];
     }
-    return out;
+    final at = quote.sendsAtHeight;
+    final by = quote.approveByHeight;
+    return [
+      if (_shownBefore case final before?)
+        strip(
+          DeskNext(
+            kPaymentChanged,
+            body: quoteChanges(before, quote, clock).join(' '),
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+          ),
+        ),
+      if (at != null)
+        strip(
+          DeskNext(
+            _waitsUntil(clock, at),
+            body: [
+              if (policy?.now case final now?)
+                limitReason(
+                  total,
+                  policy!.countedZat,
+                  now,
+                  fallback: policyLine(now),
+                ),
+              kAnyCanCancel,
+              if (by != null && clock != null) 'Approve by ${clock.day(by)}.',
+            ].join(' '),
+            share: 0,
+            lifted: true,
+          ),
+        ),
+      for (final rival in quote.competesWith.take(1))
+        strip(
+          DeskNext(
+            _rivalWords(rival).$1,
+            body: _rivalWords(rival).$2,
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+          ),
+        ),
+    ];
   }
 
-  Future<void> _pickPaid(List<(String, String, DateTime?)> paid) async {
+  List<PaidBefore> _deskPaid() {
+    final proposals = ref.watch(proposalsProvider);
+    return [
+      for (final k in paidBefore(proposals.items, proposals.earlierPayments))
+        if (!_isOwn(k.address) && !_added.any((a) => a.address == k.address)) k,
+    ];
+  }
+
+  Future<void> _pickPaid(List<PaidBefore> paid) async {
     final picked = await showDeskDialog<String>(
       context,
       builder: (dialog) => DeskDialog(
@@ -380,10 +392,10 @@ extension _DeskCompose on _SendScreenState {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  for (final (address, memo, day) in paid.take(30))
+                  for (final k in paid.take(30))
                     DeskHover(
-                      semanticsLabel: address,
-                      onTap: () => Navigator.of(dialog).pop(address),
+                      semanticsLabel: k.address,
+                      onTap: () => Navigator.of(dialog).pop(k.address),
                       builder: (context, hover) {
                         final d = context.desk;
                         return Container(
@@ -400,15 +412,15 @@ extension _DeskCompose on _SendScreenState {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                shortAddress(address),
+                                shortAddress(k.address),
                                 style: DesktopType.monoShort.copyWith(
                                   color: d.ink,
                                 ),
                               ),
                               Text(
                                 [
-                                  if (memo.isNotEmpty) memo,
-                                  if (day != null) 'paid ${_deskDate(day)}',
+                                  if (k.memo.isNotEmpty) k.memo,
+                                  k.line,
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -440,29 +452,6 @@ extension _DeskCompose on _SendScreenState {
     _address.text = picked;
     _validateAddress();
     _amountFocus.requestFocus();
-  }
-
-  Widget _sum(String label, String value, {String after = ''}) {
-    final d = context.desk;
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '$label '),
-          TextSpan(
-            text: value,
-            style: DesktopType.bodyMedium.copyWith(color: d.ink),
-          ),
-          TextSpan(text: after),
-        ],
-      ),
-      style: DesktopType.body.copyWith(color: d.muted),
-    );
-  }
-
-  Future<void> _deskSubmit() async {
-    if (!_deskValid || _busy) return;
-    if (!ref.read(canSignProvider)) return _deskSendToPhone();
-    await _deskPropose_.currentState?.run();
   }
 }
 
@@ -681,97 +670,4 @@ class _DeskMemoState extends State<_DeskMemo> {
       ),
     );
   }
-}
-
-class _DeskProposeButton extends StatefulWidget {
-  const _DeskProposeButton({
-    super.key,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final bool enabled;
-  final Future<void> Function() onPressed;
-
-  @override
-  State<_DeskProposeButton> createState() => _DeskProposeButtonState();
-}
-
-class _DeskProposeButtonState extends State<_DeskProposeButton> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> run() async {
-    if (_busy || !widget.enabled) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.onPressed();
-    } on ActionCancelled {
-      return;
-    } catch (e) {
-      if (mounted) {
-        setState(
-          () => _error = zafeErrorMessage(
-            e,
-            fallback: 'Couldn\'t create the proposal. Try again.',
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        DeskButton(
-          label: _busy ? 'Building transaction...' : 'Propose payment',
-          large: true,
-          busy: _busy,
-          keycap: _busy ? null : 'Ctrl Enter',
-          onPressed: widget.enabled ? () => unawaited(run()) : null,
-        ),
-        if (_error != null)
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.end,
-                style: DesktopType.body.copyWith(color: d.destructiveText),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-const _deskMonths = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _deskDate(DateTime t) {
-  final l = t.toLocal();
-  return '${_deskMonths[l.month - 1]} ${l.day}';
 }

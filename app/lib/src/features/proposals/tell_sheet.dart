@@ -2,11 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/layout/mobile/app_mobile_sheet.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../core/theme/app_theme.dart';
+import '../../desktop/desktop_dialog.dart' show showDeskTell;
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../rust/api/vault_ops.dart' as rust;
+
+const kTellThem = 'Tell them';
 
 String tellText(rust.ProposalInfo p, {required String vaultName}) =>
     p.stage == rust.ProposalStage.open
@@ -14,10 +18,12 @@ String tellText(rust.ProposalInfo p, {required String vaultName}) =>
     : '$vaultName: a payment is being cancelled and needs you. Open Zafe to see it.';
 
 Future<void> showTellSheet(BuildContext context, String text) =>
-    showAppMobileSheet<void>(
-      context: context,
-      builder: (_) => _TellSheet(text: text),
-    );
+    isDesktopPlatform
+    ? showDeskTell(context, title: kTellThem, text: text)
+    : showAppMobileSheet<void>(
+        context: context,
+        builder: (_) => _TellSheet(text: text),
+      );
 
 class _TellSheet extends StatefulWidget {
   const _TellSheet({required this.text});
@@ -40,7 +46,7 @@ class _TellSheetState extends State<_TellSheet> {
 
   @override
   Widget build(BuildContext context) => MobileModalScaffold(
-    title: 'Tell them',
+    title: kTellThem,
     onClose: () => Navigator.of(context).pop(),
     child: Column(
       mainAxisSize: MainAxisSize.min,

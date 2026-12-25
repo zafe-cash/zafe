@@ -44,9 +44,12 @@ ours:
 - One focus per screen. Nothing is placed side by side to use space.
 - No count badges anywhere. "Needs you" lives on Home.
 - Exact values, minimal copy, the same labels as the phone wherever the meaning is the same.
-- Keyboard: Esc cancels, Enter confirms dialogs, Ctrl N new payment, Ctrl L lock,
-  Ctrl Enter proposes in the composer. Nothing approves, declines or sends from a shortcut
-  outside the password dialog.
+- Keyboard: Ctrl 1-4 the sidebar, Ctrl N new payment, Ctrl L lock (Cmd on macOS); arrows move
+  between what waits on Home, Enter opens, Esc goes back. **No key decides**: nothing proposes,
+  approves, declines, cancels or sends from a shortcut. Focus starts on the page's title, the
+  ring is visible, and the decision button is last in the Tab order. A dialog that destroys
+  something has no default button and says no Enter; Esc is the safe way out. Enter confirms
+  dialogs that destroy nothing, and the password dialog, which names the act in exact values.
 
 ## Tokens (from the mockup's CSS; map to the app's theme tokens, never new hex values in widgets)
 
@@ -99,24 +102,35 @@ ours:
 3. **Locked**: the keeper (below), "Zafe is locked", password field, Unlock. On Windows and
    Linux the field is the sealed-store password; on macOS Touch ID with the field as
    fallback.
-4. **Home**: the hero vault card (deep teal gradient, the vault door art masked into the
-   right side, balance, fiat, signer dots, Receive on the card); "Needs you" as large cards
-   with a gold edge (proposer tile, amount, memo, recipient, expiry, progress dots, Review
-   payment); "Recent" as a short feed with "All activity".
+4. **Home** (replaced 2026-12-25): the vault itself, wall to wall. The door fills the scene on
+   deep teal; on it the balance, then **one thing that matters now** as a raised card, the rest
+   as one-line rows under it (the soonest first, at most three before **See all**), and recent
+   activity, New payment and Receive at the foot. A request says who asks, how much and by
+   when; a wait shows the time dial and Cancel for everyone; nothing to do says so. Wider
+   windows give the art and the margins, never the column (580 px).
+   `desk_home.dart`, `desk_scene.dart`, `desk_ask.dart`, `desk_waiting.dart`.
 5. **Activity**: day groups ("Today", "Earlier in December"), each row an icon tile, title,
    memo, the approvers' tiles and the amount with time. A segmented filter (All, Needs you,
    Sent, Received) and Export. No columns, no counts.
-6. **Review**: one centred document: proposer, the amount, fee; the full address in a well
-   with Copy; the message as a quote; approvals as signer tiles with checks; facts
-   (checked on this computer, change, expiry). Bottom bar: the approval note, Decline,
-   Approve and sign.
+6. **A payment** (replaced 2026-12-25): one document in every state, from request to sent. In
+   reading order: who asks, the amount, the full address in fives with "First payment to this
+   address" or "Paid 2 times" directly under it, one strip saying what happens next, the
+   message, the check, the history, the facts. All of that to the strip, and the buttons, fit
+   at 940x560 without scrolling. The time dial is the only thing larger than 40 px beside the
+   amount, once per page and only for time. What must be read before approving is counted: the
+   button says **See the rest** until it was on screen. A payment Zafe refuses stops vouching:
+   the amount and address go grey, the check and "paid before" go, the reason comes first.
+   Bottom bar: Cancel for everyone, Decline, Approve last.
+   `desk_payment.dart`, `desk_document.dart`.
 7. **Creating keys**: steps at the top, the key shards flying together at window scale over
    light rays that cover the window, members as chips with a pulse while waiting.
 8. **Scan**: a webcam dialog (live view, scanning frame, camera picker) with Paste link and
    Choose an image. Used for invites, recovery and payment requests.
-9. **New payment**: the composer described above.
-10. **Sent**: the coin slot art across the top of the window, the amount and recipient below,
-    Done.
+9. **New payment**: one page, address, amount, message. Before proposing it says when it goes
+   out and why (with the sum when only the sum is over the limit), what is held with it, the
+   fee and how many must approve. The button is **Propose and approve**.
+10. **Sent**: the coin slot art across the top of the window, "80.00 ZEC is on its way", who
+    approved, Done.
 11. **Receive**: a large QR with the logo in the centre, the full address, Copy address,
     Save QR image, Request an amount.
 12. **Signers**: the rule card ("2 of 3 approve each payment", Replace a lost device), seat
@@ -165,6 +179,11 @@ ours:
     phone** as a ZIP 321 QR, and Unlinked. Phone: Signers › Linked computer (none / linked),
     the link confirmation, the words check, and two Needs-you cards (a draft from your
     computer; a computer you didn't link).
+
+35. **Spending limit** (2026-12-25): the same document. The rule as a headline, what is
+    counted, How it's enforced as a dialog. A change shows old and new ("Limit 50 → 200 ZEC"),
+    says when it starts, and asks for approval with a button that names the direction.
+    `desk_limit.dart`.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.

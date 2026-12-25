@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -300,7 +301,15 @@ class DeskBarRow extends StatelessWidget {
             if (text != null) Expanded(child: text) else const Spacer(),
             if (actions.isNotEmpty) ...[
               const SizedBox(width: 12),
-              Flexible(flex: 2, child: buttons),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(
+                    0,
+                    box.maxWidth - (text == null ? 12 : 172 * scale),
+                  ),
+                ),
+                child: buttons,
+              ),
             ],
           ],
         );

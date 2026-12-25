@@ -208,7 +208,7 @@ class DeskFact extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flexible(
+          Expanded(
             flex: 2,
             child: Text(
               label,
@@ -284,6 +284,7 @@ class DeskHistory extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
+                  flex: 3,
                   child: Text(
                     step.title,
                     style: DesktopType.body.copyWith(color: d.ink),
@@ -291,7 +292,8 @@ class DeskHistory extends StatelessWidget {
                 ),
                 if (step.detail case final moment?) ...[
                   const SizedBox(width: 16),
-                  Flexible(
+                  Expanded(
+                    flex: 2,
                     child: Text(
                       moment,
                       textAlign: TextAlign.end,

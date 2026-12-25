@@ -8,6 +8,10 @@ import 'package:go_router/go_router.dart';
 import '../core/errors/sync_failure.dart';
 import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
+import '../features/home/server_trust.dart'
+    show clockTroubleProvider, hiddenActivityProvider;
+import '../features/signers/join_change_screen.dart' show notASignerYet;
+import '../providers/chain_clock_provider.dart';
 import '../features/home/sync_status_screen.dart' show currentSyncFailure;
 import '../core/theme/app_theme.dart';
 import '../features/vaults/vault_emblem.dart';
@@ -625,21 +629,34 @@ DeskSyncState deskSyncState(WidgetRef ref) {
   final failing =
       tor.failed ||
       (torLabel == null && failure != null && !failure.isTransient);
+  final trouble = ref.watch(clockTroubleProvider);
+  final hides = ref.watch(hiddenActivityProvider) != null;
+  final behind = ref.watch(chainClockProvider)?.behind ?? false;
+  var warns = failing;
   final String label;
   if (torLabel != null) {
     label = torLabel;
   } else if (failure != null) {
     label = failure.statusLabel;
+  } else if (trouble != null) {
+    label = trouble.label;
+    warns = true;
+  } else if (hides) {
+    label = 'Check server';
+    warns = true;
   } else if (vault.syncing) {
     label = vault.firstSync ? 'First sync...' : 'Syncing...';
+  } else if (behind) {
+    label = 'Server behind';
+    warns = true;
   } else if (vault.balance != null) {
-    label = 'Synced';
+    label = notASignerYet(ref) ? 'Connected' : 'Synced';
   } else {
     label = 'Connecting...';
   }
-  final tone = failing
+  final tone = warns
       ? SyncTone.warn
-      : label == 'Synced'
+      : label == 'Synced' || label == 'Connected'
       ? SyncTone.ok
       : SyncTone.busy;
   return DeskSyncState(label, tone, failing ? failure : null);

@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'safety_words.dart';
 
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../desktop/desk_rows.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -543,6 +546,8 @@ class _PeerWords extends StatelessWidget {
   }
 }
 
+const kWordsAgain = 'Signers may still ask for your safety words';
+
 class JoinWaitingCard extends ConsumerStatefulWidget {
   const JoinWaitingCard({super.key});
 
@@ -608,14 +613,18 @@ class _JoinWaitingCardState extends ConsumerState<JoinWaitingCard> {
             body:
                 'The balance shows here once the others approve and the money moves.',
           ),
-          const SizedBox(height: AppSpacing.md),
-          AppTappable(
-            onTap: () => context.push('/join-words'),
-            child: const InfoStrip(
-              'Signers may still ask for your safety words',
-              icon: AppIcons.users,
+          if (!isDesktopPlatform) const SizedBox(height: AppSpacing.md),
+          if (isDesktopPlatform)
+            DeskNextRow(
+              title: kWordsAgain,
+              icon: DeskIcons.signers,
+              onOpen: () => context.push('/join-words'),
+            )
+          else
+            AppTappable(
+              onTap: () => context.push('/join-words'),
+              child: const InfoStrip(kWordsAgain, icon: AppIcons.users),
             ),
-          ),
         ],
       ),
     };
@@ -629,6 +638,13 @@ class _SeatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.signers,
+        title: title,
+        lines: [?body],
+      );
+    }
     final card = context.colors.vaultCard;
     return Container(
       padding: const EdgeInsets.all(20),
@@ -682,6 +698,29 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
     if (!(ref.watch(joinPendingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
+    final title = _backedUp
+        ? 'Backup saved'
+        : 'Save your backup to finish joining';
+    final body = _backedUp
+        ? 'Telling the signers.'
+        : 'The signers can\'t approve before you have.';
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.lock,
+        title: title,
+        lines: [body],
+        actions: [
+          DeskActionButton(
+            label: _backedUp ? 'Finish' : 'Back up now',
+            doneLabel: 'Saved',
+            onPressed: _backUp,
+            onDone: () {
+              if (context.mounted) context.push('/joined');
+            },
+          ),
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: MobileSurfaceCard(
@@ -690,10 +729,8 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InfoStrip(
-              _backedUp ? 'Backup saved' : 'Save your backup to finish joining',
-              body: _backedUp
-                  ? 'Telling the signers.'
-                  : 'The signers can\'t approve before you have.',
+              title,
+              body: body,
               icon: _backedUp ? AppIcons.checkCircle : AppIcons.lock,
             ),
             const SizedBox(height: AppSpacing.s),

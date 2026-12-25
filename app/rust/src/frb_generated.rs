@@ -6899,6 +6899,7 @@ impl SseDecode for crate::api::vault_ops::PaymentQuote {
         let mut var_competesWith = <Vec<String>>::sse_decode(deserializer);
         let mut var_replaces = <Vec<String>>::sse_decode(deserializer);
         let mut var_cancelFirst = <Option<String>>::sse_decode(deserializer);
+        let mut var_changeZat = <Option<u64>>::sse_decode(deserializer);
         return crate::api::vault_ops::PaymentQuote {
             fee_zat: var_feeZat,
             sends_at_height: var_sendsAtHeight,
@@ -6907,6 +6908,7 @@ impl SseDecode for crate::api::vault_ops::PaymentQuote {
             competes_with: var_competesWith,
             replaces: var_replaces,
             cancel_first: var_cancelFirst,
+            change_zat: var_changeZat,
         };
     }
 }
@@ -9316,6 +9318,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PaymentQuote {
             self.competes_with.into_into_dart().into_dart(),
             self.replaces.into_into_dart().into_dart(),
             self.cancel_first.into_into_dart().into_dart(),
+            self.change_zat.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11641,6 +11644,7 @@ impl SseEncode for crate::api::vault_ops::PaymentQuote {
         <Vec<String>>::sse_encode(self.competes_with, serializer);
         <Vec<String>>::sse_encode(self.replaces, serializer);
         <Option<String>>::sse_encode(self.cancel_first, serializer);
+        <Option<u64>>::sse_encode(self.change_zat, serializer);
     }
 }
 

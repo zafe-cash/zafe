@@ -14,7 +14,7 @@ import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/vault_ops.dart' show PastKind;
 import 'desk_activity_parts.dart';
-import 'desk_home.dart' show DeskEmpty;
+import 'desk_ask.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
 

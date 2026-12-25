@@ -6947,8 +6947,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PaymentQuote dco_decode_payment_quote(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return PaymentQuote(
       feeZat: dco_decode_u_64(arr[0]),
       sendsAtHeight: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -6957,6 +6957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       competesWith: dco_decode_list_String(arr[4]),
       replaces: dco_decode_list_String(arr[5]),
       cancelFirst: dco_decode_opt_String(arr[6]),
+      changeZat: dco_decode_opt_box_autoadd_u_64(arr[7]),
     );
   }
 
@@ -9046,6 +9047,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_competesWith = sse_decode_list_String(deserializer);
     var var_replaces = sse_decode_list_String(deserializer);
     var var_cancelFirst = sse_decode_opt_String(deserializer);
+    var var_changeZat = sse_decode_opt_box_autoadd_u_64(deserializer);
     return PaymentQuote(
       feeZat: var_feeZat,
       sendsAtHeight: var_sendsAtHeight,
@@ -9054,6 +9056,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       competesWith: var_competesWith,
       replaces: var_replaces,
       cancelFirst: var_cancelFirst,
+      changeZat: var_changeZat,
     );
   }
 
@@ -11037,6 +11040,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.competesWith, serializer);
     sse_encode_list_String(self.replaces, serializer);
     sse_encode_opt_String(self.cancelFirst, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.changeZat, serializer);
   }
 
   @protected

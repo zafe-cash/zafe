@@ -238,34 +238,40 @@ class FollowMoveBody extends StatelessWidget {
   }
 }
 
+({String title, String body, bool warning})? relayMoveNews(WidgetRef ref) {
+  final view = ref.watch(relayMoveProvider);
+  final vault = ref.watch(vaultProvider);
+  final name = ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
+  if (view.twoMoves) {
+    return (
+      title: 'Two moves found',
+      body: 'Ask your group which server to use.',
+      warning: true,
+    );
+  }
+  final status = view.status;
+  if (status == null || !view.moving) return null;
+  return (
+    title: 'Moving $name to ${status.host}',
+    body: '${status.arrived.length} of ${status.members} moved',
+    warning: false,
+  );
+}
+
 class RelayMoveCard extends ConsumerWidget {
   const RelayMoveCard({super.key, this.gap = AppSpacing.md});
   final double gap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final view = ref.watch(relayMoveProvider);
-    final vault = ref.watch(vaultProvider);
-    final name =
-        ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
-    if (view.twoMoves) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: gap),
-        child: NoticeCard(
-          title: 'Two moves found',
-          body: 'Ask your group which server to use.',
-          onTap: () => context.push('/vault-server'),
-        ),
-      );
-    }
-    final status = view.status;
-    if (status == null || !view.moving) return const SizedBox.shrink();
+    final news = relayMoveNews(ref);
+    if (news == null) return const SizedBox.shrink();
     return Padding(
       padding: EdgeInsets.only(bottom: gap),
       child: NoticeCard(
-        title: 'Moving $name to ${status.host}',
-        body: '${status.arrived.length} of ${status.members} moved',
-        warning: false,
+        title: news.title,
+        body: news.body,
+        warning: news.warning,
         onTap: () => context.push('/vault-server'),
       ),
     );

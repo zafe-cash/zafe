@@ -11,10 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/security/desktop_secrets.dart'
-    show isDesktopPlatform, thisDevice;
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_home.dart';
-import '../../core/config/network_config.dart';
 import '../../core/feedback/app_haptics.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
@@ -362,8 +360,8 @@ class HomeView extends ConsumerWidget {
                           builder: (shown) => HomeBalanceCard(
                             totalZat: shown,
                             label: movedZat == null
-                                ? 'Vault balance'
-                                : 'At the new address',
+                                ? kVaultBalance
+                                : kAtNewAddress,
                             fiatText: vault.balance == null
                                 ? null
                                 : fiatText(
@@ -387,9 +385,7 @@ class HomeView extends ConsumerWidget {
                             expand: true,
                             onPressed: () => context.push('/receive'),
                             leading: const AppIcon(AppIcons.addNew, size: 20),
-                            child: const Text(
-                              'Receive your first $kZcashDefaultCurrencyTicker',
-                            ),
+                            child: const Text(kReceiveFirst),
                           )
                         else
                           Builder(
@@ -438,14 +434,7 @@ class HomeView extends ConsumerWidget {
                       ],
                       const SizedBox(height: AppSpacing.md),
                       if (offline) ...[
-                        AlertCard(
-                          'No connection',
-                          body: [
-                            if (syncedAt != null)
-                              'Shown as of ${momentOf(syncedAt)}.',
-                            'Nothing can be approved or cancelled.',
-                          ].join(' '),
-                        ),
+                        AlertCard(kNoConnection, body: offlineBody(syncedAt)),
                         const SizedBox(height: AppSpacing.md),
                       ],
                       if (!offline) const ServerTrustCards(),
@@ -457,7 +446,7 @@ class HomeView extends ConsumerWidget {
                           onTap: () =>
                               context.push('/signers/change/${change.id}'),
                           child: const InfoStrip(
-                            'No new payments until the vault has moved',
+                            kNoNewPayments,
                             icon: AppIcons.users,
                           ),
                         ),
@@ -525,10 +514,8 @@ class HomeView extends ConsumerWidget {
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
                         NoticeCard(
-                          title: 'Back up this vault',
-                          body:
-                              'It holds money, and your key lives only on '
-                              '$thisDevice',
+                          title: kBackUpTitle,
+                          body: backUpBody,
                           onTap: () => context.push('/export'),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -540,10 +527,8 @@ class HomeView extends ConsumerWidget {
                           ) >
                           0) ...[
                         const NoticeCard(
-                          title: 'Update Zafe',
-                          body:
-                              'Other signers use a newer version. Some vault activity '
-                              'only shows after you update.',
+                          title: kUpdateZafe,
+                          body: kUpdateZafeBody,
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],

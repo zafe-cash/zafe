@@ -3,6 +3,7 @@ import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
@@ -264,12 +265,24 @@ double? _approvalShare(PaymentPageInput input) {
   return clock.share(clock.heightAt(p.createdAt), by);
 }
 
-double? _waitShare(PaymentPageInput input) {
+double? waitShare(PaymentPageInput input) {
   final p = input.proposal;
   final clock = input.clock;
   final at = p.sendsAtHeight;
   if (clock == null || at == null) return null;
   return clock.share(clock.heightAt(p.createdAt), at);
+}
+
+String? onlyOneLine(PaymentPageInput input) {
+  final rivals = input.proposal.competesWith;
+  return rivals.isEmpty
+      ? null
+      : 'Only this or ${input.describe(rivals.first)} can go out.';
+}
+
+String? approveByLine(PaymentPageInput input) {
+  final by = input.day(input.proposal.approveByHeight);
+  return by.isEmpty ? null : 'Approve by $by.';
 }
 
 String _needs(rust.ProposalInfo p) {
@@ -298,7 +311,7 @@ String _againAfter(PaymentPageInput input, String cancelling) {
   final other = input.find(cancelling);
   final needsPhone =
       other != null && other.cancelSigners.length < other.threshold;
-  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s phone' : ''}. You can propose again once that confirms.';
+  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s $aDevice' : ''}. You can propose again once that confirms.';
 }
 
 PaymentPageModel _atOldAddress(PaymentPageInput input) {
@@ -322,7 +335,7 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
     ),
     rust.ProposalStage.approved => PaymentPageModel(
       title: 'Not sent yet',
-      nextTitle: 'Approved, but no phone has sent it yet',
+      nextTitle: 'Approved, but no $aDevice has sent it yet',
       nextBody:
           '$kPaysFromOldAddress Zafe sends it by itself while it is open.',
       icon: AppIcons.plane,
@@ -403,9 +416,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         for (final m in input.members)
           if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
       ];
-      final pair = p.competesWith.isEmpty
-          ? null
-          : 'Only this or ${input.describe(p.competesWith.first)} can go out.';
+      final pair = onlyOneLine(input);
       if (p.myVote == rust.MyVote.rejected) {
         final rest = input.others(undecided);
         return PaymentPageModel(
@@ -426,11 +437,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         );
       }
       if (p.myVote == rust.MyVote.none) {
-        final by = input.day(p.approveByHeight);
         return PaymentPageModel(
           title: 'Proposed',
           nextTitle: 'Not approved by you yet',
-          nextBody: by.isEmpty ? null : 'Approve by $by.',
+          nextBody: approveByLine(input),
           icon: AppIcons.warningCircle,
           buttons: [
             PageButton(
@@ -526,7 +536,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         title: 'Waiting',
         nextTitle: day.isEmpty ? 'Waiting to go out' : 'Goes out $day',
         nextBody: 'Any signer can cancel.',
-        ring: _waitShare(input) ?? 0,
+        ring: waitShare(input) ?? 0,
         alert: failed == null
             ? null
             : PageAlert.cancelNotSent(
@@ -550,10 +560,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Cancelling',
           nextTitle: p.threshold - p.cancelSigners.length > 1
-              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' phones'
+              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' ${aDevice}s'
               : rest.isEmpty || rest.length > 3
-              ? 'Waiting for another signer\'s phone'
-              : 'Waiting for ${possessiveOr(rest)} phone',
+              ? 'Waiting for another signer\'s $aDevice'
+              : 'Waiting for ${possessiveOr(rest)} $aDevice',
           nextBody:
               '${p.threshold - p.cancelSigners.length > 1 ? 'They sign by themselves' : 'It signs by itself'}${slow == null ? ', usually within 15 minutes' : ' once Zafe runs there. The cancel was asked ${dayOf(slow)}'}. ${_canStillGoOut(input)}',
           icon: AppIcons.renew,
@@ -598,7 +608,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         alert: p.nobodyAskedToCancel
             ? PageAlert(
                 'No signer has said they cancelled this',
-                'Their phone may not have reached the server yet. ${_ask(input, now: false)}'
+                'Their $aDevice may not have reached the server yet. ${_ask(input, now: false)}'
                     .trim(),
               )
             : null,
@@ -644,7 +654,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final day = input.day(p.expiryHeight);
       return PaymentPageModel(
         title: 'Ready to send',
-        nextTitle: 'Approved, but no phone has sent it yet',
+        nextTitle: 'Approved, but no $aDevice has sent it yet',
         nextBody: day.isEmpty
             ? 'Any signer can send it now.'
             : 'Any signer can send it now. After $day it can\'t go out.',
@@ -977,6 +987,41 @@ String? _firstLine(PaymentPageInput input, Set<String> newPayees) {
       : '${rows == all ? 'All $all' : '$rows of $all'} are first payments. Check them$call on a call.';
 }
 
+class PayeeLines {
+  const PayeeLines({required this.isNew, this.firstLine, this.paidBefore});
+
+  factory PayeeLines.of(PaymentPageInput input) {
+    final isNew = {
+      for (final payment in input.proposal.payments)
+        if (firstPaymentTo(payment.address, input.all, input.earlier))
+          payment.address,
+    };
+    return PayeeLines(
+      isNew: isNew,
+      firstLine: _firstLine(input, isNew),
+      paidBefore: _paidBeforeLine(input),
+    );
+  }
+
+  final Set<String> isNew;
+  final String? firstLine;
+  final String? paidBefore;
+}
+
+String? declineNote(PaymentPageInput input) {
+  final p = input.proposal;
+  final undecided = input.others([
+    for (final m in input.members)
+      if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
+  ]);
+  final myDeclineCloses = p.rejections.length + 1 >= p.rejectionThreshold;
+  return undecided.isEmpty || myDeclineCloses
+      ? null
+      : p.oneMemberCancels
+      ? 'Decline is your vote. ${undecided.length == 1 ? undecided.single : 'The others'} can still send it.'
+      : 'If you decline, ${joinOr(undecided)} can still approve it.';
+}
+
 RequestModel requestModel(
   PaymentPageInput input, {
   required rust.ReviewInfo? review,
@@ -994,21 +1039,8 @@ RequestModel requestModel(
       ? 'Waits before it goes out'
       : 'Waits until $day';
   final waitLine = waits && policy != null ? policyLine(policy) : null;
-  final newPayees = {
-    for (final payment in p.payments)
-      if (firstPaymentTo(payment.address, input.all, input.earlier))
-        payment.address,
-  };
-  final undecided = input.others([
-    for (final m in input.members)
-      if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
-  ]);
-  final myDeclineCloses = p.rejections.length + 1 >= p.rejectionThreshold;
-  final note = undecided.isEmpty || myDeclineCloses
-      ? null
-      : p.oneMemberCancels
-      ? 'Decline is your vote. ${undecided.length == 1 ? undecided.single : 'The others'} can still send it.'
-      : 'If you decline, ${joinOr(undecided)} can still approve it.';
+  final payees = PayeeLines.of(input);
+  final note = declineNote(input);
   RequestModel of(
     RequestKind kind, {
     String? pill,
@@ -1026,9 +1058,9 @@ RequestModel requestModel(
     note: kind == RequestKind.over || kind == RequestKind.dontApprove
         ? null
         : note,
-    newPayees: newPayees,
-    firstLine: _firstLine(input, newPayees),
-    paidBefore: _paidBeforeLine(input),
+    newPayees: payees.isNew,
+    firstLine: payees.firstLine,
+    paidBefore: payees.paidBefore,
   );
   if (isMoving) {
     return of(
@@ -1071,11 +1103,11 @@ RequestModel requestModel(
     case rust.RefusalReason.cantJudge || null:
       return of(
         RequestKind.cantCheck,
-        pill: 'This phone can\'t check it now',
+        pill: '$thisDeviceTitle can\'t check it now',
         opensStatus: review.detail == rust.RefusalDetail.clock,
         line: switch (review.detail) {
           rust.RefusalDetail.clock =>
-            'The Zcash server and this phone disagree on the time. Tap to see which is off.',
+            'The Zcash server and $thisDevice disagree on the time. $tapWord to see which is off.',
           rust.RefusalDetail.unknownMoney => 'It hasn\'t seen this money yet.',
           rust.RefusalDetail.newerFormat => 'Update Zafe.',
           rust.RefusalDetail.policyChanged =>

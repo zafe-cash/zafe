@@ -28,7 +28,7 @@ import '../home/rename_sheet.dart';
 import '../../core/widgets/line_icon.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
-import '../../desktop/desk_home.dart' show DeskAsk;
+import '../../desktop/desk_ask.dart' show DeskAsk;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 

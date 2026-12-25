@@ -12,25 +12,18 @@ class DeskSendMoment extends StatelessWidget {
     required this.phase,
     required this.title,
     required this.body,
-    this.amount,
     this.actions = const [],
   });
 
   final DeskSendPhase phase;
   final String title;
   final String body;
-  final String? amount;
   final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
-    final titleColor = switch (phase) {
-      DeskSendPhase.sent => d.okText,
-      DeskSendPhase.failed => d.destructiveText,
-      DeskSendPhase.sending => d.muted,
-    };
     return Material(
       color: d.window,
       child: Stack(
@@ -102,16 +95,9 @@ class DeskSendMoment extends StatelessWidget {
                     ),
                   Text(
                     title,
-                    style: DesktopType.bodyStrong.copyWith(color: titleColor),
+                    textAlign: TextAlign.center,
+                    style: DesktopType.wordsTitle.copyWith(color: d.ink),
                   ),
-                  if (amount != null) ...[
-                    const SizedBox(height: 10),
-                    Zec(
-                      amount: amount!,
-                      style: DesktopType.sentAmount,
-                      tickerStyle: DesktopType.sentTicker,
-                    ),
-                  ],
                   const SizedBox(height: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),

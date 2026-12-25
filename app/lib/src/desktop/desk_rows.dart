@@ -6,8 +6,6 @@ import 'desk_dial.dart';
 import 'desk_scene.dart' show deskIsShort;
 import 'desktop_kit.dart';
 
-const kDeskColumn = 580.0;
-
 class DeskNextCard extends StatelessWidget {
   const DeskNextCard({
     super.key,
@@ -103,6 +101,8 @@ class DeskNextCard extends StatelessWidget {
         ? SignerTile(keyHex: tileKey!, size: 40)
         : DeskIconSeat(icon, tone: tone);
     final open = onOpen;
+    final beside =
+        actions.length == 1 && MediaQuery.textScalerOf(context).scale(10) <= 13;
     return DeskHover(
       semanticsLabel: open == null
           ? null
@@ -132,14 +132,18 @@ class DeskNextCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
-                    crossAxisAlignment: share == null
+                    crossAxisAlignment:
+                        share == null && !beside && actions.isNotEmpty
                         ? CrossAxisAlignment.start
                         : CrossAxisAlignment.center,
                     children: [
                       lead,
                       const SizedBox(width: 16),
                       Expanded(child: words),
-                      if (open != null) ...[
+                      if (beside) ...[
+                        const SizedBox(width: 16),
+                        actions.single,
+                      ] else if (open != null) ...[
                         const SizedBox(width: 12),
                         DeskIcon(
                           DeskIcons.forward,
@@ -148,7 +152,7 @@ class DeskNextCard extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (actions.isNotEmpty) ...[
+                  if (actions.isNotEmpty && !beside) ...[
                     SizedBox(height: short ? 10 : 16),
                     Align(
                       alignment: Alignment.centerRight,
@@ -215,7 +219,10 @@ class DeskNextRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 42),
           padding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
           decoration: BoxDecoration(
-            color: hover && onOpen != null ? h.chipLine : h.chip,
+            color: Color.alphaBlend(
+              hover && onOpen != null ? h.chipLine : h.chip,
+              h.start.withValues(alpha: 0.86),
+            ),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(

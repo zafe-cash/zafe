@@ -4,15 +4,18 @@ import '../core/theme/app_theme.dart';
 import 'desk_onboarding.dart' show DeskRasterArt;
 import 'desktop_kit.dart';
 
+const kDeskColumn = 580.0;
 const kDeskShort = 640.0;
 
 bool deskIsShort(BuildContext context) =>
     MediaQuery.sizeOf(context).height < kDeskShort;
 
 class DeskVaultScene extends StatelessWidget {
-  const DeskVaultScene({super.key, required this.child});
+  const DeskVaultScene({super.key, required this.child, this.top, this.foot});
 
   final Widget child;
+  final Widget? top;
+  final Widget? foot;
 
   @override
   Widget build(BuildContext context) {
@@ -51,18 +54,44 @@ class DeskVaultScene extends StatelessWidget {
                 ),
               ),
               Positioned.fill(
-                child: CustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: short
-                          ? const EdgeInsets.fromLTRB(32, 26, 24, 22)
-                          : const EdgeInsets.fromLTRB(48, 42, 32, 32),
-                      sliver: SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: FocusTraversalGroup(child: child),
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: Padding(
+                        padding: short
+                            ? const EdgeInsets.fromLTRB(32, 20, 24, 20)
+                            : const EdgeInsets.fromLTRB(48, 42, 32, 32),
+                        child: FocusTraversalGroup(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: top == null ? 0 : (short ? 12 : 24),
+                                ),
+                                child: top,
+                              ),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: kDeskColumn,
+                                ),
+                                child: child,
+                              ),
+                              const SizedBox.shrink(),
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: foot == null ? 0 : (short ? 12 : 24),
+                                ),
+                                child: foot,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],

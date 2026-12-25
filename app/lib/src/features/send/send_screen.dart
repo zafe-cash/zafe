@@ -7,13 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../proposals/proposal_status.dart';
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/policy_provider.dart';
-import '../payments/payment_page.dart' show WaitPill;
+import '../payments/payment_acts.dart' show proposeAct;
+import '../payments/payment_page.dart'
+    show WaitPill, backAfterSent, kHeldWithIt, publicLine;
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
@@ -52,7 +53,11 @@ import 'recipients_csv.dart';
 import '../scan/qr_scan_screen.dart' show ScannedRecipient;
 import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
 import '../../providers/linked_computers_provider.dart' show linkDraftsProvider;
-import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../core/security/desktop_secrets.dart'
+    show aDevice, isDesktopPlatform;
+import '../../desktop/desk_dial.dart' show DeskTone;
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_payment.dart' show limitReason;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -82,6 +87,11 @@ class SendPrefill {
 }
 
 const kMaxRecipients = 50;
+const kAnyCanCancel = 'Any signer can cancel.';
+const kPayAfterChange = 'You can pay once the change of signers is done.';
+const kPaymentChanged = 'This payment changed';
+const kProposeAndApprove = 'Propose and approve';
+const kNoProposal = 'Couldn\'t create the proposal. Try again.';
 
 String zecDecimal(BigInt zat) {
   final whole = zat ~/ BigInt.from(100000000);
@@ -113,15 +123,34 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   final List<rust.PaymentInput> _added = [];
 
-  final _deskPropose_ = GlobalKey<_DeskProposeButtonState>();
+  Timer? _deskSoon;
+  String? _deskSettled;
 
-  void _deskRefresh() => setState(() {});
+  String get _deskKey => [
+    for (final p in _payments) '${p.address}|${p.amountZat}|${p.memo}',
+  ].join(';');
+
+  void _deskRefresh() {
+    setState(() {});
+    _deskSettle();
+  }
+
+  void _deskSettle() {
+    _deskSoon?.cancel();
+    if (!isDesktopPlatform || _deskKey == _deskSettled) return;
+    _deskSoon = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) setState(() => _deskSettled = _deskKey);
+    });
+  }
 
   bool get _paysPublicly => _check?.isPublic ?? false;
 
   String get _sentMemo => _paysPublicly ? '' : _memo;
 
-  void _deskSetMemo(String memo) => setState(() => _memo = memo);
+  void _deskSetMemo(String memo) {
+    _memo = memo;
+    _deskRefresh();
+  }
 
   @override
   void initState() {
@@ -150,6 +179,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   void dispose() {
     _reviewScroll.dispose();
     _quoteSoon?.cancel();
+    _deskSoon?.cancel();
     _cancelSoon?.cancel();
     _address.dispose();
     _addressFocus.dispose();
@@ -401,10 +431,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       final hasChanged = e.kind == ZafeErrorKind.quoteChanged;
       if (!hasChanged && e.blockingPayment == null) rethrow;
       _quoteFor = null;
-      if (isDesktopPlatform) rethrow;
       if (mounted) {
         setState(() => _shownBefore = hasChanged ? shown : null);
-        if (hasChanged) unawaited(_showWhatChanged(payments));
+        if (hasChanged && !isDesktopPlatform) {
+          unawaited(_showWhatChanged(payments));
+        }
       }
       throw const ActionCancelled();
     }
@@ -445,6 +476,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       ref,
       reason: 'Propose and approve this payment',
       action: 'Propose',
+      act: proposeAct(payments, shown, ref.read(chainClockProvider)),
     )) {
       throw const ActionCancelled();
     }
@@ -480,10 +512,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     _followVault();
     if (isDesktopPlatform) return _desk();
     if (notASignerYet(ref)) {
-      return const NotASignerYet(
-        title: 'New payment',
-        body: 'You can pay once the change of signers is done.',
-      );
+      return const NotASignerYet(title: 'New payment', body: kPayAfterChange);
     }
     final colors = context.colors;
     ref.watch(
@@ -751,11 +780,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            WaitPill(
-                              clock == null
-                                  ? 'Waits before it goes out'
-                                  : 'Waits until ${clock.day(waitsAt)}',
-                            ),
+                            WaitPill(_waitsUntil(clock, waitsAt)),
                             if (policy != null) ...[
                               const SizedBox(height: AppSpacing.xs),
                               PageNote(policyLine(policy)),
@@ -965,6 +990,55 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     return '${zecText(p.holdsZat)} is held for a payment of ${zecText(p.totalZat)} $state.$rest';
   }
 
+  rust.ProposalInfo? _known(String id) => ref.read(proposalsProvider).byId(id);
+
+  String _describe(String id) {
+    final other = _known(id);
+    if (other == null) return 'another payment';
+    final me = ref.read(vaultProvider).myKeyHex;
+    final owner = other.author == me
+        ? 'your'
+        : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
+    return ref.read(privacyModeProvider)
+        ? '$owner payment'
+        : '$owner ${zecText(other.totalZat)}';
+  }
+
+  (String, String) _cancelFirstWords(
+    String first,
+    List<rust.PaymentInput> payments,
+  ) {
+    final blocking = _known(first);
+    final same =
+        blocking != null &&
+        blocking.payments.any(
+          (x) => payments.any((y) => y.address == x.address),
+        );
+    final needsAnother =
+        blocking != null && blocking.cancelSigners.length < blocking.threshold;
+    return (
+      'Waiting for a cancel to confirm',
+      [
+        same
+            ? 'The payment being cancelled pays the same address.'
+            : 'The payment being cancelled holds this money.',
+        needsAnother
+            ? 'It needs another signer\'s $aDevice first.'
+            : 'That usually takes a minute or two.',
+        'You can propose this right after.',
+      ].join(' '),
+    );
+  }
+
+  String _waitsUntil(ChainClock? clock, int height) => clock == null
+      ? 'Waits before it goes out'
+      : 'Waits until ${clock.day(height)}';
+
+  (String, String) _rivalWords(String rival) => (
+    'Only one can go out',
+    'If ${_describe(rival)} goes out first, this one is dropped.',
+  );
+
   Widget _reviewStep() {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary!;
@@ -973,26 +1047,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final fee = _feeOf(payments);
     final clock = ref.watch(chainClockProvider);
     final policy = ref.watch(policyProvider).value?.now;
-    final proposals = ref.watch(proposalsProvider).items;
-    rust.ProposalInfo? known(String id) {
-      for (final p in proposals) {
-        if (p.id == id) return p;
-      }
-      return null;
-    }
-
-    String describe(String id) {
-      final other = known(id);
-      if (other == null) return 'another payment';
-      final me = ref.read(vaultProvider).myKeyHex;
-      final owner = other.author == me
-          ? 'your'
-          : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
-      return ref.read(privacyModeProvider)
-          ? '$owner payment'
-          : '$owner ${zecText(other.totalZat)}';
-    }
-
+    ref.watch(proposalsProvider);
     final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
     final amount = ZecAmount.fromZatoshi(total).receipt;
     final address = payments.first.address;
@@ -1007,7 +1062,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               : Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.s),
                   child: AlertCard(
-                    'This payment changed',
+                    kPaymentChanged,
                     body: quoteChanges(before, snap.data!, clock).join(' '),
                   ),
                 ),
@@ -1015,11 +1070,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       FutureBuilder<rust.PaymentQuote>(
         future: quoting,
         builder: (context, snap) => ActionButton(
-          label: 'Propose and approve',
+          label: kProposeAndApprove,
           afterSeen: true,
           busyLabel: 'Building transaction...',
           icon: AppIcons.plane,
-          errorFallback: 'Couldn\'t create the proposal. Try again.',
+          errorFallback: kNoProposal,
           enabled: snap.hasData && snap.data!.cancelFirst == null,
           onPressed: _propose,
         ),
@@ -1085,34 +1140,18 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             if (quote == null) return const SizedBox.shrink();
                             final first = quote.cancelFirst;
                             if (first != null) {
-                              final blocking = known(first);
-                              final same =
-                                  blocking != null &&
-                                  blocking.payments.any(
-                                    (x) => payments.any(
-                                      (y) => y.address == x.address,
-                                    ),
-                                  );
-                              final needsPhone =
-                                  blocking != null &&
-                                  blocking.cancelSigners.length <
-                                      blocking.threshold;
+                              final (title, body) = _cancelFirstWords(
+                                first,
+                                payments,
+                              );
                               return Padding(
                                 padding: const EdgeInsets.only(
                                   top: AppSpacing.s,
                                 ),
                                 child: AlertCard(
-                                  'Waiting for a cancel to confirm',
-                                  body: [
-                                    same
-                                        ? 'The payment being cancelled pays the same address.'
-                                        : 'The payment being cancelled holds this money.',
-                                    needsPhone
-                                        ? 'It needs another signer\'s phone first.'
-                                        : 'That usually takes a minute or two.',
-                                    'You can propose this right after.',
-                                  ].join(' '),
-                                  onTap: blocking == null
+                                  title,
+                                  body: body,
+                                  onTap: _known(first) == null
                                       ? null
                                       : () => context.push('/proposal/$first'),
                                 ),
@@ -1128,12 +1167,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                       top: AppSpacing.s,
                                     ),
                                     child: InfoStrip(
-                                      clock == null
-                                          ? 'Waits before it goes out'
-                                          : 'Waits until ${clock.day(at)}',
+                                      _waitsUntil(clock, at),
                                       body: [
                                         if (policy != null) policyLine(policy),
-                                        'Any signer can cancel.',
+                                        kAnyCanCancel,
                                       ].join(' '),
                                     ),
                                   ),
@@ -1145,9 +1182,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                     child: MustSee(
                                       what: quote.competesWith.first,
                                       child: InfoStrip(
-                                        'Only one can go out',
-                                        body:
-                                            'If ${describe(quote.competesWith.first)} goes out first, this one is dropped.',
+                                        _rivalWords(
+                                          quote.competesWith.first,
+                                        ).$1,
+                                        body: _rivalWords(
+                                          quote.competesWith.first,
+                                        ).$2,
                                         icon: AppIcons.warningCircle,
                                       ),
                                     ),

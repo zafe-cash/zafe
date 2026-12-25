@@ -614,6 +614,23 @@ class _CopyLinkState extends State<CopyLink> {
   }
 }
 
+class DeskCopyButton extends StatelessWidget {
+  const DeskCopyButton({super.key, required this.label, required this.text});
+
+  final String label;
+  final String Function() text;
+
+  @override
+  Widget build(BuildContext context) => DeskActionButton(
+    label: label,
+    kind: DeskButtonKind.secondary,
+    leading: DeskIcons.copy,
+    doneLabel: 'Copied',
+    resetAfterDone: true,
+    onPressed: () => Clipboard.setData(ClipboardData(text: text())),
+  );
+}
+
 class DeskActionButton extends StatefulWidget {
   const DeskActionButton({
     super.key,
@@ -628,8 +645,13 @@ class DeskActionButton extends StatefulWidget {
     this.errorFallback,
     this.alignStart = false,
     this.afterSeen = false,
+    this.resetAfterDone = false,
     this.leading,
+    this.ask,
   });
+
+  final Future<bool> Function()? ask;
+  final bool resetAfterDone;
 
   final String label;
   final Future<void> Function() onPressed;
@@ -651,12 +673,21 @@ class DeskActionButton extends StatefulWidget {
 class _DeskActionButtonState extends State<DeskActionButton> {
   bool _busy = false;
   bool _done = false;
+  bool _asking = false;
   String? _error;
 
   Future<void> _run() async {
-    if (_busy || _done) return;
+    if (_busy || _done || _asking) return;
     final gate = widget.afterSeen ? SeenGate.read(context) : null;
     if (gate != null && !gate.readyToCommit()) return gate.showRest();
+    if (widget.ask case final ask?) {
+      _asking = true;
+      try {
+        if (!await ask() || !mounted) return;
+      } finally {
+        _asking = false;
+      }
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -688,7 +719,9 @@ class _DeskActionButtonState extends State<DeskActionButton> {
       _done = true;
     });
     await Future<void>.delayed(ActionButton.doneHold);
-    if (mounted) widget.onDone?.call();
+    if (!mounted) return;
+    if (widget.resetAfterDone) setState(() => _done = false);
+    widget.onDone?.call();
   }
 
   @override
