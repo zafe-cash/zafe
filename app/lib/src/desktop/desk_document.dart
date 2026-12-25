@@ -139,8 +139,10 @@ class DeskNext extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.lifted = false,
+    this.below,
   });
 
+  final Widget? below;
   final String title;
   final String? body;
   final double? share;
@@ -191,6 +193,8 @@ class DeskNext extends StatelessWidget {
                       style: DesktopType.body.copyWith(color: d.inkSecondary),
                     ),
                   ),
+                if (below case final more?)
+                  Padding(padding: const EdgeInsets.only(top: 10), child: more),
                 if (trailing != null && under) ...[
                   const SizedBox(height: 10),
                   trailing!,

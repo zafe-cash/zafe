@@ -244,6 +244,10 @@ class PaymentPageBody extends ConsumerWidget {
           const SizedBox(height: AppSpacing.s),
           alert,
         ],
+        for (final warning in lookalikesWhileOpen(input)) ...[
+          const SizedBox(height: AppSpacing.s),
+          LookalikeCard(warning),
+        ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
           RecipientsCard.fromProposal(p.payments, inFull: asks),
@@ -440,6 +444,10 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             child: line(publicLine(p.payments.length)),
           ),
         ],
+        for (final warning in model.lookalikes) ...[
+          const SizedBox(height: AppSpacing.s),
+          LookalikeCard(warning),
+        ],
         if (payment != null &&
             p.payments.length == 1 &&
             payment.memo.isNotEmpty) ...[
@@ -456,6 +464,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             p.payments,
             inFull: true,
             newPayees: model.newPayees,
+            lookalikes: {for (final w in model.lookalikes) w.position},
           ),
         ],
         const SizedBox(height: AppSpacing.md),

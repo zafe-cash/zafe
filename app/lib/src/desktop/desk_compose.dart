@@ -36,11 +36,25 @@ extension _DeskCompose on _SendScreenState {
     final paid = _deskPaid();
     final typed = _address.text.trim();
     final proposals = ref.watch(proposalsProvider);
-    PayeeLines payeesOf(String address) => PayeeLines.to(
-      [address],
+    final checksTyped = check?.valid == true && !own;
+    final everyone = [
+      for (final x in _added) x.address,
+      if (checksTyped) typed,
+    ];
+    final checks = _checksOf(everyone);
+    final lookalikes = _lookalikes(everyone);
+    PayeeLines payeesOf(int position) => PayeeLines.to(
+      [everyone[position]],
       all: proposals.items,
       earlier: proposals.earlierPayments,
+      checks: checks.skip(position).take(1).toList(),
+      lookalikes: [
+        for (final w in lookalikes)
+          if (w.position == position) w,
+      ],
     );
+    List<LookalikeWarning> looksAt(int position) =>
+        payeesOf(position).lookalikes;
     final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
     final payments = _payments;
     final clock = ref.watch(chainClockProvider);
@@ -106,7 +120,7 @@ extension _DeskCompose on _SendScreenState {
                 _DeskAddedRow(
                   index: i + 1,
                   payment: _added[i],
-                  payees: payeesOf(_added[i].address),
+                  payees: payeesOf(i),
                   hide: hide,
                   onRemove: _busy ? null : () => _removeRecipient(i),
                 ),
@@ -174,7 +188,7 @@ extension _DeskCompose on _SendScreenState {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          DeskPayeeLine(payeesOf(typed)),
+                          DeskPayeeLine(payeesOf(_added.length)),
                           _DeskLine(
                             text: check!.isPublic ? publicLine(1) : 'Shielded',
                             color: check.isPublic ? d.muted : d.okText,
@@ -182,6 +196,7 @@ extension _DeskCompose on _SendScreenState {
                                 ? DeskIcons.eye
                                 : DeskIcons.shield,
                           ),
+                          DeskLookalikes(looksAt(_added.length)),
                         ],
                       )
                     : null,
@@ -530,6 +545,7 @@ class _DeskAddedRow extends StatelessWidget {
                         style: DesktopType.body.copyWith(color: d.muted),
                       ),
                     DeskPayeeLine(payees),
+                    DeskLookalikes(payees.lookalikes),
                   ],
                 ),
               ),

@@ -16,6 +16,7 @@ import '../payments/payment_acts.dart' show proposeAct;
 import '../payments/payment_page.dart'
     show WaitPill, backAfterSent, kHeldWithIt, publicLine;
 import '../payments/payment_page_model.dart';
+import '../payments/payee_words.dart';
 import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
@@ -45,6 +46,7 @@ import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
+import '../../rust/api/payees.dart' show PayeeCheck, PayeeStanding;
 import '../../rust/api/payments.dart' as rust;
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault_ops.dart' as rust;
@@ -58,7 +60,7 @@ import '../../core/security/desktop_secrets.dart'
     show aDevice, isDesktopPlatform;
 import '../../desktop/desk_dial.dart' show DeskTone;
 import '../../desktop/desk_document.dart';
-import '../../desktop/desk_payment.dart' show DeskPayeeLine;
+import '../../desktop/desk_payment.dart' show DeskLookalikes, DeskPayeeLine;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -400,6 +402,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   void _followVault() {
     ref.watch(vaultAddressProvider);
+    ref.watch(proposalsProvider.select((p) => p.payees));
     ref.listen(vaultProvider.select((v) => v.vaultKey), (_, _) {
       setState(() {
         _typedQuote = null;
@@ -409,9 +412,33 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     });
   }
 
+  List<PayeeCheck> _checksOf(List<String> addresses) =>
+      payeeChecks(ref.read(proposalsProvider).payees, addresses);
+
   bool _isOwn(String address) {
     final own = ref.read(vaultAddressProvider).value;
-    return own != null && own == address.trim();
+    if (own != null && own == address.trim()) return true;
+    final known = _checksOf([address]).firstOrNull?.known;
+    return known?.standing == PayeeStanding.ours;
+  }
+
+  List<LookalikeWarning> _lookalikes(List<String> addresses) =>
+      lookalikeWarnings(
+        _checksOf(addresses),
+        body: askBeforeProposing(),
+        describe: _describe,
+      );
+
+  String _describe(String id) {
+    final other = _known(id);
+    if (other == null) return 'another payment';
+    final me = ref.read(vaultProvider).myKeyHex;
+    final owner = other.author == me
+        ? 'your'
+        : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
+    return ref.read(privacyModeProvider)
+        ? '$owner payment'
+        : '$owner ${zecText(other.totalZat)}';
   }
 
   bool _proposing = false;
@@ -647,6 +674,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                         ),
                       ),
                     ),
+                  if (check?.valid == true && !own)
+                    for (final warning in _lookalikes([_address.text]))
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.s),
+                        child: LookalikeCard(warning),
+                      ),
                   if (!filled)
                     PaidBeforeList(
                       known: [
@@ -1023,18 +1056,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   rust.ProposalInfo? _known(String id) => ref.read(proposalsProvider).byId(id);
 
-  String _describe(String id) {
-    final other = _known(id);
-    if (other == null) return 'another payment';
-    final me = ref.read(vaultProvider).myKeyHex;
-    final owner = other.author == me
-        ? 'your'
-        : "${memberLabel(other.author, me: me, names: ref.read(signerNamesProvider))}'s";
-    return ref.read(privacyModeProvider)
-        ? '$owner payment'
-        : '$owner ${zecText(other.totalZat)}';
-  }
-
   (String, String) _cancelFirstWords(
     String first,
     List<rust.PaymentInput> payments,
@@ -1084,6 +1105,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final amount = ZecAmount.fromZatoshi(total).receipt;
     final address = payments.first.address;
     final batch = payments.length > 1;
+    final lookalikes = _lookalikes([for (final p in payments) p.address]);
     final before = _shownBefore;
     final buttons = <Widget>[
       if (before != null)
@@ -1157,11 +1179,19 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             ),
                           ),
                         ),
+                        for (final warning in lookalikes)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.s),
+                            child: LookalikeCard(warning),
+                          ),
                         if (batch) ...[
                           const SizedBox(height: AppSpacing.md),
                           RecipientsCard.fromInputs(
                             payments,
                             inFull: true,
+                            lookalikes: {
+                              for (final w in lookalikes) w.position,
+                            },
                             onRemove: _busy ? null : _removeRecipient,
                           ),
                         ],

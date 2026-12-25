@@ -129,10 +129,14 @@ impl TestChain {
 
     pub fn fund(&self, address: &str, amounts: &[u64]) {
         for amount in amounts {
-            let bytes = payment_from_outside(address, *amount);
-            self.set(|node| node.mempool.push(bytes));
+            self.stranger_pays(&[(address, *amount)]);
         }
         self.mine(1);
+    }
+
+    pub fn stranger_pays(&self, payees: &[(&str, u64)]) {
+        let bytes = payment_from_outside(payees);
+        self.set(|node| node.mempool.push(bytes));
     }
 }
 
@@ -156,11 +160,11 @@ fn down() -> ServerError {
     }
 }
 
-fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
+fn payment_from_outside(payees: &[(&str, u64)]) -> Vec<u8> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seeds = [91, 92].map(|number| MemberSeed::new([number; 64]));
-    let name = if address.starts_with("turegtest") {
+    let name = if payees[0].0.starts_with("turegtest") {
         "regtest"
     } else {
         "test"
@@ -177,14 +181,17 @@ fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
     txid[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
     let coins = [Coin {
         id: CoinId { txid, index: 0 },
-        value: amount + 10 * ZEC,
+        value: payees.iter().map(|(_, amount)| amount).sum::<u64>() + 10 * ZEC,
         height: 1,
     }];
-    let payees = [Payee {
-        address: address.to_owned(),
-        amount,
-        memo: None,
-    }];
+    let payees: Vec<Payee> = payees
+        .iter()
+        .map(|(address, amount)| Payee {
+            address: (*address).to_owned(),
+            amount: *amount,
+            memo: None,
+        })
+        .collect();
     let tip = Tip {
         height: START,
         time_secs: NOW,

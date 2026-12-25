@@ -6,11 +6,15 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
 import 'package:zafe/src/features/home/server_trust.dart';
+import 'package:zafe/src/features/payments/payment_widgets.dart'
+    show LookalikeEnds;
+import 'package:zafe/src/rust/api/payees.dart' show PayeeStanding;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
 import 'support/fakes.dart';
+import 'support/payees.dart';
 import 'support/payments.dart';
 
 final _hides = rust.ContactInfo(
@@ -231,4 +235,116 @@ void main() {
       if (onComputer) offLinux();
     }
   });
+
+  for (final (name, path, items) in [
+    (
+      'a request',
+      '/proposal/ask',
+      [
+        _to('ask', [poisoned]),
+      ],
+    ),
+    (
+      'a request to many',
+      '/proposal/ask',
+      [
+        _to('ask', [fullAddress, poisoned]),
+      ],
+    ),
+    (
+      'my open payment',
+      '/proposal/ask',
+      [
+        _to('ask', [poisoned], author: me),
+      ],
+    ),
+    (
+      'a waiting payment',
+      '/proposal/ask',
+      [
+        _to('ask', [poisoned], stage: rust.ProposalStage.waiting),
+      ],
+    ),
+    ('a new payment', '/send', <rust.ProposalInfo>[]),
+  ]) {
+    testWidgets('$name to a lookalike address warns on every device', (
+      tester,
+    ) async {
+      addTearDown(FakeApi.checks.clear);
+      for (final known in [
+        booked(fullAddress),
+        booked(fullAddress, standing: PayeeStanding.ours),
+        booked(fullAddress, standing: PayeeStanding.askedFor, payment: 'old'),
+      ]) {
+        FakeApi.checks[poisoned] = looksLike(
+          poisoned,
+          fullAddress,
+          known: known,
+        );
+        final phone = await _lookalikes(tester, path, items);
+        onLinux();
+        final computer = await _lookalikes(tester, path, items);
+        final linked = await _lookalikes(tester, path, items, isLinked: true);
+        offLinux();
+        expect(phone, hasLength(1), reason: '${known.standing}');
+        expect(computer, phone, reason: '${known.standing}');
+        if (path == '/send') expect(linked, phone);
+        expect(linked, hasLength(1));
+      }
+    });
+  }
+}
+
+rust.ProposalInfo _to(
+  String id,
+  List<String> addresses, {
+  String author = maya,
+  rust.ProposalStage stage = rust.ProposalStage.open,
+}) => pay(
+  id,
+  author: author,
+  stage: stage,
+  approvals: stage == rust.ProposalStage.waiting ? [maya, me] : [author],
+  payments: [
+    for (final address in addresses)
+      rust.PaymentInfo(address: address, amountZat: zat(5), memo: ''),
+  ],
+);
+
+Future<List<(String, String, String, String)>> _lookalikes(
+  WidgetTester tester,
+  String path,
+  List<rust.ProposalInfo> items, {
+  bool isLinked = false,
+}) async {
+  await pumpDesk(
+    tester,
+    path: path,
+    size: const Size(1200, 2600),
+    overrides: deskWith(
+      items: items,
+      vault: isLinked ? LinkedVaultState() : null,
+    ),
+  );
+  if (path == '/send') {
+    await tester.enterText(find.byType(EditableText).first, poisoned);
+    await settleDesk(tester);
+  }
+  final shown = [
+    for (final card in tester.widgetList<LookalikeEnds>(
+      find.byType(LookalikeEnds),
+    ))
+      (
+        card.warning.title,
+        card.warning.body,
+        card.warning.knownLabel,
+        card.warning.thisLabel,
+      ),
+  ];
+  for (final (title, body, _, _) in shown) {
+    expect(_says(title), isTrue);
+    expect(_says(body), isTrue);
+  }
+  await tester.pumpWidget(const SizedBox.shrink());
+  return shown;
 }

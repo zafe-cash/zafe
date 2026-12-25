@@ -8,9 +8,11 @@ import '../../core/security/desktop_secrets.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
+import '../../rust/api/payees.dart' show PayeeCheck, PayeeStanding;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../proposals/proposal_status.dart' show blocksIn;
 import 'unapproved_words.dart';
+import 'payee_words.dart';
 
 export '../../core/errors/zafe_error_copy.dart' show kCancelNotSent;
 
@@ -167,9 +169,11 @@ class PaymentPageInput {
     this.isServerDown = false,
     this.unapproved,
     this.hasLimit = false,
+    this.payees = const [],
   });
 
   final bool hasLimit;
+  final List<PayeeCheck> payees;
 
   final rust.UnapprovedSpendDetail? unapproved;
 
@@ -889,8 +893,11 @@ class RequestModel {
     this.newPayees = const {},
     this.firstLine,
     this.paidBefore,
+    this.lookalikes = const [],
     this.opensStatus = false,
   });
+
+  final List<LookalikeWarning> lookalikes;
 
   final bool opensStatus;
 
@@ -924,13 +931,12 @@ bool firstPaymentTo(
   if (earlier != null && !earlier.isKnown) return false;
   final before = earlier?.payments ?? const <rust.EarlierPayment>[];
   if (before.any((x) => x.address == address)) return false;
-  var sentAny = before.isNotEmpty;
-  for (final p in all) {
-    if (p.stage != rust.ProposalStage.sent) continue;
-    sentAny = true;
-    if (p.payments.any((x) => x.address == address)) return false;
+  final sent = all.where((p) => p.stage == rust.ProposalStage.sent);
+  final wanted = sent.where((p) => !p.sentAnyway);
+  if (wanted.any((p) => p.payments.any((x) => x.address == address))) {
+    return false;
   }
-  return sentAny;
+  return before.isNotEmpty || sent.isNotEmpty;
 }
 
 class PaidBefore {
@@ -945,13 +951,7 @@ class PaidBefore {
   final BigInt? last;
   final String memo;
 
-  String get line {
-    final day = last == null
-        ? ''
-        : dayOf(DateTime.fromMillisecondsSinceEpoch(last!.toInt() * 1000));
-    if (times == 1) return day.isEmpty ? 'Paid once' : 'Paid once, $day';
-    return day.isEmpty ? 'Paid $times times' : 'Paid $times times, last $day';
-  }
+  String get line => paidLine(times, last);
 }
 
 List<PaidBefore> paidBefore(
@@ -1002,12 +1002,33 @@ String? _paidBeforeLine(
   List<String> addresses,
   List<rust.ProposalInfo> all,
   rust.EarlierPayments? earlier,
+  List<PayeeCheck> checks,
 ) {
   if (addresses.length != 1) return null;
+  if (checks.elementAtOrNull(0)?.known case final known?
+      when known.standing == PayeeStanding.paid) {
+    return paidLine(known.times, known.lastPaidSecs);
+  }
   for (final known in paidBefore(all, earlier)) {
     if (known.address == addresses.single) return known.line;
   }
   return null;
+}
+
+List<LookalikeWarning> lookalikesWhileOpen(PaymentPageInput input) {
+  final p = input.proposal;
+  final canStop = switch (p.stage) {
+    rust.ProposalStage.open => p.oneMemberCancels || p.isMine,
+    rust.ProposalStage.waiting => p.oneMemberCancels,
+    rust.ProposalStage.approved => false,
+    _ => null,
+  };
+  if (canStop == null) return const [];
+  return lookalikeWarnings(
+    input.payees,
+    body: askWhileItWaits(canCancel: canStop),
+    describe: input.describe,
+  );
 }
 
 List<String> quoteChanges(
@@ -1080,37 +1101,72 @@ String? _firstLine(List<String> to, Set<String> newPayees, String? caller) {
 }
 
 class PayeeLines {
-  const PayeeLines({required this.isNew, this.firstLine, this.paidBefore});
+  const PayeeLines({
+    required this.isNew,
+    this.firstLine,
+    this.paidBefore,
+    this.lookalikes = const [],
+  });
 
-  factory PayeeLines.of(PaymentPageInput input) => PayeeLines.to(
-    [for (final x in input.proposal.payments) x.address],
-    all: input.all,
-    earlier: input.earlier,
-    caller: input.proposal.author == input.me
+  factory PayeeLines.of(PaymentPageInput input) {
+    final caller = input.proposal.author == input.me
         ? null
-        : input.who(input.proposal.author),
-  );
+        : input.who(input.proposal.author);
+    return PayeeLines.to(
+      [for (final x in input.proposal.payments) x.address],
+      all: input.all,
+      earlier: input.earlier,
+      caller: caller,
+      checks: input.payees,
+      lookalikes: lookalikeWarnings(
+        input.payees,
+        body: askBeforeApproving(caller),
+        describe: input.describe,
+      ),
+    );
+  }
 
   factory PayeeLines.to(
     List<String> addresses, {
     required List<rust.ProposalInfo> all,
     rust.EarlierPayments? earlier,
     String? caller,
+    List<PayeeCheck> checks = const [],
+    List<LookalikeWarning> lookalikes = const [],
   }) {
     final isNew = {
-      for (final address in addresses)
-        if (firstPaymentTo(address, all, earlier)) address,
+      for (final (i, address) in addresses.indexed)
+        if (checks.elementAtOrNull(i)?.known == null &&
+            firstPaymentTo(address, all, earlier))
+          address,
     };
     return PayeeLines(
       isNew: isNew,
-      firstLine: _firstLine(addresses, isNew, caller),
-      paidBefore: _paidBeforeLine(addresses, all, earlier),
+      firstLine: lookalikes.isNotEmpty && addresses.length == 1
+          ? null
+          : _firstLine(addresses, isNew, caller),
+      paidBefore: _paidBeforeLine(addresses, all, earlier, checks),
+      lookalikes: lookalikes,
+    );
+  }
+
+  factory PayeeLines.whileOpen(PaymentPageInput input) {
+    final asked = PayeeLines.of(input);
+    return PayeeLines(
+      isNew: asked.isNew,
+      firstLine: asked.firstLine,
+      paidBefore: asked.paidBefore,
+      lookalikes: lookalikesWhileOpen(input),
     );
   }
 
   final Set<String> isNew;
   final String? firstLine;
   final String? paidBefore;
+  final List<LookalikeWarning> lookalikes;
+
+  bool looksLikeAnother(int position) =>
+      lookalikes.any((w) => w.position == position);
 }
 
 String? declineNote(PaymentPageInput input) {
@@ -1181,6 +1237,7 @@ RequestModel requestModel(
         : shortNote,
     newPayees: payees.isNew,
     firstLine: payees.firstLine,
+    lookalikes: payees.lookalikes,
     paidBefore: payees.paidBefore,
   );
   if (isMoving) {

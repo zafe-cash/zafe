@@ -14,6 +14,8 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/app_icon.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/home/server_trust.dart';
+import '../features/payments/payee_words.dart';
+import '../features/payments/payment_widgets.dart' show LookalikeEnds;
 import '../features/payments/payment_page.dart';
 import '../features/payments/payment_page_model.dart';
 import '../features/proposals/past_words.dart';
@@ -215,7 +217,9 @@ class DeskPaymentPage extends ConsumerWidget {
           ),
           _Payees(
             input: input,
-            payees: isLive ? PayeeLines.of(input) : const PayeeLines(isNew: {}),
+            payees: isLive
+                ? PayeeLines.whileOpen(input)
+                : const PayeeLines(isNew: {}),
             isPublic: checked?.isPublic,
             isMuted: model.struck,
           ),
@@ -479,7 +483,12 @@ class _Payees extends ConsumerWidget {
                       x.memo,
                       style: DesktopType.body.copyWith(color: d.ink),
                     ),
-                  if (many) DeskPayeeLine.among(payees, address: x.address),
+                  if (many)
+                    DeskPayeeLine.among(
+                      payees,
+                      address: x.address,
+                      position: i,
+                    ),
                   if (!many && !isMuted) DeskPayeeLine(payees),
                   if (!many && public)
                     Text(
@@ -489,6 +498,7 @@ class _Payees extends ConsumerWidget {
                 ],
               ),
             ),
+          DeskLookalikes(payees.lookalikes),
         ],
       ),
     );
@@ -698,14 +708,41 @@ class DeskTxId extends StatelessWidget {
   );
 }
 
+class DeskLookalikes extends StatelessWidget {
+  const DeskLookalikes(this.warnings, {super.key});
+
+  final List<LookalikeWarning> warnings;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final warning in warnings)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: DeskNext(
+            warning.title,
+            body: warning.body,
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+            below: LookalikeEnds(warning),
+          ),
+        ),
+    ],
+  );
+}
+
 class DeskPayeeLine extends StatelessWidget {
-  const DeskPayeeLine(this.payees, {super.key}) : address = null;
+  const DeskPayeeLine(this.payees, {super.key}) : address = null, position = 0;
 
   const DeskPayeeLine.among(
     this.payees, {
     super.key,
     required String this.address,
+    required this.position,
   });
+
+  final int position;
 
   final PayeeLines payees;
   final String? address;
@@ -714,9 +751,10 @@ class DeskPayeeLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     if (address case final one?) {
-      return payees.isNew.contains(one)
+      final isLike = payees.looksLikeAnother(position);
+      return isLike || payees.isNew.contains(one)
           ? Text(
-              kFirstPayment,
+              isLike ? kLooksLikeAnother : kFirstPayment,
               style: DesktopType.bodyStrong.copyWith(color: d.goldText),
             )
           : const SizedBox.shrink();

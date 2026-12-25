@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show EditableText;
 import 'package:zafe/src/providers/vault_provider.dart' show VaultState;
 import 'package:zafe/src/rust/api/members.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -7,6 +8,7 @@ import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import '../../test/support/desk_change.dart';
 import '../../test/support/desk_states.dart';
 import '../../test/support/fakes.dart';
+import '../../test/support/payees.dart';
 import '../../test/support/payments.dart';
 import '../../test/support/setup.dart';
 import 'desk_kit.dart';
@@ -71,6 +73,32 @@ List<Override> Function() _trust({
             )
           : null,
     );
+
+rust.ProposalInfo _payTo(
+  String id,
+  List<String> addresses, {
+  rust.ProposalStage stage = rust.ProposalStage.open,
+}) => pay(
+  id,
+  stage: stage,
+  approvals: stage == rust.ProposalStage.waiting ? [maya, me] : [maya],
+  payments: [
+    for (final address in addresses)
+      rust.PaymentInfo(address: address, amountZat: zat(5), memo: ''),
+  ],
+);
+
+List<Override> Function() _lookalike(
+  List<rust.ProposalInfo> items, {
+  VaultState? vault,
+}) => () {
+  FakeApi.checks[poisoned] = looksLike(
+    poisoned,
+    fullAddress,
+    known: booked(fullAddress),
+  );
+  return deskWith(items: items, vault: vault);
+};
 
 void main() {
   testWidgets('computer: states shared with the phone', (tester) async {
@@ -178,6 +206,44 @@ void main() {
         '19-linked-hidden',
         _trust(hides: true, vault: LinkedVaultState()),
       ),
+      for (final (name, items) in [
+        (
+          'request',
+          [
+            _payTo('ask', [poisoned]),
+          ],
+        ),
+        (
+          'batch',
+          [
+            _payTo('ask', [fullAddress, poisoned]),
+          ],
+        ),
+        (
+          'waiting',
+          [
+            _payTo('ask', [poisoned], stage: rust.ProposalStage.waiting),
+          ],
+        ),
+      ])
+        DeskShot(
+          '20-lookalike-$name',
+          _lookalike(items),
+          path: '/proposal/ask',
+        ),
+      DeskShot(
+        '20-lookalike-new',
+        _lookalike(const []),
+        path: '/send',
+        act: (t) => t.enterText(find.byType(EditableText).first, poisoned),
+      ),
+      DeskShot(
+        '20-lookalike-linked',
+        _lookalike(const [], vault: LinkedVaultState()),
+        path: '/send',
+        act: (t) => t.enterText(find.byType(EditableText).first, poisoned),
+      ),
     ]);
+    FakeApi.checks.clear();
   });
 }

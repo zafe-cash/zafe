@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'payees.dart';
 import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
@@ -32,6 +33,14 @@ Future<Balance> vaultBalance({
 
 Future<LastSeen?> lastSeen({required VaultSource source}) =>
     RustLib.instance.api.crateApiVaultOpsLastSeen(source: source);
+
+Future<PayeeBook> payeeBook({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsPayeeBook(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
 Future<List<ProposalInfo>> listProposals({
   required VaultSource source,
@@ -483,6 +492,7 @@ class LastSeen {
   final List<ReceivedInfo> received;
   final PolicyInfo policy;
   final SentBefore sentBefore;
+  final PayeeBook payees;
 
   const LastSeen({
     this.atSecs,
@@ -491,6 +501,7 @@ class LastSeen {
     required this.received,
     required this.policy,
     required this.sentBefore,
+    required this.payees,
   });
 
   @override
@@ -500,7 +511,8 @@ class LastSeen {
       proposals.hashCode ^
       received.hashCode ^
       policy.hashCode ^
-      sentBefore.hashCode;
+      sentBefore.hashCode ^
+      payees.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -512,7 +524,8 @@ class LastSeen {
           proposals == other.proposals &&
           received == other.received &&
           policy == other.policy &&
-          sentBefore == other.sentBefore;
+          sentBefore == other.sentBefore &&
+          payees == other.payees;
 }
 
 enum MyVote { none, approved, rejected }

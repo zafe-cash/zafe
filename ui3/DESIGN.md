@@ -185,8 +185,9 @@ Details.
 |---|---|
 | "Maya asks to send" | `P.author`; name elsewhere |
 | Amount, payee, memo | `P.total_zat`, `P.payments[0]` |
-| Whole address in groups + "First payment to this address" | app: no `Sent` entry in `list_proposals` pays this address. Hidden when this phone has no `Sent` entry at all (a new signer) |
+| Whole address in groups + "First payment to this address" | app: no `Sent` entry in `list_proposals` pays this payee (`check_payees`: the same receiver in another encoding counts as paid), `sent_anyway` aside. Hidden when this phone has no `Sent` entry at all (a new signer) |
 | "Paid 6 times, last Fri, Dec 18" when it isn't the first and there is one recipient | app: as "Paid before", exactly this address |
+| Alert card "Looks like an address paid before, but it's a different one", both addresses' ends with what differs underlined, and who to call. Replaces the first-payment line; also on compose, Review and the page of an open or waiting payment. Never blocks | `check_payees` (`spec.md` "Lookalike addresses"); words in `payee_words.dart` |
 | Pill "Waits until Thu, Dec 24" / "Over 50 ZEC in 7 days." | `R.waits`, `day(P.sends_at_height)`; `Pol.now` |
 | "Checked on this phone" | `R.verified` |
 | Details: fee, change, public payee | `R.fee_zat`, `R.change_zat`, `R.is_public` |

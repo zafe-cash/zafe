@@ -36,6 +36,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (`facts_from_copy`).
 - [x] Built 2026-12-25 (phone and desktop). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
+- [x] Lookalike addresses (2026-12-25): rule in `zafe_core::payees`, warning on compose, Review, the request and
+      open payments, on the phone and the computer; spec "Lookalike addresses".
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
       transactions. Read in pages by height instead of one answer.

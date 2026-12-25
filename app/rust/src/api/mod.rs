@@ -8,6 +8,7 @@ pub mod linked;
 pub mod members;
 pub mod names;
 pub mod old_vault;
+pub mod payees;
 pub mod payments;
 pub mod price;
 pub mod qr;

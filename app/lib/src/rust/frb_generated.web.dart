@@ -16,6 +16,7 @@ import 'api/linked.dart';
 import 'api/members.dart';
 import 'api/names.dart';
 import 'api/old_vault.dart';
+import 'api/payees.dart';
 import 'api/payments.dart';
 import 'api/price.dart';
 import 'api/qr.dart';
@@ -55,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck dco_decode_address_check(dynamic raw);
 
   @protected
+  AddressPiece dco_decode_address_piece(dynamic raw);
+
+  @protected
   AppliedUpdate dco_decode_applied_update(dynamic raw);
 
   @protected
@@ -67,7 +71,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Balance dco_decode_balance(dynamic raw);
 
   @protected
+  BookedPayee dco_decode_booked_payee(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  BookedPayee dco_decode_box_autoadd_booked_payee(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -85,7 +95,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkHello dco_decode_box_autoadd_link_hello(dynamic raw);
 
   @protected
+  LookalikeInfo dco_decode_box_autoadd_lookalike_info(dynamic raw);
+
+  @protected
   OldVaultFacts dco_decode_box_autoadd_old_vault_facts(dynamic raw);
+
+  @protected
+  PayeeBook dco_decode_box_autoadd_payee_book(dynamic raw);
 
   @protected
   PaymentQuote dco_decode_box_autoadd_payment_quote(dynamic raw);
@@ -226,6 +242,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AddressPiece> dco_decode_list_address_piece(dynamic raw);
+
+  @protected
+  List<BookedPayee> dco_decode_list_booked_payee(dynamic raw);
+
+  @protected
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
 
   @protected
@@ -257,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PastPayment> dco_decode_list_past_payment(dynamic raw);
+
+  @protected
+  List<PayeeCheck> dco_decode_list_payee_check(dynamic raw);
 
   @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
@@ -312,6 +337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UnloggedSpend> dco_decode_list_unlogged_spend(dynamic raw);
 
   @protected
+  LookalikeInfo dco_decode_lookalike_info(dynamic raw);
+
+  @protected
   MemberChangeAction dco_decode_member_change_action(dynamic raw);
 
   @protected
@@ -348,6 +376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  BookedPayee? dco_decode_opt_box_autoadd_booked_payee(dynamic raw);
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
@@ -361,6 +392,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? dco_decode_opt_box_autoadd_link_hello(dynamic raw);
+
+  @protected
+  LookalikeInfo? dco_decode_opt_box_autoadd_lookalike_info(dynamic raw);
 
   @protected
   OldVaultFacts? dco_decode_opt_box_autoadd_old_vault_facts(dynamic raw);
@@ -409,6 +443,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PastPayment dco_decode_past_payment(dynamic raw);
+
+  @protected
+  PayeeBook dco_decode_payee_book(dynamic raw);
+
+  @protected
+  PayeeCheck dco_decode_payee_check(dynamic raw);
+
+  @protected
+  PayeeStanding dco_decode_payee_standing(dynamic raw);
 
   @protected
   PaymentInfo dco_decode_payment_info(dynamic raw);
@@ -605,6 +648,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck sse_decode_address_check(SseDeserializer deserializer);
 
   @protected
+  AddressPiece sse_decode_address_piece(SseDeserializer deserializer);
+
+  @protected
   AppliedUpdate sse_decode_applied_update(SseDeserializer deserializer);
 
   @protected
@@ -617,7 +663,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Balance sse_decode_balance(SseDeserializer deserializer);
 
   @protected
+  BookedPayee sse_decode_booked_payee(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  BookedPayee sse_decode_box_autoadd_booked_payee(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -637,9 +689,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkHello sse_decode_box_autoadd_link_hello(SseDeserializer deserializer);
 
   @protected
+  LookalikeInfo sse_decode_box_autoadd_lookalike_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OldVaultFacts sse_decode_box_autoadd_old_vault_facts(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PayeeBook sse_decode_box_autoadd_payee_book(SseDeserializer deserializer);
 
   @protected
   PaymentQuote sse_decode_box_autoadd_payment_quote(
@@ -794,6 +854,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AddressPiece> sse_decode_list_address_piece(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BookedPayee> sse_decode_list_booked_payee(SseDeserializer deserializer);
+
+  @protected
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
     SseDeserializer deserializer,
   );
@@ -837,6 +905,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PastPayment> sse_decode_list_past_payment(SseDeserializer deserializer);
+
+  @protected
+  List<PayeeCheck> sse_decode_list_payee_check(SseDeserializer deserializer);
 
   @protected
   List<PaymentInfo> sse_decode_list_payment_info(SseDeserializer deserializer);
@@ -914,6 +985,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LookalikeInfo sse_decode_lookalike_info(SseDeserializer deserializer);
+
+  @protected
   MemberChangeAction sse_decode_member_change_action(
     SseDeserializer deserializer,
   );
@@ -964,6 +1038,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  BookedPayee? sse_decode_opt_box_autoadd_booked_payee(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
@@ -981,6 +1060,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkHello? sse_decode_opt_box_autoadd_link_hello(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LookalikeInfo? sse_decode_opt_box_autoadd_lookalike_info(
     SseDeserializer deserializer,
   );
 
@@ -1051,6 +1135,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PastPayment sse_decode_past_payment(SseDeserializer deserializer);
+
+  @protected
+  PayeeBook sse_decode_payee_book(SseDeserializer deserializer);
+
+  @protected
+  PayeeCheck sse_decode_payee_check(SseDeserializer deserializer);
+
+  @protected
+  PayeeStanding sse_decode_payee_standing(SseDeserializer deserializer);
 
   @protected
   PaymentInfo sse_decode_payment_info(SseDeserializer deserializer);
@@ -1263,6 +1356,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_address_check(AddressCheck self, SseSerializer serializer);
 
   @protected
+  void sse_encode_address_piece(AddressPiece self, SseSerializer serializer);
+
+  @protected
   void sse_encode_applied_update(AppliedUpdate self, SseSerializer serializer);
 
   @protected
@@ -1275,7 +1371,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_balance(Balance self, SseSerializer serializer);
 
   @protected
+  void sse_encode_booked_payee(BookedPayee self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_booked_payee(
+    BookedPayee self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
@@ -1305,8 +1410,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_lookalike_info(
+    LookalikeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_old_vault_facts(
     OldVaultFacts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_payee_book(
+    PayeeBook self,
     SseSerializer serializer,
   );
 
@@ -1512,6 +1629,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_address_piece(
+    List<AddressPiece> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_booked_payee(
+    List<BookedPayee> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_desktop_store_entry(
     List<DesktopStoreEntry> self,
     SseSerializer serializer,
@@ -1571,6 +1700,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_past_payment(
     List<PastPayment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_payee_check(
+    List<PayeeCheck> self,
     SseSerializer serializer,
   );
 
@@ -1674,6 +1809,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_lookalike_info(LookalikeInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_member_change_action(
     MemberChangeAction self,
     SseSerializer serializer,
@@ -1734,6 +1872,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_booked_payee(
+    BookedPayee? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
@@ -1757,6 +1901,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_link_hello(
     LinkHello? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_lookalike_info(
+    LookalikeInfo? self,
     SseSerializer serializer,
   );
 
@@ -1843,6 +1993,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_past_payment(PastPayment self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_payee_book(PayeeBook self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_payee_check(PayeeCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_payee_standing(PayeeStanding self, SseSerializer serializer);
 
   @protected
   void sse_encode_payment_info(PaymentInfo self, SseSerializer serializer);

@@ -46,6 +46,7 @@ import 'package:zafe/src/rust/api/payments.dart' as rust;
 import 'package:zafe/src/rust/api/relay_move.dart' as move_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/api/vault_log.dart' as rust;
+import 'package:zafe/src/rust/api/payees.dart' show PayeeBook;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -225,6 +226,12 @@ class _Api extends FakeApi {
   );
 
   @override
+  Future<PayeeBook> crateApiVaultOpsPayeeBook({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => const PayeeBook(known: []);
+
+  @override
   Future<rust.EarlierPayments> crateApiVaultOpsPaymentsBeforeMemberChanges({
     required rust.VaultSource source,
     required String lightwalletdUrl,
@@ -289,6 +296,7 @@ class _Api extends FakeApi {
   }) async => !relayDown
       ? null
       : rust.LastSeen(
+          payees: const PayeeBook(known: []),
           balance: rust.Balance(
             height: tipHeight,
             tipTimeSecs: secs(now),

@@ -8,6 +8,7 @@ import Shot from '../../components/Shot.astro';
   <ol class="doc-steps">
     <li>Open the request from <strong>Needs you</strong> on Home, or from the notification.</li>
     <li>Read the amount, the recipient and the message. Tap the address to see all of it. “First payment to this address” means the vault hasn’t paid it before: check the address on a call with whoever asked. In a payment to several people, each new one is marked “First payment”. Otherwise the page says how often and when it last did.</li>
+    <li>If a warning says the address looks like another one, stop. See <a href="#lookalikes">Addresses that look alike</a>.</li>
     <li>Wait for <strong>Checked on this phone</strong>. You can’t approve until the check is done.</li>
     <li>Tap <strong>Approve</strong> and unlock. The button says <strong>Approve and send</strong> when yours is the last approval needed, and the payment goes out right away. If it says <strong>See the rest</strong>, a payee, part of the address or a warning is still below: tap it or scroll, then approve.</li>
   </ol>
@@ -46,6 +47,21 @@ import Shot from '../../components/Shot.astro';
   <p>
     Tap <strong>Checked on this phone</strong> to see this list in the app. Your phone also refuses a payment
     over the spending limit that doesn’t have the wait.
+  </p>
+
+  <h2 id="lookalikes">Addresses that look alike</h2>
+  <p>
+    Thieves make an address whose first and last characters match one you have paid, and hope someone
+    copies the wrong one. Zafe compares each new address with those the vault has paid, the vault’s own
+    addresses and those in its other payments. If 6 or more of the first 6 and last 6 characters are the
+    same, it shows both and underlines what differs. The part that every address of a kind starts with, such as
+    <code>u1</code>, doesn’t count.
+  </p>
+  <p>
+    Call the person being paid and compare the underlined part. Don’t take the address from an earlier message
+    or list. Zafe doesn’t block the payment: in a vault that has paid 100 addresses, about 1 honest new
+    address in 14,000 looks alike by chance. No warning doesn’t mean the address is right, so check
+    every first payment on a call.
   </p>
 
   <h2>If it goes wrong</h2>

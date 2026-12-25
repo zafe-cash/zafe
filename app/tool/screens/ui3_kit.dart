@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
@@ -176,8 +177,12 @@ class FakeProposals extends ProposalsNotifier {
   final Set<String> backedUp;
 
   @override
-  ProposalsState build() =>
-      ProposalsState(items: items, loaded: true, backedUp: backedUp);
+  ProposalsState build() => ProposalsState(
+    items: items,
+    loaded: true,
+    backedUp: backedUp,
+    payees: const payees_api.PayeeBook(known: []),
+  );
 
   @override
   Future<void> refresh() async {}
@@ -221,6 +226,18 @@ class FakeSpends extends UnapprovedSpendsNotifier {
 }
 
 class FakeApi implements RustLibApi {
+  static final checks = <String, payees_api.PayeeCheck>{};
+
+  @override
+  List<payees_api.PayeeCheck> crateApiPayeesCheckPayees({
+    required String networkName,
+    required payees_api.PayeeBook book,
+    required List<String> addresses,
+  }) => [
+    for (final address in addresses)
+      checks[address] ?? const payees_api.PayeeCheck(),
+  ];
+
   @override
   int? crateApiVaultNu7ActivationHeight({required String network}) => null;
 
@@ -232,6 +249,22 @@ class FakeApi implements RustLibApi {
 
   @override
   int crateApiPaymentsMemoLength({required String memo}) => memo.length;
+
+  @override
+  bool crateApiLinkIsLinkCode({required String text}) => false;
+
+  @override
+  Future<rust.PaymentQuote> crateApiVaultOpsQuotePayment({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+    required List<rust.PaymentInput> payments,
+  }) async => rust.PaymentQuote(
+    feeZat: BigInt.from(10000),
+    approveByHeight: tipHeight + 7 * 3456,
+    countedZat: BigInt.zero,
+    competesWith: const [],
+    replaces: const [],
+  );
 
   @override
   payments_api.AddressCheck crateApiPaymentsCheckAddress({

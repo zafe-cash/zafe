@@ -366,7 +366,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   PaymentPageInput _input(rust.ProposalInfo p, {rust.PaymentQuote? quote}) =>
-      paymentInputOf(ref, p, quote: quote, cancelFailed: _cancelFailed);
+      paymentInputOf(
+        ref,
+        p,
+        quote: quote,
+        cancelFailed: _cancelFailed,
+        checksPayees: true,
+      );
 
   bool _isRequest(
     rust.ProposalInfo p, {

@@ -492,6 +492,13 @@ async fn a_computer_sees_what_its_phone_sees_and_sends_nothing() {
         .await
         .expect("its own copies are enough to show the vault again");
     assert_eq!(copied.balance.total, seen.balance.total);
+    let phone = world.phones[0]
+        .at(async |desk| Overview::of(desk))
+        .await
+        .unwrap();
+    assert!(phone.payees.known.len() > 1);
+    assert_eq!(seen.payees, phone.payees);
+    assert_eq!(copied.payees, phone.payees);
 }
 
 #[tokio::test]

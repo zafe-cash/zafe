@@ -492,6 +492,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "vault_balance",
         "last_seen",
         "list_proposals",
+        "payee_book",
         "received_payments",
         "unapproved_spends",
         "tx_chain_facts",
