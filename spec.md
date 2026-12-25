@@ -123,6 +123,35 @@ and a transparent receiver is paid in public, because Zafe can't pay Sapling, an
 
 A declined payment that someone already approved can still be sent until it expires. The app says so.
 
+### Lookalike addresses
+
+Thieves make an address whose start and end match one the victim has paid, because people compare only
+those. Each app checks for this itself, from its copy of the log. Nothing is looked up or sent anywhere.
+
+- **The rule.** Leave out the beginning every address of a kind shares (`t1`, or everything up to the last
+  `1` of a unified address). Compare the first 6 and the last 6 characters left, place by place. If 6 or more
+  of those 12 are the same and the two pay different receivers, the app warns.
+- **One payee** is the receiver the vault would pay: the shielded one if there is one, else the transparent
+  one. The same receiver in another encoding is the same payee. An address that only carries a known
+  receiver beside another one is a different payee, because the money would go to the other.
+- **Compared with**: payees this vault paid, its own addresses past and present, payees in its other
+  payments, and the recipients above it in the same payment.
+- **Known** means that a payment of this vault to that payee was approved, still wanted (not declined, taken back
+  or cancelled) and mined. A known payee never gets the warning.
+- **What a transaction from outside pays is never read as an address book**, so nobody can plant an address
+  by sending the vault money, not even with an output to that address in the same transaction. A signer can
+  add an address by proposing a payment to it. It isn't known then, and the warning names that payment.
+- The warning never blocks and adds no button. It is on the page where the payee is entered, on Review, on
+  the request, and on the page of a payment that can still go out.
+
+**False alarms.** Two honest unified addresses look alike by chance once in 1.4 million pairs; `t1`
+addresses more rarely. A new payee in a vault that has paid 100 addresses: 1 in 14,000. Over
+all first 100 payees of a vault: 1 in 280. The cost is one more look at a payment that needs a call anyway.
+
+**What it doesn't stop.** An address with 5 or fewer of the 12 characters in common, one that resembles
+nothing in the vault, a payee who was replaced at the source, or a payee that got paid once
+already by mistake. The first-payment line stays the main protection.
+
 ## 6. Spending policy
 
 Optional, off by default, set at creation or later under Settings.

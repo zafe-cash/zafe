@@ -12,6 +12,7 @@ import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/payees.dart' show PayeeBook;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -35,6 +36,7 @@ class _Api extends FakeApi {
   Future<rust.LastSeen?> crateApiVaultOpsLastSeen({
     required rust.VaultSource source,
   }) async => rust.LastSeen(
+    payees: const PayeeBook(known: []),
     atSecs: secs(_seenAt),
     balance: _balance(100),
     proposals: [pay('stored')],

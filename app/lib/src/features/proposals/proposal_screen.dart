@@ -34,6 +34,8 @@ import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
+import '../../rust/api/payees.dart' show PayeeCheck;
+import '../payments/payee_words.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
@@ -258,6 +260,11 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
     final names = ref.watch(signerNamesProvider);
+    final payees = closed || isDesktopPlatform
+        ? const <PayeeCheck>[]
+        : payeeChecks(proposals.payees, [
+            for (final x in p.payments) x.address,
+          ]);
     PaymentPageInput input({rust.PaymentQuote? quote}) => PaymentPageInput(
       proposal: p,
       me: me,
@@ -270,6 +277,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
       earlier: proposals.earlierPayments,
+      payees: payees,
       unapproved: isDesktopPlatform
           ? null
           : ref

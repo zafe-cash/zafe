@@ -50,6 +50,7 @@ rusqlite.workspace = true
 [dev-dependencies]
 zafe-core = { path = ".", features = ["test-faults"] }
 zcash_address.workspace = true
+zcash_keys.workspace = true
 zcash_primitives = "=0.32.1"
 ed25519-dalek.workspace = true
 zafe-relay = { path = "../zafe-relay" }

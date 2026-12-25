@@ -11,6 +11,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
+import 'payee_words.dart';
 
 class WaitRing extends StatelessWidget {
   const WaitRing(this.fraction, {super.key, this.size = 20});
@@ -152,7 +153,9 @@ class AlertCard extends StatelessWidget {
     this.body,
     this.onTap,
     this.urgent = false,
+    this.below,
   });
+  final Widget? below;
   final String title;
   final String? body;
   final bool urgent;
@@ -213,6 +216,10 @@ class AlertCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (below != null) ...[
+                  const SizedBox(height: AppSpacing.s),
+                  below!,
+                ],
               ],
             ),
           ),
@@ -228,6 +235,85 @@ class AlertCard extends StatelessWidget {
     return MustSee(
       what: title,
       child: onTap == null ? card : AppTappable(onTap: onTap!, child: card),
+    );
+  }
+}
+
+class LookalikeCard extends StatelessWidget {
+  const LookalikeCard(this.warning, {super.key});
+  final LookalikeWarning warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = warning.info;
+    return AlertCard(
+      warning.title,
+      body: warning.body,
+      below: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AddressEnds(
+            label: warning.knownLabel,
+            beginning: info.beginningThere,
+            start: [for (final x in info.start) (x.there, x.isSame)],
+            end: [for (final x in info.end) (x.there, x.isSame)],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _AddressEnds(
+            label: warning.thisLabel,
+            beginning: info.beginningHere,
+            start: [for (final x in info.start) (x.here, x.isSame)],
+            end: [for (final x in info.end) (x.here, x.isSame)],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddressEnds extends StatelessWidget {
+  const _AddressEnds({
+    required this.label,
+    required this.beginning,
+    required this.start,
+    required this.end,
+  });
+  final String label;
+  final String beginning;
+  final List<(String, bool)> start;
+  final List<(String, bool)> end;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final same = AppTypography.codeSmall.copyWith(color: colors.text.secondary);
+    final differs = same.copyWith(
+      color: colors.text.warning,
+      fontWeight: FontWeight.w500,
+      decoration: TextDecoration.underline,
+      decorationColor: colors.text.warning,
+    );
+    TextSpan piece((String, bool) x) =>
+        TextSpan(text: x.$1, style: x.$2 ? same : differs);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySmall.copyWith(color: colors.text.accent),
+        ),
+        Text.rich(
+          TextSpan(
+            style: same,
+            children: [
+              TextSpan(text: beginning),
+              for (final x in start) piece(x),
+              const TextSpan(text: '… …'),
+              for (final x in end) piece(x),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

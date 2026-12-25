@@ -1942,6 +1942,10 @@ impl VaultState {
         payment.declined.len() >= self.declines_needed()
     }
 
+    pub fn still_wants(&self, payment: &LoggedPayment) -> bool {
+        !payment.taken_back && !payment.is_cancelled() && !self.is_declined(payment)
+    }
+
     pub fn can_send_cancel(&self, payment: &LoggedPayment) -> bool {
         payment.cancel.as_ref().is_some_and(|cancel| {
             cancel.asked_by.is_some()

@@ -34,6 +34,7 @@ import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
+import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/providers/quiet_changes_provider.dart';
@@ -170,6 +171,7 @@ class RecordingProposals extends ProposalsNotifier {
     loaded: true,
     error: error,
     earlier: earlier,
+    payees: const payees_api.PayeeBook(known: []),
     serverClock: serverClock,
     contact: contact,
     backedUp: backups,
@@ -442,6 +444,18 @@ Future<void> settleTaps(WidgetTester tester) async {
 }
 
 class FakeApi implements RustLibApi {
+  static final checks = <String, payees_api.PayeeCheck>{};
+
+  @override
+  List<payees_api.PayeeCheck> crateApiPayeesCheckPayees({
+    required String networkName,
+    required payees_api.PayeeBook book,
+    required List<String> addresses,
+  }) => [
+    for (final address in addresses)
+      checks[address] ?? const payees_api.PayeeCheck(),
+  ];
+
   static Future<bool> Function()? seat;
   static Future<rust.PaymentQuote> Function()? quoteNow;
   static var proposed = 0;

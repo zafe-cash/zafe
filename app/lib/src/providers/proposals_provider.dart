@@ -17,6 +17,7 @@ import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
+import '../rust/api/payees.dart' show PayeeBook;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
@@ -50,7 +51,10 @@ class ProposalsState {
     this.serverClock,
     this.contact,
     this.earlier,
+    this.payees,
   });
+
+  final PayeeBook? payees;
 
   final List<rust.ProposalInfo> items;
   final bool loaded;
@@ -106,6 +110,7 @@ class ProposalsState {
     bool forgetClock = false,
     rust.ContactInfo? contact,
     rust.EarlierPayments? earlier,
+    PayeeBook? payees,
   }) => ProposalsState(
     items: items ?? this.items,
     loaded: loaded ?? this.loaded,
@@ -119,6 +124,7 @@ class ProposalsState {
     serverClock: forgetClock ? null : serverClock ?? this.serverClock,
     contact: contact ?? this.contact,
     earlier: earlier ?? this.earlier,
+    payees: payees ?? this.payees,
   );
 }
 
@@ -154,6 +160,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     Map<String, SendState> sends,
   ) => ProposalsState(
     items: last?.seen.proposals ?? const [],
+    payees: last?.seen.payees,
     loaded: last != null,
     sends: sends,
   );
@@ -264,17 +271,30 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     }
   }
 
+  Future<PayeeBook?> _readPayees(VaultState vault) async {
+    try {
+      return await rust.payeeBook(
+        source: vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+    } catch (e) {
+      debugPrint('payee read failed: ${describeError(e)}');
+      return null;
+    }
+  }
+
   Future<void> _loadProposals(VaultState vault) async {
     final items = await rust.listProposals(
       source: vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
     );
+    final payees = await _readPayees(vault);
     if (_isOver(vault)) return;
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
-    state = state.copyWith(items: items, loaded: true);
+    state = state.copyWith(items: items, loaded: true, payees: payees);
     if (vault.isLinked) return;
     final id = vault.activeId!;
     recordInView();

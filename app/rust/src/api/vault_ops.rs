@@ -21,6 +21,7 @@ use zafe_core::{
 use super::{
     error::{ZafeError, ZafeErrorKind},
     names::{to_map, SignerName},
+    payees::{book_of, PayeeBook},
     payments::{check_address, memo_bytes},
     vault::{runtime, vault_relay, SpendingPolicy},
 };
@@ -520,6 +521,7 @@ pub struct LastSeen {
     pub received: Vec<ReceivedInfo>,
     pub policy: PolicyInfo,
     pub sent_before: SentBefore,
+    pub payees: PayeeBook,
 }
 
 pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
@@ -531,7 +533,13 @@ pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
         received: received_in(&seen),
         policy: policy_in(&seen, seat.person()),
         sent_before: sent_before_in(&seen, seat.person()),
+        payees: book_of(&seen.payees),
     }))
+}
+
+pub fn payee_book(source: VaultSource, lightwalletd_url: String) -> Result<PayeeBook, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    Ok(book_of(&seen.payees))
 }
 
 pub fn list_proposals(

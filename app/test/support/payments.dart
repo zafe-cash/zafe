@@ -1,6 +1,7 @@
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
+import 'package:zafe/src/rust/api/payees.dart' show PayeeCheck;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 const me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
@@ -189,6 +190,7 @@ PaymentPageInput inputOf(
   ChainClock? clock,
   rust.EarlierPayments? earlier,
   rust.UnapprovedSpendDetail? unapproved,
+  List<PayeeCheck> payees = const [],
 }) => PaymentPageInput(
   proposal: p,
   me: me,
@@ -201,6 +203,7 @@ PaymentPageInput inputOf(
   cancelFirst: cancelFirst,
   earlier: earlier,
   unapproved: unapproved,
+  payees: payees,
 );
 
 rust.UnapprovedSpendDetail spent(

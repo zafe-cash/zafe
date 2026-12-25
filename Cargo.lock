@@ -8146,6 +8146,7 @@ dependencies = [
  "zafe-update",
  "zcash_address",
  "zcash_client_backend",
+ "zcash_keys",
  "zcash_primitives",
  "zcash_protocol",
  "zeroize",

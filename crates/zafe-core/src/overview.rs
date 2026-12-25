@@ -12,6 +12,7 @@ use crate::{
     chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins, Tap},
     history::{Direction, HistoryRow},
+    payees::PayeeBook,
     payments::{Desk, PayError, PaymentStatus},
     reading::Reading,
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -134,6 +135,7 @@ pub struct Overview {
     pub received: Vec<Received>,
     pub unapproved: Vec<Unapproved>,
     pub paid_before: Vec<PaidBefore>,
+    pub payees: PayeeBook,
     pub knows_earlier_payments: bool,
     pub seat_since: Option<u32>,
     pub stuck: Vec<LateCoins>,
@@ -313,8 +315,7 @@ fn view_in(
         approvers: approvers_of(state, payment),
         decliners: payment.declined.clone(),
         expiry: payment.live.expiry,
-        sent_anyway: is_mined
-            && (payment.taken_back || payment.is_cancelled() || state.is_declined(payment)),
+        sent_anyway: is_mined && !state.still_wants(payment),
         cancels: payment.replaces.clone(),
         one_member_cancels: payment.cancel.is_some(),
         cancelled_by: replacement.map(|other| other.live.id),
@@ -469,6 +470,7 @@ impl Overview {
             received,
             unapproved,
             paid_before: paid_before(desk),
+            payees: PayeeBook::of(desk),
             knows_earlier_payments: !desk.lacks_earlier_logs(),
             seat_since: desk.seat_since(),
             stuck: desk

@@ -111,6 +111,9 @@ pub(crate) fn library<E: std::fmt::Debug>(step: &'static str) -> impl FnOnce(E) 
     }
 }
 
+const LEGACY_BEGINNING: usize = 2;
+const BECH32_SEPARATOR: char = '1';
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaidAs {
     Shielded,
@@ -136,6 +139,78 @@ pub(crate) enum Destination {
     Transparent(TransparentAddress),
     Pq(PqP2shReceiver),
     Shielded(ShieldedAddress),
+}
+
+fn destination_of(address: &Address) -> Option<Destination> {
+    match address {
+        Address::Transparent(address) => Some(Destination::Transparent(*address)),
+        Address::Unified(unified) => match (unified.orchard(), unified.transparent()) {
+            (Some(address), _) => Some(Destination::Shielded(*address)),
+            (None, Some(TransparentReceiver::PqP2sh(receiver)))
+                if receiver.scheme() == PqScheme::BONSAI =>
+            {
+                Some(Destination::Pq(*receiver))
+            }
+            (None, Some(TransparentReceiver::Legacy(address))) => {
+                Some(Destination::Transparent(*address))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PayeeId([u8; 32]);
+
+impl PayeeId {
+    fn of(paid: &Destination) -> Self {
+        let mut hash = blake2b_simd::Params::new()
+            .hash_length(32)
+            .personal(b"ZafePayeeId_____")
+            .to_state();
+        match paid {
+            Destination::Transparent(TransparentAddress::PublicKeyHash(key)) => {
+                hash.update(&[0]).update(key)
+            }
+            Destination::Transparent(TransparentAddress::ScriptHash(script)) => {
+                hash.update(&[1]).update(script)
+            }
+            Destination::Pq(receiver) => hash.update(&[2]).update(receiver.commitment()),
+            Destination::Shielded(address) => {
+                hash.update(&[3]).update(&address.to_raw_address_bytes())
+            }
+        };
+        Self(hash.finalize().as_bytes().try_into().expect("32 bytes"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PayeeAddress {
+    pub text: String,
+    pub shared_beginning: usize,
+    pub payee: PayeeId,
+}
+
+impl PayeeAddress {
+    pub fn read<P: Parameters>(params: &P, address: &str) -> Option<Self> {
+        let address = address.trim();
+        let decoded = Address::decode(params, address)?;
+        let payee = PayeeId::of(&destination_of(&decoded)?);
+        let (text, shared_beginning) = match decoded {
+            Address::Transparent(_) => (address.to_owned(), LEGACY_BEGINNING),
+            _ => {
+                let text = address.to_ascii_lowercase();
+                let separator = text.rfind(BECH32_SEPARATOR)?;
+                (text, separator + 1)
+            }
+        };
+        Some(Self {
+            text,
+            shared_beginning,
+            payee,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,8 +242,8 @@ fn read_payee<P: Parameters>(
     expiry: u32,
     position: usize,
 ) -> Result<Target, PaymentError> {
-    let destination = match Address::decode(params, &payee.address) {
-        Some(Address::Transparent(address)) => Destination::Transparent(address),
+    let decoded = Address::decode(params, &payee.address);
+    match &decoded {
         Some(Address::Unified(unified)) => {
             let seconds = u64::from(expiry.saturating_sub(tip.height)) * SECS_PER_BLOCK;
             let expires_first = unified
@@ -180,21 +255,14 @@ fn read_payee<P: Parameters>(
             if expires_first {
                 return Err(PaymentError::ExpiringAddress(position));
             }
-            match (unified.orchard(), unified.transparent()) {
-                (Some(address), _) => Destination::Shielded(*address),
-                (None, Some(TransparentReceiver::PqP2sh(receiver)))
-                    if receiver.scheme() == PqScheme::BONSAI =>
-                {
-                    Destination::Pq(*receiver)
-                }
-                (None, Some(TransparentReceiver::Legacy(address))) => {
-                    Destination::Transparent(*address)
-                }
-                _ => return Err(PaymentError::UnusableAddress(position)),
-            }
         }
-        _ => return Err(PaymentError::UnusableAddress(position)),
-    };
+        Some(_) => {}
+        None => return Err(PaymentError::UnusableAddress(position)),
+    }
+    let destination = decoded
+        .as_ref()
+        .and_then(destination_of)
+        .ok_or(PaymentError::UnusableAddress(position))?;
     let smallest = match destination {
         Destination::Transparent(_) => LEGACY_DUST,
         Destination::Pq(_) => u64::from(PQ_OUTPUT_DUST_THRESHOLD),

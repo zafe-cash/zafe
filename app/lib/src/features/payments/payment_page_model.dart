@@ -6,8 +6,10 @@ import '../../core/formatting/zec_amount.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
+import '../../rust/api/payees.dart' show BookedPayee, PayeeCheck, PayeeStanding;
 import '../../rust/api/vault_ops.dart' as rust;
 import 'unapproved_words.dart';
+import 'payee_words.dart';
 
 export '../../core/formatting/joined.dart';
 
@@ -162,7 +164,10 @@ class PaymentPageInput {
     this.earlier,
     this.isServerDown = false,
     this.unapproved,
+    this.payees = const [],
   });
+
+  final List<PayeeCheck> payees;
 
   final rust.UnapprovedSpendDetail? unapproved;
 
@@ -811,8 +816,11 @@ class RequestModel {
     this.newPayees = const {},
     this.firstLine,
     this.paidBefore,
+    this.lookalikes = const [],
     this.opensStatus = false,
   });
+
+  final List<LookalikeWarning> lookalikes;
 
   final bool opensStatus;
 
@@ -845,14 +853,24 @@ bool firstPaymentTo(
   if (earlier != null && !earlier.isKnown) return false;
   final before = earlier?.payments ?? const <rust.EarlierPayment>[];
   if (before.any((x) => x.address == address)) return false;
-  var sentAny = before.isNotEmpty;
-  for (final p in all) {
-    if (p.stage != rust.ProposalStage.sent) continue;
-    sentAny = true;
-    if (p.payments.any((x) => x.address == address)) return false;
+  final sent = all.where((p) => p.stage == rust.ProposalStage.sent);
+  final wanted = sent.where((p) => !p.sentAnyway);
+  if (wanted.any((p) => p.payments.any((x) => x.address == address))) {
+    return false;
   }
-  return sentAny;
+  return before.isNotEmpty || sent.isNotEmpty;
 }
+
+BookedPayee? _knownAs(PaymentPageInput input, int position) =>
+    input.payees.elementAtOrNull(position)?.known;
+
+bool _isFirstPayment(PaymentPageInput input, int position) =>
+    _knownAs(input, position) == null &&
+    firstPaymentTo(
+      input.proposal.payments[position].address,
+      input.all,
+      input.earlier,
+    );
 
 class PaidBefore {
   const PaidBefore({
@@ -866,13 +884,7 @@ class PaidBefore {
   final BigInt? last;
   final String memo;
 
-  String get line {
-    final day = last == null
-        ? ''
-        : dayOf(DateTime.fromMillisecondsSinceEpoch(last!.toInt() * 1000));
-    if (times == 1) return day.isEmpty ? 'Paid once' : 'Paid once, $day';
-    return day.isEmpty ? 'Paid $times times' : 'Paid $times times, last $day';
-  }
+  String get line => paidLine(times, last);
 }
 
 List<PaidBefore> paidBefore(
@@ -922,10 +934,30 @@ List<PaidBefore> paidBefore(
 String? _paidBeforeLine(PaymentPageInput input) {
   final payments = input.proposal.payments;
   if (payments.length != 1) return null;
+  if (_knownAs(input, 0) case final known?
+      when known.standing == PayeeStanding.paid) {
+    return paidLine(known.times, known.lastPaidSecs);
+  }
   for (final known in paidBefore(input.all, input.earlier)) {
     if (known.address == payments.single.address) return known.line;
   }
   return null;
+}
+
+List<LookalikeWarning> lookalikesWhileOpen(PaymentPageInput input) {
+  final p = input.proposal;
+  final canStop = switch (p.stage) {
+    rust.ProposalStage.open => p.oneMemberCancels || p.isMine,
+    rust.ProposalStage.waiting => p.oneMemberCancels,
+    rust.ProposalStage.approved => false,
+    _ => null,
+  };
+  if (canStop == null) return const [];
+  return lookalikeWarnings(
+    input.payees,
+    body: askWhileItWaits(canCancel: canStop),
+    describe: input.describe,
+  );
 }
 
 List<String> quoteChanges(
@@ -995,10 +1027,14 @@ RequestModel requestModel(
       : 'Waits until $day';
   final waitLine = waits && policy != null ? policyLine(policy) : null;
   final newPayees = {
-    for (final payment in p.payments)
-      if (firstPaymentTo(payment.address, input.all, input.earlier))
-        payment.address,
+    for (final (i, payment) in p.payments.indexed)
+      if (_isFirstPayment(input, i)) payment.address,
   };
+  final lookalikes = lookalikeWarnings(
+    input.payees,
+    body: askBeforeApproving(p.author == input.me ? null : input.who(p.author)),
+    describe: input.describe,
+  );
   final undecided = input.others([
     for (final m in input.members)
       if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
@@ -1027,7 +1063,10 @@ RequestModel requestModel(
         ? null
         : note,
     newPayees: newPayees,
-    firstLine: _firstLine(input, newPayees),
+    firstLine: lookalikes.isNotEmpty && p.payments.length == 1
+        ? null
+        : _firstLine(input, newPayees),
+    lookalikes: lookalikes,
     paidBefore: _paidBeforeLine(input),
   );
   if (isMoving) {

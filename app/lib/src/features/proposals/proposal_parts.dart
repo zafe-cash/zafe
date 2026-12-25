@@ -15,6 +15,7 @@ import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../../core/widgets/line_icon.dart';
+import '../payments/payee_words.dart' show kLooksLikeAnother;
 import '../../core/security/desktop_secrets.dart';
 
 typedef RecipientLine = ({String address, BigInt amountZat, String memo});
@@ -26,6 +27,7 @@ class RecipientsCard extends ConsumerWidget {
     this.onRemove,
     this.inFull = false,
     this.newPayees = const {},
+    this.lookalikes = const {},
   });
 
   RecipientsCard.fromInputs(
@@ -33,9 +35,11 @@ class RecipientsCard extends ConsumerWidget {
     Key? key,
     void Function(int)? onRemove,
     bool inFull = false,
+    Set<int> lookalikes = const {},
   }) : this(
          key: key,
          inFull: inFull,
+         lookalikes: lookalikes,
          lines: [
            for (final p in payments)
              (address: p.address, amountZat: p.amountZat, memo: p.memo),
@@ -48,9 +52,11 @@ class RecipientsCard extends ConsumerWidget {
     Key? key,
     bool inFull = false,
     Set<String> newPayees = const {},
+    Set<int> lookalikes = const {},
   }) : this(
          key: key,
          inFull: inFull,
+         lookalikes: lookalikes,
          newPayees: newPayees,
          lines: [
            for (final p in payments)
@@ -62,6 +68,7 @@ class RecipientsCard extends ConsumerWidget {
   final void Function(int index)? onRemove;
   final bool inFull;
   final Set<String> newPayees;
+  final Set<int> lookalikes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,9 +102,12 @@ class RecipientsCard extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (newPayees.contains(lines[i].address))
+                          if (lookalikes.contains(i) ||
+                              newPayees.contains(lines[i].address))
                             Text(
-                              'First payment',
+                              lookalikes.contains(i)
+                                  ? kLooksLikeAnother
+                                  : 'First payment',
                               style: AppTypography.labelLarge.copyWith(
                                 color: colors.text.warning,
                               ),

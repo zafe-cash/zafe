@@ -2,6 +2,7 @@ mod end_to_end;
 mod history;
 mod keys_and_policies;
 mod members;
+mod payee_address;
 mod payments;
 mod refusals;
 mod review;
