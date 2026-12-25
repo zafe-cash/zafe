@@ -18,6 +18,7 @@ import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/chain_clock_provider.dart';
 import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/seen_cancels_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
@@ -149,10 +150,16 @@ class RecordingProposals extends ProposalsNotifier {
     this.failCancel,
     this.after,
     this.error,
-    this.atOldAddress = const {},
+    this.earlier = const rust.EarlierPayments(isKnown: true, payments: []),
+    this.serverClock,
+    this.contact,
+    this.backups = const {},
   });
+  final Set<String> backups;
+  final rust.EarlierPayments? earlier;
+  final rust.ChainClockInfo? serverClock;
+  final rust.ContactInfo? contact;
   final Object? error;
-  final Set<String> atOldAddress;
   final List<rust.ProposalInfo> items;
   final List<String> calls;
   final Object? failCancel;
@@ -163,7 +170,10 @@ class RecordingProposals extends ProposalsNotifier {
     items: items,
     loaded: true,
     error: error,
-    atOldAddress: atOldAddress,
+    earlier: earlier,
+    serverClock: serverClock,
+    contact: contact,
+    backedUp: backups,
   );
 
   @override
@@ -171,6 +181,23 @@ class RecordingProposals extends ProposalsNotifier {
 
   @override
   void refreshSoon() {}
+
+  void hear(rust.ContactInfo contact) => state = ProposalsState(
+    items: items,
+    loaded: true,
+    earlier: earlier,
+    serverClock: serverClock,
+    contact: contact,
+  );
+
+  Object? refuseCheck;
+
+  @override
+  Future<void> checkHeightWith(String secondUrl) async {
+    calls.add('check $secondUrl');
+    if (refuseCheck case final refused?) throw refused;
+    state = state.copyWith(forgetClock: true);
+  }
 
   void _apply(String call) {
     calls.add(call);
@@ -190,6 +217,7 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   Future<rust.CancelResult> cancelPayment(String id) async {
     calls.add('cancel $id');
+    if (failCancel case final rust.CancelResult answer) return answer;
     if (failCancel case final error?) throw error;
     final next = after?.call('cancel $id');
     if (next != null) state = state.copyWith(items: next);
@@ -207,12 +235,17 @@ class RecordingProposals extends ProposalsNotifier {
 
   Completer<void>? holdPropose;
   Object? refusePropose;
+  rust.PaymentQuote? quoted;
 
   void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
   @override
-  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
+  Future<String> proposePayment(
+    List<rust.PaymentInput> payments, {
+    required rust.PaymentQuote quote,
+  }) async {
     calls.add('propose ${payments.length}');
+    quoted = quote;
     await holdPropose?.future;
     if (refusePropose case final error?) throw error;
     return 'new';
@@ -220,13 +253,14 @@ class RecordingProposals extends ProposalsNotifier {
 }
 
 rust.PaymentQuote quoteOf({
+  int fee = 10000,
   int? sendsAt,
   int? approveBy,
   List<String> competesWith = const [],
   List<String> replaces = const [],
   String? cancelFirst,
 }) => rust.PaymentQuote(
-  feeZat: BigInt.from(10000),
+  feeZat: BigInt.from(fee),
   sendsAtHeight: sendsAt,
   approveByHeight: approveBy,
   countedZat: BigInt.zero,
@@ -319,8 +353,12 @@ List<Override> vaultOverrides({
   bool realAgain = false,
   List<rust.SpendingPolicy?>? created,
   rust.PaymentQuote? again,
-  Set<String> atOldAddress = const {},
+  rust.ChainClockInfo? serverClock,
+  rust.ContactInfo? contact,
+  Set<String> backups = const {},
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
+  sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
   ),
@@ -332,7 +370,9 @@ List<Override> vaultOverrides({
             failCancel: failCancel,
             after: after,
             error: relayError,
-            atOldAddress: atOldAddress,
+            serverClock: serverClock,
+            contact: contact,
+            backups: backups,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,
@@ -433,6 +473,41 @@ class FakeApi implements RustLibApi {
     isPublic: false,
     reason: '',
   );
+
+  @override
+  payments_api.ScannedRequest crateApiPaymentsParsePaymentRequest({
+    required String networkName,
+    required String text,
+  }) => text.contains('u1')
+      ? payments_api.ScannedRequest(
+          payments: [
+            payments_api.ScannedPayment(
+              address: text.split(':').last.split('?').first,
+              amountZat: zat(num.parse(text.split('amount=').last)),
+              memo: '',
+              label: '',
+              message: '',
+            ),
+          ],
+          problem: '',
+        )
+      : const payments_api.ScannedRequest(
+          payments: [],
+          problem: 'The address isn\'t valid',
+        );
+
+  static final keptLinks = <String, String>{};
+
+  @override
+  Future<String?> crateApiDesktopStoreDesktopStoreRead({
+    required String key,
+  }) async => keptLinks[key];
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreWrite({
+    required String key,
+    required String value,
+  }) async => keptLinks[key] = value;
 
   @override
   bool crateApiLinkIsLinkCode({required String text}) => false;
@@ -562,12 +637,25 @@ class FakeReceived extends ReceivedNotifier {
   ReceivedState build() => const ReceivedState(items: [], loaded: true);
 }
 
-class FakeSpends extends UnapprovedSpendsNotifier {
-  FakeSpends([this.spends = const []]);
-  final List<rust.UnapprovedSpendInfo> spends;
+class FakeSentBefore extends SentBeforeNotifier {
+  FakeSentBefore([
+    this.before = const rust.SentBefore(payments: [], unlogged: []),
+  ]);
+  final rust.SentBefore before;
 
   @override
-  List<rust.UnapprovedSpendInfo> build() => spends;
+  SentBeforeState build() => SentBeforeState.of(before);
+
+  @override
+  Future<void> refresh() async {}
+}
+
+class FakeSpends extends UnapprovedSpendsNotifier {
+  FakeSpends([this.spends = const []]);
+  final List<rust.UnapprovedSpendDetail> spends;
+
+  @override
+  List<rust.UnapprovedSpendDetail> build() => spends;
 }
 
 class FakeSeen extends SeenCancels {
@@ -599,7 +687,7 @@ class FakeUpdate extends AppUpdateNotifier {
 }
 
 List<Override> homeOverrides({
-  List<rust.UnapprovedSpendInfo> unapproved = const [],
+  List<rust.UnapprovedSpendDetail> unapproved = const [],
 }) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
@@ -616,6 +704,18 @@ const offlineError = ZafeError(
   kind: ZafeErrorKind.network,
   message: 'no route',
   endpoint: ZafeEndpoint.none,
+);
+
+const relayDownError = ZafeError(
+  kind: ZafeErrorKind.network,
+  message: 'connection refused',
+  endpoint: ZafeEndpoint.relay,
+);
+
+const relayBusyError = ZafeError(
+  kind: ZafeErrorKind.serverBusy,
+  message: 'the server is busy. Try again in 5 s',
+  endpoint: ZafeEndpoint.relay,
 );
 
 const nina = '0b92e4a1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c9d8c';
@@ -703,14 +803,19 @@ members_api.JoinerInfo joiner({
 );
 
 class FakeChanges extends MemberChangesNotifier {
-  FakeChanges(this.changes, this.late, {this.next});
+  FakeChanges(this.changes, this.late, {this.next, this.isBusy = false});
+  final bool isBusy;
   final List<members_api.MemberChangeInfo>? next;
   final List<members_api.MemberChangeInfo> changes;
   final List<members_api.LateCoinsInfo> late;
 
   @override
-  MemberChangesState build() =>
-      MemberChangesState(changes: changes, late: late, loaded: true);
+  MemberChangesState build() => MemberChangesState(
+    changes: changes,
+    late: late,
+    loaded: true,
+    isServerBusy: isBusy,
+  );
 
   @override
   Future<void> refresh() async {
@@ -882,9 +987,10 @@ List<Override> changeOverrides({
   bool isBackedUp = true,
   PastChangeStore? past,
   List<members_api.MemberChangeInfo>? next,
+  bool isBusy = false,
 }) => [
   memberChangesProvider.overrideWith(
-    () => FakeChanges(changes, late, next: next),
+    () => FakeChanges(changes, late, next: next, isBusy: isBusy),
   ),
   memberChangeActionsProvider.overrideWith(
     (Ref ref) => RecordingChangeActions(

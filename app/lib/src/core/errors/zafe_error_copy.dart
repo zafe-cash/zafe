@@ -1,4 +1,5 @@
 import '../../rust/api/error.dart';
+import '../../rust/api/vault_ops.dart' show CancelResult;
 import '../security/desktop_secrets.dart';
 import '../storage/old_vault.dart';
 
@@ -13,19 +14,40 @@ class UserFacingError implements Exception {
 bool needsBackup(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
 
+const kCancelNotSent = 'The cancel wasn\'t sent';
+const _kTriesAgain = 'Zafe keeps trying while the app is open.';
+const _kMostOfWhatItSaid = 80;
+
+String? cancelProblem(CancelResult cancel) {
+  if (cancel.refused == null) return null;
+  final said = (cancel.networkSaid ?? '')
+      .replaceAll(RegExp(r'[^A-Za-z0-9_.:()-]+'), ' ')
+      .trim();
+  final short = said.length > _kMostOfWhatItSaid
+      ? said.substring(0, _kMostOfWhatItSaid)
+      : said;
+  return short.isEmpty
+      ? 'No Zcash server has taken it yet. $_kTriesAgain'
+      : 'The Zcash server refused it: "$short". $_kTriesAgain';
+}
+
 String zafeErrorMessage(
   Object error, {
   String fallback = 'Something went wrong. Try again.',
 }) {
   if (error is UserFacingError) return error.message;
   if (error is! ZafeError) return fallback;
+  if (error.blockingPayment != null) {
+    return 'Another payment is being cancelled first. Try again once that confirms.';
+  }
   return switch (error.kind) {
     ZafeErrorKind.network =>
       error.endpoint == ZafeEndpoint.none
           ? 'Network error. Check your connection and try again.'
           : 'Can\'t reach the ${_server(error.endpoint)}. Check your connection '
                 'and try again.',
-    ZafeErrorKind.notReady => _sentence(error.message),
+    ZafeErrorKind.notReady ||
+    ZafeErrorKind.serverBusy => _sentence(error.message),
     ZafeErrorKind.inviteExpired =>
       'This invite expired. Ask the vault\'s creator to share it again.',
     ZafeErrorKind.timeout =>
@@ -110,6 +132,9 @@ String zafeErrorMessage(
       'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultChanged =>
+      'This vault changed signers. Open Zafe on your phone.',
+    ZafeErrorKind.onYourPhone => 'Do this in Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
     ZafeErrorKind.backupFirst =>
       'Back up your key first. The vault\'s address shows after that.',

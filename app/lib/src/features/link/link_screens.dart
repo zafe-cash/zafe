@@ -9,7 +9,11 @@ import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/storage/zafe_paths.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/layout/mobile/seen_gate.dart';
+import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
+import '../payments/payment_widgets.dart' show InfoStrip;
+import '../signers/safety_words.dart';
 import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
@@ -48,7 +52,13 @@ Future<void> startLink(BuildContext context, WidgetRef ref) async {
 }
 
 class LinkIntroView extends StatelessWidget {
-  const LinkIntroView({super.key, required this.onScan, this.onBack});
+  const LinkIntroView({
+    super.key,
+    required this.onScan,
+    this.onBack,
+    this.unchecked = false,
+  });
+  final bool unchecked;
   final VoidCallback onScan;
   final VoidCallback? onBack;
 
@@ -62,10 +72,17 @@ class LinkIntroView extends StatelessWidget {
       onPressed: onScan,
       child: const Text('Scan its code'),
     ),
-    children: const [
-      OnboardingBanner('link_window'),
-      SizedBox(height: AppSpacing.md),
-      MobileSurfaceCard(
+    children: [
+      if (unchecked) ...[
+        const InfoStrip(
+          'Couldn\'t check with the vault\'s server',
+          body: 'A computer may already be linked.',
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      const OnboardingBanner('link_window'),
+      const SizedBox(height: AppSpacing.md),
+      const MobileSurfaceCard(
         cornerRadius: AppRadii.large,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,12 +90,13 @@ class LinkIntroView extends StatelessWidget {
             PointRow(
               icon: AppIcons.eye,
               title: 'Sees the vault',
-              body: 'Balance, payments and history on a bigger screen.',
+              body:
+                  'The balance, every payment and who signs, on a bigger screen.',
             ),
             PointRow(
               icon: AppIcons.edit,
               title: 'Drafts payments',
-              body: 'You read and approve them on this phone.',
+              body: 'You check and propose them on this phone.',
             ),
             PointRow(
               icon: AppIcons.lock,
@@ -112,6 +130,13 @@ class ComputerRowView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+    final unlink = onTap == null
+        ? null
+        : Text(
+            'Unlink',
+            style: AppTypography.labelLarge.copyWith(color: colors.text.brand),
+          );
     final row = Container(
       constraints: const BoxConstraints(minHeight: 68),
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
@@ -147,21 +172,24 @@ class ComputerRowView extends StatelessWidget {
                         : colors.text.secondary,
                   ),
                 ),
+                if (unlink != null && large) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  unlink,
+                ],
               ],
             ),
           ),
-          AppIcon(
-            AppIcons.chevronForward,
-            size: 16,
-            color: colors.text.secondary,
-          ),
+          if (unlink != null && !large) ...[
+            const SizedBox(width: AppSpacing.s),
+            unlink,
+          ],
         ],
       ),
     );
     if (onTap == null) return row;
     return AppTappable(
       onTap: onTap,
-      semanticsLabel: '$title, ${error ?? detail}',
+      semanticsLabel: 'Unlink $title, ${error ?? detail}',
       child: ExcludeSemantics(child: row),
     );
   }
@@ -174,6 +202,8 @@ class LinkedComputersView extends StatelessWidget {
     required this.now,
     required this.onUnlink,
     required this.onLinkAnother,
+    this.outOfDate = false,
+    this.unlinking = const {},
     this.errors = const {},
     this.onBack,
   });
@@ -182,6 +212,8 @@ class LinkedComputersView extends StatelessWidget {
   final DateTime now;
   final ValueChanged<ComputerRow> onUnlink;
   final VoidCallback onLinkAnother;
+  final bool outOfDate;
+  final Set<String> unlinking;
   final Map<String, String> errors;
   final VoidCallback? onBack;
 
@@ -192,6 +224,13 @@ class LinkedComputersView extends StatelessWidget {
       title: rows.length > 1 ? 'Linked computers' : 'Linked computer',
       onBack: onBack,
       children: [
+        if (outOfDate) ...[
+          const InfoStrip(
+            'Couldn\'t check with the vault\'s server',
+            body: 'This list may be out of date.',
+          ),
+          const SizedBox(height: AppSpacing.s),
+        ],
         for (var i = 0; i < rows.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.s),
           MobileSurfaceCard(
@@ -209,14 +248,18 @@ class LinkedComputersView extends StatelessWidget {
               children: [
                 ComputerRowView(
                   title: rows[i].name,
-                  detail: rows[i].detail(now),
-                  warning: rows[i].unknown,
+                  detail: unlinking.contains(rows[i].reader)
+                      ? 'Unlinking...'
+                      : rows[i].detail(now),
+                  warning: rows[i].unknown && !rows[i].revoked,
                   error: errors[rows[i].reader],
-                  onTap: rows[i].revoked ? null : () => onUnlink(rows[i]),
+                  onTap: rows[i].revoked || unlinking.contains(rows[i].reader)
+                      ? null
+                      : () => onUnlink(rows[i]),
                 ),
                 if (rows[i].unknown && !rows[i].revoked)
                   Text(
-                    'If you restored this phone, this may be your own computer: unlink it and link again. If not, another device may hold your key. Unlink it and tell your co-signers.',
+                    'If you restored this phone, it may be your own computer: unlink it and link it again. If not, someone may have your key and can approve as you. Unlink it, tell the other signers, and ask one of them to replace you.',
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
                     ),
@@ -250,6 +293,7 @@ class LinkedComputersScreen extends ConsumerStatefulWidget {
 
 class _LinkedComputersScreenState extends ConsumerState<LinkedComputersScreen> {
   final Map<String, String> _errors = {};
+  final Set<String> _unlinking = {};
 
   @override
   void initState() {
@@ -262,18 +306,22 @@ class _LinkedComputersScreenState extends ConsumerState<LinkedComputersScreen> {
   Future<void> _unlink(ComputerRow row) async {
     final ok = await showAppConfirm(
       context,
-      title: 'Unlink this computer?',
-      body: 'It stops getting new payments. What it already saw stays on it.',
+      title: unlinkTitle(row.name),
+      body: 'It stops seeing this vault. What it already saw stays on it.',
       confirmLabel: 'Unlink',
     );
     if (!ok || !mounted) return;
-    setState(() => _errors.remove(row.reader));
+    setState(() {
+      _errors.remove(row.reader);
+      _unlinking.add(row.reader);
+    });
     try {
       await ref.read(linkedComputersProvider.notifier).unlink(row.reader);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _errors[row.reader] = 'Couldn\'t unlink. Try again.');
-      }
+    } catch (e) {
+      _errors[row.reader] = stillLinked(e);
+    } finally {
+      _unlinking.remove(row.reader);
+      if (mounted) setState(() {});
     }
   }
 
@@ -281,17 +329,28 @@ class _LinkedComputersScreenState extends ConsumerState<LinkedComputersScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(linkedComputersProvider);
     if (!state.anyLinked) {
-      return LinkIntroView(onScan: () => unawaited(startLink(context, ref)));
+      return LinkIntroView(
+        unchecked: state.error != null,
+        onScan: () => unawaited(startLink(context, ref)),
+      );
     }
     return LinkedComputersView(
-      rows: state.rows,
+      rows: state.shown,
       now: DateTime.now(),
       errors: _errors,
+      outOfDate: state.error != null,
+      unlinking: _unlinking,
       onUnlink: (row) => unawaited(_unlink(row)),
       onLinkAnother: () => unawaited(startLink(context, ref)),
     );
   }
 }
+
+String unlinkTitle(String name) =>
+    'Unlink this ${name == 'Computer' ? 'computer' : name}?';
+
+String stillLinked(Object e) =>
+    'Still linked. ${zafeErrorMessage(e, fallback: 'Try again.')}';
 
 class LinkCheckView extends StatelessWidget {
   const LinkCheckView({
@@ -310,7 +369,7 @@ class LinkCheckView extends StatelessWidget {
   final String vaultName;
   final String rule;
   final String? words;
-  final VoidCallback onMatch;
+  final Future<void> Function() onMatch;
   final VoidCallback onMismatch;
   final bool busy;
   final VoidCallback? onBack;
@@ -322,20 +381,25 @@ class LinkCheckView extends StatelessWidget {
     return ZafeScreen(
       title: 'Link this computer?',
       onBack: onBack,
+      commits: true,
       bottom: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppButton(
-            expand: true,
-            onPressed: ready ? onMatch : null,
-            child: Text(busy ? 'Linking...' : 'They match'),
+          ActionButton(
+            label: kComparedAndMatch,
+            busyLabel: 'Linking...',
+            icon: AppIcons.check,
+            enabled: words != null,
+            afterSeen: true,
+            onPressed: onMatch,
           ),
           const SizedBox(height: AppSpacing.xs),
           AppButton(
             expand: true,
             variant: AppButtonVariant.ghost,
             onPressed: ready ? onMismatch : null,
-            child: const Text('They don’t match'),
+            child: const Text(kDontMatch),
           ),
         ],
       ),
@@ -371,16 +435,25 @@ class LinkCheckView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        SetupSafetyWordsCard(
-          words: words,
-          waiting: words == null ? 1 : 0,
-          note: 'Check that your computer shows the same words.',
-          waitingText: 'Waiting for your computer',
+        MustSee(
+          what: words ?? '',
+          child: SetupSafetyWordsCard(
+            words: words,
+            waiting: words == null ? 1 : 0,
+            note:
+                'Compare them with your computer\'s screen. Link only a computer in front of you.',
+            waitingText: 'Waiting for your computer',
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Text(
-          'It will see every payment, past and future. Unlinking can’t take that back.',
-          style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
+        MustSee(
+          what: vaultName,
+          child: Text(
+            'Until you unlink it, it sees the balance, every payment and the signers\' names. What it has seen stays on it.',
+            style: AppTypography.bodySmall.copyWith(
+              color: colors.text.secondary,
+            ),
+          ),
         ),
       ],
     );
@@ -420,6 +493,7 @@ class LinkFailedView extends StatelessWidget {
             color: colors.text.secondary,
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
       ],
     );
   }
@@ -729,7 +803,7 @@ class _LinkCheckScreenState extends ConsumerState<LinkCheckScreen> {
             : '${summary.threshold} of ${summary.members.length} to send',
         words: _words,
         busy: _stage == _Stage.sending,
-        onMatch: () => unawaited(_match()),
+        onMatch: _match,
         onMismatch: () => unawaited(_mismatch()),
         onBack: _leave,
       ),

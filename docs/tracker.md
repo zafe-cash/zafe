@@ -39,14 +39,25 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `hasStarted`, `crowd`.
 - [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
       hides the change still offers the old address.
-- [ ] Screens for round 7: transactions set aside (`set_aside_transactions`), and why a cancel hasn't gone
-      out (`refused` is now filled whenever no server took it).
-- [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
-      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
-      calls `propose_payment`, which isn't tied to the quote).
+- [x] Screens for round 7 (2026-12-25): why a cancel hasn't gone out, how long an expired payment still counts
+      to the limit (`may_go_out_until_height`), the server is busy, and transactions set aside (the last line
+      of Activity). An expired payment holds no money: only the limit still counts it.
+- [ ] An offline copy counts to the limit without the payments approved before a member change
+      (`facts_from_copy`).
+- [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
       transactions. Read in pages by height instead of one answer.
+- [x] Hardening of the server and linked computers (2026-12-25): bounded inbox reads, silence kept from the first
+      sync, no plain http to another machine, IPv6 clients counted by /64, short refusals.
+- [ ] *(idea)* Easiest before release, since it needs a `RELAY_API` bump: signed requests don't say which request they are or for which
+      server, so one can pass for another of the same shape (`CancelSetup`/`RenewInvite`,
+      `MembersRead`/`ForgetPush`/`ReaderList`). Only a server sees them, and it could pass them to another server.
+- [ ] A server that refuses the notes is kept as silence in core, but the app shows "no news" only when notes were
+      read in the last 6 hours and someone was heard before (`quietSince` in `server_trust.dart`).
+- [ ] *(check)* `payments::open_from_copies` has no overall time limit on reading the log before it uses the copy: can
+      a slow server hold up a cancel?
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
@@ -54,11 +65,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
 - [x] The phone review's 25 findings (2026-12-25): what was built and what was not, with reasons, in
       `ui3/DESIGN.md` 10.
-- [ ] Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
+- [x] Built 2026-12-25. Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
       (`say_my_name`, `joiner_names`), the start of a seat (`seat_since_height`), what an unapproved spend
       took (`unapproved_spend_details`), payments from before a member change
       (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false). And 17-19, 22:
-      `is_at_the_old_address`, `blocking_payment`, the old payment's review; `waitingForOldCancel` can go.
+      `is_at_the_old_address`, `blocking_payment`, the old payment's review.
 - [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
       background check, a push in a signer change's room, taps into a second vault); a fuller line after
       unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the
@@ -95,6 +106,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       the periodic background check (`vault_watch.dart`). The background send was not tried on a device.
 - [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
+- [x] Emulator run 2 (2026-12-25), its 11 findings: Activity and Home keep what was sent, cancelled and moved
+      before a change of signers (`sent_before_member_changes`, `sent_before_provider.dart`), safety words stay
+      while they are confirmed, and a copied backup ends with **Done**.
+- [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
+      and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
+- [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
+      (2026-12-25; a linked computer switches with `followLinkedMove`).
+- [x] A computer notifies about its open vault when the window is behind others, minimised or locked
+      (2026-12-25). Not run on a real Windows, macOS or Linux desktop.
+- [ ] A linked computer never notifies: the background check reads only vaults this device signs for.
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a
@@ -107,7 +128,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Spending limit: one dishonest member could finish two honest members' open payments at once (2026-12-23,
       proven by a test). Now only one of them can go out. The app must say "propose it again" for the other.
 - [ ] A fully approved payment has its cancel's k signatures in the log, so anyone who reads the log can send the
-      cancel without a `Cancel` entry (a linked computer too, once those work). The core tells it apart
+      cancel without a `Cancel` entry (a linked computer's thief too). The core tells it apart
       (`nobody_asked_to_cancel`); the app still has to show it as an alert.
 - [x] A waiting payment not approved within its 24 hours is refused by every Zafe app (`NotApprovedInTime`), but other
       software can still finish it until it expires. The same goes for one taken back or
@@ -117,8 +138,23 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       stages with the old words until the new screens are built.
 - [ ] `main` (0.1.31) loses the typed error on most bridge calls and shows "Something went wrong": port the
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
-- [ ] Linked computers show `NotAvailableYet` for the new vaults: `ViewMaterial` has no member key or policy.
+- [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
+      change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, and the
+      rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Left: a run of the
+      desktop app with a phone, screens for a member change, the height check and silence on the computer, and the
+      user docs page `/docs/phone-and-computer`
+      (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
+- [x] A computer the phone couldn't tell of a change stays in its list ("not told yet that the vault changed"), with
+      Unlink. The phone's linking screens reviewed for the new vaults (2026-12-25): Unlink is a word on the row, an
+      unlink says it failed, a list that couldn't load says so, removing a vault says which computers stay linked.
+- [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
+      ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
+- [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
+      phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.
+- [x] Second fresh review of the phone screens, 37 findings (2026-12-25, branch `bonsai-ui`). Quiet signers: a
+      card while something waits; otherwise a line that can be put away, only once the silence is as long as the
+      vault's wait (`quietNews`), because a server that hides a payment shows nothing else.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
@@ -434,6 +470,21 @@ Never checked on a real phone:
       `sync::run` repeating "rewinding to h-10" forever when `truncate_to_height` is a
       no-op. Drafts for the user's review first.
 
+- [ ] ZIP 48 text ([zips#1590](https://github.com/zcash/zips/pull/1590), merged 2026-12-22): three remarks, a
+      draft for the user's review, not posted.
+      1. **The version byte.** The policy file got a new field (`start`) but its version is still 1. A reader
+         can't tell an old file from a new one by its version, only by failing to parse it: the old count is
+         read as `start`. Proposal: make this layout version 2, or say that version 1 was never used before
+         the change.
+      2. **The agreed order.** Cosigners must be listed "in an agreed order", and the identifier depends on it,
+         but the text doesn't say how to agree. Two wallets that list the same people differently show
+         different identifiers for one policy. Proposal: name a default order that every wallet can work out.
+         Zafe sorts by the members' first public keys. The cost: the identifier covers no keys, so an order
+         by key makes it depend on them a little; sorting by seed fingerprint would avoid that.
+      3. **The commitment as a MUST.** Two setups with the same identifier can hold different keys, because the
+         identifier covers none. Only the address commitment shows a swapped key, and comparing it is a
+         SHOULD. Proposal: at setup, before the first address is shown, every cosigner MUST compare the
+         commitment (all 32 bytes).
 - [ ] ZIP 321 link security (zodl-project#60): proposal posted 2026-10-04
       (https://github.com/zodl-inc/zodl-project/issues/60#issuecomment-5982699354);
       nothing built until they answer.

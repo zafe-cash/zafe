@@ -12,16 +12,13 @@ String memberLabel(String keyHex, {String? me, SignerNames? names}) {
 
 String shortKey(String keyHex) {
   if (keyHex.length < 14) return keyHex;
-  return '${keyHex.substring(0, 6)}...${keyHex.substring(keyHex.length - 4)}';
+  return '${keyHex.substring(0, 6)}…\u2060${keyHex.substring(keyHex.length - 4)}';
 }
 
 String compactAddress(String address) {
   if (address.length <= 18) return address;
-  return '${address.substring(0, 7)} .... ${address.substring(address.length - 7)}';
+  return '${address.substring(0, 7)}…${address.substring(address.length - 7)}';
 }
-
-String rowAddress(String address) =>
-    compactAddress(address).replaceAll(' .... ', '...');
 
 String groupedAddress(String address) {
   final groups = [

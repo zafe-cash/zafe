@@ -773,5 +773,5 @@ const _deskMonths = [
 
 String _deskDate(DateTime t) {
   final l = t.toLocal();
-  return '${l.day} ${_deskMonths[l.month - 1]}';
+  return '${_deskMonths[l.month - 1]} ${l.day}';
 }

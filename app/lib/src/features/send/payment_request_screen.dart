@@ -515,17 +515,23 @@ class _RequestedPayment extends StatelessWidget {
         children: [
           Text('Amount', style: labelStyle),
           const SizedBox(height: AppSpacing.xxs),
-          Text(
-            hasAmount
-                ? amountWithTicker(
-                    ZecAmount.fromZatoshi(payment.amountZat).receipt.amountText,
-                    hide: false,
-                  )
-                : 'Not set: you\'ll enter it next',
-            style: hasAmount
-                ? AppTypography.title.copyWith(color: colors.text.value)
-                : valueStyle,
-          ),
+          if (hasAmount)
+            Text.rich(
+              TextSpan(
+                text: ZecAmount.fromZatoshi(
+                  payment.amountZat,
+                ).receipt.amountText,
+                children: [
+                  TextSpan(
+                    text: ' $kZcashDefaultCurrencyTicker',
+                    style: TextStyle(color: colors.text.value),
+                  ),
+                ],
+              ),
+              style: AppTypography.title.copyWith(color: colors.text.accent),
+            )
+          else
+            Text('Not set: you\'ll enter it next', style: valueStyle),
           const SizedBox(height: AppSpacing.s),
           Text('To', style: labelStyle),
           const SizedBox(height: AppSpacing.xxs),

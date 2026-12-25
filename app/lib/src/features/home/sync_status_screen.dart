@@ -19,6 +19,7 @@ import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
 import '../../providers/endpoints_provider.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../providers/relay_move_provider.dart';
@@ -27,6 +28,7 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
+import 'server_trust.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desktop_frame.dart'
     show DeskLocation, SyncTone, deskFailure;
@@ -40,7 +42,18 @@ part '../../desktop/desk_status_page.dart';
 SyncFailure? currentSyncFailure(WidgetRef ref) {
   final syncError = ref.watch(vaultProvider.select((v) => v.syncError));
   final relayError = ref.watch(proposalsProvider.select((p) => p.error));
-  return homeSyncFailure(syncError: syncError, relayError: relayError);
+  final failure = homeSyncFailure(syncError: syncError, relayError: relayError);
+  final isBusy = ref.watch(memberChangesProvider.select((c) => c.isServerBusy));
+  if (failure != null && failure.kind != SyncFailureKind.serverBusy) {
+    return failure;
+  }
+  if (failure == null && !isBusy) return null;
+  final hasWorseNews =
+      ref.watch(clockTroubleProvider) != null ||
+      ref.watch(hiddenActivityProvider) != null;
+  return hasWorseNews
+      ? null
+      : const SyncFailure(kind: SyncFailureKind.serverBusy);
 }
 
 DateTime? relayUnreachableSince(String vaultId) {
@@ -213,11 +226,21 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
     final clock = ref.watch(chainClockProvider);
     final behind = clock != null && clock.behind;
+    final trouble = failure == null ? ref.watch(clockTroubleProvider) : null;
+    final hidden = failure == null && trouble == null
+        ? ref.watch(hiddenActivityProvider)
+        : null;
+    final second = trouble?.canCheck ?? false
+        ? ref.watch(serverToCheckWithProvider)
+        : null;
     final body = <Widget>[];
     body.add(
       Text(
         failure?.title ??
-            (firstSync
+            trouble?.title ??
+            (hidden != null
+                ? kMayHide
+                : firstSync
                 ? 'First sync'
                 : syncing
                 ? 'Syncing'
@@ -230,22 +253,41 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     body.add(const SizedBox(height: AppSpacing.xs));
     body.add(
       Text(
-        failure == null
-            ? firstSync
-                  ? 'The first sync of a new vault can take a few minutes. It keeps '
-                        'going if you leave this screen.'
-                  : syncing
-                  ? 'Checking for new activity...'
-                  : behind
-                  ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
-                  : 'Everything is up to date.'
-            : failure.explanation,
+        trouble != null
+            ? trouble.bodyWith(second)
+            : hidden ??
+                  (failure == null
+                      ? firstSync
+                            ? 'The first sync of a new vault can take a few minutes. It keeps '
+                                  'going if you leave this screen.'
+                            : syncing
+                            ? 'Checking for new activity...'
+                            : behind
+                            ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
+                            : 'Everything is up to date.'
+                      : failure.explanation),
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),
       ),
     );
     body.add(const SizedBox(height: AppSpacing.sm));
     final endpoint = failure?.endpoint;
     final details = <Widget>[
+      if (trouble != null)
+        DetailRow(
+          label: 'Zcash server',
+          value: _host(endpoints.lightwalletdUrl),
+        ),
+      if (trouble?.canCheck ?? false)
+        if (ref.watch(proposalsProvider.select((p) => p.serverClock))
+            case final said?) ...[
+          DetailRow(label: 'Its newest block', value: '${said.serverHeight}'),
+          DetailRow(label: 'Expected', value: '${said.height} at most'),
+        ],
+      if (hidden != null)
+        DetailRow(
+          label: 'Server',
+          value: _host(vaultRelay ?? endpoints.relayUrl),
+        ),
       if (endpoint != null)
         DetailRow(
           label: endpoint == SyncEndpoint.relay ? 'Server' : 'Zcash server',
@@ -298,10 +340,42 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     }
 
     final actions = <Widget>[
+      if (second != null) ...[
+        ActionButton(
+          label: 'Ask a second server',
+          busyLabel: 'Checking...',
+          errorFallback: 'Couldn\'t reach ${second.operator}.',
+          onPressed: () =>
+              ref.read(proposalsProvider.notifier).checkHeightWith(second.url),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+      if (trouble != null) ...[
+        AppButton(
+          expand: true,
+          variant: second == null
+              ? AppButtonVariant.primary
+              : AppButtonVariant.secondary,
+          onPressed: () => context.push('/zcash-server'),
+          child: const Text('Pick another server'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+      if (hidden != null) ...[
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => context.push('/vault-server'),
+          child: Text(moving ? 'See the move' : 'Move to another server'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
       AppButton(
         expand: true,
         variant: suggested == null && failure != null
             ? AppButtonVariant.primary
+            : trouble != null
+            ? AppButtonVariant.ghost
             : AppButtonVariant.secondary,
         onPressed: _retrying ? null : _retry,
         child: Text(

@@ -1,21 +1,33 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/features/home/server_trust.dart';
+import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_switch.dart';
 import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/no_backup_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
+import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/link/link_screens.dart';
+import 'package:zafe/src/features/send/payment_request_screen.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
+import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/rust/api/link.dart' as rust_link;
+import 'package:zafe/src/rust/api/payments.dart' show ScannedPayment;
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/home/unapproved_spend.dart';
@@ -34,6 +46,8 @@ import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/set_aside.dart';
+import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
@@ -46,25 +60,9 @@ import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import '../../test/support/fakes.dart';
+import '../../test/support/fonts.dart';
 import '../../test/support/payments.dart';
 import '../../test/support/setup.dart';
-
-Future<void> _loadFonts() async {
-  final families = <String, List<String>>{
-    'DM Sans': ['Regular', 'Medium', 'SemiBold'],
-    'JetBrains Mono': ['Regular', 'Medium'],
-    'Space Grotesk': ['Medium', 'SemiBold'],
-  };
-  for (final MapEntry(key: family, value: weights) in families.entries) {
-    final loader = FontLoader(family);
-    final file = family.replaceAll(' ', '');
-    for (final w in weights) {
-      final bytes = File('assets/fonts/$file-$w.ttf').readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await loader.load();
-  }
-}
 
 class _Policy implements PolicyActions {
   @override
@@ -83,6 +81,44 @@ class _Policy implements PolicyActions {
   Future<void> approve(String changeId) async {}
 }
 
+const _notTaken = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'no Zcash server has taken it yet',
+);
+const _refusedByServer = rust.CancelResult(
+  missingSignatures: 0,
+  refused: 'the network refused the transaction: bad-txns-inputs-spent',
+  networkSaid: 'bad-txns-inputs-spent',
+);
+final _asides = [
+  rust.SetAsideInfo(
+    height: tipHeight - 3000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 9000,
+    reason: rust.SetAsideReason.unreadable,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 5000,
+    txId: 'ab' * 32,
+    reason: rust.SetAsideReason.notForThisVault,
+  ),
+  rust.SetAsideInfo(
+    height: tipHeight - 200,
+    txId: '3f9a1c7e' * 8,
+    reason: rust.SetAsideReason.shownTooEarly,
+  ),
+];
+
+Future<void> _cancelIt(WidgetTester t) async {
+  await _tap(t, 'Cancel for everyone');
+  await settleTaps(t);
+  await _tap(t, 'Cancel for everyone');
+  await settleTaps(t);
+  await t.pump(const Duration(seconds: 5));
+}
+
 class _Case {
   const _Case(
     this.name,
@@ -96,6 +132,7 @@ class _Case {
     this.clockNow,
     this.after,
     this.offline = false,
+    this.relayDown = false,
     this.changes = const [],
     this.late = const [],
     this.joining = false,
@@ -118,7 +155,23 @@ class _Case {
     this.left = false,
     this.crowd = members.RoomCrowd.usual,
     this.again,
+    this.serverClock,
+    this.contact,
+    this.backups = const {},
+    this.links,
+    this.drafts = const [],
+    this.before = const rust.SentBefore(payments: [], unlogged: []),
+    this.busy = false,
+    this.aside = const [],
   });
+  final bool busy;
+  final List<rust.SetAsideInfo> aside;
+  final rust.SentBefore before;
+  final LinkedComputersState? links;
+  final List<rust_link.LinkDraft> drafts;
+  final Set<String> backups;
+  final rust.ChainClockInfo? serverClock;
+  final rust.ContactInfo? contact;
   final Set<String> atOldAddress;
   final List<members.MemberChangeInfo>? next;
   final Object? failChange;
@@ -127,7 +180,7 @@ class _Case {
   final members.RoomCrowd crowd;
   final rust.PaymentQuote? again;
   final bool quiet;
-  final List<rust.UnapprovedSpendInfo> unapproved;
+  final List<rust.UnapprovedSpendDetail> unapproved;
   final FakeVault Function()? vault;
   final bool keyboard;
   final List<PastChange> past;
@@ -137,6 +190,7 @@ class _Case {
   final List<String> over;
   final num total;
   final bool offline;
+  final bool relayDown;
   final List<members.MemberChangeInfo> changes;
   final List<members.LateCoinsInfo> late;
   final bool joining;
@@ -456,7 +510,7 @@ List<_Case> _cases() => [
     '/proposal/w',
     held: 100,
     items: [_waiting],
-    after: (t) => _tap(t, 'Cancel payment'),
+    after: (t) => _tap(t, 'Cancel for everyone'),
   ),
   _Case(
     'pay-cancel-failed',
@@ -465,9 +519,9 @@ List<_Case> _cases() => [
     items: [_waiting],
     failCancel: StateError('offline'),
     after: (t) async {
-      await _tap(t, 'Cancel payment');
+      await _tap(t, 'Cancel for everyone');
       await settleTaps(t);
-      await _tap(t, 'Cancel payment');
+      await _tap(t, 'Cancel for everyone');
       await settleTaps(t);
       await t.pump(const Duration(seconds: 5));
     },
@@ -559,6 +613,69 @@ List<_Case> _cases() => [
     ],
   ),
   _Case(
+    'pay-expired-counted',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        amount: 20,
+        author: me,
+        approvals: [me, maya],
+        waits: false,
+        stage: rust.ProposalStage.expired,
+        steps: _mine,
+        mayGoOutUntil: tipHeight + 450,
+      ),
+    ],
+  ),
+  for (final (name, answer) in [
+    ('not-taken', _notTaken),
+    ('refused', _refusedByServer),
+  ])
+    _Case(
+      'pay-cancel-$name',
+      '/proposal/a',
+      held: 100,
+      failCancel: answer,
+      items: [
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.waiting,
+          steps: _steps,
+        ),
+      ],
+      after: _cancelIt,
+    ),
+  _Case('home-busy', '/home', busy: true, items: [_waiting, _sent1]),
+  const _Case('status-busy', '/status', busy: true),
+  _Case(
+    'change-busy',
+    '/signers/change/c1',
+    busy: true,
+    changes: [_approveAsk],
+  ),
+  _Case('activity-aside', '/activity', items: [_sent1, _sent2], aside: _asides),
+  _Case(
+    'activity-aside-open',
+    '/activity',
+    items: [_sent1, _sent2],
+    aside: _asides,
+    after: (t) => _tap(t, '3 transactions aren\'t shown'),
+  ),
+  _Case(
+    'activity-aside-many',
+    '/activity',
+    aside: [
+      for (var i = 0; i < 300; i++)
+        rust.SetAsideInfo(
+          height: tipHeight - i * 60,
+          reason: rust.SetAsideReason.unreadable,
+        ),
+    ],
+    after: (t) => _tap(t, '300 transactions aren\'t shown'),
+  ),
+  _Case(
     'pay-expired',
     '/proposal/a',
     items: [
@@ -596,6 +713,7 @@ List<_Case> _cases() => [
   _Case(
     'pay-money-gone',
     '/proposal/a',
+    unapproved: [spent('x', left: 100.0001)],
     items: [
       pay(
         'a',
@@ -786,6 +904,35 @@ List<_Case> _cases() => [
     quote: quoteOf(sendsAt: heightAt(goesOut), approveBy: heightAt(approveBy)),
   ),
   _Case(
+    'review-changed',
+    '/send?amount=80&memo=Q1 grants',
+    quote: quoteOf(),
+    after: (t) async {
+      final proposals =
+          ProviderScope.containerOf(
+                t.element(find.byType(SendScreen)),
+              ).read(proposalsProvider.notifier)
+              as RecordingProposals;
+      proposals
+        ..nextQuote = quoteOf(
+          sendsAt: heightAt(goesOut),
+          approveBy: heightAt(approveBy),
+        )
+        ..refusePropose = const ZafeError(
+          kind: ZafeErrorKind.quoteChanged,
+          message: '',
+          endpoint: ZafeEndpoint.none,
+        );
+      final button = find.text('Propose and approve');
+      await t.scrollUntilVisible(
+        button,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tap(button);
+    },
+  ),
+  _Case(
     'review-pair',
     '/send?amount=30&memo=Hosting',
     quote: quoteOf(competesWith: ['rv']),
@@ -812,6 +959,163 @@ List<_Case> _cases() => [
   ),
   _Case('home-idle', '/home', items: [_sent1, _sent2]),
   _Case(
+    'home-server-ahead',
+    '/home',
+    held: 100,
+    items: [_waiting, _sent1],
+    serverClock: serverClock(rust.HeightCheck.ahead),
+  ),
+  _Case(
+    'home-server-hides',
+    '/home',
+    items: [_sent1, _sent2],
+    contact: contactWith(knowMore: [maya]),
+  ),
+  _Case(
+    'home-quiet',
+    '/home',
+    items: [_sent1, _sent2],
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case(
+    'home-quiet-waiting',
+    '/home',
+    items: [_waiting, _sent1, _sent2],
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case('pay-not-here', '/proposal/nope'),
+  _Case(
+    'signers-quiet',
+    '/signers',
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case(
+    'status-ahead',
+    '/status',
+    serverClock: serverClock(rust.HeightCheck.ahead),
+  ),
+  _Case(
+    'status-behind-time',
+    '/status',
+    clockNow: now.add(const Duration(hours: 3)),
+    serverClock: serverClock(rust.HeightCheck.wrongTime),
+  ),
+  _Case(
+    'request-server-hides',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+  ),
+  _Case('review-many-payees', '/send?amount=1&many=1', quote: quoteOf()),
+  _Case(
+    'request-server-hides-seen',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+    after: (t) async {
+      final rest = find.widgetWithText(AppButton, ActionButton.seeRest);
+      for (var i = 0; i < 20 && rest.hitTestable().evaluate().isNotEmpty; i++) {
+        await t.tap(rest);
+        await settleTaps(t);
+      }
+    },
+  ),
+  _Case(
+    'request-many-payees',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: manyPayments),
+    ],
+  ),
+  _Case(
+    'request-many-first',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: manyPayments),
+      pay(
+        'b',
+        stage: rust.ProposalStage.sent,
+        payments: manyPayments.sublist(3),
+      ),
+    ],
+  ),
+  _Case(
+    'request-long-message',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', memo: longMessage, steps: [_steps.first]),
+    ],
+  ),
+  _Case(
+    'request-full-ua',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: [toFullAddress]),
+    ],
+  ),
+  _Case('status-hides', '/status', contact: contactWith(knowMore: [maya])),
+  _Case(
+    'pay-cancelling-slow',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: maya,
+        approvals: [maya],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [maya],
+        canceller: maya,
+        steps: [
+          step(rust.ProposalStep.approved, maya, DateTime(2026, 12, 19)),
+          step(rust.ProposalStep.cancelAsked, maya, DateTime(2026, 12, 20)),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelling-server-down',
+    '/proposal/a',
+    relayDown: true,
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+        canceller: me,
+        steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+  ),
+  _Case(
     'home-offline',
     '/home',
     held: 100,
@@ -823,6 +1127,33 @@ List<_Case> _cases() => [
     '/send?amount=0&memo=Audit',
     quote: quoteOf(),
     after: (t) => _type(t, '12.5'),
+  ),
+  _Case(
+    'compose-held-open',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [
+      pay('a', author: me, approvals: [me]),
+    ],
+  ),
+  _Case(
+    'compose-held-cancelling',
+    '/send?amount=0&memo=Q1 grants',
+    held: 100,
+    quote: quoteOf(),
+    items: [
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.cancelling),
+    ],
+  ),
+  _Case(
+    'pay-tell-them',
+    '/proposal/a',
+    items: [
+      pay('a', author: me, approvals: [me]),
+    ],
+    keyboard: true,
+    after: (t) => _tap(t, 'Tell them'),
   ),
   _Case(
     'compose-held',
@@ -867,6 +1198,7 @@ List<_Case> _cases() => [
   _Case('settings-off', '/settings', policy: _pol(off: true)),
   const _Case('settings-on', '/settings'),
   const _Case('signers', '/signers'),
+  const _Case('signers-one-backup', '/signers', backups: {me}),
   _Case('signers-changing', '/signers', changes: [_approveAsk]),
   _Case(
     'plan-replace',
@@ -976,7 +1308,7 @@ List<_Case> _cases() => [
       endpoint: ZafeEndpoint.none,
     ),
     after: (t) async {
-      final button = find.widgetWithText(AppButton, 'Approve');
+      final button = find.widgetWithText(AppButton, 'Approve the change');
       if (button.evaluate().isEmpty) {
         await t.scrollUntilVisible(
           button,
@@ -1400,7 +1732,7 @@ List<_Case> _cases() => [
     'joining-confirmed',
     '/setup',
     joining: true,
-    after: (t) => _tap(t, 'They match'),
+    after: (t) => _tap(t, kReadOutAndMatch),
   ),
   const _Case('joined', '/joined', joined: true, inEffect: false, total: 0),
   const _Case(
@@ -1559,6 +1891,60 @@ List<_Case> _cases() => [
     keyboard: true,
     after: (t) => _focusOn(t, 'The 12 words, or your passphrase'),
   ),
+  _Case(
+    'activity-before-change',
+    '/activity',
+    items: [_sent1],
+    before: sentBeforeTheChange,
+  ),
+  _Case(
+    'home-before-change',
+    '/home',
+    items: [_sent1],
+    before: sentBeforeTheChange,
+  ),
+  for (final id in ['paid', 'move', 'stopped', 'home'])
+    _Case('past-$id', '/proposal/$id', before: sentBeforeTheChange),
+  _Case('past-unlogged', '/left/gone', before: sentBeforeTheChange),
+  _Case(
+    'pay-cancelled-held',
+    '/proposal/a',
+    items: [
+      withHeld(
+        pay(
+          'a',
+          stage: rust.ProposalStage.cancelled,
+          canceller: me,
+          settled: now,
+        ),
+        rust.StillHeld(amountZat: zat(5), untilHeight: tipHeight + 30),
+      ),
+    ],
+  ),
+  _Case(
+    'receive-old',
+    '/receive-real',
+    changes: [
+      change('c1', stage: members.MemberChangeStage.done, canFollow: true),
+    ],
+  ),
+  _Case(
+    'receive-old-not-yet',
+    '/receive-real',
+    changes: [change('c1', stage: members.MemberChangeStage.done)],
+  ),
+  _Case(
+    'change-words-confirmed',
+    '/signers/change/c1/words/$nina',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(confirmed: true)],
+      ),
+    ],
+  ),
   const _Case('no-backup', '/no-backup'),
   const _Case('backup-prompt', '/backup-prompt'),
   const _Case('export', '/export'),
@@ -1624,15 +2010,18 @@ List<_Case> _cases() => [
     'home-unapproved',
     '/home',
     items: [_sent1],
-    unapproved: [
-      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
-    ],
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
   ),
   _Case(
     'unapproved',
     '/unapproved',
     unapproved: [
-      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
+      spent(
+        _txid,
+        blockTimeSecs: secs(DateTime(2026, 12, 23, 8, 40)).toInt(),
+        payees: [rust.SpendPayee(address: payee, amountZat: zat(4))],
+        hidden: true,
+      ),
     ],
   ),
   const _Case('home-empty', '/home', total: 0),
@@ -1686,6 +2075,262 @@ List<_Case> _cases() => [
   ),
 ];
 
+class _Links extends LinkedComputersNotifier {
+  _Links(this.fake);
+  final LinkedComputersState fake;
+  @override
+  LinkedComputersState build() => fake;
+  @override
+  Future<void> refresh({bool force = true}) async {}
+  @override
+  Future<void> unlink(String reader) async => throw relayDownError;
+}
+
+class _Drafts extends LinkDraftsNotifier {
+  _Drafts(this.fake);
+  final List<rust_link.LinkDraft> fake;
+  @override
+  List<rust_link.LinkDraft> build() => fake;
+  @override
+  Future<void> refresh() async {}
+}
+
+class _StillLinkedVault extends FakeVault {
+  _StillLinkedVault(this.unlinked) : super(FakeVaultState());
+  final Future<UnlinkedAll> unlinked;
+  @override
+  Future<UnlinkedAll> unlinkEveryComputer(
+    String id, {
+    Duration limit = const Duration(seconds: 20),
+  }) => unlinked;
+}
+
+class _RemoveVault extends ConsumerWidget {
+  const _RemoveVault();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    body: Center(
+      child: AppButton(
+        onPressed: () => confirmRemoveVault(
+          context,
+          ref,
+          vaultId: vaultId,
+          name: 'Grants',
+          threshold: 2,
+        ),
+        child: const Text('Remove'),
+      ),
+    ),
+  );
+}
+
+Future<void> _askRemove(WidgetTester tester) async {
+  await tester.runAsync(() => LinkRecords.put(vaultId, _record(_reader)));
+  await tester.tap(find.text('Remove'));
+  await settleTaps(tester);
+}
+
+const _reader = 'aa01';
+const _reader2 = 'bb02';
+final _linkedAt = DateTime(2026, 12, 6, 10);
+
+LinkRecord _record(
+  String reader, {
+  rust_link.LinkDevice device = rust_link.LinkDevice.linux,
+}) => LinkRecord(
+  reader: reader,
+  device: device,
+  at: _linkedAt,
+  state: LinkState.linked,
+);
+
+ComputerRow _computer(
+  String reader,
+  String name, {
+  bool unknown = false,
+  bool revoked = false,
+}) => ComputerRow(
+  reader: reader,
+  name: name,
+  linkedDay: _linkedAt,
+  lastSeenDay: relayToday(DateTime.now()),
+  unknown: unknown,
+  revoked: revoked,
+);
+
+LinkedComputersState _computers(
+  List<ComputerRow> rows, {
+  Object? error,
+  bool loaded = true,
+}) => LinkedComputersState(
+  rows: rows,
+  records: [_record(_reader)],
+  loaded: loaded,
+  error: error,
+);
+
+final _mineOnly = _computers([_computer(_reader, 'Linux computer')]);
+
+rust_link.LinkDraft _draftOf(String uri) {
+  final at = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  return rust_link.LinkDraft(
+    readerHex: _reader,
+    cursor: BigInt.one,
+    uri: uri,
+    createdAt: BigInt.from(at - 90),
+    expiresAt: BigInt.from(at + 510),
+  );
+}
+
+Widget _linkView(String view) => switch (view) {
+  'intro' => LinkIntroView(onScan: () {}, onBack: () {}),
+  'waiting' || 'words' => LinkCheckView(
+    vaultId: vaultId,
+    vaultName: 'Grants',
+    rule: '2 of 3 to send',
+    words: view == 'words' ? 'lamp river onion quiz' : null,
+    onMatch: () async {},
+    onMismatch: () {},
+    onBack: () {},
+  ),
+  'expired-code' => LinkFailedView(
+    title: 'Not linked',
+    body: 'That code expired. Scan the new one on your computer.',
+    onScanAgain: () {},
+  ),
+  _ => PaymentRequestView(
+    from: 'From your computer',
+    expired: view == 'draft-expired',
+    problem: view == 'draft-bad' ? 'The address isn\'t valid' : '',
+    payments: [
+      ScannedPayment(
+        address: payee,
+        amountZat: zat(12.5),
+        memo: 'December design work',
+        label: '',
+        message: '',
+      ),
+    ],
+    vaults: [
+      PayFromVault(
+        id: vaultId,
+        name: 'Grants',
+        threshold: 2,
+        members: 3,
+        balanceZat: zat(142.3748),
+        spendableZat: zat(142.3748),
+      ),
+    ],
+    selectedId: vaultId,
+    onSelect: (_) {},
+    confirmed: view == 'draft-checked',
+    onConfirm: () {},
+    onContinue: () {},
+    onDecline: () {},
+  ),
+};
+
+List<_Case> _linkCases() => [
+  for (final v in [
+    'intro',
+    'waiting',
+    'words',
+    'expired-code',
+    'draft',
+    'draft-checked',
+    'draft-expired',
+    'draft-bad',
+  ])
+    _Case('link-$v', '/lk/$v'),
+  _Case('link-list-one', '/linked-computers', links: _mineOnly),
+  _Case(
+    'link-list-two',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader, 'Linux computer'),
+      _computer(_reader2, 'Mac'),
+    ]),
+  ),
+  _Case(
+    'link-list-unknown',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader2, 'Computer', unknown: true),
+      _computer(_reader, 'Linux computer'),
+    ]),
+  ),
+  _Case(
+    'link-list-gone',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader2, 'Computer', unknown: true, revoked: true),
+      ComputerRow.recorded(_record(_reader), beingTold: true),
+    ]),
+  ),
+  _Case(
+    'link-list-offline',
+    '/linked-computers',
+    links: _computers(const [], loaded: false, error: relayDownError),
+  ),
+  _Case(
+    'link-list-unloaded',
+    '/linked-computers',
+    links: const LinkedComputersState(error: relayDownError),
+  ),
+  _Case(
+    'link-unlink-ask',
+    '/linked-computers',
+    links: _mineOnly,
+    after: (tester) async => tester.tap(find.text('Unlink')),
+  ),
+  _Case(
+    'link-unlink-failed',
+    '/linked-computers',
+    links: _mineOnly,
+    after: (tester) async {
+      await tester.tap(find.text('Unlink'));
+      await settleTaps(tester);
+      await tester.tap(find.text('Unlink').last);
+    },
+  ),
+  _Case(
+    'link-home-draft',
+    '/home',
+    items: [_sent1],
+    links: _mineOnly,
+    drafts: [_draftOf('zcash:$payee?amount=12.5')],
+  ),
+  _Case(
+    'link-home-draft-bad',
+    '/home',
+    items: [_sent1],
+    links: _mineOnly,
+    drafts: [_draftOf('zcash:nothing')],
+  ),
+  _Case(
+    'link-home-unknown',
+    '/home',
+    items: [_sent1],
+    links: _computers([_computer(_reader2, 'Computer', unknown: true)]),
+  ),
+  _Case('link-signers', '/signers', links: _mineOnly),
+  const _Case('link-remove-ask', '/remove-vault', after: _askRemove),
+  for (final (name, unlinked) in [
+    ('offline', Future.value((left: 1, isListed: false))),
+    ('unchecked', Future.value((left: 0, isListed: false))),
+    ('waiting', Completer<UnlinkedAll>().future),
+  ])
+    _Case(
+      'link-remove-$name',
+      '/remove-vault',
+      vault: () => _StillLinkedVault(unlinked),
+      after: (tester) async {
+        await _askRemove(tester);
+        await tester.tap(find.textContaining('Remove from'));
+      },
+    ),
+];
+
 Map<String, Widget Function(GoRouterState)> _routes() => {
   '/home': (_) => HomeView(onRefresh: () async {}),
   '/activity': (_) => const ActivityScreen(),
@@ -1698,11 +2343,19 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
           ? null
           : SendPrefill(
               payments: [
-                rust.PaymentInput(
-                  address: payee,
-                  amountZat: zat(amount),
-                  memo: s.uri.queryParameters['memo'] ?? '',
-                ),
+                if (s.uri.queryParameters.containsKey('many'))
+                  for (final p in manyPayments)
+                    rust.PaymentInput(
+                      address: p.address,
+                      amountZat: p.amountZat,
+                      memo: p.memo,
+                    )
+                else
+                  rust.PaymentInput(
+                    address: payee,
+                    amountZat: zat(amount),
+                    memo: s.uri.queryParameters['memo'] ?? '',
+                  ),
               ],
             ),
     );
@@ -1712,6 +2365,9 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
   '/join-change': (_) =>
       const JoinVaultScreen(initialInvite: 'zafe-join-v2:abc'),
+  '/linked-computers': (_) => const LinkedComputersScreen(),
+  '/lk/:view': (s) => _linkView(s.pathParameters['view']!),
+  '/remove-vault': (_) => const _RemoveVault(),
   '/receive-real': (_) => const ReceiveScreen(),
   '/settings': (_) => const SettingsScreen(),
   '/signers': (_) => const Scaffold(body: SignersScreen()),
@@ -1733,6 +2389,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/export': (_) => const ExportScreen(),
   '/create-setup': (_) => const SetupScreen(),
   '/protection': (_) => const VaultProtectionScreen(),
+  '/left/:txid': (s) => LeftScreen(txid: s.pathParameters['txid']!),
   '/unapproved': (_) => const UnapprovedScreen(),
   '/status': (_) => const SyncStatusScreen(),
   '/primer': (_) => const Scaffold(
@@ -1755,7 +2412,7 @@ void main() {
   testWidgets('vault screens render without overflow', (tester) async {
     mockBridge();
     emptyPreferences();
-    await tester.runAsync(_loadFonts);
+    await tester.runAsync(loadAppFonts);
     final out = Directory(
       Platform.environment['VAULT_SHOTS_OUT'] ?? 'build/vault_shots',
     )..createSync(recursive: true);
@@ -1779,7 +2436,7 @@ void main() {
       ('640x360_2x', const Size(640, 360), 2, 1, AppThemeData.dark),
       ('800x1280', const Size(800, 1280), 1, 1, AppThemeData.dark),
     ];
-    for (final c in _cases()) {
+    for (final c in [..._cases(), ..._linkCases()]) {
       if (only != null && !only.split(',').any(c.name.contains)) continue;
       for (final (tag, size, scale, ratio, theme) in variants) {
         if (tags != null && !tags.contains(tag)) continue;
@@ -1805,7 +2462,10 @@ void main() {
         final overrides = <Override>[
           ...vaultOverrides(
             notifier: c.vault,
-            items: c.items,
+            items: [
+              for (final p in c.items)
+                c.atOldAddress.contains(p.id) ? atOld(p) : p,
+            ],
             calls: [],
             changes: false,
             vault: c.joining
@@ -1819,20 +2479,35 @@ void main() {
                     error: c.offline ? offlineError : null,
                   ),
 
-            relayError: c.offline ? offlineError : null,
+            relayError: c.offline
+                ? offlineError
+                : c.relayDown
+                ? relayDownError
+                : c.busy
+                ? relayBusyError
+                : null,
             review: c.review,
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
-            atOldAddress: c.atOldAddress,
             again: c.again,
+            serverClock: c.serverClock,
+            contact: c.contact,
+            backups: c.backups,
+            before: c.before,
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),
+          serverToCheckWithProvider.overrideWithValue(
+            kMainnetLightwalletdPresets.firstWhere(
+              (p) => p.operator == 'Fastz',
+            ),
+          ),
           ...changeOverrides(
             changes: c.changes,
             late: c.late,
             next: c.next,
+            isBusy: c.busy,
             failWith: c.failChange,
             previewOf: c.preview == null ? null : (_, _, _) => c.preview!,
             past: MemoryPastChanges(c.past),
@@ -1856,6 +2531,7 @@ void main() {
             over: c.over,
             fails: c.seatFails,
           ),
+          setAsideProvider.overrideWith((ref) async => c.aside),
           if (c.joinPending)
             joinPendingProvider.overrideWith((ref) async => true),
           ...joinOverrides(peers: c.peers, crowd: c.crowd),
@@ -1863,6 +2539,10 @@ void main() {
             (_, _) => const AsyncData('t3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu'),
           ),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
+          if (c.links case final links?)
+            linkedComputersProvider.overrideWith(() => _Links(links)),
+          if (c.drafts.isNotEmpty)
+            linkDraftsProvider.overrideWith(() => _Drafts(c.drafts)),
         ];
         await tester.pumpWidget(
           ProviderScope(

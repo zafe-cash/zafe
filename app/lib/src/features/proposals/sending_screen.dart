@@ -4,6 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/formatting/member_label.dart';
+import '../../providers/member_names_provider.dart';
+import '../payments/payment_page_model.dart' show joinAnd, zecText;
 import 'proposal_status.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/security/unlock_gate.dart';
@@ -96,10 +99,29 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
     if (isDesktopPlatform) {
       return _desk(p, phase, title, body);
     }
+    final amount =
+        p == null || p.payments.isEmpty || ref.watch(privacyModeProvider)
+        ? null
+        : zecText(p.totalZat);
+    final me = ref.watch(vaultProvider).myKeyHex;
+    final names = ref.watch(signerNamesProvider);
+    final approvers = [
+      for (final a in p?.approvals ?? const <String>[])
+        if (a != me) memberLabel(a, me: me, names: names),
+      if (p?.approvals.contains(me) ?? false) 'you',
+    ];
+    final (phoneTitle, phoneBody) = switch (phase) {
+      MobileTransactionProgressPhase.succeeded => (
+        amount == null ? 'On its way' : '$amount\nis on its way',
+        approvers.isEmpty ? '' : 'Approved by ${joinAnd(approvers)}.',
+      ),
+      MobileTransactionProgressPhase.failed => (title, body),
+      _ => (amount == null ? 'Sending' : 'Sending\n$amount', 'Keep Zafe open.'),
+    };
     return MobileTransactionProgressScreen(
       phase: phase,
-      title: title,
-      body: body,
+      title: phoneTitle,
+      body: phoneBody,
       canPop: true,
       bodyMaxWidth: 260,
       background: SentArt(

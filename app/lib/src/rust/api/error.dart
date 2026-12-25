@@ -88,6 +88,8 @@ enum ZafeErrorKind {
   unlinked,
   notLinkedHere,
   linkedVaultMoved,
+  linkedVaultChanged,
+  onYourPhone,
   notAvailableYet,
   backupFirst,
   offTheClock,
@@ -114,4 +116,5 @@ enum ZafeErrorKind {
   oldBackup,
   oldInvite,
   oldVaultUnreadable,
+  serverBusy,
 }

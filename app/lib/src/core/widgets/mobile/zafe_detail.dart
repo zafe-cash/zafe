@@ -167,7 +167,7 @@ class _Recipient extends StatelessWidget {
       children: [
         Row(
           children: [
-            if (isPublic != null) ...[
+            if (isPublic ?? isDesktopPlatform) ...[
               AppIcon(
                 isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
                 size: 12,
@@ -195,7 +195,7 @@ class _Recipient extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          rowAddress(address),
+          compactAddress(address),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTypography.mono.copyWith(color: card.text),
@@ -349,8 +349,6 @@ class DetailRow extends StatelessWidget {
                   child: Text(
                     value,
                     textAlign: TextAlign.end,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: AppTypography.labelLarge.copyWith(
                       color: colors.text.accent,
                     ),

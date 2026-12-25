@@ -164,13 +164,14 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       for (final d in ref.watch(linkDraftsProvider))
         if (draftLive(d, now)) d,
     ];
+    final lateHere = lateWithoutMove(changes.lateHere, proposals.items);
     final waiting =
         (move == null ? 0 : 1) +
         drafts.length +
         proposals.items
             .where(
               (p) =>
-                  !proposals.isOld(p.id) &&
+                  !p.isAtTheOldAddress &&
                   needsMyAction(p, height: height) &&
                   !declines.pending.contains(p.id),
             )
@@ -184,7 +185,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             .map((c) => changeCard(changeInputOf(ref, c)))
             .where((card) => card != null && asksNow(card, quiet))
             .length +
-        changes.lateHere
+        lateHere
             .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
             .length;
     final stacks = waiting >= NeedsYou.stackFrom;
@@ -261,7 +262,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? null
                 : hide
                 ? fixedPrivacyMask(length: 3)
-                : ZecAmount.fromZatoshi(total).activity.amountText,
+                : ZecAmount.fromZatoshi(total).listed.amountText,
             detail: '$base · ${draftExpiresIn(d, now)}',
             action: 'Review',
             onTap: tap(review),
@@ -276,7 +277,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           );
         }(),
       for (final p in proposals.items)
-        if (!proposals.isOld(p.id) &&
+        if (!p.isAtTheOldAddress &&
             needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))
           RequestCard(
@@ -287,7 +288,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                 ? null
                 : hide
                 ? fixedPrivacyMask(length: 3)
-                : ZecAmount.fromZatoshi(p.totalZat).activity.amountText,
+                : ZecAmount.fromZatoshi(p.totalZat).listed.amountText,
             detail: askDetail(p, clock),
             onTap: tap(() => openProposal(context, p.id)),
             action: p.stage == rust.ProposalStage.approved
@@ -308,7 +309,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
-      for (final late in changes.lateHere)
+      for (final late in lateHere)
         if (!late.isStuck && (late.canSign || late.movePayment != null))
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)
@@ -361,12 +362,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       child: cards.isEmpty
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xs,
-                AppSpacing.s,
-                AppSpacing.xs,
-                AppSpacing.s,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -559,6 +555,7 @@ class RequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final strong = AppTypography.labelLarge.copyWith(
       color: colors.text.accent,
       fontWeight: FontWeight.w600,
@@ -612,7 +609,7 @@ class RequestCard extends StatelessWidget {
                         ),
                       Text(
                         detail,
-                        maxLines: 3,
+                        maxLines: large ? 6 : 3,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.bodySmall.copyWith(
                           color: colors.text.secondary,
@@ -633,6 +630,7 @@ class RequestCard extends StatelessWidget {
                     expand: true,
                     variant: AppButtonVariant.ghost,
                     size: AppButtonSize.medium,
+                    growWithContent: large,
                     onPressed: onDecline,
                     child: Text(declineLabel),
                   ),
@@ -643,6 +641,7 @@ class RequestCard extends StatelessWidget {
                 child: AppButton(
                   expand: true,
                   size: AppButtonSize.medium,
+                  growWithContent: large,
                   enabledBackgroundColor: colors.background.brandAlpha,
                   enabledLabelColor: colors.text.brand,
                   enabledBorderColor: const Color(0x00000000),
@@ -766,7 +765,9 @@ class _LateCardState extends ConsumerState<_LateCard> {
           : _busy
           ? 'Moving…'
           : 'Move it here',
-      onTap: asked == null ? () {} : () => openProposal(context, asked),
+      onTap: asked == null
+          ? () => unawaited(_move())
+          : () => openProposal(context, asked),
       onAction: asked != null
           ? () => openProposal(context, asked)
           : _busy

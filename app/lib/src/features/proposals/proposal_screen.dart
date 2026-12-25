@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'tell_sheet.dart';
+import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
@@ -18,23 +20,26 @@ import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
 import '../receipt/receipt.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
+import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
+import '../../providers/unapproved_spends_provider.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import '../signers/change_model.dart' show changeHoldsPayments;
+import 'past_words.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_home.dart' show linkedAside;
@@ -228,27 +233,22 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final proposals = ref.watch(proposalsProvider);
-    final p = proposals.byId(widget.id);
+    final now = proposals.byId(widget.id);
+    final before = ref.watch(sentBeforeProvider);
+    final past = now == null ? before.byId(widget.id) : null;
+    final p = now ?? past?.proposal;
     final me = vault.myKeyHex;
     final height = vault.balance?.height;
 
-    if (isDesktopPlatform) return _desk(p, proposals, vault, me, height);
+    if (isDesktopPlatform) return _desk(p, past, proposals, vault, me, height);
 
     if (p == null) {
+      if (proposals.loaded && before.loaded) return const _NotHere();
       return ZafeScreen(
         title: 'Payment',
         children: [
           const SizedBox(height: 120),
-          Center(
-            child: proposals.loaded
-                ? Text(
-                    'Proposal not found',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: colors.text.secondary,
-                    ),
-                  )
-                : AppLoadingIcon(size: 24, color: colors.icon.muted),
-          ),
+          Center(child: AppLoadingIcon(size: 24, color: colors.icon.muted)),
         ],
       );
     }
@@ -258,7 +258,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
     final names = ref.watch(signerNamesProvider);
-    final isOld = proposals.isOld(p.id);
     PaymentPageInput input({rust.PaymentQuote? quote}) => PaymentPageInput(
       proposal: p,
       me: me,
@@ -270,7 +269,23 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       cancelFailed: _cancelFailed,
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
-      atOldAddress: isOld,
+      earlier: proposals.earlierPayments,
+      hasLimit:
+          p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
+      unapproved: isDesktopPlatform
+          ? null
+          : ref
+                .watch(unapprovedSpendsProvider)
+                .where((s) => s.txid == p.spender?.id)
+                .firstOrNull,
+      isServerDown:
+          !isDesktopPlatform &&
+          proposals.error != null &&
+          classifySyncFailure(
+                proposals.error!,
+                fallback: SyncEndpoint.relay,
+              ).kind ==
+              SyncFailureKind.relayUnreachable,
     );
 
     final request =
@@ -279,7 +294,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
             !p.isMine &&
-            !isOld &&
+            !p.isAtTheOldAddress &&
             !pastExpiry(p, clock);
     if (request) {
       final review = ref.watch(proposalReviewProvider(p.id));
@@ -296,9 +311,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ),
       );
       final large = ZafeScreen.largeText(context);
+      final asks = model.asksToApprove || _holdRequest;
       final decline = ActionButton(
         label: 'Decline',
-        variant: AppButtonVariant.secondary,
+        variant: asks ? AppButtonVariant.secondary : AppButtonVariant.ghost,
         doneLabel: 'Declined',
         onPressed: _declineRequest,
         onDone: () {
@@ -307,8 +323,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       );
       final cancel = model.canCancel
           ? AskThenActButton(
-              label: 'Cancel payment',
-              variant: AppButtonVariant.ghost,
+              label: cancelLabel(p),
               doneLabel: 'Cancel asked',
               ask: _askCancel,
               act: () => _cancelPayment('Cancel'),
@@ -318,28 +333,35 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       return ZafeScreen(
         title: 'Payment request',
         pinAtLargeText: true,
+        commits: true,
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ActionButton(
-              label: model.approveLabel,
-              icon: AppIcons.check,
-              doneLabel: 'Approved',
-              enabled: model.canApprove || _holdRequest,
-              onPressed: _approveRequest,
-              onDone: _afterApprove,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            if (large || cancel == null)
+            if (asks) ...[
+              ActionButton(
+                label: model.approveLabel,
+                icon: AppIcons.check,
+                doneLabel: 'Approved',
+                enabled: model.canApprove || _holdRequest,
+                afterSeen: true,
+                onPressed: _approveRequest,
+                onDone: _afterApprove,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ] else if (cancel != null) ...[
+              cancel,
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            if (large || cancel == null || !asks)
               decline
             else
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: decline),
+                  Expanded(flex: 2, child: decline),
                   const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: cancel),
+                  Expanded(flex: 3, child: cancel),
                 ],
               ),
             if (!large && note != null) ...[
@@ -349,33 +371,39 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ],
         ),
         children: [
+          if (_cancelFailed case final failed?) ...[
+            AlertCard(kCancelNotSent, body: failed),
+            const SizedBox(height: AppSpacing.s),
+          ],
           PaymentRequestBody(input: input(), model: model),
           if (large) ...[
             if (note != null) ...[const SizedBox(height: AppSpacing.s), note],
-            if (cancel != null) ...[
+            if (cancel != null && asks) ...[
               const SizedBox(height: AppSpacing.s),
               cancel,
             ],
-          ],
-          if (_cancelFailed case final failed?) ...[
-            const SizedBox(height: AppSpacing.s),
-            AlertCard('The cancel wasn\'t sent', body: failed),
           ],
         ],
       );
     }
 
-    final first = paymentPage(input());
+    final first = pastPage(paymentPage(input()), past?.kind);
     final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
-    final model = again && p.stage != rust.ProposalStage.cancelling
+    final model =
+        again && past == null && p.stage != rust.ProposalStage.cancelling
         ? paymentPage(input(quote: ref.watch(proposeAgainProvider(p.id)).value))
         : first;
     final actions = _actions(p, model, send: send);
+    final asks =
+        !isDesktopPlatform &&
+        model.buttons.any((b) => _commits.contains(b.act));
     return PopScope(
       canPop: !sending,
       child: ZafeScreen(
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
+        commits: asks,
+        pinAtLargeText: _cancelFailed != null,
         bottom: actions.isEmpty
             ? null
             : Column(
@@ -387,9 +415,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           PaymentPageBody(
             input: input(),
             model: model,
+            past: past,
             send: send,
+            asks: asks,
             onAlert: model.alert?.opens == null
                 ? null
+                : model.alert!.isUrgent
+                ? () => context.push('/unapproved')
                 : () => openProposal(context, model.alert!.opens!),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -404,7 +436,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final vault = ref.read(vaultProvider);
     final p = ref.read(proposalsProvider).byId(widget.id);
     final alone = p == null || p.oneMemberCancels;
-    final isOld = ref.read(proposalsProvider).isOld(widget.id);
+    final isOld = p?.isAtTheOldAddress ?? false;
     final rest = [
       for (final m in vault.summary!.members)
         if (m != vault.myKeyHex && !isOld)
@@ -416,6 +448,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     ];
     return showCancelConfirm(
       context,
+      confirmLabel: p == null ? 'Cancel payment' : cancelLabel(p),
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
@@ -433,7 +466,34 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     confirmLabel: 'Take back',
   );
 
+  static const _commits = {
+    PageAct.approve,
+    PageAct.approveInstead,
+    PageAct.sendNow,
+  };
+
   bool _cancelling = false;
+
+  void _showCancelFailed(String? why) {
+    setState(() => _cancelFailed = why);
+    if (why == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scroll = PrimaryScrollController.maybeOf(context);
+      if (scroll == null || !scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        scroll.jumpTo(0);
+      } else {
+        unawaited(
+          scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeInOutCubic,
+          ),
+        );
+      }
+    });
+  }
 
   Future<bool> _cancelPayment(String action) async {
     if (_cancelling) return false;
@@ -452,26 +512,20 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           .read(proposalsProvider.notifier)
           .cancelPayment(widget.id);
       if (!mounted) return false;
-      setState(
-        () => _cancelFailed = result.refused == null
-            ? null
-            : 'The network refused it.',
-      );
-      if (result.refused == null) {
+      final problem = cancelProblem(result);
+      _showCancelFailed(problem);
+      if (problem == null) {
         unawaited(HapticFeedback.lightImpact());
       }
       if (result.replacedBy case final cancelId?) {
         openProposal(context, cancelId);
         return false;
       }
-      return result.refused == null;
+      return problem == null;
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _cancelFailed = zafeErrorMessage(
-            e,
-            fallback: 'Couldn\'t reach the server.',
-          ),
+        _showCancelFailed(
+          zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
         );
       }
       return false;
@@ -480,11 +534,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
-  Future<void> _tellThem(rust.ProposalInfo p) => SharePlus.instance.share(
-    ShareParams(
-      text: p.stage == rust.ProposalStage.open
-          ? 'Open Zafe: a payment is waiting for your approval.'
-          : 'Open Zafe: a payment is being cancelled and needs you.',
+  Future<void> _tellThem(rust.ProposalInfo p) => showTellSheet(
+    context,
+    tellText(
+      p,
+      vaultName:
+          ref.read(activeVaultNameProvider) ??
+          ref.read(vaultProvider).summary?.name ??
+          'Zafe',
     ),
   );
 
@@ -501,6 +558,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           icon: b.style == PageButtonStyle.filled ? AppIcons.check : null,
           variant: variant,
           doneLabel: 'Approved',
+          afterSeen: true,
           onPressed: () => _approveRequest(hold: false),
           onDone: () {
             if (!mounted) return;
@@ -511,7 +569,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         );
       case PageAct.cancel:
         return AskThenActButton(
-          label: b.label,
+          label: cancelLabel(p),
           variant: variant,
           doneLabel: 'Cancel asked',
           ask: _askCancel,
@@ -554,6 +612,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           icon: AppIcons.plane,
           variant: variant,
           resetAfterDone: true,
+          afterSeen: true,
           onPressed: _startSend,
         );
     }
@@ -662,6 +721,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 extension on _ProposalScreenState {
   Widget _desk(
     rust.ProposalInfo? p,
+    rust.PastPayment? past,
     ProposalsState proposals,
     VaultState vault,
     String? me,
@@ -705,7 +765,9 @@ extension on _ProposalScreenState {
             !proposalExpired(p, height);
     final linked = !vault.canSign;
     final aside = linked ? linkedAside(p) : null;
-    final (note, actions, warn) = linked
+    final (note, actions, warn) = past != null
+        ? (pastNote(past), const <Widget>[], false)
+        : linked
         ? (
             proposalExpired(p, height)
                 ? 'This payment expired before it was sent. Nothing left the vault.'
@@ -748,7 +810,8 @@ extension on _ProposalScreenState {
                 me: me,
                 names: ref.watch(signerNamesProvider),
                 height: height,
-                checkLive: !linked,
+                checkLive: !linked && past == null,
+                past: past,
               ),
             ),
           ),
@@ -923,3 +986,40 @@ bool _cancellable(rust.ProposalInfo p) =>
     (p.isMine ||
         p.stage == rust.ProposalStage.waiting ||
         p.oneMemberCancels && p.myVote == rust.MyVote.approved);
+
+class _NotHere extends ConsumerWidget {
+  const _NotHere();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ZafeScreen(
+    title: 'Payment',
+    bottom: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => context.go('/activity'),
+          child: const Text('See activity'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ActionButton(
+          label: 'Check again',
+          busyLabel: 'Checking...',
+          variant: AppButtonVariant.ghost,
+          resetAfterDone: true,
+          onPressed: () => ref.read(proposalsProvider.notifier).refreshFresh(),
+        ),
+      ],
+    ),
+    children: const [
+      InfoStrip(
+        'This payment isn\'t here any more',
+        body:
+            'It may belong to another vault, or this phone is still catching up.',
+      ),
+      SizedBox(height: AppSpacing.md),
+    ],
+  );
+}

@@ -6,9 +6,9 @@ use std::sync::{
 };
 
 use common::{
-    chain::{TestChain, NOW, START, ZEC},
+    chain::{chain_like, TestChain, NOW, START, ZEC},
     regtest_terms,
-    relay_vault::{spend_the_budget, start_relay_with, vault_with},
+    relay_vault::{spend_the_budget, start_relay_refusing, start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
@@ -1850,19 +1850,6 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
     world.members[2].pay(2 * ZEC).await.unwrap();
 }
 
-fn chain_like(real: &TestChain) -> TestChain {
-    let copy = TestChain::new();
-    let (height, mined) = {
-        let node = real.0.lock().unwrap();
-        (node.height, node.mined.clone())
-    };
-    copy.set(|node| {
-        node.height = height;
-        node.mined = mined;
-    });
-    copy
-}
-
 async fn push_ahead(member: &mut Member, liar: &TestChain, reads: u32) {
     for _ in 0..reads {
         liar.mine(432);
@@ -2203,10 +2190,12 @@ async fn a_waiting_payment_is_cancelled_with_the_relay_gone() {
 }
 
 async fn frozen_relay_for(member: &Member) -> RelayClient {
+    copy_onto(start_relay_with(zafe_relay::Relay::new()).await, member).await
+}
+
+async fn copy_onto(relay: RelayClient, member: &Member) -> RelayClient {
     let cache = LogCache::in_dir(member.dir.path().join("log"));
-    let frozen = start_relay_with(zafe_relay::Relay::new())
-        .await
-        .with_log_cache(Some(cache));
+    let frozen = relay.with_log_cache(Some(cache));
     zafe_core::node::reseed_relay(
         &frozen,
         &member.id,
@@ -2284,6 +2273,39 @@ async fn a_phone_notices_a_relay_that_stopped_showing_new_entries() {
         .others
         .iter()
         .all(|other| !other.knows_other_entries));
+}
+
+#[tokio::test]
+async fn a_relay_that_never_shows_notes_counts_as_silence() {
+    let mut world = world(82, None, &[50 * ZEC]).await;
+    let member = &mut world.members[2];
+    member.state().await;
+    let refusing = start_relay_refusing(
+        zafe_relay::Relay::new(),
+        &["/v1/notes/leave", "/v1/notes/read"],
+    )
+    .await;
+    member.relay = copy_onto(refusing, member).await;
+    for day in [0, 2, 3] {
+        member.now = NOW + day * DAY_SECS;
+        member.sync().await;
+        let silence = contact(member).quiet_since(member.now);
+        assert_eq!(silence, (day == 3).then_some(NOW), "day {day}");
+    }
+    assert_eq!(contact(member).read_at, 0);
+}
+
+#[tokio::test]
+async fn a_member_who_cannot_leave_a_note_still_reads_the_others() {
+    let mut world = world(83, None, &[50 * ZEC]).await;
+    let refusing = start_relay_refusing(zafe_relay::Relay::new(), &["/v1/notes/leave"]).await;
+    let member = &mut world.members[2];
+    member.state().await;
+    member.relay = copy_onto(refusing, member).await;
+    member.sync().await;
+    let told = contact(member);
+    assert_eq!((told.read_at, told.left_at), (NOW, 0));
+    assert_eq!(told.others.len(), 2);
 }
 
 #[tokio::test]
@@ -3690,6 +3712,35 @@ async fn a_cancel_goes_out_even_when_a_server_calls_the_payment_over() {
             PaymentStatus::CoinsSpentElsewhere { .. }
         ));
     }
+}
+
+#[tokio::test]
+async fn an_approved_payment_that_ran_out_counts_for_a_while_and_locks_no_money() {
+    let mut world = world(738, Some(policy()), &[30 * ZEC, 30 * ZEC]).await;
+    let free = |desk: &Desk<'_, TestChain>| desk.balance().unwrap().available;
+    let before = world.members[0].at(async |desk| free(desk)).await.unwrap();
+    world.chain.set(|node| node.swallows = true);
+    let id = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    let expiry = world.members[1].files.ready(&id).unwrap().unwrap().expiry;
+    let mut seen_at = async |height: u32| {
+        world.chain.mine_to(height);
+        world.members[0]
+            .at(async |desk| {
+                let payment = desk.state().payment(&id).unwrap();
+                (
+                    desk.may_go_out_until(payment),
+                    free(desk),
+                    desk.counted().unwrap() >= 5 * ZEC,
+                )
+            })
+            .await
+            .unwrap()
+    };
+    let ends = expiry + 31;
+    assert_eq!(seen_at(expiry).await, (Some(ends), before, true));
+    assert_eq!(seen_at(ends - 1).await, (Some(ends), before, true));
+    assert_eq!(seen_at(ends).await, (None, before, false));
 }
 
 #[tokio::test]

@@ -23,7 +23,7 @@ class NoBackupScreen extends StatelessWidget {
       ),
       children: [
         Text(
-          'Another signer can replace you',
+          'The others can let you back in',
           style: AppTypography.heading.copyWith(color: colors.text.accent),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -40,8 +40,16 @@ class NoBackupScreen extends StatelessWidget {
         const PointRow(
           icon: AppIcons.check,
           title: 'The others approve',
-          body: 'Enough of them must still have their phones.',
+          body:
+              'Once the money has moved, your old phone can\'t approve payments here.',
           last: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'This needs as many phones as a payment does. If too few are left, the money can\'t be reached without a backup.',
+          style: AppTypography.bodyMedium.copyWith(
+            color: colors.text.secondary,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
       ],

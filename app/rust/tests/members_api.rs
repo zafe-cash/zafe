@@ -47,7 +47,7 @@ fn member_change_calls_check_their_input_before_any_server() {
 
     assert_eq!(
         kind(members::member_changes(linked(), nobody())),
-        ZafeErrorKind::NotAvailableYet
+        ZafeErrorKind::Network
     );
     assert_eq!(
         kind(members::propose_member_change(

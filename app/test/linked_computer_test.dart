@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/desktop/desk_unlinked.dart';
 import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
@@ -11,7 +13,9 @@ import 'package:zafe/src/features/send/payment_request_screen.dart';
 import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/providers/link_problem_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
 import 'package:zafe/src/rust/api/payments.dart' as rust;
 
@@ -64,6 +68,22 @@ void main() {
     );
   });
 
+  test('a computer says what its phone must do before it can go on', () {
+    ZafeError error(ZafeErrorKind kind) =>
+        ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
+    final changed = error(ZafeErrorKind.linkedVaultChanged);
+    expect(linkWait(changed), (
+      'This vault changed signers',
+      'Open Zafe on your phone.',
+    ));
+    expect(canFollow(changed), isTrue);
+    expect(canFollow(error(ZafeErrorKind.linkedVaultMoved)), isTrue);
+    expect(canFollow(error(ZafeErrorKind.notLinkedHere)), isFalse);
+    expect(canFollow(error(ZafeErrorKind.unlinked)), isFalse);
+    expect(isLinkProblem(error(ZafeErrorKind.unlinked)), isTrue);
+    expect(isLinkProblem(error(ZafeErrorKind.network)), isFalse);
+  });
+
   test('a link record survives the store and unknown fields fall back', () {
     final at = DateTime.fromMillisecondsSinceEpoch(1765200000000);
     final record = LinkRecord(
@@ -106,7 +126,7 @@ void main() {
     final now = DateTime.utc(2026, 12, 8, 12);
     final today = relayToday(now);
     expect(seenLabel(today, now), 'seen today');
-    expect(seenLabel(today - 26, now), 'seen 12 Nov');
+    expect(seenLabel(today - 26, now), 'seen Nov\u00a012');
     final row = ComputerRow(
       reader: 'r',
       name: 'Computer',
@@ -250,57 +270,58 @@ void main() {
     expect(draft.expired(DateTime(2026, 12, 8, 14, 12)), isTrue);
   });
 
-  testWidgets('They match waits for the words; the list confirms unlink', (
-    tester,
-  ) async {
-    var matched = false;
-    await tester.pumpWidget(
-      _app(
-        LinkCheckView(
-          vaultId: 'aa',
-          vaultName: 'Ops fund',
-          rule: '2 of 3 to send',
-          words: null,
-          onMatch: () => matched = true,
-          onMismatch: () {},
+  testWidgets(
+    'The match button waits for the words; the list confirms unlink',
+    (tester) async {
+      var matched = false;
+      await tester.pumpWidget(
+        _app(
+          LinkCheckView(
+            vaultId: 'aa',
+            vaultName: 'Ops fund',
+            rule: '2 of 3 to send',
+            words: null,
+            onMatch: () async => matched = true,
+            onMismatch: () {},
+          ),
         ),
-      ),
-    );
-    await tester.tap(find.text('They match'));
-    expect(matched, isFalse, reason: 'no words yet, nothing to confirm');
-    String? unlinked;
-    await tester.pumpWidget(
-      _app(
-        LinkedComputersView(
-          now: DateTime(2026, 12, 8),
-          rows: [
-            ComputerRow(
-              reader: 'r1',
-              name: 'Linux computer',
-              linkedDay: DateTime(2026, 12, 6),
-              lastSeenDay: 0,
-              unknown: false,
-            ),
-            ComputerRow(
-              reader: 'r2',
-              name: 'Computer',
-              linkedDay: DateTime(2026, 12, 6),
-              lastSeenDay: 0,
-              unknown: false,
-            ),
-          ],
-          onUnlink: (r) => unlinked = r.reader,
-          onLinkAnother: () {},
+      );
+      await tester.tap(find.text(kComparedAndMatch));
+      expect(matched, isFalse, reason: 'no words yet, nothing to confirm');
+      String? unlinked;
+      await tester.pumpWidget(
+        _app(
+          LinkedComputersView(
+            now: DateTime(2026, 12, 8),
+            rows: [
+              ComputerRow(
+                reader: 'r1',
+                name: 'Linux computer',
+                linkedDay: DateTime(2026, 12, 6),
+                lastSeenDay: 0,
+                unknown: false,
+              ),
+              ComputerRow(
+                reader: 'r2',
+                name: 'Computer',
+                linkedDay: DateTime(2026, 12, 6),
+                lastSeenDay: 0,
+                unknown: false,
+              ),
+            ],
+            onUnlink: (r) => unlinked = r.reader,
+            onLinkAnother: () {},
+          ),
         ),
-      ),
-    );
-    expect(find.text('Linked computers'), findsOneWidget);
-    expect(
-      find.text('Link another computer'),
-      findsNothing,
-      reason: 'two is the relay\'s cap',
-    );
-    await tester.tap(find.text('Linux computer'));
-    expect(unlinked, 'r1');
-  });
+      );
+      expect(find.text('Linked computers'), findsOneWidget);
+      expect(
+        find.text('Link another computer'),
+        findsNothing,
+        reason: 'two is the relay\'s cap',
+      );
+      await tester.tap(find.text('Linux computer'));
+      expect(unlinked, 'r1');
+    },
+  );
 }

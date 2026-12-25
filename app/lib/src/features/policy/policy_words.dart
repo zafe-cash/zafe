@@ -23,14 +23,35 @@ PolicyChangeKind changeKind(SpendingPolicy? next, {required bool waits}) =>
     ? PolicyChangeKind.looser
     : PolicyChangeKind.stricter;
 
-String kindLabel(PolicyChangeKind kind) => switch (kind) {
-  PolicyChangeKind.looser => 'Looser',
-  PolicyChangeKind.stricter => 'Stricter',
-  PolicyChangeKind.off => 'Off',
-};
+String changeVerb(
+  SpendingPolicy? now,
+  SpendingPolicy? next,
+  PolicyChangeKind kind,
+) {
+  if (next == null) return 'turns off the limit';
+  if (now == null) return 'sets a limit';
+  final amountOnly =
+      next.periodDays == now.periodDays && next.delayDays == now.delayDays;
+  return switch (kind) {
+    PolicyChangeKind.looser =>
+      amountOnly ? 'raises the limit' : 'loosens the limit',
+    _ => amountOnly ? 'lowers the limit' : 'tightens the limit',
+  };
+}
+
+String changeTag(
+  SpendingPolicy? now,
+  SpendingPolicy? next,
+  PolicyChangeKind kind,
+) {
+  final verb = changeVerb(now, next, kind);
+  return '${verb[0].toUpperCase()}${verb.substring(1)}';
+}
+
+const kTurnOff = 'Turn off the limit';
 
 List<String> changedParts(SpendingPolicy? now, SpendingPolicy? next) {
-  if (next == null) return const ['No spending policy'];
+  if (next == null) return const [kTurnOff];
   if (now == null) {
     return ['Up to ${limitText(next)} in ${daysText(next.periodDays)}'];
   }
@@ -51,7 +72,7 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
         : 'Over it, out after ${daysText(shownDelayDays(next))}';
   }
   if (next == null) {
-    return 'Was ${limitText(now)} every ${daysText(now.periodDays)}, out after ${daysText(shownDelayDays(now))}';
+    return 'Now ${limitText(now)} in ${daysText(now.periodDays)}, and larger payments wait ${daysText(shownDelayDays(now))}.';
   }
   final same = [
     if (next.limitZat == now.limitZat) 'limit ${limitText(now)}',
@@ -63,7 +84,7 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
 }
 
 String changeSummary(SpendingPolicy? now, SpendingPolicy? next) {
-  if (next == null) return 'No spending policy';
+  if (next == null) return kTurnOff;
   if (now == null) return policyShort(next);
   final parts = changedParts(now, next);
   return parts.isEmpty ? policyShort(next) : parts.join(' · ');

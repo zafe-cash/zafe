@@ -2,11 +2,14 @@ import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
+import '../../core/privacy/amount_display.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart';
 import '../policy/policy_words.dart';
+import '../proposals/proposal_status.dart' show blocksIn;
 
 class ProgressItem {
   const ProgressItem({
@@ -54,66 +57,16 @@ class HomeNotice {
   final String proposalId;
 }
 
-bool _holds(rust.ProposalInfo p) =>
-    p.holdsZat > BigInt.zero &&
-    (p.stage == rust.ProposalStage.open ||
-        p.stage == rust.ProposalStage.waiting ||
-        p.stage == rust.ProposalStage.approved ||
-        p.stage == rust.ProposalStage.cancelling);
-
-String? heldLine(
-  rust.Balance? balance,
-  List<rust.ProposalInfo> proposals, {
-  required ChainClock? clock,
-  required String? me,
-  Set<String> atOldAddress = const {},
-}) {
-  if (balance == null || balance.heldZat <= BigInt.zero) return null;
-  String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
-  final lead = 'Only ${zec(balance.spendableZat)} free';
-  final holders = [
-    for (final p in proposals)
-      if (_holds(p) && !atOldAddress.contains(p.id)) p,
-  ];
-  if (clock == null) return lead;
-  if (holders.isEmpty) return '$lead${_freeing(proposals, clock)}';
-  final mineOnly = holders.every(
-    (p) =>
-        p.stage == rust.ProposalStage.open &&
-        p.isMine &&
-        p.approvals.length == 1 &&
-        p.approvals.single == me,
-  );
-  if (mineOnly) return '$lead while your payment waits';
-  var until = 0;
-  for (final p in holders) {
-    final at = p.sendsAtHeight;
-    final end = at != null && !clock.reached(at) ? at : p.expiryHeight;
-    if (end > until) until = end;
-  }
-  return until == 0 ? lead : '$lead until ${clock.day(until)}';
-}
-
-const _settledDepth = 30;
-
-String _freeing(List<rust.ProposalInfo> proposals, ChainClock clock) {
-  var left = 0;
-  for (final p in proposals) {
-    final settled = p.settledHeight;
-    if (settled == null || p.stage == rust.ProposalStage.sent) continue;
-    final blocks = settled + _settledDepth - clock.height;
-    if (blocks > left) left = blocks;
-  }
-  if (left == 0) return '';
-  final minutes = (left * kBlockSeconds / 60).ceil();
-  return ' for about $minutes min';
-}
+String? heldLine(rust.Balance? balance) =>
+    balance == null || balance.heldZat <= BigInt.zero
+    ? null
+    : '${ZecAmount.fromZatoshi(balance.spendableZat).activity.amountText} to spend now';
 
 String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return 'To ${p.payments.length} recipients';
   final payment = p.payments.first;
-  final to = 'To ${rowAddress(payment.address)}';
+  final to = 'To ${compactAddress(payment.address)}';
   return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
 }
 
@@ -123,7 +76,7 @@ String rowLabel(rust.ProposalInfo p) {
   final payment = p.payments.first;
   return payment.memo.isNotEmpty
       ? payment.memo
-      : 'To ${rowAddress(payment.address)}';
+      : 'To ${compactAddress(payment.address)}';
 }
 
 bool needsMe(rust.ProposalInfo p, ChainClock? clock) =>
@@ -136,7 +89,7 @@ String askWho(
   required String? me,
   required SignerNames names,
 }) {
-  if (p.stage == rust.ProposalStage.approved) return 'Ready to send';
+  if (p.stage == rust.ProposalStage.approved) return 'Approved, not sent yet';
   if (p.author == me) {
     return p.payments.isEmpty
         ? 'You proposed moving funds'
@@ -152,7 +105,7 @@ String askDetail(rust.ProposalInfo p, ChainClock? clock) {
     if (clock != null && p.expiryHeight > 0) {
       lines.insert(
         0,
-        'Any signer can send it before ${clock.day(p.expiryHeight)}',
+        'Any signer can send it now. After ${clock.day(p.expiryHeight)} it can\'t go out.',
       );
     }
   } else if (paymentWaits(p)) {
@@ -170,7 +123,6 @@ String askDetail(rust.ProposalInfo p, ChainClock? clock) {
 
 ProgressItem? _oldProgress(rust.ProposalInfo p) {
   final (title, icon) = switch (p.stage) {
-    rust.ProposalStage.open => ('Can\'t be approved any more', AppIcons.time),
     rust.ProposalStage.approved => ('Not sent yet', AppIcons.plane),
     _ => (null, ''),
   };
@@ -191,13 +143,13 @@ const kFromOldAddress = 'from the old address';
 List<ProgressItem> inProgress(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
-  Set<String> atOldAddress = const {},
   rust.PolicyInfo? policy,
 }) {
   final items = <ProgressItem>[];
   for (final p in proposals) {
     if (pastExpiry(p, clock)) continue;
-    final isOld = atOldAddress.contains(p.id);
+    final isOld = p.isAtTheOldAddress;
+    if (isOld && p.stage == rust.ProposalStage.open) continue;
     if (isOld) {
       if (_oldProgress(p) case final item?) {
         items.add(item);
@@ -248,7 +200,9 @@ List<ProgressItem> inProgress(
           ProgressItem(
             key: 'p:${p.id}',
             title: 'Cancelling',
-            detail: out.isEmpty
+            detail: p.approvals.length < p.threshold
+                ? label
+                : out.isEmpty
                 ? '$label · can still go out'
                 : '$label · can still go out $out',
             icon: AppIcons.renew,
@@ -278,8 +232,8 @@ List<ProgressItem> inProgress(
         ProgressItem(
           key: 'policy:next',
           title: clock == null
-              ? 'Policy changes soon'
-              : 'Policy changes ${clock.day(nextHeight)}',
+              ? 'Limit changes soon'
+              : 'Limit changes ${clock.day(nextHeight)}',
           detail: changeSummary(policy.now, policy.next),
           ring: 0,
         ),
@@ -290,7 +244,7 @@ List<ProgressItem> inProgress(
       items.add(
         ProgressItem(
           key: 'policy:${change.id}',
-          title: 'Policy change needs approval',
+          title: 'Limit change needs approval',
           detail: changeSummary(policy.now, change.policy),
           icon: AppIcons.users,
         ),
@@ -311,7 +265,7 @@ List<PolicyAsk> policyAsks(
         PolicyAsk(
           change: change,
           who:
-              '${memberLabel(change.author, me: me, names: names)} asks to change the policy',
+              '${memberLabel(change.author, me: me, names: names)} asks to ${change.policy == null ? 'turn off' : 'change'} the limit',
           detail: policy.nextHeight != null && change.policy == policy.now
               ? 'Keep ${policyShort(policy.now)}, stopping the change'
               : changeSummary(policy.now, change.policy),
@@ -346,6 +300,9 @@ String recentTitle(
   required SignerNames names,
   ChainClock? clock,
 }) {
+  if (p.isAtTheOldAddress && p.stage == rust.ProposalStage.open) {
+    return 'Not approved';
+  }
   if (pastExpiry(p, clock)) return 'Expired';
   return switch (p.stage) {
     rust.ProposalStage.sent => p.sentAnyway ? 'Sent anyway' : 'Sent',
@@ -384,7 +341,34 @@ String recentDetail(rust.ProposalInfo p) {
   ].join(hasMessage ? ' · ' : '\n');
 }
 
+String heldUntil(rust.StillHeld held, ChainClock clock, {required bool hide}) =>
+    '${amountWithTicker(ZecAmount.fromZatoshi(held.amountZat).receipt.amountText, hide: hide)}, '
+    'back in ${blocksIn(clock.height, held.untilHeight)}';
+
+bool _bringsHome(rust.ProposalInfo p, LateCoinsInfo late) =>
+    p.id == late.movePayment ||
+    late.movePayment == null &&
+        p.payments.isEmpty &&
+        !p.isAtTheOldAddress &&
+        p.holdsZat == late.amountZat &&
+        switch (p.stage) {
+          rust.ProposalStage.open ||
+          rust.ProposalStage.waiting ||
+          rust.ProposalStage.approved ||
+          rust.ProposalStage.sending => true,
+          _ => false,
+        };
+
+List<LateCoinsInfo> lateWithoutMove(
+  List<LateCoinsInfo> late,
+  List<rust.ProposalInfo> proposals,
+) => [
+  for (final l in late)
+    if (!proposals.any((p) => _bringsHome(p, l))) l,
+];
+
 bool inRecent(rust.ProposalInfo p, ChainClock? clock) {
+  if (p.isAtTheOldAddress && p.stage == rust.ProposalStage.open) return true;
   if (needsMe(p, clock)) return false;
   if (pastExpiry(p, clock)) return true;
   return switch (p.stage) {

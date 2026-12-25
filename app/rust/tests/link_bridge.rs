@@ -4,11 +4,14 @@ use std::time::Duration;
 
 use rust_lib_zafe::api::{
     error::{ZafeError, ZafeErrorKind},
-    link, linked, vault,
+    link, linked, members, vault,
+    vault_ops::{self, PaymentInput, PaymentQuote, VaultSource, VaultSourceKind},
 };
 use two_members::{serve, two_member_vault};
 use zafe_core::{relay_client::RelayClient, view::ViewMaterial};
 use zafe_proto::Identity;
+use zcash_address::{ToAddress, ZcashAddress};
+use zcash_protocol::consensus::NetworkType;
 
 fn kind<T>(r: Result<T, ZafeError>) -> ZafeErrorKind {
     match r {
@@ -271,6 +274,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
 
     assert_eq!(
         link::notify_readers_moved(
+            phone.dir.clone(),
             phone.seeds.clone(),
             phone.material.clone(),
             phone.material.clone(),
@@ -280,8 +284,18 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
         "no switch, nothing to tell the computer"
     );
     assert!(
-        linked::follow_linked_move(code.seeds.clone(), view.clone()).is_err(),
+        linked::follow_linked_move(code.seeds.clone(), view.clone(), NO_CHAIN.into()).is_err(),
         "a computer follows only a move its phone told it about"
+    );
+
+    a_linked_source_never_acts(&code.seeds, &view);
+    assert_eq!(
+        kind(vault_ops::vault_address(
+            source(&code.seeds, &view),
+            NO_CHAIN.into()
+        )),
+        ZafeErrorKind::BackupFirst,
+        "the computer reads the address rules of its phone"
     );
 
     let mut moved = ViewMaterial::from_bytes(&view).unwrap();
@@ -302,6 +316,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     );
 
     link::unlink_computer(
+        phone.dir.clone(),
         phone.seeds.clone(),
         phone.material.clone(),
         reader_of(&code),
@@ -317,9 +332,212 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     assert!(phone.listed().is_empty());
 }
 
+const NO_CHAIN: &str = "http://127.0.0.1:9";
+
+fn source(seeds: &[u8], view: &[u8]) -> VaultSource {
+    VaultSource {
+        kind: VaultSourceKind::Linked,
+        seeds: seeds.to_vec(),
+        bytes: view.to_vec(),
+    }
+}
+
+fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
+    let from = || source(seeds, view);
+    let url = || NO_CHAIN.to_owned();
+    let id = || "00".repeat(32);
+    let pay = || {
+        vec![PaymentInput {
+            address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [7; 20]).encode(),
+            amount_zat: 1_000_000,
+            memo: String::new(),
+        }]
+    };
+    let policy = || {
+        Some(vault::SpendingPolicy {
+            limit_zat: 100_000_000,
+            period_days: 7,
+            delay_days: 1,
+        })
+    };
+    let asked: Vec<(&str, ZafeErrorKind)> = vec![
+        (
+            "quote",
+            kind(vault_ops::quote_payment(from(), url(), pay())),
+        ),
+        (
+            "propose",
+            kind(vault_ops::propose_payment(from(), url(), pay())),
+        ),
+        (
+            "approve",
+            kind(vault_ops::approve_proposal(from(), url(), id())),
+        ),
+        (
+            "reject",
+            kind(vault_ops::reject_proposal(from(), url(), id())),
+        ),
+        (
+            "cancel",
+            kind(vault_ops::cancel_proposal(from(), url(), id())),
+        ),
+        ("send", kind(vault_ops::send_proposal(from(), url(), id()))),
+        (
+            "quote policy",
+            kind(vault_ops::quote_policy_change(from(), url(), policy())),
+        ),
+        (
+            "propose policy",
+            kind(vault_ops::propose_policy_change(from(), url(), policy())),
+        ),
+        (
+            "approve policy",
+            kind(vault_ops::approve_policy_change(from(), url(), id())),
+        ),
+        (
+            "preview change",
+            kind(members::preview_member_change(from(), url(), vec![], 1, 2)),
+        ),
+        (
+            "put away",
+            kind(members::put_member_change_away(from(), url(), id())),
+        ),
+        ("combine", kind(members::combine_coins(from(), url()))),
+        (
+            "propose change",
+            kind(members::propose_member_change(from(), url(), vec![], 1, 2)),
+        ),
+        (
+            "invite",
+            kind(members::member_change_invite(from(), url(), id())),
+        ),
+        (
+            "words",
+            kind(members::confirm_joiner_words(
+                from(),
+                url(),
+                id(),
+                id(),
+                String::new(),
+            )),
+        ),
+        (
+            "dismiss",
+            kind(members::dismiss_from_room(from(), url(), id(), id())),
+        ),
+        (
+            "next vault",
+            kind(members::next_vault_material(from(), url(), id())),
+        ),
+        (
+            "ready",
+            kind(members::ready_for_member_change(from(), url(), id(), 0)),
+        ),
+        (
+            "approve change",
+            kind(members::approve_member_change(from(), url(), id())),
+        ),
+        (
+            "approve change seeing",
+            kind(members::approve_member_change_seeing(
+                from(),
+                url(),
+                id(),
+                0,
+            )),
+        ),
+        (
+            "pay as quoted",
+            kind(vault_ops::propose_payment_as_quoted(
+                from(),
+                url(),
+                vec![],
+                PaymentQuote {
+                    fee_zat: 0,
+                    sends_at_height: None,
+                    approve_by_height: None,
+                    counted_zat: 0,
+                    competes_with: vec![],
+                    replaces: vec![],
+                    cancel_first: None,
+                },
+            )),
+        ),
+        (
+            "names of joiners",
+            kind(members::joiner_names(from(), id())),
+        ),
+        (
+            "take back",
+            kind(members::take_back_member_change(from(), url(), id())),
+        ),
+        (
+            "call off",
+            kind(members::call_off_member_change(from(), url(), id())),
+        ),
+        ("follow", kind(members::follow_member_change(from(), url()))),
+        ("move late", kind(members::move_late_coins(from(), url()))),
+        ("seat", kind(members::seat_in_effect(from(), url()))),
+    ];
+    for (act, answer) in asked {
+        assert_eq!(answer, ZafeErrorKind::OnYourPhone, "{act}");
+    }
+}
+
+#[test]
+fn every_call_that_takes_a_source_reads_or_refuses() {
+    let reads = [
+        "vault_address",
+        "vault_balance",
+        "last_seen",
+        "list_proposals",
+        "received_payments",
+        "unapproved_spends",
+        "tx_chain_facts",
+        "vault_policy",
+        "review_proposal",
+        "export_history_csv",
+        "member_changes",
+        "late_coins",
+        "payments_at_the_old_address",
+        "unapproved_spend_details",
+        "seat_since_height",
+        "payments_before_member_changes",
+        "sent_before_member_changes",
+        "chain_clock",
+        "confirm_height",
+        "vault_contact",
+        "set_aside_transactions",
+    ];
+    let checked: String = include_str!("link_bridge.rs").split_whitespace().collect();
+    let mut takes = 0;
+    for file in [
+        include_str!("../src/api/vault_ops.rs"),
+        include_str!("../src/api/members.rs"),
+    ] {
+        for call in file.split("\npub fn ").skip(1) {
+            let (name, rest) = call.split_once('(').unwrap();
+            if !rest.split_once('{').unwrap().0.contains("VaultSource") {
+                continue;
+            }
+            takes += 1;
+            let is_tried = checked.contains(&format!("::{name}(from()"));
+            assert_ne!(
+                reads.contains(&name),
+                is_tried,
+                "{name}: list it as a read or try it with a linked source"
+            );
+        }
+    }
+    assert!(takes > 30, "found only {takes} calls");
+}
+
 #[test]
 fn the_view_mode_surface_never_reaches_vault_material() {
-    let source = include_str!("../src/api/linked.rs");
+    let source = concat!(
+        include_str!("../src/api/linked.rs"),
+        include_str!("../src/linked_seat.rs")
+    );
     for banned in [
         "VaultMaterial",
         "vault_relay",
@@ -328,7 +546,11 @@ fn the_view_mode_surface_never_reaches_vault_material() {
         "vault::material",
         " material,",
         "{material",
+        "MemberSeed",
+        "member_seed",
+        "Desk",
+        "at_desk",
     ] {
-        assert!(!source.contains(banned), "linked.rs names {banned}");
+        assert!(!source.contains(banned), "the linked side names {banned}");
     }
 }

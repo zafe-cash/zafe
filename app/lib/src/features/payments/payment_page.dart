@@ -5,13 +5,17 @@ import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/storage/member_names.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/privacy/privacy_mask.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../home/server_trust.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -21,6 +25,8 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
 import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault_ops.dart' as rust;
+import '../home/home_model.dart' show heldUntil;
+import '../proposals/past_words.dart';
 import '../proposals/proposal_parts.dart';
 import '../proposals/proposal_status.dart';
 import '../proposals/proposal_timeline.dart';
@@ -49,20 +55,24 @@ class PaymentPageBody extends ConsumerWidget {
     required this.model,
     this.send,
     this.onAlert,
+    this.asks = false,
+    this.past,
   });
 
+  final rust.PastPayment? past;
   final PaymentPageInput input;
   final PaymentPageModel model;
   final SendState? send;
   final VoidCallback? onAlert;
+  final bool asks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = input.proposal;
-    final hide = ref.watch(privacyModeProvider);
+    final hide = ref.watch(privacyModeProvider) && !asks;
     final payment = p.payments.isEmpty ? null : p.payments.first;
     final review =
-        _reviewed(p) && !input.atOldAddress && !pastExpiry(p, input.clock)
+        _reviewed(p) && !p.isAtTheOldAddress && !pastExpiry(p, input.clock)
         ? ref.watch(proposalReviewProvider(p.id)).value
         : null;
     final checked = review?.verified == true ? review : null;
@@ -86,16 +96,31 @@ class PaymentPageBody extends ConsumerWidget {
         DetailRow(label: 'Message', value: payment.memo),
       if (holds)
         DetailRow(
-          label: 'Also locked',
+          label: 'Held with it',
           value: p.stage == rust.ProposalStage.cancelling
-              ? '${zec(checked.changeZat)}, until the cancel confirms'
-              : '${zec(checked.changeZat)}, until it\'s sent',
+              ? '${zec(checked.changeZat)}, back when the cancel is through'
+              : '${zec(checked.changeZat)}, back after it\'s sent',
         ),
-      if (checked != null)
+      if ((p.stillHeld, input.clock) case (
+        final held?,
+        final clock?,
+      ) when !clock.reached(held.untilHeight))
+        DetailRow(
+          label: 'Held with it',
+          value: heldUntil(held, clock, hide: hide),
+        ),
+      if (countedStill(input) case final counted?)
+        DetailRow(
+          label: 'Counts to the limit',
+          value: counted == ''
+              ? zec(p.totalZat)
+              : '${zec(p.totalZat)}, for $counted',
+        ),
+      if (checked?.feeZat ?? past?.feeZat case final fee?)
         DetailRow(
           label: 'Network fee',
           value: amountWithTicker(
-            ZecAmount.fromZatoshi(checked.feeZat).fee.amountText,
+            ZecAmount.fromZatoshi(fee).fee.amountText,
             hide: hide,
           ),
         ),
@@ -112,7 +137,7 @@ class PaymentPageBody extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Text(
-            'Its approvals work in other wallet software until $day.',
+            'Someone with these approvals could still send it from another app until $day.',
             style: AppTypography.bodySmall.copyWith(
               color: context.colors.text.secondary,
             ),
@@ -120,6 +145,15 @@ class PaymentPageBody extends ConsumerWidget {
         ),
       if (txid != null) TxIdRow(txid: txid),
     ];
+    final alert = switch (model.alert) {
+      null => null,
+      final a => AlertCard(
+        a.title,
+        body: a.body.isEmpty ? null : a.body,
+        urgent: a.isUrgent,
+        onTap: a.opens == null ? null : onAlert,
+      ),
+    };
     final next = NextLine(
       model.nextTitle,
       body: model.nextBody,
@@ -130,12 +164,20 @@ class PaymentPageBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (payment == null) ...[
-          const SweepCard(),
+        if (alert != null && model.alert!.isFirst) ...[
+          alert,
           const SizedBox(height: AppSpacing.s),
+        ],
+        if (payment == null) ...[
+          if (past == null) ...[
+            const SweepCard(),
+            const SizedBox(height: AppSpacing.s),
+          ],
           InfoStrip(
             model.nextTitle,
-            body: model.nextBody,
+            body: past == null || stayedTitle(past!.kind) == null
+                ? model.nextBody
+                : [?model.nextBody, stayedBody(past!.kind)].join('\n'),
             ring: model.ring,
             icon: model.icon,
           ),
@@ -160,6 +202,7 @@ class PaymentPageBody extends ConsumerWidget {
                             )
                             .isPublic),
               onCard: true,
+              full: asks,
               onTap: () => showMobileAddressVerifySheet(
                 context,
                 title: 'Full address',
@@ -167,20 +210,17 @@ class PaymentPageBody extends ConsumerWidget {
               ),
             ),
           ),
-        if (model.alert case final alert?) ...[
+        if (alert != null && !model.alert!.isFirst) ...[
           const SizedBox(height: AppSpacing.s),
-          AlertCard(
-            alert.title,
-            body: alert.body.isEmpty ? null : alert.body,
-            onTap: alert.opens == null ? null : onAlert,
-          ),
+          alert,
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments),
+          RecipientsCard.fromProposal(p.payments, inFull: asks),
         ],
         const SizedBox(height: AppSpacing.md),
-        ProposalTimeline(steps: historySteps(input)),
+        if (historySteps(input) case final steps when steps.isNotEmpty)
+          ProposalTimeline(steps: steps),
         if (details.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           MobileSurfaceCard(
@@ -279,6 +319,21 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        switch (model.kind) {
+          RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
+          RequestKind.dontApprove => AlertCard(model.pill!, body: model.line),
+          RequestKind.cantCheck when model.opensStatus && !isDesktopPlatform =>
+            AlertCard(
+              model.pill!,
+              body: model.line,
+              onTap: () => context.push('/status'),
+            ),
+          RequestKind.cantCheck || RequestKind.over => InfoStrip(
+            model.pill!,
+            body: model.line,
+            icon: AppIcons.warningCircle,
+          ),
+        },
         const SizedBox(height: AppSpacing.md),
         Center(child: SignerTile(keyHex: p.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
@@ -291,26 +346,29 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ),
         const SizedBox(height: AppSpacing.xs),
         if (amountZat != null)
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
-                    style: AppTypography.hero.copyWith(
-                      color: colors.text.accent,
+          MustSee(
+            what: amountZat,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: ZecAmount.fromZatoshi(amountZat).receipt.amountText,
+                      style: AppTypography.hero.copyWith(
+                        color: colors.text.accent,
+                      ),
                     ),
-                  ),
-                  TextSpan(
-                    text: ' $kZcashDefaultCurrencyTicker',
-                    style: AppTypography.heroTicker.copyWith(
-                      color: colors.text.value,
+                    TextSpan(
+                      text: ' $kZcashDefaultCurrencyTicker',
+                      style: AppTypography.heroTicker.copyWith(
+                        color: colors.text.value,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                maxLines: 1,
               ),
-              maxLines: 1,
             ),
           ),
         const SizedBox(height: AppSpacing.s),
@@ -337,7 +395,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                           )
                           .isPublic),
             full: true,
-            firstPayment: model.firstPayment,
+            firstPayment: model.firstLine,
             paidBefore: model.paidBefore,
             onTap: () => showMobileAddressVerifySheet(
               context,
@@ -347,10 +405,14 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           ),
         if (checked?.isPublic == true) ...[
           const SizedBox(height: AppSpacing.xs),
-          line(
-            p.payments.length > 1
-                ? 'Includes a public address. Anyone can see that payment.'
-                : 'Public address. Anyone can see this payment.',
+          MustSee(
+            what: 'public',
+            clearance: 12,
+            child: line(
+              p.payments.length > 1
+                  ? 'Includes a public address. Anyone can see that payment.'
+                  : 'Public address. Anyone can see this payment.',
+            ),
           ),
         ],
         if (payment != null &&
@@ -365,11 +427,19 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments, fullAddresses: true),
+          RecipientsCard.fromProposal(
+            p.payments,
+            inFull: true,
+            newPayees: model.newPayees,
+          ),
         ],
         const SizedBox(height: AppSpacing.md),
-        if (model.kind == RequestKind.dontApprove) ...[
-          AlertCard(model.pill!, body: model.line),
+        if (ref.watch(hiddenActivityProvider) case final hidden?) ...[
+          AlertCard(
+            kMayHide,
+            body: hidden,
+            onTap: () => context.push('/status'),
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
         if (model.waitPill case final pill?) ...[
@@ -386,17 +456,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             error: reviewing.hasError ? reviewing.error : null,
           ),
           RequestKind.fine => const _Checked(),
-          RequestKind.dontApprove => const SizedBox.shrink(),
-          RequestKind.cantCheck || RequestKind.over => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              WaitPill(model.pill!, icon: AppIcons.warningCircle),
-              if (model.line case final text?) ...[
-                const SizedBox(height: AppSpacing.xs),
-                line(text),
-              ],
-            ],
-          ),
+          _ => const SizedBox.shrink(),
         },
         const SizedBox(height: AppSpacing.xs),
         AppTappable(

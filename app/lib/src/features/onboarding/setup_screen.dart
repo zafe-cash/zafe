@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../signers/safety_words.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/formatting/member_label.dart';
@@ -220,6 +221,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     }
 
+    final namesBelow =
+        sealed && membership != null && words != null && !_stopped;
     Widget? bottom;
     if (_gone && !sealed) {
       bottom = AppButton(
@@ -229,7 +232,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     } else if (sealed && words != null && !_stopped) {
       bottom = ActionButton(
-        label: 'They match',
+        label: kReadOutAndMatch,
         icon: AppIcons.check,
         errorFallback: 'Couldn\'t start. Try again.',
         onPressed: _confirm,
@@ -269,6 +272,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             threshold: info.threshold,
             myKeyHex: _myKeyHex(vault),
             waiting: sealed ? membership?.waitingFor ?? const [] : const [],
+            namesBelow: namesBelow,
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
@@ -291,6 +295,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               words: words,
               waiting: membership.waitingFor.length,
             ),
+          if (namesBelow) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const _NamesNote(),
+          ],
           if (sealed || _stopped) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
@@ -298,9 +306,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               variant: AppButtonVariant.ghost,
               onPressed: _leaving ? null : _abandon,
               child: Text(
-                words != null && !_stopped
-                    ? 'They don\'t match'
-                    : 'Abandon setup',
+                words != null && !_stopped ? kDontMatch : 'Abandon setup',
               ),
             ),
           ],
@@ -410,6 +416,18 @@ class _InviteCard extends StatelessWidget {
   }
 }
 
+class _NamesNote extends StatelessWidget {
+  const _NamesNote();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Names show once the vault is ready. Until then, ask each person for the code on their screen.',
+    style: AppTypography.bodySmall.copyWith(
+      color: context.colors.text.secondary,
+    ),
+  );
+}
+
 class _MembersCard extends StatelessWidget {
   const _MembersCard({
     required this.members,
@@ -417,8 +435,10 @@ class _MembersCard extends StatelessWidget {
     required this.threshold,
     required this.myKeyHex,
     this.waiting = const [],
+    this.namesBelow = false,
   });
 
+  final bool namesBelow;
   final List<String> members;
   final int expected;
   final int threshold;
@@ -460,6 +480,7 @@ class _MembersCard extends StatelessWidget {
             SignerRow(
               keyHex: m,
               me: myKeyHex,
+              name: m == myKeyHex ? 'your code' : null,
               trailing: waiting.contains(m)
                   ? SignerTag(
                       label: 'Waiting',
@@ -491,6 +512,10 @@ class _MembersCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (!namesBelow) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const _NamesNote(),
+          ],
         ],
       ),
     );
@@ -503,7 +528,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
     required this.words,
     required this.waiting,
     this.note =
-        'Compare them with every signer on a call, in person or in a chat you trust. If anyone sees different words, stop.',
+        'Read them to each other on a call or in person. $kNotInThatChat If anyone sees different words, stop.',
     this.waitingText,
   });
 

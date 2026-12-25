@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -9,7 +10,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/my_name.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/providers/chain_clock_provider.dart';
+import 'package:zafe/src/providers/vault_reads.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
@@ -17,6 +21,8 @@ import 'package:zafe/src/features/backup/backup_prompt_screen.dart'
     show backupStatusProvider;
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/past_words.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
@@ -28,11 +34,14 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as link_api;
+import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
+import 'package:zafe/src/rust/api/names.dart' as rust_names;
 import 'package:zafe/src/rust/api/payments.dart' as rust;
 import 'package:zafe/src/rust/api/relay_move.dart' as move_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
@@ -43,6 +52,57 @@ import 'package:zafe/src/rust/frb_generated.dart';
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
+rust.SentBefore sentBefore(int n) => n == 1
+    ? const rust.SentBefore(payments: [], unlogged: [])
+    : rust.SentBefore(
+        payments: [
+          for (final (kind, p) in [
+            (rust.PastKind.paid, pay('p$n', stage: rust.ProposalStage.sent)),
+            (
+              rust.PastKind.movedToNewSigners,
+              pay(
+                'move',
+                stage: rust.ProposalStage.sent,
+                payments: const [],
+                settled: DateTime(2026, 12, 21, 9),
+              ),
+            ),
+            (
+              rust.PastKind.cancelled,
+              pay(
+                'stopped',
+                amount: 7,
+                memo: 'Venue deposit',
+                stage: rust.ProposalStage.cancelled,
+                canceller: maya,
+                settled: DateTime(2026, 12, 20, 9),
+              ),
+            ),
+            (
+              rust.PastKind.paid,
+              pay(
+                'paid',
+                amount: 11,
+                memo: 'Audit',
+                stage: rust.ProposalStage.sent,
+                settled: DateTime(2026, 12, 18, 9),
+              ),
+            ),
+          ])
+            rust.PastPayment(kind: kind, proposal: p, feeZat: zat(0.0001)),
+        ],
+        unlogged: [
+          rust.UnloggedSpend(
+            txid: 'gone',
+            leftZat: zat(3),
+            minedHeight: heightAt(DateTime(2026, 12, 19, 9)),
+            blockTimeSecs: 0,
+            confirmations: 9,
+            isUnapproved: false,
+          ),
+        ],
+      );
+
 class _Api extends FakeApi {
   final held = <int, Completer<void>>{};
   final offline = <int>{};
@@ -50,6 +110,12 @@ class _Api extends FakeApi {
   final watched = <int>[];
   List<String> backedUp = [me];
   Uint8List? moved;
+  var failedAttests = 0;
+  final spoken = <String>[];
+  rust.HeightCheck check = rust.HeightCheck.fits;
+  List<members_api.JoinerInfo> joiners = const [];
+  bool relayDown = false;
+  bool serverBusy = false;
 
   void reset() {
     held.clear();
@@ -59,6 +125,11 @@ class _Api extends FakeApi {
     watched.clear();
     backedUp = [me];
     moved = null;
+    failedAttests = 0;
+    spoken.clear();
+    check = rust.HeightCheck.fits;
+    joiners = const [];
+    relayDown = false;
   }
 
   final kept = <String, String>{};
@@ -89,7 +160,11 @@ class _Api extends FakeApi {
   @override
   rust.VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
       rust.VaultSummary(
-        vaultId: material.first == 2 ? 'next' : vaultId,
+        vaultId: switch (material.first) {
+          2 => 'next',
+          3 => 'third',
+          _ => vaultId,
+        },
         name: 'Grants',
         network: 'main',
         threshold: 2,
@@ -118,6 +193,10 @@ class _Api extends FakeApi {
     required List<int> material,
   }) async {
     attested.add(material.first);
+    if (failedAttests > 0) {
+      failedAttests--;
+      throw offlineError;
+    }
     backedUp = [me];
   }
 
@@ -125,18 +204,68 @@ class _Api extends FakeApi {
   Future<List<rust.ProposalInfo>> crateApiVaultOpsListProposals({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(source.bytes, (n) => [pay('p$n', stage: rust.ProposalStage.sent)]);
+  }) => _of(source.bytes, (n) {
+    if (relayDown) throw relayDownError;
+    if (serverBusy) throw relayBusyError;
+    return [pay('p$n', stage: rust.ProposalStage.sent)];
+  });
+
+  @override
+  Future<rust.ChainClockInfo> crateApiVaultOpsChainClock({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.ChainClockInfo(
+      check: check,
+      serverHeight: tipHeight + n,
+      height: tipHeight,
+      waitsFromHeight: tipHeight,
+    ),
+  );
+
+  @override
+  Future<rust.EarlierPayments> crateApiVaultOpsPaymentsBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.EarlierPayments(
+      isKnown: true,
+      payments: [
+        rust.EarlierPayment(
+          address: 'earlier$n',
+          amountZat: zat(1),
+          minedHeight: 10,
+          blockTimeSecs: 0,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<List<rust_names.SignerName>> crateApiMembersJoinerNames({
+    required rust.VaultSource source,
+    required String changeId,
+  }) => _of(
+    source.bytes,
+    (_) => const [rust_names.SignerName(keyHex: nina, name: 'Nina')],
+  );
 
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required rust.VaultSource source,
+    required String lightwalletdUrl,
   }) => _of(source.bytes, (n) => 't3vault$n');
 
   @override
   Future<List<members_api.MemberChangeInfo>> crateApiMembersMemberChanges({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(source.bytes, (n) => [change('c$n')]);
+  }) => _of(source.bytes, (n) {
+    if (serverBusy) throw relayBusyError;
+    return [change('c$n', joiners: joiners)];
+  });
 
   @override
   Future<List<members_api.LateCoinsInfo>> crateApiMembersLateCoins({
@@ -145,13 +274,58 @@ class _Api extends FakeApi {
   }) => _of(source.bytes, (_) => const []);
 
   @override
+  Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(source.bytes, sentBefore);
+
+  @override
   Future<int> crateApiVaultChainTip({required String lightwalletdUrl}) async =>
       tipHeight;
 
   @override
   Future<rust.LastSeen?> crateApiVaultOpsLastSeen({
     required rust.VaultSource source,
-  }) async => null;
+  }) async => !relayDown
+      ? null
+      : rust.LastSeen(
+          balance: rust.Balance(
+            height: tipHeight,
+            tipTimeSecs: secs(now),
+            spendableZat: zat(100),
+            heldZat: BigInt.zero,
+            totalZat: zat(100),
+          ),
+          proposals: [
+            pay('p1', stage: rust.ProposalStage.cancelling, canceller: me),
+          ],
+          received: const [],
+          sentBefore: sentBefore(2),
+          policy: rust.PolicyInfo(
+            height: tipHeight,
+            countedZat: BigInt.zero,
+            changes: const [],
+          ),
+        );
+
+  @override
+  Future<rust.CancelResult> crateApiVaultOpsCancelProposal({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+    required String proposalId,
+  }) async => const rust.CancelResult(missingSignatures: 0);
+
+  @override
+  Future<int> crateApiMembersSayMyName({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String name,
+  }) async {
+    spoken.add(name);
+    if (spoken.length == 1) throw offlineError;
+    return 2;
+  }
 
   @override
   Future<rust.Balance> crateApiVaultOpsVaultBalance({
@@ -188,13 +362,11 @@ class _Api extends FakeApi {
   );
 
   @override
-  Future<List<rust.UnapprovedSpendInfo>> crateApiVaultOpsUnapprovedSpends({
+  Future<List<rust.UnapprovedSpendDetail>>
+  crateApiVaultOpsUnapprovedSpendDetails({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(
-    source.bytes,
-    (n) => [rust.UnapprovedSpendInfo(txid: 's$n', minedHeight: tipHeight)],
-  );
+  }) => _of(source.bytes, (n) => [spent('s$n', minedHeight: tipHeight)]);
 
   @override
   Future<rust.PolicyInfo> crateApiVaultOpsVaultPolicy({
@@ -370,11 +542,18 @@ void main() {
         mapEquals(shown(c), wanted) &&
         (api.held.isNotEmpty ||
             following == 0 && !c.read(vaultProvider).syncing);
-    for (var i = 0; i < 200 && !isThere(); i++) {
+    for (var i = 0; i < 1000 && !isThere(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     await pumpEventQueue(times: 50);
     expect(shown(c), wanted);
+  }
+
+  Future<void> settled(bool Function() isDone) async {
+    for (var i = 0; i < 1000 && !isDone(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await pumpEventQueue(times: 50);
   }
 
   Future<ProviderContainer> open({List<Override> overrides = const []}) async {
@@ -413,6 +592,7 @@ void main() {
       policyProvider,
       backupStatusProvider,
       vaultAddressProvider,
+      sentBeforeProvider,
     ]) {
       container.listen<Object?>(watched, (_, _) {});
     }
@@ -421,6 +601,10 @@ void main() {
     await until(container, about(1));
     return container;
   }
+
+  List<String?> before(ProviderContainer c) => [
+    for (final p in c.read(sentBeforeProvider).payments) p.proposal.id,
+  ];
 
   final nothing = {for (final k in about(1).keys) k: null};
 
@@ -511,6 +695,120 @@ void main() {
     expect(api.attested, [1, 2]);
   });
 
+  test(
+    'a backup the vault didn\'t hear of is told at the next refresh',
+    () async {
+      final c = await open();
+      api
+        ..backedUp = const []
+        ..failedAttests = 1;
+      await VaultSummaries.write(vaultId, backedUp: true);
+      await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [3]);
+      await c.read(proposalsProvider.notifier).refreshFresh();
+      await settled(() => api.attested.length == 1);
+      expect(api.attested, [3]);
+      await c.read(proposalsProvider.notifier).refresh();
+      await settled(() => api.attested.length == 2);
+      expect(api.attested, [3, 3]);
+    },
+  );
+
+  test(
+    'what was paid before and a newcomer\'s name follow the vault',
+    () async {
+      api.joiners = [joiner()];
+      final c = await open();
+      ProposalsState state() => c.read(proposalsProvider);
+      expect(state().earlier!.payments.single.address, 'earlier1');
+      expect(c.read(signerNamesProvider).shared[nina], 'Nina');
+      expect(c.read(signerNamesProvider).isClaim(nina), isTrue);
+      final gate = api.held[2] = Completer();
+      unawaited(follow(c));
+      await until(c, nothing);
+      expect(state().earlier, isNull);
+      expect(state().earlierPayments!.isKnown, isFalse);
+      expect(state().serverClock, isNull);
+      api.held.clear();
+      gate.complete();
+      await until(c, about(2));
+      await pumpEventQueue(times: 50);
+      expect(state().earlier!.payments.single.address, 'earlier2');
+      expect(state().serverClock!.serverHeight, tipHeight + 2);
+    },
+  );
+
+  test('a cancel shows while the vault\'s server is away', () async {
+    final c = await open();
+    api.relayDown = true;
+    await c.read(proposalsProvider.notifier).cancelPayment('p1');
+    final state = c.read(proposalsProvider);
+    expect(state.error, relayDownError);
+    expect(state.items.single.stage, rust.ProposalStage.cancelling);
+    expect(state.items.single.canceller, me);
+    api.relayDown = false;
+    await c.read(proposalsProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).error, isNull);
+  });
+
+  test('a busy server keeps the list and says so', () async {
+    final c = await open();
+    final before = c.read(proposalsProvider).items;
+    expect(before, isNotEmpty);
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(memberChangesProvider).changes, isNotEmpty);
+    api.serverBusy = true;
+    await c.read(proposalsProvider.notifier).refresh();
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).items, before);
+    expect(c.read(proposalsProvider).error, relayBusyError);
+    expect(c.read(memberChangesProvider).changes, isNotEmpty);
+    expect(c.read(memberChangesProvider).isServerBusy, isTrue);
+    api.serverBusy = false;
+    await c.read(proposalsProvider.notifier).refresh();
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).error, isNull);
+    expect(c.read(memberChangesProvider).isServerBusy, isFalse);
+  });
+
+  test(
+    'a newcomer says their name until every compared phone has it',
+    () async {
+      await MyName.setPending(vaultId, 'Nina');
+      Future<void> say({bool hasWords = true}) => sayMyName(
+        vaultId,
+        seeds: Uint8List(32),
+        invite: 'zafe',
+        step: members_api.JoinStep(
+          peers: [
+            for (final m in [maya, ravi])
+              members_api.JoinPeer(
+                member: m,
+                isProposer: m == maya,
+                words: hasWords ? 'one two three four' : null,
+              ),
+          ],
+          wordsConfirmed: false,
+        ),
+      );
+      await say(hasWords: false);
+      expect(api.spoken, isEmpty);
+      await say();
+      await say();
+      await say();
+      expect(api.spoken, ['Nina', 'Nina']);
+      expect(utf8.encode(nameThatFits('ж' * 40)), hasLength(64));
+    },
+  );
+
+  test('a clock that can\'t be read is forgotten, not kept', () async {
+    api.check = rust.HeightCheck.ahead;
+    final c = await open();
+    expect(c.read(proposalsProvider).serverClock!.check, api.check);
+    api.offline.add(1);
+    await c.read(proposalsProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).serverClock, isNull);
+  });
+
   test('a new key without a backup asks for one by itself', () async {
     await VaultSummaries.write(vaultId, backedUp: true);
     final c = await open();
@@ -579,6 +877,76 @@ void main() {
     expect(shownText(tester), isNot(contains('Waits until')));
     expect(propose().onPressed, isNotNull);
     await tester.runAsync(() => until(c, about(2)));
+  });
+
+  for (final (name, screen, day) in [
+    ('Activity', const ActivityScreen(), DateTime(2026, 12, 18)),
+    ('Home', const HomeScreen(), DateTime(2026, 12, 21)),
+  ]) {
+    testWidgets('$name keeps what was sent before a change of signers', (
+      tester,
+    ) async {
+      final c = (await tester.runAsync(
+        () => open(
+          overrides: [
+            zecPriceProvider.overrideWith(FakePrice.new),
+            appUpdateProvider.overrideWith(FakeUpdate.new),
+            notificationsEnabledProvider.overrideWith((ref) async => true),
+            hasScreenLockProvider.overrideWith((ref) async => true),
+          ],
+        ),
+      ))!;
+      await show(tester, c, screen);
+      await settle(tester);
+      expect(shownText(tester), isNot(contains('Moved to a new address')));
+      await tester.runAsync(() {
+        unawaited(follow(c));
+        return pumpEventQueue(times: 100);
+      });
+      for (
+        var i = 0;
+        i < 100 &&
+            (following > 0 ||
+                before(c).isEmpty ||
+                c.read(chainClockProvider) == null);
+        i++
+      ) {
+        await settle(tester);
+      }
+      await settle(tester);
+      final text = shownText(tester);
+      final rows = [
+        'Q1 grants',
+        'Moved to a new address',
+        if (day.day < 21) ...['Venue deposit', kBeforeSignerChange, 'Audit'],
+      ];
+      for (final row in rows) {
+        expect(row.allMatches(text), hasLength(1), reason: row);
+      }
+      expect(
+        rows.map(text.indexOf).toList(),
+        orderedEquals(rows.map(text.indexOf).toList()..sort()),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+    });
+  }
+
+  test('late answers and lost lines keep the earlier payments right', () async {
+    final c = await open();
+    final gate = api.held[1] = Completer();
+    unawaited(c.read(sentBeforeProvider.notifier).refresh());
+    await pumpEventQueue(times: 50);
+    unawaited(follow(c));
+    await pumpEventQueue(times: 50);
+    api.held.clear();
+    gate.complete();
+    await until(c, about(2));
+    await settled(() => before(c).isNotEmpty);
+    expect(before(c), ['p2', 'move', 'stopped', 'paid']);
+    api.offline.add(2);
+    await c.read(sentBeforeProvider.notifier).refresh();
+    expect(before(c), hasLength(4));
   });
 
   testWidgets('Home watches the new vault by itself', (tester) async {

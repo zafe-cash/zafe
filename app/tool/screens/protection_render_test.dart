@@ -56,7 +56,7 @@ Widget _backups(Set<String> backedUp) {
                 keyHex: m,
                 me: _me,
                 name: {_bob: 'Bob', _cara: 'Cara'}[m],
-                trailing: BackupLabel(backedUp: backedUp.contains(m)),
+                trailing: SignerNote(hasNoBackup: !backedUp.contains(m)),
               ),
           ],
         ),

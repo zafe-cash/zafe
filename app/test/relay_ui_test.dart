@@ -89,7 +89,7 @@ void main() {
 
     test('since: the time today, the date before', () {
       expect(formatSince(DateTime(2026, 10, 25, 9, 14), now: now), '09:14');
-      expect(formatSince(DateTime(2026, 10, 24, 23, 59), now: now), '24 Oct');
+      expect(formatSince(DateTime(2026, 10, 24, 23, 59), now: now), 'Oct 24');
     });
 
     test('Home says the server is down; since when is on Status', () {

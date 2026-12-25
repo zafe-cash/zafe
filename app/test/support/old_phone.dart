@@ -45,6 +45,7 @@ class OldPhoneApi extends FakeApi {
   final Map<String, String> store = {};
   final List<String> calls = [];
   final List<List<int>> checked = [];
+  List<ops.ProposalInfo> proposals = const [];
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;
@@ -135,8 +136,11 @@ class OldPhoneApi extends FakeApi {
     required String lightwalletdUrl,
   }) async {
     checked.add(source.bytes);
-    return const [];
+    return proposals;
   }
+
+  @override
+  void crateApiTorTorSetDormant({required bool dormant}) {}
 
   @override
   Future<List<LinkedComputer>> crateApiLinkLinkedComputers({

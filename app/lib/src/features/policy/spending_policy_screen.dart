@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
 
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
@@ -87,8 +88,8 @@ class PolicyRuleCard extends StatelessWidget {
           ),
           const DetailDivider(),
           part(
-            'Above that',
-            'Goes out ${daysText(shownDelayDays(policy))} after it is proposed. Needs its approvals in the first day. Any signer can cancel.',
+            'Over the limit',
+            'Waits ${daysText(shownDelayDays(policy))}, and any signer can cancel. It must be approved in the first day.',
           ),
         ],
       ),
@@ -147,6 +148,14 @@ void showEnforcedSheet(
   ),
 );
 
+const _afterOff =
+    'Once off, no payment waits, and one signer can\'t cancel alone.';
+
+String _until(int? by, ChainClock? clock, int k, int n) =>
+    by == null || clock == null
+    ? ''
+    : 'If $k of $n approve by ${clock.day(by)}. ';
+
 rust.PolicyChangeInfo? _openChange(rust.PolicyInfo policy) {
   for (final change in policy.changes) {
     if (changeOpen(change)) return change;
@@ -174,13 +183,13 @@ class SpendingPolicyScreen extends ConsumerWidget {
     final summary = vault.summary;
     if (policy == null || summary == null) {
       return ZafeScreen(
-        title: 'Spending policy',
+        title: 'Spending limit',
         children: [
           const SizedBox(height: 120),
           Center(
             child: loading.hasError
                 ? Text(
-                    'Couldn\'t load the policy.',
+                    'Couldn\'t load the limit.',
                     style: AppTypography.bodyMedium.copyWith(
                       color: colors.text.secondary,
                     ),
@@ -222,9 +231,9 @@ class SpendingPolicyScreen extends ConsumerWidget {
           body: [
             '${changeSummary(now, open.policy)}.',
             if (starts != null && clock != null)
-              'Would apply ${clock.day(starts)}. Lapses if not approved by then.'
+              'Starts ${clock.day(starts)}, if approved in time.'
             else
-              'Applies when approved.',
+              'Starts when approved.',
           ].join(' '),
           ring: 0,
         ),
@@ -255,13 +264,13 @@ class SpendingPolicyScreen extends ConsumerWidget {
     final busy = open != null || nextHeight != null || notYet;
     if (now == null) {
       return ZafeScreen(
-        title: 'Spending policy',
-        bottom: busy
+        title: 'Spending limit',
+        bottom: busy || !vault.canSign
             ? null
             : AppButton(
                 expand: true,
                 onPressed: () => context.push('/spending-policy/edit'),
-                child: const Text('Set a policy'),
+                child: const Text('Set a limit'),
               ),
         children: [
           if (top != null) ...[top, const SizedBox(height: AppSpacing.md)],
@@ -285,33 +294,45 @@ class SpendingPolicyScreen extends ConsumerWidget {
           PointRow(
             icon: AppIcons.users,
             title: 'Setting or changing it takes $k of $n',
-            body: 'Loosening it or turning it off waits too.',
+            body: 'Raising it or turning it off waits too.',
             last: true,
           ),
         ],
       );
     }
     return ZafeScreen(
-      title: 'Spending policy',
-      bottom: undo != null
+      title: 'Spending limit',
+      bottom: undo != null || !vault.canSign
           ? null
           : nextHeight != null
-          ? ActionButton(
-              label: 'Cancel the change ($k of $n)',
-              variant: AppButtonVariant.ghost,
-              doneLabel: 'Proposed',
-              resetAfterDone: true,
-              onPressed: () async {
-                if (!await confirmUnlock(
-                  context,
-                  ref,
-                  reason: 'Propose keeping the current policy',
-                  action: 'Propose',
-                )) {
-                  throw const ActionCancelled();
-                }
-                await ref.read(policyActionsProvider).propose(now);
-              },
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ActionButton(
+                  label: 'Ask to cancel the change',
+                  variant: AppButtonVariant.secondary,
+                  doneLabel: 'Proposed',
+                  resetAfterDone: true,
+                  onPressed: () async {
+                    if (!await confirmUnlock(
+                      context,
+                      ref,
+                      reason: 'Propose keeping the current limit',
+                      action: 'Propose',
+                    )) {
+                      throw const ActionCancelled();
+                    }
+                    await ref.read(policyActionsProvider).propose(now);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                PageNote(
+                  clock == null
+                      ? 'Stops when $k of $n agree.'
+                      : 'Stops when $k of $n agree, before ${clock.day(nextHeight)}.',
+                ),
+              ],
             )
           : open != null || notYet
           ? null
@@ -345,10 +366,14 @@ class SpendingPolicyScreen extends ConsumerWidget {
             vertical: AppSpacing.md,
           ),
           child: DetailRow(
-            label: 'Counts toward the limit',
+            label: 'Counted in the last ${daysText(now.periodDays)}',
             value:
                 '${ZecAmount.fromZatoshi(policy.countedZat).activity.amountText} of ${limitText(now)}',
           ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        const PageNote(
+          'What left, and payments still open. Payments that waited don\'t count.',
         ),
         const SizedBox(height: AppSpacing.s),
         MobileSurfaceCard(
@@ -467,7 +492,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Propose and approve this policy',
+      reason: 'Propose and approve this limit',
       action: 'Propose',
     )) {
       throw const ActionCancelled();
@@ -522,7 +547,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     final summary = ref.watch(vaultProvider).summary;
     final clock = ref.watch(chainClockProvider);
     if (policy == null || summary == null) {
-      return const ZafeScreen(title: 'Spending policy', children: []);
+      return const ZafeScreen(title: 'Spending limit', children: []);
     }
     final now = policy.now;
     if (!_seeded) {
@@ -548,37 +573,35 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
       if (widget.turnOff) {
         strip = InfoStrip(
           starts == null || clock == null
-              ? 'Applies when $k of $n approve'
-              : 'Applies ${clock.day(starts)}',
-          body:
-              'After that no payment waits, and none can be cancelled by one signer.',
+              ? 'Turns off when $k of $n approve'
+              : 'Turns off ${clock.day(starts)}',
+          body: '${_until(by, clock, k, n)}$_afterOff',
         );
       } else if (starts == null) {
         strip = InfoStrip(
-          'Applies when $k of $n approve',
+          'Starts when $k of $n approve',
           body: now == null
               ? null
-              : 'Stricter, so it doesn\'t wait. Undoing it needs $k of $n.',
+              : 'This ${changeVerb(now, typed, PolicyChangeKind.stricter)}, so it doesn\'t wait.',
           icon: AppIcons.checkCircle,
         );
       } else {
         strip = InfoStrip(
-          clock == null ? 'Applies later' : 'Applies ${clock.day(starts)}',
-          body: [
-            if (by != null && clock != null)
-              'If $k of $n approve by ${clock.day(by)}.',
-            'Looser, so it waits. Undoing it needs $k of $n.',
-          ].join(' '),
+          clock == null ? 'Starts later' : 'Starts ${clock.day(starts)}',
+          body:
+              '${_until(by, clock, k, n)}This ${changeVerb(now, typed, PolicyChangeKind.looser)}, so it waits.',
         );
       }
     }
     final ready = quote != null && !same && (widget.turnOff || typed != null);
     return ZafeScreen(
-      title: 'Spending policy',
+      title: 'Spending limit',
+      commits: true,
       bottom: ActionButton(
-        label: 'Propose and approve',
+        label: widget.turnOff ? 'Ask to turn it off' : 'Propose and approve',
         doneLabel: 'Proposed',
         enabled: ready,
+        afterSeen: true,
         onPressed: _propose,
         onDone: () {
           if (mounted) _leave(context);
@@ -588,7 +611,7 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
         if (widget.turnOff) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
-            'No spending policy',
+            '$kTurnOff?',
             textAlign: TextAlign.center,
             style: AppTypography.headlineLarge.copyWith(
               color: colors.text.accent,
@@ -664,7 +687,10 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
             PolicyRuleCard(policy: typed, threshold: k, members: n),
           ],
         ],
-        if (strip != null) ...[const SizedBox(height: AppSpacing.s), strip],
+        if (strip != null) ...[
+          const SizedBox(height: AppSpacing.s),
+          MustSee(what: (typed, widget.turnOff, starts, by), child: strip),
+        ],
         if (_quoteError case final error?) ...[
           const SizedBox(height: AppSpacing.s),
           PageNote(error, warning: true),
@@ -693,7 +719,7 @@ class PolicyChangeScreen extends ConsumerWidget {
     }
     if (policy == null || summary == null) {
       return ZafeScreen(
-        title: 'Policy change',
+        title: 'Limit change',
         children: [
           const SizedBox(height: 120),
           Center(child: AppLoadingIcon(size: 24, color: colors.icon.muted)),
@@ -702,7 +728,7 @@ class PolicyChangeScreen extends ConsumerWidget {
     }
     if (change == null) {
       return ZafeScreen(
-        title: 'Policy change',
+        title: 'Limit change',
         children: [
           const SizedBox(height: AppSpacing.md),
           const InfoStrip('This change is over', icon: AppIcons.cross),
@@ -730,31 +756,36 @@ class PolicyChangeScreen extends ConsumerWidget {
         starts == null || clock == null
             ? 'Approved'
             : clock.reached(starts)
-            ? 'Applied ${dayOf(clock.at(starts))}'
-            : 'Changes ${clock.day(starts)}',
+            ? 'Started ${dayOf(clock.at(starts))}'
+            : 'Starts ${clock.day(starts)}',
         icon: AppIcons.checkCircle,
       );
     } else if (starts == null) {
       strip = InfoStrip(
-        'Applies when $k of $n approve',
+        'Starts when $k of $n approve',
         icon: AppIcons.checkCircle,
       );
     } else {
       strip = InfoStrip(
-        clock == null
-            ? 'Would apply later'
-            : 'Would apply ${clock.day(starts)}',
-        body: kind == PolicyChangeKind.off
-            ? 'After that no payment waits, and none can be cancelled by one signer.'
-            : by == null || clock == null
-            ? null
-            : 'Lapses if not approved by ${clock.day(by)}.',
+        kind == PolicyChangeKind.off
+            ? clock == null
+                  ? 'Turns off later, if approved'
+                  : 'Turns off ${clock.day(starts)}, if approved'
+            : clock == null
+            ? 'Starts later, if approved'
+            : 'Starts ${clock.day(starts)}, if approved',
+        body: [
+          if (kind == PolicyChangeKind.off) _afterOff,
+          if (by != null && clock != null)
+            'Ends if $k of $n haven\'t approved by ${clock.day(by)}.',
+        ].join(' '),
       );
     }
     final keeps = policy.nextHeight != null && now != null && c.policy == now;
-    final canApprove = changeOpen(c) && !c.approvedByMe;
+    final canApprove = vault.canSign && changeOpen(c) && !c.approvedByMe;
     return ZafeScreen(
-      title: 'Policy change',
+      title: 'Limit change',
+      commits: true,
       bottom: !canApprove
           ? null
           : Column(
@@ -763,18 +794,21 @@ class PolicyChangeScreen extends ConsumerWidget {
               children: [
                 ActionButton(
                   label: switch (kind) {
-                    PolicyChangeKind.looser => 'Approve looser policy',
+                    PolicyChangeKind.looser =>
+                      changeVerb(now, c.policy, kind) == 'raises the limit'
+                          ? 'Approve raising the limit'
+                          : 'Approve the looser limit',
                     PolicyChangeKind.stricter => 'Approve',
                     PolicyChangeKind.off => 'Approve turning it off',
                   },
                   icon: AppIcons.check,
                   doneLabel: 'Approved',
+                  afterSeen: true,
                   onPressed: () async {
                     if (!await confirmUnlock(
                       context,
                       ref,
-                      reason:
-                          'Approve this policy change. It can\'t be undone.',
+                      reason: 'Approve this limit change. It can\'t be undone.',
                       action: 'Approve',
                     )) {
                       throw const ActionCancelled();
@@ -792,6 +826,12 @@ class PolicyChangeScreen extends ConsumerWidget {
                   onPressed: () => _leave(context),
                   child: const Text('Not now'),
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                PageNote(
+                  keeps
+                      ? 'To say no, don\'t approve. Without $k approvals the change goes ahead.'
+                      : 'To say no, don\'t approve. Without $k approvals nothing changes.${c.author == me ? '' : ' Tell $who why.'}',
+                ),
               ],
             ),
       children: [
@@ -799,9 +839,7 @@ class PolicyChangeScreen extends ConsumerWidget {
         Center(child: SignerTile(keyHex: c.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
         Text(
-          c.author == me
-              ? 'You asked to change the spending policy'
-              : '$who asks to change the spending policy',
+          '${c.author == me ? 'You asked' : '$who ${changeOpen(c) ? 'asks' : 'asked'}'} to ${c.policy == null ? 'turn off the limit' : 'change the spending limit'}',
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
@@ -811,12 +849,17 @@ class PolicyChangeScreen extends ConsumerWidget {
         for (final part
             in keeps
                 ? ['Keep ${policyShort(now)}']
+                : c.policy == null && changeOpen(c)
+                ? ['$kTurnOff?']
                 : changedParts(now, c.policy))
-          Text(
-            part,
-            textAlign: TextAlign.center,
-            style: AppTypography.headlineLarge.copyWith(
-              color: colors.text.accent,
+          MustSee(
+            what: part,
+            child: Text(
+              part,
+              textAlign: TextAlign.center,
+              style: AppTypography.headlineLarge.copyWith(
+                color: colors.text.accent,
+              ),
             ),
           ),
         if (keeps) ...[
@@ -839,18 +882,19 @@ class PolicyChangeScreen extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            kindLabel(kind),
-            textAlign: TextAlign.center,
-            style: AppTypography.labelLarge.copyWith(
-              color: warn ? colors.text.warning : colors.text.brand,
-              fontWeight: FontWeight.w600,
+          if (c.policy != null) const SizedBox(height: AppSpacing.xs),
+          if (c.policy != null)
+            Text(
+              changeTag(now, c.policy, kind),
+              textAlign: TextAlign.center,
+              style: AppTypography.labelLarge.copyWith(
+                color: warn ? colors.text.warning : colors.text.brand,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
         ],
         const SizedBox(height: AppSpacing.md),
-        strip,
+        MustSee(what: (kind, starts), child: strip),
         const SizedBox(height: AppSpacing.md),
         ProposalTimeline(
           steps: [

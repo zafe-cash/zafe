@@ -29,6 +29,7 @@ import 'features/proposals/proposal_screen.dart';
 import 'features/proposals/sending_screen.dart';
 import 'features/receive/receive_screen.dart';
 import 'features/relay_move/relay_move_screen.dart';
+import 'features/proposals/left_screen.dart';
 import 'features/received/received_screen.dart';
 import 'features/send/payment_link.dart';
 import 'features/send/payment_request_screen.dart';
@@ -414,14 +415,25 @@ final _routerProvider = Provider<GoRouter>((ref) {
       pageBuilder: (_, _) => page(const UnapprovedScreen()),
     ),
     GoRoute(
+      path: '/left/:txid',
+      pageBuilder: (_, state) =>
+          page(LeftScreen(txid: state.pathParameters['txid']!)),
+    ),
+    GoRoute(
       path: '/received/:txid',
       pageBuilder: (_, state) =>
           page(ReceivedScreen(txid: state.pathParameters['txid']!), desk: true),
     ),
     GoRoute(
       path: '/export',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: ExportScreen()), desk: true),
+      pageBuilder: (_, state) => page(
+        SecureScreen(
+          child: ExportScreen(
+            thenHome: state.uri.queryParameters['then'] == 'home',
+          ),
+        ),
+        desk: true,
+      ),
     ),
     GoRoute(
       path: '/backup-prompt',
@@ -539,6 +551,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
         '/export',
         '/activity',
         '/unapproved',
+        '/left',
         '/backup-prompt',
         '/scan-recipient',
         '/scan-link',
@@ -556,7 +569,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
                 '/export',
                 '/backup-prompt',
                 '/vault-server',
+                '/spending-policy/edit',
               ].any(loc.startsWith) ||
+              loc == '/signers/change' ||
+              loc.contains(RegExp(r'^/signers/change/[^/]+/')) ||
               (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
         return '/home';
       }

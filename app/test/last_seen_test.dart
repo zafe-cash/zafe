@@ -9,6 +9,7 @@ import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -39,6 +40,16 @@ class _Api extends FakeApi {
     proposals: [pay('stored')],
     received: [_received('stored')],
     policy: _policy,
+    sentBefore: rust.SentBefore(
+      payments: [
+        rust.PastPayment(
+          kind: rust.PastKind.paid,
+          proposal: pay('stored-before', stage: rust.ProposalStage.sent),
+          feeZat: zat(0.0001),
+        ),
+      ],
+      unlogged: const [],
+    ),
   );
 
   @override
@@ -127,6 +138,7 @@ void main() {
     container.listen(proposalsProvider, (_, _) {});
     container.listen(receivedProvider, (_, _) {});
     container.listen(policyProvider, (_, _) {});
+    container.listen(sentBeforeProvider, (_, _) {});
 
     await container.read(vaultProvider.notifier).sync();
     await pumpEventQueue();
@@ -137,6 +149,11 @@ void main() {
     expect(container.read(proposalsProvider).items.single.id, 'stored');
     expect(container.read(receivedProvider).items.single.txid, 'stored');
     expect(container.read(policyProvider).value?.now?.limitZat, zat(50));
+    expect(container.read(sentBeforeProvider).loaded, isFalse);
+    expect(
+      container.read(sentBeforeProvider).payments.single.proposal.id,
+      'stored-before',
+    );
 
     api.online = true;
     await container.read(vaultProvider.notifier).sync();

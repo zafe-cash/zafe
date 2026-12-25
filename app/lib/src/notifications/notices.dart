@@ -82,8 +82,7 @@ class VaultFacts {
     SignerNames? names,
     this.vaultName = '',
     this.hideAmounts = false,
-    this.joinedByChange = false,
-    this.atOldAddress = const {},
+    this.seatSince,
     this.others = const {},
   }) : names = names ?? SignerNames.none;
 
@@ -92,14 +91,13 @@ class VaultFacts {
   final List<rust_members.MemberChangeInfo>? changes;
   final List<rust_members.LateCoinsInfo>? late;
   final List<rust.ReceivedInfo>? received;
-  final List<rust.UnapprovedSpendInfo>? unapproved;
+  final List<rust.UnapprovedSpendDetail>? unapproved;
   final ChainClock? clock;
   final String? me;
   final SignerNames names;
   final String vaultName;
   final bool hideAmounts;
-  final bool joinedByChange;
-  final Set<String> atOldAddress;
+  final int? seatSince;
 
   final Map<NoticeKind, List<ItemNow>> others;
 
@@ -124,7 +122,10 @@ class ItemNow {
     this.isPast = false,
     this.quietAfter = const {},
     this.quietWithin,
+    this.isBeforeMe,
   });
+
+  final bool? isBeforeMe;
 
   final String item;
 
@@ -222,9 +223,6 @@ NoticePlan planNotices(
     for (final e in old.items.entries)
       if (!read.contains(NoticeKind.of(e.key))) e.key: e.value,
   };
-  final knowsMoney = old.items.keys.any(
-    (item) => NoticeKind.of(item) == NoticeKind.received,
-  );
   for (final it in itemsNow(facts)) {
     final kind = NoticeKind.of(it.item);
     final told = old.items[it.item] ?? const <String, int>{};
@@ -233,11 +231,7 @@ NoticePlan planNotices(
       if (told.isNotEmpty) remove.add(it.item);
     } else if (it.steps.any((step) => !told.containsKey(step))) {
       final isHistory =
-          it.isPast &&
-          (!old.kinds.contains(kind.name) ||
-              (kind == NoticeKind.received &&
-                  facts.joinedByChange &&
-                  !knowsMoney));
+          it.isPast && (it.isBeforeMe ?? !old.kinds.contains(kind.name));
       if (!isHistory) {
         (it.isQuiet(told, secs) ? replace : post).add(notice);
       }
@@ -294,7 +288,7 @@ bool _isOldNews(Map<String, int> told, List<String> steps) {
 }
 
 List<ItemNow> itemsNow(VaultFacts f) => [
-  for (final s in f.unapproved ?? const <rust.UnapprovedSpendInfo>[])
+  for (final s in f.unapproved ?? const <rust.UnapprovedSpendDetail>[])
     _unapproved(f, s),
   for (final p in f.proposals ?? const <rust.ProposalInfo>[]) _payment(f, p),
   for (final c in f.policy?.changes ?? const <rust.PolicyChangeInfo>[])
@@ -335,7 +329,7 @@ Notice _notice(
   full: NoticeText('${f.vaultName}: $title', body),
 );
 
-ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendInfo s) {
+ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
   final item = unapprovedItem(s.txid);
   return ItemNow(
     item,
@@ -344,10 +338,10 @@ ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendInfo s) {
       f,
       item,
       locked: const NoticeText(
-        'Money left a vault without approval',
+        'Money left a vault without approval in Zafe',
         kUnapprovedSpendText,
       ),
-      title: 'money left without approval',
+      title: 'money left without approval in Zafe',
       body: kUnapprovedSpendText,
     ),
   );
@@ -362,6 +356,9 @@ ItemNow _received(VaultFacts f, rust.ReceivedInfo r) {
     item,
     const ['received'],
     isPast: true,
+    isBeforeMe: f.seatSince == null || r.minedHeight == 0
+        ? null
+        : r.minedHeight < f.seatSince!,
     notice: _notice(
       f,
       item,
@@ -413,7 +410,7 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
       if (passed(p.expiryHeight) || passed(p.approveByHeight)) {
         return quiet('late');
       }
-      if (f.atOldAddress.contains(p.id)) return quiet('old');
+      if (p.isAtTheOldAddress) return quiet('old');
       final out = _dayAhead(clock, p.sendsAtHeight);
       final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(
@@ -520,8 +517,8 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
           const ['cancelledByNobody'],
           isPast: true,
           notice: same(
-            'payment was cancelled, but no signer asked for it',
-            kUnapprovedSpendText,
+            'payment was cancelled',
+            'No signer has said they did it. Ask them.',
           ),
         );
       }
@@ -537,10 +534,17 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         notice: expected
             ? null
             : says(
-                NoticeText('A signer cancelled a payment', note),
-                'payment cancelled',
+                NoticeText(
+                  isSettled
+                      ? 'A signer cancelled a payment'
+                      : 'A signer asked to cancel a payment',
+                  note,
+                ),
+                isSettled ? 'payment cancelled' : 'payment is being cancelled',
                 [
-                  '$who cancelled $object.',
+                  isSettled
+                      ? '$who cancelled $object.'
+                      : '$who asked to cancel $object.',
                   if (note.isNotEmpty) note,
                 ].join(' '),
               ),
@@ -554,10 +558,10 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
   if (c.accepted) {
     final day = _dayAhead(f.clock, c.startsAtHeight);
     final text = f.clock == null
-        ? 'spending policy change was approved'
+        ? 'spending limit change was approved'
         : day == null
-        ? 'spending policy changed'
-        : 'spending policy changes $day';
+        ? 'spending limit changed'
+        : 'spending limit changes $day';
     return ItemNow(
       item,
       const ['accepted'],
@@ -580,9 +584,10 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
     notice: _notice(
       f,
       item,
-      locked: const NoticeText('A policy change needs your approval'),
-      title: 'policy change needs your approval',
-      body: '${f.who(c.author)} asks to change the spending policy.',
+      locked: const NoticeText('A limit change needs your approval'),
+      title: 'limit change needs your approval',
+      body:
+          '${f.who(c.author)} asks to ${c.policy == null ? 'turn off' : 'change'} the spending limit.',
     ),
   );
 }

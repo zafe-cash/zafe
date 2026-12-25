@@ -105,6 +105,17 @@ void main() {
     });
   });
 
+  test('a busy server is said as such, never as a failure', () {
+    final f = classifySyncFailure(
+      err(ZafeErrorKind.serverBusy, ZafeEndpoint.relay),
+    );
+    expect(f.kind, SyncFailureKind.serverBusy);
+    expect(f.statusLabel, 'Server busy');
+    expect(f.isTransient, isTrue);
+    expect(f.canMoveRelay, isFalse);
+    expect(f.suggestsSettings, isFalse);
+  });
+
   group('homeSyncFailure', () {
     test('nothing failed', () {
       expect(homeSyncFailure(), isNull);
@@ -149,7 +160,7 @@ void main() {
     );
     expect(
       formatLastSuccess(DateTime(2026, 9, 28, 9, 5), now: now),
-      '28 Sep, 09:05',
+      'Sep 28, 09:05',
     );
   });
 

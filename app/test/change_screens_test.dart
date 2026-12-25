@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
@@ -15,6 +19,7 @@ import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 
+import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -138,11 +143,11 @@ void main() {
       shown,
       contains('The money moves about 2 days after 2 of 3 approve'),
     );
-    expect(shown, contains('An approved 80'));
+    expect(shown, contains('Approved payment: 80'));
     await tester.tap(find.text('Propose'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, isEmpty);
-    await tester.tap(find.textContaining('payment is in the way'));
+    await tester.tap(find.textContaining('Approved payment'));
     await settleTaps(tester);
     expect(find.text('PAYMENT p9'), findsOneWidget);
   });
@@ -179,7 +184,7 @@ void main() {
       pairWords('regular fancy about business orange trap'),
       findsOneWidget,
     );
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
     expect(calls, ['unlock', 'words regular fancy about business orange trap']);
   });
@@ -273,11 +278,11 @@ void main() {
       changes: [c],
     );
     expect(shownText(tester), contains('beside ${shortKey(me)}'));
-    await tester.tap(find.text('They differ'));
+    await tester.tap(find.text(kDontMatch));
     await settleTaps(tester);
-    expect(find.text('The words differ?'), findsOneWidget);
+    expect(find.text('The words don\'t match?'), findsOneWidget);
     expect(calls, isEmpty);
-    await tester.tap(find.text('They differ').last);
+    await tester.tap(find.text(kDontMatch).last);
     await settleTaps(tester);
     expect(calls, ['dismiss']);
   });
@@ -296,7 +301,7 @@ void main() {
       '/signers/change/c1/words/$nina',
       changes: [c],
     );
-    await tester.tap(find.text('They differ'));
+    await tester.tap(find.text(kDontMatch));
     await settleTaps(tester);
     expect(find.text('Don\'t approve'), findsOneWidget);
     expect(shownText(tester), contains('only they can take this change back'));
@@ -345,8 +350,8 @@ void main() {
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
     expect(shown, contains('42.3748'));
-    expect(shown, contains('approvals to move.'));
-    await tester.tap(find.text('Approve').last);
+    expect(shown, contains('can move it here later.'));
+    await tester.tap(find.text('Approve the new signer').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change']);
   });
@@ -372,12 +377,13 @@ void main() {
     );
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
-    expect(shown, contains('Can\'t be approved yet'));
-    expect(shown, contains('An approved 80'));
-    expect(shown, contains('Too many coins to move at once'));
+    expect(shown, contains('Before it can be approved'));
+    expect(shown, contains('Approved payment: 80'));
+    expect(shown, contains('The money is in too many pieces'));
     expect(shown, contains('remove that signer alone first'));
-    expect(find.text('Approve'), findsOneWidget);
-    await tester.tap(find.text('Combine coins'));
+    expect(find.text('Approve the change'), findsNothing);
+    expect(find.text('Approve the new signer'), findsNothing);
+    await tester.tap(find.text('Join the pieces'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'combine']);
     expect(find.text('PAYMENT c1'), findsOneWidget);
@@ -450,7 +456,7 @@ void main() {
       action: rust.MemberChangeAction.waitForOthers,
     );
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(shownText(tester), contains('Cancelled: nothing moved'));
+    expect(shownText(tester), contains('Ravi is still a signer'));
     await tester.tap(find.text('Hide'));
     await settleTaps(tester);
     expect(calls, ['put away']);
@@ -507,10 +513,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, '/home', inEffect: false);
-    expect(
-      shownText(tester),
-      contains('The change of signers isn\'t done yet'),
-    );
+    expect(shownText(tester), contains('You\'re not a signer yet'));
   });
 
   rust.MemberChangeInfo cutting(num amount) => change(
@@ -535,7 +538,7 @@ void main() {
     );
     expect(shown, contains(compactAddress(oldAddress)));
     expect(find.text('Move it first'), findsNothing);
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
   });
@@ -554,7 +557,7 @@ void main() {
         endpoint: ZafeEndpoint.none,
       ),
     );
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
     final shown = shownText(tester);
@@ -568,7 +571,7 @@ void main() {
         'The amount changed: 3 $kZcashDefaultCurrencyTicker gets stuck.',
       ),
     );
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls.last, 'approve change seeing ${zat(3)}');
     expect(shownText(tester), isNot(contains('The amount changed')));
@@ -668,7 +671,7 @@ void main() {
     expect(calls, ['unlock', 'follow']);
     final shown = shownText(tester);
     expect(shown, contains('Signers changed'));
-    expect(shown, contains('A new signer replaces Ravi.'));
+    expect(shown, contains('A new signer replaced Ravi.'));
     expect(shown, contains('The vault has a new address.'));
     await tester.tap(find.text('Got it'));
     await settleTaps(tester);
@@ -835,4 +838,255 @@ void main() {
     await settleTaps(tester);
     expect(calls, ['unlock', 'move late']);
   });
+
+  Future<(GatedChanges, Completer<void>)> openWords(
+    WidgetTester tester, {
+    bool confirmed = false,
+  }) async {
+    final waiting = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.compareWords,
+      joiners: [joiner(confirmed: confirmed)],
+    );
+    final changes = GatedChanges([waiting]);
+    final gate = Completer<void>();
+    await pumpRoute(
+      tester,
+      location: '/signers/change/c1',
+      size: const Size(600, 2800),
+      routes: _routes(),
+      overrides: [
+        ...vaultOverrides(items: const [], calls: [], changes: false),
+        ...homeOverrides(),
+        ...seatOverrides(),
+        memberChangesProvider.overrideWith(() => changes),
+        memberChangeActionsProvider.overrideWithValue(GatedWords(gate)),
+      ],
+    );
+    await settleTaps(tester);
+    unawaited(
+      GoRouter.of(
+        tester.element(find.byType(ChangeScreen)),
+      ).push('/signers/change/c1/words/$nina'),
+    );
+    await settleTaps(tester);
+    return (changes, gate);
+  }
+
+  testWidgets('words stay and the confirm ends when a refresh loses them', (
+    tester,
+  ) async {
+    final (changes, gate) = await openWords(tester);
+    await tester.tap(find.text(kReadOutAndMatch));
+    await settleTaps(tester);
+    changes.show([
+      change(
+        'c1',
+        proposer: maya,
+        action: rust.MemberChangeAction.waitForJoiners,
+        joiners: [
+          joiner(key: null, state: rust.JoinerState.values.first, words: null),
+        ],
+      ),
+    ]);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('regular fancy about business'));
+    expect(shownText(tester), isNot(contains('Waiting for their phone')));
+    changes.show([
+      change(
+        'c1',
+        proposer: maya,
+        action: rust.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(confirmed: true)],
+      ),
+    ]);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Confirmed'), findsOneWidget);
+    await settleTaps(tester);
+    expect(find.text('Who was that?'), findsOneWidget);
+  });
+
+  testWidgets('confirmed words are never asked again when a refresh wavers', (
+    tester,
+  ) async {
+    final (changes, gate) = await openWords(tester);
+    await tester.tap(find.text(kReadOutAndMatch));
+    await settleTaps(tester);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final words in [null, 'regular fancy about business']) {
+      changes.show([
+        change(
+          'c1',
+          proposer: maya,
+          action: rust.MemberChangeAction.waitForJoiners,
+          joiners: [joiner(words: words)],
+        ),
+      ]);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text(kReadOutAndMatch), findsNothing);
+      expect(shownText(tester), contains('regular fancy about business'));
+    }
+    await settleTaps(tester);
+    expect(find.text('Who was that?'), findsOneWidget);
+  });
+
+  testWidgets('words confirmed before aren\'t asked again', (tester) async {
+    await openWords(tester, confirmed: true);
+    expect(shownText(tester), contains('You confirmed these words'));
+    expect(find.text(kReadOutAndMatch), findsNothing);
+    expect(find.text(kDontMatch), findsNothing);
+    await tester.tap(find.text('Done'));
+    await settleTaps(tester);
+    expect(find.byType(ChangeWordsScreen), findsNothing);
+    expect(find.byType(ChangeScreen), findsOneWidget);
+  });
+
+  testWidgets('a saved backup shows as done while the signers are told', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    await pumpRoute(
+      tester,
+      location: '/signers/change/c1',
+      size: const Size(600, 2800),
+      routes: {
+        ..._routes(),
+        '/export': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => context.pop(),
+            child: const Text('SAVE BACKUP'),
+          ),
+        ),
+      },
+      overrides: [
+        ...vaultOverrides(items: const [], calls: [], changes: false),
+        ...homeOverrides(),
+        ...seatOverrides(),
+        memberChangesProvider.overrideWith(
+          () => GatedChanges([
+            change(
+              'c1',
+              proposer: maya,
+              action: rust.MemberChangeAction.saveAndBackUp,
+            ),
+          ]),
+        ),
+        memberChangeActionsProvider.overrideWithValue(GatedWords(gate)),
+      ],
+    );
+    await settleTaps(tester);
+    await tester.tap(find.text('Back up now'));
+    await settleTaps(tester);
+    await tester.tap(find.text('SAVE BACKUP'));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Backup saved'));
+    expect(find.text('Back up now'), findsNothing);
+    gate.complete();
+    await settleTaps(tester);
+  });
+
+  testWidgets('a short key in a title stays in one piece', (tester) async {
+    await tester.runAsync(loadFonts);
+    const stranger =
+        'f016908b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d301d';
+    for (var width = 320.0; width <= 560; width += 20) {
+      await pumpRoute(
+        tester,
+        location: '/signers/change/c1',
+        size: Size(width, 900),
+        routes: _routes(),
+        overrides: [
+          ...vaultOverrides(items: const [], calls: [], changes: false),
+          ...homeOverrides(),
+          ...seatOverrides(),
+          ...changeOverrides(
+            changes: [
+              change(
+                'c1',
+                leaving: [stranger],
+                joiners: [joiner(confirmed: true)],
+              ),
+            ],
+          ),
+        ],
+      );
+      await settleTaps(tester);
+      final title = find.textContaining('replaces f01690');
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: title, matching: find.byType(RichText)),
+      );
+      final text = paragraph.text.toPlainText();
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: text.indexOf('f01690'),
+          extentOffset: text.indexOf('301d') + 4,
+        ),
+      );
+      expect({for (final b in boxes) b.top}, hasLength(1), reason: '$width');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('Home: old money and its move are one task', (tester) async {
+    for (final known in [true, false]) {
+      await _open(
+        tester,
+        '/home',
+        items: [
+          pay('p7', payments: const [], amount: 0, holds: 0.5, waits: false),
+        ],
+        late: [
+          rust.LateCoinsInfo(
+            address: 't3old',
+            amountZat: zat(0.5),
+            holders: 2,
+            required_: 2,
+            isStuck: false,
+            canSign: true,
+            movePayment: known ? 'p7' : null,
+          ),
+        ],
+      );
+      final shown = shownText(tester);
+      expect(shown, contains('Maya asks to move funds'));
+      expect(shown, isNot(contains('is at an old address')));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+}
+
+class GatedChanges extends MemberChangesNotifier {
+  GatedChanges(this.first);
+  final List<rust.MemberChangeInfo> first;
+
+  @override
+  MemberChangesState build() =>
+      MemberChangesState(changes: first, loaded: true);
+
+  void show(List<rust.MemberChangeInfo> now) =>
+      state = MemberChangesState(changes: now, loaded: true);
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  void refreshSoon() {}
+}
+
+class GatedWords extends RecordingChangeActions {
+  GatedWords(this.gate) : super([]);
+  final Completer<void> gate;
+
+  @override
+  Future<void> confirmWords(String id, String joiner, String words) =>
+      gate.future;
+
+  @override
+  Future<void> ready(String id) => gate.future;
 }

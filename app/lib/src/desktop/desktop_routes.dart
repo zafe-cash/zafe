@@ -8,6 +8,8 @@ final desktopShellKey = GlobalKey<NavigatorState>();
 const _framed = [
   '/receive',
   '/received',
+  '/left',
+  '/unapproved',
   '/send',
   '/proposal',
   '/payment-request',

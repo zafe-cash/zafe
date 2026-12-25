@@ -109,7 +109,7 @@ Widget _signersTab({
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    BackupLabel(backedUp: saved.contains(m)),
+                                    SignerNote(hasNoBackup: !saved.contains(m)),
                                     const SizedBox(width: AppSpacing.xs),
                                     AppIcon(
                                       AppIcons.more,

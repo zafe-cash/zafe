@@ -22,14 +22,14 @@ void main() {
     );
     expect(
       memberLabel(key, names: SignerNames(local: {key: ''})),
-      '97c9ce...123e',
+      '97c9ce…\u2060123e',
     );
-    expect(memberLabel(key), '97c9ce...123e');
+    expect(memberLabel(key), '97c9ce…\u2060123e');
   });
 
   test('a name a member gave itself always shows with its key', () {
     final names = SignerNames(shared: {key: 'Alic\u0435'});
-    expect(memberLabel(key, names: names), 'Alic\u0435 (97c9ce...123e)');
+    expect(memberLabel(key, names: names), 'Alic\u0435 (97c9ce…\u2060123e)');
     expect(names.nameOf(key), 'Alic\u0435');
     expect(names.isClaim(key), isTrue);
   });
@@ -42,7 +42,7 @@ void main() {
       shared: {mallory: 'alice ', alice: 'Ally'},
     );
     expect(memberLabel(alice, names: names), 'Alice');
-    expect(memberLabel(mallory, names: names), 'cccccc...cccc');
+    expect(memberLabel(mallory, names: names), 'cccccc…\u2060cccc');
     expect(names.merged, {alice: 'Alice'});
   });
 

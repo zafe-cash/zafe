@@ -26,8 +26,8 @@ int noticeId(String vaultId, String item) {
   return hash & 0x7fffffff;
 }
 
-NoticeText shownText(Notice notice, {required bool isPhone}) =>
-    isPhone ? notice.locked : notice.full;
+NoticeText shownText(Notice notice, {required bool onLockedScreen}) =>
+    onLockedScreen ? notice.locked : notice.full;
 
 abstract class NoticeBoard {
   Future<void> show(String vaultId, Notice notice, {bool isSilent = false});
@@ -38,13 +38,17 @@ abstract class NoticeBoard {
 }
 
 class SystemNoticeBoard implements NoticeBoard {
-  const SystemNoticeBoard();
+  const SystemNoticeBoard({this.isLocked = _never});
+
+  final bool Function() isLocked;
+
+  static bool _never() => false;
 
   static bool get _isPhone => Platform.isAndroid || Platform.isIOS;
 
   @override
   Future<void> show(String vaultId, Notice notice, {bool isSilent = false}) {
-    final text = shownText(notice, isPhone: _isPhone);
+    final text = shownText(notice, onLockedScreen: _isPhone || isLocked());
     return localNotifications.show(
       id: noticeId(vaultId, notice.item),
       title: text.title,

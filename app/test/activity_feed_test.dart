@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/proposals/activity_feed.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 
 ProposalInfo proposal(String id, int createdAt) => ProposalInfo(
@@ -40,6 +42,8 @@ ReceivedInfo receipt(String txid, int time, {int height = 10}) => ReceivedInfo(
 String id(ActivityItem item) => switch (item) {
   ProposalActivity(:final proposal) => proposal.id,
   ReceivedActivity(:final received) => received.txid,
+  PastPaymentActivity(:final past) => past.proposal.id,
+  UnloggedActivity(:final spend) => spend.txid,
   final RelayMovedActivity m => 'moved-${m.record.logIndex}',
   PolicyLapsedActivity(:final change) => 'lapsed-${change.id}',
   SignerChangeActivity(:final change) => 'signers-${change.id}',
@@ -53,6 +57,41 @@ void main() {
       [receipt('pending', 0, height: 0), receipt('r2', 200), receipt('r0', 50)],
     );
     expect(merged.map(id), ['pending', 'p3', 'r2', 'p1', 'r0', 'p0']);
+  });
+
+  test('what left before a change of signers fits in by time, once', () {
+    PastPayment past(String id, int at) => PastPayment(
+      kind: PastKind.paid,
+      proposal: proposal(id, at),
+      feeZat: BigInt.one,
+    );
+    UnloggedSpend left(String txid, {int time = 0, int height = 0}) =>
+        UnloggedSpend(
+          txid: txid,
+          leftZat: BigInt.one,
+          minedHeight: height,
+          blockTimeSecs: time,
+          confirmations: 1,
+          isUnapproved: true,
+        );
+    final now = [proposal('p3', 1000)];
+    final merged = mergeActivity(
+      now,
+      [receipt('r2', 900)],
+      before: activityBefore(
+        SentBeforeState(
+          payments: [past('p3', 1000), past('b1', 950), past('b0', 100)],
+          unlogged: [left('gone', height: 6), left('old', time: 500)],
+        ),
+        now,
+        clock: ChainClock(
+          height: 10,
+          tipTimeSecs: 1000,
+          now: DateTime.fromMillisecondsSinceEpoch(1000000),
+        ),
+      ),
+    );
+    expect(merged.map(id), ['p3', 'b1', 'gone', 'r2', 'old', 'b0']);
   });
 
   test('pending receipts belong to this week', () {

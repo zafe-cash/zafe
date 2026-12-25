@@ -11,11 +11,12 @@ use zafe_bonsai::{
 use crate::{
     address_left::address_left,
     chain_access::{ChainServer, ChainView, Clock},
-    changes::{Candidate, ChangeStatus, InTheWay, LateCoins},
+    changes::{Candidate, ChangeStatus, InTheWay, LateCoins, Tap},
     history::{Direction, HistoryRow},
     node,
     pairs::Crowd,
     payments::{Desk, PayError, PaymentStatus},
+    reading::Reading,
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
 };
 
@@ -193,7 +194,7 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
         .collect()
 }
 
-fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError> {
+fn policy_of(desk: &Reading) -> Result<PolicyView, PayError> {
     let (state, tip) = (desk.state(), desk.chain().tip.height);
     let wait_from = desk.chain().wait_from;
     let book = desk.rule_book();
@@ -228,11 +229,7 @@ fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError>
     })
 }
 
-fn spender_of<S: ChainServer>(
-    desk: &Desk<'_, S>,
-    payment: &LoggedPayment,
-    status: PaymentStatus,
-) -> Option<Spender> {
+fn spender_of(desk: &Reading, payment: &LoggedPayment, status: PaymentStatus) -> Option<Spender> {
     if !matches!(status, PaymentStatus::CoinsSpentElsewhere { .. }) {
         return None;
     }
@@ -275,16 +272,12 @@ fn cancel_signers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32
         .collect()
 }
 
-fn view_of<S: ChainServer>(
-    desk: &Desk<'_, S>,
-    payment: &LoggedPayment,
-    status: PaymentStatus,
-) -> PaymentView {
+fn view_of(desk: &Reading, payment: &LoggedPayment, status: PaymentStatus) -> PaymentView {
     view_in(desk, desk.state(), payment, status)
 }
 
-fn view_in<S: ChainServer>(
-    desk: &Desk<'_, S>,
+fn view_in(
+    desk: &Reading,
     state: &VaultState,
     payment: &LoggedPayment,
     status: PaymentStatus,
@@ -355,7 +348,7 @@ fn view_in<S: ChainServer>(
     }
 }
 
-fn paid_before<S: ChainServer>(desk: &Desk<'_, S>) -> Vec<PaidBefore> {
+fn paid_before(desk: &Reading) -> Vec<PaidBefore> {
     let chain = desk.chain();
     desk.earlier_states()
         .iter()
@@ -372,7 +365,7 @@ fn paid_before<S: ChainServer>(desk: &Desk<'_, S>) -> Vec<PaidBefore> {
 }
 
 impl Overview {
-    pub fn of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Self, PayError> {
+    pub fn of(desk: &Reading) -> Result<Self, PayError> {
         let (state, chain) = (desk.state(), desk.chain());
         let history = &chain.history;
         let tip = chain.tip;
@@ -620,13 +613,20 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
     joiners
 }
 
-fn change_view<S: ChainServer>(
-    desk: &Desk<'_, S>,
+#[derive(Default)]
+struct Mine {
+    tap: Option<Tap>,
+    has_saved: bool,
+}
+
+fn change_view(
+    desk: &Reading,
     change: &LoggedChange,
     candidates: &[Candidate],
+    mine: &Mine,
 ) -> Result<ChangeView, PayError> {
     let state = desk.state();
-    let me = desk.me.public().sig_pk;
+    let me = desk.viewer.id;
     let status = desk.change_status(change);
     let old = &state.descriptor;
     let staying: Vec<[u8; 32]> = old
@@ -650,12 +650,8 @@ fn change_view<S: ChainServer>(
         .map(|payment| payment.as_ref())
         .collect();
     let now = desk.coins_now();
-    let is_open = matches!(status, ChangeStatus::Formed | ChangeStatus::Lapsed);
-    let tap = match is_open && !change.taken_back {
-        true => desk.tap(&change.id).ok(),
-        false => None,
-    };
-    let (moving, chosen): (u64, Vec<_>) = match (settled, &tap) {
+    let tap = &mine.tap;
+    let (moving, chosen): (u64, Vec<_>) = match (settled, tap) {
         (Some(_), _) if !matches!(status, ChangeStatus::Lapsed) => (
             payments
                 .iter()
@@ -722,9 +718,7 @@ fn change_view<S: ChainServer>(
         _ if wants_words => ChangeAction::CompareWords,
         ChangeStatus::Gathering => ChangeAction::WaitForJoiners,
         _ if words_open => ChangeAction::WaitForJoiners,
-        _ if i_stay && (!ready.contains(&me) || !desk.has_saved(change)) => {
-            ChangeAction::SaveAndBackUp
-        }
+        _ if i_stay && (!ready.contains(&me) || !mine.has_saved) => ChangeAction::SaveAndBackUp,
         _ if is_short || is_signed => ChangeAction::WaitForOthers,
         _ => ChangeAction::Approve,
     };
@@ -812,7 +806,15 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
             },
             false => Vec::new(),
         };
-        let view = change_view(desk, change, &candidates)?;
+        let may_sign = matches!(
+            desk.change_status(change),
+            ChangeStatus::Formed | ChangeStatus::Lapsed
+        ) && !change.taken_back;
+        let mine = Mine {
+            tap: may_sign.then(|| desk.tap(&change.id).ok()).flatten(),
+            has_saved: desk.has_saved(change),
+        };
+        let view = change_view(desk, change, &candidates, &mine)?;
         views.push(ChangeView {
             crowd: match candidates.is_empty() {
                 true => Crowd::Usual,
@@ -822,4 +824,21 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
         });
     }
     Ok(views)
+}
+
+pub fn changes_watched(reading: &Reading) -> Result<Vec<ChangeView>, PayError> {
+    reading
+        .state()
+        .changes
+        .iter()
+        .map(|change| {
+            let seen = change_view(reading, change, &[], &Mine::default())?;
+            Ok(ChangeView {
+                can_follow: false,
+                can_take_back: false,
+                action: ChangeAction::Nothing,
+                ..seen
+            })
+        })
+        .collect()
 }

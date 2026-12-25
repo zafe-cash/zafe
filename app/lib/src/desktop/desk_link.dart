@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/signers/safety_words.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../core/theme/app_theme.dart';
@@ -296,12 +297,12 @@ class DeskLinkView extends StatelessWidget {
                           runSpacing: 10,
                           children: [
                             DeskButton(
-                              label: 'They don\'t match',
+                              label: kDontMatch,
                               kind: DeskButtonKind.ghost,
                               onPressed: onMismatch,
                             ),
                             DeskButton(
-                              label: 'They match',
+                              label: kComparedAndMatch,
                               large: true,
                               onPressed: onMatch,
                             ),

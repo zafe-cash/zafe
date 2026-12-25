@@ -65,7 +65,7 @@ void main() {
         for (final t in tester.widgetList<Text>(find.byType(Text)))
           t.data ?? t.textSpan?.toPlainText() ?? '',
       ].join('\n');
-      expect(shown, contains('c3c3c3...c3c3'));
+      expect(shown, contains('c3c3c3…\u2060c3c3'));
       expect(
         RegExp(r'\bAlice\b(?! \()').hasMatch(shown),
         isFalse,
@@ -80,7 +80,7 @@ void main() {
           clock: null,
         ),
       );
-      expect(steps.first.title, contains('c3c3c3...c3c3'));
+      expect(steps.first.title, contains('c3c3c3…\u2060c3c3'));
     });
   }
 
@@ -122,7 +122,7 @@ void main() {
           ),
         ),
       );
-      final line = find.textContaining('c3c3c3...c3c3');
+      final line = find.textContaining('c3c3c3…\u2060c3c3');
       expect(line, findsOneWidget);
       expect(
         tester.renderObject<RenderParagraph>(line).didExceedMaxLines,

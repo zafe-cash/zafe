@@ -11,6 +11,9 @@ import '../core/security/desktop_secrets.dart' show thisDevice;
 import '../core/storage/member_names.dart' show SignerNames;
 import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../features/home/home_model.dart' show heldUntil;
+import '../providers/chain_clock_provider.dart';
+import '../features/proposals/past_words.dart';
 import '../features/proposals/proposal_status.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
@@ -30,7 +33,10 @@ class DeskReviewDocument extends ConsumerWidget {
     required this.names,
     required this.height,
     this.checkLive = true,
+    this.past,
   });
+
+  final rust.PastPayment? past;
 
   final rust.ProposalInfo proposal;
   final List<String> members;
@@ -51,7 +57,16 @@ class DeskReviewDocument extends ConsumerWidget {
         ? (r?.verified == true ? r!.changeZat : null)
         : p.totalZat;
     final who = memberLabel(p.author, me: me, names: names);
-    final asks = p.author == me
+    final before = past;
+    final stayed = before == null ? null : stayedTitle(before.kind);
+    final fee = r?.feeZat ?? before?.feeZat;
+    final asks = p.author.isEmpty
+        ? kBeforeSignerChange
+        : stayed != null
+        ? '${p.author == me ? 'You' : who} proposed moving funds'
+        : before != null && p.author != me
+        ? '$who proposed sending'
+        : p.author == me
         ? (sweep ? 'You proposed moving funds' : 'You proposed sending')
         : (sweep ? '$who asks to move funds' : '$who asks to send');
     return Container(
@@ -110,20 +125,22 @@ class DeskReviewDocument extends ConsumerWidget {
                     )
                   else
                     Text(
-                      '…',
-                      style: DesktopType.reviewAmount.copyWith(color: d.muted),
+                      before == null ? '…' : stayed ?? 'Cancelled',
+                      style: DesktopType.reviewAmount.copyWith(
+                        color: before == null ? d.muted : d.ink,
+                      ),
                     ),
                   const SizedBox(height: 6),
                   Text(
-                    r == null
+                    fee == null
                         ? 'Network fee …'
-                        : 'Network fee ${_zec(r.feeZat, hide: hide)}',
+                        : 'Network fee ${_zec(fee, hide: hide)}',
                     style: DesktopType.body.copyWith(color: d.muted),
                   ),
                 ],
               ),
             ),
-            if (sweep)
+            if (sweep && before == null)
               _Well(
                 label: 'Move funds back to the vault',
                 icon: DeskIcons.shield,
@@ -169,7 +186,14 @@ class DeskReviewDocument extends ConsumerWidget {
                   style: DesktopType.quote.copyWith(color: d.ink),
                 ),
               ),
-            _Approvals(proposal: p, members: members, me: me, names: names),
+            _Approvals(
+              proposal: p,
+              members: before == null
+                  ? members
+                  : {...p.approvals, ...p.rejections}.toList(),
+              me: me,
+              names: names,
+            ),
             _Facts(
               proposal: p,
               review: review,
@@ -438,6 +462,16 @@ class _Facts extends ConsumerWidget {
     }
     if (p.txid case final txid?) {
       rows.add(('Tx ID', _TxId(txid: txid)));
+    }
+    final clock = ref.watch(chainClockProvider);
+    if ((p.stillHeld, clock) case (
+      final held?,
+      final clock?,
+    ) when !clock.reached(held.untilHeight)) {
+      rows.add((
+        'Held with it',
+        _value(context, heldUntil(held, clock, hide: hide)),
+      ));
     }
     final problem = review?.value;
     return Padding(

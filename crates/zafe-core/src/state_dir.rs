@@ -14,3 +14,4 @@ pub const WORDS_CONFIRMED: &str = "words.bin";
 pub const PAIRS: &str = "pairs";
 pub const SENT: &str = "sent";
 pub const LINK_PENDING: &str = "link-pending";
+pub const LINK_READERS: &str = "link-readers";

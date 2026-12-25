@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,11 +16,16 @@ import 'package:zafe/src/core/widgets/copy_button.dart';
 import 'package:zafe/src/desktop/desk_receive.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
+import 'package:zafe/src/features/signers/change_model.dart';
+import 'package:zafe/src/core/security/device_auth.dart';
+import 'package:zafe/src/providers/device_lock_provider.dart';
+import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/linked.dart' as linked_api;
+import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/rust/api/vault.dart';
 import 'package:zafe/src/rust/api/vault_log.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
@@ -35,6 +41,11 @@ const _new = 't3newAddressOfTheVault4TnB7cRf2HsD8';
 class _Api implements RustLibApi {
   bool moved = false;
   bool offline = false;
+  bool settled = false;
+  bool canFollow = true;
+  List<members.MemberChangeInfo> changes = const [];
+  ZafeErrorKind? refused;
+  final servers = <String>[];
   int asked = 0;
   final held = <int, Completer<String>>{};
   final kept = <String, String>{};
@@ -56,10 +67,33 @@ class _Api implements RustLibApi {
   }) async => kept.remove(key);
 
   ZafeError get _changed => const ZafeError(
-    kind: ZafeErrorKind.other,
+    kind: ZafeErrorKind.linkedVaultChanged,
     message: '',
     endpoint: ZafeEndpoint.none,
   );
+
+  @override
+  Future<List<members.MemberChangeInfo>> crateApiMembersMemberChanges({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async {
+    if (source.bytes.first == 2) return const [];
+    if (settled && source.kind == ops.VaultSourceKind.linked) throw _changed;
+    return changes;
+  }
+
+  @override
+  Future<Uint8List?> crateApiMembersFollowMemberChange({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => canFollow ? Uint8List.fromList([2]) : null;
+
+  @override
+  Future<Uint8List> crateApiLinkedFollowLinkedMove({
+    required List<int> seeds,
+    required List<int> view,
+    required String lightwalletdUrl,
+  }) async => canFollow ? Uint8List.fromList([2]) : throw _changed;
 
   @override
   linked_api.LinkedVaultInfo crateApiLinkedLinkedVaultInfo({
@@ -75,7 +109,10 @@ class _Api implements RustLibApi {
     required List<int> seeds,
     required List<int> view,
   }) async {
-    if (moved && view.first == 1) throw _changed;
+    if (moved && settled && view.first == 1) throw _changed;
+    if (refused case final kind?) {
+      throw ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
+    }
     return VaultLog(
       newerVersionEntries: 0,
       sharedNames: const [],
@@ -98,8 +135,10 @@ class _Api implements RustLibApi {
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required ops.VaultSource source,
+    required String lightwalletdUrl,
   }) async {
     asked++;
+    servers.add(lightwalletdUrl);
     if (offline) throw offlineError;
     if (held[source.bytes.first] case final answer?) return answer.future;
     if (source.bytes.first == 2) return _new;
@@ -159,6 +198,11 @@ void main() {
   setUp(() {
     api.moved = false;
     api.offline = false;
+    api.settled = true;
+    api.canFollow = true;
+    api.changes = const [];
+    api.refused = null;
+    api.servers.clear();
     api.asked = 0;
     api.held.clear();
     api.kept.clear();
@@ -170,6 +214,7 @@ void main() {
   Future<ProviderContainer> open({
     required bool linked,
     bool isWatched = true,
+    List<Override> overrides = const [],
   }) async {
     final bytes = Uint8List.fromList([1]);
     final store = ZafeSecureStore.instance;
@@ -184,6 +229,7 @@ void main() {
         vaultBootstrapProvider.overrideWithValue(
           VaultBootstrap(activeId: vaultId, vaults: await store.readAll()),
         ),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -202,8 +248,42 @@ void main() {
     await container.read(proposalsProvider.notifier).refresh();
     await pumpEventQueue();
     final error = container.read(proposalsProvider).error;
-    expect((error! as ZafeError).kind, ZafeErrorKind.other);
+    expect((error! as ZafeError).kind, ZafeErrorKind.linkedVaultChanged);
     expect(container.read(vaultAddressProvider).value, isNot(_old));
+  });
+
+  for (final kind in [
+    ZafeErrorKind.unlinked,
+    ZafeErrorKind.notLinkedHere,
+    ZafeErrorKind.linkedVaultMoved,
+    ZafeErrorKind.linkedVaultChanged,
+  ]) {
+    test('a computer with ${kind.name} shows no address, whoever still '
+        'answers', () async {
+      final container = await open(linked: true);
+      final late = api.held[1] = Completer();
+      container.invalidate(vaultAddressProvider);
+      await pumpEventQueue();
+      api.refused = kind;
+      await container.read(proposalsProvider.notifier).refresh();
+      late.complete(_old);
+      await pumpEventQueue();
+      final shown = container.read(vaultAddressProvider);
+      expect(shown.value, isNull);
+      expect((shown.error! as ZafeError).kind, kind);
+      api.refused = null;
+      api.held.clear();
+      await container.read(proposalsProvider.notifier).refresh();
+      await pumpEventQueue();
+      expect(container.read(vaultAddressProvider).value, _old);
+    });
+  }
+
+  test('the address is asked for with the chosen Zcash server', () async {
+    final container = await open(linked: true);
+    expect(api.servers.toSet(), {
+      container.read(endpointsProvider).lightwalletdUrl,
+    });
   });
 
   test('a computer shows the new address after follow', () async {
@@ -353,6 +433,114 @@ void main() {
     );
   }
 
+  for (final linked in [false, true]) {
+    testWidgets('Receive left open across a change of signers, '
+        '${linked ? 'linked computer' : 'computer'}', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      api.settled = false;
+      final calls = <String>[];
+      final container = (await tester.runAsync(
+        () => open(
+          linked: linked,
+          overrides: [
+            deviceAuthProvider.overrideWithValue(
+              DeviceAuth(FakeAuthenticator(calls)),
+            ),
+          ],
+        ),
+      ))!;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: AppTheme(
+              data: AppThemeData.dark,
+              child: const ReceiveScreen(),
+            ),
+          ),
+        ),
+      );
+      Future<void> now(
+        members.MemberChangeStage stage, {
+        bool canFollow = false,
+      }) async {
+        api.changes = [
+          change('c1', stage: stage, canFollow: canFollow && !linked),
+        ];
+        await tester.runAsync(
+          () => container.read(proposalsProvider.notifier).refresh(),
+        );
+        await settle(tester);
+        await settle(tester);
+      }
+
+      DeskButton copy() =>
+          tester.widget(find.widgetWithText(DeskButton, 'Copy vault address'));
+      await settle(tester);
+      expect(shownText(tester), isNot(contains('being replaced')));
+      expect(copy().kind, DeskButtonKind.primary);
+      expect(find.text('Request an amount'), findsOneWidget);
+      expect(find.text('Save QR image'), findsOneWidget);
+
+      await now(members.MemberChangeStage.waiting);
+      expect(shownText(tester), contains('This address is being replaced'));
+      expect(shownText(tester), contains('Signers are changing.'));
+      expect(copy().kind, DeskButtonKind.secondary);
+      expect(find.text('Request an amount'), findsNothing);
+      expect(find.text('Save QR image'), findsNothing);
+      expect(find.text(kSwitchLabel), findsNothing);
+
+      api.moved = true;
+      await now(members.MemberChangeStage.done);
+      expect(shownText(tester), contains('The vault has moved.'));
+      expect(shownText(tester), contains('in a few minutes'));
+      expect(shownText(tester), isNot(contains('Signers are changing.')));
+      expect(find.text(kSwitchLabel), findsNothing);
+      if (linked) {
+        expect(find.byType(PrettyQrView), findsNothing);
+        expect(find.textContaining('Copy'), findsNothing);
+      } else {
+        expect(shownText(tester), contains('This is the old address'));
+        expect(copy().kind, DeskButtonKind.secondary);
+        expect(find.text('Save QR image'), findsNothing);
+      }
+
+      api.settled = true;
+      await now(members.MemberChangeStage.done, canFollow: true);
+      expect(shownText(tester), contains('Switch to see the new address.'));
+      api.canFollow = false;
+      await tester.tap(find.text(kSwitchLabel));
+      await settle(tester);
+      expect(
+        shownText(tester),
+        contains(
+          linked ? 'Open Zafe on your phone' : 'Try again in a few minutes',
+        ),
+      );
+
+      api.canFollow = true;
+      await tester.tap(find.text(kSwitchLabel));
+      for (var i = 0; i < 10; i++) {
+        await settle(tester);
+      }
+      expect(calls, linked ? isEmpty : ['unlock', 'unlock']);
+      expect(
+        tester.widget<GroupedAddress>(find.byType(GroupedAddress)).address,
+        _new,
+      );
+      expect(shownText(tester), isNot(contains('The vault has moved.')));
+      expect(copy().kind, DeskButtonKind.primary);
+      expect(find.text('Request an amount'), findsOneWidget);
+      expect(find.text('Save QR image'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   testWidgets('an open amount request changes by itself', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     tester.view.physicalSize = const Size(1280, 900);
@@ -390,6 +578,20 @@ void main() {
     await settle(tester);
     expect(find.byType(PrettyQrView), findsOneWidget);
     expect(copy().onPressed, isNotNull);
+
+    api.changes = [change('c1', stage: members.MemberChangeStage.waiting)];
+    await tester.runAsync(
+      () =>
+          container.read(vaultProvider.notifier).replaceMaterial(vaultId, [1]),
+    );
+    await tester.runAsync(
+      () => container.read(proposalsProvider.notifier).refresh(),
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('This address is being replaced'), findsOneWidget);
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(copy().onPressed, isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 }

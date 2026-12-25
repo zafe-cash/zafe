@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
@@ -82,7 +83,7 @@ void main() {
     await _join(tester, peers: const []);
     final shown = shownText(tester);
     expect(shown, contains('Waiting for the signers\' phones'));
-    expect(find.text('They match'), findsNothing);
+    expect(find.text(kReadOutAndMatch), findsNothing);
     expect(find.text('Leave'), findsOneWidget);
     await _close(tester);
   });
@@ -98,11 +99,11 @@ void main() {
     );
     expect(shown, contains('ocean timber lamp verify window copper'));
     expect(shown, contains(shortKey(ravi)));
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
     expect(calls, ['confirm regular fancy about business orange trap']);
     expect(shownText(tester), contains('Waiting for the vault'));
-    expect(find.text('They match'), findsNothing);
+    expect(find.text(kReadOutAndMatch), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await settleTaps(tester);
     expect(shownText(tester), contains('Waiting for the vault'));
@@ -143,11 +144,11 @@ void main() {
     tester,
   ) async {
     final calls = await _join(tester, failWith: offlineError);
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
     expect(calls, hasLength(1));
     expect(shownText(tester), isNot(contains('Waiting for the vault')));
-    expect(find.text('Leave'), findsOneWidget);
+    expect(find.text(kDontMatch), findsOneWidget);
     await _close(tester);
   });
 
@@ -157,7 +158,7 @@ void main() {
     const words = 'regular fancy about business orange trap';
     await _join(tester, restored: words, confirmed: words);
     expect(shownText(tester), contains('Waiting for the vault'));
-    expect(find.text('They match'), findsNothing);
+    expect(find.text(kReadOutAndMatch), findsNothing);
     await _close(tester);
   });
 
@@ -176,7 +177,7 @@ void main() {
     expect(calls, ['confirm four other words here', 'forget words']);
     await tester.pump(const Duration(seconds: 4));
     await settleTaps(tester);
-    expect(find.text('They match'), findsOneWidget);
+    expect(find.text(kReadOutAndMatch), findsOneWidget);
     expect(
       pairWords('regular fancy about business orange trap'),
       findsOneWidget,
@@ -205,8 +206,8 @@ void main() {
         ],
       );
       await settleTaps(tester);
-      expect(shownText(tester), contains('says this change is over'));
-      expect(find.text('They match'), findsOneWidget);
+      expect(shownText(tester), contains('A signer says the change is over.'));
+      expect(find.text(kReadOutAndMatch), findsOneWidget);
       expect(find.text('Leave'), findsOneWidget);
       await _close(tester);
     },
@@ -237,7 +238,7 @@ void main() {
     expect(shown, contains('Waiting for the signers to approve'));
     expect(shown, contains('regular fancy about business orange trap'));
     expect(shown, contains('ocean timber lamp verify window copper'));
-    expect(find.text('They match'), findsNothing);
+    expect(find.text(kReadOutAndMatch), findsNothing);
     await _close(tester);
   });
 

@@ -1,0 +1,84 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/features/receive/receive_screen.dart';
+import 'package:zafe/src/features/signers/change_model.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
+import 'package:zafe/src/rust/api/members.dart' as rust;
+
+import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+class _Address extends VaultAddressNotifier {
+  @override
+  AsyncValue<String?> build() => const AsyncData(fullAddress);
+}
+
+void main() {
+  setUpAll(mockBridge);
+
+  Future<List<String>> open(
+    WidgetTester tester,
+    rust.MemberChangeStage stage, {
+    bool canFollow = false,
+  }) async {
+    await tester.runAsync(loadFonts);
+    final calls = <String>[];
+    await pumpRoute(
+      tester,
+      location: '/receive',
+      size: const Size(390, 780),
+      routes: {
+        '/receive': (_) => const ReceiveScreen(),
+        '/signers/change/:id': (_) => const Text('CHANGE ROUTE'),
+      },
+      overrides: [
+        ...vaultOverrides(items: const [], calls: calls, changes: false),
+        ...changeOverrides(
+          changes: [change('c1', stage: stage, canFollow: canFollow)],
+          calls: calls,
+        ),
+        ...seatOverrides(),
+        vaultAddressProvider.overrideWith(_Address.new),
+      ],
+    );
+    await settleTaps(tester);
+    return calls;
+  }
+
+  testWidgets('after the move it says so and leads to the new address', (
+    tester,
+  ) async {
+    final calls = await open(
+      tester,
+      rust.MemberChangeStage.done,
+      canFollow: true,
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('This is the old address'));
+    expect(shown, contains('The vault has moved.'));
+    expect(shown, isNot(contains('Signers are changing')));
+    await tester.tap(find.text(kSwitchLabel));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'follow']);
+  });
+
+  testWidgets('before the switch opens, no button that can\'t work', (
+    tester,
+  ) async {
+    await open(tester, rust.MemberChangeStage.done);
+    expect(shownText(tester), contains('in a few minutes'));
+    expect(find.text(kSwitchLabel), findsNothing);
+  });
+
+  testWidgets('with the warning both buttons are whole on a phone', (
+    tester,
+  ) async {
+    await open(tester, rust.MemberChangeStage.waiting);
+    expect(shownText(tester), contains('This address is being replaced'));
+    for (final label in ['Share vault address', 'Copy vault address']) {
+      expect(tester.getRect(find.text(label)).bottom, lessThan(764));
+    }
+  });
+}

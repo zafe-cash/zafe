@@ -1,6 +1,9 @@
 import '../../core/widgets/app_menu.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/member_changes_provider.dart';
+import '../../core/formatting/chain_day.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../home/server_trust.dart' show longUnheard;
 import '../payments/payment_widgets.dart';
 import 'join_change_screen.dart' show notASignerYet;
 import 'change_model.dart';
@@ -53,6 +56,7 @@ class SignersScreen extends ConsumerWidget {
         .changes
         .any(changeHoldsPayments);
     final notYet = notASignerYet(ref);
+    final now = ref.watch(nowProvider)();
     final live = [
       for (final c in ref.watch(memberChangesProvider).changes)
         if (changeLive(c)) c,
@@ -73,38 +77,22 @@ class SignersScreen extends ConsumerWidget {
                       onTap: () => context.push('/signers/change/${change.id}'),
                       child: InfoStrip(
                         changeHeadline(changeInputOf(ref, change)),
-                        body: changePage(changeInputOf(ref, change)).stripTitle,
+                        body: changeCard(changeInputOf(ref, change))?.title,
                         icon: AppIcons.users,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  MobileSurfaceCard(
-                    cornerRadius: AppRadii.large,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$threshold of ${members.length} to send',
-                          style: AppTypography.headlineSmall.copyWith(
-                            color: colors.text.accent,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    threshold >= members.length
+                        ? 'All ${members.length} must approve to send'
+                        : 'Any $threshold of these ${members.length} can send',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (backedUp != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    BackupHealthCard(
-                      signers: members.length,
-                      threshold: threshold,
-                      backedUp: members.where(backedUp.contains).length,
-                      onBackUp: iNeedBackup
-                          ? () => context.push('/export')
-                          : null,
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.s),
                   MobileSurfaceCard(
                     cornerRadius: AppRadii.large,
                     child: Column(
@@ -115,9 +103,15 @@ class SignersScreen extends ConsumerWidget {
                             keyHex: m,
                             me: me,
                             name: names.nameOf(m),
-                            note: backedUp == null
-                                ? null
-                                : BackupLabel(backedUp: backedUp.contains(m)),
+                            note: SignerNote(
+                              hasNoBackup:
+                                  backedUp != null &&
+                                  members.any(backedUp.contains) &&
+                                  !backedUp.contains(m),
+                              unheardSince: m == me
+                                  ? null
+                                  : longUnheard(proposals.contact, m, now),
+                            ),
                             onTap: m == me
                                 ? () => showMyNameSheet(context, ref)
                                 : null,
@@ -156,6 +150,17 @@ class SignersScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  if (backedUp != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    BackupHealthCard(
+                      signers: members.length,
+                      threshold: threshold,
+                      backedUp: members.where(backedUp.contains).length,
+                      onBackUp: iNeedBackup
+                          ? () => context.push('/export')
+                          : null,
+                    ),
+                  ],
                   if (vault.canSign && !held && !notYet) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
@@ -173,11 +178,13 @@ class SignersScreen extends ConsumerWidget {
                       variant: AppButtonVariant.secondary,
                       leading: const AppIcon(AppIcons.monitor, size: 20),
                       onPressed: () => context.push('/linked-computers'),
-                      child: Text(
-                        ref.watch(linkedComputersProvider).anyLinked
-                            ? 'Linked computer'
-                            : 'Link a computer',
-                      ),
+                      child: Text(switch (ref
+                          .watch(linkedComputersProvider)
+                          .linkedCount) {
+                        0 => 'Link a computer',
+                        1 => 'Linked computer',
+                        _ => 'Linked computers',
+                      }),
                     ),
                   ],
                 ],
@@ -293,21 +300,31 @@ class BackupHealthCard extends StatelessWidget {
   }
 }
 
-class BackupLabel extends StatelessWidget {
-  const BackupLabel({super.key, required this.backedUp});
-
-  final bool backedUp;
+class SignerNote extends StatelessWidget {
+  const SignerNote({super.key, this.hasNoBackup = false, this.unheardSince});
+  final bool hasNoBackup;
+  final DateTime? unheardSince;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Text(
-      backedUp ? 'Backed up' : 'No backup',
-      style: AppTypography.bodySmall.copyWith(
-        color: backedUp ? colors.text.muted : colors.text.warning,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (hasNoBackup)
+        Text(
+          'No backup',
+          style: AppTypography.bodySmall.copyWith(
+            color: context.colors.text.warning,
+          ),
+        ),
+      if (unheardSince case final at?)
+        Text(
+          'Last seen ${dayOf(at)}',
+          style: AppTypography.bodySmall.copyWith(
+            color: context.colors.text.muted,
+          ),
+        ),
+    ],
+  );
 }
 
 class _MenuRow extends StatelessWidget {

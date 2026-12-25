@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../errors/zafe_error_copy.dart';
+import '../layout/mobile/seen_gate.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 import 'app_icon.dart';
@@ -23,6 +24,7 @@ class ActionButton extends StatefulWidget {
     this.variant = AppButtonVariant.primary,
     this.size = AppButtonSize.large,
     this.enabled = true,
+    this.afterSeen = false,
   });
 
   final String label;
@@ -40,6 +42,9 @@ class ActionButton extends StatefulWidget {
   final AppButtonVariant variant;
   final AppButtonSize size;
   final bool enabled;
+  final bool afterSeen;
+
+  static const seeRest = 'See the rest';
 
   static const doneHold = Duration(milliseconds: 650);
 
@@ -70,6 +75,8 @@ class _ActionButtonState extends State<ActionButton>
 
   Future<void> _run() async {
     if (_phase != _Phase.idle) return;
+    final gate = widget.afterSeen ? SeenGate.read(context) : null;
+    if (gate != null && !gate.readyToCommit()) return gate.showRest();
     setState(() {
       _phase = _Phase.busy;
       _error = null;
@@ -111,7 +118,20 @@ class _ActionButtonState extends State<ActionButton>
     final colors = context.colors;
     final busy = _phase == _Phase.busy;
     final done = _phase == _Phase.done;
-    final label = done
+    final gate = widget.afterSeen ? SeenGate.watch(context) : null;
+    final rest =
+        gate != null &&
+        !gate.allSeen &&
+        widget.enabled &&
+        _phase == _Phase.idle;
+    final icon = !rest
+        ? widget.icon
+        : gate.restIsAbove
+        ? null
+        : AppIcons.arrowDown;
+    final label = rest
+        ? ActionButton.seeRest
+        : done
         ? widget.doneLabel!
         : busy
         ? widget.busyLabel ?? widget.label
@@ -120,9 +140,9 @@ class _ActionButtonState extends State<ActionButton>
         ? AppLoadingIcon(size: 20, color: colors.icon.muted)
         : done
         ? const AppIcon(AppIcons.check, size: 20)
-        : widget.icon == null
+        : icon == null
         ? null
-        : AppIcon(widget.icon!, size: 20);
+        : AppIcon(icon, size: 20);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

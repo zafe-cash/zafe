@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/errors/zafe_error_copy.dart';
+import '../providers/endpoints_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
@@ -28,8 +29,17 @@ bool isUnlinkedError(Object? e) =>
     'This vault moved servers',
     'Open Zafe on your phone.',
   ),
+  ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => (
+    'This vault changed signers',
+    'Open Zafe on your phone.',
+  ),
   _ => null,
 };
+
+bool canFollow(Object? e) =>
+    e is ZafeError &&
+    (e.kind == ZafeErrorKind.linkedVaultMoved ||
+        e.kind == ZafeErrorKind.linkedVaultChanged);
 
 class UnlinkedDays extends Notifier<Map<String, DateTime>> {
   @override
@@ -72,7 +82,7 @@ final unlinkedDaysProvider =
 class FollowError extends Notifier<String?> {
   @override
   String? build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     return null;
   }
 
@@ -94,7 +104,11 @@ Future<void> followLinkedMove(WidgetRef ref) async {
   if (seeds == null || view == null || id == null) return;
   ref.read(followErrorProvider.notifier).set(null);
   try {
-    final next = await linked_api.followLinkedMove(seeds: seeds, view: view);
+    final next = await linked_api.followLinkedMove(
+      seeds: seeds,
+      view: view,
+      lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
+    );
     await ref.read(vaultProvider.notifier).replaceView(id, next);
     await ref.read(proposalsProvider.notifier).refreshFresh();
   } catch (e) {
@@ -102,7 +116,9 @@ Future<void> followLinkedMove(WidgetRef ref) async {
     ref
         .read(followErrorProvider.notifier)
         .set(
-          e is ZafeError && e.kind == ZafeErrorKind.other
+          e is ZafeError &&
+                  (e.kind == ZafeErrorKind.other ||
+                      e.kind == ZafeErrorKind.linkedVaultChanged)
               ? kFollowNotYet
               : zafeErrorMessage(e, fallback: kFollowNotYet),
         );
@@ -136,7 +152,7 @@ const _months = [
 
 String unlinkedDay(DateTime at) {
   final l = at.toLocal();
-  return '${l.day} ${_months[l.month - 1]}';
+  return '${_months[l.month - 1]} ${l.day}';
 }
 
 class DeskUnlinkedView extends StatelessWidget {

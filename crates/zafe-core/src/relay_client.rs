@@ -46,6 +46,10 @@ pub enum RelayClientError {
     UnsupportedVersion(#[from] UnsupportedVersion),
     #[error("the relay's response is over {MAX_RESPONSE_BYTES} bytes")]
     ResponseTooLarge,
+    #[error("the relay's inbox doesn't end")]
+    EndlessInbox,
+    #[error("the relay's address has to start with https://")]
+    Unencrypted,
     #[error("the relay is too old for {route}")]
     RelayTooOld { route: &'static str },
     #[error("this relay needs a create token")]
@@ -78,6 +82,34 @@ fn relay_alias(url: &str) -> String {
 }
 
 pub const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+
+pub const MAX_INBOX_PAGES: usize = 40;
+
+const EMULATOR_HOST: &str = "10.0.2.2";
+
+fn goes_in_the_clear(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let is_here = host == "localhost"
+        || host == EMULATOR_HOST
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    url.scheme() == "http" && !is_here
+}
+
+const MAX_REASON_CHARS: usize = 200;
+
+fn reason(body: &[u8]) -> String {
+    let most = body.len().min(MAX_REASON_CHARS * 4);
+    String::from_utf8_lossy(&body[..most])
+        .chars()
+        .take(MAX_REASON_CHARS)
+        .collect()
+}
 
 impl RelayClientError {
     pub fn is_unreachable(&self) -> bool {
@@ -123,6 +155,32 @@ fn decoding(e: ProtoError) -> RelayClientError {
 
 fn body_format(_path: &str) -> Format {
     Format::RelayApi
+}
+
+pub struct InboxPages<'a> {
+    relay: &'a RelayClient,
+    who: &'a Identity,
+    mailbox: MailboxId,
+    after: Option<u64>,
+    left: usize,
+}
+
+impl InboxPages<'_> {
+    pub async fn next(&mut self) -> Result<Option<Vec<(u64, Envelope)>>, RelayClientError> {
+        let Some(after) = self.after else {
+            return Ok(None);
+        };
+        self.left = self
+            .left
+            .checked_sub(1)
+            .ok_or(RelayClientError::EndlessInbox)?;
+        let (page, next) = self.relay.inbox_page(self.who, self.mailbox, after).await?;
+        if next.is_some_and(|next| next <= after) {
+            return Err(RelayClientError::EndlessInbox);
+        }
+        self.after = next;
+        Ok(Some(page))
+    }
 }
 
 #[derive(Clone)]
@@ -315,10 +373,7 @@ impl RelayClient {
         } else {
             Err(RelayClientError::Status {
                 status: response.status,
-                body: String::from_utf8_lossy(&response.body)
-                    .chars()
-                    .take(200)
-                    .collect(),
+                body: reason(&response.body),
             })
         }
     }
@@ -332,6 +387,9 @@ impl RelayClient {
     ) -> Result<RawResponse, RelayClientError> {
         use crate::tor::{self, Purpose, Route};
         let url = format!("{}{path}", self.base);
+        if goes_in_the_clear(&url) {
+            return Err(RelayClientError::Unencrypted);
+        }
         match tor::route(Purpose::Relay, tor::ROUTE_WAIT)
             .await
             .map_err(|b| RelayClientError::Transport {
@@ -459,7 +517,7 @@ impl RelayClient {
         let bytes = response.body;
         if status == 507 {
             return Err(RelayClientError::StorageFull {
-                detail: String::from_utf8_lossy(&bytes).into_owned(),
+                detail: reason(&bytes),
             });
         }
         if status == 409 && bytes == TOO_MANY_READERS.as_bytes() {
@@ -471,7 +529,7 @@ impl RelayClient {
         if !(200..300).contains(&status) {
             return Err(RelayClientError::Status {
                 status,
-                body: String::from_utf8_lossy(&bytes).into_owned(),
+                body: reason(&bytes),
             });
         }
         Ok(bytes)
@@ -742,6 +800,21 @@ impl RelayClient {
         Ok((response.decoded(), next))
     }
 
+    pub fn inbox_pages<'a>(
+        &'a self,
+        who: &'a Identity,
+        mailbox: MailboxId,
+        after: u64,
+    ) -> InboxPages<'a> {
+        InboxPages {
+            relay: self,
+            who,
+            mailbox,
+            after: Some(after),
+            left: MAX_INBOX_PAGES,
+        }
+    }
+
     pub async fn ack_inbox(
         &self,
         who: &Identity,
@@ -818,10 +891,7 @@ impl RelayClient {
             404 => Err(RelayClientError::RelayTooOld { route: ROUTE }),
             status => Err(RelayClientError::Status {
                 status,
-                body: String::from_utf8_lossy(&response.body)
-                    .chars()
-                    .take(200)
-                    .collect(),
+                body: reason(&response.body),
             }),
         }
     }

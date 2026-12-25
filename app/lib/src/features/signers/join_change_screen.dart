@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'safety_words.dart';
+
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
@@ -81,10 +84,14 @@ SeatStep seatStep(WidgetRef ref) {
   };
 }
 
+const kNotASigner = 'You\'re not a signer';
+const kNotASignerYet = 'You\'re not a signer yet';
+
 bool notASignerYet(WidgetRef ref) => seatStep(ref) != SeatStep.signer;
 
-String saysOver(List<String> keys) =>
-    '${keys.map(shortKey).join(', ')} ${keys.length == 1 ? 'says' : 'say'} this change is over';
+String saysOver(List<String> keys) => keys.length == 1
+    ? 'A signer says the change is over.'
+    : '${keys.length} signers say the change is over.';
 
 class NotASignerYet extends ConsumerWidget {
   const NotASignerYet({super.key, required this.title, required this.body});
@@ -122,12 +129,12 @@ class NotASignerYet extends ConsumerWidget {
           )
         else if (over.isNotEmpty)
           InfoStrip(
-            saysOver(over),
-            body: 'You are not a signer. Ask the signer who invited you.',
+            kNotASigner,
+            body: '${saysOver(over)} Check with the person who invited you.',
             icon: AppIcons.warningCircle,
           )
         else
-          InfoStrip('Not a signer yet', body: body, icon: AppIcons.users),
+          InfoStrip(kNotASignerYet, body: body, icon: AppIcons.users),
       ],
     );
   }
@@ -153,6 +160,14 @@ class JoinActions {
       invite: vault.invite!,
       stateDir: await (await ZafePaths.get()).stateDir(id),
       confirmedWords: confirmedWords,
+    );
+    unawaited(
+      sayMyName(
+        id,
+        seeds: vault.identity!,
+        invite: vault.invite!.trim(),
+        step: step,
+      ),
     );
     markSeen(
       _ref,
@@ -374,20 +389,24 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           name: info.name,
         ),
       ),
-      child: const Text('Leave'),
+      child: Text(
+        words != null && !confirmed && _over.isEmpty ? kDontMatch : 'Leave',
+      ),
     );
     return ZafeScreen(
       title: 'Joining ${info.name}',
       showBack: false,
+      commits: true,
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (words != null && !confirmed) ...[
             ActionButton(
-              label: 'They match',
+              label: kReadOutAndMatch,
               icon: AppIcons.check,
               doneLabel: 'Confirmed',
+              afterSeen: true,
               onPressed: () => _confirm(words),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -397,10 +416,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       ),
       children: [
         if (_over.isNotEmpty) ...[
-          InfoStrip(
-            saysOver(_over),
-            body: 'Ask the signer who invited you before you go on.',
-            icon: AppIcons.warningCircle,
+          MustSee(
+            what: saysOver(_over),
+            child: InfoStrip(
+              saysOver(_over),
+              body: 'Ask the signer who invited you before you go on.',
+              icon: AppIcons.warningCircle,
+            ),
           ),
           const SizedBox(height: AppSpacing.s),
         ],
@@ -421,39 +443,42 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
             icon: AppIcons.users,
           )
         else
-          MobileSurfaceCard(
-            cornerRadius: AppRadii.large,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      AppIcons.shieldKeyhole,
-                      size: 18,
-                      color: colors.icon.brand,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Safety words',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: colors.text.secondary,
+          MustSee(
+            what: words,
+            child: MobileSurfaceCard(
+              cornerRadius: AppRadii.large,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AppIcon(
+                        AppIcons.shieldKeyhole,
+                        size: 18,
+                        color: colors.icon.brand,
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s),
-                WordsBlock(words),
-                const SizedBox(height: AppSpacing.s),
-                Text(
-                  'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. If theirs differ, leave.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: colors.text.secondary,
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        'Safety words',
+                        style: AppTypography.labelMedium.copyWith(
+                          color: colors.text.secondary,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.s),
+                  WordsBlock(words),
+                  const SizedBox(height: AppSpacing.s),
+                  Text(
+                    'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. $kNotInThatChat',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: colors.text.secondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         if (others.isNotEmpty) ...[
@@ -519,14 +544,14 @@ class _PeerWords extends StatelessWidget {
   }
 }
 
-class JoinWaitingStrip extends ConsumerStatefulWidget {
-  const JoinWaitingStrip({super.key});
+class JoinWaitingCard extends ConsumerStatefulWidget {
+  const JoinWaitingCard({super.key});
 
   @override
-  ConsumerState<JoinWaitingStrip> createState() => _JoinWaitingStripState();
+  ConsumerState<JoinWaitingCard> createState() => _JoinWaitingCardState();
 }
 
-class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
+class _JoinWaitingCardState extends ConsumerState<JoinWaitingCard> {
   Timer? _poll;
 
   @override
@@ -563,50 +588,98 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
   @override
   Widget build(BuildContext context) {
     final seat = seatStep(ref);
-    if (seat == SeatStep.signer || seat == SeatStep.checking) {
-      return const SizedBox.shrink();
-    }
-    if (seat == SeatStep.unknown) {
-      return const Padding(
-        padding: EdgeInsets.only(bottom: AppSpacing.md),
-        child: InfoStrip(
-          kSeatUnknown,
-          body: 'Zafe tries again by itself.',
-          icon: AppIcons.warningCircle,
-        ),
-      );
-    }
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
-    if (over.isNotEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.md),
-        child: InfoStrip(
-          saysOver(over),
-          body:
-              'You are not a signer. Ask the signer who invited you before removing this vault.',
-          icon: AppIcons.warningCircle,
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppTappable(
-        onTap: () => context.push('/join-words'),
-        child: const InfoStrip(
-          'The change of signers isn\'t done yet',
-          body: 'Signers may still ask for your safety words.',
-          icon: AppIcons.users,
-        ),
+    return switch (seat) {
+      SeatStep.signer => const SizedBox.shrink(),
+      SeatStep.checking => const _SeatCard(kNotASignerYet),
+      SeatStep.unknown => const _SeatCard(
+        kSeatUnknown,
+        body: 'Zafe tries again by itself.',
+      ),
+      SeatStep.notYet when over.isNotEmpty => _SeatCard(
+        kNotASigner,
+        body:
+            '${saysOver(over)} Check with the person who invited you before removing this vault.',
+      ),
+      SeatStep.notYet => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SeatCard(
+            kNotASignerYet,
+            body:
+                'The balance shows here once the others approve and the money moves.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTappable(
+            onTap: () => context.push('/join-words'),
+            child: const InfoStrip(
+              'Signers may still ask for your safety words',
+              icon: AppIcons.users,
+            ),
+          ),
+        ],
+      ),
+    };
+  }
+}
+
+class _SeatCard extends StatelessWidget {
+  const _SeatCard(this.title, {this.body});
+  final String title;
+  final String? body;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = context.colors.vaultCard;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: card.background,
+        borderRadius: BorderRadius.circular(AppRadii.large),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: AppTypography.heading.copyWith(color: card.text)),
+          if (body case final text?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              text,
+              style: AppTypography.bodyMedium.copyWith(
+                color: card.textSecondary,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class JoinBackupCard extends ConsumerWidget {
+class JoinBackupCard extends ConsumerStatefulWidget {
   const JoinBackupCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JoinBackupCard> createState() => _JoinBackupCardState();
+}
+
+class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
+  bool _backedUp = false;
+
+  Future<void> _backUp() async {
+    if (!_backedUp) {
+      await context.push('/export');
+      final id = ref.read(vaultProvider).activeId;
+      if (id == null || !(await VaultSummaries.read(id)).backedUp) {
+        throw const ActionCancelled();
+      }
+      if (mounted) setState(() => _backedUp = true);
+    }
+    await ref.read(joinActionsProvider).ready();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (!(ref.watch(joinPendingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
@@ -617,24 +690,19 @@ class JoinBackupCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const InfoStrip(
-              'Save your backup to finish joining',
-              body: 'The signers can\'t approve before you have.',
-              icon: AppIcons.lock,
+            InfoStrip(
+              _backedUp ? 'Backup saved' : 'Save your backup to finish joining',
+              body: _backedUp
+                  ? 'Telling the signers.'
+                  : 'The signers can\'t approve before you have.',
+              icon: _backedUp ? AppIcons.checkCircle : AppIcons.lock,
             ),
             const SizedBox(height: AppSpacing.s),
             ActionButton(
-              label: 'Back up now',
+              label: _backedUp ? 'Finish' : 'Back up now',
               icon: AppIcons.lock,
               doneLabel: 'Saved',
-              onPressed: () async {
-                await context.push('/export');
-                final id = ref.read(vaultProvider).activeId;
-                if (id == null || !(await VaultSummaries.read(id)).backedUp) {
-                  throw const ActionCancelled();
-                }
-                await ref.read(joinActionsProvider).ready();
-              },
+              onPressed: _backUp,
               onDone: () {
                 if (context.mounted) context.push('/joined');
               },

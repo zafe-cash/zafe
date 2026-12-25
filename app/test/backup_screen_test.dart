@@ -1,0 +1,175 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
+import 'package:zafe/src/features/backup/export_screen.dart';
+import 'package:zafe/src/rust/api/backup.dart' as rust;
+import 'package:zafe/src/rust/api/names.dart' as rust_names;
+import 'package:zafe/src/rust/frb_generated.dart';
+
+import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/fakes.dart';
+
+class _Api extends FakeApi {
+  @override
+  String crateApiBackupSuggestBackupPassphrase() =>
+      List.filled(12, 'zebra').join(' ');
+
+  @override
+  Future<rust.ExportedBackup> crateApiBackupExportVaultBackup({
+    required List<int> seeds,
+    required List<int> material,
+    required String invite,
+    required List<rust_names.SignerName> names,
+    required String passphrase,
+  }) async =>
+      rust.ExportedBackup(bytes: Uint8List.fromList([1]), text: 'zafe-backup');
+}
+
+class _Vault extends FakeVaultState {
+  @override
+  String? get invite => 'zafe-v2:abc';
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final support = Directory.systemTemp.createTempSync('zafe-backup-screen');
+
+  setUpAll(() {
+    RustLib.initMock(api: _Api());
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => support.path,
+        );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('xyz.zafe/clipboard'),
+          (_) async => null,
+        );
+  });
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final vaults = Directory('${support.path}/vaults');
+    if (vaults.existsSync()) vaults.deleteSync(recursive: true);
+  });
+  tearDownAll(() => support.deleteSync(recursive: true));
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> open(
+    WidgetTester tester,
+    String from, {
+    Size size = const Size(600, 1600),
+  }) async {
+    await pumpRoute(
+      tester,
+      location: from,
+      size: size,
+      overrides: vaultOverrides(items: const [], calls: [], vault: _Vault()),
+      routes: {
+        '/backup-prompt': (_) => const BackupPromptScreen(),
+        '/settings': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => context.push('/export'),
+            child: const Text('SETTINGS ROUTE'),
+          ),
+        ),
+        '/export': (s) =>
+            ExportScreen(thenHome: s.uri.queryParameters['then'] == 'home'),
+        '/home': (_) => const Text('HOME ROUTE'),
+      },
+    );
+  }
+
+  Future<void> make(WidgetTester tester) async {
+    await tester.tap(find.text('I saved them'));
+    await settle(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.enterText(find.byType(TextField).at(i), 'zebra');
+    }
+    await settle(tester);
+    await tester.tap(find.text('Create backup'));
+    await settle(tester);
+  }
+
+  Future<void> copy(WidgetTester tester) async {
+    await tester.tap(find.text('Copy as text'));
+    await settle(tester);
+  }
+
+  testWidgets('a copied backup ends with Done, never back at the prompt', (
+    tester,
+  ) async {
+    await tester.runAsync(loadFonts);
+    await open(tester, '/backup-prompt');
+    await tester.tap(find.text('Back up now'));
+    await settle(tester);
+    await make(tester);
+    expect(find.text('Backup ready'), findsOneWidget);
+    expect(find.text('Done'), findsNothing);
+    await copy(tester);
+    final summary = await tester.runAsync(
+      () => VaultSummaries.read(FakeVaultState().activeId!),
+    );
+    expect(summary!.backedUp, isTrue);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Later'), findsNothing);
+    expect(find.text('HOME ROUTE'), findsOneWidget);
+
+    for (final isDesktop in [false, true]) {
+      debugDefaultTargetPlatformOverride = isDesktop
+          ? TargetPlatform.linux
+          : null;
+      try {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, '/settings', size: const Size(1280, 1600));
+        await tester.tap(find.text('SETTINGS ROUTE'));
+        await settle(tester);
+        await make(tester);
+        await copy(tester);
+        await tester.tap(find.text('Done'));
+        await settle(tester);
+        expect(find.text('SETTINGS ROUTE'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('leaving before the file is kept asks first', (tester) async {
+    await open(tester, '/settings');
+    await tester.tap(find.text('SETTINGS ROUTE'));
+    await settle(tester);
+    await make(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Leave without the file?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await settle(tester);
+    expect(find.text('Backup ready'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.tap(find.text('Leave'));
+    await settle(tester);
+    expect(find.text('SETTINGS ROUTE'), findsOneWidget);
+  });
+}

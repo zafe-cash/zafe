@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/formatting/member_label.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
@@ -19,11 +20,13 @@ import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard;
-import '../signers/change_model.dart' show changeHoldsPayments;
+import '../../core/widgets/action_button.dart';
+import '../signers/change_model.dart' show kSwitchLabel;
+import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 import 'address_left_alert.dart';
+import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -70,37 +73,40 @@ class ReceiveScreen extends ConsumerWidget {
         ],
       );
     }
-    final compact =
-        '${address.substring(0, 13)} ... ${address.substring(address.length - 11)}';
+    final compact = compactAddress(address);
 
-    MemberChangeInfo? held;
-    for (final c in ref.watch(memberChangesProvider).changes) {
-      if (changeHoldsPayments(c)) held = c;
-    }
-
+    final held = changeReplacingAddress(ref);
     final left = held == null ? ref.watch(addressLeftProvider).value : null;
     final warned = held != null || left != null;
 
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (held case final change?)
+        if (held case final change?) ...[
           AlertCard(
-            change.stage == MemberChangeStage.done
-                ? 'This is the old address'
-                : 'This address is being replaced',
-            body: change.lateCoinsCanFollow
-                ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
-                : 'Signers are changing. Money sent here after the move can\'t be moved.',
+            replacedTitle(change),
+            body: replacedBody(change),
             onTap: () => context.push('/signers/change/${change.id}'),
           ),
+          if (change.canFollow) ...[
+            const SizedBox(height: AppSpacing.s),
+            ActionButton(
+              label: kSwitchLabel,
+              onPressed: () async {
+                if (!await followChange(context, ref, change)) {
+                  throw const UserFacingError(kNotSwitchedYet);
+                }
+              },
+            ),
+          ],
+        ],
         if (left != null) AddressLeftAlert(txid: left),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: Opacity(
             opacity: warned ? 0.35 : 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 292),
+              constraints: BoxConstraints(maxWidth: warned ? 200 : 292),
               child: AspectRatio(
                 aspectRatio: 292 / 308,
                 child: Container(

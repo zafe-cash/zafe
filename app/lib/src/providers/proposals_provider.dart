@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors/sync_failure.dart' show isServerBusy;
 import '../core/errors/zafe_error_copy.dart';
+import '../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/formatting/chain_day.dart';
@@ -19,11 +21,11 @@ import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
+import 'chain_clock_provider.dart' show nowProvider;
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
 import 'relay_move_provider.dart';
 import 'vault_provider.dart';
-import 'vault_reads.dart';
 
 class SendState {
   const SendState({this.txid, this.error});
@@ -46,7 +48,9 @@ class ProposalsState {
     this.sharedNames = const {},
     this.backedUp = const {},
     this.relayMoves = const [],
-    this.atOldAddress = const {},
+    this.serverClock,
+    this.contact,
+    this.earlier,
   });
 
   final List<rust.ProposalInfo> items;
@@ -66,9 +70,17 @@ class ProposalsState {
 
   final List<rust_log.RelayMoveRecord> relayMoves;
 
-  final Set<String> atOldAddress;
+  final rust.ChainClockInfo? serverClock;
 
-  bool isOld(String id) => atOldAddress.contains(id);
+  final rust.ContactInfo? contact;
+
+  final rust.EarlierPayments? earlier;
+
+  rust.EarlierPayments? get earlierPayments =>
+      earlier ??
+      (isDesktopPlatform
+          ? null
+          : const rust.EarlierPayments(isKnown: false, payments: []));
 
   String get stages =>
       [for (final p in items) '${p.id}:${p.stage.name}'].join(',');
@@ -91,7 +103,10 @@ class ProposalsState {
     Map<String, String>? sharedNames,
     Set<String>? backedUp,
     List<rust_log.RelayMoveRecord>? relayMoves,
-    Set<String>? atOldAddress,
+    rust.ChainClockInfo? serverClock,
+    bool forgetClock = false,
+    rust.ContactInfo? contact,
+    rust.EarlierPayments? earlier,
   }) => ProposalsState(
     items: items ?? this.items,
     loaded: loaded ?? this.loaded,
@@ -102,41 +117,9 @@ class ProposalsState {
     sharedNames: sharedNames ?? this.sharedNames,
     backedUp: backedUp ?? this.backedUp,
     relayMoves: relayMoves ?? this.relayMoves,
-    atOldAddress: atOldAddress ?? this.atOldAddress,
-  );
-}
-
-String? oldCancelTo(
-  List<rust.PaymentInput> payments,
-  ProposalsState proposals,
-) {
-  final payees = {for (final p in payments) p.address};
-  for (final p in proposals.items) {
-    if (proposals.isOld(p.id) &&
-        p.stage == rust.ProposalStage.cancelling &&
-        p.payments.any((x) => payees.contains(x.address))) {
-      return p.id;
-    }
-  }
-  return null;
-}
-
-rust.PaymentQuote waitingForOldCancel(
-  rust.PaymentQuote quote,
-  List<rust.PaymentInput> payments,
-  ProposalsState proposals,
-) {
-  if (quote.cancelFirst != null) return quote;
-  final first = oldCancelTo(payments, proposals);
-  if (first == null) return quote;
-  return rust.PaymentQuote(
-    feeZat: quote.feeZat,
-    sendsAtHeight: quote.sendsAtHeight,
-    approveByHeight: quote.approveByHeight,
-    countedZat: quote.countedZat,
-    competesWith: quote.competesWith,
-    replaces: quote.replaces,
-    cancelFirst: first,
+    serverClock: forgetClock ? null : serverClock ?? this.serverClock,
+    contact: contact ?? this.contact,
+    earlier: earlier ?? this.earlier,
   );
 }
 
@@ -158,6 +141,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       if (last?.vaultKey == key && !state.loaded) {
         state = _copyOf(last, state.sends);
       }
+    });
+    ref.listen(endpointsProvider.select((e) => e.lightwalletdUrl), (_, _) {
+      state = state.copyWith(forgetClock: true);
+      refreshSoon();
     });
     final last = ref.read(lastSeenProvider);
     return _copyOf(last?.vaultKey == key ? last : null, sends ?? const {});
@@ -209,7 +196,12 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       if (!_isOver(asked)) await _loadProposals(_vault);
     } catch (e) {
       debugPrint('refresh failed: ${describeError(e)}');
-      if (!_isOver(asked)) state = state.copyWith(error: e);
+      final copy = isServerBusy(e) && state.loaded
+          ? null
+          : await _copyWithout(asked, e);
+      if (!_isOver(asked)) {
+        state = state.copyWith(error: e, items: copy, forgetClock: true);
+      }
     } finally {
       _refreshing = false;
       if (_isOver(asked)) _again = true;
@@ -217,6 +209,21 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         _again = false;
         unawaited(refresh());
       }
+    }
+  }
+
+  static Future<List<rust.ProposalInfo>?> _copyWithout(
+    VaultState vault,
+    Object error,
+  ) async {
+    final isRelay = error is ZafeError && error.endpoint == ZafeEndpoint.relay;
+    final source = vault.source;
+    if (!isRelay || source == null || vault.isLinked) return null;
+    try {
+      return (await rust.lastSeen(source: source))?.proposals;
+    } catch (e) {
+      debugPrint('reading the copy failed: ${describeError(e)}');
+      return null;
     }
   }
 
@@ -255,8 +262,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     } finally {
       if (view == null) {
         unawaited(ref.read(relayMoveProvider.notifier).refresh());
-        ref.read(memberChangesProvider.notifier).refreshSoon();
       }
+      ref.read(memberChangesProvider.notifier).refreshSoon();
     }
   }
 
@@ -265,27 +272,17 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       source: vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
     );
-    var old = state.atOldAddress;
-    try {
-      if (!vault.isLinked) {
-        old = await readOldAddressPayments(
-          vault.source!,
-          _lightwalletdUrl,
-          items,
-        );
-      }
-    } catch (e) {
-      debugPrint('old address payments failed: ${describeError(e)}');
-    }
     if (_isOver(vault)) return;
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
-    state = state.copyWith(items: items, loaded: true, atOldAddress: old);
+    state = state.copyWith(items: items, loaded: true);
     if (vault.isLinked) return;
     final id = vault.activeId!;
     recordInView();
+    await _loadFacts(vault);
+    if (_isOver(vault)) return;
     rust.PolicyInfo? policy;
     try {
       policy = await rust.vaultPolicy(
@@ -303,12 +300,52 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         id,
         actionable: actionableCount(
           items,
-          atOldAddress: state.atOldAddress,
           height: _height,
           policy: policy,
           changes: ref.read(memberChangesProvider).changes,
         ),
       ),
+    );
+  }
+
+  Future<void> _loadFacts(VaultState vault) async {
+    final source = vault.source!;
+    final url = _lightwalletdUrl;
+    Future<T?> read<T>(String what, Future<T?> Function() ask) async {
+      try {
+        return await ask();
+      } catch (e) {
+        debugPrint('$what read failed: ${describeError(e)}');
+        return null;
+      }
+    }
+
+    final clock = await read(
+      'clock',
+      () => rust.chainClock(source: source, lightwalletdUrl: url),
+    );
+    final contact = await read(
+      'contact',
+      () => rust.vaultContact(
+        source: source,
+        nowSecs: BigInt.from(
+          ref.read(nowProvider)().millisecondsSinceEpoch ~/ 1000,
+        ),
+      ),
+    );
+    final earlier = await read(
+      'earlier payments',
+      () => rust.paymentsBeforeMemberChanges(
+        source: source,
+        lightwalletdUrl: url,
+      ),
+    );
+    if (_isOver(vault)) return;
+    state = state.copyWith(
+      serverClock: clock,
+      forgetClock: clock == null || url != _lightwalletdUrl,
+      contact: contact,
+      earlier: earlier,
     );
   }
 
@@ -323,7 +360,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       id,
       VaultFacts(
         proposals: state.items,
-        atOldAddress: state.atOldAddress,
         policy: _policy,
         clock: ChainClock.of(vault.balance),
         me: vault.myKeyHex,
@@ -331,34 +367,26 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
   }
 
-  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
-    final vault = _vault;
-    if (oldCancelTo(payments, state) case final first?) {
-      throw ZafeError(
-        kind: ZafeErrorKind.paymentRefused,
-        message: 'payment $first is being cancelled',
-        endpoint: ZafeEndpoint.none,
-      );
-    }
-    final id = await rust.proposePayment(
-      source: vault.source!,
+  Future<String> proposePayment(
+    List<rust.PaymentInput> payments, {
+    required rust.PaymentQuote quote,
+  }) async {
+    final id = await rust.proposePaymentAsQuoted(
+      source: _vault.source!,
       lightwalletdUrl: _lightwalletdUrl,
       payments: payments,
+      quote: quote,
     );
     ref.read(vaultProvider.notifier).markDirty();
     refreshSoon();
     return id;
   }
 
-  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) async =>
-      waitingForOldCancel(
-        await rust.quotePayment(
-          source: _vault.source!,
-          lightwalletdUrl: _lightwalletdUrl,
-          payments: payments,
-        ),
-        payments,
-        state,
+  Future<rust.PaymentQuote> quote(List<rust.PaymentInput> payments) =>
+      rust.quotePayment(
+        source: _vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+        payments: payments,
       );
 
   Future<rust.ReviewInfo> review(String id) => rust.reviewProposal(
@@ -414,7 +442,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> _attestIfBackedUp(String id) async {
     if (!(await VaultSummaries.read(id)).backedUp) return;
     final vault = _vault;
-    if (vault.activeId != id || !_attested.add(vault.vaultKey ?? id)) return;
+    final key = vault.vaultKey ?? id;
+    if (vault.activeId != id || !_attested.add(key)) return;
     try {
       await rust_log.attestBackup(
         seeds: vault.identity!,
@@ -422,6 +451,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       );
       refreshSoon();
     } catch (e) {
+      _attested.remove(key);
       debugPrint('backup attestation failed: ${describeError(e)}');
     }
   }
@@ -457,8 +487,13 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String?> cancel(String id) async =>
-      (await cancelPayment(id)).replacedBy;
+  Future<String?> cancel(String id) async {
+    final result = await cancelPayment(id);
+    if (cancelProblem(result) case final problem?) {
+      throw UserFacingError('$kCancelNotSent. $problem');
+    }
+    return result.replacedBy;
+  }
 
   Future<rust.CancelResult> cancelPayment(String id) async {
     final result = await rust.cancelProposal(
@@ -469,6 +504,15 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
     return result;
+  }
+
+  Future<void> checkHeightWith(String secondUrl) async {
+    await rust.confirmHeight(
+      source: _vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
+      secondUrl: secondUrl,
+    );
+    await refreshFresh();
   }
 
   Future<void> startSend(String id) async {

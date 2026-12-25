@@ -4,7 +4,7 @@ import '../signers/change_model.dart';
 import '../signers/change_screens.dart'
     show ChangeWatch, LeftCard, MovedCard, SwitchedCard, changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip, notASignerYet;
+    show JoinBackupCard, JoinWaitingCard, notASignerYet;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +31,7 @@ import '../vaults/vault_emblem.dart';
 import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
+import 'server_trust.dart';
 import 'needs_you.dart';
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
@@ -38,6 +39,7 @@ import 'unapproved_spend.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/quiet_changes_provider.dart';
 import '../../providers/received_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/formatting/chain_day.dart';
@@ -233,12 +235,7 @@ class HomeView extends ConsumerWidget {
         : null;
     final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
-      ...inProgress(
-        proposals.items,
-        clock: clock,
-        policy: policy,
-        atOldAddress: proposals.atOldAddress,
-      ),
+      ...inProgress(proposals.items, clock: clock, policy: policy),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
             when !asksNow(card, quietChanges) &&
@@ -257,22 +254,33 @@ class HomeView extends ConsumerWidget {
       names: names,
       seen: ref.watch(seenCancelsProvider),
     );
+    final trouble = ref.watch(clockTroubleProvider);
+    final hidden = ref.watch(hiddenActivityProvider);
+    final notYet = notASignerYet(ref);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final tor = ref.watch(torProvider);
     final torLabel = tor.homeLabel;
     final failing =
         tor.failed ||
-        (torLabel == null && failure != null && !failure.isTransient);
+        (torLabel == null && failure != null && !failure.isTransient) ||
+        (torLabel == null &&
+            failure == null &&
+            (trouble != null || hidden != null));
     final String syncLabel;
     if (torLabel != null) {
       syncLabel = torLabel;
     } else if (failure != null) {
       syncLabel = failure.statusLabel;
+    } else if (trouble != null) {
+      syncLabel = trouble.label;
+    } else if (hidden != null) {
+      syncLabel = 'Check server';
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {
       syncLabel = 'Server behind';
     } else if (vault.balance != null) {
-      syncLabel = 'Synced';
+      syncLabel = notYet ? 'Connected' : 'Synced';
     } else {
       syncLabel = 'Connecting...';
     }
@@ -339,8 +347,11 @@ class HomeView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
                       const UnapprovedAlert(),
+                      if (large) NeedsYou(height: vault.balance?.height),
                       if (left case final change?)
                         LeftCard(change: change)
+                      else if (notYet)
+                        const JoinWaitingCard()
                       else ...[
                         if (moved case final change?) ...[
                           MovedCard(change: change),
@@ -359,13 +370,7 @@ class HomeView extends ConsumerWidget {
                                     movedZat ?? vault.balance!.totalZat,
                                     ref.watch(zecPriceProvider),
                                   ),
-                            heldText: heldLine(
-                              vault.balance,
-                              proposals.items,
-                              clock: clock,
-                              me: vault.myKeyHex,
-                              atOldAddress: proposals.atOldAddress,
-                            ),
+                            heldText: heldLine(vault.balance),
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,
                             members: summary.members.length,
@@ -376,9 +381,7 @@ class HomeView extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.s),
-                        if (notASignerYet(ref))
-                          const SizedBox.shrink()
-                        else if (vault.balance?.totalZat == BigInt.zero &&
+                        if (vault.balance?.totalZat == BigInt.zero &&
                             held == null)
                           AppButton(
                             expand: true,
@@ -393,7 +396,7 @@ class HomeView extends ConsumerWidget {
                             builder: (context) {
                               final pay = AppButton(
                                 expand: true,
-                                onPressed: offline || moving
+                                onPressed: offline || moving || trouble != null
                                     ? null
                                     : () => context.push('/send'),
                                 leading: const AppIcon(
@@ -412,8 +415,7 @@ class HomeView extends ConsumerWidget {
                                 ),
                                 child: const Text('Receive'),
                               );
-                              if (MediaQuery.textScalerOf(context).scale(10) >
-                                  13) {
+                              if (large) {
                                 return Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -446,10 +448,10 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      if (!offline) const ServerTrustCards(),
                       const ChangeWatch(),
                       const SwitchedCard(),
                       const JoinBackupCard(),
-                      const JoinWaitingStrip(),
                       if (held case final change? when !over) ...[
                         AppTappable(
                           onTap: () =>
@@ -461,7 +463,10 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      for (final late in changes.lateHere)
+                      for (final late in lateWithoutMove(
+                        changes.lateHere,
+                        proposals.items,
+                      ))
                         if (late.isStuck) ...[
                           AlertCard(lateTitle(late), body: lateBody(late)),
                           const SizedBox(height: AppSpacing.md),
@@ -498,7 +503,7 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      NeedsYou(height: vault.balance?.height),
+                      if (!large) NeedsYou(height: vault.balance?.height),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
                         curve: Curves.easeOutCubic,
@@ -506,11 +511,8 @@ class HomeView extends ConsumerWidget {
                         child: progress.isEmpty
                             ? const SizedBox(width: double.infinity)
                             : Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.xs,
-                                  0,
-                                  AppSpacing.xs,
-                                  AppSpacing.md,
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.md,
                                 ),
                                 child: InProgressCard(
                                   items: progress,
@@ -518,6 +520,7 @@ class HomeView extends ConsumerWidget {
                                 ),
                               ),
                       ),
+                      if (!offline) const QuietSignersStrip(),
                       const RelayMoveCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
@@ -577,17 +580,20 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      _Payments(
-                        proposals: proposals,
-                        received: ref.watch(receivedProvider),
-                        hideAmounts: hide,
-                        clock: clock,
-                        policy: policy,
-                        funded: funded,
-                        changes: changes.changes,
-                        quiet: held != null || notASignerYet(ref),
-                        past: ref.watch(pastChangesProvider).value ?? const [],
-                      ),
+                      if (!notYet)
+                        _Payments(
+                          proposals: proposals,
+                          received: ref.watch(receivedProvider),
+                          before: ref.watch(sentBeforeProvider),
+                          hideAmounts: hide,
+                          clock: clock,
+                          policy: policy,
+                          funded: funded,
+                          changes: changes.changes,
+                          quiet: held != null,
+                          past:
+                              ref.watch(pastChangesProvider).value ?? const [],
+                        ),
                     ],
                   ),
                 ),
@@ -656,6 +662,7 @@ class _Payments extends StatelessWidget {
   const _Payments({
     required this.proposals,
     required this.received,
+    required this.before,
     required this.hideAmounts,
     this.clock,
     this.policy,
@@ -670,6 +677,7 @@ class _Payments extends StatelessWidget {
   final PolicyInfo? policy;
   final ProposalsState proposals;
   final ReceivedState received;
+  final SentBeforeState before;
   final bool hideAmounts;
   final ChainClock? clock;
 
@@ -681,19 +689,20 @@ class _Payments extends StatelessWidget {
     final items = withChanges(
       past: past,
       withLapsed(
-        mergeActivity([
-          for (final p in proposals.items)
-            if (inRecent(p, clock)) p,
-        ], received.items),
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (inRecent(p, clock)) p,
+          ],
+          received.items,
+          before: activityBefore(before, proposals.items, clock: clock),
+        ),
         policy,
       ),
       changes,
     ).take(kRecentActivityLimit).toList();
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xs,
-        vertical: AppSpacing.s,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

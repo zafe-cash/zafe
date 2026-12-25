@@ -1037,7 +1037,7 @@ fn note(w: &World, len: u64) -> LeaveNote {
 }
 
 #[tokio::test]
-async fn members_leave_one_note_each_and_only_members_read_them() {
+async fn members_leave_one_note_each_and_their_linked_computers_only_read_them() {
     let mut w = world(60).await;
     let route = "/v1/notes/leave";
     for len in [1, 2] {
@@ -1069,8 +1069,12 @@ async fn members_leave_one_note_each_and_only_members_read_them() {
     for who in [&w.readers[0], &stranger] {
         let (status, _) = w.signed(route, who, note(&w, 9)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(notes(&w, who).await.0, StatusCode::FORBIDDEN);
     }
+    assert_eq!(notes(&w, &stranger).await.0, StatusCode::FORBIDDEN);
+    let (status, seen) = notes(&w, &w.readers[0]).await;
+    assert_eq!(status, StatusCode::OK);
+    let lens: Vec<u64> = seen.iter().map(|note| note.payload.len).collect();
+    assert!(lens.contains(&2) && !lens.contains(&9), "{lens:?}");
     let old = LeaveNote {
         timestamp: w.now() - DAY,
         ..note(&w, 3)

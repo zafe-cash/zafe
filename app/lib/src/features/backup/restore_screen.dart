@@ -162,7 +162,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
         const OnboardingBanner('restore_key'),
         const SizedBox(height: AppSpacing.s),
         Text(
-          'Restoring puts your key on this device. Remove the vault from the old one.',
+          'Your key comes back on $thisDevice. If you still have the old one, remove the vault there. If it was stolen, ask another signer to replace you.',
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),

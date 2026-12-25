@@ -3,6 +3,13 @@ library;
 import '../../rust/api/error.dart';
 import '../security/desktop_secrets.dart';
 
+const kServerBusyTitle = 'The server is busy';
+const kServerBusyBody =
+    'What you see may be a few minutes old. Zafe keeps trying.';
+
+bool isServerBusy(Object? error) =>
+    error is ZafeError && error.kind == ZafeErrorKind.serverBusy;
+
 enum SyncFailureKind {
   offline,
   lightwalletdUnreachable,
@@ -21,6 +28,8 @@ enum SyncFailureKind {
   updateRequired,
 
   relayOutdated,
+
+  serverBusy,
 
   relayRolledBack,
 
@@ -60,6 +69,7 @@ class SyncFailure {
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',
     SyncFailureKind.relayOutdated => 'Server outdated',
+    SyncFailureKind.serverBusy => 'Server busy',
     SyncFailureKind.relayRolledBack => 'Server lost data',
     SyncFailureKind.relayLostVault => 'Server lost the vault',
     SyncFailureKind.relayForked => 'Server not trusted',
@@ -70,7 +80,9 @@ class SyncFailure {
     SyncFailureKind.other => 'Sync failed',
   };
 
-  bool get isTransient => kind == SyncFailureKind.torConnecting;
+  bool get isTransient =>
+      kind == SyncFailureKind.torConnecting ||
+      kind == SyncFailureKind.serverBusy;
 
   String get title => switch (kind) {
     SyncFailureKind.offline => 'You seem to be offline',
@@ -83,6 +95,7 @@ class SyncFailure {
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update Zafe',
     SyncFailureKind.relayOutdated => 'The server needs an update',
+    SyncFailureKind.serverBusy => kServerBusyTitle,
     SyncFailureKind.relayRolledBack => 'The server lost part of the vault',
     SyncFailureKind.relayLostVault => 'The server lost the vault',
     SyncFailureKind.relayForked => 'The server shows another history',
@@ -101,7 +114,9 @@ class SyncFailure {
     SyncFailureKind.lightwalletdUnreachable =>
       'Can\'t reach the Zcash server. Zafe keeps trying; if it lasts, check its address in Settings.',
     SyncFailureKind.relayUnreachable =>
-      'Payments can\'t be approved until the server is back. Your funds are safe.',
+      isDesktopPlatform
+          ? 'Payments can\'t be approved until the server is back. Your funds are safe.'
+          : 'Payments can\'t be approved until the server is back. A waiting payment can still be cancelled. Your funds are safe.',
     SyncFailureKind.tls =>
       'The server\'s security certificate isn\'t valid. Check its address in Settings.',
     SyncFailureKind.timeout =>
@@ -118,6 +133,7 @@ class SyncFailure {
     SyncFailureKind.relayOutdated =>
       'The server runs an older version of Zafe than this app. Ask whoever runs it '
           'to update it.',
+    SyncFailureKind.serverBusy => kServerBusyBody,
     SyncFailureKind.relayRolledBack =>
       'The server lost part of the vault\'s history, so Zafe ignores it. A signer with the full history can restore it.',
     SyncFailureKind.relayLostVault =>
@@ -194,6 +210,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     ZafeErrorKind.notAvailableYet => SyncFailureKind.notAvailableYet,
     ZafeErrorKind.updateRequired => SyncFailureKind.updateRequired,
     ZafeErrorKind.relayOutdated => SyncFailureKind.relayOutdated,
+    ZafeErrorKind.serverBusy => SyncFailureKind.serverBusy,
     ZafeErrorKind.relayRolledBack => SyncFailureKind.relayRolledBack,
     ZafeErrorKind.relayLostVault => SyncFailureKind.relayLostVault,
     ZafeErrorKind.relayForked => SyncFailureKind.relayForked,
@@ -266,7 +283,7 @@ String formatLastSuccess(DateTime? at, {DateTime? now}) {
   if (ago.inHours < 24) return '${ago.inHours} h ago';
   final hh = at.hour.toString().padLeft(2, '0');
   final mm = at.minute.toString().padLeft(2, '0');
-  return '${at.day} ${_months[at.month - 1]}, $hh:$mm';
+  return '${_months[at.month - 1]} ${at.day}, $hh:$mm';
 }
 
 String formatSince(DateTime at, {DateTime? now}) {
@@ -276,7 +293,7 @@ String formatSince(DateTime at, {DateTime? now}) {
     final mm = at.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
-  return '${at.day} ${_months[at.month - 1]}';
+  return '${_months[at.month - 1]} ${at.day}';
 }
 
 DateTime? fromUnixSeconds(BigInt? secs) => secs == null

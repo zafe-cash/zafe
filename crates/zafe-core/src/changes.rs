@@ -35,6 +35,7 @@ use crate::{
         Tried,
     },
     pq::PqPublic,
+    reading::{OwnKey, Reading},
     relay_client::RelayClient,
     sas, state_dir,
     vault::{
@@ -420,7 +421,7 @@ impl Facts {
     pub(crate) fn checked_moves(
         &self,
         state: &VaultState,
-        seed: &zafe_bonsai::keys::MemberSeed,
+        who: &impl OwnKey,
         moving: &Moving,
     ) -> Result<CheckedMove, PayError> {
         let change = state
@@ -435,7 +436,7 @@ impl Facts {
             .flat_map(|moves| moves.payments.clone())
             .collect();
         let as_of = self.as_of(state, change, moving);
-        self.view_as_of(state, seed, self.current, &other_sets, as_of, |view| {
+        self.view_as_of(state, who, self.current, &other_sets, as_of, |view| {
             check_move_on(view, &moving.pczts, &formed.next, &replaces, terms)
                 .map_err(PayError::Refused)
         })
@@ -814,9 +815,9 @@ impl Facts {
     }
 }
 
-impl<S: ChainServer> Desk<'_, S> {
-    fn my_pk(&self) -> [u8; 32] {
-        self.me.public().sig_pk
+impl Reading {
+    pub(crate) fn my_pk(&self) -> [u8; 32] {
+        self.viewer.id
     }
 
     fn found(&self, id: &[u8; 32]) -> Result<&LoggedChange, PayError> {
@@ -845,7 +846,9 @@ impl<S: ChainServer> Desk<'_, S> {
             _ => None,
         }
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     fn creating_relay(&self) -> RelayClient {
         let token = self
             .relay
@@ -1964,7 +1967,9 @@ impl<S: ChainServer> Desk<'_, S> {
     pub fn tap(&self, id: &[u8; 32]) -> Result<Tap, PayError> {
         Ok(self.pick(self.found(id)?)?.tap)
     }
+}
 
+impl Reading {
     pub fn settled_set(&self, change: &LoggedChange) -> Option<&MoveSet> {
         let settled = self.facts.settled_set(&self.state, change)?;
         self.state
@@ -1997,7 +2002,9 @@ impl<S: ChainServer> Desk<'_, S> {
             .then(|| facts.view.history.first_received_by(facts.current))
             .flatten()
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     fn sets_used_before(&self) -> u32 {
         self.earlier
             .iter()
@@ -2077,7 +2084,9 @@ impl<S: ChainServer> Desk<'_, S> {
             .collect();
         Ok((pczts, replaces))
     }
+}
 
+impl Reading {
     pub fn in_the_way(&self, leaving: &[[u8; 32]]) -> Result<InTheWay, PayError> {
         self.facts.in_the_way(&self.state, leaving)
     }
@@ -2085,7 +2094,9 @@ impl<S: ChainServer> Desk<'_, S> {
     pub fn stuck_at_earlier(&self, leaving: &[[u8; 32]]) -> Result<Vec<LateCoins>, PayError> {
         self.facts.stuck_at_earlier(&self.state, leaving)
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub fn preview_change(&self, request: &ChangeRequest) -> Result<ChangePreview, PayError> {
         let old = &self.state.descriptor;
         let staying = Facts::staying(&self.state, &request.leaving).len();
@@ -2146,9 +2157,11 @@ impl<S: ChainServer> Desk<'_, S> {
         }
         Ok(())
     }
+}
 
+impl Reading {
     pub fn is_in_effect(&self) -> bool {
-        if self.state.descriptor.previous.is_none() || self.material.before.is_some() {
+        if self.state.descriptor.previous.is_none() || self.before.is_some() {
             return true;
         }
         let history = &self.facts.view.history;
@@ -2164,7 +2177,9 @@ impl<S: ChainServer> Desk<'_, S> {
                 came_from_us || self.facts.is_deep(coin.height)
             })
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub fn put_away(&self, id: &[u8; 32]) -> Result<(), PayError> {
         let change = self.found(id)?;
         let status = self.change_status(change);
@@ -2174,7 +2189,9 @@ impl<S: ChainServer> Desk<'_, S> {
         let name = format!("{}/{}", change_dir(id), PUT_AWAY);
         Ok(self.files.keep_record(&name, &true)?)
     }
+}
 
+impl Reading {
     pub fn is_put_away(&self, id: &[u8; 32]) -> bool {
         let name = format!("{}/{}", change_dir(id), PUT_AWAY);
         matches!(self.files.record::<bool>(&name), Ok(Some(true)))
@@ -2192,13 +2209,17 @@ impl<S: ChainServer> Desk<'_, S> {
             _ => None,
         }
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub fn has_saved(&self, change: &LoggedChange) -> bool {
         let formed = change.formed.as_ref();
         let next = self.material.next.as_ref();
         formed.is_some_and(|formed| next.is_some_and(|next| next.descriptor == formed.descriptor))
     }
+}
 
+impl Reading {
     pub fn is_decided_elsewhere(&self, change: &LoggedChange) -> bool {
         self.facts
             .busy(&self.state)
@@ -2216,7 +2237,9 @@ impl<S: ChainServer> Desk<'_, S> {
             false => Err(PayError::PaymentsInTheWay(found)),
         }
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub async fn combine_coins<R: RngCore + CryptoRng>(
         &mut self,
         rng: &mut R,
@@ -2252,11 +2275,13 @@ impl<S: ChainServer> Desk<'_, S> {
             false => Ok(combined),
         }
     }
+}
 
+impl Reading {
     pub fn would_move(&self) -> Result<Vec<Coin>, PayError> {
         let (coins, _) =
             self.facts
-                .view_at(&self.state, &self.seed, self.facts.current, |view| {
+                .view_at(&self.state, &self.viewer, self.facts.current, |view| {
                     Ok(plan_move(view))
                 })?;
         let height = self.facts.tip().saturating_add(1);
@@ -2266,7 +2291,9 @@ impl<S: ChainServer> Desk<'_, S> {
         worth.truncate(payment::MOST_MOVED_COINS);
         Ok(worth)
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub async fn approve_change_seeing<R: RngCore + CryptoRng>(
         &mut self,
         id: &[u8; 32],
@@ -2334,7 +2361,7 @@ impl<S: ChainServer> Desk<'_, S> {
         }
         let still_fine = StillFine::Moving(&picked.moving);
         Box::pin(self.append(&event, still_fine, rng)).await?;
-        note_changes(&mut self.facts, &self.state, self.files)?;
+        note_changes(&mut self.reading.facts, &self.reading.state, self.files)?;
         Box::pin(self.sync(rng)).await
     }
 
@@ -2434,7 +2461,9 @@ impl<S: ChainServer> Desk<'_, S> {
         let with_next = Box::pin(self.next_material(&change.id)).await?;
         Ok(with_next.switched())
     }
+}
 
+impl Reading {
     pub fn key_holders(&self, old: &Vault) -> usize {
         self.state
             .descriptor
@@ -2465,7 +2494,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     amount: worth.iter().map(|coin| coin.value).sum(),
                     holders: self.key_holders(old),
                     required: old.required(),
-                    can_sign: old.own_key(&self.seed).is_ok(),
+                    can_sign: self.viewer.can_sign_for(old),
                     move_payment: self
                         .state
                         .payments
@@ -2481,7 +2510,9 @@ impl<S: ChainServer> Desk<'_, S> {
         }
         Ok(out)
     }
+}
 
+impl<S: ChainServer> Desk<'_, S> {
     pub async fn move_late_coins<R: RngCore + CryptoRng>(
         &mut self,
         rng: &mut R,

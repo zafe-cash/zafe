@@ -4,8 +4,8 @@ import Doc from '../../layouts/Doc.astro';
 
 <Doc slug="safety-words">
   <p>
-    Each device works out a few words from the signers’ keys, the approval rule and the spending
-    policy. If someone sat in the middle, or the server swapped a key, the devices show different
+    Each device works out a few words from every signer’s keys, the approval rule and the spending
+    limit. If someone sat in the middle, or the server swapped a key, the devices show different
     words. A new vault shows four: a server gets one guess at faking them, with odds of about one in
     17 trillion.
   </p>
@@ -13,8 +13,8 @@ import Doc from '../../layouts/Doc.astro';
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>Once everyone has joined, the setup shows <strong>Safety words</strong>.</li>
-    <li>Read them aloud to each signer on a call or in person, or compare them in a chat you trust. Every device must show the same words, in the same order.</li>
-    <li>All the same: tap <strong>They match</strong>. Any difference: tap <strong>They don’t match</strong>.</li>
+    <li>Read them aloud to each signer on a call or in person. Don’t send them in the chat the invite came through: whoever changed the invite could change them too. Every device must show the same words, in the same order.</li>
+    <li>All the same: tap <strong>We read them out. They match.</strong> Any difference: tap <strong>They don’t match</strong>.</li>
   </ol>
   <p class="doc-note">Wait until every signer has compared. One signer who skips the check is enough for someone in the middle to go unnoticed.</p>
 

@@ -176,7 +176,7 @@ either. The ones that lose money when broken:
   entry was taken back or called it a payment. Never make a rule that a guessed transaction ID can use up.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
-- **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
+- **One member's entry may block the others only while it is real**: `Reading::is_worth_waiting_for` (possible,
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
@@ -269,7 +269,8 @@ syncs (which also sends what is approved and due) and `recent_overview` reuses i
 shows is decided in `zafe_core::overview`, not in the bridge or Dart. `last_seen` rebuilds
 the same overview from the phone's log copy and chain copy, with no network: the app shows it at launch and
 offline, dated by the last sync, and never signs from it (`payments::last_seen` ends in an `Overview`). State files live in
-`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer gets `NotAvailableYet`.
+`<vaults dir>/<vault id>/state/<member key>`, set once by `init_storage`. A linked computer
+reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultSource::acting_seat`).
 
 ### Vault log and versions
 - **Replay is lenient after creation**: invalid entries go to `VaultState.ignored`
@@ -299,12 +300,16 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
   2026-12-25, ZIP 48's `start` and policy identifier (`VaultDescriptor.policy_id` and `commitment` replace
-  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4 (3 is the
-  linked-computer work's), `SETUP_MESSAGE` 2 and `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them apart.
+  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4, `SETUP_MESSAGE` 2
+  and `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them
+  apart.
   2026-12-25, pair words: `JOIN_INVITE` 2 (pair terms v2, six words: an older build must not join),
   `MOVE_MESSAGE` 2 (sealed under ML-KEM like setup's log key, since it carries the create token).
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
+  Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
+  branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to
+  `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
@@ -323,16 +328,17 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
 - **Linked computers** (`docs/desktop/research-multidevice.md` §2d; `link`, `view`,
   `zafe_relay::readers`): a reader key granted by one member (`/v1/reader/grant`, signed by
   the member, charged to it), at most 2 active per member (409 `TOO_MANY_READERS`). It reads
-  the log, waits, members, info, `/v1/mailboxes` and its own inbox, and sends only to its
+  the log, waits, members, info, notes, `/v1/mailboxes` and its own inbox, and sends only to its
   member (and the member only to its own readers; `Recipient::All` skips them). Never:
-  append, reseed, push, grant. Readers never `touch` (`Access::keeps_alive`);
+  append, leave a note, reseed, push, grant. Readers never `touch` (`Access::keeps_alive`);
   their own `last_seen_day` moves once a day and `prune` drops them after 90 days unseen. A
   revoke (the member or the reader) leaves a tombstone answering `READER_REVOKED` (at most 8
   per member) and takes the reader's inbox, **its own sends** and its seq with their
   counters (as does prune), so churning readers can't fill a vault; a reader's
   sends count against its member's half (`charged_sender`). A grant never moves a key to another member or revives a
   tombstone. The computer holds `ViewMaterial` only (no key, no create token),
-  and `view.rs` and `link/computer.rs` never name `VaultMaterial` (`tests/link.rs`). It
+  and `view.rs`, `link/computer.rs` and `link/watch.rs` never name `VaultMaterial`, a seed or
+  `Desk` (`tests/link.rs`). It
   accepts material only after its own Words match (`Pinned::words_match`), refuses a
   second valid hello until then (`Contested`), and checks the anchor before saving its copy; never without a log copy (`needs_copy`).
   **The words take the computer's nonce** (in its signed `Key`, keyed from its seeds and the
@@ -346,8 +352,26 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   re-grants on the new relay and tells each reader through the old one
   (`phone::notify_readers_moved`, `LinkMessage::Moved`), and the computer switches only on
   its person's tap, after the new log's `VaultMoved` checks (`computer::follow_moved`).
+- **Linked computers on ZIP 48 vaults** (`docs/desktop/linking-bonsai.md`; `reading.rs`,
+  `link/watch.rs`): `Reading` is everything a vault shows without a key; `Desk` derefs to it and
+  adds what acts. A computer opens only a `Reading`, never syncs or sends. Put a new read on
+  `Reading`, a new act on `Desk`. Once its own chain shows a member change mined it stops showing
+  the address and drafting; 30 deep it is `NewMembers` (`LinkedVaultChanged`) or `OwnerLeft`.
+  It follows only a view from its pinned phone that matches the change in **its own** old log
+  (description, log key hash, mailbox, server) and its own chain. The phone sends that view
+  (`NextVault`) sealed to the ML-KEM key kept at linking (`LINK_READER`), never one the server
+  names. That kept key is the phone's own record: a member change or a server move takes along
+  only computers that have one and unlinks the rest; unlink deletes it before asking the server, so a
+  server that forgets an unlink can't bring a computer back. Unlink covers the earlier mailboxes too.
+  While the log holds a member change with k approvals an address needs a reading made for that question
+  (`address_by`); the chain copy never answers then. `vault_address` takes the Zcash server for that, and the
+  app shows no address while `linkProblemProvider` holds a problem. Telling tries every step and looks for the kept key again after each grant.
+  A computer keeps the same height line and chain copy rules as a phone (`Reading::open`): the line is taken
+  along at Follow (`Computer.earlier_files`), and an address, `follow` and "has moved" need `Clock::is_sure`.
+  It reads the members' notes (`contact::listen`; the one route added for readers) and never leaves one.
+  The app writes `movedFrom` before the material and clears it only for the material it told of.
 - **Linked computers in the app** (`app/rust/src/api/link.rs` phone, `linked.rs` computer;
-  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` never names `VaultMaterial`
+  `features/link/`; `docs/desktop/linking-ux.md`): `linked.rs` and `linked_seat.rs` never name `VaultMaterial`
   (`tests/link_bridge.rs`), and a linked vault keeps its view in its own store field, never
   `material`. **One gate, `canSign`** (the active vault holds `material`, never "is desktop").
   The phone keeps its own record of computers it linked (`LinkRecords`, written pending
@@ -358,7 +382,9 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
   card that opens Payment request; never acked, proposed or approved in the background
   (only Discard or a proposal clears one). A scanned request with an amount opens Payment
-  request too. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
+  request too. **Removing a vault** unlinks its computers first (`unlinkEveryComputer`) and asks again when one
+  stays linked: never remove silently past that. The words button says what was done (`kComparedAndMatch`) and
+  waits until the words were on screen. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
   unknown or lost mailbox is `NotLinkedHere` (keep everything); `Moved` is `LinkedVaultMoved`.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through
@@ -426,7 +452,10 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
   check room **before** the creation charge.
-  IP limits need `into_make_service_with_connect_info`.  New polling flows must stay under the
+  IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
+  Clients read an inbox only through `RelayClient::inbox_pages` (40 pages at most, cursor must advance), and
+  `exchange` refuses plain http except to this machine, whatever an invite, link or log entry names.
+  New polling flows must stay under the
   hosted rate (300/min per key). No `--` comments in `SCHEMA` (breaks `DROP COLUMN`).
 - **Pushes** (`zafe_relay::push`): at most one per **device token** (one FID serves all a
   phone's vaults) per `PUSH_WINDOW_SECS`, plus one trailing push at the window's end that is
@@ -637,6 +666,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
 - Secure storage only through `ZafeSecureStore` (`_PatientStorage`): plugin calls can hang on
   Android while a background engine uses it. Endpoints only via `endpointsProvider` /
   `ZafeEndpoints.fromPrefs` (after `prefs.reload()`), never the build consts.
+- **The UI and docs say spending limit**, never policy or looser/stricter; code, routes, spec and the docs
+  slug `spending-policy` keep the old word.
 - **Relays in Dart**: the UI says **server** (relay only in help and docs). There is no
   app-wide relay setting: a new vault's server is picked in Create > More options, and
   `endpointsProvider.relayUrl` is only that default. Show a vault's relay from
@@ -664,6 +695,9 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
 - **Notifications** (`notifications/notices.dart`, pure; table: `ui3/DESIGN.md` 5.8): a new event is a
   step of an item there, with a test, never a `show` call elsewhere. Phones post only `Notice.locked`: no
   amount, payee, person or vault. Seen means in view and unlocked (`seen.dart`).
+- **Notifications on a computer** (`DesktopWindow.check`, every 2 min): the open vault is skipped only while the
+  person looks at it (lifecycle `resumed`, window focused, unlocked: `isLookingProvider`); while Zafe is locked
+  the text is the phone's lock-screen one.
 - **Due payments go out from any sync**; the 15-minute check is the only timer, no alarm (`spec.md`,
   "Sending when the delay ends"). Keep the vault's first read, which syncs, ahead of everything else.
 - Gated actions call `confirmUnlock` first; background checks act only on approvals already given.
@@ -699,6 +733,12 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   through `MemberChangeActions.backedUp` so the backup step can be tested.
 - UX rules (user): minimal text, exact values, no toasts (`ActionButton` + `appNoticesProvider`),
   no dead ends; check 360x640 at 1.0 and 2.0 text scale and both proposer and approver flows.
+- **Seen before commit** (phone): on a page whose tap commits money or signers
+  (`ZafeScreen(commits: true)`, `ActionButton(afterSeen: true)`), wrap what must be weighed
+  (warning, amount, address, each payee, stuck money) in `MustSee`; `AlertCard`, `PayeeChip`,
+  `PaymentHero` and `RecipientsCard` already are. Until all of it was on screen the button reads
+  **See the rest** and only scrolls (`seen_gate.dart`). `MustSee.what` carries the value: a new
+  value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
 - Android themes keep `android:defaultFocusHighlightEnabled=false`: the FlutterView is
   focusable, so after any key press (keyboard, D-pad, `adb input`) Android leaves touch mode

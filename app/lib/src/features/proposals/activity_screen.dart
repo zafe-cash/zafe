@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import 'set_aside.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/theme/app_theme.dart';
@@ -22,6 +23,7 @@ import '../../providers/privacy_mode_provider.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/received_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
@@ -113,7 +115,7 @@ class ActivityScreen extends ConsumerWidget {
     final names = ref.watch(signerNamesProvider);
     final progress = [
       for (final p in proposals.items)
-        if (needsMe(p, clock) && !proposals.isOld(p.id))
+        if (needsMe(p, clock) && !p.isAtTheOldAddress)
           ProgressItem(
             key: 'ask:${p.id}',
             title: askWho(p, me: me, names: names),
@@ -126,7 +128,6 @@ class ActivityScreen extends ConsumerWidget {
         proposals.items,
         clock: clock,
         policy: ref.watch(policyProvider).value,
-        atOldAddress: proposals.atOldAddress,
       ),
     ];
     final vaultName =
@@ -142,6 +143,11 @@ class ActivityScreen extends ConsumerWidget {
                 if (inRecent(p, clock)) p,
             ],
             received.items,
+            before: activityBefore(
+              ref.watch(sentBeforeProvider),
+              proposals.items,
+              clock: clock,
+            ),
             moves: [
               for (final m in proposals.relayMoves)
                 RelayMovedActivity(vaultName: vaultName, record: m),
@@ -174,18 +180,15 @@ class ActivityScreen extends ConsumerWidget {
             Expanded(
               child: MobileTopScrollFade(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 112),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
                   children: [
                     if (large) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: AppButton(
-                          expand: true,
-                          variant: AppButtonVariant.secondary,
-                          leading: const AppIcon(AppIcons.share, size: 20),
-                          onPressed: () => exportHistory(context, ref),
-                          child: const Text('Export'),
-                        ),
+                      AppButton(
+                        expand: true,
+                        variant: AppButtonVariant.secondary,
+                        leading: const AppIcon(AppIcons.share, size: 20),
+                        onPressed: () => exportHistory(context, ref),
+                        child: const Text('Export'),
                       ),
                       const SizedBox(height: AppSpacing.s),
                     ],
@@ -215,6 +218,7 @@ class ActivityScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    const SetAsideLine(),
                   ],
                 ),
               ),

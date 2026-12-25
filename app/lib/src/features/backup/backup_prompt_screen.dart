@@ -38,7 +38,7 @@ class BackupPromptScreen extends ConsumerWidget {
           AppButton(
             expand: true,
             leading: const AppIcon(AppIcons.lock, size: 20),
-            onPressed: () => context.push('/export'),
+            onPressed: () => context.push('/export?then=home'),
             child: const Text('Back up now'),
           ),
           const SizedBox(height: AppSpacing.xs),

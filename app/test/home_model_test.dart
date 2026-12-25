@@ -63,88 +63,25 @@ void main() {
       approvals: [maya, me],
       stage: rust.ProposalStage.approved,
     );
-    final old = {'a', 'b', 'c'};
-    final items = inProgress(
-      [open, waits, ready],
-      clock: clockAt(),
-      atOldAddress: old,
-    );
-    expect(items.map((i) => i.proposalId), ['a', 'b', 'c']);
+    final items = inProgress([
+      atOld(open),
+      atOld(waits),
+      atOld(ready),
+    ], clock: clockAt());
+    expect(items.map((i) => i.proposalId), ['b', 'c']);
     for (final item in items) {
       expect(item.detail, contains(kFromOldAddress));
     }
     expect(actionableCount([open, ready]), 2);
-    expect(actionableCount([open, ready], atOldAddress: old), 0);
-    expect(
-      heldLine(
-        _balance(),
-        [waits],
-        clock: clockAt(),
-        me: me,
-        atOldAddress: old,
-      ),
-      isNot(contains('until')),
-    );
+    expect(actionableCount([atOld(open), atOld(ready)]), 0);
+    expect(inRecent(atOld(open), clockAt()), isTrue);
+    expect(recentTitle(atOld(open), me: me, names: names), 'Not approved');
   });
 
-  test('held line leads with what is free and says until when', () {
-    expect(
-      heldLine(_balance(), [waiting], clock: clockAt(), me: me),
-      'Only 42.3748 free until $out',
-    );
-    expect(
-      heldLine(_balance(held: 0), [waiting], clock: clockAt(), me: me),
-      isNull,
-    );
-  });
-
-  test('held for my own unapproved-by-others payment reads as set aside', () {
-    final mine = pay('m', author: me, approvals: [me]);
-    expect(
-      heldLine(_balance(), [mine], clock: clockAt(), me: me),
-      'Only 42.3748 free while your payment waits',
-    );
-  });
-
-  test('money still settling after a cancel says when it is free', () {
-    final cancelled = pay(
-      'c',
-      approvals: [maya, me],
-      stage: rust.ProposalStage.cancelled,
-      settled: now.subtract(const Duration(seconds: 10 * kBlockSeconds)),
-    );
-    expect(
-      heldLine(_balance(), [cancelled], clock: clockAt(), me: me),
-      'Only 42.3748 free for about 9 min',
-    );
-    expect(
-      heldLine(_balance(), const [], clock: clockAt(), me: me),
-      'Only 42.3748 free',
-    );
-  });
-
-  test('once the wait has passed the held line runs to the expiry', () {
-    final late = clockAt(goesOut.add(const Duration(hours: 2)));
-    final ready = pay(
-      'r',
-      approvals: [maya, me],
-      stage: rust.ProposalStage.approved,
-    );
-    expect(
-      heldLine(
-        rust.Balance(
-          height: late.height,
-          tipTimeSecs: BigInt.from(late.tipTimeSecs),
-          spendableZat: zat(42.3748),
-          heldZat: zat(100),
-          totalZat: zat(142.3748),
-        ),
-        [ready],
-        clock: late,
-        me: me,
-      ),
-      'Only 42.3748 free until ${dayOf(expires)}',
-    );
+  test('held line says what can be spent now, and only while some is held', () {
+    expect(heldLine(_balance()), '42.3748 to spend now');
+    expect(heldLine(_balance(held: 0)), isNull);
+    expect(heldLine(null), isNull);
   });
 
   test('in progress: collecting, waiting, cancelling, never what needs me', () {
@@ -173,7 +110,7 @@ void main() {
       changes: [_change('x', policy: _policy(200), mine: true, accepted: true)],
     );
     final items = inProgress(const [], clock: clockAt(), policy: policy);
-    expect(items.single.title, 'Policy changes $out');
+    expect(items.single.title, 'Limit changes $out');
     expect(items.single.detail, startsWith('Limit 50 → 200'));
     expect(items.single.detail, endsWith('200 $kZcashDefaultCurrencyTicker'));
   });
@@ -192,7 +129,7 @@ void main() {
     );
     final asks = policyAsks(policy, me: me, names: names);
     expect([for (final a in asks) a.change.id], ['open']);
-    expect(asks.single.who, 'Maya asks to change the policy');
+    expect(asks.single.who, 'Maya asks to change the limit');
     expect(inProgress(const [], clock: clockAt(), policy: policy), isEmpty);
   });
 
@@ -256,17 +193,19 @@ void main() {
     expect(askWho(p, me: me, names: names), 'Maya asks to send');
     expect(
       askDetail(p, clockAt()),
-      'Waits until $out\nTo u1k3v8m...f6d8s0a · "Q1 grants"',
+      'Waits until $out\nTo u1k3v8m…f6d8s0a · "Q1 grants"',
     );
     final ready = pay(
       'r',
       approvals: [maya, me],
       stage: rust.ProposalStage.approved,
     );
-    expect(askWho(ready, me: me, names: names), 'Ready to send');
+    expect(askWho(ready, me: me, names: names), 'Approved, not sent yet');
     expect(
       askDetail(ready, clockAt()),
-      startsWith('Any signer can send it before ${dayOf(expires)}'),
+      startsWith(
+        'Any signer can send it now. After ${dayOf(expires)} it can\'t go out.',
+      ),
     );
   });
 
@@ -280,8 +219,8 @@ void main() {
       unchangedParts(now, _policy(200)),
       'Still every 7 days, out after 2 days',
     );
-    expect(changedParts(now, null), ['No spending policy']);
-    expect(unchangedParts(now, null), startsWith('Was 50'));
+    expect(changedParts(now, null), ['Turn off the limit']);
+    expect(unchangedParts(now, null), startsWith('Now 50'));
     expect(changeKind(_policy(200), waits: true), PolicyChangeKind.looser);
     expect(changeKind(_policy(20), waits: false), PolicyChangeKind.stricter);
     expect(changeKind(null, waits: true), PolicyChangeKind.off);

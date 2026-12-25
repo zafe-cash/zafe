@@ -11,11 +11,12 @@ import 'package:zafe/src/rust/api/payments.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'support/fakes.dart' show change, joiner, nina;
-import 'support/payments.dart' show clockAt, maya, me, ravi, tipHeight, zat;
+import 'support/payments.dart'
+    show atOld, clockAt, maya, me, ravi, spent, tipHeight, zat;
 import 'support/proposals.dart';
 
 const _day = 24 * 3600 ~/ kBlockSeconds;
-const _short = 'uregtes .... 3456789';
+const _short = 'uregtes…3456789';
 final _now = DateTime(2026, 12, 22, 14, 5);
 final _names = SignerNames(
   local: const {ravi: 'Ravi'},
@@ -28,10 +29,10 @@ VaultFacts _facts({
   List<MemberChangeInfo>? changes,
   List<LateCoinsInfo>? late,
   List<ReceivedInfo>? received,
-  List<UnapprovedSpendInfo>? unapproved,
+  List<UnapprovedSpendDetail>? unapproved,
   bool hide = false,
   bool hasClock = true,
-  bool joined = false,
+  int? seatSince,
 }) => VaultFacts(
   proposals: proposals,
   policy: policy == null
@@ -46,7 +47,7 @@ VaultFacts _facts({
   names: _names,
   vaultName: 'Grants',
   hideAmounts: hide,
-  joinedByChange: joined,
+  seatSince: seatSince,
 );
 
 class _Phone {
@@ -124,15 +125,16 @@ PolicyChangeInfo _policyChange({
   lapsed: lapsed,
 );
 
-ReceivedInfo _receipt(String txid, {bool coinbase = false}) => ReceivedInfo(
-  txid: txid,
-  amountZat: BigInt.from(250000000),
-  minedHeight: 10,
-  blockTimeSecs: 1700000000,
-  confirmations: 3,
-  memo: '',
-  isCoinbase: coinbase,
-);
+ReceivedInfo _receipt(String txid, {bool coinbase = false, int height = 10}) =>
+    ReceivedInfo(
+      txid: txid,
+      amountZat: BigInt.from(250000000),
+      minedHeight: height,
+      blockTimeSecs: 1700000000,
+      confirmations: 3,
+      memo: '',
+      isCoinbase: coinbase,
+    );
 
 LateCoinsInfo _late({bool canSign = true, String? move}) => LateCoinsInfo(
   address: 'uold1',
@@ -304,11 +306,14 @@ void main() {
       final asked = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelling)]),
       );
-      expect(asked.post.single.locked.title, 'A signer cancelled a payment');
+      expect(
+        asked.post.single.locked.title,
+        'A signer asked to cancel a payment',
+      );
       expect(asked.post.single.locked.body, contains('can still go out'));
       expect(
         asked.post.single.full.body,
-        startsWith('Ravi cancelled 1.5 TAZ to $_short.'),
+        startsWith('Ravi asked to cancel 1.5 TAZ to $_short.'),
       );
       final done = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelled)]),
@@ -332,7 +337,10 @@ void main() {
         author: me,
         nobodyAsked: true,
       );
-      expect(_payment(p).post.single.locked.title, contains('no signer asked'));
+      expect(
+        _payment(p).post.single.locked.body,
+        contains('No signer has said'),
+      );
     });
 
     test('cancelled, then sent: told again, even to who cancelled', () {
@@ -425,17 +433,17 @@ void main() {
     test('ask for approval, then say the day to who has not approved', () {
       expect(
         told(_policyChange()).post.single.locked.title,
-        'A policy change needs your approval',
+        'A limit change needs your approval',
       );
       expect(
         told(_policyChange(accepted: true)).post.single.locked.title,
-        'A spending policy changes Fri, Dec\u00a025',
+        'A spending limit changes Fri, Dec\u00a025',
       );
       expect(
         told(
           _policyChange(accepted: true, startsIn: -5),
         ).post.single.locked.title,
-        'A spending policy changed',
+        'A spending limit changed',
       );
     });
 
@@ -594,29 +602,21 @@ void main() {
       expect(phone.check(facts).post, isEmpty);
     });
 
-    test('a newcomer does not read the vault\'s own move as money', () {
+    test('a newcomer hears only of money that came after their seat', () {
       final phone = _ready();
-      expect(
-        phone.check(_facts(received: [_receipt('move')], joined: true)).post,
-        isEmpty,
+      final facts = _facts(
+        received: [
+          _receipt('move', height: tipHeight - 200),
+          _receipt('mine', height: tipHeight - 20),
+        ],
+        seatSince: tipHeight - 100,
       );
-      expect(
-        phone
-            .check(
-              _facts(
-                received: [_receipt('t2'), _receipt('move')],
-                joined: true,
-              ),
-            )
-            .post
-            .single
-            .item,
-        receivedItem('t2'),
-      );
+      expect(phone.check(facts).post.single.item, receivedItem('mine'));
+      expect(phone.check(facts).post, isEmpty);
     });
 
     test('money that left without approval is told even on a first look', () {
-      final spend = UnapprovedSpendInfo(txid: 'ab12', minedHeight: 0);
+      final spend = spent('ab12', minedHeight: 0);
       final phone = _Phone();
       final facts = _facts(unapproved: [spend]);
       expect(phone.check(facts).post.single.item, unapprovedItem('ab12'));
@@ -659,7 +659,7 @@ void main() {
         ),
     _facts(late: [_late()]),
     _facts(received: [_receipt('t1'), _receipt('t2', coinbase: true)]),
-    _facts(unapproved: [UnapprovedSpendInfo(txid: 'ab', minedHeight: 0)]),
+    _facts(unapproved: [spent('ab', minedHeight: 0)]),
     setupFacts(vaultName: 'Grants', hasWords: true),
     computerFacts(vaultName: 'Grants', unknown: const ['aa']),
   ];
@@ -690,8 +690,8 @@ void main() {
     expect(notices.length, greaterThan(40));
     for (final n in notices) {
       final text = '${n.locked.title} ${n.locked.body}';
-      expect(shownText(n, isPhone: true), n.locked);
-      expect(shownText(n, isPhone: false), n.full);
+      expect(shownText(n, onLockedScreen: true), n.locked);
+      expect(shownText(n, onLockedScreen: false), n.full);
       for (final secret in [
         'Grants',
         'Maya',
@@ -768,9 +768,7 @@ void main() {
 
   test('an old payment nobody can approve any more asks for nothing', () {
     final phone = _ready()..check(_facts(proposals: [_pay()]));
-    final plan = phone.check(
-      VaultFacts(proposals: [_pay()], atOldAddress: const {'p1'}, me: me),
-    );
+    final plan = phone.check(VaultFacts(proposals: [atOld(_pay())], me: me));
     expect(plan.post, isEmpty);
     expect(plan.remove, {'p1'});
   });

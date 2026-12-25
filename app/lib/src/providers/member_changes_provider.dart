@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors/sync_failure.dart' show isServerBusy, kServerBusyTitle;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_secure_store.dart';
@@ -23,11 +24,15 @@ class MemberChangesState {
     this.late = const [],
     this.loaded = false,
     this.error,
+    this.isServerBusy = false,
+    this.joinerNames = const {},
   });
+  final Map<String, String> joinerNames;
   final List<rust.MemberChangeInfo> changes;
   final List<rust.LateCoinsInfo> late;
   final bool loaded;
   final String? error;
+  final bool isServerBusy;
 
   List<rust.LateCoinsInfo> get lateHere =>
       changes.any((c) => c.stage == rust.MemberChangeStage.done)
@@ -77,10 +82,29 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
     unawaited(refresh());
   }
 
+  static Future<Map<String, String>> _namesOf(
+    List<rust.MemberChangeInfo> changes,
+    VaultSource source,
+  ) async {
+    final named = <String, String>{};
+    for (final c in changes) {
+      if (c.joiners.every((j) => j.member == null)) continue;
+      try {
+        final said = await rust.joinerNames(source: source, changeId: c.id);
+        for (final n in said) {
+          named[n.keyHex] = n.name;
+        }
+      } catch (e) {
+        debugPrint('joiner names failed: ${describeError(e)}');
+      }
+    }
+    return named;
+  }
+
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
-    if (source == null || vault.isLinked) return;
+    if (source == null) return;
     if (_running) {
       _again = true;
       return _settled?.future;
@@ -101,8 +125,14 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       } catch (e) {
         debugPrint('late coins failed: ${describeError(e)}');
       }
+      final named = await _namesOf(changes, source);
       if (!isOver()) {
-        state = MemberChangesState(changes: changes, late: late, loaded: true);
+        state = MemberChangesState(
+          changes: changes,
+          late: late,
+          loaded: true,
+          joinerNames: named,
+        );
         recordInView();
       }
     } catch (e) {
@@ -112,7 +142,11 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
         changes: state.changes,
         late: state.late,
         loaded: state.loaded,
-        error: zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
+        joinerNames: state.joinerNames,
+        isServerBusy: isServerBusy(e),
+        error: isServerBusy(e)
+            ? '$kServerBusyTitle. Zafe keeps trying.'
+            : zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
       );
     } finally {
       _running = false;

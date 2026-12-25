@@ -9,13 +9,13 @@ import 'endpoints_provider.dart';
 import 'vault_provider.dart';
 
 class UnapprovedSpendsNotifier
-    extends Notifier<List<rust.UnapprovedSpendInfo>> {
+    extends Notifier<List<rust.UnapprovedSpendDetail>> {
   bool _loading = false;
   bool _again = false;
   bool _loaded = false;
 
   @override
-  List<rust.UnapprovedSpendInfo> build() {
+  List<rust.UnapprovedSpendDetail> build() {
     ref.watch(vaultProvider.select((v) => v.vaultKey));
     _loaded = false;
     ref.listen(
@@ -34,7 +34,7 @@ class UnapprovedSpendsNotifier
 
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
-    final source = vault.canSign ? vault.source : null;
+    final source = vault.source;
     if (source == null) return;
     bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     if (_loading) {
@@ -43,7 +43,7 @@ class UnapprovedSpendsNotifier
     }
     _loading = true;
     try {
-      final items = await rust.unapprovedSpends(
+      final items = await rust.unapprovedSpendDetails(
         source: source,
         lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
       );
@@ -65,6 +65,7 @@ class UnapprovedSpendsNotifier
 }
 
 final unapprovedSpendsProvider =
-    NotifierProvider<UnapprovedSpendsNotifier, List<rust.UnapprovedSpendInfo>>(
-      UnapprovedSpendsNotifier.new,
-    );
+    NotifierProvider<
+      UnapprovedSpendsNotifier,
+      List<rust.UnapprovedSpendDetail>
+    >(UnapprovedSpendsNotifier.new);

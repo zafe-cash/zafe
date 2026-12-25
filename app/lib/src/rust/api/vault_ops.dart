@@ -9,11 +9,18 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `balance_in`, `check_payments`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `member_seat`, `payees`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `seat`, `secs`, `starts_at`, `strongest`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sent_before_in`
 
-Future<String> vaultAddress({required VaultSource source}) =>
-    RustLib.instance.api.crateApiVaultOpsVaultAddress(source: source);
+Future<String> vaultAddress({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsVaultAddress(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
 
 Future<Balance> vaultBalance({
   required VaultSource source,
@@ -30,6 +37,14 @@ Future<List<ProposalInfo>> listProposals({
   required VaultSource source,
   required String lightwalletdUrl,
 }) => RustLib.instance.api.crateApiVaultOpsListProposals(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
+Future<SentBefore> sentBeforeMemberChanges({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsSentBeforeMemberChanges(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
 );
@@ -303,16 +318,21 @@ class CancelResult {
   final String? replacedBy;
   final int missingSignatures;
   final String? refused;
+  final String? networkSaid;
 
   const CancelResult({
     this.replacedBy,
     required this.missingSignatures,
     this.refused,
+    this.networkSaid,
   });
 
   @override
   int get hashCode =>
-      replacedBy.hashCode ^ missingSignatures.hashCode ^ refused.hashCode;
+      replacedBy.hashCode ^
+      missingSignatures.hashCode ^
+      refused.hashCode ^
+      networkSaid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -321,7 +341,8 @@ class CancelResult {
           runtimeType == other.runtimeType &&
           replacedBy == other.replacedBy &&
           missingSignatures == other.missingSignatures &&
-          refused == other.refused;
+          refused == other.refused &&
+          networkSaid == other.networkSaid;
 }
 
 class ChainClockInfo {
@@ -461,6 +482,7 @@ class LastSeen {
   final List<ProposalInfo> proposals;
   final List<ReceivedInfo> received;
   final PolicyInfo policy;
+  final SentBefore sentBefore;
 
   const LastSeen({
     this.atSecs,
@@ -468,6 +490,7 @@ class LastSeen {
     required this.proposals,
     required this.received,
     required this.policy,
+    required this.sentBefore,
   });
 
   @override
@@ -476,7 +499,8 @@ class LastSeen {
       balance.hashCode ^
       proposals.hashCode ^
       received.hashCode ^
-      policy.hashCode;
+      policy.hashCode ^
+      sentBefore.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -487,10 +511,43 @@ class LastSeen {
           balance == other.balance &&
           proposals == other.proposals &&
           received == other.received &&
-          policy == other.policy;
+          policy == other.policy &&
+          sentBefore == other.sentBefore;
 }
 
 enum MyVote { none, approved, rejected }
+
+enum PastKind {
+  paid,
+  cancelled,
+  movedToNewSigners,
+  broughtFromOldAddress,
+  stayedInTheVault,
+}
+
+class PastPayment {
+  final PastKind kind;
+  final ProposalInfo proposal;
+  final BigInt feeZat;
+
+  const PastPayment({
+    required this.kind,
+    required this.proposal,
+    required this.feeZat,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ proposal.hashCode ^ feeZat.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PastPayment &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          proposal == other.proposal &&
+          feeZat == other.feeZat;
+}
 
 class PaymentInfo {
   final String address;
@@ -743,6 +800,8 @@ class ProposalInfo {
   final int? approveByHeight;
   final bool nobodyAskedToCancel;
   final bool isAtTheOldAddress;
+  final StillHeld? stillHeld;
+  final int? mayGoOutUntilHeight;
 
   const ProposalInfo({
     required this.id,
@@ -774,6 +833,8 @@ class ProposalInfo {
     this.approveByHeight,
     required this.nobodyAskedToCancel,
     this.isAtTheOldAddress = false,
+    this.stillHeld,
+    this.mayGoOutUntilHeight,
   });
 
   @override
@@ -806,7 +867,9 @@ class ProposalInfo {
       competesWith.hashCode ^
       approveByHeight.hashCode ^
       nobodyAskedToCancel.hashCode ^
-      isAtTheOldAddress.hashCode;
+      isAtTheOldAddress.hashCode ^
+      stillHeld.hashCode ^
+      mayGoOutUntilHeight.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -841,7 +904,9 @@ class ProposalInfo {
           competesWith == other.competesWith &&
           approveByHeight == other.approveByHeight &&
           nobodyAskedToCancel == other.nobodyAskedToCancel &&
-          isAtTheOldAddress == other.isAtTheOldAddress;
+          isAtTheOldAddress == other.isAtTheOldAddress &&
+          stillHeld == other.stillHeld &&
+          mayGoOutUntilHeight == other.mayGoOutUntilHeight;
 }
 
 enum ProposalStage {
@@ -999,6 +1064,24 @@ class ReviewInfo {
           waits == other.waits;
 }
 
+class SentBefore {
+  final List<PastPayment> payments;
+  final List<UnloggedSpend> unlogged;
+
+  const SentBefore({required this.payments, required this.unlogged});
+
+  @override
+  int get hashCode => payments.hashCode ^ unlogged.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SentBefore &&
+          runtimeType == other.runtimeType &&
+          payments == other.payments &&
+          unlogged == other.unlogged;
+}
+
 class SetAsideInfo {
   final int height;
   final String? txId;
@@ -1058,6 +1141,24 @@ class SpenderInfo {
 }
 
 enum SpenderKind { itsCancel, payment, cancelOfPayment, unknown, memberChange }
+
+class StillHeld {
+  final BigInt amountZat;
+  final int untilHeight;
+
+  const StillHeld({required this.amountZat, required this.untilHeight});
+
+  @override
+  int get hashCode => amountZat.hashCode ^ untilHeight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StillHeld &&
+          runtimeType == other.runtimeType &&
+          amountZat == other.amountZat &&
+          untilHeight == other.untilHeight;
+}
 
 class TxChainFacts {
   final int minedHeight;
@@ -1139,6 +1240,45 @@ class UnapprovedSpendInfo {
           runtimeType == other.runtimeType &&
           txid == other.txid &&
           minedHeight == other.minedHeight;
+}
+
+class UnloggedSpend {
+  final String txid;
+  final BigInt leftZat;
+  final int minedHeight;
+  final int blockTimeSecs;
+  final int confirmations;
+  final bool isUnapproved;
+
+  const UnloggedSpend({
+    required this.txid,
+    required this.leftZat,
+    required this.minedHeight,
+    required this.blockTimeSecs,
+    required this.confirmations,
+    required this.isUnapproved,
+  });
+
+  @override
+  int get hashCode =>
+      txid.hashCode ^
+      leftZat.hashCode ^
+      minedHeight.hashCode ^
+      blockTimeSecs.hashCode ^
+      confirmations.hashCode ^
+      isUnapproved.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnloggedSpend &&
+          runtimeType == other.runtimeType &&
+          txid == other.txid &&
+          leftZat == other.leftZat &&
+          minedHeight == other.minedHeight &&
+          blockTimeSecs == other.blockTimeSecs &&
+          confirmations == other.confirmations &&
+          isUnapproved == other.isUnapproved;
 }
 
 class VaultSource {

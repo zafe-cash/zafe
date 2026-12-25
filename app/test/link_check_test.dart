@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/link/link_records.dart';
@@ -174,7 +175,7 @@ void main() {
   ) async {
     final fake = _Fake();
     final results = await _open(tester, fake);
-    await tester.tap(find.text('They don’t match'));
+    await tester.tap(find.text(kDontMatch));
     await _settle(tester);
     expect(fake.refusals, 1);
     expect(find.text('Not linked'), findsOneWidget);
@@ -184,12 +185,12 @@ void main() {
     expect(fake.refusals, 1, reason: 'one refusal is enough');
   });
 
-  testWidgets('They match sends the view material and records the link', (
+  testWidgets('Matching sends the view material and records the link', (
     tester,
   ) async {
     final fake = _Fake();
     final results = await _open(tester, fake);
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kComparedAndMatch));
     await _settle(tester);
     expect(fake.sends, 2);
     expect(fake.refusals, 0);
@@ -205,7 +206,7 @@ void main() {
     final fake = _Fake()..words = null;
     await _open(tester, fake);
     expect(find.text('Waiting for your computer'), findsOneWidget);
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kComparedAndMatch));
     await _settle(tester);
     expect(fake.sends, 0);
     await tester.binding.handlePopRoute();
@@ -219,7 +220,7 @@ void main() {
       final fake = _Fake()..gate = Completer<void>();
       await _open(tester, fake);
       expect(find.text('Waiting for your computer'), findsOneWidget);
-      await tester.tap(find.text('They don’t match'));
+      await tester.tap(find.text(kDontMatch));
       await _settle(tester);
       expect(fake.refusals, 0, reason: 'nothing to refuse before the words');
       await tester.binding.handlePopRoute();

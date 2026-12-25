@@ -3,11 +3,16 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../../notifications/vault_watch.dart' show checkVaultAndNotify;
+import '../../notifications/notice_board.dart';
+import '../../notifications/seen.dart' show isLookingProvider;
+import '../../notifications/vault_watch.dart'
+    show checkVaultAndNotify, notificationTaps;
+import '../../providers/device_lock_provider.dart' show appLockedProvider;
 import '../../providers/vault_provider.dart' show kActiveVaultKey;
 import '../config/network_config.dart';
 import '../security/desktop_secrets.dart' show isDesktopOs, rootNavigatorKey;
@@ -38,7 +43,6 @@ class DesktopWindow with WindowListener, TrayListener {
   static final instance = DesktopWindow._();
 
   bool _started = false;
-  bool _visible = true;
   bool _quitting = false;
   Timer? _checks;
 
@@ -51,8 +55,9 @@ class DesktopWindow with WindowListener, TrayListener {
     await windowManager.setMinimumSize(const Size(940, 560));
     await windowManager.setPreventClose(true);
     windowManager.addListener(this);
+    notificationTaps.addListener(_onNotificationTap);
     if (_hasTray) await _startTray();
-    _checks = Timer.periodic(kDesktopCheckEvery, (_) => unawaited(_check()));
+    _checks = Timer.periodic(kDesktopCheckEvery, (_) => unawaited(check()));
   }
 
   Future<void> _startTray() async {
@@ -78,22 +83,40 @@ class DesktopWindow with WindowListener, TrayListener {
     }
   }
 
-  Future<void> _check() async {
+  ProviderContainer? get _app {
+    final context = rootNavigatorKey.currentContext;
+    return context == null
+        ? null
+        : ProviderScope.containerOf(context, listen: false);
+  }
+
+  bool _isLocked() => _app?.read(appLockedProvider) ?? true;
+
+  Future<bool> _isLooking() async {
+    if (!(_app?.read(isLookingProvider)() ?? false)) return false;
+    try {
+      return await windowManager.isFocused();
+    } catch (e) {
+      debugPrint('window: focus unknown: $e');
+      return false;
+    }
+  }
+
+  Future<void> check() async {
+    noticeBoard = SystemNoticeBoard(isLocked: _isLocked);
     final prefs = await SharedPreferences.getInstance();
     await checkVaultAndNotify(
-      skipVaultId: _visible ? prefs.getString(kActiveVaultKey) : null,
+      skipVaultId: await _isLooking() ? prefs.getString(kActiveVaultKey) : null,
     );
   }
 
-  Future<void> show() async {
-    _visible = true;
-    await windowManager.show();
-    await windowManager.focus();
+  void _onNotificationTap() {
+    if (notificationTaps.value != null) unawaited(show());
   }
 
-  Future<void> _hide() async {
-    _visible = false;
-    await windowManager.hide();
+  Future<void> show() async {
+    await windowManager.show();
+    await windowManager.focus();
   }
 
   Future<void> quit() async {
@@ -138,15 +161,10 @@ class DesktopWindow with WindowListener, TrayListener {
       choice = keep ? CloseChoice.hide : CloseChoice.quit;
     }
     if (choice == CloseChoice.hide) {
-      await _hide();
+      await windowManager.hide();
     } else {
       await quit();
     }
-  }
-
-  @override
-  void onWindowFocus() {
-    _visible = true;
   }
 
   @override

@@ -1,10 +1,14 @@
-import 'package:material_ui/material_ui.dart' show Dialog, showDialog;
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart'
+    show Dialog, DialogRoute, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../desktop/desktop_dialog.dart';
 import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
+import 'app_loading_icon.dart';
 import 'app_button.dart';
 import 'app_icon.dart';
 
@@ -55,6 +59,73 @@ Future<bool> showAppConfirm(
     },
   );
   return ok ?? false;
+}
+
+Future<T> showAppWait<T>(
+  BuildContext context,
+  String label,
+  Future<T> work,
+) async {
+  if (isDesktopPlatform) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    BuildContext? dialog;
+    unawaited(
+      showDeskDialog<void>(
+        context,
+        dismissible: false,
+        builder: (inside) {
+          dialog = inside;
+          return DeskDialog(title: label, actions: const []);
+        },
+      ),
+    );
+    try {
+      return await work;
+    } finally {
+      final route = dialog == null ? null : ModalRoute.of(dialog!);
+      if (route != null && route.isActive) navigator.removeRoute(route);
+    }
+  }
+  final appTheme = context.appTheme;
+  final colors = context.colors;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: colors.background.neutralScrim,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AppTheme(
+        data: appTheme,
+        child: Dialog(
+          backgroundColor: colors.background.base,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: [
+                AppLoadingIcon(size: 24, color: colors.icon.muted),
+                const SizedBox(width: AppSpacing.s),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  unawaited(navigator.push(route));
+  try {
+    return await work;
+  } finally {
+    if (route.isActive) navigator.removeRoute(route);
+  }
 }
 
 class AppConfirmCard extends StatelessWidget {

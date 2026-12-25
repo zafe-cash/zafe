@@ -26,7 +26,7 @@ String receivedAmountText(
 }) {
   final amount = ZecAmount.fromZatoshi(r.amountZat);
   return amountWithTicker(
-    '+${(detail ? amount.receipt : amount.activity).amountText}',
+    '+${(detail ? amount.receipt : amount.listed).amountText}',
     hide: hide,
     maskLength: detail ? 6 : 3,
   );

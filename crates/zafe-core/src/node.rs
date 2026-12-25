@@ -977,10 +977,9 @@ pub async fn read_inbox(
     after: u64,
 ) -> Result<Vec<(u64, IdentityPublic, Envelope)>, NodeError> {
     let mut out = Vec::new();
-    let mut cursor = after;
     let mut guard = ReplayGuard::default();
-    loop {
-        let (page, next) = relay.inbox_page(me, mailbox, cursor).await?;
+    let mut pages = relay.inbox_pages(me, mailbox, after);
+    while let Some(page) = pages.next().await? {
         for (c, envelope) in page {
             if envelope.header.mailbox != mailbox {
                 continue;
@@ -993,10 +992,6 @@ pub async fn read_inbox(
                 continue;
             }
             out.push((c, *sender, envelope));
-        }
-        match next {
-            Some(next) if next > cursor => cursor = next,
-            _ => break,
         }
     }
     Ok(out)
@@ -1011,18 +1006,18 @@ async fn fetch_rest(
     state: &mut VaultState,
 ) -> Result<(), NodeError> {
     loop {
-        let batch = relay.read_log(me, label, chain.len()).await?;
-        if batch.is_empty() {
-            break;
-        }
+        let (batch, bytes) = relay.read_log_page(me, label, chain.len()).await?;
+        let is_last = !zafe_proto::relay::page_may_continue(batch.len(), bytes);
         for entry in batch {
             chain
                 .append(entry.clone(), &state.descriptor.member_identities())
                 .map_err(chain_err)?;
             state.apply_entry(&entry, key);
         }
+        if is_last {
+            return Ok(());
+        }
     }
-    Ok(())
 }
 
 async fn catch_up(
@@ -1124,6 +1119,14 @@ pub(crate) fn log_from_copy(
         return Ok(None);
     };
     copy_in(cache, material.descriptor.vault_id, &material.log_key())
+}
+
+pub(crate) fn state_in_copy(
+    relay: &RelayClient,
+    vault_id: MailboxId,
+    key: &LogKey,
+) -> Result<Option<VaultState>, NodeError> {
+    Ok(load_copy(relay, vault_id, key)?.map(|(_, state)| state))
 }
 
 pub fn state_from_copy(

@@ -17,6 +17,7 @@ if [[ -z "${ZAFE_E2E_SKIP_BUILD:-}" ]]; then
 fi
 
 cleanup() {
+  [[ -n "${SHOW_PID:-}" ]] && kill "$SHOW_PID" 2>/dev/null || true
   if [[ -n "${RELAY_PID:-}" ]]; then
     kill "$RELAY_PID" 2>/dev/null || true
     wait "$RELAY_PID" 2>/dev/null || true
@@ -55,6 +56,32 @@ change() { member "$1" members list | awk -v id="$2" '$1 == id' | sed 's/.*appro
 expect() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; echo "$1: $2"; }
 refused() { if "$@" >"$WORK/out" 2>"$WORK/refused"; then cat "$WORK/out"; fail "this should be refused: $*"; fi; tail -1 "$WORK/refused"; }
 
+wait_for() {
+  for _ in $(seq 240); do
+    line=$(sed -n "s/^$1//p" "$2")
+    [[ -n "$line" ]] && { echo "$line"; return 0; }
+    kill -0 "$SHOW_PID" 2>/dev/null || { cat "$2" >&2; exit 1; }
+    sleep 0.5
+  done
+  echo "timed out waiting for '$1'" >&2; exit 1
+}
+link() {
+  local phone=$1 computer=$2
+  member "$computer" link show >"$WORK/show" 2>&1 &
+  SHOW_PID=$!
+  CODE=$(wait_for "link code: " "$WORK/show")
+  PHONE_WORDS=$(member "$phone" link grant "$CODE" | sed -n 's/^words: //p')
+  COMPUTER_WORDS=$(wait_for "words: " "$WORK/show")
+  wait "$SHOW_PID"
+  expect "words on $phone and $computer" "$COMPUTER_WORDS" "$PHONE_WORDS"
+  member "$computer" link accept --words "$PHONE_WORDS" >"$WORK/accept" 2>&1 &
+  SHOW_PID=$!
+  member "$phone" link confirm "$CODE" --words "$COMPUTER_WORDS"
+  wait "$SHOW_PID"
+  SHOW_PID=
+  cat "$WORK/accept"
+}
+
 step "regtest with NU8, and a relay"
 "$ROOT/infra/regtest/up.sh" >/dev/null
 ZAFE_RELAY_LISTEN="127.0.0.1:$RELAY_PORT" ZAFE_RELAY_DB="$WORK/relay.sqlite" "$BIN/zafe-relay" >"$WORK/relay.log" 2>&1 &
@@ -83,6 +110,20 @@ for _ in 1 2 3; do fund "$OLD" 5; done
 mine 1
 expect "the vault holds" "$(member C balance | field total)" 15.00000000
 
+step "A links a computer; it reads the same vault"
+link A PC
+expect "the computer's address" "$(member PC link address)" "$OLD"
+expect "the computer's balance" "$(member PC link balance)" "$(member A balance)"
+
+step "C alone cancels a payment that two approved and that waits"
+STOPPED=$(member A pay tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND 2 | field payment)
+member B approve "$STOPPED"
+[[ "$(status C "$STOPPED")" == "waits until "* ]] || fail "the payment does not wait: $(status C "$STOPPED")"
+member C cancel "$STOPPED"
+mine 1
+expect "B sees" "$(status B "$STOPPED")" "cancelled at $(tip)"
+expect "the computer sees" "$(member PC link payments | awk -v id="$STOPPED" '$1 == id' | sed 's/.*approvals [0-9]* //')" "cancelled at $(tip)"
+
 step "A proposes: C leaves, one person joins, still 2 approvals"
 C_KEY=$(field identity <"$WORK/id-C")
 D_KEY=$(field identity <"$WORK/id-D")
@@ -105,7 +146,7 @@ for who in A B; do
   THEIRS=$(member "$who" members list | sed -n "s/^joiner $D_KEY .* words: //p")
   MINE=$(sed -n "s/^[a-z]* $KEY words: //p" "$WORK/d-words")
   expect "D's words with $who" "$MINE" "$THEIRS"
-  [[ -n "$MINE" ]] || fail "no words with $who"
+  [[ "$(wc -w <<<"$MINE")" -eq 6 ]] || fail "not six words with $who: $MINE"
   refused member "$who" members confirm "$CHANGE" "$D_KEY" --words "one two three four"
   member "$who" members confirm "$CHANGE" "$D_KEY" --words "$THEIRS"
 done
@@ -163,6 +204,11 @@ TOTAL=$(member D balance | field total)
 case "$TOTAL" in 14.99*) echo "D's total: $TOTAL" ;; *) fail "D's total is $TOTAL" ;; esac
 refused member C pay tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND 0.1
 
+step "the computer follows its phone to the new vault"
+member PC link follow
+expect "the computer's address" "$(member PC link address)" "$NEW"
+expect "the computer's balance" "$(member PC link balance)" "$(member A balance)"
+
 step "a late payment to the old address is moved by A and B"
 fund "$OLD" 2
 mine 1
@@ -176,6 +222,7 @@ PAID=$(member A pay tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND 0.4 | field payment)
 member D approve "$PAID"
 mine 1
 expect "B sees" "$(status B "$PAID")" "mined at $(tip)"
+expect "the computer sees" "$(member PC link payments | awk -v id="$PAID" '$1 == id' | sed 's/.*approvals [0-9]* //')" "mined at $(tip)"
 
 step "A restores the backup made before approving and still has the new vault"
 rm -rf "$WORK/A"

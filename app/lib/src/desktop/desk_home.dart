@@ -26,7 +26,9 @@ import '../providers/app_notices_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
+import '../providers/chain_clock_provider.dart';
 import '../providers/received_provider.dart';
+import '../providers/sent_before_provider.dart';
 import '../providers/relay_move_provider.dart';
 import '../providers/unapproved_spends_provider.dart';
 import '../providers/vault_names_provider.dart';
@@ -40,6 +42,7 @@ import 'desktop_dialog.dart' show showDeskConfirm;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
+import '../features/payments/unapproved_words.dart';
 
 class DeskHome extends ConsumerWidget {
   const DeskHome({super.key});
@@ -55,13 +58,21 @@ class DeskHome extends ConsumerWidget {
     final height = vault.balance?.height;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
     final canSign = vault.canSign;
-    final recent = mergeActivity([
-      for (final p in proposals.items)
-        if (canSign
-            ? proposals.isOld(p.id) || !needsMyAction(p, height: height)
-            : !linkedWaiting(p, height: height))
-          p,
-    ], received.items).take(5).toList();
+    final recent = mergeActivity(
+      [
+        for (final p in proposals.items)
+          if (canSign
+              ? p.isAtTheOldAddress || !needsMyAction(p, height: height)
+              : !linkedWaiting(p, height: height))
+            p,
+      ],
+      received.items,
+      before: activityBefore(
+        ref.watch(sentBeforeProvider),
+        proposals.items,
+        clock: ref.watch(chainClockProvider),
+      ),
+    ).take(5).toList();
     return DeskPage(
       padding: const EdgeInsets.fromLTRB(40, 54, 40, 120),
       child: Column(
@@ -669,13 +680,13 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final cards = <Widget>[
       if (unapproved.isNotEmpty)
         DeskAsk(
-          who: 'Money left without approval',
+          who: kUnapprovedTitle,
           memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),
         ),
       for (final p in proposals.items)
-        if (!proposals.isOld(p.id) &&
+        if (!p.isAtTheOldAddress &&
             needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))
           _paymentAsk(p, me, names, hide, expiry(p), serverDown),
@@ -767,7 +778,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final asks = <Widget>[
       if (unapproved.isNotEmpty)
         DeskAsk(
-          who: 'Money left without approval',
+          who: kUnapprovedTitle,
           memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),

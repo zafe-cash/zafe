@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -29,7 +31,8 @@ Future<void> _home(
   rust.PolicyInfo? policy,
   VaultState? vault,
   DateTime? clockNow,
-  List<rust.UnapprovedSpendInfo> unapproved = const [],
+  List<rust.UnapprovedSpendDetail> unapproved = const [],
+  List<Override> extra = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   await pumpRoute(
@@ -46,6 +49,7 @@ Future<void> _home(
         clockNow: clockNow,
       ),
       ...homeOverrides(unapproved: unapproved),
+      ...extra,
     ],
   );
   await settleTaps(tester);
@@ -94,7 +98,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('In progress'));
     expect(shown, contains('Goes out $out'));
-    expect(shown, contains('Only 42.3748 free until $out'));
+    expect(shown, contains('42.3748 to spend now'));
     expect(shown, isNot(contains('Needs you')));
     await tester.tap(find.text('Goes out ${dayOf(goesOut)}'));
     await settleTaps(tester);
@@ -107,19 +111,38 @@ void main() {
     await _home(
       tester,
       items: [pay('a')],
-      unapproved: [
-        rust.UnapprovedSpendInfo(txid: 'f' * 64, minedHeight: tipHeight - 40),
-      ],
+      unapproved: [spent('f' * 64, minedHeight: tipHeight - 40)],
     );
     final shown = shownText(tester);
     expect(
-      shown.indexOf('Money left without approval'),
+      shown.indexOf('Money left without approval in Zafe'),
       lessThan(shown.indexOf('Vault balance')),
     );
     expect(shown, contains('Ask Maya and Ravi now.'));
-    await tester.tap(find.text('Money left without approval'));
+    await tester.tap(find.text('Money left without approval in Zafe'));
     await settleTaps(tester);
     expect(find.text('UNAPPROVED'), findsOneWidget);
+  });
+
+  testWidgets('someone who is not a signer yet sees no empty balance', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      vault: JoinedVaultState(total: 0),
+      extra: [
+        ...joinOverrides(),
+        seatProvider.overrideWith(
+          (_) async => const SeatState(inEffect: false),
+        ),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('You\'re not a signer yet'));
+    expect(shown, isNot(contains('0.00')));
+    expect(shown, isNot(contains('Vault balance')));
+    expect(shown, isNot(contains('Synced')));
+    expect(shown, isNot(contains('Recent activity')));
   });
 
   testWidgets('both sections at once, and finished ones in Recent activity', (
@@ -160,8 +183,8 @@ void main() {
       ],
     );
     final shown = shownText(tester);
-    expect(shown, contains('Ready to send'));
-    expect(shown, contains('Any signer can send it before'));
+    expect(shown, contains('Approved, not sent yet'));
+    expect(shown, contains('Any signer can send it now. After '));
     expect(find.text('Send now'), findsOneWidget);
   });
 
@@ -223,7 +246,7 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Maya asks to change the policy'));
+    expect(shown, contains('Maya asks to change the limit'));
     expect(shown, contains('Limit 50 → 200'));
     expect(shown, isNot(contains('Limit 500')));
     await tester.tap(find.text('Review'));
@@ -246,8 +269,8 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Policy changes $out'));
-    await tester.tap(find.text('Policy changes ${dayOf(goesOut)}'));
+    expect(shown, contains('Limit changes $out'));
+    await tester.tap(find.text('Limit changes ${dayOf(goesOut)}'));
     await settleTaps(tester);
     expect(find.text('POLICY ROUTE'), findsOneWidget);
   });

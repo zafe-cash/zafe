@@ -58,6 +58,8 @@ pub enum ZafeErrorKind {
     Unlinked,
     NotLinkedHere,
     LinkedVaultMoved,
+    LinkedVaultChanged,
+    OnYourPhone,
     NotAvailableYet,
     BackupFirst,
     OffTheClock,
@@ -84,6 +86,7 @@ pub enum ZafeErrorKind {
     OldBackup,
     OldInvite,
     OldVaultUnreadable,
+    ServerBusy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,7 +195,7 @@ impl From<NodeError> for ZafeError {
             NodeError::Relay(RelayClientError::Status { status: 410, .. }) => {
                 ZafeErrorKind::InviteExpired
             }
-            NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::NotReady,
+            NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::ServerBusy,
             NodeError::Relay(RelayClientError::StorageFull { detail })
                 if detail == zafe_proto::relay::LOG_FULL =>
             {
@@ -235,6 +238,9 @@ impl From<NodeError> for ZafeError {
                 LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
                 LinkError::BadDraft => ZafeErrorKind::InvalidInput,
                 LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
+                LinkError::NewMembers | LinkError::NothingToFollow => {
+                    ZafeErrorKind::LinkedVaultChanged
+                }
             },
             NodeError::Relay(RelayClientError::TooManyReaders) => ZafeErrorKind::TooManyReaders,
             NodeError::Relay(RelayClientError::ReaderRevoked) => ZafeErrorKind::Unlinked,

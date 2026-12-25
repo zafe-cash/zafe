@@ -23,8 +23,10 @@ import Doc from '../../layouts/Doc.astro';
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>The payment doesn’t show</dt><dd>Pull down on Home to check again. A new vault’s first sync can take a few minutes. Tap the status at the top of Home to see whether something failed.</dd></div>
+    <div><dt>“1 transaction isn’t shown”</dt><dd>At the end of <strong>Activity</strong>. Anyone can send the vault anything, and Zafe leaves out what it can’t read. Tap the line to see the dates. If a payment you expected is there, <a href="/docs/updates">update Zafe</a>, or ask the sender how they sent it.</dd></div>
     <div><dt>“This address is being replaced”</dt><dd>A change of signers is under way. Wait until it is done, then share the new address.</dd></div>
     <div><dt>“This may be an old address”</dt><dd>The vault’s money moved to an address this phone doesn’t know. That happens with an old backup when the signers changed since. Ask another signer for the address, and don’t share this one.</dd></div>
+    <div><dt>“This is the old address”</dt><dd>The vault has moved. Tap <strong>Switch to the new address</strong>. A linked computer can switch once your phone has.</dd></div>
     <div><dt>You want to check the address with another signer</dt><dd>Read the last characters to each other from your own phones, not from a message.</dd></div>
   </dl>
 </Doc>

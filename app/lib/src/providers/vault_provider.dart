@@ -2,6 +2,7 @@ import '../rust/api/members.dart' as members_api;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,7 @@ import '../core/storage/old_vault.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/zafe_secure_store.dart';
+import '../features/link/link_records.dart' show LinkRecords;
 import '../notifications/notices.dart' show setupFacts;
 import '../notifications/seen.dart';
 import '../notifications/vault_watch.dart' show forgetNotices;
@@ -108,6 +110,8 @@ String? vaultKeyIn(List<StoredVault> vaults, String id) {
       ? null
       : _keyOf(id, v.material ?? v.view, () => storedSummary(v));
 }
+
+typedef UnlinkedAll = ({int left, bool isListed});
 
 class VaultState {
   const VaultState({
@@ -279,16 +283,35 @@ class VaultNotifier extends Notifier<VaultState> {
     );
   }
 
+  Future<void> _materialTurn = Future.value();
+
+  Future<void> _inMaterialTurn(Future<void> Function() act) {
+    final done = _materialTurn.then((_) => act());
+    _materialTurn = done.catchError((_) {});
+    return done;
+  }
+
+  Uint8List? _materialOf(String id) =>
+      state.vaults.where((v) => v.id == id).firstOrNull?.material;
+
   Future<void> replaceMaterial(String id, List<int> material) async {
-    final before = state.vaults.where((v) => v.id == id).firstOrNull;
-    await _store.writeMaterial(id, material);
-    _show(id, await _store.readAll());
-    final old = before?.material;
-    if (old != null && await _store.readMovedFrom(id) == null) {
-      await _store.writeMovedFrom(id, old);
-    }
+    await _inMaterialTurn(() async {
+      final old = _materialOf(id);
+      if (old != null && await _store.readMovedFrom(id) == null) {
+        await _store.writeMovedFrom(id, old);
+      }
+      await _store.writeMaterial(id, material);
+      _show(id, await _store.readAll());
+    });
     unawaited(retryReadersMoved(id));
   }
+
+  Future<void> _forgetMovedFrom(String id, Uint8List? toldOf) =>
+      _inMaterialTurn(() async {
+        if (listEquals(_materialOf(id), toldOf)) {
+          await _store.writeMovedFrom(id, null);
+        }
+      });
 
   Future<void> retryReadersMoved(String id, {bool linked = true}) async {
     final from = await _store.readMovedFrom(id);
@@ -297,21 +320,104 @@ class VaultNotifier extends Notifier<VaultState> {
     final seeds = v?.identity;
     final material = v?.material;
     if (seeds == null || material == null || !linked) {
-      await _store.writeMovedFrom(id, null);
+      await _forgetMovedFrom(id, material);
       return;
     }
     try {
       await link_api.notifyReadersMoved(
+        stateDir: await (await ZafePaths.get()).stateDir(id),
         seeds: seeds,
         oldMaterial: from,
         newMaterial: material,
       );
-      await _store.writeMovedFrom(id, null);
+      await _forgetMovedFrom(id, material);
     } catch (e) {
       debugPrint(
         'linked computers not told of the move yet: ${describeError(e)}',
       );
     }
+  }
+
+  Future<void> unlinkComputer(String id, String reader) async {
+    final vault = state.vaults.where((v) => v.id == id).firstOrNull;
+    final seeds = vault?.identity;
+    final material = vault?.material;
+    if (seeds == null || material == null) return;
+    final stateDir = await (await ZafePaths.get()).stateDir(id);
+    Future<void> unlinkFrom(Uint8List material) => link_api.unlinkComputer(
+      stateDir: stateDir,
+      seeds: seeds,
+      material: material,
+      readerHex: reader,
+    );
+    final before = await _store.readMovedFrom(id);
+    await unlinkFrom(material);
+    if (before == null) return;
+    try {
+      await unlinkFrom(before);
+    } catch (e) {
+      debugPrint('unlinking where the vault was: ${describeError(e)}');
+    }
+  }
+
+  Future<UnlinkedAll> unlinkEveryComputer(
+    String id, {
+    Duration limit = const Duration(seconds: 20),
+  }) async {
+    final vault = state.vaults.where((v) => v.id == id).firstOrNull;
+    final seeds = vault?.identity;
+    final material = vault?.material;
+    if (seeds == null || material == null) return (left: 0, isListed: true);
+    var isOver = false;
+    var isListed = false;
+    final left = {
+      for (final r in await LinkRecords.read(id))
+        if (r.linked) r.reader,
+    };
+
+    Future<void> each() async {
+      for (final record in await LinkRecords.read(id)) {
+        if (isOver) return;
+        try {
+          await unlinkComputer(id, record.reader);
+          if (isOver) return;
+          await LinkRecords.drop(id, record.reader);
+          left.remove(record.reader);
+        } catch (e) {
+          debugPrint('unlinking a computer failed: ${describeError(e)}');
+        }
+      }
+      if (isOver) return;
+      final listed = await link_api.linkedComputers(
+        seeds: seeds,
+        material: material,
+      );
+      if (isOver) return;
+      final unknown = [
+        for (final c in listed)
+          if (!c.revoked && !left.contains(c.readerHex)) c.readerHex,
+      ];
+      left.addAll(unknown);
+      isListed = true;
+      for (final reader in unknown) {
+        if (isOver) return;
+        try {
+          await unlinkComputer(id, reader);
+          left.remove(reader);
+        } catch (e) {
+          debugPrint('unlinking an unknown computer: ${describeError(e)}');
+        }
+      }
+    }
+
+    try {
+      await each().timeout(limit);
+    } catch (e) {
+      debugPrint('not every computer unlinked: ${describeError(e)}');
+    } finally {
+      isOver = true;
+    }
+    return (left: left.length, isListed: isListed);
   }
 
   Future<void> replaceView(String id, List<int> view) async {
@@ -566,6 +672,7 @@ class VaultNotifier extends Notifier<VaultState> {
     ZafeErrorKind.network ||
     ZafeErrorKind.networkTimeout ||
     ZafeErrorKind.notReady ||
+    ZafeErrorKind.serverBusy ||
     ZafeErrorKind.torConnecting => true,
     _ => false,
   };
@@ -597,7 +704,7 @@ class VaultNotifier extends Notifier<VaultState> {
     await _afterRemoval(id);
   }
 
-  Future<void> removeVault(String id) async {
+  Future<void> removeVault(String id, {bool leaveComputers = false}) async {
     if (state.vaults.any((v) => v.id == id && v.old != null)) return;
     final linkedVault = state.vaults
         .where((v) => v.id == id && v.linked)
@@ -620,6 +727,7 @@ class VaultNotifier extends Notifier<VaultState> {
         debugPrint('forgetting the linked vault failed: ${describeError(e)}');
       }
     }
+    if (!leaveComputers) await unlinkEveryComputer(id);
     await forgetNotices(id);
     await JoinWords.write(id, null);
     await _store.remove(id);
@@ -743,7 +851,6 @@ class VaultNotifier extends Notifier<VaultState> {
   }
 
   Future<void> _showLastSeen(String vaultId, ops.VaultSource source) async {
-    if (source.kind != ops.VaultSourceKind.member) return;
     final key = state.vaultKey;
     if (key == null) return;
     try {
@@ -831,4 +938,5 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   await prefs.remove(seenCancelsKey(vaultId));
   await prefs.remove(pushRoomsKey(vaultId));
   await prefs.remove(quietChangesKey(vaultId));
+  await prefs.remove(quietSilenceKey(vaultId));
 }

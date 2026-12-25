@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/rust/api/payments.dart' as payments_api;
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -21,6 +22,7 @@ import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
@@ -189,6 +191,17 @@ class FakeReceived extends ReceivedNotifier {
   ReceivedState build() => ReceivedState(items: items, loaded: true);
 }
 
+class FakeSentBefore extends SentBeforeNotifier {
+  FakeSentBefore(this.before);
+  final rust.SentBefore before;
+
+  @override
+  SentBeforeState build() => SentBeforeState.of(before);
+
+  @override
+  Future<void> refresh() async {}
+}
+
 class FakePrivacy extends PrivacyModeNotifier {
   @override
   bool build() => false;
@@ -204,7 +217,7 @@ class FakeEndpoints extends EndpointsNotifier {
 
 class FakeSpends extends UnapprovedSpendsNotifier {
   @override
-  List<rust.UnapprovedSpendInfo> build() => const [];
+  List<rust.UnapprovedSpendDetail> build() => const [];
 }
 
 class FakeApi implements RustLibApi {
@@ -219,6 +232,16 @@ class FakeApi implements RustLibApi {
 
   @override
   int crateApiPaymentsMemoLength({required String memo}) => memo.length;
+
+  @override
+  payments_api.AddressCheck crateApiPaymentsCheckAddress({
+    required String networkName,
+    required String address,
+  }) => payments_api.AddressCheck(
+    valid: true,
+    isPublic: address.startsWith('t'),
+    reason: '',
+  );
 
   @override
   rust.VaultSizes crateApiVaultVaultSizes() =>
@@ -254,12 +277,14 @@ List<Override> baseOverrides({
   List<rust.ProposalInfo> items = const [],
   Set<String> backedUp = const {me, maya, ravi},
   bool waits = false,
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
   vaultProvider.overrideWith(() => FakeVault(vault)),
   proposalsProvider.overrideWith(
     () => FakeProposals(items, backedUp: backedUp),
   ),
   receivedProvider.overrideWith(() => FakeReceived(received)),
+  sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   privacyModeProvider.overrideWith(FakePrivacy.new),
   signerNamesProvider.overrideWithValue(names),
   endpointsProvider.overrideWith(FakeEndpoints.new),

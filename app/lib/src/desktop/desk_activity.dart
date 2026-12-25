@@ -7,9 +7,12 @@ import '../features/proposals/activity_screen.dart' show exportHistory;
 import '../features/proposals/proposal_status.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
+import '../providers/chain_clock_provider.dart';
 import '../providers/received_provider.dart';
+import '../providers/sent_before_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
+import '../rust/api/vault_ops.dart' show PastKind;
 import 'desk_activity_parts.dart';
 import 'desk_home.dart' show DeskEmpty;
 import 'desktop_kit.dart';
@@ -28,18 +31,16 @@ class _FilterNotifier extends Notifier<DeskFilter> {
   void set(DeskFilter f) => state = f;
 }
 
-bool _keep(
-  ActivityItem item,
-  DeskFilter f,
-  int? height,
-  Set<String> atOldAddress,
-) => switch (f) {
+bool _keep(ActivityItem item, DeskFilter f, int? height) => switch (f) {
   DeskFilter.all => true,
   DeskFilter.needsYou =>
     item is ProposalActivity &&
-        !atOldAddress.contains(item.proposal.id) &&
+        !item.proposal.isAtTheOldAddress &&
         needsMyAction(item.proposal, height: height),
-  DeskFilter.sent => item is ProposalActivity && proposalSent(item.proposal),
+  DeskFilter.sent =>
+    item is UnloggedActivity ||
+        item is ProposalActivity && proposalSent(item.proposal) ||
+        item is PastPaymentActivity && item.past.kind == PastKind.paid,
   DeskFilter.received => item is ReceivedActivity,
 };
 
@@ -62,6 +63,11 @@ class DeskActivity extends ConsumerWidget {
     final all = mergeActivity(
       proposals.items,
       received.items,
+      before: activityBefore(
+        ref.watch(sentBeforeProvider),
+        proposals.items,
+        clock: ref.watch(chainClockProvider),
+      ),
       moves: [
         for (final m in proposals.relayMoves)
           RelayMovedActivity(vaultName: vaultName, record: m),
@@ -69,7 +75,7 @@ class DeskActivity extends ConsumerWidget {
     );
     final shown = [
       for (final i in all)
-        if (_keep(i, filter, height, proposals.atOldAddress)) i,
+        if (_keep(i, filter, height)) i,
     ];
     final days = deskDays(shown);
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
@@ -89,8 +95,9 @@ class DeskActivity extends ConsumerWidget {
                   style: DesktopType.pageTitle.copyWith(color: d.ink),
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                spacing: 10,
+                runSpacing: 12,
                 children: [
                   DeskSegmented<DeskFilter>(
                     value: filter,
@@ -102,7 +109,6 @@ class DeskActivity extends ConsumerWidget {
                       (DeskFilter.received, 'Received'),
                     ],
                   ),
-                  const SizedBox(width: 10),
                   DeskButton(
                     label: 'Export',
                     kind: DeskButtonKind.secondary,

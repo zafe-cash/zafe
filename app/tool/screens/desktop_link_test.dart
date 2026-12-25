@@ -16,25 +16,34 @@ import 'package:zafe/src/desktop/desk_link.dart';
 import 'package:zafe/src/desktop/desk_send_to_phone.dart';
 import 'package:zafe/src/desktop/desk_unlinked.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/desktop/desktop_page.dart';
 import 'package:zafe/src/desktop/desktop_routes.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/features/settings/settings_screen.dart';
+import 'package:zafe/src/features/signers/change_model.dart' show kSwitchLabel;
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
+import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
+import '../../test/support/fakes.dart' show FakeSentBefore, change;
+import '../../test/support/payments.dart' show sentBeforeTheChange;
 import 'desktop_render_test.dart' show loadDesktopFonts;
 
 const _owner =
@@ -236,7 +245,9 @@ List<Override> _base({
   List<rust.ProposalInfo> items = const [],
   Object? relayError,
   Map<String, DateTime> unlinked = const {},
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
+  sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   vaultProvider.overrideWith(() => _Vault(linked)),
   proposalsProvider.overrideWith(() => _Proposals(items, relayError)),
   receivedProvider.overrideWith(_Received.new),
@@ -266,6 +277,14 @@ GoRouter _router(String at) => GoRouter(
     GoRoute(
       path: '/proposal/:id',
       builder: (_, s) => ProposalScreen(id: s.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/left/:txid',
+      pageBuilder: (_, s) => DeskRoutePage(
+        child: DeskLegacyPage(
+          child: LeftScreen(txid: s.pathParameters['txid']!),
+        ),
+      ),
     ),
     GoRoute(path: '/send', builder: (_, _) => const SendScreen()),
     GoRoute(path: '/status', builder: (_, _) => const SyncStatusScreen()),
@@ -378,6 +397,37 @@ Widget _overScrim(Widget dialog) => Builder(
     ],
   ),
 );
+
+const _changedSigners = ZafeError(
+  kind: ZafeErrorKind.linkedVaultChanged,
+  message: '',
+  endpoint: ZafeEndpoint.relay,
+);
+
+class _Address extends VaultAddressNotifier {
+  _Address(this.moved);
+  final bool moved;
+
+  @override
+  AsyncValue<String?> build() => moved
+      ? const AsyncError(_changedSigners, StackTrace.empty)
+      : const AsyncData(_addr);
+}
+
+class _Changes extends MemberChangesNotifier {
+  _Changes(this.changes);
+  final List<members.MemberChangeInfo> changes;
+
+  @override
+  MemberChangesState build() =>
+      MemberChangesState(changes: changes, loaded: true);
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  void refreshSoon() {}
+}
 
 void main() {
   testWidgets('linked computer: frames 30 to 34 and view mode', (tester) async {
@@ -563,6 +613,109 @@ void main() {
       }
       if (!(seen['link-32-send'] ?? const {}).contains('Send to phone')) {
         problems.add('the linked composer lacks Send to phone');
+      }
+    }
+
+    for (final linked in [true, false]) {
+      for (final (at, must) in [
+        ('/activity', 'Moved to a new address'),
+        ('/home', 'Moved to a new address'),
+        ('/proposal/paid', 'Audit'),
+        ('/proposal/move', 'Moved to a new address'),
+        ('/proposal/stopped', 'Venue deposit'),
+        ('/left/gone', 'Before a signer change'),
+      ]) {
+        final name =
+            'before${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
+        if (!want(name)) continue;
+        for (final (size, scale, tag) in [
+          (const Size(1280, 800), 1.0, ''),
+          (const Size(940, 560), 2.0, '-min-200'),
+        ]) {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          final boundary = GlobalKey();
+          await _pumpApp(
+            tester,
+            key: ValueKey('$name$tag'),
+            overrides: _base(
+              linked: linked,
+              items: _proposals,
+              before: sentBeforeTheChange,
+            ),
+            theme: AppThemeData.light,
+            scale: scale,
+            boundary: boundary,
+            router: _router(at),
+          );
+          await _settle(tester);
+          collect('$name$tag');
+          if (tag.isEmpty && !_texts(tester).any((t) => t.contains(must))) {
+            problems.add('$name lacks $must');
+          }
+          await _save(tester, boundary, File('${out.path}/$name$tag.png'));
+        }
+      }
+    }
+
+    for (final linked in [true, false]) {
+      for (final (state, stage, canFollow, must) in [
+        (
+          'replaced',
+          members.MemberChangeStage.waiting,
+          false,
+          'This address is being replaced',
+        ),
+        ('soon', members.MemberChangeStage.done, false, 'in a few minutes'),
+        ('switch', members.MemberChangeStage.done, true, kSwitchLabel),
+      ]) {
+        final name = 'receive${linked ? '-linked' : ''}-$state';
+        if (!want(name)) continue;
+        final moved = linked && stage == members.MemberChangeStage.done;
+        for (final (size, scale, tag) in [
+          (const Size(1280, 800), 1.0, ''),
+          (const Size(940, 560), 2.0, '-min-200'),
+        ]) {
+          for (final (theme, data) in [
+            ('light', AppThemeData.light),
+            ('dark', AppThemeData.dark),
+          ]) {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = size;
+            final boundary = GlobalKey();
+            await _pumpApp(
+              tester,
+              key: ValueKey('$name$tag$theme'),
+              overrides: [
+                ..._base(
+                  linked: linked,
+                  items: _proposals,
+                  relayError: moved && canFollow ? _changedSigners : null,
+                ),
+                vaultAddressProvider.overrideWith(() => _Address(moved)),
+                memberChangesProvider.overrideWith(
+                  () => _Changes([
+                    change('c1', stage: stage, canFollow: canFollow && !linked),
+                  ]),
+                ),
+              ],
+              theme: data,
+              scale: scale,
+              boundary: boundary,
+              router: _router('/receive'),
+            );
+            await _settle(tester);
+            collect('$name$tag-$theme');
+            if (!_texts(tester).any((t) => t.contains(must))) {
+              problems.add('$name$tag lacks $must');
+            }
+            await _save(
+              tester,
+              boundary,
+              File('${out.path}/$name$tag-$theme.png'),
+            );
+          }
+        }
       }
     }
 

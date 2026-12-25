@@ -184,7 +184,7 @@ void main() {
       ),
     );
     expect(m.alert!.title, 'The cancel wasn\'t sent');
-    expect(m.alert!.body, 'No connection. It still goes out $out.');
+    expect(m.alert!.body, 'No connection. The payment still goes out $out.');
     expect(m.buttons, const [PageButton(PageAct.retryCancel, _filled)]);
   });
 
@@ -204,7 +204,7 @@ void main() {
     expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
     expect(
       mine.nextBody,
-      'It signs by itself, usually within 15 minutes. It can still go out $out.',
+      'It signs by itself, usually within 15 minutes. It has 1 of the 2 approvals it needs to go out.',
     );
     expect(mine.note, startsWith('Tell them only if it takes longer.'));
     expect(mine.note, isNot(contains('only one of the two')));
@@ -291,7 +291,7 @@ void main() {
 
   test('a payment at the old address: no approval, its cancel stays', () {
     PaymentPageModel page(rust.ProposalInfo p) =>
-        paymentPage(inputOf(p, atOldAddress: true));
+        paymentPage(inputOf(atOld(p)));
     final open = page(pay('a'));
     expect(open.nextTitle, 'Can\'t be approved any more');
     expect(open.buttons, const [PageButton(PageAct.cancel, _quiet)]);
@@ -346,6 +346,24 @@ void main() {
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
   });
 
+  test('a cancel that waits for days says since when, not 15 minutes', () {
+    final asked = now.subtract(const Duration(days: 2));
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [maya],
+          canceller: maya,
+          steps: [step(rust.ProposalStep.cancelAsked, maya, asked)],
+        ),
+      ),
+    );
+    expect(m.nextBody, contains('The cancel was asked ${dayOf(asked)}.'));
+    expect(m.nextBody, isNot(contains('15 minutes')));
+    expect(m.nextBody, isNot(contains('can still go out')));
+  });
+
   test('cancelled with nobody asking warns and offers nothing', () {
     final m = paymentPage(
       inputOf(
@@ -357,8 +375,8 @@ void main() {
         ),
       ),
     );
-    expect(m.alert!.title, 'Not cancelled from Zafe');
-    expect(m.alert!.body, 'Ask Maya and Ravi.');
+    expect(m.alert!.title, 'No signer has said they cancelled this');
+    expect(m.alert!.body, endsWith('Ask Maya and Ravi.'));
     expect(m.buttons, isEmpty);
   });
 
@@ -367,11 +385,33 @@ void main() {
       inputOf(pay('a', stage: rust.ProposalStage.expired)),
     );
     expect(byStage.title, 'Expired');
+    expect(byStage.nextTitle, 'Not sent in time');
     expect(byStage.nextBody, 'Expired $until.');
     expect(byStage.struck, isTrue);
     final late = clockAt(expires.add(const Duration(hours: 1)));
     final byHeight = paymentPage(inputOf(pay('a'), clock: late));
     expect(byHeight.title, 'Expired');
+  });
+
+  test('an expired payment says for how long it counts to the limit', () {
+    PaymentPageInput late(
+      int? blocks, {
+      bool waits = false,
+      bool limit = true,
+    }) => inputOf(
+      pay(
+        'a',
+        waits: waits,
+        stage: rust.ProposalStage.expired,
+        mayGoOutUntil: blocks == null ? null : tipHeight + blocks,
+      ),
+      hasLimit: limit,
+    );
+    expect(countedStill(late(450)), 'about 3 hours');
+    expect(countedStill(late(4000)), '', reason: 'nobody knows how long');
+    expect(countedStill(late(null)), isNull);
+    expect(countedStill(late(450, limit: false)), isNull);
+    expect(countedStill(late(450, waits: true)), isNull);
   });
 
   test('lost to another payment names it and when', () {
@@ -437,11 +477,15 @@ void main() {
             id: 'x',
           ),
         ),
+        unapproved: spent('x', left: 100),
       ),
     );
-    expect(m.alert!.title, startsWith('The 100'));
-    expect(m.alert!.title, endsWith('was spent outside Zafe'));
-    expect(m.alert!.body, endsWith('Ask Maya and Ravi now.'));
+    expect(m.alert!.title, 'Money left without approval in Zafe');
+    expect(
+      m.alert!.body,
+      '100 TAZ left Dec\u00a023, 14:31, so this payment can\'t go out. Ask Maya and Ravi now.',
+    );
+    expect(m.alert!.isFirst && m.alert!.isUrgent, isTrue);
     expect(m.buttons, isEmpty);
   });
 
@@ -452,8 +496,11 @@ void main() {
       ),
     );
     expect(m.title, 'Ready to send');
-    expect(m.nextTitle, 'It hasn\'t gone out yet');
-    expect(m.nextBody, 'Any signer can send it before $until.');
+    expect(m.nextTitle, 'Approved, but no phone has sent it yet');
+    expect(
+      m.nextBody,
+      'Any signer can send it now. After $until it can\'t go out.',
+    );
     expect(m.buttons, const [
       PageButton(PageAct.sendNow, _filled),
       PageButton(PageAct.cancel, _ghost),
@@ -550,10 +597,10 @@ void main() {
         'Approved by Maya',
         'You approved',
         'You asked to cancel',
-        'Cancel confirmed',
+        'Cancelled for good',
       ],
     );
-    expect(lines.last.failed, isTrue);
+    expect(lines.last.failed, isFalse);
     expect(lines.every((l) => l.at != null), isTrue);
   });
 
@@ -593,8 +640,9 @@ void main() {
       names: names,
       clock: clockAt(),
       hideAmounts: true,
+      unapproved: spent('x', left: 100),
     );
-    expect(paymentPage(gone).alert!.title, isNot(contains('100')));
+    expect(paymentPage(gone).alert!.body, isNot(contains('100')));
   });
 
   test('a declined payment that waits can still be cancelled', () {
@@ -636,7 +684,11 @@ void main() {
       inputOf(batch, all: [sent, batch]),
       review: null,
     );
-    expect(model.firstPayment, isTrue);
+    expect(model.newPayees, {'u1new'});
+    expect(
+      model.firstLine,
+      '1 of 2 is a first payment. Check it with Maya on a call.',
+    );
   });
 
   test('paid before counts only payments sent to exactly this address', () {
@@ -672,7 +724,7 @@ void main() {
       inputOf(all.first, all: all),
       review: reviewOk(),
     );
-    expect(model.firstPayment, isFalse);
+    expect(model.firstLine, isNull);
     expect(
       model.paidBefore,
       'Paid 2 times, last ${dayOf(DateTime(2026, 12, 18))}',
@@ -686,26 +738,94 @@ void main() {
     );
   });
 
+  test('payments from before the signers changed count as paid', () {
+    rust.EarlierPayments known(List<int> heights) => rust.EarlierPayments(
+      isKnown: true,
+      payments: [
+        for (final h in heights)
+          rust.EarlierPayment(
+            address: payee,
+            amountZat: zat(1),
+            minedHeight: h,
+            blockTimeSecs: secs(DateTime(2026, 12, h)).toInt(),
+          ),
+      ],
+    );
+    RequestModel asked(
+      rust.EarlierPayments earlier, [
+      List<rust.ProposalInfo> all = const [],
+    ]) => requestModel(
+      inputOf(pay('a'), all: all, earlier: earlier),
+      review: reviewOk(),
+    );
+    final before = asked(known([3, 5]));
+    expect(before.firstLine, isNull);
+    expect(
+      before.paidBefore,
+      'Paid 2 times, last ${dayOf(DateTime(2026, 12, 5))}',
+    );
+    final moved = atOld(pay('o', stage: rust.ProposalStage.sent));
+    expect(
+      asked(known([5]), [moved]).paidBefore,
+      'Paid once, ${dayOf(DateTime(2026, 12, 5))}',
+    );
+    final elsewhere = pay(
+      'e',
+      stage: rust.ProposalStage.sent,
+      payments: [
+        rust.PaymentInfo(address: 't1elsewhere', amountZat: zat(1), memo: ''),
+      ],
+    );
+    const unknown = rust.EarlierPayments(isKnown: false, payments: []);
+    expect(
+      asked(known(const []), [elsewhere]).firstLine,
+      'First payment to this address. Check it with Maya on a call.',
+    );
+    expect(asked(unknown, [elsewhere]).firstLine, isNull);
+    expect(asked(unknown, [elsewhere]).paidBefore, isNull);
+  });
+
   test('any signer can cancel a waiting payment from the request', () {
     final model = requestModel(inputOf(pay('a')), review: reviewOk());
     expect(model.canCancel, isTrue);
-    expect(model.note, contains('A confirmed cancel stops it for everyone'));
+    expect(model.note, 'Decline is your vote. Ravi can still send it.');
   });
 
   test('a payment that does not wait has no lone cancel', () {
     final model = requestModel(
       inputOf(pay('a', waits: false)),
-      review: reviewRefused(rust.RefusalReason.dontApprove),
+      review: reviewOk(),
     );
     expect(model.canCancel, isFalse);
     expect(model.note, 'If you decline, Ravi can still approve it.');
   });
 
+  test('what must not be approved offers no approval, and a lone cancel only '
+      'where one signer can', () {
+    RequestModel refused(rust.ProposalInfo p, rust.RefusalReason why) =>
+        requestModel(inputOf(p), review: reviewRefused(why));
+    final waits = refused(pay('a'), rust.RefusalReason.dontApprove);
+    expect(waits.asksToApprove, isFalse);
+    expect(waits.canCancel, isTrue);
+    expect(waits.note, isNull);
+    expect(waits.line, contains('could pay something this page doesn\'t show'));
+    expect(waits.line, contains('Call Maya and Ravi.'));
+    final now = refused(pay('a', waits: false), rust.RefusalReason.dontApprove);
+    expect(now.canCancel, isFalse);
+    final over = refused(pay('a'), rust.RefusalReason.over);
+    expect(over.asksToApprove, isFalse);
+    expect(over.canCancel, isFalse);
+    expect(over.note, isNull);
+    expect(over.line, contains('Nothing to do. Maya must propose it again.'));
+  });
+
   test('a closing decline says nothing about who can still approve', () {
-    final model = requestModel(
-      inputOf(pay('a', waits: false, rejections: [ravi])),
-      review: reviewOk(),
-    );
-    expect(model.note, isNull);
+    for (final waits in [true, false]) {
+      final model = requestModel(
+        inputOf(pay('a', waits: waits, rejections: [ravi])),
+        review: reviewOk(),
+      );
+      expect(model.note, isNull);
+    }
   });
 }
