@@ -226,7 +226,7 @@ extension _DeskChange on _ChangeScreenState {
                 DeskNext(
                   kAskedToCancel,
                   body:
-                      '${stopping.approvals.length} of ${stopping.threshold} approved. Until they agree, the vault still moves.',
+                      '${stopping.approvals.length} of ${stopping.threshold} approved. $kStillMoves',
                   icon: DeskIcons.cross,
                   tone: DeskTone.warn,
                   lifted: true,

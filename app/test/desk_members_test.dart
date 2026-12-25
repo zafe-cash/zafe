@@ -278,6 +278,82 @@ void main() {
     expect(kept![ravi], 'Ravi P');
   });
 
+  desk('the decision comes last in Tab, and See the rest never approves', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [strands], calls: calls),
+      path: _change,
+    );
+    expect(await tabTo(tester, 'See the rest'), isTrue);
+    for (var i = 0; i < 8 && focused().contains('See the rest'); i++) {
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(calls, isEmpty);
+    }
+    final order = <String>[];
+    while (!focused().contains('Approve the new signer')) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      order.add(focused());
+      expect(order.length, lessThan(40));
+    }
+    primaryFocus!.previousFocus();
+    await tester.pump();
+    expect(focused(), contains('Not now'));
+    expect(calls, isEmpty);
+  });
+
+  desk('destructive dialogs do nothing on Enter and close on Esc', (
+    tester,
+  ) async {
+    for (final (c, path, opens, title) in [
+      (changeInvited, _change, 'Take back', 'Take back this change?'),
+      (
+        change('c1', action: changeWords.action, joiners: changeWords.joiners),
+        _words,
+        'They don\'t match',
+        'The words don\'t match?',
+      ),
+    ]) {
+      final calls = <String>[];
+      final router = await pumpDesk(
+        tester,
+        overrides: signersWith(changes: [c], calls: calls),
+        path: path,
+      );
+      await press(tester, opens);
+      expect(find.text(title), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(calls, isEmpty);
+      if (find.text(title).evaluate().isNotEmpty) {
+        await key(tester, LogicalKeyboardKey.escape);
+      }
+      expect(find.text(title), findsNothing);
+      expect(calls, isEmpty);
+      expect(where(router), path);
+    }
+  });
+
+  desk('a joiner\'s mismatch stays after a restart', (tester) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(vault: JoiningVaultState()),
+      path: '/setup',
+    );
+    await press(tester, 'They don\'t match');
+    final kept = await SharedPreferences.getInstance();
+    final stored = {for (final k in kept.getKeys()) k: kept.get(k)!};
+    await tester.pumpWidget(const SizedBox.shrink());
+    final again = signersWith(vault: JoiningVaultState());
+    keptPreferences(stored);
+    await pumpDesk(tester, overrides: again, path: '/setup');
+    expect(find.textContaining('didn\'t match'), findsWidgets);
+    expect(find.text('We read them out. They match.'), findsNothing);
+    expect(find.text('Leave'), findsOneWidget);
+  });
+
   desk('Esc leaves the backup from any step', (tester) async {
     final router = await pumpDesk(
       tester,

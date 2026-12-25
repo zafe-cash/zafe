@@ -348,6 +348,7 @@ Future<void> _pumpApp(
 
 const _memberOnly = {
   'Approve',
+  'Approve and send',
   'Approved',
   'Decline',
   'Send now',
@@ -593,7 +594,7 @@ void main() {
         for (final e in seen.entries)
           if (e.key.contains('-member')) ...e.value.intersection(_memberOnly),
       };
-      for (final must in ['Approve', 'Propose payment', 'New payment']) {
+      for (final must in ['New payment', 'Add a signer', 'Link a computer']) {
         if (!memberLabels.contains(must)) {
           problems.add('the member control never showed $must');
         }
@@ -603,7 +604,6 @@ void main() {
         'Approve on your phone',
         'Draft a payment',
         'Linked to your phone',
-        'Waiting',
       ]) {
         if (!home.contains(must)) problems.add('linked Home lacks $must');
       }

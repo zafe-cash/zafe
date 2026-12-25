@@ -821,6 +821,8 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
   }
 }
 
+const kStillMoves = 'Until they agree, the vault still moves.';
+
 const kInviteOnlyTo =
     'Send it only to the new signer, over a channel you trust. Anyone with it can join.';
 const kWordsFollow =
@@ -1232,8 +1234,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   Future<bool> _askCallOff(rust.MemberChangeInfo c) => showCancelConfirm(
     context,
     title: 'Ask to cancel the change?',
-    body:
-        'It takes ${c.oldThreshold} of ${c.oldMembers} signers. Until they agree, the vault still moves.',
+    body: 'It takes ${c.oldThreshold} of ${c.oldMembers} signers. $kStillMoves',
     confirmLabel: 'Ask to cancel',
   );
 
