@@ -111,6 +111,15 @@ final _asides = [
   ),
 ];
 
+final _refusedCancel = pay(
+  'a',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.cancelling,
+  cancelSigners: [me, maya],
+  canceller: me,
+  steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+);
+
 Future<void> _cancelIt(WidgetTester t) async {
   await _tap(t, 'Cancel for everyone');
   await settleTaps(t);
@@ -160,9 +169,11 @@ class _Case {
     this.drafts = const [],
     this.before = const rust.SentBefore(payments: [], unlogged: []),
     this.busy = false,
+    this.onCall,
     this.aside = const [],
   });
   final bool busy;
+  final List<rust.ProposalInfo> Function(String call)? onCall;
   final List<rust.SetAsideInfo> aside;
   final rust.SentBefore before;
   final LinkedComputersState? links;
@@ -642,6 +653,7 @@ List<_Case> _cases() => [
         ),
       ],
       after: _cancelIt,
+      onCall: (_) => [_refusedCancel],
     ),
   _Case('home-busy', '/home', busy: true, items: [_waiting, _sent1]),
   const _Case('status-busy', '/status', busy: true),
@@ -2455,6 +2467,7 @@ void main() {
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
+            after: c.onCall,
             again: c.again,
             serverClock: c.serverClock,
             contact: c.contact,

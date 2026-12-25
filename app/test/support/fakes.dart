@@ -216,10 +216,11 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   Future<rust.CancelResult> cancelPayment(String id) async {
     calls.add('cancel $id');
-    if (failCancel case final rust.CancelResult answer) return answer;
-    if (failCancel case final error?) throw error;
+    final answer = failCancel;
+    if (answer != null && answer is! rust.CancelResult) throw answer;
     final next = after?.call('cancel $id');
     if (next != null) state = state.copyWith(items: next);
+    if (answer is rust.CancelResult) return answer;
     return const rust.CancelResult(missingSignatures: 0);
   }
 

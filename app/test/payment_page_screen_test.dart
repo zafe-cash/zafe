@@ -68,6 +68,15 @@ final _waiting = pay(
   ],
 );
 
+final _cancelling = pay(
+  'a1',
+  approvals: [maya, me],
+  stage: rust.ProposalStage.cancelling,
+  cancelSigners: [me, maya],
+  canceller: me,
+  steps: [step(rust.ProposalStep.cancelAsked, me, now)],
+);
+
 void main() {
   setUpAll(mockBridge);
   testWidgets('waiting page shows the date and one quiet cancel', (
@@ -176,7 +185,12 @@ void main() {
     testWidgets('a cancel no server took is never called sent: $says', (
       tester,
     ) async {
-      await _open(tester, _waiting, failCancel: answer);
+      await _open(
+        tester,
+        _waiting,
+        failCancel: answer,
+        after: (_) => [_cancelling],
+      );
       await tester.tap(find.text('Cancel for everyone'));
       await settleTaps(tester);
       await tester.tap(find.text('Cancel for everyone').last);
@@ -184,7 +198,8 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       expect(shownText(tester), contains(says));
       expect(shownText(tester), contains('The cancel wasn\'t sent'));
-      expect(find.text('Cancel asked'), findsNothing);
+      expect(shownText(tester), contains('Cancelling'));
+      expect(shownText(tester), contains('It can still go out'));
       expect(find.text('Send the cancel again'), findsOneWidget);
     });
   }
