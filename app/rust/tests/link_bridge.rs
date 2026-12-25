@@ -503,6 +503,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "unapproved_spend_details",
         "seat_since_height",
         "payments_before_member_changes",
+        "sent_before_member_changes",
         "chain_clock",
         "confirm_height",
         "vault_contact",

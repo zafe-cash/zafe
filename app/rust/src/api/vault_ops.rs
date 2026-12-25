@@ -27,6 +27,7 @@ use super::{
 use crate::{
     desk::{Needs, Seat},
     linked_seat::LinkedSeat,
+    seen::{Before, Logged, Seen},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,21 +55,21 @@ impl Viewing {
         }
     }
 
-    fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
+    fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.overview(lightwalletd_url),
             Viewing::Linked(seat) => seat.overview(lightwalletd_url),
         }
     }
 
-    fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
+    fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.recent_overview(lightwalletd_url),
             Viewing::Linked(seat) => seat.recent_overview(lightwalletd_url),
         }
     }
 
-    fn last_seen(&self) -> Result<Option<Overview>, ZafeError> {
+    fn last_seen(&self) -> Result<Option<Seen>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.last_seen(),
             Viewing::Linked(seat) => seat.last_seen(),
@@ -204,6 +205,7 @@ pub struct PaymentInput {
     pub memo: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaymentInfo {
     pub address: String,
     pub amount_zat: u64,
@@ -242,6 +244,12 @@ pub struct ProposalInfo {
     pub nobody_asked_to_cancel: bool,
     #[frb(default = false)]
     pub is_at_the_old_address: bool,
+    pub still_held: Option<StillHeld>,
+}
+
+pub struct StillHeld {
+    pub amount_zat: u64,
+    pub until_height: u32,
 }
 
 pub struct ReviewInfo {
@@ -473,6 +481,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
         approve_by_height: payment.approve_by,
         nobody_asked_to_cancel: payment.nobody_asked_to_cancel,
         is_at_the_old_address: payment.is_at_an_earlier_address,
+        still_held: None,
         id,
     }
 }
@@ -510,6 +519,7 @@ pub struct LastSeen {
     pub proposals: Vec<ProposalInfo>,
     pub received: Vec<ReceivedInfo>,
     pub policy: PolicyInfo,
+    pub sent_before: SentBefore,
 }
 
 pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
@@ -520,6 +530,7 @@ pub fn last_seen(source: VaultSource) -> Result<Option<LastSeen>, ZafeError> {
         proposals: proposals_in(&seen, seat.person()),
         received: received_in(&seen),
         policy: policy_in(&seen, seat.person()),
+        sent_before: sent_before_in(&seen, seat.person()),
     }))
 }
 
@@ -532,12 +543,137 @@ pub fn list_proposals(
     Ok(proposals_in(&seen, seat.person()))
 }
 
-fn proposals_in(seen: &Overview, me: [u8; 32]) -> Vec<ProposalInfo> {
+fn proposals_in(seen: &Seen, me: [u8; 32]) -> Vec<ProposalInfo> {
     seen.payments
         .iter()
         .rev()
-        .map(|payment| info_of(payment, me))
+        .map(|payment| ProposalInfo {
+            still_held: seen.held_after(&payment.id).map(|held| StillHeld {
+                amount_zat: held.amount,
+                until_height: held.until,
+            }),
+            ..info_of(payment, me)
+        })
         .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PastKind {
+    Paid,
+    Cancelled,
+    MovedToNewSigners,
+    BroughtFromOldAddress,
+    StayedInTheVault,
+}
+
+pub struct PastPayment {
+    pub kind: PastKind,
+    pub proposal: ProposalInfo,
+    pub fee_zat: u64,
+}
+
+pub struct UnloggedSpend {
+    pub txid: String,
+    pub left_zat: u64,
+    pub mined_height: u32,
+    pub block_time_secs: u32,
+    pub confirmations: u32,
+    pub is_unapproved: bool,
+}
+
+pub struct SentBefore {
+    pub payments: Vec<PastPayment>,
+    pub unlogged: Vec<UnloggedSpend>,
+}
+
+pub fn sent_before_member_changes(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<SentBefore, ZafeError> {
+    let seat = source.viewing()?;
+    let seen = seat.recent_overview(&lightwalletd_url)?;
+    Ok(sent_before_in(&seen, seat.person()))
+}
+
+#[frb(ignore)]
+pub fn sent_before_in(seen: &Seen, me: [u8; 32]) -> SentBefore {
+    let mut sent = SentBefore {
+        payments: Vec::new(),
+        unlogged: Vec::new(),
+    };
+    for before in seen.sent_before() {
+        match before {
+            Before::Logged(logged) => sent.payments.push(past_payment(&logged, me)),
+            Before::Unlogged {
+                id,
+                left,
+                facts,
+                is_unapproved,
+            } => sent.unlogged.push(UnloggedSpend {
+                txid: id.to_string(),
+                left_zat: left,
+                mined_height: facts.height,
+                block_time_secs: secs(facts.time_secs),
+                confirmations: facts.confirmations,
+                is_unapproved,
+            }),
+        }
+    }
+    sent
+}
+
+fn past_payment(logged: &Logged, me: [u8; 32]) -> PastPayment {
+    let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
+    let is_cancelled = logged.kind == PastKind::Cancelled;
+    let mined = logged.mined.to_string();
+    PastPayment {
+        kind: logged.kind,
+        fee_zat: logged.fee,
+        proposal: ProposalInfo {
+            id: logged.id.clone(),
+            author: logged.author.map(hex::encode).unwrap_or_default(),
+            is_mine: logged.author == Some(me),
+            total_zat: logged.payees.iter().map(|payee| payee.amount_zat).sum(),
+            payments: logged.payees.clone(),
+            stage: match is_cancelled {
+                true => ProposalStage::Cancelled,
+                false => ProposalStage::Sent,
+            },
+            approvals: all(&logged.approvers),
+            rejections: all(&logged.decliners),
+            my_vote: if logged.approvers.contains(&me) {
+                MyVote::Approved
+            } else if logged.decliners.contains(&me) {
+                MyVote::Rejected
+            } else {
+                MyVote::None
+            },
+            threshold: logged.threshold,
+            rejection_threshold: 0,
+            created_at: logged.at,
+            txid: (!is_cancelled).then(|| mined.clone()),
+            expiry_height: logged.expiry,
+            sends_at_height: logged.sends_at,
+            holds_zat: 0,
+            steps: logged.steps.iter().map(info_of_step).collect(),
+            cancel_signers: Vec::new(),
+            spender: is_cancelled.then_some(SpenderInfo {
+                kind: SpenderKind::ItsCancel,
+                id: mined,
+            }),
+            settled_height: Some(logged.facts.height),
+            settled_time_secs: logged.facts.time_secs,
+            sent_anyway: logged.sent_anyway,
+            one_member_cancels: false,
+            canceller: logged.canceller.map(hex::encode),
+            replaced_by: None,
+            competes_with: Vec::new(),
+            approve_by_height: None,
+            nobody_asked_to_cancel: is_cancelled && logged.canceller.is_none(),
+            is_at_the_old_address: true,
+            still_held: None,
+        },
+    }
 }
 
 pub fn received_payments(

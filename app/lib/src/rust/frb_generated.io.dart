@@ -95,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpendingPolicy dco_decode_box_autoadd_spending_policy(dynamic raw);
 
   @protected
+  StillHeld dco_decode_box_autoadd_still_held(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -239,6 +242,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MemberChangeInfo> dco_decode_list_member_change_info(dynamic raw);
 
   @protected
+  List<PastPayment> dco_decode_list_past_payment(dynamic raw);
+
+  @protected
   List<PaymentInfo> dco_decode_list_payment_info(dynamic raw);
 
   @protected
@@ -284,6 +290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UnapprovedSpendInfo> dco_decode_list_unapproved_spend_info(dynamic raw);
+
+  @protected
+  List<UnloggedSpend> dco_decode_list_unlogged_spend(dynamic raw);
 
   @protected
   MemberChangeAction dco_decode_member_change_action(dynamic raw);
@@ -352,6 +361,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpendingPolicy? dco_decode_opt_box_autoadd_spending_policy(dynamic raw);
 
   @protected
+  StillHeld? dco_decode_opt_box_autoadd_still_held(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -368,6 +380,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassphraseCheck dco_decode_passphrase_check(dynamic raw);
+
+  @protected
+  PastKind dco_decode_past_kind(dynamic raw);
+
+  @protected
+  PastPayment dco_decode_past_payment(dynamic raw);
 
   @protected
   PaymentInfo dco_decode_payment_info(dynamic raw);
@@ -442,6 +460,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest dco_decode_scanned_request(dynamic raw);
 
   @protected
+  SentBefore dco_decode_sent_before(dynamic raw);
+
+  @protected
   SetupProgress dco_decode_setup_progress(dynamic raw);
 
   @protected
@@ -458,6 +479,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SpendingPolicy dco_decode_spending_policy(dynamic raw);
+
+  @protected
+  StillHeld dco_decode_still_held(dynamic raw);
 
   @protected
   TorState dco_decode_tor_state(dynamic raw);
@@ -485,6 +509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UnloggedSpend dco_decode_unlogged_spend(dynamic raw);
 
   @protected
   UpdateCheck dco_decode_update_check(dynamic raw);
@@ -600,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpendingPolicy sse_decode_box_autoadd_spending_policy(
     SseDeserializer deserializer,
   );
+
+  @protected
+  StillHeld sse_decode_box_autoadd_still_held(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -762,6 +792,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PastPayment> sse_decode_list_past_payment(SseDeserializer deserializer);
+
+  @protected
   List<PaymentInfo> sse_decode_list_payment_info(SseDeserializer deserializer);
 
   @protected
@@ -823,6 +856,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UnapprovedSpendInfo> sse_decode_list_unapproved_spend_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UnloggedSpend> sse_decode_list_unlogged_spend(
     SseDeserializer deserializer,
   );
 
@@ -925,6 +963,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  StillHeld? sse_decode_opt_box_autoadd_still_held(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -945,6 +988,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassphraseCheck sse_decode_passphrase_check(SseDeserializer deserializer);
+
+  @protected
+  PastKind sse_decode_past_kind(SseDeserializer deserializer);
+
+  @protected
+  PastPayment sse_decode_past_payment(SseDeserializer deserializer);
 
   @protected
   PaymentInfo sse_decode_payment_info(SseDeserializer deserializer);
@@ -1023,6 +1072,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ScannedRequest sse_decode_scanned_request(SseDeserializer deserializer);
 
   @protected
+  SentBefore sse_decode_sent_before(SseDeserializer deserializer);
+
+  @protected
   SetupProgress sse_decode_setup_progress(SseDeserializer deserializer);
 
   @protected
@@ -1039,6 +1091,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SpendingPolicy sse_decode_spending_policy(SseDeserializer deserializer);
+
+  @protected
+  StillHeld sse_decode_still_held(SseDeserializer deserializer);
 
   @protected
   TorState sse_decode_tor_state(SseDeserializer deserializer);
@@ -1070,6 +1125,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UnloggedSpend sse_decode_unlogged_spend(SseDeserializer deserializer);
 
   @protected
   UpdateCheck sse_decode_update_check(SseDeserializer deserializer);
@@ -1210,6 +1268,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_spending_policy(
     SpendingPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_still_held(
+    StillHeld self,
     SseSerializer serializer,
   );
 
@@ -1424,6 +1488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_past_payment(
+    List<PastPayment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_payment_info(
     List<PaymentInfo> self,
     SseSerializer serializer,
@@ -1507,6 +1577,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_unapproved_spend_info(
     List<UnapprovedSpendInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_unlogged_spend(
+    List<UnloggedSpend> self,
     SseSerializer serializer,
   );
 
@@ -1631,6 +1707,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_still_held(
+    StillHeld? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1659,6 +1741,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     PassphraseCheck self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_past_kind(PastKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_past_payment(PastPayment self, SseSerializer serializer);
 
   @protected
   void sse_encode_payment_info(PaymentInfo self, SseSerializer serializer);
@@ -1769,6 +1857,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_sent_before(SentBefore self, SseSerializer serializer);
+
+  @protected
   void sse_encode_setup_progress(SetupProgress self, SseSerializer serializer);
 
   @protected
@@ -1788,6 +1879,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SpendingPolicy self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_still_held(StillHeld self, SseSerializer serializer);
 
   @protected
   void sse_encode_tor_state(TorState self, SseSerializer serializer);
@@ -1821,6 +1915,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unlogged_spend(UnloggedSpend self, SseSerializer serializer);
 
   @protected
   void sse_encode_update_check(UpdateCheck self, SseSerializer serializer);

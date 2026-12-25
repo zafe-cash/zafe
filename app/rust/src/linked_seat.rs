@@ -5,7 +5,6 @@ use zafe_core::{
     contact::Contact,
     file_key::FileKey,
     link::watch::Computer,
-    overview::Overview,
     payments::PayError,
     reading::Reading,
     relay_client::RelayClient,
@@ -21,6 +20,7 @@ use crate::{
         vault::{identity, runtime},
     },
     desk::{compare_heights, files_dir, forget, now_on, recent, remember, turn, Key},
+    seen::Seen,
 };
 
 pub(crate) fn watching(error: PayError) -> ZafeError {
@@ -60,6 +60,10 @@ impl LinkedSeat {
         })
     }
 
+    fn look(&self, seen: &Reading) -> Result<Seen, ZafeError> {
+        Seen::of(seen, self.view.owner.sig_pk)
+    }
+
     fn computer(&self) -> Computer<'_> {
         Computer {
             relay: &self.relay,
@@ -90,16 +94,16 @@ impl LinkedSeat {
             let seen = Box::pin(self.computer().read(&mut server, now))
                 .await
                 .map_err(watching)?;
-            remember(self.key, Arc::new(Overview::of(&seen)?));
+            remember(self.key, Arc::new(self.look(&seen)?));
             show(&seen)
         })
     }
 
-    pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
-        self.read(lightwalletd_url, |seen| Ok(Arc::new(Overview::of(seen)?)))
+    pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
+        self.read(lightwalletd_url, |seen| Ok(Arc::new(self.look(seen)?)))
     }
 
-    pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
+    pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match recent(&self.key) {
             Some(overview) => Ok(overview),
             None => self.overview(lightwalletd_url),
@@ -123,9 +127,9 @@ impl LinkedSeat {
         self.files.last_read_at()
     }
 
-    pub fn last_seen(&self) -> Result<Option<Overview>, ZafeError> {
+    pub fn last_seen(&self) -> Result<Option<Seen>, ZafeError> {
         let seen = self.computer().last_seen().map_err(watching)?;
-        Ok(seen.map(|seen| Overview::of(&seen)).transpose()?)
+        seen.map(|seen| self.look(&seen)).transpose()
     }
 
     pub fn address(&self, lightwalletd_url: &str) -> Result<String, ZafeError> {
