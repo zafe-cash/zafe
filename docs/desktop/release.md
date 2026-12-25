@@ -36,7 +36,7 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
 | `apt-<net>.tar.gz` | `make-apt-repo.sh` (apt key, checked against the committed public key): `InRelease`, `Release(.gpg)`, `Packages(.gz)`, keyring, redirect line |
 
 **Expiry.** The feed carries a signed `expires` and `InRelease` a `Valid-Until`, both release
-+ 90 days (`VALID_DAYS`). Past it, apps show "Couldn't check for updates, since <day>" (they
++ 90 days (`VALID_DAYS`). Past it, Settings shows "Couldn't check for updates since <day>" (they
 still work), and `apt update` refuses the repository. Release, or re-run the workflow for the
 same version, at least every 90 days.
 | `SHA256SUMS` | over every file above, after the last signature |
@@ -118,21 +118,40 @@ sudo apt update && sudo apt install zafe-testnet
 
 ## In the app (`services/desktop_update.dart`, bridge `api/update.rs`, core `update.rs`)
 
-- Checks on start, every six hours and on unlock, only in builds with `ZAFE_VERSION`, through
-  the Tor route when Tor is on. A required update (below `minimum`, `critical`, or the server's
-  `UpdateRequired`) opens a dialog once per version; never while a payment is being sent.
-- **Windows:** `download_installer` puts the setup and the exact signed feed bytes
-  (`latest.json`, `latest.json.sig`) in a fresh folder in `%TEMP%`; if a payment started
-  meanwhile, it waits for the send to end. `start_installer` starts the **installed**
+- **In the background** (`UpdateOps`, `DesktopUpdateNotifier`): checks on start and every six
+  hours, locked or not, only in builds with `ZAFE_VERSION`, through the Tor route when Tor is
+  on; then downloads and verifies without asking. A one-minute tick compares the wall clock
+  with the last try, so a sleeping laptop checks when it wakes and a clock set back checks at
+  once. A failure is tried again after 1, 5, 15 and 60 minutes; a full disk after six hours. A
+  metered connection waits (unknown counts as not metered), except for a required update or a
+  click in Settings. A feed past its expiry stages nothing.
+- **Applied only by a click**: **Relaunch to update** in the sidebar, in Settings, or in the
+  dialog for a required update (below `minimum`, `critical`, or the server's `UpdateRequired`;
+  once per version, when it is ready). Zafe never restarts itself: after a restart it waits at
+  the password and can't warn a signer about a payment. For the same reason the line doesn't
+  show while locked: anyone at the keyboard could stop the checks.
+- **When it is safe** (`relaunch_guard.dart`, one rule for all three): not while sending,
+  proposing, approving, cancelling, changing signers or the limit, moving server, setting up a
+  vault, saving a backup, linking a computer, or with a payment typed in. The line then dims
+  and says what it waits for, so nothing typed is ever lost.
+- **Downloads** (`zafe_core::update::stage`): a `.part` file, resumed by 2 MiB chunks and
+  hashed whole at the end. It is opened without following links, must be a plain file of this
+  user with one name, and is locked, so a second Zafe never writes it. 256 MiB of disk stay
+  free. Older downloads are removed when a newer one starts or no update is offered.
+- **Windows:** the setup waits in `<data folder>\updates\<sha256>\`. The click fetches and
+  checks the feed again: a newer version replaces the staged one first, no answer applies
+  nothing. It writes that feed and its signature beside the setup, checks the sha256 again,
+  and starts the **installed**
   `zafe-tpm-setup install-update --source --feed --signature` elevated (only from a trusted
-  Program Files folder), and Zafe quits. The helper takes only plain local drive paths (no
+  Program Files folder). Zafe waits for it and quits only if it succeeded; a refused prompt
+  brings the line back. The helper takes only plain local drive paths (no
   UNC or device paths, no streams), opens them without following reparse points, creates
   `{app}\update\<random>` with a protected DACL (Administrators and SYSTEM, no inheritance),
   copies the three files there with an exclusive share mode, and checks them there: the feed
   verifies against `FEED_KEYS`, is for the installed network and names a version above the
   installed one (both from `{app}\zafe-release.txt`, which the setup writes), hasn't expired,
   and its `windows-x64` sha256 equals the copy's. It then copies itself there and runs
-  `run-update`, which takes no arguments: it derives its folder from its own path, refuses
+  `run-update`, which waits for Zafe to close and opens the old Zafe again if the setup fails, which takes no arguments: it derives its folder from its own path, refuses
   anything but `<Program Files>\<app>\update\<16 hex>`, checks the feed again, and runs the
   setup with an empty environment except the system variables and `TMP`/`TEMP` in an
   admin-only `tmp` (`/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`). After a
@@ -145,11 +164,18 @@ sudo apt update && sudo apt install zafe-testnet
   no TPM undefine) and skips the TPM step (silent, asked flag, or an anchor record). Inno
   Setup 6.7.1 is downloaded from its GitHub release and checked by sha256 in CI.
   **To do once SignPath signs:** the helper also pins the setup's Authenticode signer.
-- **AppImage:** downloads next to `$APPIMAGE`, checks the sha256, renames over it, offers
-  Restart. No zsync: a full download keeps one code path. Not writable: the card says so.
-- **.deb:** "Update with your system updater" when the apt source is installed, else the
-  release page.
-- **macOS:** the card links the release page. Sparkle is not integrated: the build is
+- **AppImage:** the part sits beside the file (`.<name>.update-<sha256>.part`) and is renamed
+  over it at once: the running Zafe keeps the old file open through its mount, so it goes on
+  reading the old one. The click checks the sha256 of the file again, waits for Zafe to end
+  and starts it. The file counts as ours only if this program runs from its mount (`$APPDIR`),
+  since a program started from another AppImage inherits `$APPIMAGE`. In a folder this user
+  can't write, Settings says so and links the release.
+- **.deb:** apt installs; Zafe never downloads. The package's `postinst` writes
+  `/opt/<pkg>/zafe-release.txt` as the last step, and Zafe reads it every minute: another
+  version than the running one shows the line, and the click starts `/opt/<pkg>/zafe`. With a
+  newer version in the feed that apt hasn't installed, Settings says "Update with your system
+  updater" (without the apt source: the release page).
+- **macOS:** Settings links the release page. Sparkle is not integrated: the build is
   ad-hoc signed and was never run here, Sparkle's docs recommend Developer ID signing, and
   whether it works with ad-hoc builds is unverified. Add it with notarization.
 
@@ -158,7 +184,7 @@ sudo apt update && sudo apt install zafe-testnet
 - The workflow itself (no push). Windows: `install-update` / `run-update`, the unelevated
   reopen, the anchor check and the version resources were compiled (mingw), not run. Test on
   Windows 11, also with over-the-shoulder UAC (a standard user, an admin's password): install
-  0.x, publish 0.y to a test feed, Install from the card; check the setup ran from
+  0.x, publish 0.y to a test feed, click **Relaunch to update**; check the setup ran from
   `{app}\update\`, the TPM anchor survives (`anchors\` unchanged) and Zafe reopens as the
   standard user, not elevated.
 - SignPath passes (needs acceptance), and Smart App Control with the unsigned Flutter DLLs.

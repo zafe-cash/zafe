@@ -529,8 +529,12 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in
   `FEED_KEYS` (empty = updates off),
   the network, a never-lower sequence and each file's sha256; it never offers an equal or
-  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
-  update never starts during a send. On Windows the elevated `zafe-install install-update`
+  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). **Zafe
+  never restarts itself**: it checks and downloads in the background (locked too), and only
+  the person's click on **Relaunch to update** (`desk_update_line.dart`, Settings, the
+  required dialog) applies it, because a relaunched Zafe waits at the password and warns
+  nobody. One rule says when (`services/relaunch_guard.dart`): wrap new work that must not be
+  cut short in `hold(..)`, add a new typed-in page to `_pagesThatHold`. On Windows the elevated `zafe-install install-update`
   takes the setup **and the signed feed**, copies them into an admin-only
   `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
   installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,

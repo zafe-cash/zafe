@@ -474,9 +474,13 @@ Never checked on a real phone:
 - [ ] Desktop updates and release pipeline: built 2026-12-08, never run
       ([desktop/release.md](desktop/release.md)). Left: create the update key, apt key and
       `desktop-release` environment; first run of `desktop-release.yml`; a Windows 11 upgrade
-      test (card, UAC, relaunch, anchor kept); SignPath after the first unsigned release;
-      winget; Sparkle once macOS is Developer ID signed (the card links the release until
+      test (click, UAC, refused UAC, relaunch, anchor kept); SignPath after the first unsigned release;
+      winget; Sparkle once macOS is Developer ID signed (Settings links the release until
       then); zsync for the AppImage (full download today).
+- [ ] Windows updates without an admin prompt, the owner's choice for later. Today each update
+      asks once, because Zafe sits in Program Files. A per-user install would drop the prompt,
+      but then any program the person runs could replace Zafe's files. MSIX drops it too and
+      keeps the files protected, but needs signing that Windows trusts.
 - [ ] Windows: a record path that fails `trusted_folder` (install outside Program Files,
       `flutter run`, an MSIX package) makes `signing::chosen` error, so the app has no
       computer store at all instead of the memory anchor (traced from the code 2026-12-08,
