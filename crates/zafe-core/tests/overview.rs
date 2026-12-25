@@ -605,10 +605,14 @@ async fn a_spend_the_log_never_saw_is_reported() {
 }
 
 fn quantum_address(number: u64) -> String {
+    quantum_address_until(number, None)
+}
+
+fn quantum_address_until(number: u64, expiry_time: Option<u64>) -> String {
     let mut commitment = [0; 32];
     commitment[..8].copy_from_slice(&number.to_le_bytes());
     let receiver = PqP2shReceiver::from_parts(PqScheme::BONSAI, commitment);
-    UnifiedAddress::from_pq_p2sh_receiver(None, receiver, None, None)
+    UnifiedAddress::from_pq_p2sh_receiver(None, receiver, None, expiry_time)
         .to_zcash_address(NetworkType::Regtest)
         .encode()
 }
@@ -727,4 +731,100 @@ async fn an_address_only_asked_for_is_never_known() {
         .unwrap()
         .address();
     assert_eq!(judged(&seen, &ours).known.unwrap().standing, Standing::Ours);
+}
+
+fn asked(addresses: &[&str]) -> Vec<PayeeTerms> {
+    addresses
+        .iter()
+        .map(|address| PayeeTerms {
+            address: (*address).to_owned(),
+            amount: ZEC,
+            memo: Vec::new(),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn recipients_of_one_payment_are_judged_beside_each_other_not_as_another_payment() {
+    let mut world = world(42, regtest_terms()).await;
+    let batch = [0, 7, LOOKS_LIKE_ADDRESS_0].map(quantum_address);
+    let payees = asked(&[&batch[0], &batch[1], &batch[2]]);
+    world.members[0]
+        .at(async |desk| desk.pay(payees, &mut rng()).await)
+        .await
+        .unwrap();
+    let seen = world.members[1].overview().await;
+    let network = ZafeNetwork::from_name("regtest").unwrap();
+    let read = batch.map(|address| PayeeAddress::read(&network, &address));
+    let resembles: Vec<Option<Resembles>> = seen
+        .payees
+        .judge(&read)
+        .into_iter()
+        .map(|verdict| verdict.lookalike.map(|found| found.of))
+        .collect();
+    assert_eq!(resembles, [None, None, Some(Resembles::Recipient(0))]);
+}
+
+#[tokio::test]
+async fn a_payment_not_yet_mined_or_sent_after_a_cancel_makes_nobody_known() {
+    let mut terms = regtest_terms();
+    terms.policy = Some(PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    });
+    let mut world = world(43, terms).await;
+    let honest = quantum_address(0);
+    let mut payees = asked(&[&honest]);
+    payees[0].amount = 20 * ZEC;
+    let (id, _) = world.members[0]
+        .at(async |desk| desk.pay(payees, &mut rng()).await)
+        .await
+        .unwrap();
+    world.chain.set(|node| node.swallows = true);
+    world.members[1].approve(id).await;
+    let seen = world.members[2].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!(payment.approvers.len(), 2);
+    world.chain.mine_to(payment.sends_at.unwrap() + 1);
+    assert_eq!(judged(&seen, &honest).known, None);
+
+    let cancelled = world.members[0]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(matches!(cancelled, Cancelled::Asked { .. }));
+    let logged = world.members[2]
+        .at(async |desk| desk.state().payment(&id).unwrap().clone())
+        .await;
+    let vault = world.members[2].material.descriptor.vault().unwrap();
+    let pczt = Pczt::parse(&logged.pczt).unwrap();
+    let finished = finish(&pczt, &vault, &logged.approvals, None, &mut zrng()).unwrap();
+    world.chain.set(|node| node.swallows = false);
+    world.chain.clone().send(&finished.bytes).await.unwrap();
+    world.chain.mine(1);
+    let seen = world.members[2].overview().await;
+    let payment = seen.payment(&id).unwrap();
+    assert_eq!((payment.stage, payment.sent_anyway), (Stage::Sent, true));
+    assert_eq!(judged(&seen, &honest).known, None);
+}
+
+#[tokio::test]
+async fn every_spelling_the_vault_paid_is_compared() {
+    let mut world = world(44, regtest_terms()).await;
+    let (first, second) = (
+        quantum_address(0),
+        quantum_address_until(0, Some(4_000_000_000)),
+    );
+    let fake = quantum_address(LOOKS_LIKE_ADDRESS_0);
+    world.pays(&first).await;
+    world.pays(&second).await;
+    let seen = world.members[2].overview().await;
+    for spelling in [&first, &second] {
+        assert_eq!(judged(&seen, spelling).known.unwrap().times, 2);
+    }
+    let Resembles::Known(real) = judged(&seen, &fake).lookalike.unwrap().of else {
+        panic!("the first spelling");
+    };
+    assert_eq!((real.address.text, real.times), (first, 2));
 }

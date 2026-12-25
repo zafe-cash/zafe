@@ -117,17 +117,15 @@ pub fn likeness(here: &PayeeAddress, there: &PayeeAddress) -> Option<Likeness> {
 impl PayeeBook {
     pub(crate) fn of(desk: &Reading) -> Self {
         let network = *desk.network();
-        let mut found: BTreeMap<PayeeId, KnownPayee> = BTreeMap::new();
+        let mut found: BTreeMap<PayeeId, Noted> = BTreeMap::new();
         for vault in &desk.facts.vaults {
             if let Some(address) = PayeeAddress::read(&network, &vault.address()) {
                 found.insert(
                     address.payee,
-                    KnownPayee {
-                        address,
+                    Noted {
                         standing: Standing::Ours,
-                        times: 0,
-                        last_paid_secs: None,
-                        payment: None,
+                        written: vec![address],
+                        ..Noted::default()
                     },
                 );
             }
@@ -159,15 +157,14 @@ impl PayeeBook {
                     continue;
                 }
                 seen_here.push(address.payee);
-                note(
-                    &mut found,
+                found.entry(address.payee).or_default().note(
                     address,
                     payment.live.id.to_string(),
                     paid_at.map(|height| desk.chain().times.get(&height).copied()),
                 );
             }
         }
-        let mut known: Vec<KnownPayee> = found.into_values().collect();
+        let mut known: Vec<KnownPayee> = found.into_values().flat_map(Noted::spelled).collect();
         known.sort_by(|a, b| {
             (b.standing, b.last_paid_secs, &a.address.text).cmp(&(
                 a.standing,
@@ -197,7 +194,7 @@ impl PayeeBook {
                     .cloned();
                 let lookalike = known
                     .is_none()
-                    .then(|| self.lookalike_of(address, &addresses[..position]))
+                    .then(|| self.lookalike_of(address, &addresses[..position], addresses))
                     .flatten();
                 Verdict { known, lookalike }
             })
@@ -208,8 +205,17 @@ impl PayeeBook {
         &self,
         address: &PayeeAddress,
         before: &[Option<PayeeAddress>],
+        asked_here: &[Option<PayeeAddress>],
     ) -> Option<Lookalike> {
-        let known = self.known.iter().filter_map(|known| {
+        let is_asked_here = |known: &&KnownPayee| {
+            known.standing == Standing::AskedFor
+                && asked_here
+                    .iter()
+                    .flatten()
+                    .any(|here| here.payee == known.address.payee)
+        };
+        let others = self.known.iter().filter(|known| !is_asked_here(known));
+        let known = others.filter_map(|known| {
             Some(Lookalike {
                 likeness: likeness(address, &known.address)?,
                 of: Resembles::Known(known.clone()),
@@ -232,34 +238,58 @@ impl PayeeBook {
     }
 }
 
-fn note(
-    found: &mut BTreeMap<PayeeId, KnownPayee>,
-    address: PayeeAddress,
-    payment: String,
-    paid: Option<Option<u64>>,
-) {
-    let entry = found.entry(address.payee).or_insert_with(|| KnownPayee {
-        address: address.clone(),
-        standing: Standing::AskedFor,
-        times: 0,
-        last_paid_secs: None,
-        payment: None,
-    });
-    match (paid, entry.standing) {
-        (_, Standing::Ours) => {}
-        (Some(at), _) => {
-            entry.standing = Standing::Paid;
-            entry.times += 1;
-            if at >= entry.last_paid_secs {
-                entry.address = address;
-                entry.last_paid_secs = at;
-                entry.payment = Some(payment);
+struct Noted {
+    standing: Standing,
+    written: Vec<PayeeAddress>,
+    times: u32,
+    last_paid_secs: Option<u64>,
+    payment: Option<String>,
+}
+
+impl Default for Noted {
+    fn default() -> Self {
+        Self {
+            standing: Standing::AskedFor,
+            written: Vec::new(),
+            times: 0,
+            last_paid_secs: None,
+            payment: None,
+        }
+    }
+}
+
+impl Noted {
+    fn note(&mut self, address: PayeeAddress, payment: String, paid: Option<Option<u64>>) {
+        match (paid, self.standing) {
+            (_, Standing::Ours) | (None, Standing::Paid) => return,
+            (Some(at), _) => {
+                if self.standing == Standing::AskedFor {
+                    self.written.clear();
+                }
+                self.standing = Standing::Paid;
+                self.times += 1;
+                if at >= self.last_paid_secs {
+                    self.last_paid_secs = at;
+                    self.payment = Some(payment);
+                }
             }
+            (None, Standing::AskedFor) => self.payment = Some(payment),
         }
-        (None, Standing::AskedFor) => {
-            entry.address = address;
-            entry.payment = Some(payment);
+        if !self.written.contains(&address) {
+            self.written.push(address);
         }
-        (None, Standing::Paid) => {}
+    }
+
+    fn spelled(self) -> Vec<KnownPayee> {
+        self.written
+            .into_iter()
+            .map(|address| KnownPayee {
+                address,
+                standing: self.standing,
+                times: self.times,
+                last_paid_secs: self.last_paid_secs,
+                payment: self.payment.clone(),
+            })
+            .collect()
     }
 }

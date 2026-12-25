@@ -237,8 +237,10 @@ either. The ones that lose money when broken:
 - **Lookalike addresses** (`zafe_core::payees`; spec "Lookalike addresses"): a payee is the receiver the vault
   would pay (`PayeeAddress`, same choice as `read_payee`), never "shares a receiver" or string equality.
   **Known = paid by a logged, still wanted, mined payment.** The book reads only the log and the vault's own
-  addresses, never what a chain transaction pays: that is how a stranger would plant one. Every screen,
-  computers too, uses `check_payees` with `ProposalsState.payees` and the sentences in `payee_words.dart`.
+  addresses, never what a chain transaction pays: that is how a stranger would plant one. Phone
+  pages use `check_payees` with `ProposalsState.payees` and the sentences in `payee_words.dart`;
+  `proposal_screen.dart` passes no checks on desktop until its pages draw the card, or they would lose the
+  first-payment line.
 
 **Where the app plugs in:** `app/rust/src/api/vault_ops.rs` takes a `VaultSource` and a lightwalletd URL and
 goes through `app/rust/src/desk.rs`: `at_desk` runs one job at a time per vault and member, `overview`

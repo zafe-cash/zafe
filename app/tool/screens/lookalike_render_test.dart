@@ -88,6 +88,18 @@ void main() {
           route: () => _at('/proposal/ask'),
         ),
         Shot(
+          'request_scrolled',
+          baseOverrides(items: [_single, before]),
+          route: () => _at('/proposal/ask'),
+          after: (tester) async {
+            for (var taps = 0; taps < 2; taps++) {
+              final rest = find.text('See the rest');
+              if (rest.evaluate().isNotEmpty) await tester.tap(rest);
+              await settle(tester, 4);
+            }
+          },
+        ),
+        Shot(
           'request_batch',
           baseOverrides(items: [_batch, before]),
           route: () => _at('/proposal/batch'),

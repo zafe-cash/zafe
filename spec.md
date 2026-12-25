@@ -135,7 +135,7 @@ those. Each app checks for this itself, from its copy of the log. Nothing is loo
   one. The same receiver in another encoding is the same payee. An address that only carries a known
   receiver beside another one is a different payee, because the money would go to the other.
 - **Compared with**: payees this vault paid, its own addresses past and present, payees in its other
-  payments, and the recipients above it in the same payment.
+  payments, and the recipients above it in the same payment. Every spelling the vault paid counts.
 - **Known** means that a payment of this vault to that payee was approved, still wanted (not declined, taken back
   or cancelled) and mined. A known payee never gets the warning.
 - **What a transaction from outside pays is never read as an address book**, so nobody can plant an address
@@ -148,8 +148,8 @@ those. Each app checks for this itself, from its copy of the log. Nothing is loo
 addresses more rarely. A new payee in a vault that has paid 100 addresses: 1 in 14,000. Over
 all first 100 payees of a vault: 1 in 280. The cost is one more look at a payment that needs a call anyway.
 
-**What it doesn't stop.** An address with 5 or fewer of the 12 characters in common, one that resembles
-nothing in the vault, a payee who was replaced at the source, or a payee that got paid once
+**What it doesn't stop.** An address with 5 or fewer of the 12 characters in common (about a minute's
+work for one computer), one that resembles nothing in the vault, a payee who was replaced at the source, or a payee that got paid once
 already by mistake. The first-payment line stays the main protection.
 
 ## 6. Spending policy

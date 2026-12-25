@@ -33,6 +33,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       open payments on the phone; spec "Lookalike addresses".
 - [ ] Lookalike warning on the computer's compose and payment pages: facts (`payeeChecks`) and sentences
       (`payee_words.dart`, `RequestModel.lookalikes`) are ready; `app/lib/src/desktop` doesn't show them yet.
+      When it does, drop the `isDesktopPlatform` guard on `payees` in `proposal_screen.dart`.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
       transactions. Read in pages by height instead of one answer.

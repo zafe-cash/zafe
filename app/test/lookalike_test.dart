@@ -222,31 +222,32 @@ void main() {
     expect(find.byType(LookalikeCard), findsNothing);
   });
 
-  testWidgets('on a small phone the warning is seen first, then approving works', (
-    tester,
-  ) async {
-    await tester.runAsync(loadFonts);
-    FakeApi.checks[poisoned] = _likePaid;
-    final calls = await _open(
-      tester,
-      _asked,
-      size: const Size(360, 640),
-      textScale: 2,
-    );
-    expect(find.text('Approve and send'), findsNothing);
-    expect(find.text('See the rest'), findsOneWidget);
-    expect(calls, isEmpty);
-    expect(tester.takeException(), isNull);
-    var taps = 0;
-    while (find.text('See the rest').evaluate().isNotEmpty && taps < 12) {
-      await tester.tap(find.text('See the rest'));
+  testWidgets(
+    'on a small phone the warning is seen first, then approving works',
+    (tester) async {
+      await tester.runAsync(loadFonts);
+      FakeApi.checks[poisoned] = _likePaid;
+      final calls = await _open(
+        tester,
+        _asked,
+        size: const Size(360, 640),
+        textScale: 2,
+      );
+      expect(find.text('Approve and send'), findsNothing);
+      expect(find.text('See the rest'), findsOneWidget);
+      expect(calls, isEmpty);
+      expect(tester.takeException(), isNull);
+      var taps = 0;
+      while (find.text('See the rest').evaluate().isNotEmpty && taps < 12) {
+        await tester.tap(find.text('See the rest'));
+        await settleTaps(tester);
+        taps++;
+      }
+      await tester.tap(find.text('Approve and send'));
       await settleTaps(tester);
-      taps++;
-    }
-    await tester.tap(find.text('Approve and send'));
-    await settleTaps(tester);
-    expect(calls, ['unlock', 'approve ask']);
-  });
+      expect(calls, ['unlock', 'approve ask']);
+    },
+  );
 
   testWidgets('pasting a lookalike warns and Continue still works', (
     tester,
