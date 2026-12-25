@@ -46,8 +46,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       again after a check, a linking computer reads at most 16 mailboxes, no vault names in the system log.
 - [ ] The new server's Compose file (`infra/relay/bonsai/`) must set `ZAFE_RELAY_NAMES` to its address before it
       is deployed: without it every app gets 421.
-- [ ] *(check)* A server that refuses or forks the history stops the background check, and nothing tells the
-      person until they open the app, not even that money came in or left. Notify after a few days of failed checks?
+- [x] A history that can't be checked no longer silences the background check (2026-12-26): money that left the
+      vault's addresses on chain is told at once, never as approved or not, and after 3 days of failed checks
+      (days without a connection don't count) one notice says Zafe can't check the vault. Both open Status.
+- [ ] While a history can't be read, a finished member change looks like money that left: the new address is
+      only in the history. The notice stays true for the old address.
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),

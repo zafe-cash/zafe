@@ -937,6 +937,10 @@ Learned while studying it:
   only while in view **and unlocked** (`seen.dart`); on unlock it records what is already
   loaded. A phone posts `Notice.locked`, never `full`: `flutter_local_notifications` has no
   public version, and Android shows a private one in full where the owner allows it.
+  When the history can't be read, the check reads the chain alone (`moneyOutOnChain`) and tells money
+  that left (`NoticeKind.left`), never whether it was approved; a check that can read it records the same
+  txids quietly (`spentTxids`), so only new ones are told. `FailedChecks` (`failed_checks.json` in the
+  vault's folder) counts days of failed checks while something answered; after 3, `NoticeKind.unchecked`.
   Table and reasons: `ui3/DESIGN.md` 5.8. A tap goes through `routeOfNotice`.
   A signer change's room is a mailbox of its own: signers register for its pushes from the
   background check (`registerChangeRooms`), the newcomer from the join screen, and both

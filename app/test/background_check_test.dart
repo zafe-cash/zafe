@@ -3,14 +3,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/error.dart';
 
+import 'package:zafe/src/features/payments/payment_page_model.dart'
+    show zecText;
+import 'package:zafe/src/notifications/notice_board.dart';
+import 'package:zafe/src/notifications/notice_route.dart';
+import 'package:zafe/src/notifications/notices.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
+
 import 'support/old_phone.dart';
-import 'support/payments.dart' show spent;
+import 'support/payments.dart' show spent, zat;
 
 const _fork = ZafeError(
   kind: ZafeErrorKind.relayForked,
   message: 'another history',
   endpoint: ZafeEndpoint.relay,
 );
+
+const _noNetwork = ZafeError(
+  kind: ZafeErrorKind.network,
+  message: 'no route',
+  endpoint: ZafeEndpoint.relay,
+);
+
+const _left = 'Money left a vault';
+const _cannotCheck = 'Zafe can\'t check a vault';
+
+class _Board implements NoticeBoard {
+  final told = <String>[];
+  final shown = <int>{};
+
+  @override
+  Future<void> show(
+    String vaultId,
+    Notice notice, {
+    bool isSilent = false,
+  }) async {
+    told.add(notice.locked.title);
+    shown.add(noticeId(vaultId, notice.item));
+  }
+
+  @override
+  Future<Set<int>> showing() async => {...shown};
+
+  @override
+  Future<void> remove(int id) async => shown.remove(id);
+}
 
 void main() {
   late OldPhone phone;
@@ -51,6 +88,123 @@ void main() {
     for (final line in said) {
       expect(line, isNot(contains('New fund')));
       expect(line, isNot(contains(newVaultId)));
+    }
+  });
+
+  group('without the history', () {
+    var board = _Board();
+    var day = DateTime.utc(2026, 12, 1, 9);
+
+    Future<void> look({
+      List<String> out = const [],
+      Object? error,
+      Object? chainError,
+      Duration later = Duration.zero,
+    }) async {
+      day = day.add(later);
+      phone.api
+        ..unapproved = const []
+        ..moneyOut = [
+          for (final txid in out) MoneyOut(txid: txid, leftZat: zat(1)),
+        ]
+        ..logError = error
+        ..overviewError = error
+        ..chainError = chainError;
+      board.told.clear();
+      await checkVaultAndNotify(now: () => day);
+    }
+
+    tearDown(() => noticeBoard = const SystemNoticeBoard());
+
+    setUp(() async {
+      noticeBoard = board = _Board();
+      day = DateTime.utc(2026, 12, 1, 9);
+      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    });
+
+    test('money that left is told at once, once', () async {
+      await look(out: ['aa']);
+      expect(board.told, isEmpty);
+      await look(out: ['aa'], error: _fork);
+      expect(board.told, isEmpty);
+      await look(out: ['aa', 'bb'], error: _fork);
+      expect(board.told, [_left]);
+      await look(out: ['aa', 'bb'], error: _fork);
+      expect(board.told, isEmpty);
+      await look(out: ['aa', 'bb']);
+      expect(board.told, isEmpty);
+      expect(board.shown, isEmpty);
+    });
+
+    test('what left before the first check is not news', () async {
+      await look(out: ['aa'], error: _fork);
+      expect(board.told, isEmpty);
+    });
+
+    test('a vault Zafe can\'t check for 3 days is told once', () async {
+      const aDay = Duration(days: 1);
+      await look();
+      await look(error: _fork);
+      await look(error: _fork, later: aDay);
+      await look(error: _fork, later: aDay);
+      expect(board.told, isEmpty);
+      await look(error: _fork, later: aDay);
+      expect(board.told, [_cannotCheck]);
+      await look(error: _fork, later: aDay);
+      expect(board.told, isEmpty);
+      await look(later: aDay);
+      expect(board.shown, isEmpty);
+      await look(error: _fork, later: aDay);
+      await look(error: _fork, later: aDay * 2);
+      expect(board.told, isEmpty);
+      await look(error: _fork, later: aDay);
+      expect(board.told, [_cannotCheck]);
+    });
+
+    test('days without a connection don\'t count', () async {
+      const aDay = Duration(days: 1);
+      await look();
+      for (var i = 0; i < 6; i++) {
+        await look(error: _noNetwork, chainError: _noNetwork, later: aDay);
+        expect(board.told, isEmpty);
+      }
+    });
+
+    test('days when only the vault\'s server is away do count', () async {
+      const aDay = Duration(days: 1);
+      await look();
+      for (var i = 0; i < 3; i++) {
+        await look(error: _noNetwork, later: aDay);
+        expect(board.told, isEmpty);
+      }
+      await look(error: _noNetwork, later: aDay);
+      expect(board.told, [_cannotCheck]);
+    });
+  });
+
+  test('both open what Status says', () {
+    for (final item in [leftItem('aa'), NoticeKind.unchecked.prefix]) {
+      expect(routeOfNotice(item), (tab: '/home', page: '/status'));
+    }
+  });
+
+  test('a hidden amount stays out, and the locked text names no vault', () {
+    Notice notice({required bool hideAmounts}) => leftUnchecked(
+      [MoneyOut(txid: 'aa', leftZat: zat(1))],
+      vaultName: 'Grants',
+      hideAmounts: hideAmounts,
+    ).single.notice!;
+    expect('${notice(hideAmounts: false).full}', contains(zecText(zat(1))));
+    expect(
+      '${notice(hideAmounts: true).full}',
+      isNot(contains(zecText(zat(1)))),
+    );
+    for (final told in [
+      notice(hideAmounts: false),
+      cannotCheck('Grants').notice!,
+    ]) {
+      expect('${told.locked}', isNot(contains('Grants')));
+      expect('${told.locked}', isNot(contains(zecText(zat(1)))));
     }
   });
 }
