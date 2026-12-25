@@ -298,7 +298,7 @@ status)
     jq . "$config/deployed.json"
     df -h "$STORE"
     ;;
-backup | rollback | restore | unpublish | stop)
+backup | rollback | restore | start | unpublish | stop)
     [ -n "$operator" ] || die "$action is for an operator on the server"
     find_edge
     case $action in
@@ -312,6 +312,17 @@ backup | rollback | restore | unpublish | stop)
         dc up -d
         healthy || die "not healthy after the restore"
         echo "restored ${words[1]}"
+        ;;
+    start)
+        count 1 start
+        [ -f "$config/image.env" ] || die "nothing was deployed yet"
+        for dir in data backups; do
+            [ -d "$STORE/$dir" ] || die "$STORE/$dir is missing: its disk is not mounted"
+        done
+        dc up -d
+        healthy || die "not healthy after the start"
+        publish
+        echo "started $(sed -n 's/^IMAGE=//p' "$config/image.env")"
         ;;
     unpublish) count 1 unpublish; unpublish ;;
     stop) count 1 stop; unpublish; dc stop ;;

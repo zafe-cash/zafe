@@ -36,7 +36,7 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
    `old-vaults`). It gives the shared Caddy two more networks. *Live users: Caddy restarts once, so testnet
    **and mainnet** apps lose their connection for a few seconds and reconnect. The mainnet server itself
    keeps running.* Pick a quiet hour, then check that an old app still opens its vault.
-   Rollback: deploy the previous commit's files the same way (the same few seconds again).
+   Rollback: revert the commit on `old-vaults` and deploy again (the same few seconds again).
 5. **Owner: DNS.** Two A records to the machine, `<name>` and `testnet.<name>`, DNS only.
    *Live users: nothing.* Rollback: delete them.
 6. **Owner: set up the new server on the machine.** Make two new keys, copy `infra/relay/bonsai/` there and
@@ -92,7 +92,7 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
 | Change | Branch | What happens |
 |---|---|---|
 | New server | `main` | testnet on push; mainnet by hand after a day on testnet |
-| New server's limits, Compose file or wrapper | `main` | owner runs `bonsai/bootstrap.sh` again (no keys needed), then a deploy |
+| New server's limits, Compose file or wrapper | `main` | owner runs `bonsai/bootstrap.sh` again (no keys needed), then `sudo zafe-bonsai <network> start` |
 | **Security fix for the old server** | `old-vaults` | pull request into `old-vaults`; testnet on push; then `gh workflow run relay-mainnet.yml --ref old-vaults -f digest=sha256:... -f min_soak_hours=1` |
 | Old app | `old-vaults` | tags `v0.1.x` and `mainnet-v0.1.x`; after step 12 the download page would show it as the newest, so fix the page first |
 | Site and docs | `main` | as today |

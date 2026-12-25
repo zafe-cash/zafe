@@ -324,13 +324,16 @@ sudo zafe-bonsai mainnet rollback              # previous image; its database co
 sudo zafe-bonsai mainnet restore <file name>   # from /var/lib/zafe-bonsai/mainnet/backups
 sudo zafe-bonsai mainnet unpublish             # take the name out of Caddy; the server keeps running
 sudo zafe-bonsai mainnet stop                  # that, and stop its containers
+sudo zafe-bonsai mainnet start                 # the same image again: after `stop`, new limits or a new disk
 ```
+
+`start` on an empty mainnet disk brings the database back from the replica first.
 
 `rollback` and `restore` lose what was written since the copy when they put one back. Members'
 phones hold the vault's history and can restore it, as below.
 
 **Limits** (`bonsai/testnet.env`, `bonsai/mainnet.env`; change them there, run `bootstrap.sh` again,
-then deploy):
+then `start`):
 
 | | Testnet | Mainnet |
 |---|---|---|

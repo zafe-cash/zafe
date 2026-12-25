@@ -9,13 +9,17 @@ export ZAFE_SERVER
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LAB=$(mktemp -d "$HOME/.cache/zafe-two-servers.XXXXXX")
 CADDY=$(sed -n 's/^ *image: \(caddy:.*\)/\1/p' "$ROOT/infra/relay/vps/compose.yml")
-MINIO=minio/minio:RELEASE.2025-04-22T22-12-26Z
+STORE_IMAGE=motoserver/moto:5.1.0
 REPO=127.0.0.1:38500
 TLS=38443
 EDGE=$LAB/zafe-relay
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; exit 1; }
+fail() {
+  echo "FAILED: $*" >&2
+  for c in zafelab-shim zafe-relay-caddy-1; do docker logs --tail 5 "$c" >&2 2>&1 || true; done
+  exit 1
+}
 same() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; echo "$1: $2"; }
 refuses() {
   local want=$1 got
@@ -47,7 +51,7 @@ CONTAINERS=(
   zafe-relay-backup-mainnet-1 zafe-relay-litestream-mainnet-1 zafe-relay-restore-mainnet-1
   zafe-bonsai-testnet-bonsai-1 zafe-bonsai-testnet-backup-1 zafe-bonsai-mainnet-bonsai-1
   zafe-bonsai-mainnet-backup-1 zafe-bonsai-mainnet-litestream-1 zafe-bonsai-mainnet-restore-1
-  zafelab-registry zafelab-shim zafelab-minio zafelab-small zafelab-accounts
+  zafelab-registry zafelab-shim zafelab-replica zafelab-small zafelab-accounts
 )
 VOLUMES=(
   zafe-relay_caddy-data zafe-relay_caddy-config zafe-relay_relay-testnet-data
@@ -77,7 +81,7 @@ cleanup() {
 }
 trap cleanup EXIT
 free=$(df --output=avail -BG "$LAB" | tail -1 | tr -dc 0-9)
-[[ "$free" -ge 10 ]] || fail "$free GB of disk free: this builds four small images and wants 10"
+[[ "$free" -ge 6 ]] || fail "$free GB of disk free: this builds three small images and wants 6"
 
 mkdir "$LAB/bin"
 printf '#!/bin/bash\nfor word in "$@"; do [ "$word" != prune ] || { echo "the lab never prunes" >&2; exit 0; }; done\nexec %s "$@"\n' \
@@ -111,23 +115,28 @@ services:
   caddy:
     ports: !override ["127.0.0.1:$TLS:443"]
 Y
-printf "LITESTREAM_ACCESS_KEY_ID='oldoldold'\nLITESTREAM_SECRET_ACCESS_KEY='oldoldoldold'\nLITESTREAM_BUCKET='old'\nLITESTREAM_ENDPOINT='http://minio:9000'\nLITESTREAM_REGION='auto'\n" >"$EDGE/litestream.env"
+printf "LITESTREAM_ACCESS_KEY_ID='oldoldold'\nLITESTREAM_SECRET_ACCESS_KEY='oldoldoldold'\nLITESTREAM_BUCKET='old'\nLITESTREAM_ENDPOINT='http://replica:9000'\nLITESTREAM_REGION='auto'\n" >"$EDGE/litestream.env"
 sed -i '/^docker image prune/d' "$EDGE/deploy.sh"
 printf 'TESTNET_DOMAIN=testnet.old.localhost\nMAINNET_DOMAIN=old.localhost\napp=%s\nimage_repo=%s\n' \
   "$EDGE" "$REPO/zafe-relay" >"$LAB/zafe-deploy.conf"
 sed -e '/must run through sudo/d' -e "s#/etc/zafe-deploy.conf#$LAB/zafe-deploy.conf#g" \
   -e "s#/var/lock#$LAB#" "$ROOT/infra/relay/vps/zafe-deploy" >"$LAB/zafe-deploy"
 old_server testnet "deploy $OLD testnet.old.localhost" </dev/null 2>&1 | tail -1
-docker run -d --name zafelab-minio --network zafe-relay_mainnet --network-alias minio \
-  -e MINIO_ROOT_USER=oldoldold -e MINIO_ROOT_PASSWORD=oldoldoldold --entrypoint sh "$MINIO" \
-  -c 'mkdir -p /data/old /data/new && exec minio server /data' >/dev/null
-docker network connect --alias minio zafe-bonsai-mainnet zafelab-minio
+docker run -d --name zafelab-replica --network zafe-relay_mainnet --network-alias replica \
+  -e MOTO_PORT=9000 "$STORE_IMAGE" >/dev/null
+in_replica() {
+  docker exec zafelab-replica python3 -c "import urllib.request as u; print(u.urlopen(u.Request('http://127.0.0.1:9000/$2', method='$1')).read().decode())"
+}
+for _ in $(seq 20); do in_replica GET '' >/dev/null 2>&1 && break; sleep 1; done
+in_replica PUT old >/dev/null
+in_replica PUT new >/dev/null
+docker network connect --alias replica zafe-bonsai-mainnet zafelab-replica
 bash "$EDGE/deploy.sh" mainnet "$REPO/zafe-relay@$OLD" old.localhost </dev/null 2>&1 | tail -1
 
-printf '%s\n' ':8001 {' '	import to testnet.old.localhost' '}' ':8002 {' '	import to old.localhost' '}' \
-  ':8003 {' '	import to testnet.new.localhost' '}' ':8004 {' '	import to new.localhost' '}' \
-  '(to) {' '	reverse_proxy https://caddy {' '		header_up Host {args[0]}' '		transport http {' \
-  '			tls_server_name {args[0]}' '			tls_insecure_skip_verify' '		}' '	}' '}' >"$LAB/shim"
+printf '%s\n' '(to) {' '	reverse_proxy https://caddy {' '		header_up Host {args[0]}' '		transport http {' \
+  '			tls_server_name {args[0]}' '			tls_insecure_skip_verify' '		}' '	}' '}' \
+  ':8001 {' '	import to testnet.old.localhost' '}' ':8002 {' '	import to old.localhost' '}' \
+  ':8003 {' '	import to testnet.new.localhost' '}' ':8004 {' '	import to new.localhost' '}' >"$LAB/shim"
 docker run -d --name zafelab-shim --network zafe-relay_relay -p 127.0.0.1:38001-38004:8001-8004 \
   -v "$LAB/shim:/etc/caddy/Caddyfile:ro" "$CADDY" >/dev/null
 OLD_TEST=http://127.0.0.1:38001 OLD_MAIN=http://127.0.0.1:38002
@@ -179,13 +188,15 @@ old_works $OLD_TEST tA
 old_works $OLD_MAIN mA
 
 sql() { docker exec "$1" sqlite3 /data/relay.sqlite "$2"; }
+vault_data() { sql "$1" .dump | grep -v '_litestream_'; }
 facts() {
   local c
   for c in caddy-1 relay-testnet-1 backup-testnet-1 relay-mainnet-1 backup-mainnet-1 litestream-mainnet-1; do
     docker inspect -f '{{.Name}} {{.Id}} pid={{.State.Pid}} started={{.State.StartedAt}} restarts={{.RestartCount}}' "zafe-relay-$c"
   done
   for c in testnet mainnet; do
-    echo "$c schema $(sql "zafe-relay-relay-$c-1" 'PRAGMA user_version') $(sql "zafe-relay-relay-$c-1" .dump | sha256sum)"
+    vault_data "zafe-relay-relay-$c-1" >"$LAB/dump-$c.$1"
+    echo "$c schema $(sql "zafe-relay-relay-$c-1" 'PRAGMA user_version') $(vault_data "zafe-relay-relay-$c-1" | sha256sum)"
   done
 }
 watch_old() {
@@ -196,12 +207,12 @@ watch_old() {
 }
 watched() {
   touch "$LAB/stop"
-  sleep 3
+  wait
   local c
   for c in testnet mainnet; do
     echo "old $c meanwhile: $(cat "$LAB/seen-$c")"
     same "failed requests on old $c" "$(jq .failed "$LAB/seen-$c")" 0
-    same "the request held open on old $c got an answer" "$(jq .held_request "$LAB/seen-$c")" 400
+    same "20-second requests cut off on old $c" "$(jq .held_failed "$LAB/seen-$c")" 0
   done
 }
 
@@ -271,12 +282,12 @@ docker run --rm -v "$LAB/disks:/d" --entrypoint /bin/sh "$NEW_IMAGE" -c \
 
 step "each server refuses the other's image"
 refuses "speaks relay API '2'" ci testnet "deploy $OLD_AS_NEW"
-BEFORE=$(facts)
+BEFORE=$(facts before)
 refuses "speaks relay API '3'" old_server testnet "deploy $NEW_AS_OLD testnet.old.localhost"
-same "old side after the refusals" "$(facts | sha256sum)" "$(sha256sum <<<"$BEFORE")"
+same "old side after the refusals" "$(facts after | sha256sum)" "$(sha256sum <<<"$BEFORE")"
 
 step "first deploy of the new testnet, while old clients are connected"
-BEFORE=$(facts)
+BEFORE=$(facts before)
 watch_old
 ci testnet "secrets server" </dev/null
 ci testnet "deploy $NEW" </dev/null 2>&1 | tail -3
@@ -308,7 +319,9 @@ operator testnet deploy "$NEW" </dev/null 2>&1 | tail -1
 operator testnet rollback 2>&1 | tail -1
 new_works $NEW_TEST tA
 watched
-same "old side after every new deploy" "$(facts | sha256sum)" "$(sha256sum <<<"$BEFORE")"
+for c in testnet mainnet; do diff "$LAB/dump-$c.before" <(vault_data "zafe-relay-relay-$c-1") | cut -c1-200 || true; done
+diff <(echo "$BEFORE") <(facts after) || true
+same "old side after every new deploy" "$(facts after | sha256sum)" "$(sha256sum <<<"$BEFORE")"
 echo "$BEFORE" | cut -c1-150
 
 step "each client on the wrong server"
@@ -317,12 +330,14 @@ o xA $NEW_MAIN init >/dev/null
 n xA $OLD_MAIN init >/dev/null
 refuses "version|update|support" o xA $NEW_MAIN vault create --name Wrong --threshold 2 --members 2
 refuses "version|update|support" n xA $OLD_MAIN vault create --name Wrong --threshold 2 --members 2
-refuses "." o mA $NEW_MAIN restore-relay
+HELD=$(sql zafe-bonsai-mainnet-bonsai-1 'SELECT COUNT(*) FROM mailboxes')
+refuses "version|update|support" o mA $NEW_MAIN --relay-alias "$OLD_MAIN=$NEW_MAIN" restore-relay
+same "vaults on the new server after an old one tried to move in" "$(sql zafe-bonsai-mainnet-bonsai-1 'SELECT COUNT(*) FROM mailboxes')" "$HELD"
 
 step "a backup of each restores"
 docker exec zafe-relay-backup-mainnet-1 /bin/sh /backup.sh once
 OLD_COPY=$(docker exec zafe-relay-backup-mainnet-1 sh -c 'ls -t /backups | head -1')
-WAS=$(sql zafe-relay-relay-mainnet-1 .dump | sha256sum)
+WAS=$(vault_data zafe-relay-relay-mainnet-1 | sha256sum)
 edge stop -t 5 relay-mainnet backup-mainnet litestream-mainnet 2>/dev/null
 edge run --rm --no-deps -T --entrypoint /bin/sh backup-mainnet -c 'rm -f /data/relay.sqlite*' 2>/dev/null
 docker start zafe-relay-relay-mainnet-1 >/dev/null
@@ -333,23 +348,23 @@ edge run --rm --no-deps -T --entrypoint /bin/sh backup-mainnet -c \
   "rm -f /data/relay.sqlite*; gunzip -c /backups/$OLD_COPY >/data/relay.sqlite" 2>/dev/null
 docker start zafe-relay-relay-mainnet-1 zafe-relay-backup-mainnet-1 zafe-relay-litestream-mainnet-1 >/dev/null
 sleep 2
-same "old mainnet after the restore" "$(sql zafe-relay-relay-mainnet-1 .dump | sha256sum)" "$WAS"
+same "old mainnet after the restore" "$(vault_data zafe-relay-relay-mainnet-1 | sha256sum)" "$WAS"
 old_works $OLD_MAIN mA
 
 NEW_COPY=$(operator mainnet backup 2>/dev/null)
-WAS=$(sql zafe-bonsai-mainnet-bonsai-1 .dump | sha256sum)
+WAS=$(vault_data zafe-bonsai-mainnet-bonsai-1 | sha256sum)
 sql zafe-bonsai-mainnet-bonsai-1 'DELETE FROM mailboxes; DELETE FROM members; DELETE FROM log_entries'
 refuses "." n mA $NEW_MAIN payments
 operator mainnet restore "$NEW_COPY" 2>&1 | tail -1
-same "new mainnet after the restore" "$(sql zafe-bonsai-mainnet-bonsai-1 .dump | sha256sum)" "$WAS"
+same "new mainnet after the restore" "$(vault_data zafe-bonsai-mainnet-bonsai-1 | sha256sum)" "$WAS"
 new_works $NEW_MAIN mA
 
 step "the new mainnet comes back from its replica on an empty disk"
 sleep 12
 docker rm -f zafe-bonsai-mainnet-litestream-1 zafe-bonsai-mainnet-bonsai-1 zafe-bonsai-mainnet-restore-1 >/dev/null
-docker exec zafelab-minio ls /data/old /data/new
+for bucket in old new; do in_replica GET $bucket | grep -o '<Key>[^/]*' | sort | uniq -c; done
 docker run --rm -v "$LAB/disks/mainnet/data:/d" --entrypoint /bin/sh "$NEW_IMAGE" -c 'rm -rf /d/* /d/.relay*'
-operator mainnet deploy "$NEW" 0 </dev/null 2>&1 | tail -1
+operator mainnet start 2>&1 | tail -1
 same "vaults on the new mainnet" "$(sql zafe-bonsai-mainnet-bonsai-1 'SELECT COUNT(*) FROM mailboxes')" 1
 new_works $NEW_MAIN mA
 
@@ -398,6 +413,11 @@ old_works $OLD_MAIN mA
 edge start relay-testnet backup-testnet 2>/dev/null
 sleep 2
 old_works $OLD_TEST tA
+operator testnet stop 2>&1 | tail -1
+refuses "." curl -fsS --max-time 5 "$NEW_TEST/health"
+old_works $OLD_TEST tA
+operator testnet start 2>&1 | tail -1
+new_works $NEW_TEST tA
 operator testnet unpublish
 refuses "." curl -fsS --max-time 5 "$NEW_TEST/health"
 old_works $OLD_TEST tA

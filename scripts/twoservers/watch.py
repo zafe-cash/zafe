@@ -8,6 +8,9 @@ import time
 from pathlib import Path
 
 
+UNKNOWN_VERSION = 426
+
+
 def connect(port, name):
     context = ssl.create_default_context()
     context.check_hostname = False
@@ -34,47 +37,59 @@ def response(sock):
 
 def main():
     port, name, stop, out = int(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
-    seen = {"requests": 0, "failed": 0, "connections": 0, "slowest_ms": 0}
+    seen = {"requests": 0, "failed": 0, "idle_closed": 0, "held": 0, "held_failed": 0, "held_answers": [], "slowest_ms": 0}
     ask = f"GET /health HTTP/1.1\r\nHost: {name}\r\n\r\n".encode()
+    slow = f"POST /v1/wait HTTP/1.1\r\nHost: {name}\r\nContent-Length: 20\r\n\r\n".encode()
 
-    held = connect(port, name)
-    held.sendall(
-        f"POST /v1/wait HTTP/1.1\r\nHost: {name}\r\nContent-Length: 20\r\n\r\n".encode() + b"0" * 10
-    )
+    def healthy(sock):
+        sock.sendall(ask)
+        status, body, closing = response(sock)
+        return status == 200 and body == b"ok", closing
 
     def keep_asking():
         sock = None
         while not stop.exists():
             started = time.monotonic()
+            good, closing = False, True
             try:
+                if sock is not None:
+                    try:
+                        good, closing = healthy(sock)
+                    except OSError:
+                        seen["idle_closed"] += 1
+                        sock = None
                 if sock is None:
                     sock = connect(port, name)
-                    seen["connections"] += 1
-                sock.sendall(ask)
-                status, body, closing = response(sock)
-                if status != 200 or body != b"ok":
-                    seen["failed"] += 1
-                if closing:
-                    sock = None
+                    good, closing = healthy(sock)
             except OSError:
-                seen["failed"] += 1
+                good, closing = False, True
+            if closing:
                 sock = None
             seen["requests"] += 1
+            seen["failed"] += not good
             took = int((time.monotonic() - started) * 1000)
             seen["slowest_ms"] = max(seen["slowest_ms"], took)
             time.sleep(0.05)
 
-    asking = threading.Thread(target=keep_asking)
-    asking.start()
-    started = time.monotonic()
-    asking.join()
-    held.settimeout(20)
-    try:
-        held.sendall(b"0" * 10)
-        seen["held_request"] = response(held)[0]
-    except OSError as e:
-        seen["held_request"] = str(e)
-    seen["held_seconds"] = round(time.monotonic() - started)
+    def keep_holding():
+        while not stop.exists():
+            seen["held"] += 1
+            try:
+                sock = connect(port, name)
+                sock.sendall(slow + b"0" * 10)
+                time.sleep(20)
+                sock.sendall(b"0" * 10)
+                status = response(sock)[0]
+                seen["held_answers"].append(status)
+                seen["held_failed"] += status != UNKNOWN_VERSION
+            except OSError:
+                seen["held_failed"] += 1
+
+    threads = [threading.Thread(target=t) for t in (keep_asking, keep_holding)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     out.write_text(json.dumps(seen))
 
 
