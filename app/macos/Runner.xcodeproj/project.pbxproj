@@ -349,6 +349,12 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/../../scripts/sounds/sounds.py",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_approve.wav",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_ready.wav",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_sent.wav",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_received.wav",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_failed.wav",
+				"$(SRCROOT)/../../scripts/sounds/wav/pay_warning.wav",
 			);
 			name = "Payment Sounds";
 			outputFileListPaths = (
@@ -359,6 +365,7 @@
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/sounds/pay_sent.wav",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/sounds/pay_received.wav",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/sounds/pay_failed.wav",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/sounds/pay_warning.wav",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

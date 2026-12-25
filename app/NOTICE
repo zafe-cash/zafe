@@ -33,3 +33,7 @@ All other icons, in assets/icons/patina, are derived from Phosphor Icons
 under the MIT License (assets/icons/licenses/Phosphor-MIT.txt). They were modified for
 Zafe: recoloured into two tones and the outlines thickened
 (scripts/brand/patina_icons.py).
+
+The payment sounds are rendered from ruido 0.2.3 (https://github.com/AnaArsonist/ruido),
+Copyright (c) 2026 ruido contributors, licensed under the MIT License
+(assets/sounds/licenses/ruido-MIT.txt), by scripts/sounds/render.py.

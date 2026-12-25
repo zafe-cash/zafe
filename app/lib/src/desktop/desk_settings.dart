@@ -198,10 +198,10 @@ class _DeskSettings extends ConsumerWidget {
                 ),
               ),
               _DeskRow(
-                label: 'Payment sounds',
+                label: 'Sounds',
                 trailing: DeskSwitch(
                   value: paymentSounds,
-                  label: 'Payment sounds',
+                  label: 'Sounds',
                   onChanged: (_) =>
                       ref.read(paymentSoundsProvider.notifier).toggle(),
                 ),

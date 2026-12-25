@@ -9,6 +9,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../signers/safety_words.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../../core/feedback/payment_feedback.dart';
+import '../../providers/payment_sounds_provider.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/app_column.dart';
@@ -29,7 +31,9 @@ import '../../notifications/notification_primer.dart' show startWatchWithPrimer;
 import 'key_shards_art.dart';
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
+
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
 import '../../core/storage/member_names.dart' show SignerNames;
 import '../../providers/member_names_provider.dart';
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
@@ -186,6 +190,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       if (!mounted) return;
       _poll?.cancel();
       setState(() => _keysReady = true);
+      unawaited(
+        PaymentFeedback.play(
+          PaymentMoment.sent,
+          sound: ref.read(paymentSoundsProvider),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       if (e is ZafeError && e.kind == ZafeErrorKind.verification) {
@@ -274,9 +284,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         children: [
           if (_gone && !sealed) ...[
             _Hint(
-              text: isCreator
-                  ? 'This setup is no longer on the server.'
-                  : 'The creator cancelled this setup. Ask them for a new invite.',
+              text: isCreator ? 'This setup is no longer on the server.' : 'The creator cancelled this setup. Ask them for a new invite.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],

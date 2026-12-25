@@ -85,10 +85,11 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val paymentTaps = mapOf(
         "approve" to longArrayOf(0),
-        "ready" to longArrayOf(0, 120),
-        "sent" to longArrayOf(0, 130, 260),
-        "received" to longArrayOf(0, 110),
-        "failed" to longArrayOf(0, 120),
+        "ready" to longArrayOf(0, 75),
+        "sent" to longArrayOf(0, 75, 150),
+        "received" to longArrayOf(0, 90),
+        "failed" to longArrayOf(0, 90),
+        "warning" to longArrayOf(0, 140),
     )
 
     private fun loadPaymentSounds() {
@@ -111,6 +112,7 @@ class MainActivity : FlutterFragmentActivity() {
             "sent" to R.raw.pay_sent,
             "received" to R.raw.pay_received,
             "failed" to R.raw.pay_failed,
+            "warning" to R.raw.pay_warning,
         ).forEach { (moment, res) -> soundIds[moment] = pool.load(this, res, 1) }
         soundPool = pool
     }

@@ -16,6 +16,7 @@ extension _DeskProposal on _ProposalScreenState {
     final linked = !vault.canSign;
     if (!linked && _isRequest(p, send: send, clock: clock)) {
       final model = _requestModel(p);
+      _soundWarning(model);
       _openAskedCancel(model.canCancel);
       return DeskDocumentPage(
         key: ValueKey('request ${p.id}'),
