@@ -137,7 +137,7 @@ Widget _check() => LinkCheckView(
   vaultName: 'Ops fund',
   rule: '2 of 3 to send',
   words: 'lamp river onion quiz',
-  onMatch: () {},
+  onMatch: () async {},
   onMismatch: () {},
   onBack: () {},
 );

@@ -30,7 +30,7 @@ bool isUnlinkedError(Object? e) =>
     'Open Zafe on your phone.',
   ),
   ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => (
-    'This vault has new members',
+    'This vault changed signers',
     'Open Zafe on your phone.',
   ),
   _ => null,

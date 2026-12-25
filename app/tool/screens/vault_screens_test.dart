@@ -19,6 +19,13 @@ import 'package:zafe/src/features/backup/backup_prompt_screen.dart';
 import 'package:zafe/src/features/backup/export_screen.dart';
 import 'package:zafe/src/features/backup/no_backup_screen.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
+import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/link/link_screens.dart';
+import 'package:zafe/src/features/send/payment_request_screen.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
+import 'package:zafe/src/providers/linked_computers_provider.dart';
+import 'package:zafe/src/rust/api/link.dart' as rust_link;
+import 'package:zafe/src/rust/api/payments.dart' show ScannedPayment;
 import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
@@ -108,7 +115,11 @@ class _Case {
     this.serverClock,
     this.contact,
     this.backups = const {},
+    this.links,
+    this.drafts = const [],
   });
+  final LinkedComputersState? links;
+  final List<rust_link.LinkDraft> drafts;
   final Set<String> backups;
   final rust.ChainClockInfo? serverClock;
   final rust.ContactInfo? contact;
@@ -1866,6 +1877,256 @@ List<_Case> _cases() => [
   ),
 ];
 
+class _Links extends LinkedComputersNotifier {
+  _Links(this.fake);
+  final LinkedComputersState fake;
+  @override
+  LinkedComputersState build() => fake;
+  @override
+  Future<void> refresh({bool force = true}) async {}
+  @override
+  Future<void> unlink(String reader) async => throw relayDownError;
+}
+
+class _Drafts extends LinkDraftsNotifier {
+  _Drafts(this.fake);
+  final List<rust_link.LinkDraft> fake;
+  @override
+  List<rust_link.LinkDraft> build() => fake;
+  @override
+  Future<void> refresh() async {}
+}
+
+class _StillLinkedVault extends FakeVault {
+  _StillLinkedVault() : super(FakeVaultState());
+  @override
+  Future<int> unlinkEveryComputer(
+    String id, {
+    Duration limit = const Duration(seconds: 20),
+  }) async => 1;
+}
+
+class _RemoveVault extends ConsumerWidget {
+  const _RemoveVault();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    body: Center(
+      child: AppButton(
+        onPressed: () => confirmRemoveVault(
+          context,
+          ref,
+          vaultId: vaultId,
+          name: 'Grants',
+          threshold: 2,
+        ),
+        child: const Text('Remove'),
+      ),
+    ),
+  );
+}
+
+Future<void> _askRemove(WidgetTester tester) async {
+  await tester.runAsync(() => LinkRecords.put(vaultId, _record(_reader)));
+  await tester.tap(find.text('Remove'));
+  await settleTaps(tester);
+}
+
+const _reader = 'aa01';
+const _reader2 = 'bb02';
+final _linkedAt = DateTime(2026, 12, 6, 10);
+
+LinkRecord _record(
+  String reader, {
+  rust_link.LinkDevice device = rust_link.LinkDevice.linux,
+}) => LinkRecord(
+  reader: reader,
+  device: device,
+  at: _linkedAt,
+  state: LinkState.linked,
+);
+
+ComputerRow _computer(
+  String reader,
+  String name, {
+  bool unknown = false,
+  bool revoked = false,
+}) => ComputerRow(
+  reader: reader,
+  name: name,
+  linkedDay: _linkedAt,
+  lastSeenDay: relayToday(DateTime.now()),
+  unknown: unknown,
+  revoked: revoked,
+);
+
+LinkedComputersState _computers(
+  List<ComputerRow> rows, {
+  Object? error,
+  bool loaded = true,
+}) => LinkedComputersState(
+  rows: rows,
+  records: [_record(_reader)],
+  loaded: loaded,
+  error: error,
+);
+
+final _mineOnly = _computers([_computer(_reader, 'Linux computer')]);
+
+rust_link.LinkDraft _draftOf(String uri) {
+  final at = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  return rust_link.LinkDraft(
+    readerHex: _reader,
+    cursor: BigInt.one,
+    uri: uri,
+    createdAt: BigInt.from(at - 90),
+    expiresAt: BigInt.from(at + 510),
+  );
+}
+
+Widget _linkView(String view) => switch (view) {
+  'intro' => LinkIntroView(onScan: () {}, onBack: () {}),
+  'waiting' || 'words' => LinkCheckView(
+    vaultId: vaultId,
+    vaultName: 'Grants',
+    rule: '2 of 3 to send',
+    words: view == 'words' ? 'lamp river onion quiz' : null,
+    onMatch: () async {},
+    onMismatch: () {},
+    onBack: () {},
+  ),
+  'expired-code' => LinkFailedView(
+    title: 'Not linked',
+    body: 'That code expired. Scan the new one on your computer.',
+    onScanAgain: () {},
+  ),
+  _ => PaymentRequestView(
+    from: 'From your computer',
+    expired: view == 'draft-expired',
+    problem: view == 'draft-bad' ? 'The address isn\'t valid' : '',
+    payments: [
+      ScannedPayment(
+        address: payee,
+        amountZat: zat(12.5),
+        memo: 'December design work',
+        label: '',
+        message: '',
+      ),
+    ],
+    vaults: [
+      PayFromVault(
+        id: vaultId,
+        name: 'Grants',
+        threshold: 2,
+        members: 3,
+        balanceZat: zat(142.3748),
+        spendableZat: zat(142.3748),
+      ),
+    ],
+    selectedId: vaultId,
+    onSelect: (_) {},
+    confirmed: view == 'draft-checked',
+    onConfirm: () {},
+    onContinue: () {},
+    onDecline: () {},
+  ),
+};
+
+List<_Case> _linkCases() => [
+  for (final v in [
+    'intro',
+    'waiting',
+    'words',
+    'expired-code',
+    'draft',
+    'draft-checked',
+    'draft-expired',
+    'draft-bad',
+  ])
+    _Case('link-$v', '/lk/$v'),
+  _Case('link-list-one', '/linked-computers', links: _mineOnly),
+  _Case(
+    'link-list-two',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader, 'Linux computer'),
+      _computer(_reader2, 'Mac'),
+    ]),
+  ),
+  _Case(
+    'link-list-unknown',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader2, 'Computer', unknown: true),
+      _computer(_reader, 'Linux computer'),
+    ]),
+  ),
+  _Case(
+    'link-list-gone',
+    '/linked-computers',
+    links: _computers([
+      _computer(_reader2, 'Computer', unknown: true, revoked: true),
+      ComputerRow.recorded(_record(_reader), beingTold: true),
+    ]),
+  ),
+  _Case(
+    'link-list-offline',
+    '/linked-computers',
+    links: _computers(const [], loaded: false, error: relayDownError),
+  ),
+  _Case(
+    'link-list-unloaded',
+    '/linked-computers',
+    links: const LinkedComputersState(error: relayDownError),
+  ),
+  _Case(
+    'link-unlink-ask',
+    '/linked-computers',
+    links: _mineOnly,
+    after: (tester) async => tester.tap(find.text('Unlink')),
+  ),
+  _Case(
+    'link-unlink-failed',
+    '/linked-computers',
+    links: _mineOnly,
+    after: (tester) async {
+      await tester.tap(find.text('Unlink'));
+      await settleTaps(tester);
+      await tester.tap(find.text('Unlink').last);
+    },
+  ),
+  _Case(
+    'link-home-draft',
+    '/home',
+    items: [_sent1],
+    links: _mineOnly,
+    drafts: [_draftOf('zcash:$payee?amount=12.5')],
+  ),
+  _Case(
+    'link-home-draft-bad',
+    '/home',
+    items: [_sent1],
+    links: _mineOnly,
+    drafts: [_draftOf('zcash:nothing')],
+  ),
+  _Case(
+    'link-home-unknown',
+    '/home',
+    items: [_sent1],
+    links: _computers([_computer(_reader2, 'Computer', unknown: true)]),
+  ),
+  _Case('link-signers', '/signers', links: _mineOnly),
+  const _Case('link-remove-ask', '/remove-vault', after: _askRemove),
+  _Case(
+    'link-remove-offline',
+    '/remove-vault',
+    vault: _StillLinkedVault.new,
+    after: (tester) async {
+      await _askRemove(tester);
+      await tester.tap(find.textContaining('Remove from'));
+    },
+  ),
+];
+
 Map<String, Widget Function(GoRouterState)> _routes() => {
   '/home': (_) => HomeView(onRefresh: () async {}),
   '/activity': (_) => const ActivityScreen(),
@@ -1900,6 +2161,9 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
   '/join-change': (_) =>
       const JoinVaultScreen(initialInvite: 'zafe-join-v1:abc'),
+  '/linked-computers': (_) => const LinkedComputersScreen(),
+  '/lk/:view': (s) => _linkView(s.pathParameters['view']!),
+  '/remove-vault': (_) => const _RemoveVault(),
   '/receive-real': (_) => const ReceiveScreen(),
   '/settings': (_) => const SettingsScreen(),
   '/signers': (_) => const Scaffold(body: SignersScreen()),
@@ -1967,7 +2231,7 @@ void main() {
       ('640x360_2x', const Size(640, 360), 2, 1, AppThemeData.dark),
       ('800x1280', const Size(800, 1280), 1, 1, AppThemeData.dark),
     ];
-    for (final c in _cases()) {
+    for (final c in [..._cases(), ..._linkCases()]) {
       if (only != null && !only.split(',').any(c.name.contains)) continue;
       for (final (tag, size, scale, ratio, theme) in variants) {
         if (tags != null && !tags.contains(tag)) continue;
@@ -2064,6 +2328,10 @@ void main() {
             (_, _) => const AsyncData('t3XyVaultAddr9QmZkLw4TnB7cRf2HsD8pEu'),
           ),
           policyActionsProvider.overrideWith((Ref ref) => _Policy()),
+          if (c.links case final links?)
+            linkedComputersProvider.overrideWith(() => _Links(links)),
+          if (c.drafts.isNotEmpty)
+            linkDraftsProvider.overrideWith(() => _Drafts(c.drafts)),
         ];
         await tester.pumpWidget(
           ProviderScope(

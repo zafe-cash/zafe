@@ -11,6 +11,7 @@ import '../../core/storage/zafe_secure_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_menu.dart';
+import '../link/link_records.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/vault_names_provider.dart';
@@ -113,6 +114,10 @@ Future<void> confirmRemoveVault(
   bool old = false,
   String? body,
 }) async {
+  final computers = linked || old
+      ? 0
+      : (await LinkRecords.read(vaultId)).where((r) => r.linked).length;
+  if (!context.mounted) return;
   final remove = await showAppConfirm(
     context,
     title: linked ? 'Remove $name from $thisDevice?' : 'Remove "$name"?',
@@ -123,7 +128,12 @@ Future<void> confirmRemoveVault(
             : threshold == null
             ? '$thisDeviceTitle leaves the setup.'
             : 'This deletes your key from $thisDevice. If fewer than '
-                  '$threshold signers keep theirs, the funds are lost for good.'),
+                  '$threshold signers keep theirs, the funds are lost for good.'
+                  '${switch (computers) {
+                    0 => '',
+                    1 => ' It also unlinks your computer.',
+                    _ => ' It also unlinks your $computers computers.',
+                  }}'),
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );
@@ -137,9 +147,38 @@ Future<void> confirmRemoveVault(
     return;
   }
   final vaults = ref.read(vaultProvider.notifier);
+  if (computers > 0) {
+    if (!context.mounted) return;
+    final left = await showAppWait(
+      context,
+      computers == 1
+          ? 'Unlinking your computer...'
+          : 'Unlinking your computers...',
+      vaults.unlinkEveryComputer(vaultId),
+    );
+    if (!context.mounted) return;
+    if (left > 0) {
+      final (them, they) = left == 1
+          ? ('it', 'it keeps')
+          : ('them', 'they keep');
+      final anyway = await showAppConfirm(
+        context,
+        title: left == 1
+            ? 'Your computer is still linked'
+            : 'Your computers are still linked',
+        body:
+            'Zafe couldn\'t unlink $them. If you remove the vault now, '
+            '$they seeing it until you remove it there too. '
+            'Or keep the vault and try again later.',
+        confirmLabel: 'Remove anyway',
+        cancelLabel: 'Keep it',
+      );
+      if (!anyway) return;
+    }
+  }
   old
       ? await vaults.removeOldVault(vaultId)
-      : await vaults.removeVault(vaultId);
+      : await vaults.removeVault(vaultId, leaveComputers: computers > 0);
   if (!context.mounted) return;
   context.go(ref.read(vaultProvider).landing);
 }

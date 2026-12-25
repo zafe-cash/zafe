@@ -462,10 +462,10 @@ and trim it to the vault row and the one sentence.
 | Screen | Copy |
 |---|---|
 | Signers button | `Link a computer`; once linked `Linked computer` |
-| Intro (title **Link a computer**) | `Sees the vault` / `Balance, payments and history on a bigger screen.` · `Drafts payments` / `You read and approve them on this phone.` · `Never signs` / `Your key share stays on this phone.` / [Scan its code] |
+| Intro (title **Link a computer**) | `Sees the vault` / `The balance, every payment and who signs, on a bigger screen.` · `Drafts payments` / `You check and propose them on this phone.` · `Never signs` / `Your key stays on this phone.` / [Scan its code] |
 | Unlock reason | `Link a computer to Ops fund` |
 | Scanner | `Scan the code on your computer` |
-| Check screen (title **Link this computer?**) | Vault row: `Ops fund` / `2 of 3 to send`. Words card: `lamp river onion quiz` / `Your computer shows four words.` Below: `It will see every payment, past and future. Unlinking can't take that back.` / [They match] [They don't match] |
+| Check screen (title **Link this computer?**) | Vault row: `Ops fund` / `2 of 3 to send`. Words card: `lamp river onion quiz` / `Compare them with your computer's screen. Link only a computer in front of you.` Below: `Until you unlink it, it sees the balance, every payment and the signers' names. What it has seen stays on it.` / [I compared them. They match.] [They don't match] |
 | They don't match | **Not linked** / `Someone else may have seen the code. Show a new one on the computer and scan again.` |
 | Code older than 2 minutes | `That code expired. Scan the new one on your computer.` |
 | Not a link code | `That isn't a link code. Scan the one Zafe shows on your computer.` |

@@ -346,7 +346,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
   card that opens Payment request; never acked, proposed or approved in the background
   (only Discard or a proposal clears one). A scanned request with an amount opens Payment
-  request too. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
+  request too. **Removing a vault** unlinks its computers first (`unlinkEveryComputer`) and asks again when one
+  stays linked: never remove silently past that. The words button says what was done (`kComparedAndMatch`) and
+  waits until the words were on screen. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
   unknown or lost mailbox is `NotLinkedHere` (keep everything); `Moved` is `LinkedVaultMoved`.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through

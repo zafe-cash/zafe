@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_paths.dart';
+import '../core/storage/zafe_secure_store.dart';
 import '../features/link/link_records.dart';
 import '../notifications/notices.dart' show computerFacts, draftFacts;
 import '../notifications/seen.dart';
@@ -22,21 +23,40 @@ class ComputerRow {
     required this.lastSeenDay,
     required this.unknown,
     this.revoked = false,
+    this.beingTold = false,
   });
+
+  ComputerRow.recorded(LinkRecord record, {this.beingTold = false})
+    : reader = record.reader,
+      name = computerName(record.device),
+      linkedDay = record.at,
+      lastSeenDay = null,
+      unknown = false,
+      revoked = false;
 
   final String reader;
   final String name;
   final DateTime linkedDay;
-  final int lastSeenDay;
+  final int? lastSeenDay;
   final bool unknown;
 
   final bool revoked;
 
-  String detail(DateTime now) => revoked
-      ? 'Unlinked · not linked from this phone'
-      : unknown
-      ? 'Not linked from this phone · ${seenLabel(lastSeenDay, now)}'
-      : 'Linked ${shortDay(linkedDay)} · ${seenLabel(lastSeenDay, now)}';
+  final bool beingTold;
+
+  String detail(DateTime now) {
+    final seen = switch (lastSeenDay) {
+      final day? => ' · ${seenLabel(day, now)}',
+      null => '',
+    };
+    return revoked
+        ? 'Unlinked · not linked from this phone'
+        : unknown
+        ? 'Not linked from this phone$seen'
+        : beingTold
+        ? 'Linked ${shortDay(linkedDay)} · not told yet that the vault changed'
+        : 'Linked ${shortDay(linkedDay)}$seen';
+  }
 }
 
 class LinkedComputersState {
@@ -64,8 +84,16 @@ class LinkedComputersState {
       if (r.linked) r.reader,
   ];
 
-  bool get anyLinked =>
-      rows.any((r) => !r.revoked) || (!loaded && records.any((r) => r.linked));
+  List<ComputerRow> get shown => loaded
+      ? rows
+      : [
+          for (final r in records)
+            if (r.linked) ComputerRow.recorded(r),
+        ];
+
+  int get linkedCount => shown.where((r) => !r.revoked).length;
+
+  bool get anyLinked => linkedCount > 0;
 }
 
 class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
@@ -183,6 +211,15 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
           ),
         );
       }
+      final listedReaders = {for (final c in listed) c.readerHex};
+      if (await ZafeSecureStore.instance.readMovedFrom(id) != null) {
+        rows.addAll([
+          for (final r in records)
+            if (r.linked && !listedReaders.contains(r.reader))
+              ComputerRow.recorded(r, beingTold: true),
+        ]);
+      }
+      if (isOver()) return;
       unawaited(
         ref
             .read(vaultProvider.notifier)

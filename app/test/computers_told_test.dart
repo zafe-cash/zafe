@@ -62,7 +62,27 @@ class _Api implements RustLibApi {
     required List<int> seeds,
     required List<int> material,
     required String readerHex,
-  }) async => unlinked.add((material.first, readerHex));
+  }) async {
+    if (offline) throw offlineError;
+    unlinked.add((material.first, readerHex));
+  }
+
+  var offline = false;
+  final listed = <String>[];
+
+  @override
+  Future<List<rust_link.LinkedComputer>> crateApiLinkLinkedComputers({
+    required List<int> seeds,
+    required List<int> material,
+  }) async => [
+    for (final reader in listed)
+      rust_link.LinkedComputer(
+        readerHex: reader,
+        grantedDay: 1,
+        lastSeenDay: 1,
+        revoked: false,
+      ),
+  ];
 
   @override
   VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
@@ -102,6 +122,8 @@ void main() {
       ..kept.clear()
       ..unlinked.clear()
       ..tells.clear()
+      ..listed.clear()
+      ..offline = false
       ..movedFromWasKeptFirst = false;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -151,6 +173,43 @@ void main() {
     api.tells[2].complete(1);
     await pumpEventQueue();
     expect(await store.readMovedFrom(vaultId), isNull);
+  });
+
+  Future<void> link(String reader) => LinkRecords.put(
+    vaultId,
+    LinkRecord(
+      reader: reader,
+      device: rust_link.LinkDevice.linux,
+      at: DateTime(2026, 12, 24),
+      state: LinkState.linked,
+    ),
+  );
+
+  test('offline, the computers stay on the list as still linked', () async {
+    final vaults = await open();
+    await link('aa');
+    api.offline = true;
+    expect(await vaults.unlinkEveryComputer(vaultId), 1);
+    expect(await LinkRecords.read(vaultId), hasLength(1));
+    api.offline = false;
+    expect(await vaults.unlinkEveryComputer(vaultId), 0);
+    expect(await LinkRecords.read(vaultId), isEmpty);
+  });
+
+  test('a computer this phone doesn\'t know is unlinked too', () async {
+    final vaults = await open();
+    await link('aa');
+    api.listed.add('cc');
+    expect(await vaults.unlinkEveryComputer(vaultId), 0);
+    expect(api.unlinked, [(1, 'aa'), (1, 'cc')]);
+  });
+
+  test('removing anyway doesn\'t wait for the server again', () async {
+    final vaults = await open();
+    await link('aa');
+    await vaults.removeVault(vaultId, leaveComputers: true);
+    expect(api.unlinked, isEmpty);
+    expect(await store.readAll(), isEmpty);
   });
 
   test('removing a vault unlinks the computers linked from here', () async {

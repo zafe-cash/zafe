@@ -358,14 +358,52 @@ class VaultNotifier extends Notifier<VaultState> {
     }
   }
 
-  Future<void> _unlinkComputers(String id) async {
-    for (final record in await LinkRecords.read(id)) {
-      try {
-        await unlinkComputer(id, record.reader);
-      } catch (e) {
-        debugPrint('unlinking a computer failed: ${describeError(e)}');
+  Future<int> unlinkEveryComputer(
+    String id, {
+    Duration limit = const Duration(seconds: 20),
+  }) async {
+    var isOver = false;
+    Future<void> unknownOnes() async {
+      final vault = state.vaults.where((v) => v.id == id).firstOrNull;
+      final seeds = vault?.identity;
+      final material = vault?.material;
+      if (seeds == null || material == null) return;
+      final listed = await link_api.linkedComputers(
+        seeds: seeds,
+        material: material,
+      );
+      for (final computer in listed) {
+        if (isOver) return;
+        if (!computer.revoked) await unlinkComputer(id, computer.readerHex);
       }
     }
+
+    Future<void> each() async {
+      for (final record in await LinkRecords.read(id)) {
+        if (isOver) return;
+        try {
+          await unlinkComputer(id, record.reader);
+          if (isOver) return;
+          await LinkRecords.drop(id, record.reader);
+        } catch (e) {
+          debugPrint('unlinking a computer failed: ${describeError(e)}');
+        }
+      }
+      if (isOver) return;
+      try {
+        await unknownOnes();
+      } catch (e) {
+        debugPrint('unlinking an unknown computer: ${describeError(e)}');
+      }
+    }
+
+    try {
+      await each().timeout(limit);
+    } on TimeoutException {
+      isOver = true;
+      debugPrint('unlinking the computers took too long');
+    }
+    return (await LinkRecords.read(id)).where((r) => r.linked).length;
   }
 
   Future<void> replaceView(String id, List<int> view) async {
@@ -651,7 +689,7 @@ class VaultNotifier extends Notifier<VaultState> {
     await _afterRemoval(id);
   }
 
-  Future<void> removeVault(String id) async {
+  Future<void> removeVault(String id, {bool leaveComputers = false}) async {
     if (state.vaults.any((v) => v.id == id && v.old != null)) return;
     final linkedVault = state.vaults
         .where((v) => v.id == id && v.linked)
@@ -674,11 +712,7 @@ class VaultNotifier extends Notifier<VaultState> {
         debugPrint('forgetting the linked vault failed: ${describeError(e)}');
       }
     }
-    try {
-      await _unlinkComputers(id).timeout(const Duration(seconds: 20));
-    } on TimeoutException {
-      debugPrint('some computers are still linked to the removed vault');
-    }
+    if (!leaveComputers) await unlinkEveryComputer(id);
     await forgetNotices(id);
     await JoinWords.write(id, null);
     await _store.remove(id);

@@ -128,7 +128,7 @@ follows again.
   that mailbox then still answers the computer if it comes back. The computer can unlink itself, in every
   mailbox its server lists for it and in those it followed from. 90 days unseen ends a grant.
 - Removing the vault from the phone first unlinks the computers linked from that phone. Without a
-  connection they stay linked and read on.
+  connection they stay linked and read on: the phone says so and asks again before it removes the vault.
 - Unlink doesn't change the log key: a computer that kept it can read what a server hands it until the
   next change of members.
 - A link left open (the app closed before the words) ends at the next launch, also when the vault changed

@@ -466,6 +466,41 @@ class FakeApi implements RustLibApi {
   );
 
   @override
+  payments_api.ScannedRequest crateApiPaymentsParsePaymentRequest({
+    required String networkName,
+    required String text,
+  }) => text.contains('u1')
+      ? payments_api.ScannedRequest(
+          payments: [
+            payments_api.ScannedPayment(
+              address: text.split(':').last.split('?').first,
+              amountZat: zat(num.parse(text.split('amount=').last)),
+              memo: '',
+              label: '',
+              message: '',
+            ),
+          ],
+          problem: '',
+        )
+      : const payments_api.ScannedRequest(
+          payments: [],
+          problem: 'The address isn\'t valid',
+        );
+
+  static final keptLinks = <String, String>{};
+
+  @override
+  Future<String?> crateApiDesktopStoreDesktopStoreRead({
+    required String key,
+  }) async => keptLinks[key];
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreWrite({
+    required String key,
+    required String value,
+  }) async => keptLinks[key] = value;
+
+  @override
   bool crateApiLinkIsLinkCode({required String text}) => false;
 
   @override

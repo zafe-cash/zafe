@@ -108,8 +108,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       desktop app with a phone, screens for a member change, the height check and silence on the computer, and the
       user docs page `/docs/phone-and-computer`
       (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
-- [ ] A computer whose server died before the phone told it of a move isn't in the phone's list, and the phone
-      tries to tell it at each refresh. Show it as unreachable, with Unlink.
+- [x] A computer the phone couldn't tell of a change stays in its list ("not told yet that the vault changed"), with
+      Unlink. The phone's linking screens reviewed for the new vaults (2026-12-25): Unlink is a word on the row, an
+      unlink says it failed, a list that couldn't load says so, removing a vault says which computers stay linked.
 - [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
       ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
 - [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desk_unlinked.dart';
 import 'package:zafe/src/features/link/link_records.dart';
@@ -72,7 +73,7 @@ void main() {
         ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
     final changed = error(ZafeErrorKind.linkedVaultChanged);
     expect(linkWait(changed), (
-      'This vault has new members',
+      'This vault changed signers',
       'Open Zafe on your phone.',
     ));
     expect(canFollow(changed), isTrue);
@@ -269,7 +270,7 @@ void main() {
     expect(draft.expired(DateTime(2026, 12, 8, 14, 12)), isTrue);
   });
 
-  testWidgets('They match waits for the words; the list confirms unlink', (
+  testWidgets('The match button waits for the words; the list confirms unlink', (
     tester,
   ) async {
     var matched = false;
@@ -280,12 +281,12 @@ void main() {
           vaultName: 'Ops fund',
           rule: '2 of 3 to send',
           words: null,
-          onMatch: () => matched = true,
+          onMatch: () async => matched = true,
           onMismatch: () {},
         ),
       ),
     );
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kComparedAndMatch));
     expect(matched, isFalse, reason: 'no words yet, nothing to confirm');
     String? unlinked;
     await tester.pumpWidget(

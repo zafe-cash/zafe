@@ -178,11 +178,13 @@ class SignersScreen extends ConsumerWidget {
                       variant: AppButtonVariant.secondary,
                       leading: const AppIcon(AppIcons.monitor, size: 20),
                       onPressed: () => context.push('/linked-computers'),
-                      child: Text(
-                        ref.watch(linkedComputersProvider).anyLinked
-                            ? 'Linked computer'
-                            : 'Link a computer',
-                      ),
+                      child: Text(switch (ref
+                          .watch(linkedComputersProvider)
+                          .linkedCount) {
+                        0 => 'Link a computer',
+                        1 => 'Linked computer',
+                        _ => 'Linked computers',
+                      }),
                     ),
                   ],
                 ],
