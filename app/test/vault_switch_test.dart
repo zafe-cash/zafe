@@ -591,10 +591,10 @@ void main() {
       await VaultSummaries.write(vaultId, backedUp: true);
       await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [3]);
       await c.read(proposalsProvider.notifier).refreshFresh();
-      await until(c, about(3));
+      await settled(() => api.attested.length == 1);
       expect(api.attested, [3]);
       await c.read(proposalsProvider.notifier).refresh();
-      await until(c, about(3));
+      await settled(() => api.attested.length == 2);
       expect(api.attested, [3, 3]);
     },
   );
