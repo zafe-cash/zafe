@@ -7,7 +7,7 @@ pub const UPDATE_HELPER: &str = "zafe-install-update.exe";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Elevated {
-    Started,
+    Finished,
     Declined,
 }
 
@@ -38,13 +38,19 @@ pub fn quote_windows_arg(arg: &str) -> String {
 }
 
 #[cfg(windows)]
-pub fn start(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
+const HELPER_WAIT_MS: u32 = 5 * 60 * 1000;
+
+#[cfg(windows)]
+pub fn run(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
     use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::{
-        Foundation::{GetLastError, ERROR_CANCELLED},
+        Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED, WAIT_OBJECT_0},
+        System::Threading::{GetExitCodeProcess, WaitForSingleObject},
         UI::{
-            Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+            Shell::{
+                ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+            },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     };
@@ -63,7 +69,7 @@ pub fn start(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
     let params = wide(OsStr::new(&params));
     let info = &mut SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
         lpVerb: verb.as_ptr(),
         lpFile: file.as_ptr(),
         lpParameters: params.as_ptr(),
@@ -78,11 +84,22 @@ pub fn start(program: &Path, args: &[&OsStr]) -> Result<Elevated, String> {
             Err(format!("ShellExecuteEx failed ({error})"))
         };
     }
-    Ok(Elevated::Started)
+    if info.hProcess.is_null() {
+        return Err("the elevated program gave no process to wait for".into());
+    }
+    let mut code = u32::MAX;
+    let ended = unsafe { WaitForSingleObject(info.hProcess, HELPER_WAIT_MS) } == WAIT_OBJECT_0
+        && unsafe { GetExitCodeProcess(info.hProcess, &mut code) } != 0;
+    unsafe { CloseHandle(info.hProcess) };
+    match (ended, code) {
+        (true, 0) => Ok(Elevated::Finished),
+        (true, code) => Err(format!("the elevated program stopped ({code})")),
+        (false, _) => Err("the elevated program didn't finish in time".into()),
+    }
 }
 
 #[cfg(not(windows))]
-pub fn start(_program: &Path, _args: &[&OsStr]) -> Result<Elevated, String> {
+pub fn run(_program: &Path, _args: &[&OsStr]) -> Result<Elevated, String> {
     Err("no elevated start on this platform".into())
 }
 
