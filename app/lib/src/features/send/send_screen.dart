@@ -147,6 +147,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   @override
   void dispose() {
+    _reviewScroll.dispose();
     _quoteSoon?.cancel();
     _cancelSoon?.cancel();
     _address.dispose();
@@ -400,8 +401,27 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       if (!hasChanged && e.blockingPayment == null) rethrow;
       _quoteFor = null;
       if (isDesktopPlatform) rethrow;
-      if (mounted) setState(() => _shownBefore = hasChanged ? shown : null);
+      if (mounted) {
+        setState(() => _shownBefore = hasChanged ? shown : null);
+        if (hasChanged) unawaited(_showWhatChanged(payments));
+      }
       throw const ActionCancelled();
+    }
+  }
+
+  final _reviewScroll = ScrollController();
+
+  Future<void> _showWhatChanged(List<rust.PaymentInput> payments) async {
+    try {
+      await _quoteOf(payments);
+    } catch (_) {
+      return;
+    }
+    for (var i = 0; i < 2; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_reviewScroll.hasClients) return;
+      final end = _reviewScroll.position.maxScrollExtent;
+      if (_reviewScroll.offset < end) _reviewScroll.jumpTo(end);
     }
   }
 
@@ -1004,6 +1024,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           children: [
             Expanded(
               child: ListView(
+                controller: _reviewScroll,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 children: [
                   PaymentHero(

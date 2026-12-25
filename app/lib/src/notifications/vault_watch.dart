@@ -584,8 +584,15 @@ Future<void> _checkVault(
           lightwalletdUrl: lightwalletdUrl,
         );
     List<rust.ReceivedInfo>? received;
+    int? seatSince;
     try {
       if (isSigner) {
+        if (isJoiner) {
+          seatSince = await rust.seatSinceHeight(
+            source: source,
+            lightwalletdUrl: lightwalletdUrl,
+          );
+        }
         received = await rust.receivedPayments(
           source: source,
           lightwalletdUrl: lightwalletdUrl,
@@ -599,17 +606,6 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
-    int? seatSince;
-    try {
-      if (isJoiner) {
-        seatSince = await rust.seatSinceHeight(
-          source: source,
-          lightwalletdUrl: lightwalletdUrl,
-        );
-      }
-    } catch (e) {
-      debugPrint('seat start read failed: ${describeError(e)}');
-    }
     final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
     if (log.updatedMaterial case final updated?) {
       await ZafeSecureStore.instance.writeMaterial(v.id, updated);

@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/features/home/server_trust.dart';
+import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/theme/material_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
@@ -786,6 +789,35 @@ List<_Case> _cases() => [
     'review-waits',
     '/send?amount=80&memo=Q1 grants',
     quote: quoteOf(sendsAt: heightAt(goesOut), approveBy: heightAt(approveBy)),
+  ),
+  _Case(
+    'review-changed',
+    '/send?amount=80&memo=Q1 grants',
+    quote: quoteOf(),
+    after: (t) async {
+      final proposals =
+          ProviderScope.containerOf(
+                t.element(find.byType(SendScreen)),
+              ).read(proposalsProvider.notifier)
+              as RecordingProposals;
+      proposals
+        ..nextQuote = quoteOf(
+          sendsAt: heightAt(goesOut),
+          approveBy: heightAt(approveBy),
+        )
+        ..refusePropose = const ZafeError(
+          kind: ZafeErrorKind.quoteChanged,
+          message: '',
+          endpoint: ZafeEndpoint.none,
+        );
+      final button = find.text('Propose and approve');
+      await t.scrollUntilVisible(
+        button,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tap(button);
+    },
   ),
   _Case(
     'review-pair',
@@ -1897,6 +1929,11 @@ void main() {
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),
+          serverToCheckWithProvider.overrideWithValue(
+            kMainnetLightwalletdPresets.firstWhere(
+              (p) => p.operator == 'Fastz',
+            ),
+          ),
           ...changeOverrides(
             changes: c.changes,
             late: c.late,
