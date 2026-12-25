@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +70,16 @@ Future<bool> tabTo(WidgetTester tester, String label) async {
 }
 
 void main() {
-  setUpAll(mockBridge);
+  final support = Directory.systemTemp.createTempSync('zafe-desk-members');
+  setUpAll(() {
+    mockBridge();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => support.path,
+        );
+  });
+  tearDownAll(() => support.deleteSync(recursive: true));
 
   desk('money that gets stuck is seen before the change is approved', (
     tester,
@@ -161,7 +172,7 @@ void main() {
     final stored = {for (final k in kept.getKeys()) k: kept.get(k)!};
     await tester.pumpWidget(const SizedBox.shrink());
     final again = signersWith(changes: [changeWords], calls: calls);
-    SharedPreferences.setMockInitialValues(stored);
+    keptPreferences(stored);
     await pumpDesk(tester, overrides: again, path: _change);
     expect(find.textContaining('didn\'t match'), findsWidgets);
     await pumpDesk(tester, overrides: again, path: _words);
@@ -253,10 +264,14 @@ void main() {
     await press(tester, 'Rename');
     await tester.enterText(find.byType(EditableText), 'Ravi P');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settleDesk(tester);
-    await settleDesk(tester);
-    await settleDesk(tester);
+    for (var i = 0; i < 30; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Name this signer'), findsNothing);
+    expect(find.text('Ravi P'), findsOneWidget);
   });
 
   desk('a linked computer sees every change and can decide none', (
@@ -341,7 +356,7 @@ void main() {
     );
     final id = FakeVaultState().activeId!;
     final first = busy();
-    SharedPreferences.setMockInitialValues({
+    keptPreferences({
       lastLookKey(id): DateTime(2026, 12, 16, 18, 30).toIso8601String(),
     });
     await pumpDesk(tester, overrides: first, path: '/activity');
