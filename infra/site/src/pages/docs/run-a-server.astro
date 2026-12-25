@@ -116,7 +116,7 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     <li>You see what any server sees: who talks to which vault, when, and from which IP address. The Caddy setup keeps no access log; keep it that way.</li>
     <li>Run one instance per database file. Never two containers on the same data, and no scaling out.</li>
     <li>Want it in the app’s server list? Open a pull request adding it to <a href={`${repo}/blob/main/app/lib/src/core/config/relay_presets.dart`}><code>relay_presets.dart</code></a>, with your name as its operator.</li>
-    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites and <code>ZAFE_RELAY_NAMES</code> to the address members enter. The Compose file sets the address from <code>.env</code>.</li>
+    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites and <code>ZAFE_RELAY_NAMES</code> to the address members enter. The Compose file sets the address from <code>.env</code> and the header to <code>x-forwarded-for</code>, which Caddy overwrites; for another header, change it in <code>compose.yml</code>.</li>
     <li>Changing the domain? Existing vaults keep the old address. Keep both in <code>RELAY_TESTNET_DOMAIN</code>, as <code>relay.example.org, old.example.org</code>, or move the vaults.</li>
   </ul>
 
