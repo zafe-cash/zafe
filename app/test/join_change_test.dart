@@ -93,6 +93,13 @@ void main() {
     expect(shown, contains('regular fancy about business'));
     expect(shown, contains('ocean timber lamp verify'));
     expect(shown, contains(shortKey(ravi)));
+    expect(
+      shown,
+      contains(
+        'Call the person who sent you the invite. They read their code, ${shortKey(maya)}, then you read these words.',
+      ),
+    );
+    expect(shown, contains('ask for the code on their screen'));
     await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
     expect(calls, ['confirm regular fancy about business']);

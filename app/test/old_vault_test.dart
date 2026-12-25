@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/features/onboarding/setup_words.dart' show kGetBackIn;
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/app.dart';
 import 'package:zafe/src/core/security/app_lock.dart';
@@ -263,7 +264,7 @@ void main() {
     expect(find.text(kOldInviteMessage), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);
-    await tapText(t, 'I\'m already in a vault');
+    await tapText(t, kGetBackIn);
     final text = 'zafe-backup-v1:$oldBackupText';
     await t.enterText(find.byType(EditableText).first, text);
     await settle(t);

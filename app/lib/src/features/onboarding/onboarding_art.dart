@@ -13,15 +13,26 @@ String _asset(BuildContext context, String name) {
 
 const kHeroArtKey = ValueKey('hero-art');
 
+const kHeroShare = 0.66;
+
 class OnboardingHero extends StatelessWidget {
-  const OnboardingHero(this.name, {super.key, this.art});
+  const OnboardingHero(
+    this.name, {
+    super.key,
+    this.art,
+    this.share = kHeroShare,
+    this.fadeFrom = 0.4,
+  });
+
+  final double share;
+  final double fadeFrom;
 
   final String name;
 
   final Widget? art;
 
-  static Size sizeIn(Size window) {
-    final height = math.min(window.width * 1240 / 1080, window.height * 0.66);
+  static Size sizeIn(Size window, {double share = kHeroShare}) {
+    final height = math.min(window.width * 1240 / 1080, window.height * share);
     return Size(height * 1080 / 1240, height);
   }
 
@@ -29,7 +40,7 @@ class OnboardingHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final window = context.colors.background.window;
     final screen = MediaQuery.sizeOf(context);
-    final size = sizeIn(screen);
+    final size = sizeIn(screen, share: share);
     Widget fade(LinearGradient gradient) => Positioned.fill(
       child: IgnorePointer(
         child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
@@ -62,7 +73,7 @@ class OnboardingHero extends StatelessWidget {
                     LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0, 0.1, 0.4, 0.74],
+                      stops: [0, 0.1, fadeFrom, fadeFrom + 0.34],
                       colors: [
                         window.withValues(alpha: 0.85),
                         window.withValues(alpha: 0),

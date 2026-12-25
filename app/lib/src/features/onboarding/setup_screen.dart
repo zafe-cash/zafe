@@ -14,6 +14,7 @@ import '../../core/formatting/member_label.dart';
 import '../../core/layout/app_column.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/copy_button.dart';
+import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_confirm.dart';
@@ -245,6 +246,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             label: kAllReadAndMatch(info.members),
             icon: AppIcons.check,
             errorFallback: 'Couldn\'t start. Try again.',
+            afterSeen: true,
             onPressed: _confirm,
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -267,6 +269,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         title: info.name,
         showBack: false,
         pinAtLargeText: namesBelow,
+        commits: namesBelow,
         bottom: bottom,
         children: [
           if (_gone && !sealed) ...[
@@ -287,10 +290,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             const SizedBox(height: AppSpacing.md),
           ],
           if (namesBelow) ...[
-            SetupSafetyWordsCard(
-              words: words,
-              waiting: 0,
-              note: '${readTogether(info.members)} $kNotInThatChat',
+            MustSee(
+              what: words,
+              child: SetupSafetyWordsCard(
+                words: words,
+                waiting: 0,
+                lead: kReadOnACall,
+                note: '$kSomeoneMissing $kNotInThatChat',
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -561,7 +568,10 @@ class SetupSafetyWordsCard extends StatelessWidget {
     this.note =
         'Read them to each other on a call or in person. $kNotInThatChat If anyone sees different words, stop.',
     this.waitingText,
+    this.lead,
   });
+
+  final String? lead;
 
   final String? waitingText;
 
@@ -616,6 +626,16 @@ class SetupSafetyWordsCard extends StatelessWidget {
               style: muted,
             ),
           ] else ...[
+            if (lead case final text?) ...[
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: AppTypography.labelLarge.copyWith(
+                  color: colors.text.darkCard,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s),
+            ],
             Wrap(
               alignment: WrapAlignment.center,
               spacing: AppSpacing.md,

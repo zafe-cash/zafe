@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/layout/app_column.dart';
+import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../home/home_screen.dart' show AppNoticeCards;
 import '../../core/widgets/app_button.dart';
@@ -18,6 +19,9 @@ import 'setup_words.dart';
 import 'welcome_art.dart';
 import '../../core/widgets/line_icon.dart';
 import '../../core/security/desktop_secrets.dart';
+
+const _kShort = 700.0;
+const _kSmallArt = 0.36;
 
 final _doorTaps = ValueNotifier<int>(0);
 
@@ -44,6 +48,7 @@ class WelcomeScreen extends ConsumerWidget {
       );
     }
 
+    final isLarge = ZafeScreen.largeText(context);
     Widget content({double top = 0, required bool centred}) => Padding(
       padding: EdgeInsets.fromLTRB(16, centred ? 12 : 0, 16, 12),
       child: Column(
@@ -66,8 +71,10 @@ class WelcomeScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md)
           else
             const Spacer(),
-          const _InfoCard(),
-          const SizedBox(height: AppSpacing.md),
+          if (!isLarge) ...[
+            const _InfoCard(),
+            const SizedBox(height: AppSpacing.md),
+          ],
           const AppNoticeCards(),
           AppButton(
             expand: true,
@@ -90,6 +97,10 @@ class WelcomeScreen extends ConsumerWidget {
             onPressed: () => context.push('/restore'),
             child: const Text(kGetBackIn),
           ),
+          if (isLarge) ...[
+            const SizedBox(height: AppSpacing.md),
+            const _InfoCard(),
+          ],
           if (centred) const Spacer(),
         ],
       ),
@@ -108,6 +119,10 @@ class WelcomeScreen extends ConsumerWidget {
         );
 
     final art = WelcomeArt(replay: _doorTaps);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final share = isLarge || MediaQuery.sizeOf(context).height < _kShort
+        ? _kSmallArt
+        : kHeroShare;
     Widget stacked(Size size) => SafeArea(
       top: false,
       left: false,
@@ -117,17 +132,22 @@ class WelcomeScreen extends ConsumerWidget {
         (inset) => Stack(
           fit: StackFit.expand,
           children: [
-            OnboardingHero('welcome_vault', art: art),
+            OnboardingHero(
+              'welcome_vault',
+              art: art,
+              share: share,
+              fadeFrom: isLight ? 0.24 : 0.4,
+            ),
             SafeArea(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 child: content(
-                  top: OnboardingHero.sizeIn(size).height * 0.5,
+                  top: OnboardingHero.sizeIn(size, share: share).height * 0.5,
                   centred: isLargeWindow(context),
                 ),
               ),
             ),
-            WelcomeDoorTap(onTap: () => _doorTaps.value++),
+            WelcomeDoorTap(share: share, onTap: () => _doorTaps.value++),
           ],
         ),
       ),

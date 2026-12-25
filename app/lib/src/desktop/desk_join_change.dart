@@ -56,12 +56,12 @@ extension _DeskJoin on _JoinChangeState {
             const SizedBox(height: 10),
             Text(
               differs
-                  ? differJoining(shortKey(info.proposer))
+                  ? kDifferJoining
                   : asks
                   ? readTheseTo(info.proposer)
                   : confirmed
-                  ? inviterConfirms(info.proposer)
-                  : wordsShowOnce(info.proposer),
+                  ? kInviterConfirms
+                  : kWordsShowOnce,
               style: DesktopType.lede.copyWith(color: d.inkSecondary),
             ),
             if (_over.isNotEmpty) ...[
