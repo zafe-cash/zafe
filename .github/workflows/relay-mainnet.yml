@@ -1,4 +1,4 @@
-name: Relay mainnet
+name: Relay mainnet (old vaults)
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ env:
 jobs:
   promote:
     name: Promote to mainnet
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/old-vaults'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -55,7 +55,7 @@ jobs:
           gh attestation verify "oci://${IMAGE}@${{ inputs.digest }}" \
             --repo "${{ github.repository }}" \
             --signer-workflow "${{ github.repository }}/.github/workflows/relay-deploy.yml" \
-            --source-ref refs/heads/main \
+            --source-ref refs/heads/old-vaults \
             --cert-oidc-issuer https://token.actions.githubusercontent.com
       - name: SSH setup
         env:

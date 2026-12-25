@@ -9,3 +9,4 @@
 }
 
 import /etc/caddy/mainnet/*.caddy
+import /etc/caddy/bonsai/*.caddy
