@@ -1259,7 +1259,7 @@ async fn a_computer_notices_a_server_that_hides_entries() {
         .iter()
         .all(|other| other.at.is_some() == (other.member == owner)));
     assert_eq!(told.quiet_since(NOW + 2 * DAY_SECS), None);
-    assert_eq!(told.quiet_since(NOW + 3 * DAY_SECS), Some(NOW));
+    assert_eq!(told.quiet_since(NOW + 3 * DAY_SECS), None);
 
     world.phones[0].back_up().await;
     let phone = &world.phones[0];
@@ -1284,10 +1284,17 @@ async fn a_computer_notices_a_server_that_hides_entries() {
         )
         .await
         .unwrap();
-    computer.overview_at(NOW + 3600).await.unwrap();
+    let heard = NOW + 3600;
+    computer.overview_at(heard).await.unwrap();
     let told = computer.contact().await;
     for other in &told.others {
         assert_eq!(other.knows_other_entries, other.member == owner);
+    }
+    for day in 1..=3 {
+        let now = heard + day * DAY_SECS;
+        computer.overview_at(now).await.unwrap();
+        let silence = computer.contact().await.quiet_since(now);
+        assert_eq!(silence, (day == 3).then_some(heard), "day {day}");
     }
 }
 

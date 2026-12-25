@@ -36,11 +36,11 @@ use zafe_core::{
     payments::{
         send_ready, vault_address, Cancelled, Desk, PayError, PaymentStatus, SendResult, Shown,
     },
-    relay_client::RelayClient,
+    relay_client::{set_relay_alias, RelayClient},
     vault::{PayeeTerms, Purpose, VaultEvent, VaultState},
     zrng::zrng,
 };
-use zafe_proto::{Identity, IdentitySeeds};
+use zafe_proto::{relay::ServerName, Identity, IdentitySeeds};
 use zcash_address::{ToAddress, ZcashAddress};
 use zcash_protocol::consensus::NetworkType;
 
@@ -2200,8 +2200,10 @@ async fn a_phone_notices_a_relay_that_stopped_showing_new_entries() {
     let (id, _) = waiting(&mut world, &[1]).await;
     let real = std::mem::replace(&mut world.members[2].relay, frozen.clone());
 
-    world.members[2].now = NOW + 2 * DAY_SECS;
-    world.members[2].sync().await;
+    for day in [1, 2] {
+        world.members[2].now = NOW + day * DAY_SECS;
+        world.members[2].sync().await;
+    }
     assert!(world.members[2].state().await.payment(&id).is_none());
     assert_eq!(
         contact(&world.members[2]).quiet_since(NOW + 2 * DAY_SECS),
@@ -2259,13 +2261,37 @@ async fn a_relay_that_never_shows_notes_counts_as_silence() {
     )
     .await;
     member.relay = copy_onto(refusing, member).await;
-    for day in [0, 2, 3] {
+    for day in [0, 1, 2, 3] {
         member.now = NOW + day * DAY_SECS;
         member.sync().await;
         let silence = contact(member).quiet_since(member.now);
         assert_eq!(silence, (day == 3).then_some(NOW), "day {day}");
     }
     assert_eq!(contact(member).read_at, 0);
+}
+
+#[tokio::test]
+async fn days_this_phone_did_not_sync_are_not_silence() {
+    let mut world = world(87, None, &[50 * ZEC]).await;
+    for who in [0, 2] {
+        world.members[who].sync().await;
+    }
+    let member = &mut world.members[2];
+    let silence = |member: &Member| contact(member).quiet_since(member.now);
+    for (day, quiet) in [(30, false), (31, false), (32, true)] {
+        member.now = NOW + day * DAY_SECS;
+        for hour in [0, 2, 4] {
+            member.now += hour * 3600;
+            member.sync().await;
+        }
+        assert_eq!(silence(member), quiet.then_some(NOW), "day {day}");
+    }
+    let back = NOW + 33 * DAY_SECS;
+    world.members[0].now = back;
+    world.members[0].sync().await;
+    world.members[2].now = back;
+    world.members[2].sync().await;
+    assert_eq!(silence(&world.members[2]), None);
 }
 
 #[tokio::test]
@@ -2279,6 +2305,43 @@ async fn a_member_who_cannot_leave_a_note_still_reads_the_others() {
     let told = contact(member);
     assert_eq!((told.read_at, told.left_at), (NOW, 0));
     assert_eq!(told.others.len(), 2);
+}
+
+#[tokio::test]
+async fn a_note_left_on_another_server_says_nothing() {
+    let mut world = world(86, None, &[50 * ZEC]).await;
+    let (ours, theirs) = ("https://ours.example", "https://theirs.example");
+    let server = zafe_relay::Relay::new().with_names([ours, theirs].map(ServerName::of));
+    let there = start_relay_with(server).await;
+    for name in [ours, theirs] {
+        set_relay_alias(name, there.base_url());
+    }
+    let member = &mut world.members[2];
+    member.state().await;
+    member.relay = copy_onto(there.at(ours), member).await;
+    for (who, name) in [(0, ours), (1, theirs)] {
+        let member = &world.members[who];
+        let (log, _) = load_state(&member.relay, &member.id, &member.material)
+            .await
+            .unwrap();
+        there
+            .at(name)
+            .leave_note(
+                &member.id,
+                member.material.label(),
+                &LogAnchor::of(&log),
+                NOW,
+            )
+            .await
+            .unwrap();
+    }
+    world.members[2].sync().await;
+    let told = contact(&world.members[2]);
+    for (who, heard) in [(0, Some(NOW)), (1, None)] {
+        let member = world.members[who].id.public().sig_pk;
+        let other = told.others.iter().find(|o| o.member == member).unwrap();
+        assert_eq!(other.at, heard, "member {who}");
+    }
 }
 
 #[tokio::test]

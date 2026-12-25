@@ -15,7 +15,7 @@ use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CreateMailbox, InboxRead, InboxResponse, Join,
         LabelledAppend, LogRead, LogResponse, MembersRead, MembersResponse, PostEnvelope,
-        PushPlatform, RegisterPush, Seal, Signed,
+        PushPlatform, RegisterPush, RelayRequest, Seal, ServerName, Signed,
     },
     Envelope, Identity, Kind, LogEntry, LogKey,
 };
@@ -37,7 +37,7 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     )
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -46,7 +46,10 @@ async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
     call(
         app,
         path,
-        Signed::new(who, payload).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await
 }

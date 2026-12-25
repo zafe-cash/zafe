@@ -116,13 +116,15 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     <li>You see what any server sees: who talks to which vault, when, and from which IP address. The Caddy setup keeps no access log; keep it that way.</li>
     <li>Run one instance per database file. Never two containers on the same data, and no scaling out.</li>
     <li>Want it in the app’s server list? Open a pull request adding it to <a href={`${repo}/blob/main/app/lib/src/core/config/relay_presets.dart`}><code>relay_presets.dart</code></a>, with your name as its operator.</li>
-    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites.</li>
+    <li>Own reverse proxy instead of Caddy? Let responses take 40 seconds or more (the app holds requests open for 25), and set <code>ZAFE_RELAY_CLIENT_IP_HEADER</code> to a header your proxy overwrites and <code>ZAFE_RELAY_NAMES</code> to the address members enter. The Compose file sets the address from <code>.env</code>.</li>
+    <li>Changing the domain? Existing vaults keep the old address. Keep both in <code>RELAY_TESTNET_DOMAIN</code>, as <code>relay.example.org, old.example.org</code>, or move the vaults.</li>
   </ul>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>The app says “Not a Zafe server.” or “Couldn’t connect.”</dt><dd>Open <code>https://relay.example.org/health</code> in a browser: it should say <code>ok</code>. If the certificate fails, check that DNS points straight at the server, then <code>sudo docker compose logs caddy</code>.</dd></div>
     <div><dt>“It runs an older Zafe server and can’t hold new vaults.”</dt><dd>Pull the newest image (above).</dd></div>
+    <div><dt>The app reaches the server but can’t create a vault, and the server answers 421.</dt><dd>The address members enter isn’t in <code>ZAFE_RELAY_NAMES</code>. Without that setting, only apps on the same machine can use the server.</dd></div>
     <div><dt>“This server is private: it needs its create token.”</dt><dd>Send the member <code>relay.example.org#&lt;token&gt;</code>.</dd></div>
   </dl>
 </Doc>

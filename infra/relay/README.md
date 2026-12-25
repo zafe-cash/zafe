@@ -24,6 +24,13 @@ Runtime contract (both paths):
   what the app's server list checks. The app creates new vaults only on a relay that
   answers it (a 404 shows as "Needs an update").
 - `ZAFE_RELAY_LISTEN` (address) or `PORT` (then `0.0.0.0:$PORT`), default `127.0.0.1:8787`.
+- `ZAFE_RELAY_NAMES`: every address apps reach this server at, without `https://`, separated by
+  commas (`relay.example.com,old.example.com`; a port other than 443 and a path belong to it). An
+  app signs each request for the address its vault has, and the server refuses (`421`) one signed for
+  a name that isn't its own, so another server can't use what it was sent here. Unset, only
+  apps on the same machine (`localhost`, `127.0.0.1`, the emulator's `10.0.2.2`) can use it.
+  `vps/compose.yml` sets it from the domain in `.env`. When the server gets a new address, keep the
+  old one in the list for as long as vaults still use it.
 - `ZAFE_RELAY_DB`: SQLite path. It runs in WAL mode, so the `-wal`/`-shm` files sit next
   to it: the whole directory must be on persistent storage.
 - FCM pushes (optional): `ZAFE_FCM_SERVICE_ACCOUNT=/path/key.json` or

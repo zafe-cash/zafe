@@ -1,15 +1,15 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{de::DeserializeOwned, Serialize};
+use serde::de::DeserializeOwned;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
-        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LeaveNote,
-        LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead,
-        MembersResponse, NotesResponse, PostEnvelope, PushPlatform, RegisterPush, RelayInfo,
-        Remove, RenewInvite, Reseed, ReseedResponse, Seal, SetThreshold, Signed, WaitRequest,
-        WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX,
-        UNSUPPORTED_VERSION_HEADER,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, InfoRead, Join, LabelledAppend,
+        LeaveNote, LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse,
+        MembersRead, MembersResponse, NotesRead, NotesResponse, PostEnvelope, PushPlatform,
+        RegisterPush, RelayInfo, RelayRequest, Remove, RenewInvite, Reseed, ReseedResponse, Seal,
+        ServerName, SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER,
+        MAX_ACK_CURSORS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
     relay::{
         ReaderGrant, ReaderInfo, ReaderList, ReaderRevoke, ReadersResponse, READER_REVOKED,
@@ -85,20 +85,11 @@ pub const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 
 pub const MAX_INBOX_PAGES: usize = 40;
 
-const EMULATOR_HOST: &str = "10.0.2.2";
-
 fn goes_in_the_clear(url: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(url) else {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
     };
-    let host = url.host_str().unwrap_or_default();
-    let is_here = host == "localhost"
-        || host == EMULATOR_HOST
-        || host
-            .trim_matches(['[', ']'])
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
-    url.scheme() == "http" && !is_here
+    parsed.scheme() == "http" && !ServerName::of(parsed.as_str()).is_this_machine()
 }
 
 const MAX_REASON_CHARS: usize = 200;
@@ -186,6 +177,7 @@ impl InboxPages<'_> {
 #[derive(Clone)]
 pub struct RelayClient {
     base: String,
+    name: ServerName,
     http: reqwest::Client,
     log_cache: Option<crate::log_cache::LogCache>,
     create_token: Option<String>,
@@ -295,8 +287,10 @@ fn now() -> u64 {
 
 impl RelayClient {
     pub fn new(base: impl Into<String>) -> Self {
+        let base = base.into().trim_end_matches('/').to_owned();
         Self {
-            base: base.into().trim_end_matches('/').to_owned(),
+            name: ServerName::of(&base),
+            base,
             http: http_builder().build().unwrap_or_default(),
             log_cache: crate::log_cache::configured(),
             create_token: None,
@@ -304,9 +298,11 @@ impl RelayClient {
     }
 
     pub fn pooled(base: impl Into<String>) -> Self {
+        let base = base.into().trim_end_matches('/').to_owned();
         static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
         Self {
-            base: base.into().trim_end_matches('/').to_owned(),
+            name: ServerName::of(&base),
+            base,
             http: HTTP
                 .get_or_init(|| http_builder().build().unwrap_or_default())
                 .clone(),
@@ -320,12 +316,17 @@ impl RelayClient {
         self
     }
 
+    pub fn name(&self) -> &ServerName {
+        &self.name
+    }
+
     pub fn base_url(&self) -> &str {
         &self.base
     }
 
     pub fn at(&self, url: &str) -> Self {
         Self {
+            name: ServerName::of(url),
             base: relay_alias(url).trim_end_matches('/').to_owned(),
             http: self.http.clone(),
             log_cache: self.log_cache.clone(),
@@ -341,13 +342,15 @@ impl RelayClient {
         base: impl Into<String>,
         root_der: &[u8],
     ) -> Result<Self, RelayClientError> {
+        let base = base.into().trim_end_matches('/').to_owned();
         let root = reqwest::Certificate::from_der(root_der).map_err(transport)?;
         let http = http_builder()
             .add_root_certificate(root)
             .build()
             .map_err(transport)?;
         Ok(Self {
-            base: base.into().trim_end_matches('/').to_owned(),
+            name: ServerName::of(&base),
+            base,
             http,
             log_cache: crate::log_cache::configured(),
             create_token: None,
@@ -488,7 +491,7 @@ impl RelayClient {
         let header = self
             .create_token
             .clone()
-            .filter(|_| matches!(path, "/v1/mailbox/create" | "/v1/mailbox/reseed"))
+            .filter(|_| matches!(path, CreateMailbox::ROUTE | Reseed::ROUTE))
             .map(|t| (CREATE_TOKEN_HEADER, t));
         let response = self.exchange(path, Some(body), timeout, header).await?;
         let status = response.status;
@@ -535,20 +538,15 @@ impl RelayClient {
         Ok(bytes)
     }
 
-    async fn signed<T, R>(
-        &self,
-        path: &str,
-        who: &Identity,
-        payload: T,
-    ) -> Result<R, RelayClientError>
+    async fn signed<T, R>(&self, who: &Identity, payload: T) -> Result<R, RelayClientError>
     where
-        T: Serialize + DeserializeOwned,
+        T: RelayRequest,
         R: DeserializeOwned,
     {
-        let body = Signed::new(who, payload)
+        let body = Signed::new(who, &self.name, payload)
             .and_then(|s| s.to_bytes())
             .map_err(|_| RelayClientError::Encoding)?;
-        decode_body(&self.post(path, body).await?).map_err(decoding)
+        decode_body(&self.post(T::ROUTE, body).await?).map_err(decoding)
     }
 
     pub async fn create_mailbox(
@@ -563,7 +561,7 @@ impl RelayClient {
             mailbox,
             join_token_hash: join_token_hash(join_token),
         };
-        self.signed("/v1/mailbox/create", creator, payload).await
+        self.signed(creator, payload).await
     }
 
     pub async fn join(
@@ -573,7 +571,6 @@ impl RelayClient {
         join_token: [u8; 32],
     ) -> Result<(), RelayClientError> {
         self.signed(
-            "/v1/mailbox/join",
             member,
             Join {
                 mailbox,
@@ -589,8 +586,7 @@ impl RelayClient {
         mailbox: MailboxId,
         members: Vec<[u8; 32]>,
     ) -> Result<(), RelayClientError> {
-        self.signed("/v1/mailbox/seal", creator, Seal { mailbox, members })
-            .await
+        self.signed(creator, Seal { mailbox, members }).await
     }
 
     pub async fn set_threshold(
@@ -600,11 +596,7 @@ impl RelayClient {
         threshold: u16,
     ) -> Result<bool, RelayClientError> {
         match self
-            .signed::<_, ()>(
-                "/v1/mailbox/threshold",
-                creator,
-                SetThreshold { mailbox, threshold },
-            )
+            .signed::<_, ()>(creator, SetThreshold { mailbox, threshold })
             .await
         {
             Ok(()) => Ok(true),
@@ -618,10 +610,7 @@ impl RelayClient {
         creator: &Identity,
         mailbox: MailboxId,
     ) -> Result<bool, RelayClientError> {
-        match self
-            .signed::<_, ()>("/v1/mailbox/cancel", creator, CancelSetup { mailbox })
-            .await
-        {
+        match self.signed::<_, ()>(creator, CancelSetup { mailbox }).await {
             Ok(()) => Ok(true),
             Err(RelayClientError::Status { status: 404, .. }) => Ok(false),
             Err(e) => Err(e),
@@ -633,10 +622,7 @@ impl RelayClient {
         creator: &Identity,
         mailbox: MailboxId,
     ) -> Result<bool, RelayClientError> {
-        match self
-            .signed::<_, ()>("/v1/mailbox/renew", creator, RenewInvite { mailbox })
-            .await
-        {
+        match self.signed::<_, ()>(creator, RenewInvite { mailbox }).await {
             Ok(()) => Ok(true),
             Err(RelayClientError::Status { status: 404, .. }) => Ok(false),
             Err(e) => Err(e),
@@ -645,11 +631,7 @@ impl RelayClient {
 
     pub async fn mailboxes(&self, who: &Identity) -> Result<Vec<MailboxId>, RelayClientError> {
         match self
-            .signed::<_, MailboxesResponse>(
-                "/v1/mailboxes",
-                who,
-                MailboxesRead { timestamp: now() },
-            )
+            .signed::<_, MailboxesResponse>(who, MailboxesRead { timestamp: now() })
             .await
         {
             Ok(r) => Ok(r.mailboxes),
@@ -664,8 +646,7 @@ impl RelayClient {
         mailbox: MailboxId,
         member: [u8; 32],
     ) -> Result<(), RelayClientError> {
-        self.signed("/v1/mailbox/remove", creator, Remove { mailbox, member })
-            .await
+        self.signed(creator, Remove { mailbox, member }).await
     }
 
     pub async fn register_push(
@@ -676,7 +657,6 @@ impl RelayClient {
         token: String,
     ) -> Result<(), RelayClientError> {
         self.signed(
-            "/v1/push/register",
             member,
             RegisterPush {
                 mailbox,
@@ -693,7 +673,6 @@ impl RelayClient {
         mailbox: MailboxId,
     ) -> Result<MembersResponse, RelayClientError> {
         self.signed(
-            "/v1/mailbox/members",
             who,
             MembersRead {
                 mailbox,
@@ -709,9 +688,8 @@ impl RelayClient {
         mailbox: MailboxId,
     ) -> Result<MailboxInfo, RelayClientError> {
         self.signed(
-            "/v1/mailbox/info",
             who,
-            MembersRead {
+            InfoRead {
                 mailbox,
                 timestamp: now(),
             },
@@ -726,7 +704,7 @@ impl RelayClient {
         seen: &LogAnchor,
         seen_at: u64,
     ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/notes/leave";
+        const ROUTE: &str = LeaveNote::ROUTE;
         let note = LeaveNote {
             mailbox: label,
             vault_id: seen.vault_id,
@@ -735,9 +713,7 @@ impl RelayClient {
             seen_at,
             timestamp: now(),
         };
-        self.signed(ROUTE, who, note)
-            .await
-            .map_err(route_missing(ROUTE))
+        self.signed(who, note).await.map_err(route_missing(ROUTE))
     }
 
     pub async fn notes(
@@ -745,15 +721,12 @@ impl RelayClient {
         who: &Identity,
         label: MailboxId,
     ) -> Result<Vec<Vec<u8>>, RelayClientError> {
-        const ROUTE: &str = "/v1/notes/read";
-        let read = MembersRead {
+        const ROUTE: &str = NotesRead::ROUTE;
+        let read = NotesRead {
             mailbox: label,
             timestamp: now(),
         };
-        let answer: NotesResponse = self
-            .signed(ROUTE, who, read)
-            .await
-            .map_err(route_missing(ROUTE))?;
+        let answer: NotesResponse = self.signed(who, read).await.map_err(route_missing(ROUTE))?;
         Ok(answer.notes)
     }
 
@@ -761,8 +734,7 @@ impl RelayClient {
         let envelope = envelope
             .to_bytes()
             .map_err(|_| RelayClientError::Encoding)?;
-        self.signed("/v1/envelope/send", who, PostEnvelope { envelope })
-            .await
+        self.signed(who, PostEnvelope { envelope }).await
     }
 
     pub async fn inbox(
@@ -782,7 +754,6 @@ impl RelayClient {
     ) -> Result<(Vec<(u64, Envelope)>, Option<u64>), RelayClientError> {
         let response: InboxResponse = self
             .signed(
-                "/v1/inbox",
                 who,
                 InboxRead {
                     mailbox,
@@ -825,6 +796,7 @@ impl RelayClient {
         for chunk in cursors.chunks(MAX_ACK_CURSORS) {
             let body = Signed::new(
                 who,
+                &self.name,
                 InboxAck {
                     mailbox,
                     cursors: chunk.to_vec(),
@@ -833,7 +805,7 @@ impl RelayClient {
             )
             .and_then(|s| s.to_bytes())
             .map_err(|_| RelayClientError::Encoding)?;
-            match self.post("/v1/inbox/ack", body).await {
+            match self.post(InboxAck::ROUTE, body).await {
                 Ok(bytes) => {
                     deleted += decode_body::<InboxAckResponse>(&bytes)
                         .map_err(decoding)?
@@ -852,10 +824,10 @@ impl RelayClient {
         mailbox: MailboxId,
         entry: &LogEntry,
     ) -> Result<AppendResult, RelayClientError> {
-        const ROUTE: &str = "/v1/log/append-labelled";
+        const ROUTE: &str = LabelledAppend::ROUTE;
         let request =
             LabelledAppend::new(mailbox, entry, now()).map_err(|_| RelayClientError::Encoding)?;
-        self.signed(ROUTE, who, request)
+        self.signed(who, request)
             .await
             .map_err(route_missing(ROUTE))
     }
@@ -865,12 +837,12 @@ impl RelayClient {
         who: &Identity,
         mailbox: MailboxId,
     ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/push/forget";
+        const ROUTE: &str = ForgetPush::ROUTE;
         let request = ForgetPush {
             mailbox,
             timestamp: now(),
         };
-        self.signed(ROUTE, who, request)
+        self.signed(who, request)
             .await
             .map_err(route_missing(ROUTE))
     }
@@ -902,7 +874,7 @@ impl RelayClient {
         mut request: Reseed,
     ) -> Result<ReseedResponse, RelayClientError> {
         request.timestamp = now();
-        self.signed("/v1/mailbox/reseed", who, request).await
+        self.signed(who, request).await
     }
 
     pub async fn grant_reader(
@@ -912,14 +884,14 @@ impl RelayClient {
         vault_id: MailboxId,
         reader: IdentityPublic,
     ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/reader/grant";
+        const ROUTE: &str = ReaderGrant::ROUTE;
         let grant = ReaderGrant {
             mailbox: label,
             vault_id,
             reader,
             timestamp: now(),
         };
-        self.signed(ROUTE, member, grant)
+        self.signed(member, grant)
             .await
             .map_err(route_missing(ROUTE))
     }
@@ -930,15 +902,13 @@ impl RelayClient {
         label: MailboxId,
         reader: [u8; 32],
     ) -> Result<(), RelayClientError> {
-        const ROUTE: &str = "/v1/reader/revoke";
+        const ROUTE: &str = ReaderRevoke::ROUTE;
         let revoke = ReaderRevoke {
             mailbox: label,
             reader,
             timestamp: now(),
         };
-        self.signed(ROUTE, who, revoke)
-            .await
-            .map_err(route_missing(ROUTE))
+        self.signed(who, revoke).await.map_err(route_missing(ROUTE))
     }
 
     pub async fn readers(
@@ -946,13 +916,13 @@ impl RelayClient {
         member: &Identity,
         label: MailboxId,
     ) -> Result<Vec<ReaderInfo>, RelayClientError> {
-        const ROUTE: &str = "/v1/reader/list";
+        const ROUTE: &str = ReaderList::ROUTE;
         let list = ReaderList {
             mailbox: label,
             timestamp: now(),
         };
         let response: ReadersResponse = self
-            .signed(ROUTE, member, list)
+            .signed(member, list)
             .await
             .map_err(route_missing(ROUTE))?;
         Ok(response.readers)
@@ -975,7 +945,6 @@ impl RelayClient {
     ) -> Result<(Vec<LogEntry>, usize), RelayClientError> {
         let response: LogResponse = self
             .signed(
-                "/v1/log/read",
                 who,
                 LogRead {
                     mailbox,
@@ -1006,12 +975,12 @@ impl RelayClient {
             max_wait_secs,
             timestamp: now(),
         };
-        let body = Signed::new(who, payload)
+        let body = Signed::new(who, &self.name, payload)
             .and_then(|s| s.to_bytes())
             .map_err(|_| RelayClientError::Encoding)?;
         let timeout = std::time::Duration::from_secs(max_wait_secs.into()) + WAIT_GRACE;
         match self
-            .post_with_timeout("/v1/wait", body, Some(timeout))
+            .post_with_timeout(WaitRequest::ROUTE, body, Some(timeout))
             .await
         {
             Ok(bytes) => decode_body(&bytes).map(Some).map_err(decoding),

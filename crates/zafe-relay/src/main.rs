@@ -1,5 +1,6 @@
 use std::{net::SocketAddr, path::Path, time::Duration};
 
+use zafe_proto::relay::ServerName;
 use zafe_relay::{
     expiry::Expiry,
     limits::{DailyRate, Limits, Rate},
@@ -72,7 +73,15 @@ async fn main() -> std::io::Result<()> {
         expiry.unused_days
     );
     let create_token = std::env::var("ZAFE_RELAY_CREATE_TOKEN").ok();
+    let names = names_from_env(|name| std::env::var(name).ok());
+    match names.as_slice() {
+        [] => tracing::warn!(
+            "ZAFE_RELAY_NAMES isn't set: only apps on this machine can use this server"
+        ),
+        names => tracing::info!("names: {names:?}"),
+    }
     let relay = relay
+        .with_names(names)
         .with_limits(limits)
         .with_quotas(quotas)
         .with_expiry(expiry)
@@ -121,6 +130,15 @@ async fn main() -> std::io::Result<()> {
     )
     .with_graceful_shutdown(shutdown_signal())
     .await
+}
+
+fn names_from_env(var: impl Fn(&str) -> Option<String>) -> Vec<ServerName> {
+    var("ZAFE_RELAY_NAMES")
+        .unwrap_or_default()
+        .split([',', ' '])
+        .filter(|name| !name.trim().is_empty())
+        .map(ServerName::of)
+        .collect()
 }
 
 fn limits_from_env(var: impl Fn(&str) -> Option<String>) -> Limits {
@@ -209,7 +227,8 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{expiry_from_env, limits_from_env, listen_addr, quotas_from_env};
+    use super::{expiry_from_env, limits_from_env, listen_addr, names_from_env, quotas_from_env};
+    use zafe_proto::relay::ServerName;
     use zafe_relay::{
         expiry::Expiry,
         limits::{DailyRate, Limits, Rate},
@@ -246,6 +265,19 @@ mod tests {
         assert_eq!(q.db_bytes, Some(4096 * 1024 * 1024));
         let q = quotas_from_env(env(&[("ZAFE_RELAY_MAX_INBOX", "lots")]));
         assert_eq!(q, Quotas::hosted(), "unparsable values keep the default");
+    }
+
+    #[test]
+    fn names_from_the_environment() {
+        assert_eq!(names_from_env(env(&[])), []);
+        assert_eq!(names_from_env(env(&[("ZAFE_RELAY_NAMES", " , ")])), []);
+        assert_eq!(
+            names_from_env(env(&[(
+                "ZAFE_RELAY_NAMES",
+                "relay.example.com, https://Old.example.com:443/"
+            )])),
+            ["relay.example.com", "old.example.com"].map(ServerName::of)
+        );
     }
 
     #[test]
