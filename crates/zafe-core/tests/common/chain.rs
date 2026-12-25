@@ -38,6 +38,7 @@ pub struct Node {
     pub later_secs: u64,
     pub tip_lead: u32,
     pub is_down: bool,
+    pub never_ends_a_read: bool,
     pub announces: Option<u32>,
 }
 
@@ -205,6 +206,9 @@ impl ChainServer for TestChain {
         from: u32,
         to: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+        if self.0.lock().unwrap().never_ends_a_read {
+            std::future::pending::<()>().await;
+        }
         let node = self.0.lock().unwrap();
         Ok(node
             .mined

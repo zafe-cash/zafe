@@ -179,7 +179,8 @@ either. The ones that lose money when broken:
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
-  no relay, full log or bad chain copy may stop it. Due payments go out from the log copy too
+  no relay, full log or bad chain copy may stop it, nor a server that never finishes answering
+  (`LONGEST_READ_BEFORE_THE_COPY`, for the log and for the chain). Due payments go out from the log copy too
   (`open_with_or_without_the_relay`); such a desk refuses to write (`NoLog`).
 - **One read per refresh**: a `Desk` reads a change's room once (`Desk::room`, `RoomMail`) and every step
   takes it from there; nothing is asked once its answer is settled (`compared`, `room-cleared`, `renewed`

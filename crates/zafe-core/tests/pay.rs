@@ -8,7 +8,7 @@ use std::sync::{
 use common::{
     chain::{TestChain, NOW, START, ZEC},
     regtest_terms,
-    relay_vault::{spend_the_budget, start_relay_with, vault_with},
+    relay_vault::{spend_the_budget, start_relay_stalling, start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
@@ -2302,6 +2302,49 @@ async fn a_cancel_sent_without_the_relay_reaches_the_log_later() {
         world.members[0].status(id).await,
         PaymentStatus::CoinsSpentElsewhere { .. }
     ));
+}
+
+const A_CANCEL_TAKES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(55);
+
+async fn cancels_in_time(world: &mut World, id: TxId) {
+    let cancelled = tokio::time::timeout(A_CANCEL_TAKES_AT_MOST, world.members[2].cancel(id))
+        .await
+        .expect("the copy is used in time")
+        .unwrap();
+    assert_eq!(
+        cancelled,
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
+    );
+    world.chain.set(|node| node.never_ends_a_read = false);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[1].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_cancel_doesnt_wait_for_a_relay_that_never_finishes_answering() {
+    let mut world = world(88, Some(policy()), &[50 * ZEC]).await;
+    let (id, _) = waiting(&mut world, &[1]).await;
+    let member = &mut world.members[2];
+    member.sync().await;
+    member.relay = start_relay_stalling(zafe_relay::Relay::new(), &["/v1/log/read"])
+        .await
+        .with_log_cache(member.relay.log_cache().cloned());
+    cancels_in_time(&mut world, id).await;
+}
+
+#[tokio::test]
+async fn a_cancel_doesnt_wait_for_a_zcash_server_that_never_finishes_answering() {
+    let mut world = world(89, Some(policy()), &[50 * ZEC]).await;
+    let (id, _) = waiting(&mut world, &[1]).await;
+    world.members[2].sync().await;
+    world.chain.set(|node| node.never_ends_a_read = true);
+    cancels_in_time(&mut world, id).await;
 }
 
 #[tokio::test]

@@ -895,6 +895,28 @@ async fn read_facts<S: ChainServer>(
     })
 }
 
+async fn facts_to_cancel<S: ChainServer>(
+    server: &mut S,
+    material: &VaultMaterial,
+    next: Vec<Vault>,
+    files: &VaultFiles,
+    now_secs: u64,
+) -> Result<Facts, PayError> {
+    let read = read_facts(server, material, next.clone(), files, now_secs);
+    let error = match tokio::time::timeout(LONGEST_READ_BEFORE_THE_COPY, read).await {
+        Ok(Err(PayError::Chain(error))) if !matches!(error, ChainError::Files(_)) => {
+            error.to_string()
+        }
+        Ok(read) => return read,
+        Err(_) => "it took too long".to_owned(),
+    };
+    tracing::warn!("cancelling without the Zcash server's word: {error}");
+    match facts_from_copy(material, next.clone(), files, now_secs) {
+        Ok(Some(facts)) => Ok(facts),
+        _ => facts_from_the_log_alone(material, next, now_secs),
+    }
+}
+
 fn facts_from_the_log_alone(
     material: &VaultMaterial,
     next: Vec<Vault>,
@@ -1040,6 +1062,7 @@ pub async fn resend_earlier<S: ChainServer>(
 }
 
 const BUSY_TRIES: usize = 3;
+const LONGEST_READ_BEFORE_THE_COPY: std::time::Duration = std::time::Duration::from_secs(40);
 const LONGEST_BUSY_WAIT_SECS: u64 = 3;
 
 async fn wait_for_the_relay(secs: u64) {
@@ -1186,14 +1209,23 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         now_secs: u64,
         chain_copy_will_do: bool,
     ) -> Result<Desk<'a, S>, PayError> {
-        let mut read = Box::pin(node::load_state(relay, me, material)).await;
-        for _ in 0..BUSY_TRIES {
-            match read.as_ref().err().and_then(node::relay_busy_for) {
-                Some(wait) if chain_copy_will_do => wait_for_the_relay(wait).await,
-                _ => break,
+        let patiently = async {
+            let mut read = Box::pin(node::load_state(relay, me, material)).await;
+            for _ in 0..BUSY_TRIES {
+                match read.as_ref().err().and_then(node::relay_busy_for) {
+                    Some(wait) if chain_copy_will_do => wait_for_the_relay(wait).await,
+                    _ => break,
+                }
+                read = Box::pin(node::load_state(relay, me, material)).await;
             }
-            read = Box::pin(node::load_state(relay, me, material)).await;
-        }
+            read
+        };
+        let read = match chain_copy_will_do {
+            true => tokio::time::timeout(LONGEST_READ_BEFORE_THE_COPY, patiently)
+                .await
+                .unwrap_or(Err(NodeError::Timeout("the vault's server"))),
+            false => patiently.await,
+        };
         let (loaded, no_log) = match read {
             Ok(loaded) => (loaded, None),
             Err(error) => match node::log_from_copy(relay, material) {
@@ -1232,18 +1264,10 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     ) -> Result<Desk<'a, S>, PayError> {
         let moved_to = |ids: &[[u8; 32]]| next_vaults(&state, ids);
         let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
-        let mut facts = match read_facts(server, material, moved_to(&known), files, now_secs).await
-        {
-            Err(PayError::Chain(error))
-                if chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
-            {
-                tracing::warn!("cancelling without the Zcash server's word: {error}");
-                match facts_from_copy(material, moved_to(&known), files, now_secs) {
-                    Ok(Some(facts)) => facts,
-                    _ => facts_from_the_log_alone(material, moved_to(&known), now_secs)?,
-                }
-            }
-            read => read?,
+        let next = moved_to(&known);
+        let mut facts = match chain_copy_will_do {
+            true => facts_to_cancel(server, material, next, files, now_secs).await?,
+            false => read_facts(server, material, next, files, now_secs).await?,
         };
         let done: Vec<[u8; 32]> = state
             .changes
@@ -1258,7 +1282,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             .collect();
         if done != known && !facts.view.is_a_copy {
             files.keep_record(state_dir::MOVED_TO, &done)?;
-            facts = read_facts(server, material, moved_to(&done), files, now_secs).await?;
+            let next = moved_to(&done);
+            facts = match chain_copy_will_do {
+                true => facts_to_cancel(server, material, next, files, now_secs).await?,
+                false => read_facts(server, material, next, files, now_secs).await?,
+            };
         }
         note_changes(&mut facts, &state, files)?;
         let earlier = earlier_states(relay, material);
