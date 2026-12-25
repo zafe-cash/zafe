@@ -147,6 +147,7 @@ class DeskNext extends StatelessWidget {
       DeskTone.danger => d.destructiveText,
     };
     final base = lifted ? d.surface : d.window;
+    final under = MediaQuery.textScalerOf(context).scale(10) > 14;
     Widget box(bool hover) => Container(
       padding: EdgeInsets.fromLTRB(16, share == null ? 14 : 10, 18, 12),
       decoration: BoxDecoration(
@@ -177,10 +178,17 @@ class DeskNext extends StatelessWidget {
                       style: DesktopType.body.copyWith(color: d.inkSecondary),
                     ),
                   ),
+                if (trailing != null && under) ...[
+                  const SizedBox(height: 10),
+                  trailing!,
+                ],
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 16), trailing!],
+          if (trailing != null && !under) ...[
+            const SizedBox(width: 16),
+            trailing!,
+          ],
           if (onTap != null) ...[
             const SizedBox(width: 12),
             DeskIcon(DeskIcons.forward, color: hover ? d.ink : d.muted),
