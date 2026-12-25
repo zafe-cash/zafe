@@ -8,8 +8,8 @@ use rust_lib_zafe::api::{
     vault::{self, SpendingPolicy, VaultTerms},
     vault_log,
     vault_ops::{
-        self, MyVote, PastKind, PaymentInput, ProposalInfo, ProposalStage, SentBefore, SpenderKind,
-        VaultSource, VaultSourceKind,
+        self, ChangeDeclineResult, MyVote, PastKind, PaymentInput, ProposalInfo, ProposalStage,
+        SentBefore, SpenderKind, VaultSource, VaultSourceKind,
     },
 };
 
@@ -304,6 +304,15 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let seen = vault_ops::vault_policy(b.source(), server()).unwrap();
     assert!(seen.now.unwrap().limit_zat > ZEC);
     assert!(!seen.changes[0].approved_by_me && !seen.changes[0].accepted);
+    let b_key = vault::identity_public_key(b.seeds.clone()).unwrap();
+    let declines = |phone: &Phone| {
+        vault_ops::decline_policy_change(phone.source(), server(), change.clone()).unwrap()
+    };
+    assert_eq!(declines(a), ChangeDeclineResult::ApprovalStands);
+    assert_eq!(declines(b), ChangeDeclineResult::Declined);
+    vault_ops::list_proposals(a.source(), server()).unwrap();
+    let seen = vault_ops::vault_policy(a.source(), server()).unwrap();
+    assert_eq!(seen.changes[0].declined[0].member, b_key);
     vault_ops::approve_policy_change(b.source(), server(), change).unwrap();
     vault_ops::list_proposals(a.source(), server()).unwrap();
     let seen = vault_ops::vault_policy(a.source(), server()).unwrap();
@@ -314,6 +323,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(copy.policy.now.unwrap().limit_zat, ZEC);
     assert!(!copy.proposals.is_empty() && !copy.received.is_empty());
     assert_eq!(seen.changes[0].approvals.len(), 2);
+    assert!(seen.changes[0].declined.is_empty());
     assert!(!seen.changes[0].lapsed && seen.changes[0].approvals[1].at > 0);
     let quote = vault_ops::quote_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
     assert!(quote.sends_at_height.is_some() && quote.counted_zat > 2 * ZEC);
@@ -531,9 +541,19 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     assert_eq!((change.moving_zat, change.left_behind_zat), (total, 0));
     assert!(change.late_coins_can_follow);
     assert_eq!((change.new_threshold, change.new_members), (2, 3));
+    let declines = |phone: &Phone| {
+        members::decline_member_change(phone.source(), server(), proposed.id.clone()).unwrap()
+    };
+    assert_eq!(declines(&phones[1]), ChangeDeclineResult::Declined);
+    let declined = change_seen_by(&phones[0], &proposed.id).declined;
+    let second = vault::identity_public_key(phones[1].seeds.clone()).unwrap();
+    assert_eq!((declined.len(), &declined[0].member), (1, &second));
     for phone in &phones {
         members::approve_member_change(phone.source(), server(), proposed.id.clone()).unwrap();
+        assert_eq!(declines(phone), ChangeDeclineResult::ApprovalStands);
     }
+    let approved = change_seen_by(&phones[0], &proposed.id);
+    assert!(approved.declined.is_empty() && approved.approvals.len() == 2);
     let moves_at = change_seen_by(&phones[0], &proposed.id).moves_at_height;
     mine(moves_at.unwrap() - phones[0].balance().height);
     change_seen_by(&phones[0], &proposed.id);

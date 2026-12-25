@@ -11,6 +11,7 @@ use zafe_bonsai::{
 };
 use zafe_core::{
     chain_access::{Clock, SendError},
+    changes::DeclineAnswer,
     contact::Contact,
     history,
     node::{self, NodeError},
@@ -289,11 +290,43 @@ pub struct PolicyApprovalInfo {
     pub at: u64,
 }
 
+pub struct ChangeDeclineInfo {
+    pub member: String,
+    pub at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeDeclineResult {
+    Declined,
+    ApprovalStands,
+}
+
+impl From<DeclineAnswer> for ChangeDeclineResult {
+    fn from(answer: DeclineAnswer) -> Self {
+        match answer {
+            DeclineAnswer::Declined => Self::Declined,
+            DeclineAnswer::ApprovalStands => Self::ApprovalStands,
+        }
+    }
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub(crate) fn declines(declined: &[([u8; 32], u64)]) -> Vec<ChangeDeclineInfo> {
+    declined
+        .iter()
+        .map(|(member, at)| ChangeDeclineInfo {
+            member: hex::encode(member),
+            at: *at,
+        })
+        .collect()
+}
+
 pub struct PolicyChangeQuote {
     pub starts_at_height: Option<u32>,
     pub approve_by_height: Option<u32>,
 }
 
+#[frb]
 pub struct PolicyChangeInfo {
     pub id: String,
     pub author: String,
@@ -302,6 +335,8 @@ pub struct PolicyChangeInfo {
     pub starts_at_height: Option<u32>,
     pub approve_by_height: Option<u32>,
     pub approvals: Vec<PolicyApprovalInfo>,
+    #[frb(default = "const []")]
+    pub declined: Vec<ChangeDeclineInfo>,
     pub approved_by_me: bool,
     pub accepted: bool,
     pub lapsed: bool,
@@ -954,6 +989,7 @@ fn policy_in(seen: &Overview, me: [u8; 32]) -> PolicyInfo {
                         at: *at,
                     })
                     .collect(),
+                declined: declines(&change.declined),
                 approved_by_me: change.approvals.iter().any(|(author, _)| *author == me),
                 accepted: change.accepted,
                 lapsed: change.lapsed,
@@ -1003,14 +1039,31 @@ pub fn approve_policy_change(
     lightwalletd_url: String,
     change_id: String,
 ) -> Result<(), ZafeError> {
-    let id: [u8; 32] = hex::decode(&change_id)
-        .ok()
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| ZafeError::invalid("bad policy change id"))?;
+    let id = policy_change_id(&change_id)?;
     source
         .acting_seat()?
         .at_desk(&lightwalletd_url, async |desk| {
             Ok(desk.approve_policy_change(&id, &mut OsRng).await?)
+        })
+}
+
+fn policy_change_id(text: &str) -> Result<[u8; 32], ZafeError> {
+    hex::decode(text)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| ZafeError::invalid("bad policy change id"))
+}
+
+pub fn decline_policy_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<ChangeDeclineResult, ZafeError> {
+    let id = policy_change_id(&change_id)?;
+    source
+        .acting_seat()?
+        .at_desk(&lightwalletd_url, async |desk| {
+            Ok(desk.decline_policy_change(&id, &mut OsRng).await?.into())
         })
 }
 

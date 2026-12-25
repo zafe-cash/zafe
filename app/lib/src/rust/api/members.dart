@@ -158,6 +158,16 @@ Future<List<String>> paymentsAtTheOldAddress({
   lightwalletdUrl: lightwalletdUrl,
 );
 
+Future<ChangeDeclineResult> declineMemberChange({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String changeId,
+}) => RustLib.instance.api.crateApiMembersDeclineMemberChange(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  changeId: changeId,
+);
+
 Future<void> takeBackMemberChange({
   required VaultSource source,
   required String lightwalletdUrl,
@@ -559,6 +569,7 @@ class MemberChangeInfo {
   final List<String> ready;
   final int readyNeeded;
   final List<String> approvals;
+  final List<ChangeDeclineInfo> declined;
   final int? approveByHeight;
   final int? movesAtHeight;
   final int? doneAtHeight;
@@ -595,6 +606,7 @@ class MemberChangeInfo {
     required this.ready,
     required this.readyNeeded,
     required this.approvals,
+    this.declined = const [],
     this.approveByHeight,
     this.movesAtHeight,
     this.doneAtHeight,
@@ -633,6 +645,7 @@ class MemberChangeInfo {
       ready.hashCode ^
       readyNeeded.hashCode ^
       approvals.hashCode ^
+      declined.hashCode ^
       approveByHeight.hashCode ^
       movesAtHeight.hashCode ^
       doneAtHeight.hashCode ^
@@ -673,6 +686,7 @@ class MemberChangeInfo {
           ready == other.ready &&
           readyNeeded == other.readyNeeded &&
           approvals == other.approvals &&
+          declined == other.declined &&
           approveByHeight == other.approveByHeight &&
           movesAtHeight == other.movesAtHeight &&
           doneAtHeight == other.doneAtHeight &&

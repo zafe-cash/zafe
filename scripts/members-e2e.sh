@@ -167,8 +167,17 @@ for who in A B; do
 done
 refused member C members save "$CHANGE"
 
+step "C declines the change; the others see it before they approve, and it stops nothing"
+member C members decline "$CHANGE"
+for who in A B; do
+  expect "$who sees who declined" "$(member "$who" members list | sed -n 's/^declined by \([0-9a-f]*\) at .*/\1/p')" "$C_KEY"
+done
+expect "the computer sees who declined" "$(member PC link changes | sed -n 's/^declined by \([0-9a-f]*\) at .*/\1/p')" "$C_KEY"
+expect "the change stays" "$(change B "$CHANGE")" "open"
+
 step "two approvals sign the move; with a policy it waits"
 member A members approve "$CHANGE"
+expect "A can't take the approval back by declining" "$(member A members decline "$CHANGE")" "not declined: your approval was logged before and stands"
 expect "after one approval" "$(change B "$CHANGE")" "open"
 member B members approve "$CHANGE" | tee "$WORK/approved"
 MOVES_AT=$(change C "$CHANGE" | sed 's/moves at //')

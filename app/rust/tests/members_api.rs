@@ -110,6 +110,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         ready: vec![[2; 32], [4; 32]],
         ready_needed: 2,
         approvers: vec![[2; 32], [4; 32]],
+        declined: vec![([3; 32], 6)],
         approve_by: None,
         sends_at: Some(700),
         moving: 4_237_480_000,
@@ -154,4 +155,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
     assert_eq!(info.moves_at_height, Some(700));
     assert_eq!((info.new_threshold, info.new_members), (2, 2));
     assert!(info.everyone_must_approve);
+    assert_eq!(info.declined.len(), 1);
+    assert_eq!(info.declined[0].member, "03".repeat(32));
+    assert_eq!(info.declined[0].at, 6);
 }

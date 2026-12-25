@@ -499,6 +499,8 @@ fn droppable(dropped: &[LogEntry], key: &LogKey, ours: &VaultState, theirs: &Vau
                 | VaultEvent::BackupVerified { .. }
                 | VaultEvent::Payment { .. }
                 | VaultEvent::Decline { .. }
+                | VaultEvent::ChangeDecline { .. }
+                | VaultEvent::PolicyDecline { .. }
                 | VaultEvent::TakeBack { .. }
                 | VaultEvent::KeysAhead { .. }
                 | VaultEvent::Sent { .. })

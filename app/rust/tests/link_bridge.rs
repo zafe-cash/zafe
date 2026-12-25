@@ -399,6 +399,14 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
             kind(vault_ops::approve_policy_change(from(), url(), id())),
         ),
         (
+            "decline policy",
+            kind(vault_ops::decline_policy_change(from(), url(), id())),
+        ),
+        (
+            "decline change",
+            kind(members::decline_member_change(from(), url(), id())),
+        ),
+        (
             "preview change",
             kind(members::preview_member_change(from(), url(), vec![], 1, 2)),
         ),

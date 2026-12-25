@@ -10,6 +10,7 @@ use zafe_bonsai::{payment::PaidAs, rules::Rules, TxId};
 use zafe_core::{
     backup::{self, Contents},
     chain_access::{ChainServer, Lightwalletd, VaultFiles},
+    changes::DeclineAnswer,
     file_key::FileKey,
     log_cache,
     member_keys::PolicyTerms,
@@ -89,6 +90,9 @@ pub enum PolicyCmd {
     },
     Off,
     Approve {
+        change: String,
+    },
+    Decline {
         change: String,
     },
 }
@@ -343,6 +347,7 @@ async fn policy<S: ChainServer>(
             println!("policy {}", describe_rules(desk.rules()));
             for logged in &desk.state().policy_changes {
                 println!("change {}", hex::encode(logged.change.hash()));
+                print_declined(&logged.declined);
             }
         }
         PolicyCmd::Set { policy } => {
@@ -356,14 +361,37 @@ async fn policy<S: ChainServer>(
             println!("change {}", hex::encode(change));
         }
         PolicyCmd::Approve { change } => {
-            let hash: [u8; 32] = hex::decode(&change)?
-                .try_into()
-                .map_err(|_| anyhow!("{change} is not a policy change"))?;
+            let hash = policy_change_id(&change)?;
             desk.approve_policy_change(&hash, rng).await?;
             println!("approved; policy now {}", describe_rules(desk.rules()));
         }
+        PolicyCmd::Decline { change } => {
+            let answer = desk
+                .decline_policy_change(&policy_change_id(&change)?, rng)
+                .await?;
+            println!("{}", describe_decline(answer));
+        }
     }
     Ok(())
+}
+
+fn policy_change_id(change: &str) -> Result<[u8; 32]> {
+    hex::decode(change)?
+        .try_into()
+        .map_err(|_| anyhow!("{change} is not a policy change"))
+}
+
+pub(crate) fn print_declined(declined: &[([u8; 32], u64)]) {
+    for (who, at) in declined {
+        println!("declined by {} at {at}", hex::encode(who));
+    }
+}
+
+pub(crate) fn describe_decline(answer: DeclineAnswer) -> &'static str {
+    match answer {
+        DeclineAnswer::Declined => "declined; the others see it, and it stops nothing",
+        DeclineAnswer::ApprovalStands => "not declined: your approval was logged before and stands",
+    }
 }
 
 fn describe_rules(rules: Option<Rules>) -> String {

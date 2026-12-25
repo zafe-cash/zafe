@@ -25,7 +25,7 @@ use crate::{
         chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, ReadyPayment,
         SendError, VaultFiles,
     },
-    changes::{ChangeStatus, InTheWay},
+    changes::{ChangeStatus, DeclineAnswer, InTheWay},
     contact::keep_in_touch,
     join::RoomMail,
     member_keys::member_seed,
@@ -2637,6 +2637,30 @@ impl<S: ChainServer> Desk<'_, S> {
             .map(|logged| &logged.change)
             .find(|change| change.hash() == *hash)
             .ok_or(PayError::UnknownPolicyChange)
+    }
+
+    pub async fn decline_policy_change<R: RngCore + CryptoRng>(
+        &mut self,
+        hash: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<DeclineAnswer, PayError> {
+        let me = self.my_pk();
+        let mut known = self.state.policy_changes.iter();
+        let logged = known
+            .find(|logged| logged.change.hash() == *hash)
+            .ok_or(PayError::UnknownPolicyChange)?;
+        if logged.approved_at.iter().any(|(who, _)| *who == me) {
+            return Ok(DeclineAnswer::ApprovalStands);
+        }
+        if logged.declined.iter().any(|(who, _)| *who == me) {
+            return Ok(DeclineAnswer::Declined);
+        }
+        let event = VaultEvent::PolicyDecline {
+            change: *hash,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await?;
+        Ok(DeclineAnswer::Declined)
     }
 
     fn sign_policy_change(&self, change: &PolicyChange) -> Result<Vec<u8>, PayError> {

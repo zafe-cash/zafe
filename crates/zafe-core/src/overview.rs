@@ -82,6 +82,7 @@ pub struct PolicyChangeView {
     pub rules: Option<Rules>,
     pub starts: Starts,
     pub approvals: Vec<([u8; 32], u64)>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub approve_by: Option<u32>,
     pub accepted: bool,
     pub lapsed: bool,
@@ -218,6 +219,7 @@ fn policy_of(desk: &Reading) -> Result<PolicyView, PayError> {
                 rules: logged.change.rules,
                 starts: logged.change.starts,
                 approvals: logged.approved_at.clone(),
+                declined: logged.declined.clone(),
                 approve_by: rules_now
                     .and_then(|rules| last_approval_height(logged.change.starts, rules.delay)),
                 accepted: logged.accepted,
@@ -544,6 +546,7 @@ pub struct ChangeView {
     pub ready: Vec<[u8; 32]>,
     pub ready_needed: u16,
     pub approvers: Vec<[u8; 32]>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub approve_by: Option<u32>,
     pub sends_at: Option<u32>,
     pub moving: u64,
@@ -697,10 +700,12 @@ fn change_view(
                 .map(|member| member.identity.sig_pk)
         })
         .collect();
+    let declined = desk.declined(change);
     let approvers: Vec<[u8; 32]> = moves
         .iter()
         .flat_map(|moves| &moves.approvers)
         .filter_map(|member| state.author_of(member))
+        .filter(|approver| declined.iter().all(|(who, _)| who != approver))
         .collect();
     let joiners = joiners_of(change, candidates);
     let i_stay = change.stays(&me);
@@ -739,6 +744,7 @@ fn change_view(
         ready,
         ready_needed: change.terms.threshold,
         approvers,
+        declined,
         approve_by: payments
             .first()
             .filter(|_| matches!(status, ChangeStatus::Formed))

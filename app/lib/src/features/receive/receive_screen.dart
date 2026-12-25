@@ -16,7 +16,6 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
 import '../../providers/address_left_provider.dart';
-import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';

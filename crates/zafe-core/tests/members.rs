@@ -22,7 +22,7 @@ use zafe_core::{
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
     node::{self, append_event, load_state, NodeError, Terms, VaultMaterial},
-    overview::{changes_of, ChangeView, Overview},
+    overview::{changes_of, ChangeView, Overview, PolicyChangeView},
     pairs::{crowd, Crowd, MOST_PAIRS, USUAL_PAIRS},
     payments::{Cancelled, Desk, PayError, PaymentStatus, SendResult},
     relay_client::RelayClient,
@@ -7053,3 +7053,6 @@ mod false_move;
 
 #[path = "log_records/any_entry.rs"]
 mod any_entry;
+
+#[path = "log_records/declined.rs"]
+mod declined;

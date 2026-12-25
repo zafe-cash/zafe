@@ -128,6 +128,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChainClockInfo dco_decode_chain_clock_info(dynamic raw);
 
   @protected
+  ChangeDeclineInfo dco_decode_change_decline_info(dynamic raw);
+
+  @protected
+  ChangeDeclineResult dco_decode_change_decline_result(dynamic raw);
+
+  @protected
   ContactInfo dco_decode_contact_info(dynamic raw);
 
   @protected
@@ -216,6 +222,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ChangeDeclineInfo> dco_decode_list_change_decline_info(dynamic raw);
 
   @protected
   List<DesktopStoreEntry> dco_decode_list_desktop_store_entry(dynamic raw);
@@ -680,6 +689,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChainClockInfo sse_decode_chain_clock_info(SseDeserializer deserializer);
 
   @protected
+  ChangeDeclineInfo sse_decode_change_decline_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChangeDeclineResult sse_decode_change_decline_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ContactInfo sse_decode_contact_info(SseDeserializer deserializer);
 
   @protected
@@ -772,6 +791,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ChangeDeclineInfo> sse_decode_list_change_decline_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<DesktopStoreEntry> sse_decode_list_desktop_store_entry(
@@ -1361,6 +1385,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_change_decline_info(
+    ChangeDeclineInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_change_decline_result(
+    ChangeDeclineResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_contact_info(ContactInfo self, SseSerializer serializer);
 
   @protected
@@ -1473,6 +1509,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_change_decline_info(
+    List<ChangeDeclineInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_desktop_store_entry(

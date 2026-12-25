@@ -102,6 +102,12 @@ pub enum ChangeStatus {
     Lapsed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeclineAnswer {
+    Declined,
+    ApprovalStands,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moving {
     pub change: [u8; 32],
@@ -347,6 +353,26 @@ impl Facts {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
         }
+    }
+
+    pub(crate) fn has_a_standing_approval(
+        &self,
+        state: &VaultState,
+        change: &LoggedChange,
+        who: &[u8; 32],
+    ) -> bool {
+        let required = usize::from(state.vault.required());
+        change
+            .moves
+            .iter()
+            .filter(|moves| {
+                let mut approvers = moves.approvers.iter();
+                approvers.any(|member| state.author_of(member).as_ref() == Some(who))
+            })
+            .any(|moves| {
+                let is_open = moves.approvers.len() >= required || self.has_time(state, moves);
+                is_open && self.standing(state, change, moves) != Standing::Over
+            })
     }
 
     pub(crate) fn was_called_off(&self, state: &VaultState, change: &LoggedChange) -> bool {
@@ -817,6 +843,14 @@ impl Reading {
 
     pub fn change_status(&self, change: &LoggedChange) -> ChangeStatus {
         self.facts.change_status(&self.state, change)
+    }
+
+    pub fn declined(&self, change: &LoggedChange) -> Vec<([u8; 32], u64)> {
+        let has_approved =
+            |who: &[u8; 32]| self.facts.has_a_standing_approval(&self.state, change, who);
+        let mut declined = change.declined.clone();
+        declined.retain(|(who, _)| !has_approved(who));
+        declined
     }
 
     pub fn predates_this_phone(&self, height: u32) -> bool {
@@ -2353,6 +2387,32 @@ impl<S: ChainServer> Desk<'_, S> {
             .moved_by(moves)
             .map(|payment| payment.pczt.clone())
             .collect()
+    }
+
+    pub async fn decline_change<R: RngCore + CryptoRng>(
+        &mut self,
+        id: &[u8; 32],
+        rng: &mut R,
+    ) -> Result<DeclineAnswer, PayError> {
+        let me = self.my_pk();
+        let change = self.found(id)?;
+        match self.change_status(change) {
+            ChangeStatus::TakenBack => return Err(PayError::ChangeTakenBack),
+            ChangeStatus::Done { .. } => return Err(PayError::Moved),
+            _ => {}
+        }
+        if self.facts.has_a_standing_approval(&self.state, change, &me) {
+            return Ok(DeclineAnswer::ApprovalStands);
+        }
+        if change.declined.iter().any(|(who, _)| *who == me) {
+            return Ok(DeclineAnswer::Declined);
+        }
+        let event = VaultEvent::ChangeDecline {
+            change: *id,
+            at: self.facts.now_secs,
+        };
+        self.append(&event, StillFine::Always, rng).await?;
+        Ok(DeclineAnswer::Declined)
     }
 
     pub async fn take_back_change<R: RngCore + CryptoRng>(

@@ -44,6 +44,9 @@ pub enum MembersCmd {
     Approve {
         change: String,
     },
+    Decline {
+        change: String,
+    },
     TakeBack {
         change: String,
     },
@@ -185,6 +188,7 @@ pub async fn run(
                     view.approvers.len(),
                     describe(view.status)
                 );
+                pay::print_declined(&view.declined);
                 for joiner in view.joiners {
                     let who = joiner.identity.map(hex::encode).unwrap_or_default();
                     let words = joiner.words.unwrap_or_default();
@@ -224,6 +228,12 @@ pub async fn run(
                 .map(|change| desk.change_status(change));
             println!("approved; {}", status.map(describe).unwrap_or_default());
             pay::print_tried(&tried);
+        }
+        MembersCmd::Decline { change } => {
+            println!(
+                "{}",
+                pay::describe_decline(desk.decline_change(&id32(&change)?, rng).await?)
+            );
         }
         MembersCmd::TakeBack { change } => {
             desk.take_back_change(&id32(&change)?, rng).await?;

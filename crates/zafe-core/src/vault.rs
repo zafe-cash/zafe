@@ -145,6 +145,8 @@ pub enum VaultError {
     BadApproval(u64),
     #[error("entry {0}: this member already approved")]
     AlreadyApproved(u64),
+    #[error("entry {0}: this member already declined")]
+    AlreadyDeclined(u64),
     #[error("entry {0}: only its proposer can take a payment back, before anyone else approves")]
     CannotTakeBack(u64),
     #[error("entry {0}: one member alone can't cancel this payment")]
@@ -416,6 +418,14 @@ pub enum VaultEvent {
     SetsUsed {
         up_to: u32,
     },
+    ChangeDecline {
+        change: [u8; 32],
+        at: u64,
+    },
+    PolicyDecline {
+        change: [u8; 32],
+        at: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -500,6 +510,7 @@ pub struct LoggedChange {
     pub terms: ChangeTerms,
     pub formed: Option<Formed>,
     pub moves: Vec<MoveSet>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub taken_back: bool,
 }
 
@@ -743,6 +754,7 @@ pub struct LoggedPolicyChange {
     pub change: PolicyChange,
     pub signatures: Vec<StatementSignature>,
     pub approved_at: Vec<([u8; 32], u64)>,
+    pub declined: Vec<([u8; 32], u64)>,
     pub accepted: bool,
 }
 
@@ -793,6 +805,18 @@ fn own_signature(index: u64, own_key: &MemberKey, bytes: &[u8]) -> Result<Approv
         .ok()
         .filter(|approval| approval.member == own_key.public_key)
         .ok_or(VaultError::BadApproval(index))
+}
+
+fn note_decline(
+    index: u64,
+    declined: &mut Vec<([u8; 32], u64)>,
+    (author, at): ([u8; 32], u64),
+) -> Result<(), VaultError> {
+    if declined.iter().any(|(who, _)| *who == author) {
+        return Err(VaultError::AlreadyDeclined(index));
+    }
+    declined.push((author, at));
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -1041,6 +1065,7 @@ impl VaultState {
                     change,
                     signatures: Vec::new(),
                     approved_at: Vec::new(),
+                    declined: Vec::new(),
                     accepted: false,
                 });
                 if let Err(error) =
@@ -1166,6 +1191,29 @@ impl VaultState {
                     return Err(VaultError::BadChange(index, "the set numbers used".into()));
                 }
                 self.sets_used = up_to;
+            }
+            VaultEvent::ChangeDecline { change, at } => {
+                let position = self.change_position(index, &change)?;
+                let logged = &mut self.changes[position];
+                if logged.taken_back {
+                    return Err(VaultError::BadChange(index, "taken back".into()));
+                }
+                note_decline(index, &mut logged.declined, (author, at))?;
+            }
+            VaultEvent::PolicyDecline { change, at } => {
+                let head = self.policy.head();
+                let logged = self
+                    .policy_changes
+                    .iter_mut()
+                    .find(|logged| logged.change.hash() == change)
+                    .ok_or(VaultError::BadPolicyChange(index))?;
+                if logged.approved_at.iter().any(|(who, _)| *who == author) {
+                    return Err(VaultError::AlreadyApproved(index));
+                }
+                if logged.change.replaces != head {
+                    return Err(VaultError::BadPolicyChange(index));
+                }
+                note_decline(index, &mut logged.declined, (author, at))?;
             }
             VaultEvent::ChangeKey { change, keys } => {
                 let position = self.change_position(index, &change)?;
@@ -1527,6 +1575,7 @@ impl VaultState {
             terms,
             formed: None,
             moves: Vec::new(),
+            declined: Vec::new(),
             taken_back: false,
         });
         Ok(())
@@ -1842,7 +1891,10 @@ impl VaultState {
         for (record, approval) in records.iter().zip(approvals) {
             self.record_mut(index, record)?.sign(approval);
         }
-        let approvers = &mut self.changes[change].moves[set].approvers;
+        let author = self.author_of(&member);
+        let change = &mut self.changes[change];
+        change.declined.retain(|(who, _)| Some(*who) != author);
+        let approvers = &mut change.moves[set].approvers;
         if !approvers.contains(&member) {
             approvers.push(member);
         }
@@ -2051,6 +2103,7 @@ impl VaultState {
         }
         logged.signatures.push(signature);
         logged.approved_at.push((*author, at));
+        logged.declined.retain(|(who, _)| who != author);
         if let Ok(next) = self
             .policy
             .accept(&logged.change, &self.vault, &logged.signatures)

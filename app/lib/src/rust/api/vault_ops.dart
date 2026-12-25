@@ -11,9 +11,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
+// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `declines`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_change_id`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sent_before_in`
 
 Future<String> vaultAddress({
@@ -160,6 +160,16 @@ Future<void> approvePolicyChange({
   required String lightwalletdUrl,
   required String changeId,
 }) => RustLib.instance.api.crateApiVaultOpsApprovePolicyChange(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  changeId: changeId,
+);
+
+Future<ChangeDeclineResult> declinePolicyChange({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String changeId,
+}) => RustLib.instance.api.crateApiVaultOpsDeclinePolicyChange(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
   changeId: changeId,
@@ -393,6 +403,26 @@ class ChainClockInfo {
           height == other.height &&
           waitsFromHeight == other.waitsFromHeight;
 }
+
+class ChangeDeclineInfo {
+  final String member;
+  final BigInt at;
+
+  const ChangeDeclineInfo({required this.member, required this.at});
+
+  @override
+  int get hashCode => member.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChangeDeclineInfo &&
+          runtimeType == other.runtimeType &&
+          member == other.member &&
+          at == other.at;
+}
+
+enum ChangeDeclineResult { declined, approvalStands }
 
 class ContactInfo {
   final BigInt readAt;
@@ -702,6 +732,7 @@ class PolicyChangeInfo {
   final int? startsAtHeight;
   final int? approveByHeight;
   final List<PolicyApprovalInfo> approvals;
+  final List<ChangeDeclineInfo> declined;
   final bool approvedByMe;
   final bool accepted;
   final bool lapsed;
@@ -714,6 +745,7 @@ class PolicyChangeInfo {
     this.startsAtHeight,
     this.approveByHeight,
     required this.approvals,
+    this.declined = const [],
     required this.approvedByMe,
     required this.accepted,
     required this.lapsed,
@@ -728,6 +760,7 @@ class PolicyChangeInfo {
       startsAtHeight.hashCode ^
       approveByHeight.hashCode ^
       approvals.hashCode ^
+      declined.hashCode ^
       approvedByMe.hashCode ^
       accepted.hashCode ^
       lapsed.hashCode;
@@ -744,6 +777,7 @@ class PolicyChangeInfo {
           startsAtHeight == other.startsAtHeight &&
           approveByHeight == other.approveByHeight &&
           approvals == other.approvals &&
+          declined == other.declined &&
           approvedByMe == other.approvedByMe &&
           accepted == other.accepted &&
           lapsed == other.lapsed;

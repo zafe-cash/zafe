@@ -39,6 +39,7 @@ struct Model {
     cancelled: BTreeSet<TxId>,
     has_a_limit: bool,
     change_due: Option<[u8; 32]>,
+    approved: BTreeSet<[u8; 32]>,
     called_off: Option<[u8; 32]>,
     refused: Vec<String>,
     lies_before_the_truth: usize,
@@ -85,13 +86,26 @@ impl Model {
                 return Some("a change was called off and went through".into());
             }
         }
+        for (change, declined) in seen_by(world, HONEST[0]).await.2 {
+            let is_wrong = self.change_due == Some(change)
+                && declined.iter().any(|(who, _)| self.approved.contains(who));
+            if is_wrong {
+                return Some("an approval didn't replace its author's decline".into());
+            }
+        }
         let [one, other] = HONEST;
         let (one, other) = (seen_by(world, one).await, seen_by(world, other).await);
         (one != other).then(|| "two honest phones disagree".into())
     }
 }
 
-type Seen = (Vec<[u8; 32]>, Vec<(TxId, [u8; 32], PaymentStatus)>);
+type Declines = Vec<([u8; 32], Vec<([u8; 32], u64)>)>;
+
+type Seen = (
+    Vec<[u8; 32]>,
+    Vec<(TxId, [u8; 32], PaymentStatus)>,
+    Declines,
+);
 
 async fn seen_by(world: &mut World, who: usize) -> Seen {
     world.members[who]
@@ -101,7 +115,15 @@ async fn seen_by(world: &mut World, who: usize) -> Seen {
                 .into_iter()
                 .map(|(payment, status)| (payment.live.id, payment.record, status))
                 .collect();
-            (desk.state().payments.keys().copied().collect(), listed)
+            let changes = desk.state().changes.iter();
+            let declines = changes
+                .map(|change| (change.id, desk.declined(change)))
+                .collect();
+            (
+                desk.state().payments.keys().copied().collect(),
+                listed,
+                declines,
+            )
         })
         .await
         .unwrap()
@@ -302,7 +324,7 @@ impl Lies {
             .iter()
             .flat_map(|change| &change.moves)
             .collect();
-        let event = match self.rng.gen_range(0..10) {
+        let event = match self.rng.gen_range(0..12) {
             0..=2 => {
                 let pczt = picked.pczt.clone();
                 return self.as_a_payment(world, &pczt).await;
@@ -346,6 +368,17 @@ impl Lies {
                 at: NOW,
             },
             8 => return,
+            9 => match state.changes.choose(&mut self.rng) {
+                Some(change) => VaultEvent::ChangeDecline {
+                    change: change.id,
+                    at: NOW,
+                },
+                None => return,
+            },
+            10 => VaultEvent::PolicyDecline {
+                change: state.changes.first().map_or(id, |change| change.id),
+                at: NOW,
+            },
             _ => match self.rival.filter(|_| self.rng.gen_bool(0.1)) {
                 Some(change) => VaultEvent::ChangeTakeBack { change, at: NOW },
                 None => return,
@@ -623,7 +656,7 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
         let mut coins = sorted_coins(world).await;
         match lies.rng.gen_range(0..6) {
             0 if !lies.comes_first => {}
-            1 => coins[0].value -= 1,
+            1 if !lies.comes_first => coins[0].value -= 1,
             _ => {
                 coins[0].value -= 1;
                 coins[1].value += 1;
@@ -635,9 +668,22 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
     if lies.rng.gen_bool(0.5) {
         log_the_moves_as_payments_and_cancel(&mut world.members[LIAR], change, false).await;
     }
+    let declines = VaultEvent::ChangeDecline { change, at: NOW };
+    for who in [LIAR, HONEST[0], HONEST[1]] {
+        if lies.rng.gen_bool(0.5) {
+            world.members[who].log(&declines).await.ok();
+        }
+    }
     for who in HONEST {
         let approve = async |member: &mut Member| member.approve_change(change).await;
         let answer = tap(world, lies, who, approve).await;
+        println!(
+            "{who} approves the change at {}: {answer:?}",
+            world.chain.height()
+        );
+        if answer.is_ok() {
+            model.approved.insert(world.members[who].pk());
+        }
         if let Err(error) = answer.or_else(is_over_already) {
             model.refused.push(error.to_string());
         }

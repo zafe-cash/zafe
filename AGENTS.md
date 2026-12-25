@@ -215,7 +215,8 @@ either. The ones that lose money when broken:
 - **Changing members** ([docs/member-changes.md](docs/member-changes.md); `zafe_core::{changes, join}`, replay in
   `vault.rs`): the old log gets `ChangeProposed` (its own set number each), `ChangeJoined` (proposer only: joiners'
   keys, the new log key's hash and the key sealed to each stayer), `ChangeReady`, `ChangeMove`/`ChangeApproval`,
-  `ChangeTakeBack`. The new vault's description is derived in replay (`Formed`), never taken from a message.
+  `ChangeTakeBack`. `ChangeDecline`/`PolicyDecline` are information: shown (`Reading::declined`), read by no rule
+  that blocks, ends or delays a change; the member's own approval replaces one. The new vault's description is derived in replay (`Formed`), never taken from a message.
   **An app signs the move only after** its own four-word check with every joiner (pairwise, `join::compare_with`),
   `ready` from every joiner and at least k' members (signed with the new key over the new description's hash),
   its own next material saved (`VaultMaterial.next`), the policy unchanged, and `check_move`. Approval is one
@@ -319,7 +320,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   refused). `CHAIN_COPY` 4 (what the vault needs of each transaction, with the one address a payment
   left for; 3 was a branch without that; older ones are read again from the
   chain; also the format of `chain-check.bin`), records in the log under `VAULT_EVENT` 17 (`Approval`, `Cancel`
-  and `TakeBack` name a record, `moves_id` hashes records), `CHAIN_CLOCK` 1
+  and `TakeBack` name a record, `moves_id` hashes records; 2026-12-26: `ChangeDecline` and `PolicyDecline`
+  appended in place, unreleased), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
   Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
   branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to

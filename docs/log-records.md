@@ -76,6 +76,7 @@ For each: can one more record of the same transaction (a) weaken a true one, (b)
 | `add_move` | the set by its contents (2); adds records, then approves | no | no: a false set is another set |
 | `add_approval`, `approve_change` | the named record (3) | no | no |
 | `Decline`, asking for a cancel | the transaction (4) | no | only what one member may do anyway |
+| `ChangeDecline`, `PolicyDecline` | the change's ID; shown, read by no rule | no | no |
 | `TakeBack` | the author's own payment, before anyone else logs or approves it (3) | no | no |
 | `Facts::live`: limit, held coins, `rivals` | the union (5) | no: more only counts more | no: a false record isn't possible |
 | `status`, the list, `competing`, `given_up`, `cancelling` | the known record (6) | no | no |
@@ -172,4 +173,5 @@ Every test has fixed seeds. For more of them:
 ZAFE_LOG_SEEDS=50 ZAFE_LOG_FIRST_SEED=100 cargo test -p zafe-core --test members any_entry -- --nocapture
 ```
 
-It doesn't log policy changes, names, or a member's keys and joins: those entries name no payment.
+It also declines changes, for dishonest and honest members. It doesn't log policy changes, names, or a
+member's keys and joins: those entries name no payment.

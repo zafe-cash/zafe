@@ -19,7 +19,7 @@ use super::{
     names::SignerName,
     vault::{identity, material, runtime, vault_relay, SpendingPolicy},
     vault_log::claims_worth_showing,
-    vault_ops::{VaultSource, Viewing},
+    vault_ops::{declines, ChangeDeclineInfo, ChangeDeclineResult, VaultSource, Viewing},
 };
 use crate::desk::Seat;
 
@@ -103,6 +103,8 @@ pub struct MemberChangeInfo {
     pub ready: Vec<String>,
     pub ready_needed: u16,
     pub approvals: Vec<String>,
+    #[frb(default = "const []")]
+    pub declined: Vec<ChangeDeclineInfo>,
     pub approve_by_height: Option<u32>,
     pub moves_at_height: Option<u32>,
     pub done_at_height: Option<u32>,
@@ -254,6 +256,7 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         ready: names(&view.ready),
         ready_needed: view.ready_needed,
         approvals: names(&view.approvers),
+        declined: declines(&view.declined),
         approve_by_height: view.approve_by,
         moves_at_height: view.sends_at,
         done_at_height,
@@ -533,6 +536,17 @@ pub fn payments_at_the_old_address(
         return Ok(Vec::new());
     }
     seat.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
+}
+
+pub fn decline_member_change(
+    source: VaultSource,
+    lightwalletd_url: String,
+    change_id: String,
+) -> Result<ChangeDeclineResult, ZafeError> {
+    let id = id32(&change_id)?;
+    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+        Ok(desk.decline_change(&id, &mut OsRng).await?.into())
+    })
 }
 
 pub fn take_back_member_change(

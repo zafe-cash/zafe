@@ -31,7 +31,14 @@ Future<void> _open(
       ...homeOverrides(
         unapproved: [
           if (isListed)
-            const rust.UnapprovedSpendInfo(txid: 'left', minedHeight: 9),
+            rust.UnapprovedSpendDetail(
+              txid: 'left',
+              minedHeight: 9,
+              leftZat: BigInt.zero,
+              blockTimeSecs: 0,
+              payees: const [],
+              hasHiddenPayees: false,
+            ),
         ],
       ),
       ...changeOverrides(

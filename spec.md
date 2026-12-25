@@ -421,8 +421,10 @@ This replaces today's seat repair and seat moves.
 The server, invites, sealed messages, log, server moves and Tor stay. The server still sees no keys,
 address or amounts. No new routes are needed for payments.
 
-New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change, change
-of members (proposed, joined, ready, move, approval, taken back), sent. They get their own event version.
+New log entries: keys ahead, proposal, approval with signatures, decline, cancel, policy change (proposed,
+approval, decline), change of members (proposed, joined, ready, move, approval, decline, taken back), sent. A
+decline of a change of members or policy only tells the others: it stops nothing, and an approval by the same
+member replaces it. They get their own event version.
 
 An approval is about 8 KB per coin: ten payments a month with three signers and two coins each is about
 6 MB a year, against a hosted quota of 512 MB.

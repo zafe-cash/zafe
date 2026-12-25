@@ -99,6 +99,7 @@ key for N and said their material is saved**, as judged by every honest signer.
 | `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid; nothing logged before stands in its way ([log-records.md](log-records.md)) |
 | `ChangeApproval` | any member | which payments, statement signature, payment signatures | statement and every payment signature verify; one per member per set of payments |
 | `ChangeTakeBack` | the proposer | change | nobody else has signed a move |
+| `ChangeDecline` | any member of O, leavers too | change | the change isn't taken back; one per member, until that member approves |
 | `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed; one sealed key per sender and receiver (the first counts, an entry that adds none is ignored) |
 | `SetsUsed` | any member | a set number | higher than the numbers used so far and no higher than the description's `sets_limit` |
 
@@ -132,6 +133,27 @@ approved. Then two members could void everyone else's change forever by signing 
 first. Here every proposal takes the next number. The cost: proposals use up the 20 keys each member logged
 ahead. Every app logs more whenever fewer than 20 are left above the highest number proposed, so only a
 stayer who is away can run out, and a change that doesn't keep that member still passes.
+
+**Declining is information, never a veto.** Any member of O can log that they object, from the proposal on,
+with `ChangeDecline`; a policy change has `PolicyDecline`. It blocks, ends and delays nothing, and doesn't
+count toward calling a change off. The view lists who declined and when, so a signer sees it before
+approving.
+
+- It names the change by its ID, a hash over this vault's description hash and the terms (a policy change's
+  hash covers the vault, the policy it replaces, the rules and the start). A change is formed once, so its
+  ID has one new vault. The same terms proposed again get another set number and so another ID; a decline
+  stays with the first. It holds for every set of payments of its change. The author is whoever signed the
+  log entry.
+- An approval by the same member replaces it. Nobody else's entry removes it.
+- It never takes an approval back. While the member's approval stands, `Desk::decline_change` logs nothing
+  and answers `ApprovalStands`: the proposer can still take the change back while nobody else approved, and
+  k members can still call it off. An entry that a changed app logs anyway isn't shown. Once the move that
+  the member approved is over (expired or called off), that approval is worth nothing and they can decline.
+- One per member per change; replay ignores a repeat (`AlreadyDeclined`), so repeating it grows nothing
+  that phones keep, and the server's share of the log per member bounds the entries.
+- The time is the author's claim. Others are told by the same empty push as for every entry. A server can
+  hold the entry back like any other; the warnings about hidden activity and missing news are what covers
+  that, nothing more.
 
 ## The move
 
