@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/change_screens.dart'
     show kAskedToCancel;
 import 'package:zafe/src/providers/setup_step.dart' show lastLookKey;
@@ -271,7 +272,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('Name this signer'), findsNothing);
-    expect(find.text('Ravi P'), findsOneWidget);
+    final kept = await tester.runAsync(
+      () => MemberNames.read(FakeVaultState().activeId!),
+    );
+    expect(kept![ravi], 'Ravi P');
   });
 
   desk('Esc leaves the backup from any step', (tester) async {

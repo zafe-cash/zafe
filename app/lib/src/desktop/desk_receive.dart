@@ -171,29 +171,33 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   _changedSigners(ref.watch(linkProblemProvider)),
                 )
               : found.hasError
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      zafeErrorMessage(found.error!),
-                      style: DesktopType.body.copyWith(color: d.muted),
-                    ),
-                    if (needsBackup(found.error)) ...[
-                      const SizedBox(height: 18),
-                      DeskButton(
-                        label: 'Back up now',
-                        large: true,
-                        onPressed: () => context.push('/export'),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        zafeErrorMessage(found.error!),
+                        textAlign: TextAlign.center,
+                        style: DesktopType.body.copyWith(color: d.muted),
                       ),
-                    ] else ...[
-                      const SizedBox(height: 18),
-                      DeskButton(
-                        label: 'Try again',
-                        kind: DeskButtonKind.secondary,
-                        onPressed: () => ref.invalidate(vaultAddressProvider),
-                      ),
+                      if (needsBackup(found.error)) ...[
+                        const SizedBox(height: 18),
+                        DeskButton(
+                          label: 'Back up now',
+                          large: true,
+                          onPressed: () => context.push('/export'),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 18),
+                        DeskButton(
+                          label: 'Try again',
+                          kind: DeskButtonKind.secondary,
+                          onPressed: () => ref.invalidate(vaultAddressProvider),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 )
               : const CircularProgressIndicator(strokeWidth: 2),
         ),

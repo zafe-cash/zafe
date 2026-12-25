@@ -133,7 +133,10 @@ extension _DeskExport on _ExportScreenState {
             ),
         ],
         const SizedBox(height: 22),
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             DeskActionButton(
               alignStart: true,
@@ -143,7 +146,6 @@ extension _DeskExport on _ExportScreenState {
               enabled: _checked,
               onPressed: _export,
             ),
-            const SizedBox(width: 10),
             DeskLink(
               'Show the words again',
               onTap: () => _deskSet(() => _showWords = true),
