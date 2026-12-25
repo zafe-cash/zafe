@@ -399,6 +399,25 @@ async fn a_schema_9_database_keeps_its_vaults_and_drops_the_key_move_tables() {
 }
 
 #[tokio::test]
+async fn a_schema_10_database_gets_room_for_notes() {
+    let (dir, path) = temp_db("notes-migrate");
+    let mut rng = StdRng::seed_from_u64(9);
+    let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("DROP TABLE notes;").unwrap();
+    conn.pragma_update(None, "user_version", 10).unwrap();
+    drop(conn);
+    let relay = Relay::open(&path).unwrap();
+    assert_eq!(relay.usage(&MAILBOX).unwrap(), before);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let left: i64 = conn
+        .query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(left, 0);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn acknowledged_deliveries_are_deleted_and_free_their_bytes() {
     let now = Arc::new(AtomicU64::new(T0));
     let relay = Relay::with_clock(clock(&now)).with_quotas(Quotas::hosted());

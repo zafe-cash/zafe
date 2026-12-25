@@ -23,15 +23,31 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `tests/review.rs` (2026-12-22).
 - [x] Setup, log entries, payments, policy and backup in `zafe-core` and the CLI (2026-12-22):
       `tests/setup.rs`, `tests/pay.rs`, `scripts/vault-e2e.sh`.
+- [x] Review round 5 (2026-12-25): the height line, false cancels, cancelling without the relay, a lying
+      chain server's leftovers, notes from the other members, a payment only as quoted. Rules in
+      `spec.md` "The height" and "Cancelling"; tests in `tests/pay.rs`.
+- [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
+      calls `propose_payment`, which isn't tied to the quote).
+- [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
+      (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
+      transactions. Read in pages by height instead of one answer.
+- [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
+      can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
       `tests/members.rs`, `scripts/members-e2e.sh`. Keys ahead are topped up on every sync.
 - [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
 - [x] The phone review's 25 findings (2026-12-25): what was built and what was not, with reasons, in
-      `ui3/DESIGN.md` 10; what core must send is `ui3/CORE-NEEDS.md` 2, 15 and 16.
+      `ui3/DESIGN.md` 10.
+- [ ] Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
+      (`say_my_name`, `joiner_names`), the start of a seat (`seat_since_height`), what an unapproved spend
+      took (`unapproved_spend_details`), payments from before a member change
+      (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false). And 17-19, 22:
+      `is_at_the_old_address`, `blocking_payment`, the old payment's review; `waitingForOldCancel` can go.
 - [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
       background check, a push in a signer change's room, taps into a second vault); a fuller line after
       unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the
-      relay lack is `ui3/CORE-NEEDS.md` 11-14.
+      relay lack is `ui3/CORE-NEEDS.md` 12-14.
 - [ ] *(idea)* An alarm for due payments: decided against (`spec.md`, "Sending when the delay ends").
       Reopen if a real phone misses the two-day window.
 - [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a

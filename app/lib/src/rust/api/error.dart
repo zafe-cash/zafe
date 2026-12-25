@@ -15,15 +15,21 @@ class ZafeError implements FrbException {
   final ZafeErrorKind kind;
   final String message;
   final ZafeEndpoint endpoint;
+  final String? blockingPayment;
 
   const ZafeError({
     required this.kind,
     required this.message,
     required this.endpoint,
+    this.blockingPayment,
   });
 
   @override
-  int get hashCode => kind.hashCode ^ message.hashCode ^ endpoint.hashCode;
+  int get hashCode =>
+      kind.hashCode ^
+      message.hashCode ^
+      endpoint.hashCode ^
+      blockingPayment.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -32,7 +38,8 @@ class ZafeError implements FrbException {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           message == other.message &&
-          endpoint == other.endpoint;
+          endpoint == other.endpoint &&
+          blockingPayment == other.blockingPayment;
 }
 
 enum ZafeErrorKind {
@@ -102,6 +109,8 @@ enum ZafeErrorKind {
   tooFewOldKeys,
   askAMemberForVault,
   proposeChangeAgain,
+  quoteChanged,
+  serversDisagree,
   oldBackup,
   oldInvite,
   oldVaultUnreadable,

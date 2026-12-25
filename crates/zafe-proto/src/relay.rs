@@ -151,6 +151,21 @@ pub struct MembersRead {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaveNote {
+    pub mailbox: MailboxId,
+    pub vault_id: MailboxId,
+    pub len: u64,
+    pub head: [u8; 32],
+    pub seen_at: u64,
+    pub timestamp: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotesResponse {
+    pub notes: Vec<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetThreshold {
     pub mailbox: MailboxId,
     pub threshold: u16,

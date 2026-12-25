@@ -10,7 +10,9 @@ Still open:
 
 1. **The last day of a room invite.** The proposer's page would say "The invite works until <day>".
    Not in the bridge.
-2. **The newcomer's own name.** `join_step` takes no name, so the others see a short key until they
+2. **The newcomer's own name.** Built 2026-12-25: `say_my_name` on the newcomer's phone once words can be
+   compared (call it again until it returns the number of signers), `joiner_names` on the others'. Still a
+   claim: show it with the short key. Before: `join_step` takes no name, so the others see a short key until they
    label it. The Join screen's "Your name" field is kept on the newcomer's phone only. Until core sends
    it, each signer is asked for a name right after the words match. A name core sends is a claim: the
    app shows it with the short key.
@@ -37,7 +39,10 @@ Still open:
     none. The new vault's description knows its previous one: a bridge call giving who left, who
     joined and when would let every phone show the row.
 
-11. **A newcomer reads the vault's own move as money received.** Its wallet doesn't know the old
+11. **A newcomer reads the vault's own move as money received.** Closed 2026-12-25: core knows the earlier
+    addresses, so the move is never in `received_payments` (test in `tests/members.rs`). What is listed
+    are payments to the earlier address; those below `seat_since_height` came before this seat. The app can
+    drop its quiet first check. Before: Its wallet doesn't know the old
     address, so `received_payments` lists the move. The app records the first receipts of a vault
     joined by a change without telling them, so a real payment in that same first check is missed too.
     A flag on `ReceivedInfo` ("came from this vault's previous address") would close it.
@@ -48,35 +53,41 @@ Still open:
 14. **iPhones** have no background check, and the relay has no APNs sender, so closed iPhones hear
     nothing and send nothing.
 
-15. **What an unapproved spend took.** `UnapprovedSpendInfo` has only the txid and the block. The alert
+15. **What an unapproved spend took.** Built 2026-12-25: `unapproved_spend_details`. `has_hidden_payees` means
+    part went to shielded payees nobody can read; a payee without an address has an unknown script. Before: `UnapprovedSpendInfo` has only the txid and the block. The alert
     needs the amount that left (core's `overview.rs` already works out spent minus received for these
     movements), the time of the block, and the payees and their amounts when they can be read from the
     chain (public outputs that aren't the vault's). Say when a payee can't be read. The alert is laid
     out without them today and takes its time from `tx_chain_facts`.
-16. **A limit on "Paid before".** The app counts this from `list_proposals`. After a signer change the
+16. **A limit on "Paid before".** Built 2026-12-25: `payments_before_member_changes`. The list comes from this
+    phone's own copy of the old log and only holds mined payments. A newcomer or a phone without the old
+    log gets `is_known: false` and an empty list: say "this phone doesn't know" there, never "First
+    payment". Before: The app counts this from `list_proposals`. After a signer change the
     new vault's log starts empty, so known payees read as first payments again. The old vault's sent
     payments, or a list of paid addresses that follows the switch, would close it.
 
-17. **Which payments are at the old address.** `ProposalInfo` has no flag, so the app calls
+17. **Which payments are at the old address.** Built 2026-12-25: `ProposalInfo.is_at_the_old_address`. Before: `ProposalInfo` has no flag, so the app calls
     `payments_at_the_old_address` beside every `list_proposals`; the two can disagree for a moment, and
     when the second call fails the app keeps the last answer. A field on `ProposalInfo` would close it.
-18. **The id in `propose_payment`'s refusal.** The quote carries `cancel_first`, but a proposal refused
+18. **The id in `propose_payment`'s refusal.** Built 2026-12-25: `ZafeError.blocking_payment`. Before: The quote carries `cancel_first`, but a proposal refused
     for the same reason says only `PaymentRefused` with a text. The app asks for the quote again to
     find out which payment it waits for.
-19. **A cancel at the old address isn't seen by the quote.** `cancelling()` looks at the current
+19. **A cancel at the old address isn't seen by the quote.** Fixed 2026-12-25: quoting and proposing read the old
+    log again and refuse with the payment's ID (`cancel_first`, `blocking_payment`) until the cancel is in a
+    block. `waitingForOldCancel` in the app can go. Cancelling an old payment through the bridge also works
+    without a sync before it. Before: `cancelling()` looks at the current
     vault's log only. After a switch, a payment being cancelled at the old address and a new one to
     the same payee can both go out. The app holds the new one back itself (`waitingForOldCancel` in
     `proposals_provider.dart`), from the stages of its last refresh, so a cancel
     asked since then is missed; core should refuse it.
-20. **Dead variants.** `MemberChangeBlockerKind::EarlierMoney` and `MemberChangeBlockerState::MoveItFirst`
+20. **Dead variants.** Removed 2026-12-25. Before: `MemberChangeBlockerKind::EarlierMoney` and `MemberChangeBlockerState::MoveItFirst`
     are never produced. The app has no copy for them; they can go at the next bridge change.
-21. **`spec.md` still allows proposing again at once** when nobody else approved the waiting payment.
+21. **`spec.md` still allows proposing again at once** (corrected 2026-12-25) when nobody else approved the waiting payment.
     Core refuses until the cancel confirms, and the screens follow core.
 
-22. **Details of a payment at the old address.** `review_proposal` looks in the current vault only, so
+22. **Details of a payment at the old address.** Built 2026-12-25: `review_proposal` reads their fee,
+    change and wait from the old log. Before: `review_proposal` looks in the current vault only, so
     that page shows no fee and no locked money.
-
-Being built (bonsai-fix5): 2, 11, 15 and 16.
 
 Landed and bound: money at an earlier address (warns with its amount, `approve_member_change_seeing`),
 `CancelFirst`, payments at the old address, `seat_in_effect` and `is_done` (an empty vault's newcomer

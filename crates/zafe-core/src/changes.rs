@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use rand::{CryptoRng, RngCore};
 use zafe_bonsai::{
     approve::{approve_move_on, Approval},
+    chain::Tip,
     check::{check_move_on, may_stay_behind, plan_move, CheckedMove, MoveTerms, DEEP_BLOCKS},
     keys::SETS_AHEAD,
     members::{sign_keys_ahead, sign_members, sign_ready},
@@ -15,14 +16,14 @@ use zafe_bonsai::{
 use zafe_proto::{
     relay::MAX_ENTRY_BYTES,
     version::{self, Format},
-    Envelope, IdentityPublic, Kind, LogKey,
+    Envelope, IdentityPublic, Kind, LogKey, MailboxId,
 };
 
 use crate::{
-    chain_access::ChainServer,
+    chain_access::{ChainServer, Clock, VaultFiles},
     join::{
         compare_with, open_from, read_room, seal_to, send_sealed, tell_the_room, ChangeMessage,
-        Compared, JoinInvite, MOST_PEERS, ROOM_PLACES,
+        Compared, JoinInvite, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
@@ -42,6 +43,7 @@ use crate::{
 };
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
+const NAMES: &str = "names";
 const PUT_AWAY: &str = "put-away";
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
 const TOLD_OVER: &str = "told-over";
@@ -111,6 +113,17 @@ pub struct ChangeRequest {
     pub threshold: u16,
 }
 
+fn names_file(id: &[u8; 32]) -> String {
+    format!("{}/{}", change_dir(id), NAMES)
+}
+
+pub fn claimed_names(
+    files: &VaultFiles,
+    id: &[u8; 32],
+) -> Result<BTreeMap<[u8; 32], String>, PayError> {
+    Ok(files.record(&names_file(id))?.unwrap_or_default())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
     pub identity: IdentityPublic,
@@ -136,7 +149,6 @@ enum Standing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockerKind {
     Payment,
-    EarlierMoney,
     TooManyCoins,
 }
 
@@ -145,7 +157,6 @@ pub enum BlockerState {
     CanGoOut,
     BeingCancelled,
     Settling,
-    MoveItFirst,
     CombineCoins,
 }
 
@@ -177,14 +188,6 @@ impl InTheWay {
         self.items
             .iter()
             .filter(|item| item.kind == BlockerKind::TooManyCoins)
-            .map(|item| item.amount)
-            .sum()
-    }
-
-    pub fn earlier_money(&self) -> u64 {
-        self.items
-            .iter()
-            .filter(|item| item.kind == BlockerKind::EarlierMoney)
             .map(|item| item.amount)
             .sum()
     }
@@ -308,7 +311,7 @@ impl Facts {
         let sends_at = payments.first().and_then(|payment| date(payment));
         let is_settled = taken.iter().all(|at| self.is_deep(*at))
             && sends_at.is_none_or(|at| self.tip() >= at)
-            && !self.view.runs_ahead;
+            && self.view.clock.is_sure();
         match is_settled {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
@@ -488,10 +491,7 @@ impl Facts {
         let live = &payment.live;
         let history = &self.view.history;
         let is_wanted = payment.is_fully_approved()
-            || payment
-                .cancel
-                .as_ref()
-                .is_some_and(|cancel| cancel.asked_by.is_some());
+            || (payment.is_cancelled() && self.can_be_cancelled(payment));
         if matches!(payment.purpose, Purpose::Move { .. }) {
             return false;
         }
@@ -500,7 +500,7 @@ impl Facts {
             .or_else(|| history.spent_elsewhere(&live.id, &live.coins))
         {
             Some(at) => !self.is_deep(at),
-            None => is_wanted && live.can_be_mined(self.tip()),
+            None => is_wanted && self.is_possible(live) && live.can_be_mined(self.tip()),
         }
     }
 
@@ -561,7 +561,7 @@ impl Facts {
         let until = self
             .approve_by(state, &first.live)
             .unwrap_or(first.live.expiry);
-        until.saturating_sub(self.tip()) >= LEAST_SIGNING_BLOCKS
+        until.saturating_sub(self.wait_from()) >= LEAST_SIGNING_BLOCKS
     }
 
     pub(crate) fn live_set<'a>(
@@ -739,7 +739,7 @@ impl Facts {
         material: &VaultMaterial,
         id: &[u8; 32],
     ) -> Result<(), PayError> {
-        if self.view.is_off_the_clock {
+        if self.view.clock == Clock::Ahead {
             return Err(PayError::OffTheClock);
         }
         let change = state.change(id).ok_or(PayError::UnknownChange)?;
@@ -908,7 +908,48 @@ impl<S: ChainServer> Desk<'_, S> {
                 confirmed: is_confirmed,
             });
         }
+        if let Err(error) = self.hear_names(id, &relay, room.label, &out).await {
+            tracing::warn!("reading the new members' names: {error}");
+        }
         Ok(out)
+    }
+
+    pub fn claimed_names(&self, id: &[u8; 32]) -> Result<BTreeMap<[u8; 32], String>, PayError> {
+        claimed_names(self.files, id)
+    }
+
+    async fn hear_names(
+        &self,
+        id: &[u8; 32],
+        relay: &RelayClient,
+        room: MailboxId,
+        candidates: &[Candidate],
+    ) -> Result<(), PayError> {
+        let mut known = self.claimed_names(id)?;
+        let is_nameless = |candidate: &&Candidate| {
+            candidate.compared.is_some() && !known.contains_key(&candidate.identity.sig_pk)
+        };
+        let nameless: Vec<IdentityPublic> = candidates
+            .iter()
+            .filter(is_nameless)
+            .map(|candidate| candidate.identity)
+            .collect();
+        if nameless.is_empty() {
+            return Ok(());
+        }
+        let before = known.len();
+        for (sender, message) in read_room(relay, self.me, room, id).await? {
+            let ChangeMessage::Name(name) = message else {
+                continue;
+            };
+            if nameless.contains(&sender) && name.len() <= MOST_NAME_BYTES {
+                known.entry(sender.sig_pk).or_insert(name);
+            }
+        }
+        if known.len() > before {
+            self.files.keep_record(&names_file(id), &known)?;
+        }
+        Ok(())
     }
 
     pub async fn dismiss(&self, id: &[u8; 32], stranger: &[u8; 32]) -> Result<(), PayError> {
@@ -1674,11 +1715,10 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     fn is_being_cancelled(&self, coin: &CoinId) -> bool {
-        self.state.payments.values().any(|payment| {
-            payment.live.stays_out_of_moves
-                && payment.live.coins.contains(coin)
-                && self.facts.is_live(&payment.live)
-        })
+        self.facts
+            .live(&self.state)
+            .iter()
+            .any(|live| live.stays_out_of_moves && live.coins.contains(coin))
     }
 
     fn pick(&self, change: &LoggedChange) -> Result<Picked, PayError> {
@@ -1775,6 +1815,13 @@ impl<S: ChainServer> Desk<'_, S> {
         self.earlier.len() < self.state.earlier.len()
     }
 
+    pub fn seat_since(&self) -> Option<u32> {
+        let facts = &self.facts;
+        self.lacks_earlier_logs()
+            .then(|| facts.view.history.first_received_by(facts.current))
+            .flatten()
+    }
+
     fn sets_used_before(&self) -> u32 {
         self.earlier
             .iter()
@@ -1803,10 +1850,17 @@ impl<S: ChainServer> Desk<'_, S> {
                 .view_without(&self.state, &self.seed, current, &other_sets, |view| {
                     Ok(plan_move(view))
                 })?;
+        let delay = self.rules().map(|rules| rules.delay);
         let timing = Timing {
-            tip: self.facts.view.tip,
+            tip: Tip {
+                height: match delay {
+                    Some(_) => self.facts.wait_from(),
+                    None => self.facts.tip(),
+                },
+                ..self.facts.view.tip
+            },
             window: self.facts.window.min(APPROVAL_BLOCKS),
-            delay: self.rules().map(|rules| rules.delay),
+            delay,
         };
         let (chain, from, to) = (
             &self.facts.view.chain,
@@ -2196,7 +2250,7 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
-        if self.facts.view.is_off_the_clock {
+        if !self.facts.view.clock.is_sure() {
             return Err(PayError::OffTheClock);
         }
         let Some((change, ChangeStatus::Done { height })) = self.facts.busy(&self.state) else {

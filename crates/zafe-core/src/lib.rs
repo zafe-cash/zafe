@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod chain_access;
 pub mod changes;
+pub mod contact;
 pub mod durable;
 pub mod file_key;
 pub mod history;

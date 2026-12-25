@@ -1,5 +1,5 @@
 use crate::{
-    chain::{Chain, BLOCKS_PER_DAY, TIP_LEAD_BLOCKS},
+    chain::{Chain, BLOCKS_PER_DAY, HALT_BLOCKS, TIP_LEAD_BLOCKS},
     keys::{KeyError, MemberSeed, Statement, StatementSignature},
     vault::Vault,
 };
@@ -151,6 +151,7 @@ pub fn is_not_too_far(height: u32, tip: u32, delay: Delay) -> bool {
     u64::from(height)
         <= u64::from(tip)
             + u64::from(TIP_LEAD_BLOCKS)
+            + u64::from(HALT_BLOCKS)
             + u64::from(APPROVAL_BLOCKS)
             + u64::from(delay.blocks())
 }
@@ -282,10 +283,15 @@ impl RuleBook {
             .copied()
     }
 
-    pub fn propose(&self, rules: Option<Rules>, tip: u32) -> Result<PolicyChange, TimeError> {
+    pub fn propose(
+        &self,
+        rules: Option<Rules>,
+        tip: u32,
+        wait_from: u32,
+    ) -> Result<PolicyChange, TimeError> {
         let starts = match self.in_force(tip) {
             Some(old) if !is_as_strict(rules, Some(old)) => {
-                Starts::AtHeight(add(add(tip, APPROVAL_BLOCKS)?, old.delay.blocks())?)
+                Starts::AtHeight(add(add(wait_from, APPROVAL_BLOCKS)?, old.delay.blocks())?)
             }
             _ => Starts::AtOnce,
         };
@@ -301,6 +307,7 @@ impl RuleBook {
         &self,
         change: &PolicyChange,
         tip: crate::chain::Tip,
+        wait_from: u32,
         now_secs: u64,
     ) -> Result<(), PolicyRefusal> {
         self.follows(change)?;
@@ -316,9 +323,9 @@ impl RuleBook {
             }
             (Starts::AtHeight(_), None) => Err(PolicyRefusal::StricterMustNotWait),
             (Starts::AtHeight(start), Some(old)) => {
-                if !leaves_full_delay(start, tip.height, old.delay) {
+                if !leaves_full_delay(start, wait_from, old.delay) {
                     Err(PolicyRefusal::StartsTooSoon)
-                } else if !is_not_too_far(start, tip.height, old.delay) {
+                } else if !is_not_too_far(start, wait_from, old.delay) {
                     Err(PolicyRefusal::StartsTooLate)
                 } else {
                     Ok(())

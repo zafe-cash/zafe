@@ -16,7 +16,7 @@ use zcash_protocol::{
 
 use super::support::*;
 use crate::{
-    chain::{Chain, BLOCKS_PER_DAY, TIP_LEAD_BLOCKS},
+    chain::{Chain, BLOCKS_PER_DAY, HALT_BLOCKS, TIP_LEAD_BLOCKS},
     check::{check, check_move, Intent, Refusal, View},
     members::{KeysAhead, NextSet},
     payment::{
@@ -103,6 +103,7 @@ fn another_network() {
     let view = View {
         chain: &chain,
         tip: world.tip,
+        wait_from: world.tip.height,
         now_secs: world.now_secs,
         vault: &world.vault,
         me: world.me,
@@ -483,7 +484,7 @@ fn burned_money() {
     );
 }
 
-fn large() -> Vec<crate::payment::Payee> {
+pub(super) fn large() -> Vec<crate::payment::Payee> {
     vec![legacy_payee(WEEKLY)]
 }
 
@@ -642,7 +643,7 @@ fn a_longer_wait_than_the_policy() {
         &world,
         &honest_draft(&world, &world.coins, &large(), Some(Delay::OneDay)),
     );
-    world.tip.height = TIP - TIP_LEAD_BLOCKS;
+    world.tip.height = TIP - TIP_LEAD_BLOCKS - HALT_BLOCKS;
     assert!(world.check(&bytes, &large()).is_ok());
     world.tip.height -= 1;
     assert_eq!(world.refusals(&bytes, &large()), [Refusal::WaitTooLong]);

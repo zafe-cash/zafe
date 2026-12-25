@@ -79,6 +79,8 @@ pub enum ZafeErrorKind {
     TooFewOldKeys,
     AskAMemberForVault,
     ProposeChangeAgain,
+    QuoteChanged,
+    ServersDisagree,
     OldBackup,
     OldInvite,
     OldVaultUnreadable,
@@ -96,6 +98,7 @@ pub struct ZafeError {
     pub kind: ZafeErrorKind,
     pub message: String,
     pub endpoint: ZafeEndpoint,
+    pub blocking_payment: Option<String>,
 }
 
 impl ZafeError {
@@ -104,6 +107,7 @@ impl ZafeError {
             kind,
             message: message.into(),
             endpoint: ZafeEndpoint::None,
+            blocking_payment: None,
         }
     }
 
@@ -259,6 +263,12 @@ impl From<ChainError> for ZafeError {
             ChainError::History(_) | ChainError::WrongHeight { .. } => {
                 Self::new(ZafeErrorKind::BadChainData, e.to_string()).at(ZafeEndpoint::Lightwalletd)
             }
+            ChainError::ServersDisagree { .. } => {
+                Self::new(ZafeErrorKind::ServersDisagree, e.to_string())
+                    .at(ZafeEndpoint::Lightwalletd)
+            }
+            ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
+            ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
             ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
         }
     }
@@ -291,6 +301,8 @@ impl From<PayError> for ZafeError {
             PayError::Chain(e) => return e.into(),
             PayError::Payment(ref e) => payment_kind(e),
             PayError::Refused(_) => (ZafeErrorKind::PaymentRefused, None),
+            PayError::QuoteChanged => (ZafeErrorKind::QuoteChanged, None),
+            PayError::NoLog(_) => (ZafeErrorKind::Network, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
             PayError::CancelFirst(_) => (
                 ZafeErrorKind::PaymentRefused,
@@ -346,7 +358,14 @@ impl From<PayError> for ZafeError {
             let ids: Vec<String> = found.payments().iter().map(ToString::to_string).collect();
             return Self::new(kind, ids.join(" "));
         }
-        Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned))
+        let error = Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned));
+        match e {
+            PayError::CancelFirst(id) => Self {
+                blocking_payment: Some(id.to_string()),
+                ..error
+            },
+            _ => error,
+        }
     }
 }
 

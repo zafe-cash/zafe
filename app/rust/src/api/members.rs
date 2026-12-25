@@ -6,13 +6,16 @@ use zafe_core::{
     changes::{BlockerKind, BlockerState, ChangeRequest, ChangeStatus, InTheWay, LateCoins},
     file_key::FileKey,
     join::{self, JoinInvite, JoinProgress},
+    node,
     overview::{self, ChangeAction, ChangeView, JoinerStage},
     relay_client::RelayClient,
 };
 
 use super::{
     error::ZafeError,
-    vault::{identity, material, runtime, SpendingPolicy},
+    names::SignerName,
+    vault::{identity, material, runtime, vault_relay, SpendingPolicy},
+    vault_log::claims_worth_showing,
     vault_ops::VaultSource,
 };
 use crate::desk::Seat;
@@ -112,7 +115,6 @@ pub struct LateCoinsInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberChangeBlockerKind {
     Payment,
-    EarlierMoney,
     TooManyCoins,
 }
 
@@ -121,7 +123,6 @@ pub enum MemberChangeBlockerState {
     CanGoOut,
     BeingCancelled,
     Settling,
-    MoveItFirst,
     CombineCoins,
 }
 
@@ -272,7 +273,6 @@ fn blockers(found: InTheWay) -> Vec<MemberChangeBlocker> {
         .map(|item| MemberChangeBlocker {
             kind: match item.kind {
                 BlockerKind::Payment => MemberChangeBlockerKind::Payment,
-                BlockerKind::EarlierMoney => MemberChangeBlockerKind::EarlierMoney,
                 BlockerKind::TooManyCoins => MemberChangeBlockerKind::TooManyCoins,
             },
             id: match (item.payment, item.address) {
@@ -285,7 +285,6 @@ fn blockers(found: InTheWay) -> Vec<MemberChangeBlocker> {
                 BlockerState::CanGoOut => MemberChangeBlockerState::CanGoOut,
                 BlockerState::BeingCancelled => MemberChangeBlockerState::BeingCancelled,
                 BlockerState::Settling => MemberChangeBlockerState::Settling,
-                BlockerState::MoveItFirst => MemberChangeBlockerState::MoveItFirst,
                 BlockerState::CombineCoins => MemberChangeBlockerState::CombineCoins,
             },
             clear_at_height: item.clear_at,
@@ -619,6 +618,30 @@ pub fn join_step(
         words_confirmed,
         material,
     })
+}
+
+pub fn say_my_name(
+    seeds: Vec<u8>,
+    invite: String,
+    state_dir: String,
+    name: String,
+) -> Result<u32, ZafeError> {
+    let me = identity(&seeds)?;
+    let invite = JoinInvite::decode(&invite)?;
+    let relay = RelayClient::pooled(invite.relay_url.as_str());
+    let key = FileKey::derive(&seeds, &invite.vault_id());
+    let dir = join::join_dir(&PathBuf::from(state_dir), &invite);
+    let told = runtime().block_on(Box::pin(join::say_my_name(
+        &relay, &me, &invite, &dir, &key, &name, &mut OsRng,
+    )))?;
+    Ok(told as u32)
+}
+
+pub fn joiner_names(source: VaultSource, change_id: String) -> Result<Vec<SignerName>, ZafeError> {
+    let seat = seat(&source)?;
+    let claims = seat.joiner_names(&id32(&change_id)?)?;
+    let copy = node::state_from_copy(&vault_relay(&seat.material), &seat.material)?;
+    Ok(copy.map_or_else(Vec::new, |(state, _)| claims_worth_showing(&state, claims)))
 }
 
 pub fn join_ready(

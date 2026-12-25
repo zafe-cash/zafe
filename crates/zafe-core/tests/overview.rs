@@ -559,6 +559,7 @@ async fn a_spend_the_log_never_saw_is_reported() {
             let view = View {
                 chain: &chain,
                 tip,
+                wait_from: tip.height,
                 now_secs: NOW,
                 vault: &vault,
                 current: &vault,
@@ -580,5 +581,14 @@ async fn a_spend_the_log_never_saw_is_reported() {
     world.chain.send(&finished.bytes).await.unwrap();
     world.chain.mine(1);
     let seen = world.members[2].overview().await;
-    assert_eq!(seen.unapproved, [(finished.id, START + 2)]);
+    let [spend] = &seen.unapproved[..] else {
+        panic!("one spend nobody approved: {:?}", seen.unapproved);
+    };
+    assert_eq!((spend.id, spend.facts.height), (finished.id, START + 2));
+    let [(Some(paid), ZEC)] = &spend.paid_out.public[..] else {
+        panic!("{:?}", spend.paid_out);
+    };
+    assert_eq!(*paid, payees[0].address);
+    assert!(!spend.paid_out.is_partly_shielded);
+    assert!(spend.left > ZEC && spend.left < ZEC + 1_000_000);
 }

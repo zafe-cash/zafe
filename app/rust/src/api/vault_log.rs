@@ -98,6 +98,30 @@ fn shared_names(state: &VaultState) -> Vec<SignerName> {
         .collect()
 }
 
+pub(super) fn claims_worth_showing(
+    state: &VaultState,
+    claims: Vec<([u8; 32], String)>,
+) -> Vec<SignerName> {
+    let folded = |name: &str| name.trim().to_lowercase();
+    let is_taken = |pk: &[u8; 32], name: &str| {
+        let others = state
+            .names
+            .iter()
+            .chain(claims.iter().map(|(pk, name)| (pk, name)));
+        others
+            .filter(|(other, _)| *other != pk)
+            .any(|(_, other)| folded(other) == folded(name))
+    };
+    claims
+        .iter()
+        .filter(|(pk, name)| plain_name(name) && !is_taken(pk, name))
+        .map(|(pk, name)| SignerName {
+            key_hex: hex::encode(pk),
+            name: name.clone(),
+        })
+        .collect()
+}
+
 fn plain_name(name: &str) -> bool {
     let lower = name.trim().to_lowercase();
     let you = lower == "you" || lower.starts_with("you ") || lower.starts_with("you(");

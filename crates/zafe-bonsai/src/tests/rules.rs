@@ -2,7 +2,7 @@ use proptest::prelude::*;
 
 use super::support::*;
 use crate::{
-    chain::{Chain, Tip, BLOCKS_PER_DAY},
+    chain::{Chain, Tip, BLOCKS_PER_DAY, HALT_BLOCKS, TIP_LEAD_BLOCKS},
     check::Refusal,
     keys::{Statement, StatementSignature},
     rules::{
@@ -41,12 +41,12 @@ fn signed(change: &PolicyChange, vault: &Vault, numbers: &[u8]) -> Vec<Statement
 
 fn accepted(book: &RuleBook, rules: Option<Rules>, tip: u32) -> RuleBook {
     let vault = vault(0, 2, &[1, 2, 3]);
-    let change = book.propose(rules, tip).unwrap();
+    let change = book.propose(rules, tip, tip).unwrap();
     let at = Tip {
         height: tip,
         time_secs: NOW,
     };
-    assert_eq!(book.may_sign(&change, at, NOW), Ok(()));
+    assert_eq!(book.may_sign(&change, at, tip, NOW), Ok(()));
     book.accept(&change, &vault, &signed(&change, &vault, &[1, 3]))
         .unwrap()
 }
@@ -145,43 +145,51 @@ fn a_pending_change_can_be_cancelled() {
 
 #[test]
 fn looser_rules_may_not_claim_to_start_at_once() {
-    let mut change = book().propose(None, TIP).unwrap();
+    let mut change = book().propose(None, TIP, TIP).unwrap();
     change.starts = Starts::AtOnce;
     assert_eq!(
-        book().may_sign(&change, tip(), NOW),
+        book().may_sign(&change, tip(), TIP, NOW),
         Err(PolicyRefusal::LoosensAtOnce)
     );
 }
 
 #[test]
 fn stricter_rules_may_not_be_put_off() {
-    let mut change = book().propose(limits(1, Delay::SevenDays), TIP).unwrap();
+    let mut change = book()
+        .propose(limits(1, Delay::SevenDays), TIP, TIP)
+        .unwrap();
     change.starts = Starts::AtHeight(TIP + 4 * BLOCKS_PER_DAY);
     assert_eq!(
-        book().may_sign(&change, tip(), NOW),
+        book().may_sign(&change, tip(), TIP, NOW),
         Err(PolicyRefusal::StricterMustNotWait)
     );
 }
 
 #[test]
 fn a_loosening_is_signed_only_with_the_full_delay_ahead() {
-    let change = book().propose(None, TIP).unwrap();
+    let change = book().propose(None, TIP, TIP).unwrap();
     let at = |height| Tip {
         height,
         time_secs: NOW,
     };
     let last = TIP + APPROVAL_BLOCKS;
-    assert_eq!(book().may_sign(&change, at(last), NOW), Ok(()));
+    let first = TIP - TIP_LEAD_BLOCKS - HALT_BLOCKS;
+    assert_eq!(book().may_sign(&change, at(first), first, NOW), Ok(()));
     assert_eq!(
-        book().may_sign(&change, at(last + 1), NOW),
+        book().may_sign(&change, at(first), last + 1, NOW),
+        Err(PolicyRefusal::StartsTooSoon)
+    );
+    assert_eq!(book().may_sign(&change, at(last), last, NOW), Ok(()));
+    assert_eq!(
+        book().may_sign(&change, at(last + 1), last + 1, NOW),
         Err(PolicyRefusal::StartsTooSoon)
     );
     assert_eq!(
-        book().may_sign(&change, at(TIP - 73), NOW),
+        book().may_sign(&change, at(first - 1), first - 1, NOW),
         Err(PolicyRefusal::StartsTooLate)
     );
     assert_eq!(
-        book().may_sign(&change, at(TIP), NOW + 3600),
+        book().may_sign(&change, at(TIP), TIP, NOW + 3600),
         Err(PolicyRefusal::StaleTip)
     );
 }
@@ -190,7 +198,7 @@ fn a_loosening_is_signed_only_with_the_full_delay_ahead() {
 fn an_old_statement_cannot_be_used_again() {
     let vault = vault(0, 2, &[1, 2, 3]);
     let start = book();
-    let old = start.propose(None, TIP).unwrap();
+    let old = start.propose(None, TIP, TIP).unwrap();
     let signatures = signed(&old, &vault, &[1, 2]);
     let loosened = start.accept(&old, &vault, &signatures).unwrap();
     let back = accepted(&loosened, limits(50, Delay::ThreeDays), TIP + 10);
@@ -201,7 +209,7 @@ fn an_old_statement_cannot_be_used_again() {
             Err(PolicyRefusal::NotCurrent)
         );
         assert_eq!(
-            book.may_sign(&old, tip(), NOW),
+            book.may_sign(&old, tip(), TIP, NOW),
             Err(PolicyRefusal::NotCurrent)
         );
     }
@@ -215,7 +223,7 @@ fn an_old_statement_cannot_be_used_again() {
 #[test]
 fn a_change_takes_k_different_members() {
     let vault = vault(0, 2, &[1, 2, 3]);
-    let change = book().propose(None, TIP).unwrap();
+    let change = book().propose(None, TIP, TIP).unwrap();
     let good = signed(&change, &vault, &[1, 2, 4]);
     let mut junk = good[1].clone();
     junk.signature[9] ^= 1;
@@ -249,7 +257,7 @@ fn a_policy_signature_is_never_a_payment_signature() {
 
 #[test]
 fn every_signed_field_changes_the_message() {
-    let change = book().propose(None, TIP).unwrap();
+    let change = book().propose(None, TIP, TIP).unwrap();
     let mut variants = vec![change; 8];
     variants[1].vault_id[0] ^= 1;
     variants[2].replaces[0] ^= 1;
@@ -315,15 +323,15 @@ proptest! {
     #[test]
     fn a_proposed_change_never_loosens_before_the_old_delay(old in any_rules(), new in any_rules(), waited in 0u32..200_000) {
         let book = RuleBook::new(VAULT_ID, old);
-        let change = book.propose(new, TIP).unwrap();
-        prop_assert_eq!(book.may_sign(&change, tip(), NOW), Ok(()));
+        let change = book.propose(new, TIP, TIP).unwrap();
+        prop_assert_eq!(book.may_sign(&change, tip(), TIP, NOW), Ok(()));
         match change.starts {
             Starts::AtOnce => prop_assert!(is_as_strict(new, old)),
             Starts::AtHeight(start) => {
                 prop_assert!(!is_as_strict(new, old));
                 let delay = old.unwrap().delay;
                 let later = Tip { height: TIP + waited, time_secs: NOW };
-                if book.may_sign(&change, later, NOW).is_ok() {
+                if book.may_sign(&change, later, later.height, NOW).is_ok() {
                     prop_assert!(start >= later.height + delay.blocks());
                 }
             }

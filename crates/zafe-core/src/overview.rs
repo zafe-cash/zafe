@@ -2,13 +2,14 @@ use std::collections::BTreeSet;
 
 use zafe_bonsai::{
     chain::Tip,
+    history::PaidOut,
     payment::Balance,
     rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
 };
 
 use crate::{
-    chain_access::{ChainServer, ChainView},
+    chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins},
     history::{Direction, HistoryRow},
     payments::{Desk, PayError, PaymentStatus},
@@ -106,13 +107,34 @@ pub struct Received {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unapproved {
+    pub id: TxId,
+    pub left: u64,
+    pub paid_out: PaidOut,
+    pub facts: ChainFacts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaidBefore {
+    pub address: String,
+    pub amount: u64,
+    pub facts: ChainFacts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overview {
     pub tip: Tip,
+    pub clock: Clock,
+    pub server_height: u32,
+    pub wait_from: u32,
     pub balance: Balance,
     pub policy: PolicyView,
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
-    pub unapproved: Vec<(TxId, u32)>,
+    pub unapproved: Vec<Unapproved>,
+    pub paid_before: Vec<PaidBefore>,
+    pub knows_earlier_payments: bool,
+    pub seat_since: Option<u32>,
     pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
@@ -168,10 +190,11 @@ fn approvers_of(state: &VaultState, payment: &LoggedPayment) -> Vec<[u8; 32]> {
 
 fn policy_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<PolicyView, PayError> {
     let (state, tip) = (desk.state(), desk.chain().tip.height);
+    let wait_from = desk.chain().wait_from;
     let book = desk.rule_book();
     let rules_now = book.in_force(tip);
     let can_still_pass = |starts: Starts| match (starts, rules_now) {
-        (Starts::AtHeight(start), Some(rules)) => leaves_full_delay(start, tip, rules.delay),
+        (Starts::AtHeight(start), Some(rules)) => leaves_full_delay(start, wait_from, rules.delay),
         (Starts::AtHeight(_), None) => false,
         (Starts::AtOnce, _) => true,
     };
@@ -327,6 +350,22 @@ fn view_in<S: ChainServer>(
     }
 }
 
+fn paid_before<S: ChainServer>(desk: &Desk<'_, S>) -> Vec<PaidBefore> {
+    let chain = desk.chain();
+    desk.earlier_states()
+        .iter()
+        .flat_map(|state| state.payments.values())
+        .filter_map(|payment| Some((payment, chain.history.mined_at(&payment.live.id)?)))
+        .flat_map(|(payment, height)| {
+            payees_of(payment).into_iter().map(move |payee| PaidBefore {
+                address: payee.address.clone(),
+                amount: payee.amount,
+                facts: facts_at(chain, height),
+            })
+        })
+        .collect()
+}
+
 impl Overview {
     pub fn of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Self, PayError> {
         let (state, chain) = (desk.state(), desk.chain());
@@ -386,7 +425,12 @@ impl Overview {
             let Some((state, payment)) = logged else {
                 let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
                 if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
-                    unapproved.push((movement.id, movement.height));
+                    unapproved.push(Unapproved {
+                        id: movement.id,
+                        left,
+                        paid_out: movement.paid_out.clone(),
+                        facts,
+                    });
                 }
                 rows.push(row(Direction::Sent, left));
                 continue;
@@ -413,6 +457,9 @@ impl Overview {
         received.reverse();
         Ok(Self {
             tip,
+            clock: chain.clock,
+            server_height: chain.server_height,
+            wait_from: chain.wait_from,
             balance: desk.balance()?,
             policy: policy_of(desk)?,
             payments: desk
@@ -428,6 +475,9 @@ impl Overview {
                 .collect(),
             received,
             unapproved,
+            paid_before: paid_before(desk),
+            knows_earlier_payments: !desk.lacks_earlier_logs(),
+            seat_since: desk.seat_since(),
             stuck: desk
                 .late_coins()?
                 .into_iter()

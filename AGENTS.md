@@ -120,7 +120,7 @@ either. The ones that lose money when broken:
 - **Every app checks a payment itself** before signing: this vault's coins with its exact script, every
   output accounted for, shielded outputs recomputed, the exact fee, `zip233_amount` zero. Never trust a
   field the proposer filled in.
-- **A payment over the limit is signed only with the delay**: `lock_time ≥ own tip + delay` and input
+- **A payment over the limit is signed only with the delay**: `lock_time ≥ View.wait_from + delay` and input
   sequence `0xFFFFFFFE`. With `0xFFFFFFFF` on every input nodes ignore the lock.
 - **The weekly count includes any live payment logged earlier (`Live.order`) or approved by someone other
   than its proposer**, not only fully approved ones. A new payment that passes the limit only because of
@@ -145,10 +145,22 @@ either. The ones that lose money when broken:
 - **A new payment never picks a held coin** unless it names the payment it replaces.
 - **The log has no trusted time.** Each phone notes the height at which it first saw a policy change
   complete (`VaultFiles::changes_seen`); a loosening waits a full old delay from there.
-- **A height that doesn't fit the clock stops every signature** (`Tip::keeps_pace_with`), is never
-  remembered, and never dates a policy change: a server could otherwise shorten a delay. The anchor moves
-  only to tips further ahead (`furthest_ahead`), or a server could lag a little more each time. Regtest is
-  exempt.
+- **The height is held against a line** (`zafe_bonsai::chain::Line`, `chain_access::Clock`; spec "The
+  height"): moved at most once a day and within 3%, slack never added up. `Ahead` cuts the tip to the line
+  and refuses payments and change approvals; `Behind` (a halt or a low lie) only makes waits longer. **Every
+  new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
+  `Clock::is_sure`. Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
+  Regtest is exempt (`NotChecked`).
+- **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
+  history error (once), a big drop in height, and once a day; the copy isn't written when `Ahead`.
+- **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
+  its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
+  someone's entry needs the same bound.
+- **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
+  no relay, full log or bad chain copy may stop it. Due payments go out from the log copy too
+  (`open_with_or_without_the_relay`); such a desk refuses to write (`NoLog`).
+- **Notes** (`zafe_core::contact`, relay `/v1/notes/*`): one signed log head per member a day, the latest
+  only, no push. A sign of life, never proof: nothing may be refused or allowed because of one.
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.
 - **One member cancels a waiting payment alone** (`ReadyCancel`; spec "Cancelling"): the cancel is logged
   with the payment, approving signs both or neither (`approve_with_cancel`), and replay drops an approval
@@ -189,10 +201,11 @@ either. The ones that lose money when broken:
   `Desk::approve_change_seeing` refuses with `StuckAtOldAddresses` when more is there than the person saw).
   Members who left never help move money. **No payment counts as proposed again**: a cancel is completed
   whatever came after it, and paying again waits (`CancelFirst`). **After the switch the old vault stays a
-  desk** while a payment there can still go out (`Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
+  desk** while a payment there can still go out (a cancel running there also holds the same payee back in the new
+  vault: `read_log_before`, `cancelling_before`; `Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
   `Overview` lists it). An app signs a set only with a quarter day of signing time left
   (`LEAST_SIGNING_BLOCKS`, `Facts::has_time`) and, when enough old members stay, only one payment per coin
-  (`MoveTerms.one_coin_each`); the second done path needs `!ChainView.runs_ahead`.
+  (`MoveTerms.one_coin_each`); the second done path needs `Clock::is_sure`.
   **A new member takes a vault only with the proposer's signature** over change, vault ID, description hash and
   log key hash (`vault::formed_message`; in `ChangeJoined`, checked in replay, forwarded unchanged in every
   `Formed` message). An address counts as ours only once its change is done (`moved-to.bin`). Signers converge
@@ -253,9 +266,11 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   The same holds for `SetsUsed` and the replay rules changed on 2026-12-24 (approvals after a take-back ignored,
   a repeated set merges, a joiner's fingerprint must be new): docs/member-changes.md lists them. Changed in
   place the same day, still unreleased: `JoinInvite.policy` (`JOIN_INVITE` 1), the room notes
-  `ChangeMessage::{Over, Done}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
+  `ChangeMessage::{Over, Done, Name}`, `ChangeJoined.vouch` and the `Formed` message's `vouch`
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
+  2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
+  (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
