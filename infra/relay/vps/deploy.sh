@@ -27,7 +27,7 @@ docker pull -q "$image"
 
 speaks() {
     local probe=zafe-preflight-$network got=
-    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker rm -f -v "$probe" >/dev/null 2>&1 || true
     docker run -d --name "$probe" --network none --user 10001:10001 --read-only --tmpfs /tmp \
         --memory 256m -e ZAFE_RELAY_DB=:memory: "$image" >/dev/null || return 1
     for _ in $(seq 20); do
@@ -36,7 +36,7 @@ speaks() {
             grep -o '"relay_api":[0-9]*' | cut -d: -f2) && break
         sleep 0.5
     done
-    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker rm -f -v "$probe" >/dev/null 2>&1 || true
     echo "$got"
 }
 api=$(speaks) || true
