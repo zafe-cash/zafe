@@ -379,6 +379,15 @@ const _memberOnly = {
   'Follow the server instead',
   'Review payment',
   'New payment',
+  'Approve the change',
+  'Approve the new signer',
+  'Compare safety words',
+  'Tell them',
+  'Take back',
+  'Show invite',
+  'Ask to cancel the change',
+  'Add a signer',
+  'Link a computer',
 };
 
 Set<String> _texts(WidgetTester tester) => {

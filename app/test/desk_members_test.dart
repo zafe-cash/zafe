@@ -1,0 +1,373 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/change_screens.dart'
+    show kAskedToCancel;
+import 'package:zafe/src/providers/setup_step.dart' show lastLookKey;
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'support/desk_change.dart';
+import 'support/desk_states.dart';
+import 'support/desktop.dart';
+import 'support/fakes.dart';
+import 'support/payments.dart';
+
+const _change = '/signers/change/c1';
+const _words = '/signers/change/c1/words/$nina';
+
+void desk(String what, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(what, (tester) async {
+      onLinux();
+      addTearDown(tester.view.reset);
+      try {
+        await body(tester);
+      } finally {
+        offLinux();
+      }
+    });
+
+Future<void> press(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label).last);
+  await tester.pump();
+  await tester.tap(find.text(label).last);
+  await settleDesk(tester);
+}
+
+Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await settleDesk(tester);
+}
+
+String? where(GoRouter router) => router.state.uri.toString();
+
+String focused() {
+  final node = primaryFocus!.context!;
+  final found = <String>[];
+  node.visitChildElements((child) {
+    void look(Element e) {
+      final w = e.widget;
+      if (w is Text && w.data != null) found.add(w.data!);
+      e.visitChildElements(look);
+    }
+
+    look(child);
+  });
+  return found.join(' ');
+}
+
+Future<bool> tabTo(WidgetTester tester, String label) async {
+  for (var i = 0; i < 40; i++) {
+    if (focused().contains(label)) return true;
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+  }
+  return false;
+}
+
+void main() {
+  setUpAll(mockBridge);
+
+  desk('money that gets stuck is seen before the change is approved', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [strands], calls: calls),
+      path: _change,
+    );
+    expect(find.text('Approve the new signer'), findsNothing);
+    for (var i = 0; i < 8; i++) {
+      final rest = find.text('See the rest');
+      if (rest.evaluate().isEmpty) break;
+      await tester.tap(rest);
+      await settleDesk(tester);
+      expect(calls.where((c) => c.startsWith('approve')), isEmpty);
+    }
+    await press(tester, 'Approve the new signer');
+    expect(calls.where((c) => c.startsWith('approve')), hasLength(1));
+  });
+
+  desk('no key approves, declines or cancels a change', (tester) async {
+    for (final c in [changeApprove, changeMoving, leaverAsk, changeInvited]) {
+      final calls = <String>[];
+      final router = await pumpDesk(
+        tester,
+        overrides: signersWith(changes: [c], calls: calls),
+        path: _change,
+      );
+      for (final k in [
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.space,
+        LogicalKeyboardKey.keyA,
+        LogicalKeyboardKey.keyY,
+      ]) {
+        await key(tester, k);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await key(tester, k);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      }
+      expect(calls, isEmpty);
+      expect(where(router), _change);
+    }
+  });
+
+  desk('asking to cancel needs its button, never Enter', (tester) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeMoving], calls: calls),
+      path: _change,
+    );
+    await press(tester, 'Ask to cancel the change');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(calls, isEmpty);
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Ask to cancel the change?'), findsNothing);
+    expect(calls, isEmpty);
+    await press(tester, 'Ask to cancel the change');
+    await press(tester, 'Ask to cancel');
+    expect(calls, ['unlock', 'call off']);
+  });
+
+  desk('a cancel someone asked for shows on the change and opens', (
+    tester,
+  ) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeMoving], items: [cancelAsked]),
+      path: _change,
+    );
+    expect(find.textContaining('1 of 2 approved'), findsOneWidget);
+    expect(find.text('Ask to cancel the change'), findsNothing);
+    await press(tester, kAskedToCancel);
+    expect(where(router), contains('cancel1'));
+  });
+
+  desk('words that differ stay known after a restart, until compared again', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeWords], calls: calls),
+      path: _words,
+    );
+    await press(tester, 'They don\'t match');
+    final kept = await SharedPreferences.getInstance();
+    final stored = {for (final k in kept.getKeys()) k: kept.get(k)!};
+    await tester.pumpWidget(const SizedBox.shrink());
+    final again = signersWith(changes: [changeWords], calls: calls);
+    SharedPreferences.setMockInitialValues(stored);
+    await pumpDesk(tester, overrides: again, path: _change);
+    expect(find.textContaining('didn\'t match'), findsWidgets);
+    await pumpDesk(tester, overrides: again, path: _words);
+    expect(find.text('We read them out. They match.'), findsNothing);
+    expect(calls, isEmpty);
+    await press(tester, 'Compare again');
+    expect(find.text('We read them out. They match.'), findsOneWidget);
+  });
+
+  desk('the password box names the change in exact values', (tester) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeApprove], asksPassword: true),
+      path: _change,
+    );
+    while (find.text('See the rest').evaluate().isNotEmpty) {
+      await press(tester, 'See the rest');
+    }
+    await press(tester, 'Approve the new signer');
+    expect(find.text('Approve this change of signers'), findsOneWidget);
+    expect(find.text('A new signer replaces Ravi'), findsWidgets);
+    expect(find.text('Still 2 of 3'), findsWidgets);
+    expect(find.textContaining('142.3748'), findsWidgets);
+  });
+
+  desk('a vault of nine names everyone who will control the money', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(
+        vault: NineVaultState(),
+        named: longNames,
+        changes: [
+          nine(approvals: [maya]),
+        ],
+      ),
+      path: _change,
+    );
+    expect(find.text('Will control the money'), findsOneWidget);
+    for (final k in eightOthers.where((k) => k != ravi)) {
+      expect(find.textContaining(longNames.nameOf(k)!), findsWidgets);
+    }
+    expect(find.text('See the rest'), findsOneWidget);
+  });
+
+  desk('whoever left is told to back up, and can remove the vault', (
+    tester,
+  ) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeLeft], isBackedUp: false),
+      path: _change,
+    );
+    expect(find.text('Remove from this computer'), findsOneWidget);
+    await press(tester, 'Back up now');
+    expect(where(router), '/export');
+  });
+
+  desk('Signers works from the keyboard alone', (tester) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(),
+      path: '/signers',
+    );
+    expect(focused(), contains('Any 2 of these 3 can send'));
+    expect(await tabTo(tester, 'Ravi'), isTrue);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Replace'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Replace'), findsNothing);
+    expect(where(router), '/signers');
+    expect(await tabTo(tester, 'Ravi'), isTrue);
+    await key(tester, LogicalKeyboardKey.enter);
+    for (var i = 0; i < 5 && !focused().contains('Replace'); i++) {
+      await key(tester, LogicalKeyboardKey.arrowDown);
+    }
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(where(router), '/signers/change?leave=$ravi&join=1');
+  });
+
+  desk('renaming saves on Enter and leaves on Esc', (tester) async {
+    await pumpDesk(tester, overrides: signersWith(), path: '/signers');
+    await press(tester, 'Ravi');
+    await press(tester, 'Rename');
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Name this signer'), findsNothing);
+    await press(tester, 'Ravi');
+    await press(tester, 'Rename');
+    await tester.enterText(find.byType(EditableText), 'Ravi P');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleDesk(tester);
+    await settleDesk(tester);
+    await settleDesk(tester);
+    expect(find.text('Name this signer'), findsNothing);
+  });
+
+  desk('a linked computer sees every change and can decide none', (
+    tester,
+  ) async {
+    const never = [
+      'Approve the change',
+      'Approve the new signer',
+      'Compare safety words',
+      'Back up now',
+      'Ask to cancel the change',
+      'Take back',
+      'Show invite',
+      'Switch to the new address',
+      'Tell them',
+      'Not now',
+      'See the rest',
+      'Add a signer',
+      'Link a computer',
+    ];
+    for (final c in [
+      changeInvited,
+      changeWords,
+      changeBackup,
+      changeApprove,
+      changeMoving,
+      changeMoved,
+      changeLapsed,
+      changeLeft,
+    ]) {
+      for (final path in [_change, '/signers']) {
+        await pumpDesk(
+          tester,
+          overrides: signersWith(vault: LinkedVaultState(), changes: [c]),
+          path: path,
+        );
+        for (final label in never) {
+          expect(find.text(label), findsNothing, reason: '$path $label');
+        }
+      }
+    }
+  });
+
+  desk('an address being replaced is not handed out', (tester) async {
+    for (final c in [changeMoving, movedSoon, changeMoved, changeLeft]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(changes: [c]),
+        path: '/receive',
+      );
+      expect(find.text('Request an amount'), findsNothing);
+      expect(
+        tester
+            .widgetList<Opacity>(find.byType(Opacity))
+            .any((o) => o.opacity < 0.5),
+        isTrue,
+      );
+    }
+    expect(find.textContaining('Ask its signers'), findsOneWidget);
+  });
+
+  desk('a newcomer gets no address before they are a signer', (tester) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(
+        vault: JoinedVaultState(total: 0),
+        inEffect: false,
+      ),
+      path: '/receive',
+    );
+    expect(find.text('You\'re not a signer yet'), findsOneWidget);
+    expect(find.text('Copy vault address'), findsNothing);
+  });
+
+  desk('Activity shows what waits, then what happened since the last look', (
+    tester,
+  ) async {
+    List<Override> busy() => signersWith(
+      items: [...fourPayments, ...sentTwo],
+      changes: [changeWords],
+      before: sentBeforeTheChange,
+    );
+    final id = FakeVaultState().activeId!;
+    final first = busy();
+    SharedPreferences.setMockInitialValues({
+      lastLookKey(id): DateTime(2026, 12, 16, 18, 30).toIso8601String(),
+    });
+    await pumpDesk(tester, overrides: first, path: '/activity');
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.textContaining('Since you looked'), findsOneWidget);
+    expect(find.text('Before a signer change'), findsWidgets);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(lastLookKey(id)), now.toIso8601String());
+    await press(tester, 'Needs you');
+    expect(find.text('In progress'), findsNothing);
+    expect(find.text('Sent'), findsOneWidget);
+    expect(find.textContaining('A new signer replaces Ravi'), findsOneWidget);
+  });
+
+  desk('a payment nobody approved is marked in Activity', (tester) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(
+        before: rust.SentBefore(
+          payments: const [],
+          unlogged: sentBeforeTheChange.unlogged,
+        ),
+      ),
+      path: '/activity',
+    );
+    await press(tester, 'Left without approval');
+    expect(where(router), isNot('/activity'));
+  });
+}

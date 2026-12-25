@@ -31,6 +31,7 @@ import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/zec_price_provider.dart';
 import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
+import 'package:zafe/src/rust/api/backup.dart' show ExportedBackup;
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
@@ -611,6 +612,11 @@ class FakeApi implements RustLibApi {
       return 'abandon category disorder electric february general happy '
           'industry journey kangaroo language mushroom';
     }
+    if (name.contains('ExportVaultBackup')) {
+      return Future.value(
+        ExportedBackup(bytes: Uint8List(8), text: 'zafe-backup'),
+      );
+    }
     if (name.contains('DesktopStoreReadAll')) {
       return Future.value(<DesktopStoreEntry>[]);
     }
@@ -639,8 +645,11 @@ rust.SpendingPolicy policyOf(num limit, {int period = 7, int delay = 1}) =>
     );
 
 class FakeReceived extends ReceivedNotifier {
+  FakeReceived([this.items = const []]);
+  final List<rust.ReceivedInfo> items;
+
   @override
-  ReceivedState build() => const ReceivedState(items: [], loaded: true);
+  ReceivedState build() => ReceivedState(items: items, loaded: true);
 }
 
 class FakeSentBefore extends SentBeforeNotifier {
@@ -695,11 +704,12 @@ class FakeUpdate extends AppUpdateNotifier {
 List<Override> homeOverrides({
   List<rust.UnapprovedSpendDetail> unapproved = const [],
   bool isBackedUp = true,
+  List<rust.ReceivedInfo> received = const [],
 }) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
   seenCancelsProvider.overrideWith(FakeSeen.new),
-  receivedProvider.overrideWith(FakeReceived.new),
+  receivedProvider.overrideWith(() => FakeReceived(received)),
   unapprovedSpendsProvider.overrideWith(() => FakeSpends(unapproved)),
   backupStatusProvider.overrideWith((ref) async => isBackedUp),
   otherVaultsWaitingProvider.overrideWith((ref) async => false),
@@ -1166,3 +1176,9 @@ class MemoryPastChanges implements PastChangeStore {
 
 void emptyPreferences() =>
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
+
+void keptPreferences(Map<String, Object> values) =>
+    SharedPreferences.setMockInitialValues({
+      kNotificationsPrimedKey: true,
+      ...values,
+    });
