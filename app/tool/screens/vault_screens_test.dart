@@ -56,7 +56,8 @@ import 'package:zafe/src/providers/quiet_changes_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
-import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
+import 'package:zafe/src/core/storage/member_names.dart' show SignerNames;
+import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy, VaultSummary;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import '../../test/support/fakes.dart';
@@ -169,10 +170,12 @@ class _Case {
     this.drafts = const [],
     this.before = const rust.SentBefore(payments: [], unlogged: []),
     this.busy = false,
+    this.isNine = false,
     this.onCall,
     this.aside = const [],
   });
   final bool busy;
+  final bool isNine;
   final List<rust.ProposalInfo> Function(String call)? onCall;
   final List<rust.SetAsideInfo> aside;
   final rust.SentBefore before;
@@ -293,6 +296,44 @@ final _moving = change(
   movesAt: heightAt(goesOut),
   waitSecs: _twoDays,
 );
+String _nineKey(int i) => i == 0 ? me : '$i${'7c4e9a1b' * 7}$i${'0d' * 3}';
+final _nine = [for (var i = 0; i < 9; i++) _nineKey(i)];
+final _nineNames = SignerNames(
+  local: {
+    _nineKey(1): 'Bartholomew Featherstonehaugh',
+    _nineKey(2): 'Alexandria from Treasury',
+    _nineKey(3): 'Maximiliana Oberhuber',
+    _nineKey(4): 'Christopher-James',
+    _nineKey(5): 'Oluwaseun Adebayo-Williams',
+  },
+  shared: const {},
+);
+
+class _NineState extends FakeVaultState {
+  @override
+  VaultSummary? get summary => VaultSummary(
+    vaultId: vaultId,
+    name: 'Zcash Community Grants Committee',
+    network: 'main',
+    threshold: 5,
+    members: _nine,
+    birthdayHeight: 2,
+  );
+}
+
+const _sixWords = 'mountain umbrella question business envelope verify';
+members.MemberChangeInfo _removed({required bool canFollow}) => change(
+  'c1',
+  proposer: maya,
+  leaving: [me],
+  stage: members.MemberChangeStage.done,
+  action: members.MemberChangeAction.left,
+  approvals: [maya, ravi],
+  joiners: [_newcomer],
+  lateCanFollow: canFollow,
+);
+final _removedMe = _removed(canFollow: true);
+final _removedCutOff = _removed(canFollow: false);
 final _strands = change(
   'c1',
   action: members.MemberChangeAction.approve,
@@ -1868,7 +1909,7 @@ List<_Case> _cases() => [
     'restore-typing',
     '/restore',
     keyboard: true,
-    after: (t) => _focusOn(t, 'The 12 words, or your passphrase'),
+    after: (t) => _focusOn(t, 'The 12 words from your backup'),
   ),
   _Case(
     'activity-before-change',
@@ -2003,6 +2044,111 @@ List<_Case> _cases() => [
     ],
   ),
   const _Case('home-empty', '/home', total: 0),
+  _Case(
+    'receive-unsafe',
+    '/receive-real',
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
+  ),
+  _Case(
+    'nine-request',
+    '/proposal/a',
+    isNine: true,
+    items: [
+      pay(
+        'a',
+        author: _nineKey(1),
+        threshold: 5,
+        approvals: [for (var i = 1; i < 4; i++) _nineKey(i)],
+      ),
+    ],
+  ),
+  _Case(
+    'nine-cancelling',
+    '/proposal/a',
+    isNine: true,
+    items: [
+      pay(
+        'a',
+        author: _nineKey(1),
+        threshold: 5,
+        approvals: [_nineKey(1), _nineKey(2)],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me],
+        canceller: me,
+        steps: [step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+  ),
+  _Case(
+    'nine-home',
+    '/home',
+    isNine: true,
+    items: [
+      pay('a', author: _nineKey(1), threshold: 5, approvals: [_nineKey(1)]),
+    ],
+  ),
+  _Case(
+    'nine-unapproved',
+    '/unapproved',
+    isNine: true,
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
+  ),
+  _Case('receive-left', '/receive-real', changes: [_removedMe]),
+  _Case(
+    'plan-phone',
+    '/signers/change?leave=$ravi&join=1&phone=1',
+    preview: previewWith(waitSecs: _twoDays),
+  ),
+  _Case(
+    'invite-phone',
+    '/signers/change/c1/invite?phone=1',
+    changes: [_moving],
+  ),
+  _Case(
+    'change-cancel-asked',
+    '/signers/change/c1',
+    changes: [_moving],
+    items: [
+      pay('stop', author: maya, approvals: [maya], payments: const []),
+    ],
+  ),
+  _Case('left-keep-key', '/signers/change/c1', changes: [_removedCutOff]),
+  _Case(
+    'six-words-change',
+    '/signers/change/c1/words/$nina',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        stage: members.MemberChangeStage.waitingForJoiners,
+        action: members.MemberChangeAction.compareWords,
+        joiners: [joiner(words: _sixWords)],
+        joining: 1,
+      ),
+    ],
+  ),
+  const _Case(
+    'six-words-joining',
+    '/setup',
+    joining: true,
+    peers: [
+      members.JoinPeer(member: maya, isProposer: true, words: _sixWords),
+      members.JoinPeer(member: ravi, isProposer: false, words: _sixWords),
+    ],
+  ),
+  _Case(
+    'setup-words-differ',
+    '/create-setup',
+    vault: () => SetupVault(
+      setupProgress(
+        members: members3,
+        sealed: true,
+        words: 'regular fancy about business',
+      ),
+    ),
+    after: (t) => _tap(t, kDontMatch),
+  ),
+  _Case('join-nameless', '/join', after: (t) => _tap(t, 'Join vault')),
   _Case(
     'home-moved-ready',
     '/home',
@@ -2352,10 +2498,13 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/signers/change': (s) => ChangePlanScreen(
     leaving: [?s.uri.queryParameters['leave']],
     joining: int.tryParse(s.uri.queryParameters['join'] ?? '') ?? 0,
+    samePerson: s.uri.queryParameters['phone'] == '1',
   ),
   '/signers/change/:id': (s) => ChangeScreen(id: s.pathParameters['id']!),
-  '/signers/change/:id/invite': (s) =>
-      ChangeInviteScreen(id: s.pathParameters['id']!),
+  '/signers/change/:id/invite': (s) => ChangeInviteScreen(
+    id: s.pathParameters['id']!,
+    samePerson: s.uri.queryParameters['phone'] == '1',
+  ),
   '/signers/change/:id/words/:joiner': (s) => ChangeWordsScreen(
     id: s.pathParameters['id']!,
     joiner: s.pathParameters['joiner']!,
@@ -2445,7 +2594,9 @@ void main() {
             ],
             calls: [],
             changes: false,
-            vault: c.joining
+            vault: c.isNine
+                ? _NineState()
+                : c.joining
                 ? JoiningVaultState()
                 : c.joined
                 ? JoinedVaultState(total: c.total)
@@ -2472,6 +2623,7 @@ void main() {
             serverClock: c.serverClock,
             contact: c.contact,
             backups: c.backups,
+            signerNames: c.isNine ? _nineNames : null,
             before: c.before,
             clockNow: c.clockNow,
           ),

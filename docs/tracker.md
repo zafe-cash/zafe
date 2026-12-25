@@ -136,6 +136,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Second fresh review of the phone screens, 37 findings (2026-12-25, branch `bonsai-ui`). Quiet signers: a
       card while something waits; otherwise a line that can be put away, only once the silence is as long as the
       vault's wait (`quietNews`), because a server that hides a payment shows nothing else.
+- [x] Fourth review of the phone screens, 14 problems (2026-12-25, branch `bonsai-phone4`). Left for the core:
+  - [ ] No log event says no to a signer or limit change: the page says to call whoever asked. Needs a new event
+        (appended, version bump, gate).
+  - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
+        phone that proposes knows, the others are asked to check by the words.
+  - [ ] Names don't cross during setup, so codes can only be named on this phone.
+  - [ ] `ProposalInfo` doesn't tell a cancel of a signer change from another payment back to the vault.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
