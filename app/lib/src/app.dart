@@ -72,7 +72,7 @@ import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
 import 'features/link/link_screens.dart';
 
-final _routerProvider = Provider<GoRouter>((ref) {
+final appRouterProvider = Provider<GoRouter>((ref) {
   final initial = ref.read(vaultProvider).landing;
 
   Page<void> page(Widget child, {bool desk = false}) => isDesktopPlatform
@@ -338,14 +338,19 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/setup',
       pageBuilder: (_, _) => ref.read(vaultProvider).isJoiningChange
-          ? page(const SecureScreen(child: JoinChangeScreen()))
+          ? page(const SecureScreen(child: JoinChangeScreen()), desk: true)
           : page(const SecureScreen(child: SetupScreen()), desk: true),
     ),
-    GoRoute(path: '/joined', pageBuilder: (_, _) => page(const JoinedScreen())),
+    GoRoute(
+      path: '/joined',
+      pageBuilder: (_, _) => page(const JoinedScreen(), desk: true),
+    ),
     GoRoute(
       path: '/join-words',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: JoinChangeScreen(after: true))),
+      pageBuilder: (_, _) => page(
+        const SecureScreen(child: JoinChangeScreen(after: true)),
+        desk: true,
+      ),
     ),
     GoRoute(
       path: '/signers/change',
@@ -355,12 +360,13 @@ final _routerProvider = Provider<GoRouter>((ref) {
           joining: int.tryParse(state.uri.queryParameters['join'] ?? '') ?? 0,
           samePerson: state.uri.queryParameters['phone'] == '1',
         ),
+        desk: true,
       ),
     ),
     GoRoute(
       path: '/signers/change/:id',
       pageBuilder: (_, state) =>
-          page(ChangeScreen(id: state.pathParameters['id']!)),
+          page(ChangeScreen(id: state.pathParameters['id']!), desk: true),
       routes: [
         GoRoute(
           path: 'invite',
@@ -372,6 +378,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
                 samePerson: state.uri.queryParameters['phone'] == '1',
               ),
             ),
+            desk: true,
           ),
         ),
         GoRoute(
@@ -383,6 +390,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
                 joiner: state.pathParameters['joiner']!,
               ),
             ),
+            desk: true,
           ),
         ),
       ],
@@ -419,7 +427,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/left/:txid',
       pageBuilder: (_, state) =>
-          page(LeftScreen(txid: state.pathParameters['txid']!)),
+          page(LeftScreen(txid: state.pathParameters['txid']!), desk: true),
     ),
     GoRoute(
       path: '/received/:txid',
@@ -488,7 +496,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/spending-policy',
-      pageBuilder: (_, _) => page(const SpendingPolicyScreen()),
+      pageBuilder: (_, _) => page(const SpendingPolicyScreen(), desk: true),
       routes: [
         GoRoute(
           path: 'edit',
@@ -496,12 +504,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
             PolicyEditorScreen(
               turnOff: state.uri.queryParameters['off'] == '1',
             ),
+            desk: true,
           ),
         ),
         GoRoute(
           path: 'change/:id',
-          pageBuilder: (_, state) =>
-              page(PolicyChangeScreen(id: state.pathParameters['id']!)),
+          pageBuilder: (_, state) => page(
+            PolicyChangeScreen(id: state.pathParameters['id']!),
+            desk: true,
+          ),
         ),
       ],
     ),
@@ -519,8 +530,13 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/proposal/:id',
-      pageBuilder: (_, state) =>
-          page(ProposalScreen(id: state.pathParameters['id']!), desk: true),
+      pageBuilder: (_, state) => page(
+        ProposalScreen(
+          id: state.pathParameters['id']!,
+          asksCancel: state.uri.queryParameters['cancel'] == '1',
+        ),
+        desk: true,
+      ),
       routes: [
         GoRoute(
           path: 'send',
@@ -614,7 +630,7 @@ class ZafeApp extends ConsumerWidget {
         theme: buildMaterialLightTheme(),
         darkTheme: buildMaterialDarkTheme(),
         themeMode: themeMode,
-        routerConfig: ref.watch(_routerProvider),
+        routerConfig: ref.watch(appRouterProvider),
         builder: (context, child) => AppLockGate(child: child!),
       ),
     );

@@ -15,11 +15,27 @@ import '../../core/widgets/row_amount.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/member_changes_provider.dart' show pastChangesProvider;
+import '../../providers/received_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_widgets.dart';
 import '../proposals/past_words.dart';
 import 'home_model.dart';
+
+String receiveLabel(WidgetRef ref) {
+  final vault = ref.watch(vaultProvider);
+  final isNew =
+      vault.balance?.totalZat == BigInt.zero &&
+      !vault.isJoiningChange &&
+      ref.watch(receivedProvider).items.isEmpty &&
+      (ref.watch(pastChangesProvider).value ?? const []).isEmpty &&
+      !ref
+          .watch(proposalsProvider)
+          .items
+          .any((p) => p.stage == rust.ProposalStage.sent);
+  return isNew ? kReceiveFirst : 'Receive';
+}
 
 class HomeBalanceCard extends StatelessWidget {
   const HomeBalanceCard({

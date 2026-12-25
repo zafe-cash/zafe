@@ -1,8 +1,8 @@
-name: Relay deploy
+name: Relay deploy (old vaults)
 
 on:
   push:
-    branches: [main]
+    branches: [old-vaults]
     paths:
       - crates/zafe-relay/**
       - crates/zafe-proto/**
@@ -44,7 +44,7 @@ jobs:
     concurrency:
       group: relay-image-${{ github.ref }}
       cancel-in-progress: true
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/old-vaults'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -89,7 +89,7 @@ jobs:
     concurrency:
       group: relay-deploy
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/old-vaults'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

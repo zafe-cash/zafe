@@ -39,10 +39,10 @@ import Doc from '../../layouts/Doc.astro';
     <div><dt><strong>Before it can be approved</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, or tap <strong>Combine the small amounts</strong>.</dd></div>
     <div><dt>A signer who is leaving keeps holding it up</dt><dd>Remove that signer alone first, then make the change you wanted.</dd></div>
     <div><dt>It was approved by mistake</dt><dd>Tap <strong>Ask to cancel the change</strong> on the page before the move. It takes as many signers as a payment, and one signer alone can’t stop it, so tell them. While it waits for approvals, the page says so first.</dd></div>
-    <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. You can still approve without it: that money then can’t be moved.</dd></div>
+    <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. You can still approve without it, but then nobody can move that money.</dd></div>
     <div><dt>A payment was still open when the vault moved</dt><dd>It is marked “from the old address”. If it had its approvals, it still goes out by itself; <strong>Cancel for everyone</strong> works as before. If not, nobody can approve it any more: propose it again.</dd></div>
-    <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, it can’t be moved.</dd></div>
+    <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, nobody can move it in Zafe.</dd></div>
     <div><dt><strong>Before a signer change</strong></dt><dd>An earlier payment whose approvals and payee aren’t on this phone, because you joined or restored the vault after it. <strong>Activity</strong> shows its amount and date.</dd></div>
-    <div><dt>You were removed</dt><dd>The page says who asked. The others don’t need your key any more: tap <strong>Remove from this phone</strong>.</dd></div>
+    <div><dt>You were removed</dt><dd>The page says who asked. If enough signers stayed, the others don’t need your key any more. If too few stayed to move money at the old address, your key still counts there: keep its backup. Then tap <strong>Remove from this phone</strong>.</dd></div>
   </dl>
 </Doc>

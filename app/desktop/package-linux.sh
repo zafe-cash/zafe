@@ -60,6 +60,23 @@ Description: $name, a multisig for Zcash
  Members of a vault hold one key each; payments go out when enough
  members approve.
 CONTROL
+cat > "$deb/DEBIAN/postinst" <<POSTINST
+#!/bin/sh
+set -e
+if [ "\$1" = configure ]; then
+  printf 'network=%s\nversion=%s\n' '$network' '$version' > /opt/$pkg/zafe-release.txt.new
+  chmod 0644 /opt/$pkg/zafe-release.txt.new
+  mv -f /opt/$pkg/zafe-release.txt.new /opt/$pkg/zafe-release.txt
+fi
+POSTINST
+cat > "$deb/DEBIAN/prerm" <<PRERM
+#!/bin/sh
+set -e
+if [ "\$1" = remove ]; then
+  rm -f /opt/$pkg/zafe-release.txt /opt/$pkg/zafe-release.txt.new
+fi
+PRERM
+chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/prerm"
 dpkg-deb --root-owner-group --build "$deb" "$out/$pkg-$version-amd64.deb" >/dev/null
 
 if [ "${ZAFE_SKIP_APPIMAGE:-}" = 1 ]; then

@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/zec_amount.dart';
@@ -8,7 +10,14 @@ import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/past_words.dart';
 import '../features/proposals/proposal_status.dart';
+import '../core/config/network_config.dart';
+import '../features/home/home_model.dart' show ProgressItem;
+import '../providers/chain_clock_provider.dart';
+import '../providers/member_names_provider.dart';
+import '../providers/vault_provider.dart';
+import '../rust/api/members.dart' show MemberChangeStage;
 import '../rust/api/vault_ops.dart' as rust;
+import 'desk_dial.dart' show DeskDial, deskIconFor;
 import 'desktop_kit.dart';
 
 const _months = [
@@ -70,15 +79,26 @@ String deskDay(DateTime? t, {DateTime? now}) {
   return '${_monthNames[local.month - 1]} ${local.year}';
 }
 
-List<(String, List<ActivityItem>)> deskDays(List<ActivityItem> items) {
+List<(String, List<ActivityItem>)> deskDays(
+  List<ActivityItem> items, {
+  DateTime? now,
+}) {
   final out = <(String, List<ActivityItem>)>[];
   for (final item in items) {
     final pending = item is ReceivedActivity && item.pending;
-    final title = deskDay(pending ? DateTime.now() : item.time);
+    final title = deskDay(
+      pending ? now ?? DateTime.now() : item.time,
+      now: now,
+    );
     if (out.isEmpty || out.last.$1 != title) out.add((title, []));
     out.last.$2.add(item);
   }
   return out;
+}
+
+bool isSince(ActivityItem item, DateTime last) {
+  if (item is ReceivedActivity && item.pending) return true;
+  return item.time?.isAfter(last) ?? false;
 }
 
 String proposalLine(rust.ProposalInfo p) {
@@ -90,137 +110,272 @@ String proposalLine(rust.ProposalInfo p) {
       : 'To ${shortAddress(first.address)}';
 }
 
+class DeskDay extends StatelessWidget {
+  const DeskDay(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 26, 6, 10),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: DesktopType.day.copyWith(color: context.desk.muted),
+      ),
+    ),
+  );
+}
+
 class DeskFeed extends StatelessWidget {
-  const DeskFeed({
-    super.key,
-    required this.items,
-    required this.hide,
-    this.height,
-  });
+  const DeskFeed({super.key, required this.items, required this.hide});
 
   final List<ActivityItem> items;
   final bool hide;
-  final int? height;
 
   @override
   Widget build(BuildContext context) => DeskCard(
     child: Column(
       children: [
-        for (final item in items)
-          DeskActivityRow(item: item, hide: hide, height: height),
+        for (final item in items) DeskActivityRow(item: item, hide: hide),
       ],
     ),
   );
 }
 
-class DeskActivityRow extends StatelessWidget {
-  const DeskActivityRow({
+class DeskWaitingRow extends StatelessWidget {
+  const DeskWaitingRow({
     super.key,
     required this.item,
+    required this.asks,
     required this.hide,
-    this.height,
   });
 
-  final ActivityItem item;
+  final ProgressItem item;
+  final bool asks;
   final bool hide;
-  final int? height;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final String icon;
-    final String title;
-    final String line;
-    String? amount;
-    var incoming = false;
-    var faded = false;
-    var tiles = const <String>[];
-    VoidCallback? open;
-    switch (item) {
-      case ProposalActivity(:final proposal):
-        final p = proposal;
-        final expired = proposalExpired(p, height);
-        faded = expired || proposalClosed(p);
-        icon = expired
-            ? DeskIcons.clock
-            : switch (p.stage) {
-                rust.ProposalStage.sending ||
-                rust.ProposalStage.sent => DeskIcons.sent,
-                rust.ProposalStage.rejected ||
-                rust.ProposalStage.cancelling ||
-                rust.ProposalStage.stopped ||
-                rust.ProposalStage.lost ||
-                rust.ProposalStage.cancelled => DeskIcons.cross,
-                rust.ProposalStage.approved => DeskIcons.check,
-                rust.ProposalStage.open ||
-                rust.ProposalStage.waiting ||
-                rust.ProposalStage.notApproved ||
-                rust.ProposalStage.expired => DeskIcons.clock,
-              };
-        title = proposalTitle(p, height: height);
-        line = proposalLine(p);
-        amount = p.payments.isEmpty
-            ? null
-            : ZecAmount.fromZatoshi(p.totalZat).balance.amountText;
-        tiles = p.approvals;
-        open = () => openProposal(context, p.id);
-      case PastPaymentActivity(:final past):
-        final p = past.proposal;
-        faded = past.kind == rust.PastKind.cancelled;
-        icon = faded ? DeskIcons.cross : DeskIcons.sent;
-        title = stayedTitle(past.kind) ?? proposalTitle(p);
-        line = p.payments.isEmpty ? '' : proposalLine(p);
-        amount = p.payments.isEmpty
-            ? null
-            : ZecAmount.fromZatoshi(p.totalZat).balance.amountText;
-        tiles = p.approvals;
-        open = () => openProposal(context, p.id);
-      case UnloggedActivity(:final spend):
-        icon = spend.isUnapproved ? DeskIcons.warn : DeskIcons.sent;
-        title = spend.isUnapproved ? kLeftWithoutApproval : 'Sent';
-        line = spend.isUnapproved ? '' : kBeforeSignerChange;
-        amount = ZecAmount.fromZatoshi(spend.leftZat).balance.amountText;
-        open = () => openLeft(context, spend);
-      case ReceivedActivity(:final received):
-        icon = DeskIcons.received;
-        title = 'Received';
-        line = received.memo.isNotEmpty
-            ? received.memo
-            : (item as ReceivedActivity).pending
-            ? 'Confirming'
-            : 'Confirmed';
-        amount =
-            '+${ZecAmount.fromZatoshi(received.amountZat).balance.amountText}';
-        incoming = true;
-        open = () => openReceived(context, received.txid);
-      case final RelayMovedActivity moved:
-        icon = DeskIcons.server;
-        title = moved.label;
-        line = 'Your funds didn\'t move';
-      case PolicyLapsedActivity():
-        icon = DeskIcons.clock;
-        title = 'Limit change not approved';
-        line = 'Nothing changed';
-        faded = true;
-      case SignerChangeActivity() || PastChangeActivity():
-        icon = DeskIcons.clock;
-        title = 'Signer change';
-        line = '';
-        faded = true;
-    }
-    final when = deskWhen(
-      item is ReceivedActivity && (item as ReceivedActivity).pending
+    final amount = item.amountZat;
+    return _Row(
+      lead: item.ring == null
+          ? _Seat(icon: deskIconFor(item.icon), color: d.inkSecondary)
+          : DeskDial(size: 38, share: item.ring!),
+      title: item.title,
+      line: item.detail,
+      amount: amount == null
           ? null
-          : item.time,
+          : ZecAmount.fromZatoshi(amount).balance.amountText,
+      hide: hide,
+      asks: asks,
+      onTap: () => switch (item) {
+        ProgressItem(:final route?) => context.push(route),
+        ProgressItem(:final proposalId?) => openProposal(context, proposalId),
+        _ => context.push('/spending-policy'),
+      },
     );
-    final amountColor = faded
-        ? d.muted
-        : incoming
-        ? d.goldText
-        : d.ink;
+  }
+}
+
+class DeskActivityRow extends ConsumerWidget {
+  const DeskActivityRow({super.key, required this.item, required this.hide});
+
+  final ActivityItem item;
+  final bool hide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = context.desk;
+    final item = this.item;
+    final clock = ref.watch(chainClockProvider);
+    final title = activityTitle(
+      item,
+      me: ref.watch(vaultProvider.select((v) => v.myKeyHex)),
+      names: ref.watch(signerNamesProvider),
+      clock: clock,
+    );
+    final pending = item is ReceivedActivity && item.pending;
+    final (String icon, String line, BigInt? zat, bool faded) = switch (item) {
+      ProposalActivity(:final proposal) => (
+        proposalSent(proposal) ? DeskIcons.sent : DeskIcons.cross,
+        proposalLine(proposal),
+        proposal.payments.isEmpty ? null : proposal.totalZat,
+        !proposalSent(proposal),
+      ),
+      PastPaymentActivity(:final past) => (
+        past.kind == rust.PastKind.cancelled
+            ? DeskIcons.cross
+            : past.kind == rust.PastKind.paid
+            ? DeskIcons.sent
+            : DeskIcons.shieldCheck,
+        past.proposal.payments.isEmpty ? '' : proposalLine(past.proposal),
+        past.proposal.payments.isEmpty ? null : past.proposal.totalZat,
+        past.kind == rust.PastKind.cancelled,
+      ),
+      UnloggedActivity(:final spend) => (
+        spend.isUnapproved ? DeskIcons.warn : DeskIcons.sent,
+        spend.isUnapproved ? '' : kBeforeSignerChange,
+        spend.leftZat,
+        false,
+      ),
+      ReceivedActivity(:final received) => (
+        DeskIcons.received,
+        received.memo.isNotEmpty
+            ? received.memo
+            : pending
+            ? 'Confirming'
+            : 'Confirmed',
+        received.amountZat,
+        false,
+      ),
+      RelayMovedActivity() => (
+        DeskIcons.server,
+        'Your funds didn\'t move',
+        null,
+        false,
+      ),
+      PolicyLapsedActivity() => (
+        DeskIcons.cross,
+        'Nothing changed',
+        null,
+        true,
+      ),
+      SignerChangeActivity(:final change) => (
+        change.stage == MemberChangeStage.done
+            ? DeskIcons.signers
+            : DeskIcons.cross,
+        '',
+        null,
+        change.stage != MemberChangeStage.done,
+      ),
+      PastChangeActivity(:final change) => (
+        DeskIcons.signers,
+        change.text,
+        null,
+        false,
+      ),
+    };
+    final incoming = item is ReceivedActivity;
+    final alarm = item is UnloggedActivity && item.spend.isUnapproved;
+    return _Row(
+      lead: _Seat(
+        icon: icon,
+        color: alarm
+            ? d.destructiveText
+            : incoming
+            ? d.goldText
+            : d.inkSecondary,
+        fill: alarm
+            ? Color.lerp(d.surface, d.destructiveText, 0.12)
+            : incoming
+            ? Color.lerp(d.surface, d.goldGlow, 0.18)
+            : null,
+      ),
+      title: title,
+      line: line,
+      signers: switch (item) {
+        ProposalActivity(:final proposal) => proposal.approvals,
+        PastPaymentActivity(:final past) => past.proposal.approvals,
+        _ => const [],
+      },
+      amount: zat == null
+          ? null
+          : '${incoming ? '+' : ''}${ZecAmount.fromZatoshi(zat).balance.amountText}',
+      when: pending ? '' : deskWhen(item.time, now: ref.watch(nowProvider)()),
+      color: alarm
+          ? d.destructiveText
+          : incoming
+          ? d.goldText
+          : null,
+      faded: faded,
+      hide: hide,
+      onTap: () => openActivity(context, item),
+    );
+  }
+}
+
+class _Seat extends StatelessWidget {
+  const _Seat({required this.icon, required this.color, this.fill});
+
+  final String icon;
+  final Color color;
+  final Color? fill;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(
+      color: fill ?? context.desk.surfaceSunk,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    alignment: Alignment.center,
+    child: DeskIcon(icon, color: color),
+  );
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.lead,
+    required this.title,
+    required this.line,
+    required this.hide,
+    required this.onTap,
+    this.signers = const [],
+    this.amount,
+    this.when = '',
+    this.color,
+    this.faded = false,
+    this.asks = false,
+  });
+
+  final Widget lead;
+  final String title;
+  final String line;
+  final List<String> signers;
+  final String? amount;
+  final String when;
+  final Color? color;
+  final bool faded;
+  final bool asks;
+  final bool hide;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final amount = this.amount;
+    final figures = Column(
+      crossAxisAlignment: large
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        if (amount != null)
+          Zec(
+            amount: hide ? fixedPrivacyMask(length: 3) : amount,
+            style: DesktopType.rowAmount,
+            tickerStyle: DesktopType.rowTicker,
+            color: faded ? d.muted : color ?? d.ink,
+            tickerColor: faded ? d.muted : d.goldText,
+            strike: faded,
+          ),
+        if (when.isNotEmpty)
+          Text(when, style: DesktopType.body.copyWith(color: d.muted)),
+      ],
+    );
     return DeskHover(
-      semanticsLabel: [title, line, ?amount, when].join(', '),
-      onTap: open,
+      semanticsLabel: [
+        title,
+        if (line.isNotEmpty) line,
+        if (amount != null)
+          hide ? 'amount hidden' : '$amount $kZcashDefaultCurrencyTicker',
+        if (when.isNotEmpty) when,
+      ].join(', '),
+      onTap: onTap,
       builder: (context, hover) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
@@ -229,21 +384,7 @@ class DeskActivityRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: incoming
-                    ? Color.lerp(d.surface, d.goldGlow, 0.18)
-                    : d.surfaceSunk,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: DeskIcon(
-                icon,
-                color: incoming ? d.goldText : d.inkSecondary,
-              ),
-            ),
+            lead,
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -252,47 +393,36 @@ class DeskActivityRow extends StatelessWidget {
                   Text(
                     title,
                     style: DesktopType.bodyMedium.copyWith(
-                      color: faded ? d.muted : d.ink,
+                      color: faded ? d.muted : color ?? d.ink,
                     ),
                   ),
                   if (line.isNotEmpty)
                     Text(
                       line,
-                      maxLines: 1,
+                      maxLines: large ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: DesktopType.body.copyWith(color: d.muted),
                     ),
+                  if (large) figures,
                 ],
               ),
             ),
-            if (tiles.isNotEmpty) ...[
+            if (signers.isNotEmpty && !large) ...[
               const SizedBox(width: 12),
-              SignerStack(keys: tiles),
-              const SizedBox(width: 18),
+              SignerStack(keys: signers),
             ],
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (amount != null)
-                  Zec(
-                    amount: hide ? fixedPrivacyMask(length: 3) : amount,
-                    style: DesktopType.rowAmount,
-                    tickerStyle: DesktopType.rowTicker,
-                    color: amountColor,
-                    tickerColor: faded ? d.muted : d.goldText,
-                    strike: faded && amount.isNotEmpty,
-                  ),
-                if (when.isNotEmpty)
-                  Text(
-                    when,
-                    style: DesktopType.body.copyWith(
-                      color: d.muted,
-                      decoration: faded ? TextDecoration.lineThrough : null,
-                      decorationColor: d.muted,
-                    ),
-                  ),
-              ],
-            ),
+            if (!large) ...[const SizedBox(width: 18), figures],
+            if (asks) ...[
+              const SizedBox(width: 14),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: d.goldGlow,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -326,93 +456,6 @@ class SignerStack extends StatelessWidget {
                   borderRadius: BorderRadius.circular(size * 0.3 + 2),
                 ),
                 child: SignerTile(keyHex: shown[i], size: size),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class ProgressDots extends StatelessWidget {
-  const ProgressDots({
-    super.key,
-    required this.done,
-    required this.of,
-    this.label,
-  });
-
-  final int done;
-  final int of;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < of; i++) ...[
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i < done ? d.brandText : null,
-              border: i < done ? null : Border.all(color: d.muted, width: 1.5),
-            ),
-          ),
-          const SizedBox(width: 6),
-        ],
-        Text(
-          label ?? '$done of $of approved',
-          style: DesktopType.body.copyWith(color: d.muted),
-        ),
-      ],
-    );
-  }
-}
-
-class DeskSection extends StatelessWidget {
-  const DeskSection({
-    super.key,
-    required this.title,
-    this.action,
-    this.onAction,
-  });
-
-  final String title;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 34, 4, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: DesktopType.section.copyWith(color: d.ink),
-              ),
-            ),
-          ),
-          if (action != null)
-            DeskHover(
-              semanticsLabel: action,
-              onTap: onAction,
-              builder: (context, hover) => Text(
-                action!,
-                style: DesktopType.bodyMedium.copyWith(
-                  color: d.brandText,
-                  decoration: hover ? TextDecoration.underline : null,
-                  decorationColor: d.brandText,
-                ),
               ),
             ),
         ],

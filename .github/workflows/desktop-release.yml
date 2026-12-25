@@ -115,13 +115,13 @@ jobs:
               https://*) ;;
               *) echo "::error::Set the repository variable ZAFE_RELAY_URL to an https:// URL"; missing=1 ;;
             esac
+            ZAFE_RELAY_URL=$RELAY python3 scripts/check_server_name.py --release test || missing=1
           else
             sha=$(git rev-parse HEAD)
             staged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/desktop-v" \
               --jq ".[] | select(.object.sha == \"$sha\") | .ref")
             [ -n "$staged" ] || { echo "::error::No desktop-v* tag on this commit. Release desktop-v$VERSION (testnet) first, try it, then desktop-mainnet-v$VERSION on the same commit."; missing=1; }
-            [ "$(curl -fsS --max-time 15 https://relay.zafe.cash/health || true)" = ok ] \
-              || { echo "::error::https://relay.zafe.cash/health did not answer ok"; missing=1; }
+            python3 scripts/check_server_name.py --release main || missing=1
           fi
           case "$LINK_HOST" in
             '') echo "::error::Set ZAFE_LINK_HOST / ZAFE_TESTNET_LINK_HOST: without it invites are zafe:// links"; missing=1 ;;

@@ -68,10 +68,10 @@ class ClockTrouble {
     rust.HeightCheck.wrongTime => ClockTrouble._(
       label: 'Paused',
       title: 'The times don\'t match',
-      why: 'The Zcash server and this phone are at different times.',
+      why: 'The Zcash server and $thisDevice are at different times.',
       body: clock == null
-          ? 'Check this phone\'s date and time. If they are right, pick another Zcash server. $kFundsSafe $kOnlyCancelling'
-          : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. This phone says ${momentOf(clock.now)}. If this phone is right, pick another Zcash server. $kFundsSafe $kOnlyCancelling',
+          ? 'Check $thisDevice\'s date and time. If they are right, pick another Zcash server. $kFundsSafe $kOnlyCancelling'
+          : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. $thisDeviceTitle says ${momentOf(clock.now)}. If $thisDevice is right, pick another Zcash server. $kFundsSafe $kOnlyCancelling',
       canCheck: false,
     ),
     _ => null,
@@ -79,12 +79,10 @@ class ClockTrouble {
 }
 
 final clockTroubleProvider = Provider<ClockTrouble?>(
-  (ref) => isDesktopPlatform
-      ? null
-      : ClockTrouble.of(
-          ref.watch(proposalsProvider.select((p) => p.serverClock)),
-          ref.watch(chainClockProvider),
-        ),
+  (ref) => ClockTrouble.of(
+    ref.watch(proposalsProvider.select((p) => p.serverClock)),
+    ref.watch(chainClockProvider),
+  ),
 );
 
 LightwalletdPreset? serverToCheckWith(
@@ -110,10 +108,9 @@ List<String> knowMore(rust.ContactInfo? contact) => [
 ];
 
 String knowMoreText(List<String> who) =>
-    '${joinAnd(who)} ${who.length == 1 ? 'has' : 'have'} seen activity in this vault that this phone hasn\'t, so the server may be hiding it. Ask what they see first.';
+    '${joinAnd(who)} ${who.length == 1 ? 'has' : 'have'} seen activity in this vault that $thisDevice hasn\'t, so the server may be hiding it. Ask what they see first.';
 
 final hiddenActivityProvider = Provider<String?>((ref) {
-  if (isDesktopPlatform) return null;
   final names = ref.watch(signerNamesProvider);
   final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
   final who = [
@@ -224,38 +221,39 @@ QuietNews? quietNews({
   );
 }
 
+QuietNews? quietNewsOf(WidgetRef ref) {
+  if (ref.watch(hiddenActivityProvider) != null) return null;
+  final now = ref.watch(nowProvider)();
+  final contact = ref.watch(proposalsProvider.select((p) => p.contact));
+  final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
+  final names = ref.watch(signerNamesProvider);
+  final policy = ref.watch(policyProvider).value;
+  return quietNews(
+    since: quietSince(contact, now),
+    now: now,
+    policy: policy,
+    others: [
+      for (final other in contact?.others ?? const <rust.HeardFrom>[])
+        memberLabel(other.signer, me: me, names: names),
+    ],
+    due: [
+      for (final p in ref.watch(proposalsProvider.select((s) => s.items)))
+        if (p.stage == rust.ProposalStage.waiting) ?p.sendsAtHeight,
+      for (final c in ref.watch(memberChangesProvider).changes)
+        if (c.stage == rust_members.MemberChangeStage.waiting) ?c.movesAtHeight,
+      ?policy?.nextHeight,
+    ],
+    clock: ref.watch(chainClockProvider),
+    putAway: ref.watch(quietSilenceProvider),
+  );
+}
+
 class QuietSignersStrip extends ConsumerWidget {
   const QuietSignersStrip({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(hiddenActivityProvider) != null) {
-      return const SizedBox.shrink();
-    }
-    final now = ref.watch(nowProvider)();
-    final contact = ref.watch(proposalsProvider.select((p) => p.contact));
-    final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
-    final names = ref.watch(signerNamesProvider);
-    final policy = ref.watch(policyProvider).value;
-    final news = quietNews(
-      since: quietSince(contact, now),
-      now: now,
-      policy: policy,
-      others: [
-        for (final other in contact?.others ?? const <rust.HeardFrom>[])
-          memberLabel(other.signer, me: me, names: names),
-      ],
-      due: [
-        for (final p in ref.watch(proposalsProvider.select((s) => s.items)))
-          if (p.stage == rust.ProposalStage.waiting) ?p.sendsAtHeight,
-        for (final c in ref.watch(memberChangesProvider).changes)
-          if (c.stage == rust_members.MemberChangeStage.waiting)
-            ?c.movesAtHeight,
-        ?policy?.nextHeight,
-      ],
-      clock: ref.watch(chainClockProvider),
-      putAway: ref.watch(quietSilenceProvider),
-    );
+    final news = quietNewsOf(ref);
     if (news == null) return const SizedBox.shrink();
     final spell = news.spell;
     if (spell == null) {

@@ -33,7 +33,7 @@ cd /opt/zafe-relay</code></pre>
       Name the image and your domain in <code>.env</code>. The service is called
       <code>relay-testnet</code> for historical reasons; it serves mainnet vaults too.
       <pre><code>sudo tee .env &lt;&lt;'EOF'
-RELAY_TESTNET_IMAGE=ghcr.io/zafe-cash/zafe-relay:main
+RELAY_TESTNET_IMAGE=ghcr.io/zafe-cash/zafe-relay-bonsai:main
 RELAY_TESTNET_DOMAIN=relay.example.org
 EOF
 sudo install -d -o 10001 -g 10001 -m 700 /var/backups/zafe-relay/testnet</code></pre>
@@ -91,12 +91,13 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
     update, use a <code>sha-&lt;commit&gt;</code> tag instead. An outdated server shows in the
     app as “Needs an update”. To check where an image came from:
   </p>
-  <pre><code>gh attestation verify oci://ghcr.io/zafe-cash/zafe-relay:main -R zafe-cash/zafe</code></pre>
+  <pre><code>gh attestation verify oci://ghcr.io/zafe-cash/zafe-relay-bonsai:main -R zafe-cash/zafe</code></pre>
 
   <p class="doc-note">
     The server and the app must match. A server that holds the new vaults doesn’t answer Zafe 0.1.32 or
     older. If your group still has <a href="/docs/old-vaults">an old vault</a>, move its money out before you
-    update the server.
+    change <code>.env</code> to this image. The old one, <code>zafe-relay:main</code>, stays on the old
+    version. The new image can’t go back to an old database, so start it with an empty one.
   </p>
 
   <h2>Defaults</h2>

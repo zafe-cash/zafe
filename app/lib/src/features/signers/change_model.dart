@@ -1,9 +1,12 @@
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
+import '../../core/security/desktop_secrets.dart' show aDevice, thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' as rust;
 import '../payments/payment_page_model.dart' show joinAnd, zecText;
+import '../policy/policy_words.dart'
+    show kOneCantStopChange, stopsWhen, tellYourself;
 
 enum ChangeAct {
   showInvite,
@@ -63,7 +66,10 @@ class ChangePageModel {
     this.showsStrip = true,
     this.cardTitle,
     this.cardDetail,
+    this.whose,
   });
+
+  final ({String title, String body})? whose;
 
   final bool showsStrip;
   final String? cardTitle;
@@ -93,6 +99,7 @@ class ChangeInput {
     required this.names,
     required this.clock,
     this.vaultName = 'the vault',
+    this.isWatching = false,
   });
 
   final rust.MemberChangeInfo change;
@@ -100,6 +107,7 @@ class ChangeInput {
   final SignerNames names;
   final ChainClock? clock;
   final String vaultName;
+  final bool isWatching;
 
   String who(String key) => memberLabel(key, me: me, names: names);
 }
@@ -121,6 +129,12 @@ bool changeWaitsForPhones(rust.MemberChangeInfo c) =>
     !c.isPutAway &&
     (c.action == rust.MemberChangeAction.waitForJoiners ||
         c.action == rust.MemberChangeAction.compareWords);
+
+bool hasLeft(rust.MemberChangeInfo c, String? me) =>
+    c.action == rust.MemberChangeAction.left ||
+    (c.stage == rust.MemberChangeStage.done && c.leaving.contains(me));
+
+const kPhoneShowsNext = 'Your phone shows what comes next.';
 
 const kMovedTitle = 'The vault moved to a new address';
 const kSwitchLabel = 'Switch to the new address';
@@ -165,6 +179,78 @@ List<rust.JoinerInfo> joinersToCompare(rust.MemberChangeInfo c) => [
   for (final j in c.joiners)
     if (j.member != null && j.words != null && !j.confirmedByMe) j,
 ];
+
+String mismatchBody(ChangeInput input, {required bool canDismiss}) => canDismiss
+    ? 'Someone else may hold the invite. This removes them. Send the new signer the invite another way, not in the same chat.'
+    : input.change.proposer == input.me
+    ? 'Someone else may hold the invite. Take this change back, propose it again, and send the new invite another way.'
+    : 'Someone else may hold the invite. Tell ${input.who(input.change.proposer)}: only they can take this change back.';
+
+enum SeatTone { plain, joins, unknown }
+
+class ChangeSeat {
+  const ChangeSeat(
+    this.keyHex,
+    this.label, {
+    this.tone = SeatTone.plain,
+    this.unnamed,
+  });
+  final String keyHex;
+  final String label;
+  final SeatTone tone;
+  final String? unnamed;
+
+  String? nameIn(SignerNames names, {required String? me}) =>
+      names.nameOf(keyHex) ?? (keyHex == me ? null : unnamed);
+}
+
+({List<ChangeSeat> after, List<ChangeSeat> leaving}) changeSeats(
+  rust.MemberChangeInfo c, {
+  bool isWatching = false,
+}) {
+  final ended = changeEnded(c);
+  final done = c.stage == rust.MemberChangeStage.done;
+  return (
+    after: [
+      for (final j in c.joiners)
+        if (j.member case final key?)
+          ended
+              ? ChangeSeat(key, 'Didn\'t join', unnamed: 'New signer')
+              : j.confirmedByMe || isWatching || !changeOpen(c)
+              ? ChangeSeat(
+                  key,
+                  done ? 'Joined' : 'Joins',
+                  tone: SeatTone.joins,
+                  unnamed: 'New signer',
+                )
+              : ChangeSeat(
+                  key,
+                  'Not compared',
+                  tone: SeatTone.unknown,
+                  unnamed: 'New signer',
+                ),
+      if (!ended && !done)
+        for (final key in c.staying) ChangeSeat(key, 'Stays'),
+    ],
+    leaving: [
+      for (final key in c.leaving)
+        ChangeSeat(
+          key,
+          ended
+              ? 'Still a signer'
+              : done
+              ? 'Past signer'
+              : 'Leaves',
+        ),
+    ],
+  );
+}
+
+String askedLine(ChangeInput input) {
+  final c = input.change;
+  final asks = c.proposer != input.me && changeOpen(c) && !changeEnded(c);
+  return '${input.who(c.proposer)} ${asks ? 'asks' : 'asked'} to change signers';
+}
 
 String sizeLine(rust.MemberChangeInfo c) =>
     c.newThreshold == c.oldThreshold && c.newMembers == c.oldMembers
@@ -286,9 +372,22 @@ String howToSayNo(ChangeInput input) {
       : ' by ${input.clock!.day(by)}';
   final tell = c.proposer == input.me
       ? ''
-      : ' Zafe doesn\'t tell the others: call ${input.who(c.proposer)}.';
+      : ' ${tellYourself(input.who(c.proposer))}';
   return 'To say no, don\'t approve. Without ${c.oldThreshold} approvals$day, nothing moves.$tell';
 }
+
+String? changedMind(ChangeInput input) {
+  final c = input.change;
+  if (!c.approvals.contains(input.me) || !changeOpen(c) || changeEnded(c)) {
+    return null;
+  }
+  return c.waitSecs > BigInt.zero
+      ? 'You approved. Once ${c.oldThreshold} have, ${c.oldThreshold} of ${c.oldMembers} can still cancel it before the money moves.'
+      : null;
+}
+
+String tellAboutChange(ChangeInput input) =>
+    '${input.vaultName}: a change of signers is waiting for you. Open Zafe to see it.';
 
 List<String> stayWarnings({
   required BigInt stuckZat,
@@ -296,11 +395,11 @@ List<String> stayWarnings({
   required bool everyoneMustApprove,
 }) => [
   if (stuckZat > BigInt.zero)
-    'Nobody will be able to move ${zecText(stuckZat)} at the old address after this.',
+    '${zecText(stuckZat)} at the old address gets stuck: after this change nobody can move it.',
   if (!lateCoinsCanFollow)
-    'Nobody will be able to move money sent to the old address after this.',
+    'After this change nobody can move money sent to the old address.',
   if (everyoneMustApprove)
-    'Every signer must approve every payment. One phone lost without a backup locks the vault.',
+    'Every signer must approve every payment. One $aDevice lost without a backup locks the vault.',
 ];
 
 List<String> changeWarnings(ChangeInput input) {
@@ -429,18 +528,17 @@ String whoRemoved(ChangeInput input) {
 
 String leftKeyNote(rust.MemberChangeInfo c) => c.lateCoinsCanFollow
     ? 'The others don\'t need your key any more. You can remove this vault.'
-    : 'Zafe can\'t move money sent to the old address now, even with your key. You can remove this vault.';
-
-bool iLeft(rust.MemberChangeInfo c) =>
-    c.stage == rust.MemberChangeStage.done &&
-    c.action == rust.MemberChangeAction.left;
+    : 'Zafe can\'t move money sent to the old address now. Your key still counts there: keep its backup.';
 
 bool swapsOne(rust.MemberChangeInfo c) =>
     c.joining == 1 && c.leaving.length == 1;
 
 ({String title, String body})? newPhoneLine(ChangeInput input) {
   final c = input.change;
-  if (!swapsOne(c) || !changeOpen(c) || changeEnded(c)) return null;
+  if (input.isWatching || !swapsOne(c) || !changeOpen(c) || changeEnded(c)) {
+    return null;
+  }
+  if (c.joiners.every((j) => j.words == null && !j.confirmedByMe)) return null;
   final leaver = c.leaving.single;
   if (leaver == input.me || c.proposer == input.me) return null;
   final name = input.who(leaver);
@@ -450,6 +548,16 @@ bool swapsOne(rust.MemberChangeInfo c) =>
         ? 'Only if $name read you the safety words. If not, it\'s someone new.'
         : 'Call $name. It is only if $name reads you the same safety words.',
   );
+}
+
+rust.MemberChangeAction _actionSeen(ChangeInput input) {
+  final c = input.change;
+  if (!input.isWatching || c.action != rust.MemberChangeAction.nothing) {
+    return c.action;
+  }
+  return c.stage == rust.MemberChangeStage.waitingForJoiners
+      ? rust.MemberChangeAction.waitForJoiners
+      : rust.MemberChangeAction.waitForOthers;
 }
 
 ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
@@ -465,7 +573,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
       c.stage == rust.MemberChangeStage.lapsed ||
       c.stage == rust.MemberChangeStage.calledOff;
   final steps = [
-    if (c.joining > 0)
+    if (c.joining > 0 && !input.isWatching)
       ChangeStep(
         'Compare safety words',
         done:
@@ -501,18 +609,20 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
         primary: c.isPutAway ? null : putAway,
       );
     case rust.MemberChangeStage.done:
-      if (c.action == rust.MemberChangeAction.left) {
+      if (hasLeft(c, me)) {
         return ChangePageModel(
           headline: 'You\'re no longer a signer of ${input.vaultName}',
           sub: whoRemoved(input),
           stripTitle: 'The vault moved to a new address',
-          stripBody: leftKeyNote(c),
+          stripBody: input.isWatching ? kPhoneShowsNext : leftKeyNote(c),
           stripIcon: AppIcons.checkCircle,
-          primary: const ChangeButton(
-            ChangeAct.removeVault,
-            'Remove from this phone',
-            quiet: true,
-          ),
+          primary: input.isWatching
+              ? null
+              : ChangeButton(
+                  ChangeAct.removeVault,
+                  'Remove from $thisDevice',
+                  quiet: true,
+                ),
         );
       }
       return ChangePageModel(
@@ -545,11 +655,14 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
           'Ask to cancel the change',
           quiet: true,
         ),
-        askAgainNote: input.clock != null && c.movesAtHeight != null
-            ? input.clock!.reached(c.movesAtHeight!)
-                  ? 'Stops only if $k of $n agree before it is through. One signer alone can\'t stop it.'
-                  : 'Stops when $k of $n agree, before $day. One signer alone can\'t stop it.'
-            : 'Stops when $k of $n agree. One signer alone can\'t stop it.',
+        askAgainNote: day != null && input.clock!.reached(c.movesAtHeight!)
+            ? 'Stops only if $k of $n agree before it is through. $kOneCantStopChange'
+            : stopsWhen(
+                day == null ? null : input.clock,
+                c.movesAtHeight ?? 0,
+                k,
+                n,
+              ),
       );
     case rust.MemberChangeStage.waitingForJoiners ||
         rust.MemberChangeStage.open ||
@@ -570,13 +683,20 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   String? body;
   var icon = AppIcons.time;
   ChangeButton? primary;
-  switch (c.action) {
+  final action = _actionSeen(input);
+  final whose = newPhoneLine(input);
+  final stillWhose = action == rust.MemberChangeAction.compareWords
+      ? null
+      : whose;
+  switch (action) {
     case rust.MemberChangeAction.waitForJoiners:
       title = waiting > 0
           ? 'Waiting for $waiting to join'
-          : 'Waiting for the new signer\'s phone';
+          : 'Waiting for the new signer\'s $aDevice';
       body = waiting == 0
-          ? 'Safety words show here once it is open in Zafe.'
+          ? input.isWatching
+                ? 'Safety words show on your phone.'
+                : 'Safety words show here once it is open in Zafe.'
           : c.proposer == me
           ? 'Send the invite only to them.'
           : '${input.who(c.proposer)} has the invite.';
@@ -585,8 +705,8 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
         primary = const ChangeButton(ChangeAct.showInvite, 'Show invite');
       }
     case rust.MemberChangeAction.compareWords:
-      title = 'Someone joined';
-      body = 'Compare safety words to know who it is.';
+      title = whose?.title ?? 'Someone joined';
+      body = whose?.body ?? 'Compare safety words to know who it is.';
       icon = AppIcons.user;
       primary = const ChangeButton(
         ChangeAct.compareWords,
@@ -640,7 +760,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   if (again) {
     final called = c.stage == rust.MemberChangeStage.calledOff;
     final asksAgain = primary?.act == ChangeAct.approve;
-    final elsewhere = c.action == rust.MemberChangeAction.nothing;
+    final elsewhere = action == rust.MemberChangeAction.nothing;
     return ChangePageModel(
       headline: stillSigners(input),
       sub:
@@ -649,6 +769,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
           ? 'Cancelled: nothing moved'
           : 'Not finished: nothing moved',
       cardDetail: headline,
+      whose: stillWhose,
       stripTitle: asksAgain ? 'If you approve again' : title,
       stripBody: asksAgain ? handover(input, isAsked: true) : body,
       stripIcon: asksAgain ? AppIcons.wallet : icon,
@@ -670,6 +791,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   return ChangePageModel(
     headline: headline,
     sub: sub,
+    whose: stillWhose,
     stripTitle: title,
     stripBody: body,
     stripIcon: icon,

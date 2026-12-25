@@ -6,11 +6,14 @@ import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/seen_gate.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../core/security/unlock_act.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
+import '../../desktop/desktop_dialog.dart' show showDeskConfirm;
 
 class WaitRing extends StatelessWidget {
   const WaitRing(this.fraction, {super.key, this.size = 20});
@@ -448,7 +451,18 @@ Future<bool> showCancelConfirm(
   String title = 'Cancel this payment?',
   String confirmLabel = 'Cancel payment',
   String? keepLabel,
+  UnlockAct? about,
 }) async {
+  if (isDesktopPlatform) {
+    return showDeskConfirm(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: keepLabel ?? 'Keep it',
+      about: about,
+    );
+  }
   final appTheme = context.appTheme;
   final ok = await showDialog<bool>(
     context: context,

@@ -85,33 +85,42 @@ bool moneyAtRisk(WidgetRef ref) => sameKeysStill(
   ref.watch(pastChangesProvider).value ?? const [],
 );
 
+({String body, void Function(BuildContext context) open})? unapprovedNews(
+  WidgetRef ref,
+) {
+  final spends = ref.watch(unapprovedSpendsProvider);
+  if (spends.isEmpty) return null;
+  final latest = spends.reduce((a, b) => b.minedHeight > a.minedHeight ? b : a);
+  final hide = ref.watch(privacyModeProvider);
+  final summary = unapprovedSummary(
+    amount: hide || latest.leftZat == BigInt.zero
+        ? ''
+        : _zec(latest.leftZat, hide: hide),
+    when: _when(ref, latest),
+  );
+  return (
+    body: [
+      if (summary.isNotEmpty) summary,
+      askOthersNow(_others(ref)),
+    ].join(' '),
+    open: (context) => context.push('/unapproved'),
+  );
+}
+
 class UnapprovedAlert extends ConsumerWidget {
   const UnapprovedAlert({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final spends = ref.watch(unapprovedSpendsProvider);
-    if (spends.isEmpty) return const SizedBox.shrink();
-    final latest = spends.reduce(
-      (a, b) => b.minedHeight > a.minedHeight ? b : a,
-    );
-    final hide = ref.watch(privacyModeProvider);
-    final summary = unapprovedSummary(
-      amount: hide || latest.leftZat == BigInt.zero
-          ? ''
-          : _zec(latest.leftZat, hide: hide),
-      when: _when(ref, latest),
-    );
+    final news = unapprovedNews(ref);
+    if (news == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AlertCard(
         kUnapprovedTitle,
         urgent: true,
-        body: [
-          if (summary.isNotEmpty) summary,
-          askOthersNow(_others(ref)),
-        ].join(' '),
-        onTap: () => context.push('/unapproved'),
+        body: news.body,
+        onTap: () => news.open(context),
       ),
     );
   }

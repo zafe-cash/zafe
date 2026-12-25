@@ -1,929 +1,585 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
+import '../core/feedback/app_haptics.dart';
+import '../core/formatting/chain_day.dart';
 import '../core/formatting/member_label.dart';
-import '../core/storage/member_names.dart' show SignerNames;
 import '../core/formatting/zec_amount.dart';
 import '../core/layout/detail_pane.dart';
-import '../core/privacy/amount_display.dart';
 import '../core/privacy/privacy_mask.dart';
-import '../core/security/desktop_secrets.dart' show thisDevice;
-import '../core/security/unlock_gate.dart';
 import '../core/theme/app_theme.dart';
-import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/backup/backup_prompt_screen.dart' show backupStatusProvider;
-import '../features/home/needs_you.dart' show declinesProvider, moveRequest;
+import '../features/home/home_model.dart';
+import '../features/home/home_parts.dart' show receiveLabel;
+import '../features/home/home_screen.dart' show CountUp, isOffline;
+import '../features/home/needs_you.dart';
+import '../features/home/server_trust.dart';
+import '../features/home/unapproved_spend.dart';
+import '../features/payments/payment_input.dart';
+import '../features/payments/payment_page_model.dart';
+import '../features/payments/unapproved_words.dart';
 import '../features/proposals/activity_feed.dart';
 import '../features/proposals/proposal_status.dart';
-import '../notifications/notices.dart' show kUnapprovedSpendText;
+import '../features/relay_move/relay_move_screen.dart' show relayMoveNews;
+import '../features/signers/change_model.dart';
+import '../features/signers/change_screens.dart'
+    show
+        ChangeWatch,
+        LeftCard,
+        MovedCard,
+        changeInputOf,
+        kShowNewAddress,
+        kSignersChanged,
+        switchedBody;
+import '../features/signers/join_change_screen.dart'
+    show JoinBackupCard, JoinWaitingCard, notASignerYet;
 import '../providers/app_notices_provider.dart';
+import '../providers/chain_clock_provider.dart';
+import '../providers/member_changes_provider.dart';
 import '../providers/member_names_provider.dart';
+import '../providers/policy_provider.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
-import '../providers/chain_clock_provider.dart';
+import '../providers/quiet_changes_provider.dart';
+import '../providers/quiet_silence_provider.dart';
 import '../providers/received_provider.dart';
-import '../providers/sent_before_provider.dart';
 import '../providers/relay_move_provider.dart';
-import '../providers/unapproved_spends_provider.dart';
+import '../providers/seen_cancels_provider.dart';
+import '../providers/sent_before_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
+import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
-import '../services/app_update.dart';
-import '../services/desktop_update.dart';
-import 'desk_activity_parts.dart';
-import 'desktop_dialog.dart' show showDeskConfirm;
-import 'desktop_frame.dart';
+import 'desk_dial.dart';
+import 'desk_rows.dart';
+import 'desk_scene.dart';
+import 'desk_waiting.dart';
+import 'desktop_frame.dart' show deskFailure;
 import 'desktop_kit.dart';
-import 'desktop_page.dart';
-import '../features/payments/unapproved_words.dart';
 
-class DeskHome extends ConsumerWidget {
+part 'desk_home_items.dart';
+
+const kNothingWaits = 'Nothing waits for you';
+
+class DeskHome extends ConsumerStatefulWidget {
   const DeskHome({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final vault = ref.watch(vaultProvider);
-    final summary = vault.summary;
-    if (summary == null) return const SizedBox.shrink();
-    final proposals = ref.watch(proposalsProvider);
-    final received = ref.watch(receivedProvider);
-    final hide = ref.watch(privacyModeProvider);
-    final height = vault.balance?.height;
-    final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
-    final canSign = vault.canSign;
-    final recent = mergeActivity(
-      [
-        for (final p in proposals.items)
-          if (canSign
-              ? p.isAtTheOldAddress || !needsMyAction(p, height: height)
-              : !linkedWaiting(p, height: height))
-            p,
-      ],
-      received.items,
-      before: activityBefore(
-        ref.watch(sentBeforeProvider),
-        proposals.items,
-        clock: ref.watch(chainClockProvider),
-      ),
-    ).take(5).toList();
-    return DeskPage(
-      padding: const EdgeInsets.fromLTRB(40, 54, 40, 120),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DeskHero(),
-          const DeskNeedsYou(),
-          DeskSection(
-            title: 'Recent activity',
-            action: recent.isEmpty ? null : 'All activity',
-            onAction: () => context.go('/activity'),
-          ),
-          if (recent.isEmpty)
-            DeskEmpty(
-              loading: !proposals.loaded,
-              failed: proposals.error != null,
-              funded: funded,
-            )
-          else
-            DeskFeed(items: recent, hide: hide, height: height),
-        ],
-      ),
-    );
-  }
+  ConsumerState<DeskHome> createState() => _DeskHomeState();
 }
 
-class DeskEmpty extends StatelessWidget {
-  const DeskEmpty({
-    super.key,
-    required this.loading,
-    required this.failed,
-    required this.funded,
-  });
-
-  final bool loading;
-  final bool failed;
-  final bool funded;
+class _DeskHomeState extends ConsumerState<DeskHome> {
+  final _busy = <String>{};
+  final _errors = <String, String>{};
+  bool _all = false;
+  final _stops = <String, FocusNode>{};
+  List<String> _order = const [];
 
   @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    final dark = context.appTheme == AppThemeData.dark;
-    if (loading) {
-      return DeskCard(
-        padding: const EdgeInsets.all(28),
-        child: Center(
-          child: Text(
-            failed
-                ? 'Couldn\'t load activity. Try again in a moment.'
-                : 'Loading activity...',
-            style: DesktopType.body.copyWith(
-              color: failed ? d.destructiveText : d.muted,
-            ),
-          ),
+  void dispose() {
+    for (final node in _stops.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _stop(String key, Widget child) => Focus(
+    focusNode: _stops.putIfAbsent(key, FocusNode.new),
+    canRequestFocus: false,
+    skipTraversal: true,
+    child: child,
+  );
+
+  KeyEventResult _move(FocusNode node, KeyEvent event) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (step == 0 || event is KeyUpEvent) return KeyEventResult.ignored;
+    final stops = [
+      for (final key in _order)
+        if (_stops[key] case final stop?)
+          if (stop.context != null && stop.traversalDescendants.isNotEmpty)
+            stop,
+    ];
+    if (stops.isEmpty) return KeyEventResult.ignored;
+    final at = stops.indexWhere((s) => s.hasFocus);
+    final to = at < 0
+        ? (step > 0 ? 0 : stops.length - 1)
+        : (at + step).clamp(0, stops.length - 1);
+    final target = stops[to].traversalDescendants.last..requestFocus();
+    if (target.context case final context?) {
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: step > 0
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
         ),
       );
     }
-    return DeskCard(
-      padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 170,
-            child: SvgPicture.asset(
-              'assets/illustrations/empty_ledger_${dark ? 'dark' : 'light'}.svg',
-              fit: BoxFit.contain,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'No activity yet',
-            style: DesktopType.section.copyWith(color: d.ink),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            funded
-                ? 'How about proposing your first payment?'
-                : 'Receive funds first: share the vault address with the payer.',
-            textAlign: TextAlign.center,
-            style: DesktopType.body.copyWith(color: d.muted),
-          ),
-          if (!funded) ...[
-            const SizedBox(height: 16),
-            DeskButton(
-              label: 'Receive',
-              kind: DeskButtonKind.secondary,
-              onPressed: () => context.push('/receive'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class DeskHero extends ConsumerWidget {
-  const DeskHero({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final d = context.desk;
-    final h = d.hero;
-    final vault = ref.watch(vaultProvider);
-    final summary = vault.summary!;
-    final name = ref.watch(activeVaultNameProvider) ?? summary.name;
-    final hide = ref.watch(privacyModeProvider);
-    final balance = vault.balance;
-    final total = balance?.totalZat;
-    final amount = total == null
-        ? '—'
-        : hide
-        ? fixedPrivacyMask()
-        : ZecAmount.fromZatoshi(total).compactBalance.amountText;
-    final fiat = total == null || hide
-        ? null
-        : fiatText(total, ref.watch(zecPriceProvider));
-    final heldZat = balance == null ? BigInt.zero : balance.heldZat;
-    final held = heldZat > BigInt.zero
-        ? '${amountWithTicker(ZecAmount.fromZatoshi(heldZat).balance.amountText, hide: hide)} held for payments'
-        : null;
-    final stale = deskSyncState(ref).failure != null && balance != null
-        ? 'balance as of block ${balance.height}'
-        : null;
-    final lines = [?fiat, ?held, ?stale];
-    final members = summary.members.length;
-    final threshold = summary.threshold;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 270),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          stops: const [0, 0.55, 1],
-          colors: [h.start, h.middle, h.end],
-        ),
-        boxShadow: deskRaisedShadow(d),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            right: -60,
-            top: -150,
-            width: 520,
-            height: 560,
-            child: ExcludeSemantics(
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => const RadialGradient(
-                  center: Alignment(0.2, 0.04),
-                  radius: 0.6,
-                  colors: [
-                    Color(0xFF000000),
-                    Color(0xFF000000),
-                    Color(0x00000000),
-                  ],
-                  stops: [0, 0.69, 1],
-                ).createShader(rect),
-                child: Opacity(
-                  opacity: 0.95,
-                  child: SvgPicture.asset(
-                    'assets/illustrations/welcome_vault_dark.svg',
-                    fit: BoxFit.fitWidth,
-                    alignment: Alignment.topCenter,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  stops: const [0.4, 0.7, 0.9],
-                  colors: [
-                    h.start,
-                    h.start.withValues(alpha: 0.35),
-                    h.start.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(34, 30, 30, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    DeskIcon(DeskIcons.shield, color: h.labelText),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        name,
-                        style: DesktopType.bodyMedium.copyWith(
-                          color: h.labelText,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                Semantics(
-                  label: hide
-                      ? 'Balance hidden'
-                      : 'Balance $amount $kZcashDefaultCurrencyTicker',
-                  child: ExcludeSemantics(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Zec(
-                        amount: amount,
-                        style: DesktopType.balance,
-                        tickerStyle: DesktopType.balanceTicker,
-                        color: h.text,
-                        tickerColor: h.ticker,
-                      ),
-                    ),
-                  ),
-                ),
-                if (lines.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    lines.join(' · '),
-                    style: DesktopType.body.copyWith(color: h.fiatText),
-                  ),
-                ],
-                const SizedBox(height: 40),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          for (var i = 0; i < members; i++)
-                            Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: i < threshold ? h.dot : null,
-                                border: i < threshold
-                                    ? null
-                                    : Border.all(color: h.dot, width: 1.5),
-                              ),
-                            ),
-                          Text(
-                            '$threshold of $members signers to send',
-                            style: DesktopType.body.copyWith(
-                              color: h.signersText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    DeskButton(
-                      label: 'Receive',
-                      kind: DeskButtonKind.onHeroGhost,
-                      height: 44,
-                      onPressed: () => context.push('/receive'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DeskAsk extends StatelessWidget {
-  const DeskAsk({
-    super.key,
-    this.tileKey,
-    required this.who,
-    this.amount,
-    this.memo,
-    this.meta,
-    this.progress,
-    this.action,
-    this.onAction,
-    this.secondary,
-    this.onSecondary,
-    this.onTap,
-    this.error,
-    this.busy = false,
-    this.blocked,
-    this.asyncAction,
-    this.aside,
-  });
-
-  final String? aside;
-
-  final (String, Future<void> Function())? asyncAction;
-
-  final String? tileKey;
-  final String who;
-  final String? amount;
-  final String? memo;
-  final String? meta;
-  final Widget? progress;
-  final String? action;
-  final VoidCallback? onAction;
-  final String? secondary;
-  final VoidCallback? onSecondary;
-  final VoidCallback? onTap;
-  final String? error;
-  final bool busy;
-  final String? blocked;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    final problem = error ?? blocked;
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (tileKey != null) ...[
-              SignerTile(keyHex: tileKey!, size: 28),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Text(
-                who,
-                style: DesktopType.body.copyWith(
-                  color: amount == null ? d.ink : d.muted,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (amount != null) ...[
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Zec(
-              amount: amount!,
-              style: DesktopType.askAmount,
-              tickerStyle: DesktopType.askTicker,
-            ),
-          ),
-          const SizedBox(height: 6),
-        ],
-        if (memo != null && memo!.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: amount == null ? 8 : 0),
-            child: Text(
-              memo!,
-              style: DesktopType.body.copyWith(color: d.inkSecondary),
-            ),
-          ),
-        if (meta != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              meta!,
-              style: DesktopType.body.copyWith(color: d.muted),
-            ),
-          ),
-      ],
-    );
-    final side = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        ?progress,
-        if (progress != null) const SizedBox(height: 10),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 10,
-          children: [
-            if (secondary != null)
-              DeskButton(
-                label: secondary!,
-                kind: DeskButtonKind.ghost,
-                onPressed: onSecondary,
-              ),
-            if (action != null)
-              DeskButton(
-                label: action!,
-                busy: busy,
-                onPressed: blocked != null ? null : onAction,
-              ),
-            if (asyncAction case (final label, final run))
-              DeskActionButton(label: label, onPressed: run),
-            if (aside != null)
-              Text(
-                aside!,
-                textAlign: TextAlign.end,
-                style: DesktopType.bodyMedium.copyWith(color: d.muted),
-              ),
-          ],
-        ),
-        if (problem != null) ...[
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DeskIcon(DeskIcons.warn, size: 14, color: d.destructiveText),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    problem,
-                    style: DesktopType.body.copyWith(color: d.destructiveText),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final roomy =
-              box.maxWidth >= 560 * MediaQuery.textScalerOf(context).scale(1);
-          return DeskHover(
-            semanticsLabel: [who, ?amount, ?memo].join(', '),
-            onTap: onTap,
-            builder: (context, hover) => AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              decoration: BoxDecoration(
-                color: d.surface,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: hover ? deskRaisedShadow(d) : deskCardShadow(d),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
-                    child: roomy
-                        ? Row(
-                            children: [
-                              Expanded(child: text),
-                              const SizedBox(width: 20),
-                              side,
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              text,
-                              const SizedBox(height: 16),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: side,
-                              ),
-                            ],
-                          ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 4,
-                    child: ColoredBox(color: d.goldGlow),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class DeskNeedsYou extends ConsumerStatefulWidget {
-  const DeskNeedsYou({super.key});
-
-  @override
-  ConsumerState<DeskNeedsYou> createState() => _DeskNeedsYouState();
-}
-
-class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
-  bool _following = false;
-  String? _followError;
-  final _sending = <String>{};
-  String? _askedUpdate;
-
-  void _askForUpdate(DesktopUpdate update, bool sending) {
-    final version = update.offer?.version;
-    if (!update.mandatory ||
-        version == null ||
-        sending ||
-        update.phase != DesktopUpdatePhase.available ||
-        _askedUpdate == version) {
-      return;
-    }
-    final card = desktopUpdateCard(update, sending: false);
-    final action = card?.action;
-    if (card == null || action == null) return;
-    _askedUpdate = version;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final ok = await showDeskConfirm(
-        context,
-        title: card.title,
-        body: update.relayRequires
-            ? 'Your vault\'s server needs a newer Zafe.'
-            : 'This update is required.',
-        confirmLabel: action,
-        cancelLabel: 'Later',
-        destructive: false,
-      );
-      if (ok) unawaited(ref.read(desktopUpdateProvider.notifier).act());
-    });
+    return KeyEventResult.handled;
   }
 
-  Future<void> _follow(String link, String vaultName, String host) async {
-    if (_following) return;
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Move $vaultName to $host',
-      action: 'Move',
-    )) {
-      return;
-    }
-    setState(() {
-      _following = true;
-      _followError = null;
-    });
+  Future<void> _run(DeskItem item) async {
+    final runs = item.runs;
+    if (runs == null || !_busy.add(item.key)) return;
+    setState(() => _errors.remove(item.key));
     try {
-      await ref.read(relayMoveProvider.notifier).follow(link);
+      await runs();
     } catch (e) {
       if (mounted) {
         setState(
-          () => _followError = zafeErrorMessage(
+          () => _errors[item.key] = zafeErrorMessage(
             e,
-            fallback: 'Couldn\'t move. Try again.',
+            fallback: 'That didn\'t work. Try again.',
           ),
         );
       }
     } finally {
-      if (mounted) setState(() => _following = false);
-    }
-  }
-
-  Future<void> _send(String id) async {
-    setState(() => _sending.add(id));
-    try {
-      if (!await confirmUnlock(
-        context,
-        ref,
-        reason: 'Send this payment',
-        action: 'Send',
-      )) {
-        return;
-      }
-      if (mounted) unawaited(context.push('/proposal/$id/send'));
-    } finally {
-      if (mounted) setState(() => _sending.remove(id));
+      if (mounted) setState(() => _busy.remove(item.key));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final vault = ref.watch(vaultProvider);
-    if (!vault.canSign) return _linked(vault);
-    final height = vault.balance?.height;
-    final proposals = ref.watch(proposalsProvider);
-    final me = vault.myKeyHex;
-    final names = ref.watch(signerNamesProvider);
-    final hide = ref.watch(privacyModeProvider);
-    final declines = ref.watch(declinesProvider);
-    final unapproved = ref.watch(unapprovedSpendsProvider);
-    final needsBackup = ref.watch(backupStatusProvider).value == false;
-    final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
-    final serverDown = deskSyncState(ref).failure != null;
-    final vaultName =
-        ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
-    final move = moveRequest(ref.watch(relayMoveProvider));
-    final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
-    final sendingNow = proposals.sends.values.any((s) => s.running);
-    final desktopUpdate = ref.watch(desktopUpdateProvider);
-    final desktopCard = desktopUpdateCard(desktopUpdate, sending: sendingNow);
-    _askForUpdate(desktopUpdate, sendingNow);
-    for (final p in proposals.items) {
-      if (p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) {
-        ref.watch(proposalReviewProvider(p.id));
-      }
-    }
-    String expiry(rust.ProposalInfo p) =>
-        height == null || p.expiryHeight <= 0 || height >= p.expiryHeight
-        ? ''
-        : ' · expires in ${expiresIn(p, height).replaceFirst('about ', '')}';
-    final cards = <Widget>[
-      if (unapproved.isNotEmpty)
-        DeskAsk(
-          who: kUnapprovedTitle,
-          memo: kUnapprovedSpendText,
-          action: 'See activity',
-          onAction: () => context.go('/activity'),
-        ),
-      for (final p in proposals.items)
-        if (!p.isAtTheOldAddress &&
-            needsMyAction(p, height: height) &&
-            !declines.pending.contains(p.id))
-          _paymentAsk(p, me, names, hide, expiry(p), serverDown),
-      if (move != null)
-        DeskAsk(
-          tileKey: move.moverHex,
-          who: move.moved
-              ? '$vaultName moved to ${move.host}'
-              : 'Move $vaultName to ${move.host}',
-          memo: move.moved
-              ? 'Move to continue · your funds don\'t move'
-              : '${memberLabel(move.moverHex, me: me, names: names)} asked · '
-                    '${move.arrived} of ${move.members} moved · your funds don\'t move',
-          action: _following ? 'Moving...' : 'Move',
-          busy: _following,
-          onAction: () => _follow(move.link, vaultName, move.host),
-          secondary: move.moved ? null : 'Not now',
-          onSecondary: () =>
-              ref.read(relayMoveProvider.notifier).notNow(move.link),
-          onTap: () => context.push(
-            Uri(
-              path: '/vault-server/follow',
-              queryParameters: {'link': move.link},
-            ).toString(),
+    if (vault.summary == null) return const SizedBox.shrink();
+    final changes = ref.watch(memberChangesProvider);
+    final held = heldBy(changes.changes);
+    final over = held?.stage == rust_members.MemberChangeStage.done;
+    final left = held != null && hasLeft(held, vault.myKeyHex) ? held : null;
+    final moved = over && left == null ? held : null;
+    final notYet = notASignerYet(ref);
+    final items = soonestFirst(_items(vault, held: over ? null : held));
+    final lead = left != null
+        ? LeftCard(change: left)
+        : notYet
+        ? const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [JoinWaitingCard(), JoinBackupCard()],
+          )
+        : moved != null
+        ? MovedCard(change: moved)
+        : null;
+    final urgent = items.firstOrNull?.order == DeskRank.urgent;
+    final next = lead == null || urgent ? items.firstOrNull : null;
+    final rest = next == null ? items : items.skip(1).toList();
+    final height = MediaQuery.sizeOf(context).height;
+    final most = height < kDeskShort
+        ? 3
+        : height < 860
+        ? 4
+        : 6;
+    final (rows, hidden) = _all ? (rest, false) : rowsThatFit(rest, most);
+    final showsMoney = left == null && !notYet;
+    final short = deskIsShort(context);
+    _order = [
+      if (next != null) next.key,
+      if (lead != null) 'lead',
+      for (final item in rows) item.key,
+      if (hidden) 'all',
+    ];
+    final scene = DeskVaultScene(
+      top: showsMoney ? _Balance(moved: moved) : null,
+      foot: showsMoney
+          ? _Foot(
+              lines: short && hidden
+                  ? 0
+                  : short || rows.length > 2
+                  ? 1
+                  : 3,
+              held: held,
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ChangeWatch(),
+          if (next != null) _stop(next.key, _card(next)),
+          if (lead != null) ...[
+            if (next != null) const SizedBox(height: 10),
+            _stop('lead', lead),
+          ],
+          if (next == null && lead == null)
+            Semantics(
+              header: true,
+              child: Text(
+                kNothingWaits,
+                style: DesktopType.wordsTitle.copyWith(
+                  color: context.desk.hero.text,
+                ),
+              ),
+            ),
+          if (rows.isNotEmpty) const SizedBox(height: 4),
+          for (final item in rows) _stop(item.key, _row(item)),
+          if (hidden)
+            _stop(
+              'all',
+              DeskNextRow(
+                title: 'See all',
+                icon: DeskIcons.activity,
+                onOpen: () => setState(() => _all = true),
+              ),
+            ),
+        ],
+      ),
+    );
+    return Focus(
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: _move,
+      child: scene,
+    );
+  }
+
+  Widget _card(DeskItem item) {
+    final act = item.act;
+    final other = item.other;
+    return DeskNextCard(
+      key: ValueKey(item.key),
+      title: item.title,
+      amount: item.amount,
+      lines: item.lines,
+      tileKey: item.tileKey,
+      icon: item.icon,
+      tone: item.tone,
+      share: item.share,
+      asks: item.asks,
+      onOpen: item.open,
+      error: _errors[item.key],
+      actions: [
+        if (other != null)
+          DeskButton(
+            label: other,
+            kind: item.quietOther
+                ? DeskButtonKind.ghost
+                : DeskButtonKind.secondary,
+            onPressed: item.otherAct,
           ),
-          error: _followError,
-        ),
-      if (needsBackup && funded)
-        DeskAsk(
-          who: 'Back up this vault',
-          memo: 'It holds money, and your key lives only on $thisDevice',
-          action: 'Back up',
-          onAction: () => context.push('/export'),
-        ),
-      if (update)
-        DeskAsk(
-          who: 'Update ready',
-          memo: sendingNow
-              ? 'Restarts after the payment is sent'
-              : 'Restart Zafe to finish updating',
-          action: sendingNow ? null : 'Restart',
-          onAction: () =>
-              unawaited(ref.read(appUpdateProvider.notifier).restart()),
-        ),
-      if (desktopStaleCard(desktopUpdate) case final stale?)
-        DeskAsk(who: stale.title, memo: stale.memo),
-      if (desktopCard case final card?)
-        DeskAsk(
-          who: card.title,
-          memo: card.memo,
-          action: card.action,
-          busy: desktopUpdate.phase == DesktopUpdatePhase.working,
-          onAction: () =>
-              unawaited(ref.read(desktopUpdateProvider.notifier).act()),
-        ),
-      if (ref.watch(proposalsProvider.select((p) => p.newerVersionEntries)) > 0)
-        const DeskAsk(
-          who: 'Update Zafe',
-          memo:
-              'Other members use a newer version. Some vault activity only '
-              'shows after you update.',
-        ),
-      for (final n in ref.watch(appNoticesProvider))
-        DeskAsk(
-          who: n.title,
-          memo: n.body,
-          action: 'Dismiss',
-          onAction: () => ref.read(appNoticesProvider.notifier).dismiss(n.id),
-        ),
-    ];
-    if (cards.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const DeskSection(title: 'Needs you'),
-        ...cards,
+        if (act != null)
+          DeskButton(
+            label: act,
+            busy: _busy.contains(item.key),
+            onPressed: item.runs == null
+                ? item.open
+                : () => unawaited(_run(item)),
+          ),
       ],
     );
   }
 
-  Widget _linked(VaultState vault) {
-    final height = vault.balance?.height;
-    final proposals = ref.watch(proposalsProvider);
-    final me = vault.myKeyHex;
-    final names = ref.watch(signerNamesProvider);
-    final hide = ref.watch(privacyModeProvider);
-    final unapproved = ref.watch(unapprovedSpendsProvider);
-    final update = ref.watch(appUpdateProvider) == AppUpdateState.ready;
-    final asks = <Widget>[
-      if (unapproved.isNotEmpty)
-        DeskAsk(
-          who: kUnapprovedTitle,
-          memo: kUnapprovedSpendText,
-          action: 'See activity',
-          onAction: () => context.go('/activity'),
-        ),
-      if (update)
-        DeskAsk(
-          who: 'Update ready',
-          memo: 'Restart Zafe to finish updating',
-          action: 'Restart',
-          onAction: () =>
-              unawaited(ref.read(appUpdateProvider.notifier).restart()),
-        ),
-      if (proposals.newerVersionEntries > 0)
-        const DeskAsk(
-          who: 'Update Zafe',
-          memo:
-              'Other members use a newer version. Some vault activity only '
-              'shows after you update.',
-        ),
-      for (final n in ref.watch(appNoticesProvider))
-        DeskAsk(
-          who: n.title,
-          memo: n.body,
-          action: 'Dismiss',
-          onAction: () => ref.read(appNoticesProvider.notifier).dismiss(n.id),
-        ),
-    ];
-    final waiting = [
-      for (final p in proposals.items)
-        if (linkedWaiting(p, height: height))
-          _linkedAsk(p, me, names, hide, height),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (asks.isNotEmpty) ...[
-          const DeskSection(title: 'Needs you'),
-          ...asks,
-        ],
-        if (waiting.isNotEmpty) ...[
-          const DeskSection(title: 'Waiting'),
-          ...waiting,
-        ],
-      ],
-    );
-  }
-
-  Widget _linkedAsk(
-    rust.ProposalInfo p,
-    String? me,
-    SignerNames names,
-    bool hide,
-    int? height,
-  ) {
-    final payment = p.payments.isEmpty ? null : p.payments.first;
-    final who = memberLabel(p.author, me: me, names: names);
-    final to = payment == null
-        ? 'Back to the vault'
-        : p.payments.length > 1
-        ? 'To ${p.payments.length} recipients'
-        : 'To ${shortAddress(payment.address)}';
-    final expiry =
-        height == null || p.expiryHeight <= 0 || height >= p.expiryHeight
-        ? ''
-        : ' · expires in ${expiresIn(p, height).replaceFirst('about ', '')}';
-    return DeskAsk(
-      tileKey: p.author,
-      who: p.author == me
-          ? 'You proposed sending'
-          : payment == null
-          ? '$who asks to move funds'
-          : '$who asks to send',
-      amount: payment == null
+  Widget _row(DeskItem item) {
+    final runs = item.runs;
+    final other = item.other;
+    final acts = item.open == null && runs != null;
+    return DeskNextRow(
+      key: ValueKey(item.key),
+      title: item.title,
+      amount: item.amount == null
           ? null
-          : hide
-          ? fixedPrivacyMask(length: 3)
-          : ZecAmount.fromZatoshi(p.totalZat).balance.amountText,
-      memo: payment?.memo,
-      meta: '$to$expiry',
-      progress: ProgressDots(
-        done: p.approvals.length,
-        of: p.threshold,
-        label: '${p.approvals.length} of ${p.threshold} approved',
-      ),
-      aside: linkedAside(p),
-      onTap: () => openProposal(context, p.id),
-    );
-  }
-
-  Widget _paymentAsk(
-    rust.ProposalInfo p,
-    String? me,
-    SignerNames names,
-    bool hide,
-    String expiry,
-    bool serverDown,
-  ) {
-    final ready = p.stage == rust.ProposalStage.approved;
-    final payment = p.payments.isEmpty ? null : p.payments.first;
-    final who = memberLabel(p.author, me: me, names: names);
-    final to = payment == null
-        ? 'Back to the vault'
-        : p.payments.length > 1
-        ? 'To ${p.payments.length} recipients'
-        : 'To ${shortAddress(payment.address)}';
-    final declineError = ref.watch(declinesProvider).failed[p.id];
-    return DeskAsk(
-      tileKey: p.author,
-      who: ready
-          ? '$who · approved'
-          : p.author == me
-          ? 'You proposed sending'
-          : '$who asks you to approve',
-      amount: payment == null
-          ? null
-          : hide
-          ? fixedPrivacyMask(length: 3)
-          : ZecAmount.fromZatoshi(p.totalZat).balance.amountText,
-      memo: payment?.memo,
-      meta: '$to$expiry',
-      progress: ProgressDots(
-        done: p.approvals.length,
-        of: p.threshold,
-        label: '${p.approvals.length} of ${p.threshold} approved',
-      ),
-      action: ready ? 'Send now' : 'Review payment',
-      busy: _sending.contains(p.id),
-      onAction: ready ? () => _send(p.id) : () => openProposal(context, p.id),
-      onTap: () => openProposal(context, p.id),
-      error: declineError,
-      blocked: serverDown && !ready ? 'Approving needs the server' : null,
+          : '${item.amount} $kZcashDefaultCurrencyTicker',
+      detail: _errors[item.key] ?? item.detail ?? item.lines.join(' '),
+      icon: item.icon,
+      asks: item.asks,
+      onOpen: item.open,
+      action: acts ? item.act : other,
+      onAction: acts ? () => unawaited(_run(item)) : item.otherAct,
     );
   }
 }
 
-bool linkedWaiting(rust.ProposalInfo p, {int? height}) =>
-    !proposalExpired(p, height) &&
-    (p.stage == rust.ProposalStage.open ||
-        p.stage == rust.ProposalStage.waiting ||
-        p.stage == rust.ProposalStage.approved);
+rust_members.MemberChangeInfo? heldBy(
+  List<rust_members.MemberChangeInfo> changes,
+) {
+  rust_members.MemberChangeInfo? held;
+  for (final c in changes) {
+    if (changeHoldsPayments(c) &&
+        (held == null || c.stage == rust_members.MemberChangeStage.done)) {
+      held = c;
+    }
+  }
+  return held;
+}
 
-String? linkedAside(rust.ProposalInfo p) => switch (p.stage) {
-  rust.ProposalStage.open when p.myVote == rust.MyVote.none =>
-    'Approve on your phone',
-  rust.ProposalStage.waiting => 'Sends itself after the delay',
-  rust.ProposalStage.approved => 'Send on your phone',
+class _Balance extends ConsumerWidget {
+  const _Balance({this.moved});
+
+  final rust_members.MemberChangeInfo? moved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final h = context.desk.hero;
+    final vault = ref.watch(vaultProvider);
+    final hide = ref.watch(privacyModeProvider);
+    final balance = vault.balance;
+    final change = moved;
+    final movedZat = change != null && change.movingZat > BigInt.zero
+        ? change.movingZat
+        : null;
+    final total = movedZat ?? balance?.totalZat;
+    final fiat = total == null || hide
+        ? null
+        : fiatText(total, ref.watch(zecPriceProvider));
+    final held = hide ? null : heldLine(balance);
+    final lines = [?held, ?fiat];
+    final short = deskIsShort(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                movedZat == null ? kVaultBalance : kAtNewAddress,
+                style: DesktopType.bodyMedium.copyWith(color: h.labelText),
+              ),
+            ),
+            const SizedBox(width: 4),
+            DeskHover(
+              semanticsLabel: hide ? 'Show balance' : 'Hide balance',
+              ring: h.text,
+              radius: 8,
+              onTap: () {
+                AppHaptics.privacyToggle();
+                ref.read(privacyModeProvider.notifier).toggle();
+              },
+              builder: (context, hover) => Padding(
+                padding: const EdgeInsets.all(6),
+                child: DeskIcon(
+                  hide ? DeskIcons.eyeOff : DeskIcons.eye,
+                  size: 16,
+                  color: hover ? h.text : h.signersText,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: short ? 0 : 6),
+        CountUp(
+          value: total,
+          builder: (shown) {
+            final amount = shown == null
+                ? '—'
+                : hide
+                ? fixedPrivacyMask()
+                : ZecAmount.fromZatoshi(shown).balance.amountText;
+            return Semantics(
+              label: hide
+                  ? 'Balance hidden'
+                  : 'Balance $amount $kZcashDefaultCurrencyTicker',
+              child: ExcludeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Zec(
+                    amount: amount,
+                    style: short
+                        ? DesktopType.composerAmount
+                        : DesktopType.balance,
+                    tickerStyle: short
+                        ? DesktopType.composerTicker
+                        : DesktopType.balanceTicker,
+                    color: h.text,
+                    tickerColor: h.ticker,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        if (lines.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: short ? 2 : 6),
+            child: Text(
+              lines.join(' · '),
+              style: DesktopType.body.copyWith(color: h.fiatText),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Foot extends ConsumerWidget {
+  const _Foot({required this.lines, required this.held});
+
+  final int lines;
+  final rust_members.MemberChangeInfo? held;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vault = ref.watch(vaultProvider);
+    final empty = vault.balance?.totalZat == BigInt.zero && held == null;
+    final trouble = ref.watch(clockTroubleProvider);
+    final offline = isOffline(deskFailure(ref));
+    final off = held != null || trouble != null || offline;
+    final reason = held != null
+        ? held!.stage == rust_members.MemberChangeStage.done
+              ? null
+              : kNoNewPayments
+        : trouble != null
+        ? kPaused
+        : null;
+    final h = context.desk.hero;
+    final canSign = vault.canSign;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kDeskColumn),
+          child: _Recent(lines: lines),
+        ),
+        SizedBox(height: deskIsShort(context) ? 8 : 12),
+        if (reason != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '$reason.',
+              style: DesktopType.body.copyWith(color: h.signersText),
+            ),
+          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            if (empty && canSign)
+              DeskButton(
+                label: receiveLabel(ref),
+                kind: DeskButtonKind.onHero,
+                height: 44,
+                leading: DeskIcons.received,
+                onPressed: () => context.push('/receive'),
+              )
+            else ...[
+              DeskButton(
+                label: canSign ? 'New payment' : 'Draft a payment',
+                kind: off ? DeskButtonKind.onHeroGhost : DeskButtonKind.onHero,
+                height: 44,
+                leading: DeskIcons.plus,
+                keycap: off ? null : deskKeys('N'),
+                onPressed: off ? null : () => context.push('/send'),
+              ),
+              DeskButton(
+                label: 'Receive',
+                kind: DeskButtonKind.onHeroGhost,
+                height: 44,
+                leading: DeskIcons.received,
+                onPressed: () => context.push('/receive'),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Recent extends ConsumerWidget {
+  const _Recent({required this.lines});
+
+  final int lines;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final h = context.desk.hero;
+    final vault = ref.watch(vaultProvider);
+    final proposals = ref.watch(proposalsProvider);
+    final clock = ref.watch(chainClockProvider);
+    final names = ref.watch(signerNamesProvider);
+    final hide = ref.watch(privacyModeProvider);
+    final me = vault.myKeyHex;
+    final height = vault.balance?.height;
+    final items = withChanges(
+      past: ref.watch(pastChangesProvider).value ?? const [],
+      withLapsed(
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (vault.canSign
+                  ? inRecent(p, clock)
+                  : !linkedWaiting(p, height: height))
+                p,
+          ],
+          ref.watch(receivedProvider).items,
+          before: activityBefore(
+            ref.watch(sentBeforeProvider),
+            proposals.items,
+            clock: clock,
+          ),
+        ),
+        ref.watch(policyProvider).value,
+      ),
+      ref.watch(memberChangesProvider).changes,
+    ).take(lines == 0 ? 1 : lines).toList();
+    final quiet = DesktopType.body.copyWith(color: h.signersText);
+    if (items.isEmpty) {
+      return Text(
+        proposals.loaded ? 'No activity yet' : 'Loading activity...',
+        style: quiet,
+      );
+    }
+    return Transform.translate(
+      offset: const Offset(-6, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: DeskTextAction(
+              label: 'Recent activity',
+              semanticsLabel: 'See all activity',
+              color: h.text,
+              ring: h.text,
+              onTap: () => context.go('/activity'),
+            ),
+          ),
+          for (final item in items.take(lines))
+            DeskHover(
+              ring: h.text,
+              radius: 6,
+              onTap: () => openActivity(context, item),
+              builder: (context, hover) => Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+                child: Text(
+                  [
+                    activityTitle(item, me: me, names: names, clock: clock),
+                    if (_amountOf(item) case final zat?)
+                      hide
+                          ? fixedPrivacyMask(length: 3)
+                          : '${ZecAmount.fromZatoshi(zat).receipt.amountText} $kZcashDefaultCurrencyTicker',
+                    if (item.time case final at?) momentOf(at),
+                  ].join(' · '),
+                  style: quiet.copyWith(
+                    color: hover ? h.text : null,
+                    decoration: hover ? TextDecoration.underline : null,
+                    decorationColor: h.text,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+BigInt? _amountOf(ActivityItem item) => switch (item) {
+  ProposalActivity(:final proposal) when proposal.payments.isNotEmpty =>
+    proposal.totalZat,
+  PastPaymentActivity(:final past) when past.proposal.payments.isNotEmpty =>
+    past.proposal.totalZat,
+  UnloggedActivity(:final spend) => spend.leftZat,
+  ReceivedActivity(:final received) => received.amountZat,
   _ => null,
 };

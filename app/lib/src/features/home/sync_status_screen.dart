@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/lightwalletd_presets.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../core/diagnostics/crash_log.dart';
@@ -78,6 +79,77 @@ Future<String?> suggestedServer(
     if ((await check(preset.url)).usable) return preset.url;
   }
   return null;
+}
+
+class StatusWords {
+  const StatusWords({
+    required this.title,
+    required this.body,
+    this.trouble,
+    this.hidden,
+    this.second,
+    this.behind = false,
+  });
+
+  final String title;
+  final String body;
+  final ClockTrouble? trouble;
+  final String? hidden;
+  final LightwalletdPreset? second;
+  final bool behind;
+}
+
+StatusWords statusWords(
+  WidgetRef ref,
+  SyncFailure? failure, {
+  required bool syncing,
+  required bool firstSync,
+}) {
+  if (failure != null) {
+    return StatusWords(title: failure.title, body: failure.explanation);
+  }
+  final trouble = ref.watch(clockTroubleProvider);
+  if (trouble != null) {
+    final second = trouble.canCheck
+        ? ref.watch(serverToCheckWithProvider)
+        : null;
+    return StatusWords(
+      title: trouble.title,
+      body: trouble.bodyWith(second),
+      trouble: trouble,
+      second: second,
+    );
+  }
+  final hidden = ref.watch(hiddenActivityProvider);
+  if (hidden != null) {
+    return StatusWords(title: kMayHide, body: hidden, hidden: hidden);
+  }
+  final clock = ref.watch(chainClockProvider);
+  if (firstSync) {
+    return const StatusWords(
+      title: 'First sync',
+      body:
+          'The first sync of a new vault can take a few minutes. It keeps '
+          'going if you leave this screen.',
+    );
+  }
+  if (syncing) {
+    return const StatusWords(
+      title: 'Syncing',
+      body: 'Checking for new activity...',
+    );
+  }
+  if (clock != null && clock.behind) {
+    return StatusWords(
+      title: kBehind,
+      body: behindBody(momentOf(clock.tip)),
+      behind: true,
+    );
+  }
+  return const StatusWords(
+    title: 'Vault in sync',
+    body: 'Everything is up to date.',
+  );
 }
 
 class SyncStatusScreen extends ConsumerStatefulWidget {
@@ -224,48 +296,24 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     if (longOutage && vaultRelay != null) _suggest(vaultRelay);
     final suggested = longOutage ? _suggested : null;
 
-    final clock = ref.watch(chainClockProvider);
-    final behind = clock != null && clock.behind;
-    final trouble = failure == null ? ref.watch(clockTroubleProvider) : null;
-    final hidden = failure == null && trouble == null
-        ? ref.watch(hiddenActivityProvider)
-        : null;
-    final second = trouble?.canCheck ?? false
-        ? ref.watch(serverToCheckWithProvider)
-        : null;
+    final said = statusWords(
+      ref,
+      failure,
+      syncing: syncing,
+      firstSync: firstSync,
+    );
+    final StatusWords(:trouble, :hidden, :second) = said;
     final body = <Widget>[];
     body.add(
       Text(
-        failure?.title ??
-            trouble?.title ??
-            (hidden != null
-                ? kMayHide
-                : firstSync
-                ? 'First sync'
-                : syncing
-                ? 'Syncing'
-                : behind
-                ? kBehind
-                : 'Vault in sync'),
+        said.title,
         style: AppTypography.headlineSmall.copyWith(color: colors.text.accent),
       ),
     );
     body.add(const SizedBox(height: AppSpacing.xs));
     body.add(
       Text(
-        trouble != null
-            ? trouble.bodyWith(second)
-            : hidden ??
-                  (failure == null
-                      ? firstSync
-                            ? 'The first sync of a new vault can take a few minutes. It keeps '
-                                  'going if you leave this screen.'
-                            : syncing
-                            ? 'Checking for new activity...'
-                            : behind
-                            ? behindBody(momentOf(clock.tip))
-                            : 'Everything is up to date.'
-                      : failure.explanation),
+        said.body,
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),
       ),
     );
@@ -279,9 +327,12 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
         ),
       if (trouble?.canCheck ?? false)
         if (ref.watch(proposalsProvider.select((p) => p.serverClock))
-            case final said?) ...[
-          DetailRow(label: 'Its newest block', value: '${said.serverHeight}'),
-          DetailRow(label: 'Expected', value: '${said.height} at most'),
+            case final heights?) ...[
+          DetailRow(
+            label: 'Its newest block',
+            value: '${heights.serverHeight}',
+          ),
+          DetailRow(label: 'Expected', value: '${heights.height} at most'),
         ],
       if (hidden != null)
         DetailRow(

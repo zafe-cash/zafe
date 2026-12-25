@@ -101,8 +101,10 @@ String sayNo({
   goesAhead
       ? 'Without $threshold approvals the change goes ahead.'
       : 'Without $threshold approvals nothing changes.',
-  if (tell != null) 'Zafe doesn\'t tell the others: call $tell.',
+  if (tell != null) tellYourself(tell),
 ].join(' ');
+
+String tellYourself(String who) => 'Zafe doesn\'t tell the others: call $who.';
 
 String changeSummary(SpendingPolicy? now, SpendingPolicy? next) {
   if (next == null) return kTurnOff;

@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
 import '../theme/material_theme.dart';
 import 'device_auth.dart';
+import 'unlock_act.dart';
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
@@ -41,6 +42,10 @@ String get yourDevice => isDesktopPlatform ? 'your computer' : 'your phone';
 
 String get yourDeviceTitle =>
     isDesktopPlatform ? 'Your computer' : 'Your phone';
+
+String get aDevice => isDesktopPlatform ? 'device' : 'phone';
+
+String get tapWord => isDesktopPlatform ? 'Click' : 'Tap';
 
 String get theDevice => isDesktopPlatform ? 'the computer' : 'the phone';
 
@@ -329,6 +334,7 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 class PasswordAuthenticator implements DeviceAuthenticator {
   static String nextAction = 'Confirm';
+  static UnlockAct? nextAct;
 
   @override
   Future<bool> hasScreenLock() async => true;
@@ -336,15 +342,19 @@ class PasswordAuthenticator implements DeviceAuthenticator {
   @override
   Future<bool> authenticate(String reason) async {
     final action = nextAction;
+    final act = nextAct;
     nextAction = 'Confirm';
+    nextAct = null;
     final context = rootNavigatorKey.currentContext;
     if (context == null) return false;
     final ok = await showDeskDialog<bool>(
       context,
       dismissible: false,
+      readable: act != null,
       builder: (dialog) => DeskPasswordDialog(
         reason: reason,
         action: action,
+        act: act,
         check: checkSealedStorePassword,
       ),
     );

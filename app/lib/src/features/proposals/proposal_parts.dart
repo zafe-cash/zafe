@@ -97,7 +97,7 @@ class RecipientsCard extends ConsumerWidget {
                         children: [
                           if (newPayees.contains(lines[i].address))
                             Text(
-                              'First payment',
+                              kFirstPayment,
                               style: AppTypography.labelLarge.copyWith(
                                 color: colors.text.warning,
                               ),
@@ -208,68 +208,76 @@ class SweepCard extends StatelessWidget {
   }
 }
 
-Future<void> showDeviceCheckSheet(
-  BuildContext context,
-) => showAppMobileSheet<void>(
-  context: context,
-  builder: (sheet) {
-    final colors = sheet.colors;
-    Widget point(String title, String body) => Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LineIcon(
-            size: 16,
-            line: AppTypography.bodyMedium,
-            icon: AppIcon(
-              AppIcons.checkCircle,
-              size: 16,
-              color: colors.icon.value,
-              patina: colors.icon.value,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
+const kFirstPayment = 'First payment';
+
+const kChecks = [
+  ('Payments.', 'Recipients, amounts and memos are as shown.'),
+  ('Funds.', 'Only the vault\'s money is spent.'),
+  ('Change.', 'Everything left over returns to the vault.'),
+  ('Fee.', 'The standard network fee.'),
+  ('Network.', 'Valid here, with the expected expiry.'),
+];
+
+String get checkedItself =>
+    '$thisDeviceTitle checked the transaction itself, not just this summary:';
+
+Future<void> showDeviceCheckSheet(BuildContext context) =>
+    showAppMobileSheet<void>(
+      context: context,
+      builder: (sheet) {
+        final colors = sheet.colors;
+        Widget point(String title, String body) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.s),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LineIcon(
+                size: 16,
+                line: AppTypography.bodyMedium,
+                icon: AppIcon(
+                  AppIcons.checkCircle,
+                  size: 16,
+                  color: colors.icon.value,
+                  patina: colors.icon.value,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text.rich(
                   TextSpan(
-                    text: '$title ',
-                    style: TextStyle(color: colors.text.accent),
+                    children: [
+                      TextSpan(
+                        text: '$title ',
+                        style: TextStyle(color: colors.text.accent),
+                      ),
+                      TextSpan(text: body),
+                    ],
                   ),
-                  TextSpan(text: body),
-                ],
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: colors.text.secondary,
+                  ),
+                ),
               ),
-              style: AppTypography.bodyMedium.copyWith(
-                color: colors.text.secondary,
+            ],
+          ),
+        );
+        return MobileModalScaffold(
+          title: 'Checked on $thisDevice',
+          onClose: () => Navigator.of(sheet).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                checkedItself,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: colors.text.accent,
+                ),
               ),
-            ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final (title, body) in kChecks) point(title, body),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
-    return MobileModalScaffold(
-      title: (isDesktopPlatform
-          ? 'Checked on this computer'
-          : 'Checked on this phone'),
-      onClose: () => Navigator.of(sheet).pop(),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '$thisDeviceTitle checked the transaction itself, not just this summary:',
-            style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          point('Payments.', 'Recipients, amounts and memos are as shown.'),
-          point('Funds.', 'Only the vault\'s money is spent.'),
-          point('Change.', 'Everything left over returns to the vault.'),
-          point('Fee.', 'The standard network fee.'),
-          point('Network.', 'Valid here, with the expected expiry.'),
-        ],
-      ),
-    );
-  },
-);

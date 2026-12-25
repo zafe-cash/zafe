@@ -8,10 +8,10 @@ import 'tell_sheet.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
+import '../../core/formatting/chain_day.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
-import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
@@ -19,6 +19,7 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
+import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/sent_before_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
@@ -27,15 +28,13 @@ import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
-import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
-import '../../providers/privacy_mode_provider.dart';
-import '../../providers/unapproved_spends_provider.dart';
 import '../home/server_trust.dart' show hiddenActivityProvider;
 import '../payments/payment_acts.dart';
+import '../payments/payment_input.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
@@ -44,15 +43,20 @@ import '../signers/change_model.dart' show changeHoldsPayments;
 import 'past_words.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
-import '../../desktop/desk_home.dart' show linkedAside;
-import '../../desktop/desk_review.dart';
+import '../../desktop/desk_waiting.dart' show linkedAside;
+import '../../core/security/unlock_act.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_payment.dart';
 import '../../desktop/desktop_frame.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
 
+part '../../desktop/desk_proposal.dart';
+
 class ProposalScreen extends ConsumerStatefulWidget {
-  const ProposalScreen({super.key, required this.id});
+  const ProposalScreen({super.key, required this.id, this.asksCancel = false});
   final String id;
+  final bool asksCancel;
 
   @override
   ConsumerState<ProposalScreen> createState() => _ProposalScreenState();
@@ -80,6 +84,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 
   bool _holdRequest = false;
+
+  UnlockAct? _actOf(
+    UnlockAct Function(rust.ProposalInfo p, {required ChainClock? clock}) act,
+  ) {
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    return p == null ? null : act(p, clock: ref.read(chainClockProvider));
+  }
+
   rust.ApproveResult? _approved;
 
   Future<void> _approveRequest({bool hold = true}) async {
@@ -92,6 +104,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         ref,
         reason: _approveReason(),
         action: 'Approve',
+        act: _actOf(approveAct),
       )) {
         throw const ActionCancelled();
       }
@@ -127,7 +140,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     setState(() => _holdRequest = false);
     if (r.completed) {
       context.push('/proposal/${widget.id}/send');
-    } else {
+    } else if (!isDesktopPlatform) {
       _leave();
     }
   }
@@ -144,6 +157,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         body:
             'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
         confirmLabel: 'Decline',
+        about: namedPayment(p),
       );
       if (!yes || !mounted) throw const ActionCancelled();
     }
@@ -184,44 +198,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       context,
       ref,
       reason: 'Unlock to send this payment',
-      action: 'Unlock',
+      action: isDesktopPlatform ? 'Send now' : 'Unlock',
+      act: _actOf(sendAct),
     )) {
       return;
     }
     if (mounted) context.push('/proposal/${widget.id}/send');
-  }
-
-  Future<void> _cancel(rust.ProposalInfo p) async {
-    final cancel = await showAppConfirm(
-      context,
-      title: 'Cancel this payment?',
-      body: p.oneMemberCancels
-          ? 'It stops for everyone and the funds stay in the vault. This can\'t be undone.'
-          : p.approvals.any((a) => a != p.author)
-          ? 'Someone else already approved it, so cancelling needs ${p.threshold} approvals too. Until then it can still be sent.'
-          : 'Signers stop working on it and its funds become available for new '
-                'payments. This can\'t be undone.',
-      confirmLabel: 'Cancel payment',
-      cancelLabel: 'Keep it',
-    );
-    if (!cancel || !mounted) throw const ActionCancelled();
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Cancel this payment',
-      action: 'Cancel payment',
-    )) {
-      throw const ActionCancelled();
-    }
-    final cancelId = await ref
-        .read(proposalsProvider.notifier)
-        .cancel(widget.id);
-    if (!mounted) return;
-    if (cancelId == null) {
-      _leave();
-    } else {
-      openProposal(context, cancelId);
-    }
   }
 
   void _proposeAgain(rust.ProposalInfo p) {
@@ -249,10 +231,15 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final before = ref.watch(sentBeforeProvider);
     final past = now == null ? before.byId(widget.id) : null;
     final p = now ?? past?.proposal;
-    final me = vault.myKeyHex;
-    final height = vault.balance?.height;
-
-    if (isDesktopPlatform) return _desk(p, past, proposals, vault, me, height);
+    if (isDesktopPlatform) {
+      return _desk(
+        p,
+        past,
+        proposals,
+        vault,
+        isLoaded: proposals.loaded && before.loaded,
+      );
+    }
 
     if (p == null) {
       if (proposals.loaded && before.loaded) return const _NotHere();
@@ -269,60 +256,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final send = closed ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
-    final names = ref.watch(signerNamesProvider);
-    PaymentPageInput input({rust.PaymentQuote? quote}) => PaymentPageInput(
-      proposal: p,
-      me: me,
-      members: vault.summary!.members,
-      names: names,
-      clock: clock,
-      all: proposals.items,
-      hideAmounts: ref.watch(privacyModeProvider),
-      cancelFailed: _cancelFailed,
-      replacesOld: quote?.replaces.contains(p.id),
-      cancelFirst: quote?.cancelFirst,
-      earlier: proposals.earlierPayments,
-      hasLimit:
-          p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
-      unapproved: isDesktopPlatform
-          ? null
-          : ref
-                .watch(unapprovedSpendsProvider)
-                .where((s) => s.txid == p.spender?.id)
-                .firstOrNull,
-      isServerDown:
-          !isDesktopPlatform &&
-          proposals.error != null &&
-          classifySyncFailure(
-                proposals.error!,
-                fallback: SyncEndpoint.relay,
-              ).kind ==
-              SyncFailureKind.relayUnreachable,
-    );
-
-    final request =
-        _holdRequest ||
-        send == null &&
-            p.stage == rust.ProposalStage.open &&
-            p.myVote == rust.MyVote.none &&
-            !p.isMine &&
-            !p.isAtTheOldAddress &&
-            !pastExpiry(p, clock);
-    if (request) {
-      final review = ref.watch(proposalReviewProvider(p.id));
-      final model = requestModel(
-        input(),
-        review: review.value,
-        policy: ref.watch(policyProvider).value?.now,
-        counted: ref.watch(policyProvider).value?.countedZat,
-        isMoving:
-            !_holdRequest &&
-            ref.watch(
-              memberChangesProvider.select(
-                (c) => c.changes.any(changeHoldsPayments),
-              ),
-            ),
-      );
+    if (_isRequest(p, send: send, clock: clock)) {
+      final model = _requestModel(p);
       final large = ZafeScreen.largeText(context);
       final asks = model.asksToApprove || _holdRequest;
       final decline = ActionButton(
@@ -393,25 +328,18 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             AlertCard(kCancelNotSent, body: failed),
             const SizedBox(height: AppSpacing.s),
           ],
-          PaymentRequestBody(input: input(), model: model),
+          PaymentRequestBody(input: _input(p), model: model),
         ],
       );
     }
 
-    final first = pastPage(paymentPage(input()), past?.kind);
-    final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
-    final model =
-        again && past == null && p.stage != rust.ProposalStage.cancelling
-        ? paymentPage(input(quote: ref.watch(proposeAgainProvider(p.id)).value))
-        : first;
+    final model = _pageModel(p, past);
     final actions = _actions(p, model, send: send);
-    final asks =
-        !isDesktopPlatform &&
-        model.buttons.any((b) => _commits.contains(b.act));
+    final asks = model.buttons.any((b) => _commits.contains(b.act));
     return PopScope(
       canPop: !sending,
       child: ZafeScreen(
-        title: sending ? 'Sending...' : model.title,
+        title: sending ? kSendingNow : model.title,
         showBack: !sending,
         commits: asks,
         pinAtLargeText: _cancelFailed != null,
@@ -424,16 +352,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               ),
         children: [
           PaymentPageBody(
-            input: input(),
+            input: _input(p),
             model: model,
             past: past,
             send: send,
             asks: asks,
-            onAlert: model.alert?.opens == null
-                ? null
-                : model.alert!.isUrgent
-                ? () => context.push('/unapproved')
-                : () => openProposal(context, model.alert!.opens!),
+            onAlert: _alertOpens(model),
           ),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -441,6 +365,60 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     );
   }
 
+  PaymentPageInput _input(rust.ProposalInfo p, {rust.PaymentQuote? quote}) =>
+      paymentInputOf(ref, p, quote: quote, cancelFailed: _cancelFailed);
+
+  bool _isRequest(
+    rust.ProposalInfo p, {
+    required SendState? send,
+    required ChainClock? clock,
+  }) =>
+      _holdRequest ||
+      send == null &&
+          p.stage == rust.ProposalStage.open &&
+          p.myVote == rust.MyVote.none &&
+          !p.isMine &&
+          !p.isAtTheOldAddress &&
+          !pastExpiry(p, clock);
+
+  RequestModel _requestModel(rust.ProposalInfo p) => requestModel(
+    _input(p),
+    review: ref.watch(proposalReviewProvider(p.id)).value,
+    policy: ref.watch(policyProvider).value?.now,
+    counted: ref.watch(policyProvider).value?.countedZat,
+    isMoving:
+        !_holdRequest &&
+        ref.watch(
+          memberChangesProvider.select(
+            (c) => c.changes.any(changeHoldsPayments),
+          ),
+        ),
+  );
+
+  PaymentPageModel _pageModel(rust.ProposalInfo p, rust.PastPayment? past) {
+    final first = pastPage(paymentPage(_input(p)), past?.kind);
+    final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
+    return again && past == null && p.stage != rust.ProposalStage.cancelling
+        ? paymentPage(
+            _input(p, quote: ref.watch(proposeAgainProvider(p.id)).value),
+          )
+        : first;
+  }
+
+  VoidCallback? _alertOpens(PaymentPageModel model) {
+    final alert = model.alert;
+    final opens = alert?.opens;
+    if (opens == null) return null;
+    return alert!.isUrgent
+        ? () => context.push('/unapproved')
+        : () => openProposal(context, opens);
+  }
+
+  void _endHold() {
+    if (mounted) setState(() => _holdRequest = false);
+  }
+
+  bool _askedCancel = false;
   String? _cancelFailed;
 
   Future<bool> _askCancel() {
@@ -459,6 +437,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     return showCancelConfirm(
       context,
       confirmLabel: p == null ? 'Cancel payment' : cancelLabel(p),
+      about: p == null ? null : namedPayment(p, hide: _hidesAmount(p)),
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
@@ -467,8 +446,17 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     );
   }
 
+  bool _hidesAmount(rust.ProposalInfo p) =>
+      ref.read(privacyModeProvider) && paymentReviewed(p);
+
+  UnlockAct? get _named {
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    return p == null ? null : namedPayment(p, hide: _hidesAmount(p));
+  }
+
   Future<bool> _askTakeBack() => showCancelConfirm(
     context,
+    about: _named,
     title: 'Take back this payment?',
     body: 'Other software could still send it until it expires.',
     confirmLabel: 'Take back',
@@ -513,6 +501,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ref,
             reason: '$action this payment',
             action: action,
+            act: _actOf(
+              (p, {required clock}) =>
+                  cancelAct(p, action: action, hide: _hidesAmount(p)),
+            ),
           )) {
         return false;
       }
@@ -626,6 +618,22 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     }
   }
 
+  Receipt _receipt(rust.ProposalInfo p, String txid) {
+    final facts = ref.read(txChainFactsProvider(txid)).value;
+    final mined = facts != null && facts.minedHeight > 0;
+    return Receipt(
+      sent: true,
+      amountZat: p.totalZat,
+      txid: txid,
+      to: p.payments.first.address,
+      recipients: p.payments.length,
+      at: mined && facts.blockTimeSecs > 0
+          ? DateTime.fromMillisecondsSinceEpoch(facts.blockTimeSecs * 1000)
+          : null,
+      block: mined ? facts.minedHeight : null,
+    );
+  }
+
   List<Widget> _actions(
     rust.ProposalInfo p,
     PaymentPageModel model, {
@@ -635,27 +643,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     if (proposalSent(p) || send?.txid != null) {
       final txid = p.txid ?? send?.txid;
       if (txid == null || p.payments.isEmpty) return const [];
-      return [
-        ShareReceiptButton(
-          receipt: () {
-            final facts = ref.read(txChainFactsProvider(txid)).value;
-            final mined = facts != null && facts.minedHeight > 0;
-            return Receipt(
-              sent: true,
-              amountZat: p.totalZat,
-              txid: txid,
-              to: p.payments.first.address,
-              recipients: p.payments.length,
-              at: mined && facts.blockTimeSecs > 0
-                  ? DateTime.fromMillisecondsSinceEpoch(
-                      facts.blockTimeSecs * 1000,
-                    )
-                  : null,
-              block: mined ? facts.minedHeight : null,
-            );
-          },
-        ),
-      ];
+      return [ShareReceiptButton(receipt: () => _receipt(p, txid))];
     }
     final sending = send?.running ?? false;
     if (send != null) {
@@ -679,7 +667,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      sending ? 'Sending...' : 'Not sent yet',
+                      sending ? kSendingNow : kNotSentYet,
                       style: AppTypography.labelLarge.copyWith(
                         color: colors.text.accent,
                         fontWeight: FontWeight.w600,
@@ -690,7 +678,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                sending ? 'Keep Zafe open.' : send.error!,
+                sending ? kKeepOpen : send.error!,
                 style: AppTypography.bodySmall.copyWith(
                   color: sending
                       ? colors.text.secondary
@@ -730,274 +718,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   }
 }
 
-extension on _ProposalScreenState {
-  Widget _desk(
-    rust.ProposalInfo? p,
-    rust.PastPayment? past,
-    ProposalsState proposals,
-    VaultState vault,
-    String? me,
-    int? height,
-  ) {
-    final d = context.desk;
-    final crumb = DeskLocation.of(context)?.place.label ?? 'Home';
-    if (p == null) {
-      return DeskPushedPage(
-        title: crumb,
-        child: Center(
-          child: proposals.loaded
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Proposal not found',
-                      style: DesktopType.section.copyWith(color: d.ink),
-                    ),
-                    const SizedBox(height: 14),
-                    DeskButton(
-                      label: 'All activity',
-                      kind: DeskButtonKind.secondary,
-                      onPressed: () => context.go('/activity'),
-                    ),
-                  ],
-                )
-              : const CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-    final closed = proposalClosed(p);
-    final send = closed ? null : proposals.sends[p.id];
-    final sent = proposalSent(p) || send?.txid != null;
-    final request =
-        _holdRequest ||
-        !sent &&
-            send == null &&
-            p.stage == rust.ProposalStage.open &&
-            p.myVote == rust.MyVote.none &&
-            !proposalExpired(p, height);
-    final linked = !vault.canSign;
-    final aside = linked ? linkedAside(p) : null;
-    final (note, actions, warn) = past != null
-        ? (pastNote(past), const <Widget>[], false)
-        : linked
-        ? (
-            proposalExpired(p, height)
-                ? 'This payment expired before it was sent. Nothing left the vault.'
-                : sent
-                ? (p.sentAnyway
-                      ? 'Sent anyway'
-                      : 'Sent. It confirms on-chain shortly.')
-                : null,
-            <Widget>[
-              if (aside != null && !proposalExpired(p, height))
-                Text(
-                  aside,
-                  style: DesktopType.bodyMedium.copyWith(color: d.muted),
-                ),
-            ],
-            false,
-          )
-        : request
-        ? _deskRequestBar(p)
-        : _deskBar(p, sent: sent, send: send, height: height);
-    return PopScope(
-      canPop: !(send?.running ?? false),
-      child: DeskPushedPage(
-        title: crumb,
-        bar: note == null && actions.isEmpty
-            ? null
-            : DeskBarRow(
-                note: note,
-                noteColor: warn ? d.destructiveText : null,
-                actions: actions,
-              ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(40, 66, 40, 40),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: DeskReviewDocument(
-                proposal: p,
-                members: vault.summary!.members,
-                me: me,
-                names: ref.watch(signerNamesProvider),
-                height: height,
-                checkLive: !linked && past == null,
-                past: past,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  (String?, List<Widget>, bool) _deskRequestBar(rust.ProposalInfo p) {
-    final review = ref.watch(proposalReviewProvider(p.id));
-    final verified = review.value?.verified == true;
-    final failed = review.hasValue && !verified;
-    final note = review.isLoading
-        ? 'Checking on $thisDevice...'
-        : review.hasError
-        ? 'Couldn\'t check. Check again before you approve.'
-        : !verified
-        ? 'This transaction does not do what the request says. Don\'t approve it.'
-        : 'Approving signs this payment on $thisDevice. It can\'t be withdrawn.';
-    return (
-      note,
-      [
-        DeskActionButton(
-          label: 'Decline',
-          kind: DeskButtonKind.ghost,
-          doneLabel: 'Declined',
-          onPressed: _declineRequest,
-          onDone: () {
-            if (mounted) _leave();
-          },
-        ),
-        DeskActionButton(
-          label: 'Approve',
-          large: true,
-          doneLabel: 'Approved',
-          enabled: verified || _holdRequest,
-          onPressed: _approveRequest,
-          onDone: _afterApprove,
-        ),
-      ],
-      failed,
-    );
-  }
-
-  (String?, List<Widget>, bool) _deskBar(
-    rust.ProposalInfo p, {
-    required bool sent,
-    required SendState? send,
-    required int? height,
-  }) {
-    if (sent) {
-      return (
-        p.sentAnyway ? 'Sent anyway' : 'Sent. It confirms on-chain shortly.',
-        const [],
-        false,
-      );
-    }
-    final cancel = _cancellable(p)
-        ? DeskActionButton(
-            label: 'Cancel payment',
-            kind: DeskButtonKind.ghost,
-            onPressed: () => _cancel(p),
-          )
-        : null;
-    final expires = height != null && p.expiryHeight > 0
-        ? 'Expires in ${expiresIn(p, height)} if it isn\'t sent.'
-        : null;
-    if (send != null) {
-      final sending = send.running;
-      if (sending) {
-        return (
-          'Every approval is in. Building the transaction; keep Zafe open.',
-          const [],
-          false,
-        );
-      }
-      final failed =
-          '${send.error ?? 'Not sent yet'} Nothing was sent; the vault\'s funds haven\'t moved.';
-      return (
-        failed,
-        [
-          ?cancel,
-          DeskButton(
-            label: 'Try again',
-            large: true,
-            onPressed: () => unawaited(_startSend()),
-          ),
-        ],
-        true,
-      );
-    }
-    if (proposalExpired(p, height)) {
-      return (
-        'This payment expired before it was sent. Nothing left the vault.',
-        [
-          DeskButton(
-            label: 'Propose again',
-            large: true,
-            onPressed: () => _proposeAgain(p),
-          ),
-        ],
-        false,
-      );
-    }
-    if (_beingCancelled(p)) {
-      return (
-        _cancelNote,
-        [
-          DeskButton(
-            label: 'Open the cancellation',
-            kind: DeskButtonKind.secondary,
-            onPressed: () => openProposal(context, p.replacedBy!),
-          ),
-        ],
-        false,
-      );
-    }
-    switch (p.stage) {
-      case rust.ProposalStage.open:
-        final missing = p.threshold - p.approvals.length;
-        final verb = p.myVote == rust.MyVote.approved ? 'approved' : 'rejected';
-        return (
-          'You $verb this payment. Waiting for $missing more approval${missing == 1 ? '' : 's'}.',
-          [?cancel],
-          false,
-        );
-      case rust.ProposalStage.approved:
-        return (
-          expires,
-          [
-            ?cancel,
-            DeskButton(
-              label: 'Send now',
-              large: true,
-              onPressed: () => unawaited(_startSend()),
-            ),
-          ],
-          false,
-        );
-      case rust.ProposalStage.waiting:
-        return (
-          '${sendsIn(p, height)}. Zafe sends it by itself.',
-          [?cancel],
-          false,
-        );
-      case rust.ProposalStage.notApproved:
-      case rust.ProposalStage.expired:
-        return (null, const [], false);
-      case rust.ProposalStage.rejected:
-        return ('Rejected. It won\'t be sent.', const [], false);
-      case rust.ProposalStage.cancelling:
-        return ('The funds are going back to the vault.', const [], false);
-      case rust.ProposalStage.stopped:
-      case rust.ProposalStage.lost:
-      case rust.ProposalStage.cancelled:
-        return ('Cancelled. It won\'t be sent.', const [], false);
-      case rust.ProposalStage.sending:
-      case rust.ProposalStage.sent:
-        return (null, const [], false);
-    }
-  }
-}
-
-const _cancelNote =
-    'A cancellation is waiting for approvals. Until it goes through, this payment can still be sent.';
-
-bool _beingCancelled(rust.ProposalInfo p) =>
-    p.replacedBy != null && !proposalClosed(p);
-
-bool _cancellable(rust.ProposalInfo p) =>
-    p.payments.isNotEmpty &&
-    (p.isMine ||
-        p.stage == rust.ProposalStage.waiting ||
-        p.oneMemberCancels && p.myVote == rust.MyVote.approved);
+const kNotHereTitle = 'This payment isn\'t here any more';
+String get notHereBody =>
+    'It may belong to another vault, or $thisDevice is still catching up.';
 
 class _NotHere extends ConsumerWidget {
   const _NotHere();
@@ -1025,13 +748,9 @@ class _NotHere extends ConsumerWidget {
         ),
       ],
     ),
-    children: const [
-      InfoStrip(
-        'This payment isn\'t here any more',
-        body:
-            'It may belong to another vault, or this phone is still catching up.',
-      ),
-      SizedBox(height: AppSpacing.md),
+    children: [
+      InfoStrip(kNotHereTitle, body: notHereBody),
+      const SizedBox(height: AppSpacing.md),
     ],
   );
 }

@@ -605,6 +605,7 @@ class PaymentQuote {
   final List<String> competesWith;
   final List<String> replaces;
   final String? cancelFirst;
+  final BigInt? changeZat;
 
   const PaymentQuote({
     required this.feeZat,
@@ -614,6 +615,7 @@ class PaymentQuote {
     required this.competesWith,
     required this.replaces,
     this.cancelFirst,
+    this.changeZat,
   });
 
   @override
@@ -624,7 +626,8 @@ class PaymentQuote {
       countedZat.hashCode ^
       competesWith.hashCode ^
       replaces.hashCode ^
-      cancelFirst.hashCode;
+      cancelFirst.hashCode ^
+      changeZat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -637,7 +640,8 @@ class PaymentQuote {
           countedZat == other.countedZat &&
           competesWith == other.competesWith &&
           replaces == other.replaces &&
-          cancelFirst == other.cancelFirst;
+          cancelFirst == other.cancelFirst &&
+          changeZat == other.changeZat;
 }
 
 class PolicyApprovalInfo {

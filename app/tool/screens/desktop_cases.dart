@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:zafe/src/core/widgets/dot_qr_shape.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
-import 'package:zafe/src/desktop/desk_home.dart' show DeskAsk;
+import 'package:zafe/src/desktop/desk_ask.dart' show DeskAsk;
 import 'package:zafe/src/desktop/desk_scan.dart';
 import 'package:zafe/src/desktop/desktop_page.dart';
 import 'package:zafe/src/desktop/desk_sent.dart';
@@ -15,6 +15,15 @@ import 'package:zafe/src/features/onboarding/key_shards_art.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 
 import 'desktop_render_test.dart' show shoot;
+
+final previewSizes = [
+  (const Size(1280, 800), 1.0, ''),
+  if (Platform.environment['DESKTOP_ALL_SIZES'] != null) ...[
+    (const Size(1440, 900), 1.0, '-1440'),
+    (const Size(940, 560), 1.0, '-min'),
+  ],
+  (const Size(940, 560), 2.0, '-min-200'),
+];
 
 Future<void> renderDesktopCases(
   WidgetTester tester,
@@ -47,9 +56,8 @@ Future<void> renderDesktopCases(
       window,
       () => DeskSendMoment(
         phase: DeskSendPhase.sent,
-        title: 'Sent',
-        amount: '3.00',
-        body: 'to u1z9y8…8c7b6a5 · 2 of 3 approved',
+        title: '3.00 TAZ is on its way',
+        body: 'Approved by Maya and you.',
         actions: [
           DeskButton(
             label: 'Done',

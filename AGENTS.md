@@ -548,8 +548,14 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (`zafe_update`, re-exported by `zafe_core::update`) is checked against compiled-in
   `FEED_KEYS` (empty = updates off),
   the network, a never-lower sequence and each file's sha256; it never offers an equal or
-  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). An
-  update never starts during a send. On Windows the elevated `zafe-install install-update`
+  older version. Its fetch and downloads go through the Tor route (`Purpose::Update`). **Zafe
+  never restarts itself**: it checks and downloads in the background (locked too), and only
+  the person's click on **Relaunch to update** (`desk_update_line.dart`, Settings, the
+  required dialog) applies it, because a relaunched Zafe waits at the password and warns
+  nobody. One rule says when (`services/relaunch_guard.dart`): wrap new work that must not be
+  cut short in `hold(..)`, add a new typed-in page to `_pagesThatHold`. Zafe is undumpable,
+  so its `/proc/<pid>/exe` looks gone while it runs: wait on `/proc/<pid>/stat`. On Windows
+  the elevated `zafe-install-update install-update`
   takes the setup **and the signed feed**, copies them into an admin-only
   `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
   installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,
@@ -599,10 +605,16 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Relay deploy**: `GET /health`; `PORT`/`ZAFE_RELAY_LISTEN`; FCM key from
   `ZAFE_FCM_SERVICE_ACCOUNT(_JSON)`. Docker context must contain every workspace member.
   One machine per SQLite file, never scale out.
-- **Hosted relays**: testnet `testnet.relay.zafe.cash`, mainnet `relay.zafe.cash` (same VPS,
-  compose profiles). **Never deploy by hand**: testnet deploys on push to `main`; mainnet only
-  via `relay-mainnet.yml` (promotes a soaked testnet digest, reviewers required). Separate
-  forced-command deploy users per network (`vps/zafe-deploy`, change it via `bootstrap.sh`).
+- **Two hosted servers on one VPS** ([docs/two-servers.md](docs/two-servers.md)): the old one (`infra/relay/vps`,
+  `relay.zafe.cash`, relay API 2) deploys only from the branch `old-vaults`; the new one (`infra/relay/bonsai`,
+  the name in `bonsai/name.txt`, relay API 3) from `main`. **Never put this branch's relay on the old
+  database**: the change is one way. Separate images, Compose projects, users, secrets and disks; each deploy
+  refuses the other's image by `/v1/info`. They share only Caddy, which the old project owns: service names
+  on its networks must differ between the two, or Docker's DNS mixes them up. **Never deploy by
+  hand**: testnet on push, mainnet by workflow (soaked digest, reviewer). CI sends the new server a digest
+  and secrets only; its files change by the owner running `bonsai/bootstrap.sh`. Proof:
+  `scripts/two-servers-e2e.sh`. **`docker image prune -a` in the deploy scripts is machine-wide**: never run
+  them on a dev machine without removing it.
   DNS must stay **DNS only** in Cloudflare. Publish no Docker port but Caddy's (bypasses ufw).
   Compose variables need defaults. Details: `infra/relay/README.md`.
 - **Site** (`zafe.cash`, `testnet.zafe.cash`, www redirect): Cloudflare Workers static

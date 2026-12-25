@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -7,11 +8,69 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
+import '../core/layout/mobile/seen_gate.dart';
 import '../core/widgets/action_button.dart' show ActionButton, ActionCancelled;
 import '../core/theme/app_theme.dart';
 
 extension DesktopColorsX on BuildContext {
   AppDesktopColors get desk => colors.desktop;
+}
+
+String deskKeys(String key) =>
+    defaultTargetPlatform == TargetPlatform.macOS ? '\u2318$key' : 'Ctrl $key';
+
+bool deskCommandPressed() {
+  final keys = HardwareKeyboard.instance;
+  if (keys.isAltPressed || keys.isShiftPressed) return false;
+  return defaultTargetPlatform == TargetPlatform.macOS
+      ? keys.isMetaPressed && !keys.isControlPressed
+      : keys.isControlPressed && !keys.isMetaPressed;
+}
+
+class DeskFocusRing extends StatelessWidget {
+  const DeskFocusRing({
+    super.key,
+    required this.shown,
+    required this.child,
+    this.radius = 10,
+    this.color,
+  });
+
+  final bool shown;
+  final Widget child;
+  final double radius;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: shown
+        ? _RingPainter(color ?? context.desk.brandText, radius)
+        : null,
+    child: child,
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.color, this.radius);
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      (Offset.zero & size).inflate(3),
+      Radius.circular(radius + 3),
+    ),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.color != color || old.radius != radius;
 }
 
 List<BoxShadow> deskCardShadow(AppDesktopColors c) => [
@@ -53,6 +112,8 @@ abstract final class DeskIcons {
       '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/>';
   static const key =
       '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>';
+  static const relaunch =
+      '<path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 5v6h-6"/>';
   static const updown = '<path d="M8 10l4-4 4 4M8 14l4 4 4-4"/>';
   static const back = '<path d="M15 6l-6 6 6 6"/>';
   static const forward = '<path d="M9 6l6 6-6 6"/>';
@@ -180,6 +241,9 @@ class _DeskButtonState extends State<DeskButton> {
         d.hero.chipLine,
       ),
     };
+    final onHero =
+        widget.kind == DeskButtonKind.onHero ||
+        widget.kind == DeskButtonKind.onHeroGhost;
     final onFill =
         widget.kind == DeskButtonKind.primary ||
         widget.kind == DeskButtonKind.destructive;
@@ -203,17 +267,11 @@ class _DeskButtonState extends State<DeskButton> {
           const SizedBox(width: 8),
         ],
         Flexible(
-          child: Text(
-            widget.label,
-            style: text,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.fade,
-          ),
+          child: Text(widget.label, style: text, textAlign: TextAlign.center),
         ),
         if (widget.keycap != null) ...[
           const SizedBox(width: 8),
-          Keycap(widget.keycap!, onFill: onFill),
+          Keycap(widget.keycap!, onFill: onFill, ink: onHero ? fg : null),
         ],
       ],
     );
@@ -245,30 +303,36 @@ class _DeskButtonState extends State<DeskButton> {
           onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
           onTapCancel: () => setState(() => _pressed = false),
           onTap: enabled ? widget.onPressed : null,
-          child: AnimatedOpacity(
-            opacity: enabled || widget.busy ? 1 : 0.45,
-            duration: const Duration(milliseconds: 120),
-            child: Container(
-              constraints: BoxConstraints(minHeight: height),
-              width: widget.expand ? double.infinity : null,
-              padding: EdgeInsets.symmetric(horizontal: widget.large ? 24 : 18),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(radius),
-                border: line == null ? null : Border.all(color: line),
-                boxShadow: [
-                  if (_focused)
-                    BoxShadow(color: d.primary.halo, spreadRadius: 3),
-                  if (hoverLift)
-                    BoxShadow(
-                      color: d.primary.halo,
-                      offset: const Offset(0, 4),
-                      blurRadius: 12,
-                      spreadRadius: -4,
-                    ),
-                ],
+          child: DeskFocusRing(
+            shown: _focused,
+            radius: radius,
+            color: onHero ? d.hero.text : null,
+            child: AnimatedOpacity(
+              opacity: enabled || widget.busy ? 1 : 0.45,
+              duration: const Duration(milliseconds: 120),
+              child: Container(
+                constraints: BoxConstraints(minHeight: height),
+                width: widget.expand ? double.infinity : null,
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.large ? 24 : 18,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(radius),
+                  border: line == null ? null : Border.all(color: line),
+                  boxShadow: [
+                    if (hoverLift)
+                      BoxShadow(
+                        color: d.primary.halo,
+                        offset: const Offset(0, 4),
+                        blurRadius: 12,
+                        spreadRadius: -4,
+                      ),
+                  ],
+                ),
+                child: content,
               ),
-              child: content,
             ),
           ),
         ),
@@ -278,22 +342,23 @@ class _DeskButtonState extends State<DeskButton> {
 }
 
 class Keycap extends StatelessWidget {
-  const Keycap(this.keys, {super.key, this.onFill = false});
+  const Keycap(this.keys, {super.key, this.onFill = false, this.ink});
 
   final String keys;
   final bool onFill;
+  final Color? ink;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final fg = onFill ? d.primary.labelSoft : d.muted;
+    final fg = ink ?? (onFill ? d.primary.labelSoft : d.muted);
     return ExcludeSemantics(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: onFill ? fg.withValues(alpha: 0.35) : d.line,
+            color: onFill || ink != null ? fg.withValues(alpha: 0.35) : d.line,
           ),
         ),
         child: Text(
@@ -342,11 +407,17 @@ class DeskHover extends StatefulWidget {
     required this.builder,
     this.onTap,
     this.semanticsLabel,
+    this.focusable = true,
+    this.radius = 10,
+    this.ring,
   });
 
   final Widget Function(BuildContext context, bool hover) builder;
   final VoidCallback? onTap;
   final String? semanticsLabel;
+  final bool focusable;
+  final double radius;
+  final Color? ring;
 
   @override
   State<DeskHover> createState() => _DeskHoverState();
@@ -359,6 +430,18 @@ class _DeskHoverState extends State<DeskHover> {
   @override
   Widget build(BuildContext context) {
     final tap = widget.onTap;
+    if (tap != null && !widget.focusable) {
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: tap,
+          child: widget.builder(context, _hover),
+        ),
+      );
+    }
     return Semantics(
       button: tap != null,
       label: widget.semanticsLabel,
@@ -380,7 +463,12 @@ class _DeskHoverState extends State<DeskHover> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: tap,
-          child: widget.builder(context, _hover || _focus),
+          child: DeskFocusRing(
+            shown: _focus,
+            radius: widget.radius,
+            color: widget.ring,
+            child: widget.builder(context, _hover || _focus),
+          ),
         ),
       ),
     );
@@ -528,6 +616,23 @@ class _CopyLinkState extends State<CopyLink> {
   }
 }
 
+class DeskCopyButton extends StatelessWidget {
+  const DeskCopyButton({super.key, required this.label, required this.text});
+
+  final String label;
+  final String Function() text;
+
+  @override
+  Widget build(BuildContext context) => DeskActionButton(
+    label: label,
+    kind: DeskButtonKind.secondary,
+    leading: DeskIcons.copy,
+    doneLabel: 'Copied',
+    resetAfterDone: true,
+    onPressed: () => Clipboard.setData(ClipboardData(text: text())),
+  );
+}
+
 class DeskActionButton extends StatefulWidget {
   const DeskActionButton({
     super.key,
@@ -541,7 +646,14 @@ class DeskActionButton extends StatefulWidget {
     this.enabled = true,
     this.errorFallback,
     this.alignStart = false,
+    this.afterSeen = false,
+    this.resetAfterDone = false,
+    this.leading,
+    this.ask,
   });
+
+  final Future<bool> Function()? ask;
+  final bool resetAfterDone;
 
   final String label;
   final Future<void> Function() onPressed;
@@ -553,17 +665,31 @@ class DeskActionButton extends StatefulWidget {
   final bool enabled;
   final String? errorFallback;
   final bool alignStart;
+  final bool afterSeen;
+  final String? leading;
 
   @override
-  State<DeskActionButton> createState() => _DeskActionButtonState();
+  State<DeskActionButton> createState() => DeskActionButtonState();
 }
 
-class _DeskActionButtonState extends State<DeskActionButton> {
+class DeskActionButtonState extends State<DeskActionButton> {
   bool _busy = false;
   bool _done = false;
+  bool _asking = false;
   String? _error;
 
-  Future<void> _run() async {
+  Future<void> run() async {
+    if (_busy || _done || _asking) return;
+    final gate = widget.afterSeen ? SeenGate.read(context) : null;
+    if (gate != null && !gate.readyToCommit()) return gate.showRest();
+    if (widget.ask case final ask?) {
+      _asking = true;
+      try {
+        if (!await ask() || !mounted) return;
+      } finally {
+        _asking = false;
+      }
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -595,13 +721,20 @@ class _DeskActionButtonState extends State<DeskActionButton> {
       _done = true;
     });
     await Future<void>.delayed(ActionButton.doneHold);
-    if (mounted) widget.onDone?.call();
+    if (!mounted) return;
+    if (widget.resetAfterDone) setState(() => _done = false);
+    widget.onDone?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    final label = _done
+    final gate = widget.afterSeen ? SeenGate.watch(context) : null;
+    final rest =
+        gate != null && !gate.allSeen && widget.enabled && !_busy && !_done;
+    final label = rest
+        ? ActionButton.seeRest
+        : _done
         ? widget.doneLabel!
         : _busy
         ? widget.busyLabel ?? widget.label
@@ -617,8 +750,12 @@ class _DeskActionButtonState extends State<DeskActionButton> {
           kind: widget.kind,
           large: widget.large,
           busy: _busy,
-          leading: _done ? DeskIcons.check : null,
-          onPressed: !widget.enabled || _done ? null : _run,
+          leading: _done
+              ? DeskIcons.check
+              : rest
+              ? (gate.restIsAbove ? null : DeskIcons.received)
+              : widget.leading,
+          onPressed: !widget.enabled || _done ? null : run,
         ),
         if (_error != null)
           ConstrainedBox(

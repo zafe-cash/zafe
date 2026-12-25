@@ -1,0 +1,132 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/rust/api/members.dart';
+
+import '../../test/support/desk_change.dart';
+import '../../test/support/desk_states.dart';
+import '../../test/support/fakes.dart';
+import '../../test/support/payments.dart';
+import '../../test/support/setup.dart';
+import 'desk_kit.dart';
+
+const _path = '/signers/change/c1';
+const _newPhone = '/signers/change?leave=$ravi&join=1&phone=1';
+
+Future<void> _press(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 1));
+}
+
+final _confirmed = change(
+  'c1',
+  proposer: maya,
+  stage: MemberChangeStage.waitingForJoiners,
+  action: MemberChangeAction.approve,
+  joiners: [joiner(confirmed: true)],
+  waitSecs: twoDays,
+);
+
+final _leftWithMoneyBehind = change(
+  'c1',
+  stage: MemberChangeStage.done,
+  action: MemberChangeAction.left,
+  leaving: [me],
+  proposer: maya,
+  approvals: [maya, ravi],
+  lateCanFollow: false,
+);
+
+SetupState _setup({
+  List<String> members = members3,
+  bool sealed = true,
+  String? words = 'regular fancy about business',
+}) => SetupState(setupProgress(members: members, sealed: sealed, words: words));
+
+void main() {
+  testWidgets('computer: states shared with the phone', (tester) async {
+    await shootDesk(tester, 'shared', [
+      DeskShot(
+        '01-money-left-home',
+        () => deskWith(items: sentTwo, left: [spent('x')]),
+      ),
+      DeskShot(
+        '02-money-left',
+        () => deskWith(items: sentTwo, left: [spent('x')], policy: policyNow()),
+        path: '/unapproved',
+      ),
+      DeskShot(
+        '03-money-left-receive',
+        () => signersWith(left: [spent('x')]),
+        path: '/receive',
+      ),
+      DeskShot(
+        '04-signer-menu',
+        signersWith,
+        path: '/signers',
+        act: (t) => _press(t, 'Ravi'),
+      ),
+      DeskShot(
+        '05-new-phone-plan',
+        () => signersWith(preview: previewWith(waitSecs: twoDays)),
+        path: _newPhone,
+      ),
+      DeskShot(
+        '06-new-phone-invite',
+        () => signersWith(changes: [changeInvited]),
+        path: '$_path/invite?phone=1',
+      ),
+      DeskShot(
+        '07-new-phone-asked',
+        () => signersWith(changes: [changeWords]),
+        path: _path,
+      ),
+      DeskShot(
+        '08-new-phone-compared',
+        () => signersWith(changes: [_confirmed]),
+        path: _path,
+      ),
+      DeskShot(
+        '09-cancel-of-change',
+        () => signersWith(changes: [changeMoving], items: [cancelAsked]),
+        path: _path,
+      ),
+      DeskShot('10-removed-home', () => signersWith(changes: [changeLeft])),
+      DeskShot(
+        '11-removed',
+        () => signersWith(changes: [changeLeft]),
+        path: _path,
+      ),
+      DeskShot(
+        '12-removed-key-counts',
+        () => signersWith(changes: [_leftWithMoneyBehind]),
+        path: _path,
+      ),
+      DeskShot(
+        '13-newcomer-unknown',
+        () => signersWith(vault: JoinedVaultState(total: 0), seatFails: true),
+      ),
+      DeskShot(
+        '14-just-became-signer',
+        () => signersWith(vault: JoinedVaultState(total: 0)),
+      ),
+      DeskShot(
+        '15-setup-invite',
+        () => deskWith(
+          vault: _setup(members: [me, maya], sealed: false, words: null),
+        ),
+        path: '/setup',
+      ),
+      DeskShot(
+        '16-setup-words',
+        () => deskWith(vault: _setup()),
+        path: '/setup',
+      ),
+      DeskShot(
+        '17-setup-differ',
+        () => deskWith(vault: _setup()),
+        path: '/setup',
+        act: (t) => _press(t, 'They don\'t match'),
+      ),
+    ]);
+  });
+}

@@ -11,6 +11,17 @@ DOC_SOURCES = sorted((SITE / "src/pages/docs").glob("*.astro")) + sorted(
 )
 
 
+PHONE_WORDS = {
+    "$thisDeviceTitle": "This phone",
+    "$thisDevice": "this phone",
+    "$yourDeviceTitle": "Your phone",
+    "$yourDevice": "your phone",
+    "$theDevice": "the phone",
+    "$aDevice": "phone",
+    "$tapWord": "Tap",
+}
+
+
 def norm(text):
     text = text.replace("’", "'").replace("‘", "'").replace("\\'", "'")
     return re.sub(r"\s+", " ", text).strip()
@@ -20,7 +31,10 @@ def app_text():
     files = [
         p for p in (ROOT / "app/lib").rglob("*.dart") if "/rust/" not in p.as_posix()
     ]
-    return norm("\n".join(p.read_text() for p in files))
+    text = "\n".join(p.read_text() for p in files)
+    for word, phone in PHONE_WORDS.items():
+        text = text.replace(word, phone)
+    return norm(text)
 
 
 def labels():

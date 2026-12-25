@@ -116,10 +116,13 @@ extension _DeskSetup on _SetupScreenState {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'On a call or in person. If anyone sees different words, stop.',
-                  textAlign: TextAlign.center,
-                  style: DesktopType.lede.copyWith(color: d.muted),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Text(
+                    '${readTogether(info.members)} $kNotInThatChat',
+                    textAlign: TextAlign.center,
+                    style: DesktopType.lede.copyWith(color: d.muted),
+                  ),
                 ),
                 const SizedBox(height: 60),
                 if (list.isEmpty)
@@ -143,8 +146,8 @@ extension _DeskSetup on _SetupScreenState {
                 _MemberChips(
                   members: members,
                   me: me,
-                  waiting: [...waiting, ?me],
-                  doneWord: 'confirmed',
+                  waiting: waiting,
+                  canName: true,
                 ),
                 if (problem != null) ...[
                   const SizedBox(height: 18),
@@ -163,10 +166,12 @@ extension _DeskSetup on _SetupScreenState {
                     DeskButton(
                       label: kDontMatch,
                       kind: DeskButtonKind.ghost,
-                      onPressed: _leaving ? null : () => unawaited(_abandon()),
+                      onPressed: _leaving
+                          ? null
+                          : () => unawaited(_abandon(differ: true)),
                     ),
                     DeskButton(
-                      label: kReadOutAndMatch,
+                      label: kAllReadAndMatch(info.members),
                       large: true,
                       onPressed: words == null ? null : _confirm,
                     ),
@@ -253,6 +258,7 @@ extension _DeskSetup on _SetupScreenState {
                   me: me,
                   waiting: const [],
                   doneWord: 'joined',
+                  canName: true,
                   expected: info.members,
                 ),
                 if (problem != null) ...[
@@ -316,26 +322,29 @@ class _CopyInviteState extends State<_CopyInvite> {
   );
 }
 
-class _MemberChips extends StatelessWidget {
+class _MemberChips extends ConsumerWidget {
   const _MemberChips({
     required this.members,
     required this.me,
     required this.waiting,
-    required this.doneWord,
+    this.doneWord,
     this.expected,
+    this.canName = false,
   });
 
   final List<String> members;
   final String? me;
   final List<String> waiting;
-  final String doneWord;
+  final String? doneWord;
   final int? expected;
+  final bool canName;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final d = context.desk;
+    final names = ref.watch(signerNamesProvider);
     final open = (expected ?? members.length) - members.length;
-    return Wrap(
+    final chips = Wrap(
       alignment: WrapAlignment.center,
       spacing: 12,
       runSpacing: 10,
@@ -343,10 +352,17 @@ class _MemberChips extends StatelessWidget {
         for (final m in members)
           _Chip(
             tile: SignerTile(keyHex: m, size: 22),
-            label: waiting.contains(m)
-                ? memberLabel(m, me: me)
-                : '${memberLabel(m, me: me)} · $doneWord',
+            label: [
+              memberLabel(m, me: me, names: names),
+              if (!waiting.contains(m)) ?doneWord,
+            ].join(' · '),
+            code: canName ? shortKey(m) : null,
             pulse: waiting.contains(m),
+            onTap: !canName || m == me
+                ? null
+                : () => unawaited(
+                    showRenameSignerSheet(context, ref, m, title: kWhoseCode),
+                  ),
           ),
         for (var i = 0; i < open; i++)
           _Chip(
@@ -363,20 +379,40 @@ class _MemberChips extends StatelessWidget {
           ),
       ],
     );
+    if (!canName || !members.any((m) => m != me)) return chips;
+    return Column(
+      children: [
+        chips,
+        const SizedBox(height: 14),
+        Text(
+          '$kWhoIsEachCode $tapWord one to name it.',
+          textAlign: TextAlign.center,
+          style: DesktopType.body.copyWith(color: d.muted),
+        ),
+      ],
+    );
   }
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.tile, required this.label, required this.pulse});
+  const _Chip({
+    required this.tile,
+    required this.label,
+    required this.pulse,
+    this.code,
+    this.onTap,
+  });
 
   final Widget tile;
   final String label;
   final bool pulse;
+  final String? code;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    return Container(
+    final chip = Container(
       padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
       decoration: BoxDecoration(
         color: d.surface,
@@ -389,10 +425,22 @@ class _Chip extends StatelessWidget {
           tile,
           const SizedBox(width: 8),
           Text(label, style: DesktopType.body.copyWith(color: d.ink)),
+          if (code case final code? when !label.contains(code)) ...[
+            const SizedBox(width: 8),
+            Text(code, style: DesktopType.mono.copyWith(color: d.muted)),
+          ],
           if (pulse) ...[const SizedBox(width: 8), const DeskPulse()],
         ],
       ),
     );
+    return onTap == null
+        ? chip
+        : DeskHover(
+            semanticsLabel: [label, ?code].join(' '),
+            radius: 999,
+            onTap: onTap,
+            builder: (context, hover) => chip,
+          );
   }
 }
 

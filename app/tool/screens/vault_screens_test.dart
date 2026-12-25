@@ -1433,7 +1433,7 @@ List<_Case> _cases() => [
     over: [maya],
     total: 0,
   ),
-  const _Case('home-new-signer', '/home', joined: true, total: 0),
+  const _Case('home-just-became-signer', '/home', joined: true, total: 0),
   _Case(
     'change-in-the-way',
     '/signers/change/c1',
@@ -2652,7 +2652,7 @@ void main() {
             serverClock: c.serverClock,
             contact: c.contact,
             backups: c.backups,
-            signerNames: c.isNine ? _nineNames : null,
+            names: c.isNine ? _nineNames : null,
             before: c.before,
             clockNow: c.clockNow,
           ),

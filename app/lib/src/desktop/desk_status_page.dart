@@ -19,6 +19,7 @@ extension _DeskStatus on _SyncStatusScreenState {
     final relayDown =
         failure != null &&
         (failure.endpoint == SyncEndpoint.relay ||
+            failure.kind == SyncFailureKind.serverBusy ||
             failure.kind == SyncFailureKind.offline);
     final chainDown =
         failure != null &&
@@ -26,6 +27,15 @@ extension _DeskStatus on _SyncStatusScreenState {
             failure.kind == SyncFailureKind.offline ||
             failure.kind == SyncFailureKind.wrongNetwork ||
             failure.kind == SyncFailureKind.serverBehind);
+    final syncing = failure == null && (vault.syncing || _retrying);
+    final said = statusWords(
+      ref,
+      failure,
+      syncing: syncing,
+      firstSync: syncing && vault.firstSync,
+    );
+    final StatusWords(:trouble, :hidden, :second) = said;
+    final heights = ref.watch(proposalsProvider.select((p) => p.serverClock));
     final downSince =
         failure?.kind == SyncFailureKind.relayUnreachable &&
             vault.activeId != null
@@ -114,9 +124,12 @@ extension _DeskStatus on _SyncStatusScreenState {
                 style: DesktopType.pageTitle.copyWith(color: d.ink),
               ),
             ),
-            if (failure != null) ...[
+            if (failure != null ||
+                trouble != null ||
+                hidden != null ||
+                said.behind) ...[
               const SizedBox(height: 14),
-              DeskNotice(title: failure.title, body: failure.explanation),
+              DeskNotice(title: said.title, body: said.body),
             ],
             const SizedBox(height: 8),
             card(
@@ -137,7 +150,7 @@ extension _DeskStatus on _SyncStatusScreenState {
             card(
               icon: DeskIcons.server,
               title: 'Vault server · ${_host(relay)}',
-              detail: 'Server last reached ${last(refreshedAt).toLowerCase()}',
+              detail: 'Last reached: ${last(refreshedAt)}',
               state: relayDown
                   ? failure.statusLabel
                   : moving
@@ -149,15 +162,23 @@ extension _DeskStatus on _SyncStatusScreenState {
               icon: DeskIcons.activity,
               title: 'Zcash server · ${_host(endpoints.lightwalletdUrl)}',
               detail: [
-                if (vault.balance?.height case final h?) 'Block $h',
-                'last synced ${last(syncedAt).toLowerCase()}',
+                if (trouble != null && trouble.canCheck && heights != null) ...[
+                  'Its newest block ${heights.serverHeight}',
+                  'Expected ${heights.height} at most',
+                ] else if (vault.balance?.height case final h?)
+                  'Block $h',
+                'Last synced: ${last(syncedAt)}',
               ].join(' · '),
               state: chainDown
                   ? failure.statusLabel
+                  : trouble != null
+                  ? trouble.label
+                  : said.behind
+                  ? said.title
                   : vault.syncing
                   ? 'Syncing...'
                   : 'Synced',
-              tone: chainDown
+              tone: chainDown || trouble != null || said.behind
                   ? SyncTone.warn
                   : vault.syncing
                   ? SyncTone.busy
@@ -178,7 +199,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                       const SizedBox(height: 4),
                       Text(
                         'Still down after ${kSuggestMoveAfter.inHours} hours. Your funds are '
-                        'safe, and payments go on once enough members move.',
+                        'safe, and payments go on once enough signers move.',
                         style: DesktopType.body.copyWith(color: d.muted),
                       ),
                       const SizedBox(height: 12),
@@ -210,6 +231,24 @@ extension _DeskStatus on _SyncStatusScreenState {
               spacing: 10,
               runSpacing: 10,
               children: [
+                if (second != null)
+                  DeskActionButton(
+                    alignStart: true,
+                    label: 'Ask a second server',
+                    busyLabel: 'Checking...',
+                    errorFallback: 'Couldn\'t reach ${second.operator}.',
+                    onPressed: () => ref
+                        .read(proposalsProvider.notifier)
+                        .checkHeightWith(second.url),
+                  ),
+                if (trouble != null)
+                  DeskButton(
+                    label: 'Pick another server',
+                    kind: second == null
+                        ? DeskButtonKind.primary
+                        : DeskButtonKind.secondary,
+                    onPressed: () => context.push('/zcash-server'),
+                  ),
                 if (failure != null)
                   DeskButton(
                     label: _retrying ? 'Trying...' : 'Try again',

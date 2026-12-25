@@ -32,11 +32,13 @@ class ReceiveScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (isDesktopPlatform) return const DeskReceive();
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
     if (summary == null) return const SizedBox.shrink();
+    if (isDesktopPlatform && !(vault.canSign && notASignerYet(ref))) {
+      return const DeskReceive();
+    }
     if (notASignerYet(ref)) {
       return const NotASignerYet(
         title: 'Receive',
@@ -85,13 +87,13 @@ class ReceiveScreen extends ConsumerWidget {
           AlertCard(
             kUnapprovedReceive,
             urgent: true,
-            body: '$kUnapprovedTitle. The same keys can move what arrives.',
+            body: kUnapprovedReceiveBody,
             onTap: () => context.push('/unapproved'),
           ),
         if (held case final change?) ...[
           AlertCard(
             replacedTitle(change),
-            body: replacedBody(change),
+            body: replacedBody(change, vault.myKeyHex),
             onTap: () => context.push('/signers/change/${change.id}'),
           ),
           if (change.canFollow) ...[

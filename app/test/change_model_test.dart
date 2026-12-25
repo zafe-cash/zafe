@@ -165,11 +165,13 @@ void main() {
       lateCanFollow: false,
     );
     final stuck = changeWarnings(_in(c));
-    expect(stuck.first, startsWith('Nobody will be able to move 20'));
-    expect(stuck.first, endsWith('at the old address after this.'));
+    expect(
+      stuck.first,
+      '20 TAZ at the old address gets stuck: after this change nobody can move it.',
+    );
     expect(
       stuck[1],
-      'Nobody will be able to move money sent to the old address after this.',
+      'After this change nobody can move money sent to the old address.',
     );
     final body = changePage(_in(c)).stripBody!;
     expect(body, startsWith('No money moves.'));
@@ -392,6 +394,39 @@ void main() {
       newPhoneLine(_in(change('a', leaving: [ravi], proposer: maya))),
       isNull,
     );
+  });
+
+  test('comparing words and asking about a new phone are one card', () {
+    final asked = changePage(
+      _in(
+        change(
+          'a',
+          proposer: maya,
+          leaving: [ravi],
+          joining: 1,
+          action: rust.MemberChangeAction.compareWords,
+          joiners: [joiner()],
+        ),
+      ),
+    );
+    expect(asked.stripTitle, 'Is it a new phone for Ravi?');
+    expect(asked.stripBody, startsWith('Call Ravi.'));
+    expect(asked.primary!.act, ChangeAct.compareWords);
+    expect(asked.whose, isNull);
+    final compared = changePage(
+      _in(
+        change(
+          'a',
+          proposer: maya,
+          leaving: [ravi],
+          joining: 1,
+          action: rust.MemberChangeAction.approve,
+          joiners: [joiner(confirmed: true)],
+        ),
+      ),
+    );
+    expect(compared.whose!.body, startsWith('Only if Ravi read you'));
+    expect(compared.stripTitle, isNot(contains('new phone')));
   });
 
   test('the one who leaves is asked like the others, without a backup', () {

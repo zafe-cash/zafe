@@ -275,6 +275,7 @@ pub struct PaymentQuote {
     pub competes_with: Vec<String>,
     pub replaces: Vec<String>,
     pub cancel_first: Option<String>,
+    pub change_zat: Option<u64>,
 }
 
 pub struct PolicyApprovalInfo {
@@ -837,6 +838,7 @@ pub fn quote_payment(
                     competes_with: Vec::new(),
                     replaces: Vec::new(),
                     cancel_first: Some(blocking.to_string()),
+                    change_zat: None,
                 })
             }
             quoted => quoted?,
@@ -855,6 +857,7 @@ pub fn quote_payment(
                 .collect(),
             replaces: replaces.iter().map(ToString::to_string).collect(),
             cancel_first: None,
+            change_zat: Some(quote.change),
         })
     })
 }

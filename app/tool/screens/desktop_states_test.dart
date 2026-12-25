@@ -21,6 +21,7 @@ import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'desktop_render_test.dart' show loadDesktopFonts;
+import 'desktop_cases.dart' show previewSizes;
 
 const _me = 'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
 const _bob = '5e17b2c9a4d86f3310ab77e2c4d9f1086b3a2c5d7e9f0a1b2c3d4e5f6a7b8c9d';
@@ -162,6 +163,7 @@ class _Privacy extends PrivacyModeNotifier {
 void main() {
   testWidgets('render desktop proposal states', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDisableShadows = false;
     RustLib.initMock(api: _Api());
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
@@ -212,10 +214,7 @@ void main() {
     if (only == null ||
         'protect'.startsWith(only) ||
         only.startsWith('protect')) {
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
+      for (final (size, scale, tag) in previewSizes) {
         for (final (theme, data) in [
           ('light', AppThemeData.light),
           ('dark', AppThemeData.dark),
@@ -264,8 +263,7 @@ void main() {
     for (final MapEntry(key: name, value: (p, review, send)) in cases.entries) {
       if (only != null && !name.startsWith(only)) continue;
       for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 2.0, '-min-200'),
+        ...previewSizes,
         (const Size(360, 1100), 1.0, '-phone'),
         (const Size(360, 640), 2.0, '-phone-200'),
       ]) {
@@ -340,6 +338,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     FlutterError.onError = previous;
     debugDefaultTargetPlatformOverride = null;
+    debugDisableShadows = true;
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }

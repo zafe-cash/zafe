@@ -1,6 +1,10 @@
+import '../../core/security/desktop_secrets.dart' show thisDevice;
+
 const kReadOutAndMatch = 'We read them out. They match.';
 const kComparedAndMatch = 'I compared them. They match.';
 const kWordsConfirmed = 'You confirmed these words';
+String kWordsDiffer(String who) => 'The words with $who didn\'t match';
+const kCompareAgain = 'Compare again';
 const kDontMatch = 'They don\'t match';
 const kNotInThatChat = 'Don\'t send them in the chat the invite came through.';
 
@@ -14,6 +18,7 @@ String kAllReadAndMatch(int members) => members == 2
 String readTogether(int members) =>
     '${everyoneOf(members)} read them out, on a call or in person. Someone missing? Call them first.';
 
+const kWhoseCode = 'Whose code is this?';
 const kWhoIsEachCode =
     'Ask each person for the code on their screen. A stranger with the invite would be one of these.';
 
@@ -22,4 +27,6 @@ const kDifferSetup =
     'Someone else may be in this setup. Tell the others on a call and start over. Send the next invite another way, not in the same chat. No money is at risk yet.';
 
 String differJoining(String inviter) =>
-    'Someone else may be in between. Call $inviter, who invited you, and ask for a new invite sent another way. This removes the vault from this phone.';
+    'Someone else may be in between. Call $inviter, who invited you, and ask for a new invite sent another way.';
+
+String get kLeavingRemoves => 'This removes the vault from $thisDevice.';

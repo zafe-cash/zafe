@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -125,8 +126,10 @@ class DeskPushedPage extends StatelessWidget {
     this.barWidth = 720,
     this.onBack,
     this.showBack = true,
+    this.titleFocus = false,
   });
 
+  final bool titleFocus;
   final String title;
   final Widget child;
   final Widget? bar;
@@ -139,8 +142,9 @@ class DeskPushedPage extends StatelessWidget {
     final d = context.desk;
     final back = onBack ?? () => deskBack(context);
     return Focus(
-      autofocus: true,
+      autofocus: !titleFocus,
       skipTraversal: true,
+      canRequestFocus: !titleFocus,
       onKeyEvent: (_, event) {
         if (showBack &&
             event is KeyDownEvent &&
@@ -297,7 +301,15 @@ class DeskBarRow extends StatelessWidget {
             if (text != null) Expanded(child: text) else const Spacer(),
             if (actions.isNotEmpty) ...[
               const SizedBox(width: 12),
-              Flexible(flex: 2, child: buttons),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(
+                    0,
+                    box.maxWidth - (text == null ? 12 : 172 * scale),
+                  ),
+                ),
+                child: buttons,
+              ),
             ],
           ],
         );

@@ -99,6 +99,64 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
   }
 }
 
+List<ProgressItem> activityProgress(WidgetRef ref) {
+  final proposals = ref.watch(proposalsProvider);
+  final clock = ref.watch(chainClockProvider);
+  final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
+  final names = ref.watch(signerNamesProvider);
+  return [
+    for (final p in proposals.items)
+      if (needsMe(p, clock) && !p.isAtTheOldAddress)
+        ProgressItem(
+          key: '$kAskKey${p.id}',
+          title: askWho(p, me: me, names: names),
+          detail: rowLabel(p),
+          icon: AppIcons.editFilled,
+          amountZat: p.payments.isEmpty ? null : p.totalZat,
+          proposalId: p.id,
+        ),
+    ...inProgress(
+      proposals.items,
+      clock: clock,
+      policy: ref.watch(policyProvider).value,
+    ),
+  ];
+}
+
+const kAskKey = 'ask:';
+
+List<ActivityItem> activityHistory(WidgetRef ref) {
+  final proposals = ref.watch(proposalsProvider);
+  final clock = ref.watch(chainClockProvider);
+  final vaultName =
+      ref.watch(activeVaultNameProvider) ??
+      ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
+      'The vault';
+  return withChanges(
+    withLapsed(
+      mergeActivity(
+        [
+          for (final p in proposals.items)
+            if (inRecent(p, clock)) p,
+        ],
+        ref.watch(receivedProvider).items,
+        before: activityBefore(
+          ref.watch(sentBeforeProvider),
+          proposals.items,
+          clock: clock,
+        ),
+        moves: [
+          for (final m in proposals.relayMoves)
+            RelayMovedActivity(vaultName: vaultName, record: m),
+        ],
+      ),
+      ref.watch(policyProvider).value,
+    ),
+    ref.watch(memberChangesProvider).changes,
+    past: ref.watch(pastChangesProvider).value ?? const [],
+  );
+}
+
 class ActivityScreen extends ConsumerWidget {
   const ActivityScreen({super.key});
 
@@ -108,57 +166,9 @@ class ActivityScreen extends ConsumerWidget {
     final colors = context.colors;
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final proposals = ref.watch(proposalsProvider);
-    final received = ref.watch(receivedProvider);
     final hide = ref.watch(privacyModeProvider);
-    final clock = ref.watch(chainClockProvider);
-    final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
-    final names = ref.watch(signerNamesProvider);
-    final progress = [
-      for (final p in proposals.items)
-        if (needsMe(p, clock) && !p.isAtTheOldAddress)
-          ProgressItem(
-            key: 'ask:${p.id}',
-            title: askWho(p, me: me, names: names),
-            detail: rowLabel(p),
-            icon: AppIcons.editFilled,
-            amountZat: p.payments.isEmpty ? null : p.totalZat,
-            proposalId: p.id,
-          ),
-      ...inProgress(
-        proposals.items,
-        clock: clock,
-        policy: ref.watch(policyProvider).value,
-      ),
-    ];
-    final vaultName =
-        ref.watch(activeVaultNameProvider) ??
-        ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
-        'The vault';
-    final sections = activitySections(
-      withChanges(
-        withLapsed(
-          mergeActivity(
-            [
-              for (final p in proposals.items)
-                if (inRecent(p, clock)) p,
-            ],
-            received.items,
-            before: activityBefore(
-              ref.watch(sentBeforeProvider),
-              proposals.items,
-              clock: clock,
-            ),
-            moves: [
-              for (final m in proposals.relayMoves)
-                RelayMovedActivity(vaultName: vaultName, record: m),
-            ],
-          ),
-          ref.watch(policyProvider).value,
-        ),
-        ref.watch(memberChangesProvider).changes,
-        past: ref.watch(pastChangesProvider).value ?? const [],
-      ),
-    );
+    final progress = activityProgress(ref);
+    final sections = activitySections(activityHistory(ref));
     return Scaffold(
       backgroundColor: colors.background.window,
       body: SafeArea(

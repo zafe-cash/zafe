@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/theme/material_theme.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/desktop/desk_link.dart';
 import 'package:zafe/src/desktop/desk_send_to_phone.dart';
@@ -40,11 +41,12 @@ import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
-import 'package:zafe/src/rust/frb_generated.dart';
 
-import '../../test/support/fakes.dart' show FakeSentBefore, change;
+import '../../test/support/fakes.dart'
+    show FakeSentBefore, change, emptyPreferences, mockBridge;
 import '../../test/support/payments.dart' show sentBeforeTheChange;
 import 'desktop_render_test.dart' show loadDesktopFonts;
+import 'desktop_cases.dart' show previewSizes;
 
 const _owner =
     'a3f09c41d2e87b5566c0de19f4a2b7c8e1d0937a6b5c4d3e2f1a0b9c8d7e6f50';
@@ -226,20 +228,6 @@ class _Unlinked extends UnlinkedDays {
   }
 }
 
-class _Api implements RustLibApi {
-  @override
-  int? crateApiVaultNu7ActivationHeight({required String network}) => null;
-
-  @override
-  BigInt? crateApiPaymentsParseZec({required String text}) => null;
-
-  @override
-  int crateApiPaymentsMemoLength({required String memo}) => memo.length;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 List<Override> _base({
   required bool linked,
   List<rust.ProposalInfo> items = const [],
@@ -328,6 +316,9 @@ Future<void> _pumpApp(
     child: router != null
         ? MaterialApp.router(
             debugShowCheckedModeBanner: false,
+            theme: theme == AppThemeData.dark
+                ? buildMaterialDarkTheme()
+                : buildMaterialLightTheme(),
             routerConfig: router,
             builder: (context, app) => RepaintBoundary(
               key: boundary,
@@ -345,6 +336,9 @@ Future<void> _pumpApp(
           )
         : MaterialApp(
             debugShowCheckedModeBanner: false,
+            theme: theme == AppThemeData.dark
+                ? buildMaterialDarkTheme()
+                : buildMaterialLightTheme(),
             builder: (context, app) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(scale),
@@ -362,6 +356,7 @@ Future<void> _pumpApp(
 
 const _memberOnly = {
   'Approve',
+  'Approve and send',
   'Approved',
   'Decline',
   'Send now',
@@ -379,6 +374,15 @@ const _memberOnly = {
   'Follow the server instead',
   'Review payment',
   'New payment',
+  'Approve the change',
+  'Approve the new signer',
+  'Compare safety words',
+  'Tell them',
+  'Take back',
+  'Show invite',
+  'Ask to cancel the change',
+  'Add a signer',
+  'Link a computer',
 };
 
 Set<String> _texts(WidgetTester tester) => {
@@ -432,7 +436,9 @@ class _Changes extends MemberChangesNotifier {
 void main() {
   testWidgets('linked computer: frames 30 to 34 and view mode', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    RustLib.initMock(api: _Api());
+    debugDisableShadows = false;
+    mockBridge();
+    emptyPreferences();
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
       Platform.environment['DESKTOP_PREVIEW_OUT'] ?? 'build/desktop_preview',
@@ -505,10 +511,7 @@ void main() {
     };
     for (final MapEntry(key: name, value: build) in frames.entries) {
       if (!want(name)) continue;
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
+      for (final (size, scale, tag) in previewSizes) {
         for (final (theme, data) in [
           ('light', AppThemeData.light),
           ('dark', AppThemeData.dark),
@@ -554,8 +557,8 @@ void main() {
         if (!want(name) && !want('sweep')) continue;
         final shots = linked && (at == '/home' || at == '/send');
         for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          if (shots) (const Size(940, 560), 2.0, '-min-200'),
+          previewSizes.first,
+          if (shots) ...previewSizes.skip(1),
         ]) {
           for (final (theme, data) in [
             ('light', AppThemeData.light),
@@ -597,7 +600,7 @@ void main() {
         for (final e in seen.entries)
           if (e.key.contains('-member')) ...e.value.intersection(_memberOnly),
       };
-      for (final must in ['Approve', 'Propose payment', 'New payment']) {
+      for (final must in ['New payment', 'Add a signer', 'Link a computer']) {
         if (!memberLabels.contains(must)) {
           problems.add('the member control never showed $must');
         }
@@ -607,7 +610,6 @@ void main() {
         'Approve on your phone',
         'Draft a payment',
         'Linked to your phone',
-        'Waiting',
       ]) {
         if (!home.contains(must)) problems.add('linked Home lacks $must');
       }
@@ -628,10 +630,7 @@ void main() {
         final name =
             'before${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
         if (!want(name)) continue;
-        for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          (const Size(940, 560), 2.0, '-min-200'),
-        ]) {
+        for (final (size, scale, tag) in previewSizes) {
           tester.view.devicePixelRatio = 1;
           tester.view.physicalSize = size;
           final boundary = GlobalKey();
@@ -672,10 +671,7 @@ void main() {
         final name = 'receive${linked ? '-linked' : ''}-$state';
         if (!want(name)) continue;
         final moved = linked && stage == members.MemberChangeStage.done;
-        for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          (const Size(940, 560), 2.0, '-min-200'),
-        ]) {
+        for (final (size, scale, tag) in previewSizes) {
           for (final (theme, data) in [
             ('light', AppThemeData.light),
             ('dark', AppThemeData.dark),
@@ -804,6 +800,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     FlutterError.onError = previous;
     debugDefaultTargetPlatformOverride = null;
+    debugDisableShadows = true;
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }

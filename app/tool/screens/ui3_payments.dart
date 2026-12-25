@@ -549,7 +549,7 @@ List<Shot> homeShots() => [
     'home-server-behind',
     baseOverrides(),
     child: () => ProtoHome(
-      sync: 'Server behind',
+      sync: 'A bit behind',
       heldText: '42.3748 free · 100 held until about $goesOutDay',
       inProgress: const [
         StepRow(

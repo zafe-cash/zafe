@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
 import '../core/theme/app_theme.dart';
+import '../features/home/home_model.dart' show kNoConnection, offlineBody;
+import '../features/home/home_screen.dart' show isOffline;
+import '../features/home/sync_status_screen.dart' show statusWords;
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
 import '../providers/endpoints_provider.dart';
 import '../providers/link_problem_provider.dart';
@@ -39,6 +42,16 @@ class DeskStrip extends ConsumerWidget {
       );
     }
     if (failure == null) return const SizedBox.shrink();
+    if (isOffline(failure)) {
+      final synced = ref.watch(vaultProvider.select((v) => v.syncedAt));
+      final id = ref.watch(vaultProvider.select((v) => v.activeId));
+      return DeskNotice(
+        title: kNoConnection,
+        body: offlineBody(id == null ? null : synced[id]),
+        action: 'Details',
+        onAction: () => context.push('/status'),
+      );
+    }
     return DeskNotice(
       title: failure.title,
       body: failure.explanation,
@@ -156,7 +169,12 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
     final endpoints = ref.watch(endpointsProvider);
     final relay = deskVaultRelayUrl(ref) ?? endpoints.relayUrl;
     final syncing = failure == null && (vault.syncing || _checking);
-    final first = syncing && vault.firstSync;
+    final said = statusWords(
+      ref,
+      failure,
+      syncing: syncing,
+      firstSync: syncing && vault.firstSync,
+    );
     final synced = vault.activeId == null
         ? null
         : vault.syncedAt[vault.activeId];
@@ -174,23 +192,10 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            failure?.title ??
-                (first
-                    ? 'First sync'
-                    : syncing
-                    ? 'Syncing'
-                    : 'Vault in sync'),
-            style: DesktopType.section.copyWith(color: d.ink),
-          ),
+          Text(said.title, style: DesktopType.section.copyWith(color: d.ink)),
           const SizedBox(height: 6),
           Text(
-            failure?.explanation ??
-                (first
-                    ? 'The first sync of a new vault can take a few minutes.'
-                    : syncing
-                    ? 'Checking for new activity...'
-                    : 'Everything is up to date.'),
+            said.body,
             style: DesktopType.body.copyWith(color: d.inkSecondary),
           ),
           const SizedBox(height: 12),

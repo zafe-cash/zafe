@@ -305,12 +305,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             waiting: sealed ? membership?.waitingFor ?? const [] : const [],
             names: ref.watch(signerNamesProvider),
             onName: (key) => unawaited(
-              showRenameSignerSheet(
-                context,
-                ref,
-                key,
-                title: 'Whose code is this?',
-              ),
+              showRenameSignerSheet(context, ref, key, title: kWhoseCode),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -454,7 +449,7 @@ class _NamesNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    '$kWhoIsEachCode Tap one to name it.',
+    '$kWhoIsEachCode $tapWord one to name it.',
     style: AppTypography.bodySmall.copyWith(
       color: context.colors.text.secondary,
     ),

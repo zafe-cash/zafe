@@ -238,6 +238,7 @@ abstract final class DesktopType {
     tracking: -0.01,
   );
   static final word = _grotesk(28, weight: FontWeight.w600, height: 1.2);
+  static final wordLarge = _grotesk(40, weight: FontWeight.w600, height: 1.2);
   static final lockTitle = _grotesk(22, weight: FontWeight.w600, height: 1.2);
   static final dialogTitle = _grotesk(
     20,

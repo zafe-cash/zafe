@@ -1,0 +1,138 @@
+name: Bonsai server deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - crates/zafe-relay/**
+      - crates/zafe-proto/**
+      - Cargo.toml
+      - Cargo.lock
+      - infra/relay/Dockerfile
+      - infra/relay/entrypoint.sh
+      - .github/workflows/bonsai-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  IMAGE: ghcr.io/zafe-cash/zafe-relay-bonsai
+
+jobs:
+  test:
+    name: Relay tests
+    concurrency:
+      group: bonsai-test-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p zafe-relay -p zafe-proto
+
+  image:
+    name: Build and push the image
+    needs: test
+    concurrency:
+      group: bonsai-image-${{ github.ref }}
+      cancel-in-progress: true
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/relay/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:main
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+            cash.zafe.line=bonsai
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  deploy-testnet:
+    name: Deploy to testnet
+    needs: image
+    concurrency:
+      group: bonsai-deploy-testnet
+      cancel-in-progress: false
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: bonsai-testnet
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Server name
+        id: server
+        run: |
+          name=$(cat infra/relay/bonsai/name.txt)
+          case "$name" in
+            *.invalid) echo "::warning::Not deploying: infra/relay/bonsai/name.txt has no name yet (docs/two-servers.md)" ;;
+            *) echo "domain=testnet.$name" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: SSH setup
+        if: steps.server.outputs.domain
+        env:
+          KEY: ${{ secrets.BONSAI_TESTNET_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_KNOWN_HOSTS }}
+          HOST: ${{ vars.RELAY_HOST }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::BONSAI_TESTNET_SSH_KEY is not set (docs/two-servers.md)"; exit 1; }
+          install -d -m700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host relay\n  HostName %s\n  User zafe-bonsai-testnet\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' \
+            "$HOST" > ~/.ssh/config
+      - name: Server secrets
+        if: steps.server.outputs.domain
+        env:
+          FCM: ${{ secrets.BONSAI_FCM_SERVICE_ACCOUNT_JSON }}
+          CREATE_TOKEN: ${{ secrets.BONSAI_CREATE_TOKEN }}
+        shell: bash
+        run: infra/relay/bonsai/secrets.sh server | ssh relay 'secrets server'
+      - name: Deploy
+        if: steps.server.outputs.domain
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: printf '%s' "$TOKEN" | ssh relay "deploy $DIGEST"
+      - name: Public check
+        if: steps.server.outputs.domain
+        run: python3 scripts/check_server_name.py --live test

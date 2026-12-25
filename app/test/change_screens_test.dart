@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
+import 'package:zafe/src/providers/words_differ_provider.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart'
     show kSeatUnknown;
 import 'package:zafe/src/rust/api/error.dart';
@@ -231,6 +233,23 @@ void main() {
     await tester.tap(find.text('OK'));
     await settleTaps(tester);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('words that differed stay an alert on the change', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.compareWords,
+      joiners: [joiner()],
+    );
+    await _open(tester, '/signers/change/c1', changes: [c]);
+    await ProviderScope.containerOf(
+      tester.element(find.byType(ChangeScreen)),
+    ).read(wordsDifferProvider.notifier).differ('c1', nina);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('didn\'t match'));
   });
 
   testWidgets('a refused take-back says why', (tester) async {
@@ -552,7 +571,10 @@ void main() {
       lateCanFollow: false,
     );
     await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(shownText(tester), contains('Nobody will be able to move'));
+    expect(
+      shownText(tester),
+      contains('gets stuck: after this change nobody can move it'),
+    );
   });
 
   testWidgets('after the move: no switch until the bridge allows it', (

@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/security/unlock_act.dart';
 import '../core/theme/app_theme.dart';
 import 'desktop_kit.dart';
 
@@ -14,6 +16,7 @@ Future<T?> showDeskDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool dismissible = true,
+  bool readable = false,
 }) {
   final theme = context.appTheme;
   ProviderContainer? container;
@@ -38,10 +41,12 @@ Future<T?> showDeskDialog<T>(
           children: [
             Positioned.fill(
               child: IgnorePointer(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                  child: ColoredBox(color: d.scrim),
-                ),
+                child: readable
+                    ? ColoredBox(color: d.scrim)
+                    : BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                        child: ColoredBox(color: d.scrim),
+                      ),
               ),
             ),
             Center(
@@ -141,7 +146,7 @@ class DeskDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               child: Material(
                 type: MaterialType.transparency,
-                child: SingleChildScrollView(
+                child: DeskScrolls(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,9 +265,11 @@ Future<bool> showDeskConfirm(
   String cancelLabel = 'Cancel',
   bool destructive = true,
   Widget? art,
+  UnlockAct? about,
 }) async {
   final ok = await showDeskDialog<bool>(
     context,
+    readable: destructive,
     builder: (dialog) => DeskConfirm(
       title: title,
       body: body,
@@ -270,6 +277,7 @@ Future<bool> showDeskConfirm(
       cancelLabel: cancelLabel,
       destructive: destructive,
       art: art,
+      about: about,
       onConfirm: () => Navigator.of(dialog).pop(true),
       onCancel: () => Navigator.of(dialog).pop(false),
     ),
@@ -288,6 +296,7 @@ class DeskConfirm extends StatelessWidget {
     required this.onConfirm,
     required this.onCancel,
     this.art,
+    this.about,
   });
 
   final String title;
@@ -298,11 +307,18 @@ class DeskConfirm extends StatelessWidget {
   final VoidCallback onConfirm;
   final VoidCallback onCancel;
   final Widget? art;
+  final UnlockAct? about;
 
   @override
   Widget build(BuildContext context) => DeskDialog(
     title: title,
     body: body,
+    content: about == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: _ActFacts(act: about!),
+          ),
     art: art,
     warning: destructive,
     warningIcon: confirmLabel.startsWith('Remove')
@@ -333,8 +349,10 @@ class DeskPasswordDialog extends StatefulWidget {
     required this.reason,
     required this.check,
     this.action = 'Confirm',
+    this.act,
   });
 
+  final UnlockAct? act;
   final String reason;
   final String action;
   final Future<bool> Function(String password) check;
@@ -385,8 +403,9 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final act = widget.act;
     return DeskDialog(
-      title: widget.reason,
+      title: act?.title ?? widget.reason,
       grabFocus: false,
       onEscape: _cancel,
       onEnter: () => unawaited(_confirm()),
@@ -395,13 +414,20 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DeskPasswordField(
-              controller: _password,
-              focusNode: _focus,
-              autofocus: true,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => unawaited(_confirm()),
+            if (act != null) ...[
+              _ActFacts(act: act),
+              const SizedBox(height: 18),
+            ],
+            _StaysPut(
+              isOn: _password.text.isEmpty && _problem == null,
+              child: DeskPasswordField(
+                controller: _password,
+                focusNode: _focus,
+                autofocus: true,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => unawaited(_confirm()),
+              ),
             ),
             if (_problem != null) ...[
               const SizedBox(height: 8),
@@ -418,7 +444,7 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
       ),
       actions: [
         DeskButton(
-          label: 'Cancel',
+          label: act == null ? 'Cancel' : 'Not now',
           kind: DeskButtonKind.secondary,
           keycap: 'Esc',
           onPressed: _busy ? null : _cancel,
@@ -432,6 +458,136 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
               : () => unawaited(_confirm()),
         ),
       ],
+    );
+  }
+}
+
+class _ActFacts extends StatelessWidget {
+  const _ActFacts({required this.act});
+
+  final UnlockAct act;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    final muted = DesktopType.body.copyWith(color: d.muted);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: d.window,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (act.amount case final amount?)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Zec(
+                amount: amount,
+                style: DesktopType.askAmount,
+                tickerStyle: DesktopType.askTicker,
+              ),
+            ),
+          if (act.address case final address?)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('To', style: muted),
+                GroupedAddress(address: address),
+              ],
+            ),
+          for (final (label, value) in act.facts)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: muted),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                  ),
+                ),
+              ],
+            ),
+          if (act.line case final line?)
+            Text(line, style: DesktopType.body.copyWith(color: d.inkSecondary)),
+        ],
+      ),
+    );
+  }
+}
+
+class DeskScrolls extends StatefulWidget {
+  const DeskScrolls({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<DeskScrolls> createState() => _DeskScrollsState();
+}
+
+class _DeskScrollsState extends State<DeskScrolls> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: _scroll,
+    thumbVisibility: true,
+    thickness: 5,
+    radius: const Radius.circular(3),
+    crossAxisMargin: 3,
+    mainAxisMargin: 18,
+    thumbColor: context.desk.muted.withValues(alpha: 0.6),
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(controller: _scroll, child: widget.child),
+    ),
+  );
+}
+
+class _StaysPut extends SingleChildRenderObjectWidget {
+  const _StaysPut({required this.isOn, super.child});
+
+  final bool isOn;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderStaysPut(isOn);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderStaysPut renderObject) =>
+      renderObject.isOn = isOn;
+}
+
+class _RenderStaysPut extends RenderProxyBox {
+  _RenderStaysPut(this.isOn);
+
+  bool isOn;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (isOn) return;
+    super.showOnScreen(
+      descendant: descendant,
+      rect: rect,
+      duration: duration,
+      curve: curve,
     );
   }
 }
@@ -572,3 +728,38 @@ class DeskSheetCard extends StatelessWidget {
     );
   }
 }
+
+Future<void> showDeskTell(
+  BuildContext context, {
+  required String title,
+  required String text,
+}) => showDeskDialog<void>(
+  context,
+  builder: (dialog) => DeskDialog(
+    title: title,
+    onEscape: () => Navigator.of(dialog).pop(),
+    content: Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: dialog.desk.window,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          text,
+          style: DesktopType.body.copyWith(color: dialog.desk.ink),
+        ),
+      ),
+    ),
+    actions: [
+      DeskButton(
+        label: 'Close',
+        kind: DeskButtonKind.ghost,
+        onPressed: () => Navigator.of(dialog).pop(),
+      ),
+      DeskCopyButton(label: 'Copy message', text: () => text),
+    ],
+  ),
+);

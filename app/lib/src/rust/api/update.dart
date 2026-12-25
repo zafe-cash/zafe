@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `appimage`, `current`, `linux_package`, `offered`, `platform`, `update_error`, `update_file`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `appimage`, `current`, `deb_folder`, `linux_package`, `offered`, `platform`, `running_program`, `runs_from_deb`, `staged`, `start_installer`, `update_error`, `update_file`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<bool> updateChecksEnabled() =>
     RustLib.instance.api.crateApiUpdateUpdateChecksEnabled();
@@ -23,47 +23,105 @@ Future<UpdateCheck> checkUpdate({
   seenSequence: seenSequence,
 );
 
-Future<DownloadedInstaller> downloadInstaller({
+Future<StagedUpdate> stageUpdate({
   required String network,
   required String currentVersion,
   required BigInt seenSequence,
-}) => RustLib.instance.api.crateApiUpdateDownloadInstaller(
+  required String dataDir,
+}) => RustLib.instance.api.crateApiUpdateStageUpdate(
   network: network,
   currentVersion: currentVersion,
   seenSequence: seenSequence,
+  dataDir: dataDir,
 );
 
-Future<void> replaceAppImage({
+Future<void> tidyUpdates({required String dataDir}) =>
+    RustLib.instance.api.crateApiUpdateTidyUpdates(dataDir: dataDir);
+
+Future<InstalledRelease?> installedRelease({
+  required String network,
+  required String currentVersion,
+}) => RustLib.instance.api.crateApiUpdateInstalledRelease(
+  network: network,
+  currentVersion: currentVersion,
+);
+
+Future<bool?> connectionIsMetered() =>
+    RustLib.instance.api.crateApiUpdateConnectionIsMetered();
+
+Future<AppliedUpdate> applyUpdate({
   required String network,
   required String currentVersion,
   required BigInt seenSequence,
-}) => RustLib.instance.api.crateApiUpdateReplaceAppImage(
+  required String dataDir,
+  required String sha256,
+}) => RustLib.instance.api.crateApiUpdateApplyUpdate(
   network: network,
   currentVersion: currentVersion,
   seenSequence: seenSequence,
+  dataDir: dataDir,
+  sha256: sha256,
 );
 
-Future<bool> startInstaller({required String path, required String sha256}) =>
-    RustLib.instance.api.crateApiUpdateStartInstaller(
-      path: path,
-      sha256: sha256,
-    );
+class AppliedUpdate {
+  final ApplyOutcome outcome;
+  final String? program;
 
-class DownloadedInstaller {
-  final String path;
-  final String sha256;
-
-  const DownloadedInstaller({required this.path, required this.sha256});
+  const AppliedUpdate({required this.outcome, this.program});
 
   @override
-  int get hashCode => path.hashCode ^ sha256.hashCode;
+  int get hashCode => outcome.hashCode ^ program.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is DownloadedInstaller &&
+      other is AppliedUpdate &&
           runtimeType == other.runtimeType &&
-          path == other.path &&
+          outcome == other.outcome &&
+          program == other.program;
+}
+
+enum ApplyOutcome { relaunch, installing, declined, stageAgain }
+
+class InstalledRelease {
+  final String version;
+  final String program;
+
+  const InstalledRelease({required this.version, required this.program});
+
+  @override
+  int get hashCode => version.hashCode ^ program.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InstalledRelease &&
+          runtimeType == other.runtimeType &&
+          version == other.version &&
+          program == other.program;
+}
+
+class StagedUpdate {
+  final String version;
+  final BigInt sequence;
+  final String sha256;
+
+  const StagedUpdate({
+    required this.version,
+    required this.sequence,
+    required this.sha256,
+  });
+
+  @override
+  int get hashCode => version.hashCode ^ sequence.hashCode ^ sha256.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StagedUpdate &&
+          runtimeType == other.runtimeType &&
+          version == other.version &&
+          sequence == other.sequence &&
           sha256 == other.sha256;
 }
 
@@ -87,7 +145,7 @@ class UpdateCheck {
           offer == other.offer;
 }
 
-enum UpdateMethod { installer, appImage, systemUpdater, download }
+enum UpdateMethod { installer, appImage, systemUpdater, download, readOnly }
 
 class UpdateOffer {
   final String version;

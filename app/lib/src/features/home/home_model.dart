@@ -3,6 +3,7 @@ import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/privacy/amount_display.dart';
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' show LateCoinsInfo;
@@ -404,3 +405,22 @@ bool inRecent(rust.ProposalInfo p, ChainClock? clock) {
 }
 
 const kTicker = kZcashDefaultCurrencyTicker;
+
+const kNoConnection = 'No connection';
+const kNoNewPayments = 'No new payments until the vault has moved';
+const kBackUpTitle = 'Back up this vault';
+const kAtNewAddress = 'At the new address';
+const kVaultBalance = 'Vault balance';
+const kReceiveFirst = 'Receive your first $kZcashDefaultCurrencyTicker';
+const kUpdateZafe = 'Update Zafe';
+const kUpdateZafeBody =
+    'Other signers use a newer version. Some vault activity '
+    'only shows after you update.';
+
+String get backUpBody =>
+    'It holds money, and your key lives only on $thisDevice';
+
+String offlineBody(DateTime? syncedAt) => [
+  if (syncedAt != null) 'Shown as of ${momentOf(syncedAt)}.',
+  'Nothing can be approved or cancelled.',
+].join(' ');

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
@@ -34,17 +35,39 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/quiet_changes_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../../providers/words_differ_provider.dart';
 import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' as rust;
+import '../../rust/api/vault.dart' show VaultSummary;
+import '../payments/payment_acts.dart' show kApprovalStands, kNoUndo;
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../onboarding/onboarding_art.dart' show OnboardingBanner;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
-import '../../rust/api/vault_ops.dart' show ProposalInfo, ProposalStage;
-import '../payments/payment_acts.dart' show kApprovalStands, kNoUndo;
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_rows.dart';
+import '../proposals/tell_sheet.dart';
+import '../../rust/api/vault_ops.dart' show MyVote, ProposalInfo, ProposalStage;
+import '../../core/formatting/chain_day.dart' show kBlockSeconds;
+import '../../core/formatting/zec_amount.dart';
+import '../../core/security/unlock_act.dart';
+import '../../desktop/desk_dial.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_scene.dart';
+import '../../desktop/desk_seats.dart';
+import '../../desktop/desk_words.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
+import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
+import '../payments/payment_page_model.dart' show zecText;
 import 'change_model.dart';
 import 'safety_words.dart';
+
+part '../../desktop/desk_change.dart';
+part '../../desktop/desk_change_plan.dart';
+part '../../desktop/desk_change_words.dart';
 
 ChangeInput changeInputOf(
   WidgetRef ref,
@@ -61,6 +84,7 @@ ChangeInput changeInputOf(
     clock: of(chainClockProvider),
     vaultName:
         of(activeVaultNameProvider) ?? vault.summary?.name ?? 'the vault',
+    isWatching: !vault.canSign,
   );
 }
 
@@ -94,6 +118,12 @@ class _ChangeWatchState extends ConsumerState<ChangeWatch> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
+const kSignersChanged = 'Signers changed';
+const kShowNewAddress = 'Show the new address';
+
+String switchedBody(PastChange change) =>
+    '${change.text.isEmpty ? '' : '${change.text}. '}The vault has a new address. Give it to whoever pays you.';
+
 class SwitchedCard extends ConsumerWidget {
   const SwitchedCard({super.key});
 
@@ -111,9 +141,8 @@ class SwitchedCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             NextLine(
-              'Signers changed',
-              body:
-                  '${latest.text.isEmpty ? '' : '${latest.text}. '}The vault has a new address. Give it to whoever pays you.',
+              kSignersChanged,
+              body: switchedBody(latest),
               icon: AppIcons.checkCircle,
             ),
             const SizedBox(height: AppSpacing.s),
@@ -123,7 +152,7 @@ class SwitchedCard extends ConsumerWidget {
                 unawaited(actions.seenSwitch());
                 context.push('/receive');
               },
-              child: const Text('Show the new address'),
+              child: const Text(kShowNewAddress),
             ),
             const SizedBox(height: AppSpacing.xs),
             AppButton(
@@ -144,14 +173,6 @@ Future<bool> followChange(
   WidgetRef ref,
   rust.MemberChangeInfo change,
 ) async {
-  if (!await confirmUnlock(
-    context,
-    ref,
-    reason: kSwitchLabel,
-    action: 'Switch',
-  )) {
-    throw const ActionCancelled();
-  }
   final summary = changeHeadline(
     ChangeInput(
       change: change,
@@ -160,8 +181,27 @@ Future<bool> followChange(
       clock: null,
     ),
   );
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: kSwitchLabel,
+    action: 'Switch',
+    act: UnlockAct(
+      title: kSwitchLabel,
+      facts: [('Signers', summary), ('To send', _newSize(change))],
+      line: 'This computer opens the vault at its new address.',
+    ),
+  )) {
+    throw const ActionCancelled();
+  }
   return ref.read(memberChangeActionsProvider).follow(summary: summary);
 }
+
+String _newSize(rust.MemberChangeInfo c) =>
+    '${c.newThreshold} of ${c.newMembers}';
+
+String? _amountOf(BigInt zat) =>
+    zat == BigInt.zero ? null : ZecAmount.fromZatoshi(zat).receipt.amountText;
 
 const kNotSwitchedYet = 'Not yet. Try again in a few minutes.';
 
@@ -186,6 +226,22 @@ class _MovedCardState extends ConsumerState<MovedCard> {
   @override
   Widget build(BuildContext context) {
     final c = widget.change;
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.check,
+        title: kMovedTitle,
+        lines: [_note ?? payAgainLine(changeInputOf(ref, c))],
+        onOpen: () => context.push('/signers/change/${c.id}'),
+        actions: [
+          if (c.canFollow)
+            DeskActionButton(
+              label: kSwitchLabel,
+              doneLabel: 'Switched',
+              onPressed: _follow,
+            ),
+        ],
+      );
+    }
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
@@ -220,6 +276,22 @@ class LeftCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = changePage(changeInputOf(ref, change));
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.signers,
+        title: model.headline,
+        lines: [model.sub, ?model.stripBody],
+        onOpen: () => context.push('/signers/change/${change.id}'),
+        actions: [
+          if (model.primary case final remove?)
+            DeskButton(
+              label: remove.label,
+              kind: DeskButtonKind.secondary,
+              onPressed: () => removeLeftVault(context, ref, change),
+            ),
+        ],
+      );
+    }
     return MobileSurfaceCard(
       cornerRadius: AppRadii.large,
       child: Column(
@@ -237,7 +309,7 @@ class LeftCard extends ConsumerWidget {
           AppButton(
             expand: true,
             variant: AppButtonVariant.secondary,
-            onPressed: () => removeLeftVault(context, ref),
+            onPressed: () => removeLeftVault(context, ref, change),
             child: Text(model.primary!.label),
           ),
         ],
@@ -246,7 +318,11 @@ class LeftCard extends ConsumerWidget {
   }
 }
 
-void removeLeftVault(BuildContext context, WidgetRef ref) {
+void removeLeftVault(
+  BuildContext context,
+  WidgetRef ref,
+  rust.MemberChangeInfo change,
+) {
   final vault = ref.read(vaultProvider);
   unawaited(
     confirmRemoveVault(
@@ -255,9 +331,58 @@ void removeLeftVault(BuildContext context, WidgetRef ref) {
       vaultId: vault.activeId!,
       name: vault.summary?.name ?? 'this vault',
       body:
-          'This deletes your key from this phone. The others don\'t need it any more.',
+          'This deletes your key from $thisDevice. ${change.lateCoinsCanFollow ? 'The others don\'t need it any more.' : 'It still counts at the old address: keep its backup.'}',
     ),
   );
+}
+
+const kCombineLabel = 'Combine the small amounts';
+
+Future<void> _combinePieces(BuildContext context, WidgetRef ref) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: kCombineLabel,
+    action: 'Combine',
+    act: const UnlockAct(
+      title: kCombineLabel,
+      line: 'The money stays in this vault.',
+    ),
+  )) {
+    throw const ActionCancelled();
+  }
+  final payments = await ref.read(memberChangeActionsProvider).combine();
+  if (context.mounted && payments.isNotEmpty) {
+    openProposal(context, payments.first);
+  }
+}
+
+Future<void> _moveStuck(
+  BuildContext context,
+  WidgetRef ref,
+  List<StuckLine> lines,
+) async {
+  if (!await confirmUnlock(
+    context,
+    ref,
+    reason: 'Move this money to the vault',
+    action: 'Move',
+    act: UnlockAct(
+      title: 'Move this money to the vault',
+      facts: [
+        for (final line in lines)
+          if (line.offer == StuckOffer.move)
+            ('From', compactAddress(line.address)),
+      ],
+      line: 'It goes to the vault\'s own address.',
+    ),
+  )) {
+    throw const ActionCancelled();
+  }
+  final payments = await ref.read(memberChangeActionsProvider).moveLate();
+  if (context.mounted && payments.isNotEmpty) {
+    openProposal(context, payments.first);
+  }
 }
 
 class Blockers extends ConsumerWidget {
@@ -271,25 +396,23 @@ class Blockers extends ConsumerWidget {
   final List<rust.MemberChangeBlocker> items;
   final int approvals;
 
-  Future<void> _combine(BuildContext context, WidgetRef ref) async {
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Combine the small amounts',
-      action: 'Combine',
-    )) {
-      throw const ActionCancelled();
-    }
-    final payments = await ref.read(memberChangeActionsProvider).combine();
-    if (context.mounted && payments.isNotEmpty) {
-      openProposal(context, payments.first);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clock = ref.watch(chainClockProvider);
     final proposals = ref.watch(proposalsProvider);
+    if (isDesktopPlatform) {
+      return _DeskBlockers(
+        title: title,
+        lines: [
+          for (final item in items)
+            (
+              blockerLine(item, clock: clock, approvals: approvals),
+              proposals.byId(item.id) == null ? null : item.id,
+            ),
+        ],
+        onCombine: () => _combinePieces(context, ref),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -326,10 +449,10 @@ class Blockers extends ConsumerWidget {
                   if (line.act == BlockerAct.combine) ...[
                     const SizedBox(height: AppSpacing.xs),
                     ActionButton(
-                      label: 'Combine the small amounts',
+                      label: kCombineLabel,
                       variant: AppButtonVariant.secondary,
                       resetAfterDone: true,
-                      onPressed: () => _combine(context, ref),
+                      onPressed: () => _combinePieces(context, ref),
                     ),
                   ],
                 ],
@@ -364,21 +487,6 @@ class StuckMoney extends ConsumerWidget {
   const StuckMoney({super.key, required this.stuck});
   final List<rust.LateCoinsInfo> stuck;
 
-  Future<void> _move(BuildContext context, WidgetRef ref) async {
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Move this money to the vault',
-      action: 'Move',
-    )) {
-      throw const ActionCancelled();
-    }
-    final payments = await ref.read(memberChangeActionsProvider).moveLate();
-    if (context.mounted && payments.isNotEmpty) {
-      openProposal(context, payments.first);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final changes = ref.watch(memberChangesProvider);
@@ -387,6 +495,12 @@ class StuckMoney extends ConsumerWidget {
       late: changes.late,
       canMove: !changes.changes.any(changeHoldsPayments),
     );
+    if (isDesktopPlatform) {
+      return _DeskStuck(
+        lines: lines,
+        onMove: () => _moveStuck(context, ref, lines),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -418,13 +532,43 @@ class StuckMoney extends ConsumerWidget {
             variant: AppButtonVariant.secondary,
             resetAfterDone: true,
             errorFallback: 'Couldn\'t move it.',
-            onPressed: () => _move(context, ref),
+            onPressed: () => _moveStuck(context, ref, lines),
           ),
         ],
       ],
     );
   }
 }
+
+typedef PlanPoint = ({String icon, String title, String body});
+
+List<PlanPoint> planPoints({
+  required int threshold,
+  required int members,
+  required int joining,
+  required BigInt? waitSecs,
+  String? leaver,
+}) => [
+  (
+    icon: AppIcons.wallet,
+    title: 'The vault gets a new address',
+    body: 'Give the new one to whoever pays you. Stop using the old one.',
+  ),
+  (
+    icon: AppIcons.time,
+    title: waitSecs == null || waitSecs == BigInt.zero
+        ? 'The money moves when $threshold of $members approve'
+        : 'The money moves ${waitText(waitSecs).replaceFirst(' later', '')} after $threshold of $members approve',
+    body: 'No new payments from approval until it has moved.',
+  ),
+  (
+    icon: AppIcons.lock,
+    title: joining > 0 ? 'Safety words, then new backups' : 'New backups first',
+    body: joining > 0
+        ? 'Each signer compares safety words with ${leaver == null ? 'the new signer' : '$leaver on a call'}, and saves a new backup before approving.'
+        : 'Each signer saves a new backup before approving.',
+  ),
+];
 
 class ChangePlanScreen extends ConsumerStatefulWidget {
   const ChangePlanScreen({
@@ -451,12 +595,28 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
     threshold: threshold,
   );
 
+  void _pick(int threshold) => setState(() => _threshold = threshold);
+
+  String _title(String? me, SignerNames names) => widget.leaving.isEmpty
+      ? 'Add a signer'
+      : widget.joining == 0
+      ? 'Remove ${memberLabel(widget.leaving.first, me: me, names: names)}'
+      : widget.samePerson
+      ? newPhoneOf(memberLabel(widget.leaving.first, me: me, names: names))
+      : 'Replace ${memberLabel(widget.leaving.first, me: me, names: names)}';
+
+  String? _leaver(String? me, SignerNames names) =>
+      widget.samePerson && widget.leaving.isNotEmpty
+      ? memberLabel(widget.leaving.first, me: me, names: names)
+      : null;
+
   Future<void> _propose(int threshold) async {
     if (!await confirmUnlock(
       context,
       ref,
       reason: 'Propose this change of signers',
       action: 'Propose',
+      act: _planAct(threshold),
     )) {
       throw const ActionCancelled();
     }
@@ -495,16 +655,37 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       }
     });
     final blocked = preview?.blockers.isNotEmpty ?? false;
-    final title = widget.leaving.isEmpty
-        ? 'Add a signer'
-        : widget.joining == 0
-        ? 'Remove ${memberLabel(widget.leaving.first, me: me, names: names)}'
-        : widget.samePerson
-        ? newPhoneOf(memberLabel(widget.leaving.first, me: me, names: names))
-        : 'Replace ${memberLabel(widget.leaving.first, me: me, names: names)}';
-    final leaver = widget.samePerson && widget.leaving.isNotEmpty
-        ? memberLabel(widget.leaving.first, me: me, names: names)
-        : null;
+    final leaver = _leaver(me, names);
+    final points = planPoints(
+      leaver: leaver,
+      threshold: summary.threshold,
+      members: summary.members.length,
+      joining: widget.joining,
+      waitSecs: preview?.waitSecs,
+    );
+    void proposed() {
+      final done = _proposed;
+      if (!mounted || done == null) return;
+      context.pushReplacement(
+        done.invite == null
+            ? '/signers/change/${done.id}'
+            : '/signers/change/${done.id}/invite?new=1${widget.samePerson ? '&phone=1' : ''}',
+      );
+    }
+
+    final title = _title(me, names);
+    if (isDesktopPlatform) {
+      return _desk(
+        title: title,
+        summary: summary,
+        k: k,
+        n: n,
+        found: found,
+        points: points,
+        leaver: leaver,
+        onDone: proposed,
+      );
+    }
     Widget stepButton(String icon, VoidCallback? onTap) => AppButton(
       size: AppButtonSize.medium,
       variant: AppButtonVariant.secondary,
@@ -526,15 +707,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                   enabled: preview != null && !blocked,
                   afterSeen: true,
                   onPressed: () => _propose(k),
-                  onDone: () {
-                    final proposed = _proposed;
-                    if (!mounted || proposed == null) return;
-                    context.pushReplacement(
-                      proposed.invite == null
-                          ? '/signers/change/${proposed.id}'
-                          : '/signers/change/${proposed.id}/invite?new=1${widget.samePerson ? '&phone=1' : ''}',
-                    );
-                  },
+                  onDone: proposed,
                 ),
               ],
             ),
@@ -664,32 +837,26 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           ],
         ],
         const SizedBox(height: AppSpacing.md),
-        const PointRow(
-          icon: AppIcons.wallet,
-          title: 'The vault gets a new address',
-          body: 'Give the new one to whoever pays you. Stop using the old one.',
-        ),
-        PointRow(
-          icon: AppIcons.time,
-          title: preview == null || preview.waitSecs == BigInt.zero
-              ? 'The money moves when ${summary.threshold} of ${summary.members.length} approve'
-              : 'The money moves ${waitText(preview.waitSecs).replaceFirst(' later', '')} after ${summary.threshold} of ${summary.members.length} approve',
-          body: 'No new payments from approval until it has moved.',
-        ),
-        PointRow(
-          icon: AppIcons.lock,
-          title: widget.joining > 0
-              ? 'Safety words, then new backups'
-              : 'New backups first',
-          body: widget.joining > 0
-              ? 'Each signer compares safety words with ${leaver == null ? 'the new signer' : '$leaver on a call'}, and saves a new backup before approving.'
-              : 'Each signer saves a new backup before approving.',
-          last: true,
-        ),
+        for (final (i, point) in points.indexed)
+          PointRow(
+            icon: point.icon,
+            title: point.title,
+            body: point.body,
+            last: i == points.length - 1,
+          ),
       ],
     );
   }
 }
+
+const kStillMoves = 'Until they agree, the vault still moves.';
+
+String inviteOnlyTo(String? leaver) => leaver == null
+    ? 'Send it only to the new signer, over a channel you trust. Anyone with it can join.'
+    : 'Send it only to $leaver. Anyone with it can join, so don\'t use a chat the lost phone can open.';
+const kWordsFollow =
+    'Each signer compares safety words with whoever joins before approving.';
+const kNoInvite = 'This change has no invite';
 
 class ChangeInviteScreen extends ConsumerWidget {
   const ChangeInviteScreen({
@@ -717,6 +884,14 @@ class ChangeInviteScreen extends ConsumerWidget {
             names: ref.watch(signerNamesProvider),
           )
         : null;
+    if (isDesktopPlatform) {
+      return _DeskChangeInvite(
+        id: id,
+        fresh: fresh,
+        leaver: leaver,
+        name: name,
+      );
+    }
     return ZafeScreen(
       title: 'Invite',
       bottom: AppButton(
@@ -743,7 +918,7 @@ class ChangeInviteScreen extends ConsumerWidget {
                         snap.error!,
                         fallback: 'Couldn\'t reach the server.',
                       )
-                    : 'This change has no invite',
+                    : kNoInvite,
                 icon: AppIcons.warningCircle,
               );
             }
@@ -753,9 +928,7 @@ class ChangeInviteScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   Text(
-                    leaver == null
-                        ? 'Send it only to the new signer, over a channel you trust. Anyone with it can join.'
-                        : 'Send it only to $leaver. Anyone with it can join, so don\'t use a chat the lost phone can open.',
+                    inviteOnlyTo(leaver),
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
@@ -798,13 +971,16 @@ class ChangeInviteScreen extends ConsumerWidget {
           },
         ),
         const SizedBox(height: AppSpacing.md),
-        const PageNote(
-          'Each signer compares safety words with whoever joins before approving.',
-        ),
+        const PageNote(kWordsFollow),
       ],
     );
   }
 }
+
+String get kWaitingForTheirs => 'Waiting for their $aDevice';
+
+String askForWords(String me) =>
+    'Call the new signer. They read you the words under your code, ${shortKey(me)}. $kNotInThatChat';
 
 class ChangeWordsScreen extends ConsumerStatefulWidget {
   const ChangeWordsScreen({super.key, required this.id, required this.joiner});
@@ -830,12 +1006,19 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
         ref,
         reason: 'Confirm these safety words',
         action: 'Confirm',
+        act: UnlockAct(
+          title: 'Confirm these safety words',
+          facts: [('With', shortKey(joiner)), ('Words', words)],
+        ),
       )) {
         throw const ActionCancelled();
       }
       await ref
           .read(memberChangeActionsProvider)
           .confirmWords(id, joiner, words);
+      if (ref.read(wordsDifferProvider).contains((id, joiner))) {
+        await ref.read(wordsDifferProvider.notifier).again(id, joiner);
+      }
     } catch (_) {
       _confirming = false;
       rethrow;
@@ -859,13 +1042,22 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
         mine && change?.stage == rust.MemberChangeStage.waitingForJoiners;
     void leave() =>
         context.canPop() ? context.pop() : context.go('/signers/change/$id');
+    if (isDesktopPlatform) {
+      return _desk(
+        change: change,
+        words: words,
+        confirmed: confirmed,
+        canDismiss: canDismiss,
+        leave: leave,
+      );
+    }
     if (words == null) {
       return ZafeScreen(
         title: 'Safety words',
         children: [
           const ChangeWatch(),
           InfoStrip(
-            confirmed ? kWordsConfirmed : 'Waiting for their phone',
+            confirmed ? kWordsConfirmed : kWaitingForTheirs,
             icon: confirmed ? AppIcons.checkCircle : AppIcons.user,
           ),
         ],
@@ -907,14 +1099,18 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
                     title: canDismiss
                         ? 'The words don\'t match?'
                         : 'Don\'t approve',
-                    body: canDismiss
-                        ? 'Someone else may hold the invite. This removes them. Make sure the new signer gets the invite another way, not in the same chat.'
-                        : mine
-                        ? 'Someone else may hold the invite. Take this change back, propose it again, and send the new invite another way.'
-                        : 'Someone else may hold the invite. Tell ${memberLabel(change?.proposer ?? '', me: me, names: ref.read(signerNamesProvider))}: only they can take this change back.',
+                    body: change == null
+                        ? ''
+                        : mismatchBody(
+                            changeInputOf(ref, change, read: true),
+                            canDismiss: canDismiss,
+                          ),
                     confirmLabel: canDismiss ? kDontMatch : 'OK',
                   ),
                   act: () async {
+                    await ref
+                        .read(wordsDifferProvider.notifier)
+                        .differ(id, joiner);
                     if (canDismiss) await actions.dismiss(id, joiner);
                     leave();
                     return true;
@@ -969,7 +1165,7 @@ class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
                 if (!confirmed) ...[
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    'Call the new signer. They read you the words under your code, ${shortKey(me ?? '')}. $kNotInThatChat',
+                    askForWords(me ?? ''),
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
@@ -997,52 +1193,26 @@ class _People extends StatelessWidget {
     final c = change;
     final ended = changeEnded(c);
     final done = c.stage == rust.MemberChangeStage.done;
-    Widget row(String key, String label, {Color? color, String? unnamed}) =>
-        MustSee(
-          what: key,
-          child: SignerRow(
-            keyHex: key,
-            me: me,
-            name: names.nameOf(key) ?? (key == me ? null : unnamed),
-            trailing: SignerTag(
-              label: label,
-              color: color ?? colors.text.secondary,
-              background: colors.background.neutralSubtleOpacity,
-            ),
-          ),
-        );
-    final after = [
-      for (final j in c.joiners)
-        if (j.member case final key?)
-          ended
-              ? row(key, 'Didn\'t join', unnamed: 'New signer')
-              : j.confirmedByMe || !changeOpen(c)
-              ? row(
-                  key,
-                  done ? 'Joined' : 'Joins',
-                  color: colors.text.brand,
-                  unnamed: 'New signer',
-                )
-              : row(
-                  key,
-                  'Not compared',
-                  color: colors.text.warning,
-                  unnamed: 'New signer',
-                ),
-      if (!ended && !done)
-        for (final key in c.staying) row(key, 'Stays'),
-    ];
-    final leaving = [
-      for (final key in c.leaving)
-        row(
-          key,
-          ended
-              ? 'Still a signer'
-              : done
-              ? 'Past signer'
-              : 'Leaves',
+    final seats = changeSeats(c);
+    Widget row(ChangeSeat seat) => MustSee(
+      what: seat.keyHex,
+      child: SignerRow(
+        keyHex: seat.keyHex,
+        me: me,
+        name: seat.nameIn(names, me: me),
+        trailing: SignerTag(
+          label: seat.label,
+          color: switch (seat.tone) {
+            SeatTone.plain => colors.text.secondary,
+            SeatTone.joins => colors.text.brand,
+            SeatTone.unknown => colors.text.warning,
+          },
+          background: colors.background.neutralSubtleOpacity,
         ),
-    ];
+      ),
+    );
+    final after = [for (final seat in seats.after) row(seat)];
+    final leaving = [for (final seat in seats.leaving) row(seat)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1083,7 +1253,7 @@ ProposalInfo? stoppingOf(
           .firstOrNull;
 
 String stoppingBody(ProposalInfo p) =>
-    '${p.approvals.length} of ${p.threshold} approved. Until they agree, the vault still moves.';
+    '${p.approvals.length} of ${p.threshold} approved. $kStillMoves';
 
 class ChangeScreen extends ConsumerStatefulWidget {
   const ChangeScreen({super.key, required this.id});
@@ -1107,8 +1277,57 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
 
   MemberChangeActions get _actions => ref.read(memberChangeActionsProvider);
 
-  Future<bool> _unlock(String reason, String action) =>
-      confirmUnlock(context, ref, reason: reason, action: action);
+  Future<bool> _unlock(String reason, String action, {UnlockAct? act}) =>
+      confirmUnlock(context, ref, reason: reason, action: action, act: act);
+
+  ChangeInput? _inputNow() {
+    final c = ref.read(memberChangesProvider).byId(widget.id);
+    return c == null ? null : changeInputOf(ref, c, read: true);
+  }
+
+  Future<bool> _askTakeBack() => showCancelConfirm(
+    context,
+    title: 'Take back this change?',
+    body: 'Nothing moves. The invite stops working.',
+    confirmLabel: 'Take back',
+  );
+
+  Future<bool> _takeBack(rust.MemberChangeInfo c) async {
+    if (!await _unlock(
+      'Take back this change',
+      'Take back',
+      act: _changeAct('Take back this change', _inputNow(), line: null),
+    )) {
+      return false;
+    }
+    await _actions.takeBack(c.id);
+    return true;
+  }
+
+  Future<bool> _askCallOff(rust.MemberChangeInfo c) => showCancelConfirm(
+    context,
+    title: 'Ask to cancel the change?',
+    body: 'It takes ${c.oldThreshold} of ${c.oldMembers} signers. $kStillMoves',
+    confirmLabel: 'Ask to cancel',
+  );
+
+  Future<bool> _callOff(rust.MemberChangeInfo c) async {
+    final input = _inputNow();
+    if (!await _unlock(
+      'Cancel this change',
+      'Cancel',
+      act: _changeAct(
+        'Ask to cancel the change',
+        input,
+        line: input == null ? null : changePage(input).askAgainNote,
+      ),
+    )) {
+      return false;
+    }
+    final payment = await _actions.callOff(c.id);
+    if (mounted) openProposal(context, payment);
+    return false;
+  }
 
   Future<void> _backUp() async {
     if (!_backedUp) {
@@ -1121,16 +1340,17 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     await _actions.ready(widget.id);
   }
 
-  Future<void> _approve(BigInt stuckSeen, {required bool waits}) async {
+  Future<void> _approve(rust.MemberChangeInfo c) async {
     if (_note != null) setState(() => _note = null);
     if (!await _unlock(
-      'Approve this change of signers. ${waits ? kApprovalStands : kNoUndo}',
+      'Approve this change of signers. ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
       'Approve',
+      act: _approveAct(_inputNow()),
     )) {
       throw const ActionCancelled();
     }
     try {
-      await _actions.approve(widget.id, stuckSeen: stuckSeen);
+      await _actions.approve(widget.id, stuckSeen: c.stuckAtOldZat);
     } on ZafeError catch (e) {
       final grew = e.kind == ZafeErrorKind.stuckAmountChanged;
       if (!grew && e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
@@ -1149,6 +1369,15 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     if (mounted) context.go('/home');
   }
 
+  void _notNow(rust.MemberChangeInfo c) {
+    unawaited(
+      ref
+          .read(quietChangesProvider.notifier)
+          .notNow(c.id, quietMoment(changeInputOf(ref, c, read: true))),
+    );
+    _leavePage();
+  }
+
   void _leavePage() {
     if (!mounted) return;
     if (context.canPop()) {
@@ -1157,6 +1386,29 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       context.go('/home');
     }
   }
+
+  bool _keyUnsaved(rust.MemberChangeInfo c) =>
+      c.action == rust.MemberChangeAction.left &&
+      !c.lateCoinsCanFollow &&
+      ref.watch(canSignProvider) &&
+      ref.watch(backupStatusProvider).value == false;
+
+  List<String> _differ(rust.MemberChangeInfo c) {
+    final differ = ref.watch(wordsDifferProvider);
+    return [
+      if (ref.watch(canSignProvider) && changeOpen(c))
+        for (final j in joinersToCompare(c))
+          if (differ.contains((c.id, j.member!))) j.member!,
+    ];
+  }
+
+  bool _shows(
+    ChangeButton b, {
+    required bool quiet,
+    required ProposalInfo? stopping,
+  }) =>
+      !(quiet && b.act == ChangeAct.notNow) &&
+      !(stopping?.myVote == MyVote.approved && b.act == ChangeAct.callOff);
 
   Widget _button(rust.MemberChangeInfo c, ChangeButton b, {required bool top}) {
     final variant = b.quiet
@@ -1201,8 +1453,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           doneLabel: 'Approved',
           resetAfterDone: true,
           afterSeen: true,
-          onPressed: () =>
-              _approve(c.stuckAtOldZat, waits: c.waitSecs > BigInt.zero),
+          onPressed: () => _approve(c),
         );
       case ChangeAct.follow:
         return ActionButton(
@@ -1218,37 +1469,15 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           label: b.label,
           variant: AppButtonVariant.ghost,
           doneLabel: 'Taken back',
-          ask: () => showCancelConfirm(
-            context,
-            title: 'Take back this change?',
-            body: 'Nothing moves. The invite stops working.',
-            confirmLabel: 'Take back',
-          ),
-          act: () async {
-            if (!await _unlock('Take back this change', 'Take back')) {
-              return false;
-            }
-            await _actions.takeBack(c.id);
-            return true;
-          },
+          ask: _askTakeBack,
+          act: () => _takeBack(c),
         );
       case ChangeAct.callOff:
         return AskThenActButton(
           label: b.label,
           variant: variant,
-          ask: () => showCancelConfirm(
-            context,
-            title: 'Ask to cancel the change?',
-            body:
-                'It takes ${c.oldThreshold} of ${c.oldMembers} signers. Until they agree, the vault still moves.',
-            confirmLabel: 'Ask to cancel',
-          ),
-          act: () async {
-            if (!await _unlock('Cancel this change', 'Cancel')) return false;
-            final payment = await _actions.callOff(c.id);
-            if (mounted) openProposal(context, payment);
-            return false;
-          },
+          ask: () => _askCallOff(c),
+          act: () => _callOff(c),
         );
       case ChangeAct.putAway:
         return ActionButton(
@@ -1261,21 +1490,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         return AppButton(
           expand: true,
           variant: variant,
-          onPressed: () {
-            unawaited(
-              ref
-                  .read(quietChangesProvider.notifier)
-                  .notNow(c.id, quietMoment(changeInputOf(ref, c, read: true))),
-            );
-            _leavePage();
-          },
+          onPressed: () => _notNow(c),
           child: Text(b.label),
         );
       case ChangeAct.removeVault:
         return AppButton(
           expand: true,
           variant: variant,
-          onPressed: () => removeLeftVault(context, ref),
+          onPressed: () => removeLeftVault(context, ref, c),
           child: Text(b.label),
         );
     }
@@ -1286,6 +1508,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final colors = context.colors;
     final changes = ref.watch(memberChangesProvider);
     final c = changes.byId(widget.id);
+    if (isDesktopPlatform) return _desk(changes, c);
     if (c == null) {
       return ZafeScreen(
         title: 'Signer change',
@@ -1294,7 +1517,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           Center(
             child: changes.loaded || changes.error != null
                 ? Text(
-                    changes.loaded ? 'This change is over' : changes.error!,
+                    changes.loaded ? kChangeOver : changes.error!,
                     textAlign: TextAlign.center,
                     style: AppTypography.bodyMedium.copyWith(
                       color: colors.text.secondary,
@@ -1313,10 +1536,11 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
     final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final stopping = stoppingOf(c, ref.watch(proposalsProvider).items);
+    final differ = _differ(c);
     final buttons = [
       if (vault.canSign)
         for (final b in model.buttons)
-          if (!quiet || b.act != ChangeAct.notNow) b,
+          if (_shows(b, quiet: quiet, stopping: stopping)) b,
     ];
     return ZafeScreen(
       title: 'Signer change',
@@ -1329,6 +1553,15 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
               children: [
                 if (_note case final note?) ...[
                   PageNote(note),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                if (_keyUnsaved(c)) ...[
+                  AppButton(
+                    expand: true,
+                    leading: const AppIcon(AppIcons.lock, size: 20),
+                    onPressed: () => context.push('/export'),
+                    child: const Text('Back up now'),
+                  ),
                   const SizedBox(height: AppSpacing.xs),
                 ],
                 for (final (i, b) in buttons.indexed) ...[
@@ -1352,13 +1585,13 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        if (c.stage == rust.MemberChangeStage.done && !iLeft(c)) ...[
+        if (c.stage == rust.MemberChangeStage.done && !hasLeft(c, me)) ...[
           const OnboardingBanner('create_stones', aspectRatio: 1080 / 280),
           const SizedBox(height: AppSpacing.md),
         ],
-        if (c.action != rust.MemberChangeAction.left) ...[
+        if (!hasLeft(c, me)) ...[
           Text(
-            '${c.proposer == me ? 'You' : memberLabel(c.proposer, me: me, names: names)} ${c.proposer != me && changeOpen(c) && !changeEnded(c) ? 'asks' : 'asked'} to change signers',
+            askedLine(input),
             textAlign: TextAlign.center,
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
@@ -1396,14 +1629,22 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.s),
         ],
-        if (newPhoneLine(input) case final line?) ...[
+        if (model.whose case final line?) ...[
           MustSee(
             what: line,
             child: InfoStrip(line.title, body: line.body, icon: AppIcons.user),
           ),
           const SizedBox(height: AppSpacing.s),
         ],
-        if (model.showsStrip && !blocked)
+        for (final joiner in differ) ...[
+          AlertCard(
+            kWordsDiffer(shortKey(joiner)),
+            urgent: true,
+            body: mismatchBody(input, canDismiss: false),
+          ),
+          const SizedBox(height: AppSpacing.s),
+        ],
+        if (model.showsStrip && !blocked && differ.isEmpty)
           MustSee(
             what: (model.stripTitle, model.stripBody),
             child: InfoStrip(

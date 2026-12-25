@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:zafe/src/core/config/endpoints.dart';
@@ -31,6 +32,7 @@ import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/zec_price_provider.dart';
 import 'package:zafe/src/services/app_update.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
+import 'package:zafe/src/rust/api/backup.dart' show ExportedBackup;
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart';
@@ -42,6 +44,8 @@ import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'payments.dart';
+
+final defaultNames = names;
 
 const vaultId =
     '7b2e9c41d0a8f3e6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2';
@@ -154,7 +158,9 @@ class RecordingProposals extends ProposalsNotifier {
     this.serverClock,
     this.contact,
     this.backups = const {},
+    this.running = const {},
   });
+  final Map<String, SendState> running;
   final Set<String> backups;
   final rust.EarlierPayments? earlier;
   final rust.ChainClockInfo? serverClock;
@@ -174,6 +180,7 @@ class RecordingProposals extends ProposalsNotifier {
     serverClock: serverClock,
     contact: contact,
     backedUp: backups,
+    sends: running,
   );
 
   @override
@@ -357,8 +364,10 @@ List<Override> vaultOverrides({
   rust.ChainClockInfo? serverClock,
   rust.ContactInfo? contact,
   Set<String> backups = const {},
-  SignerNames? signerNames,
   rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
+  SignerNames? names,
+  Map<String, SendState> sends = const {},
+  DeviceAuthenticator? authenticator,
 }) => [
   sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   vaultProvider.overrideWith(
@@ -375,15 +384,19 @@ List<Override> vaultOverrides({
             serverClock: serverClock,
             contact: contact,
             backups: backups,
+            running: sends,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,
   ),
   privacyModeProvider.overrideWith(() => FakePrivacy(hideAmounts)),
-  signerNamesProvider.overrideWithValue(signerNames ?? names),
+  signerNamesProvider.overrideWithValue(names ?? defaultNames),
   endpointsProvider.overrideWith(FakeEndpoints.new),
   deviceAuthProvider.overrideWithValue(
-    DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock, hold: holdUnlock)),
+    DeviceAuth(
+      authenticator ??
+          FakeAuthenticator(calls, allow: allowUnlock, hold: holdUnlock),
+    ),
   ),
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
   policyProvider.overrideWith((ref) => AsyncData(policy)),
@@ -602,6 +615,11 @@ class FakeApi implements RustLibApi {
       return 'abandon category disorder electric february general happy '
           'industry journey kangaroo language mushroom';
     }
+    if (name.contains('ExportVaultBackup')) {
+      return Future.value(
+        ExportedBackup(bytes: Uint8List(8), text: 'zafe-backup'),
+      );
+    }
     if (name.contains('DesktopStoreReadAll')) {
       return Future.value(<DesktopStoreEntry>[]);
     }
@@ -630,8 +648,11 @@ rust.SpendingPolicy policyOf(num limit, {int period = 7, int delay = 1}) =>
     );
 
 class FakeReceived extends ReceivedNotifier {
+  FakeReceived([this.items = const []]);
+  final List<rust.ReceivedInfo> items;
+
   @override
-  ReceivedState build() => const ReceivedState(items: [], loaded: true);
+  ReceivedState build() => ReceivedState(items: items, loaded: true);
 }
 
 class FakeSentBefore extends SentBeforeNotifier {
@@ -685,13 +706,15 @@ class FakeUpdate extends AppUpdateNotifier {
 
 List<Override> homeOverrides({
   List<rust.UnapprovedSpendDetail> unapproved = const [],
+  bool isBackedUp = true,
+  List<rust.ReceivedInfo> received = const [],
 }) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
   seenCancelsProvider.overrideWith(FakeSeen.new),
-  receivedProvider.overrideWith(FakeReceived.new),
+  receivedProvider.overrideWith(() => FakeReceived(received)),
   unapprovedSpendsProvider.overrideWith(() => FakeSpends(unapproved)),
-  backupStatusProvider.overrideWith((ref) async => true),
+  backupStatusProvider.overrideWith((ref) async => isBackedUp),
   otherVaultsWaitingProvider.overrideWith((ref) async => false),
   notificationsEnabledProvider.overrideWith((ref) async => true),
   hasScreenLockProvider.overrideWith((ref) async => true),
@@ -1168,3 +1191,9 @@ class MemoryPastChanges implements PastChangeStore {
 
 void emptyPreferences() =>
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
+
+void keptPreferences(Map<String, Object> values) =>
+    SharedPreferences.setMockInitialValues({
+      kNotificationsPrimedKey: true,
+      ...values,
+    });

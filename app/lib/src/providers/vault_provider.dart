@@ -1,4 +1,5 @@
 import '../rust/api/members.dart' as members_api;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -30,6 +31,7 @@ import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/link.dart' as link_api;
 import '../rust/api/vault_ops.dart' as ops;
 import '../core/security/app_lock.dart';
+import '../services/relaunch_guard.dart';
 import 'device_lock_provider.dart' show kAppLockKey;
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
@@ -469,7 +471,7 @@ class VaultNotifier extends Notifier<VaultState> {
     String? relayUrl,
     String? createToken,
     rust.SpendingPolicy? policy,
-  }) async {
+  }) => ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
     final id = rust.generateIdentity();
     final token = createToken?.trim();
     final invite = await rust.createVault(
@@ -498,7 +500,7 @@ class VaultNotifier extends Notifier<VaultState> {
     await prefs.setInt(expiryDaysKey(vaultId), expiryDays);
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
-  }
+  });
 
   Future<void> renewInvite() async {
     final seeds = state.identity, invite = state.invite;
@@ -563,45 +565,47 @@ class VaultNotifier extends Notifier<VaultState> {
     return (creator: creator, deleted: deleted);
   }
 
-  Future<void> joinVault(String invite, {String myName = ''}) async {
-    final trimmed = invite.trim();
-    final vaultId = rust.parseInvite(invite: trimmed).vaultId;
-    if (state.vaults.any((v) => v.id == vaultId)) {
-      await switchTo(vaultId);
-      return;
-    }
-    final id = rust.generateIdentity();
-    await rust.joinVault(
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
-      networkName: kZafeNetwork,
-      seeds: id.seeds,
-      invite: trimmed,
-    );
-    await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
-    await MyName.setPending(vaultId, myName);
-    state = state.copyWith(clearReturnTo: true);
-    await _reload(activeId: vaultId);
-  }
+  Future<void> joinVault(String invite, {String myName = ''}) =>
+      ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
+        final trimmed = invite.trim();
+        final vaultId = rust.parseInvite(invite: trimmed).vaultId;
+        if (state.vaults.any((v) => v.id == vaultId)) {
+          await switchTo(vaultId);
+          return;
+        }
+        final id = rust.generateIdentity();
+        await rust.joinVault(
+          lightwalletdUrl: _endpoints.lightwalletdUrl,
+          networkName: kZafeNetwork,
+          seeds: id.seeds,
+          invite: trimmed,
+        );
+        await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
+        await MyName.setPending(vaultId, myName);
+        state = state.copyWith(clearReturnTo: true);
+        await _reload(activeId: vaultId);
+      });
 
-  Future<void> joinChange(String invite, {String myName = ''}) async {
-    final trimmed = invite.trim();
-    final vaultId = members_api.readJoinInvite(invite: trimmed).vaultId;
-    if (state.vaults.any((v) => v.id == vaultId)) {
-      await switchTo(vaultId);
-      return;
-    }
-    final id = rust.generateIdentity();
-    await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
-    await MyName.setPending(vaultId, myName);
-    state = state.copyWith(clearReturnTo: true);
-    await _reload(activeId: vaultId);
-  }
+  Future<void> joinChange(String invite, {String myName = ''}) =>
+      ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
+        final trimmed = invite.trim();
+        final vaultId = members_api.readJoinInvite(invite: trimmed).vaultId;
+        if (state.vaults.any((v) => v.id == vaultId)) {
+          await switchTo(vaultId);
+          return;
+        }
+        final id = rust.generateIdentity();
+        await _store.add(id: vaultId, identity: id.seeds, invite: trimmed);
+        await MyName.setPending(vaultId, myName);
+        state = state.copyWith(clearReturnTo: true);
+        await _reload(activeId: vaultId);
+      });
 
   Future<void> addLinkedVault({
     required String vaultId,
     required List<int> identity,
     required List<int> view,
-  }) async {
+  }) => ref.read(relaunchGuardProvider).hold(RelaunchWait.linking, () async {
     if (state.vaults.any((v) => v.id == vaultId && v.ready)) {
       throw StateError('this computer is already a member of this vault');
     }
@@ -609,14 +613,14 @@ class VaultNotifier extends Notifier<VaultState> {
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
     unawaited(sync());
-  }
+  });
 
   Future<void> addRestoredVault({
     required String vaultId,
     required List<int> identity,
     required List<int> material,
     required String invite,
-  }) async {
+  }) => ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
     if (state.vaults.any((v) => v.id == vaultId)) {
       throw StateError('already on this device');
     }
@@ -625,7 +629,7 @@ class VaultNotifier extends Notifier<VaultState> {
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
     unawaited(sync());
-  }
+  });
 
   Future<rust.SetupProgress> setupStep() async {
     final id = state.activeId!;
@@ -938,5 +942,7 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   await prefs.remove(seenCancelsKey(vaultId));
   await prefs.remove(pushRoomsKey(vaultId));
   await prefs.remove(quietChangesKey(vaultId));
+  await prefs.remove(wordsDifferKey(vaultId));
+  await prefs.remove(lastLookKey(vaultId));
   await prefs.remove(quietSilenceKey(vaultId));
 }

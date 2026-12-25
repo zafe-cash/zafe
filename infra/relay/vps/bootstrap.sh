@@ -57,6 +57,7 @@ if [ ! -f /etc/zafe-deploy.conf ]; then
     cat >/etc/zafe-deploy.conf <<'EOF'
 TESTNET_DOMAIN=testnet.relay.zafe.cash
 MAINNET_DOMAIN=relay.zafe.cash
+BRANCH=old-vaults
 EOF
 fi
 

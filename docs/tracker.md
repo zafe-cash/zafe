@@ -34,7 +34,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       of Activity). An expired payment holds no money: only the limit still counts it.
 - [ ] An offline copy counts to the limit without the payments approved before a member change
       (`facts_from_copy`).
-- [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+- [x] Built 2026-12-25 (phone and desktop). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
@@ -92,6 +92,15 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       while they are confirmed, and a copied backup ends with **Done**.
 - [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
+- [x] Computer pages for the new vaults (2026-12-25): Home, a payment in every state, New payment, the spending limit,
+      status with the height check and hidden activity ([desktop/design.md](desktop/design.md) items 4, 6, 9, 35).
+- [x] Computer pages for changing signers (2026-12-25): Signers, rename, the plan, the change in every state,
+      safety words on both sides, joining, what a linked computer sees, Receive, Activity and a payment from
+      before a change ([desktop/design.md](desktop/design.md) items 5, 11, 12, 14, 36). Not run in a desktop build
+      with real vaults yet.
+- [ ] A request to cancel a signer change is a payment without payees, matched on the change page only by being the
+      one open payment of that kind (`stoppingOf`, phone and computer). A field in `MemberChangeInfo` would say it exactly.
+- [ ] Computer: a receipt is copied as text; sharing or saving its picture isn't built (Linux has no file share).
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] A computer notifies about its open vault when the window is behind others, minimised or locked
@@ -142,7 +151,6 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
   - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
         phone that proposes knows, the others are asked to check by the words.
   - [ ] Names don't cross during setup, so codes can only be named on this phone.
-  - [ ] `ProposalInfo` doesn't tell a cancel of a signer change from another payment back to the vault.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,
@@ -155,8 +163,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       An updated phone keeps the old vault, shows it on its own page and can write a backup that 0.1.31
       and 0.1.32 restore (2026-12-25). App and docs name 0.1.32 as the last old version (branch
       `old-vault-notice`): release it first, then point README's old-version link at its tag.
-      Still open: a server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so a restored vault can't pay once
-      that server is promoted. Keep the old server running until the old vaults are empty.
+      A server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so the new vaults get a second server beside the
+      old one (prepared 2026-12-25, not live: [`two-servers.md`](two-servers.md)).
+- [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
+      into `main` before them.
+- [ ] No alert when a server is down or its disk fills up, for either server.
 - [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
       ths#479.
 - [ ] Waits on others: the Bonsai audit; zips#1590. Useful: librustzcash#3777, #3783. Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
@@ -488,9 +499,13 @@ Never checked on a real phone:
 - [ ] Desktop updates and release pipeline: built 2026-12-08, never run
       ([desktop/release.md](desktop/release.md)). Left: create the update key, apt key and
       `desktop-release` environment; first run of `desktop-release.yml`; a Windows 11 upgrade
-      test (card, UAC, relaunch, anchor kept); SignPath after the first unsigned release;
-      winget; Sparkle once macOS is Developer ID signed (the card links the release until
+      test (click, UAC, refused UAC, relaunch, anchor kept); SignPath after the first unsigned release;
+      winget; Sparkle once macOS is Developer ID signed (Settings links the release until
       then); zsync for the AppImage (full download today).
+- [ ] Windows updates without an admin prompt, the owner's choice for later. Today each update
+      asks once, because Zafe sits in Program Files. A per-user install would drop the prompt,
+      but then any program the person runs could replace Zafe's files. MSIX drops it too and
+      keeps the files protected, but needs signing that Windows trusts.
 - [ ] Windows: a record path that fails `trusted_folder` (install outside Program Files,
       `flutter run`, an MSIX package) makes `signing::chosen` error, so the app has no
       computer store at all instead of the memory anchor (traced from the code 2026-12-08,

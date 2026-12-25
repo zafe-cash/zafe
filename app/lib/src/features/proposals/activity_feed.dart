@@ -12,8 +12,9 @@ import '../received/received_row.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/formatting/chain_day.dart';
+import '../../core/storage/member_names.dart';
 import '../../providers/sent_before_provider.dart';
-import '../home/home_model.dart' show recentTime;
+import '../home/home_model.dart' show recentTime, recentTitle;
 import '../home/home_parts.dart';
 import 'past_words.dart';
 
@@ -184,6 +185,45 @@ List<ActivityItem> activityBefore(
   ];
 }
 
+const kLimitNotApproved = 'Limit change not approved';
+
+String activityTitle(
+  ActivityItem item, {
+  required String? me,
+  required SignerNames names,
+  ChainClock? clock,
+}) => switch (item) {
+  ProposalActivity(:final proposal) => recentTitle(
+    proposal,
+    me: me,
+    names: names,
+    clock: clock,
+  ),
+  PastPaymentActivity(:final past) => pastTitle(past, me: me, names: names),
+  UnloggedActivity(:final spend) =>
+    spend.isUnapproved ? kLeftWithoutApproval : 'Sent',
+  ReceivedActivity() => 'Received',
+  PolicyLapsedActivity() => kLimitNotApproved,
+  SignerChangeActivity(:final change) => endedTitle(change),
+  PastChangeActivity() => 'Signers changed',
+  RelayMovedActivity(:final label) => label,
+};
+
+void openActivity(BuildContext context, ActivityItem item) => switch (item) {
+  ProposalActivity(:final proposal) => openProposal(context, proposal.id),
+  PastPaymentActivity(:final past) => openProposal(context, past.proposal.id),
+  UnloggedActivity(:final spend) => openLeft(context, spend),
+  ReceivedActivity(:final received) => openReceived(context, received.txid),
+  PolicyLapsedActivity(:final change) => context.push(
+    '/spending-policy/change/${change.id}',
+  ),
+  SignerChangeActivity(:final change) => context.push(
+    '/signers/change/${change.id}',
+  ),
+  PastChangeActivity() => context.push('/signers'),
+  RelayMovedActivity() => context.go('/activity'),
+};
+
 class ActivityRow extends StatelessWidget {
   const ActivityRow({super.key, required this.item, this.hideAmount = false});
   final ActivityItem item;
@@ -215,7 +255,7 @@ class ActivityRow extends StatelessWidget {
       onTap: () => openReceived(context, received.txid),
     ),
     PolicyLapsedActivity(:final change) => StatusRow(
-      title: 'Limit change not approved',
+      title: kLimitNotApproved,
       detail: change.createdAt == BigInt.zero
           ? ''
           : momentOfSeconds(change.createdAt),

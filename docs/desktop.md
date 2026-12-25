@@ -173,12 +173,13 @@ envelope, so a rolled-back copy that only signs writes nothing under its key and
 The first desktop release ships with updates; none exist today (phones use Play in-app updates).
 - **Feed:** a small JSON feed of the latest version per platform and network, signed with a
   dedicated update key (not the code-signing key), published with each release.
-- **Windows:** the app checks the feed and shows the existing update card; one click downloads
-  the new installer, checks its signature and hash, and runs it (one UAC prompt, per-machine).
+- **How it looks changed 2026-12-25** ([desktop/release.md](desktop/release.md)): downloads run
+  in the background and **Relaunch to update** in the sidebar applies them; there is no card.
+- **Windows:** the app checks the feed and downloads the new installer, checks its signature and hash, and runs it (one UAC prompt, per-machine).
   An in-place upgrade never runs the uninstaller, so the TPM counter and anchor stay. Also list
   Zafe on winget.
-- **Linux:** the signed apt repository (updates through the system updater); the AppImage gets
-  the update card and zsync deltas.
+- **Linux:** the signed apt repository (updates through the system updater); the AppImage
+  replaces itself (zsync deltas not built).
 - **macOS:** Sparkle with an EdDSA-signed appcast.
 - **Rules:** never during a send or signing step; a relay or network upgrade's
   `UpdateRequired` leads straight to the installer.

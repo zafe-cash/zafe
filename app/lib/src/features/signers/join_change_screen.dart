@@ -7,8 +7,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'safety_words.dart';
 
+import '../../desktop/desk_rows.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_dial.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_words.dart';
+import '../../desktop/desktop_page.dart';
+import '../../providers/words_differ_provider.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/storage/join_invite.dart';
@@ -32,11 +41,14 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_reads.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/members.dart' as rust;
+import '../../rust/api/vault.dart' show VaultSummary;
 import '../onboarding/onboarding_art.dart';
 import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../policy/policy_words.dart' show shownDelayDays;
 import '../vaults/vault_actions.dart';
+
+part '../../desktop/desk_join_change.dart';
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
@@ -103,6 +115,9 @@ class NotASignerYet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final step = seatStep(ref);
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
+    if (isDesktopPlatform) {
+      return _DeskNotYet(title: title, body: body, step: step, over: over);
+    }
     return ZafeScreen(
       title: title,
       bottom: step != SeatStep.unknown
@@ -359,13 +374,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         if (!p.isProposer || widget.after) p,
     ];
     if (widget.after) {
+      if (isDesktopPlatform) return _deskAfter(info, others);
       return ZafeScreen(
         title: 'Safety words',
         children: [
           const InfoStrip(
-            'Waiting for the signers to approve',
-            body:
-                'One who hasn\'t compared yet calls you. Read them the words under their code.',
+            kWaitingToApprove,
+            body: kStillAsks,
             icon: AppIcons.users,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -379,6 +394,14 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         ],
       );
     }
+    if (isDesktopPlatform) {
+      return _desk(
+        info: info,
+        words: words,
+        others: others,
+        activeId: vault.activeId!,
+      );
+    }
     final leave = AppButton(
       expand: true,
       variant: AppButtonVariant.ghost,
@@ -389,7 +412,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           vaultId: vault.activeId!,
           name: info.name,
           body: words != null && !confirmed && _over.isEmpty
-              ? differJoining(shortKey(info.proposer))
+              ? '${differJoining(shortKey(info.proposer))} $kLeavingRemoves'
               : null,
         ),
       ),
@@ -424,7 +447,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
             what: saysOver(_over),
             child: InfoStrip(
               saysOver(_over),
-              body: 'Ask the signer who invited you before you go on.',
+              body: kAskFirst,
               icon: AppIcons.warningCircle,
             ),
           ),
@@ -434,12 +457,10 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           const OnboardingBanner('join_doorway'),
           const SizedBox(height: AppSpacing.md),
           InfoStrip(
-            confirmed
-                ? 'Waiting for the vault'
-                : 'Waiting for the signers\' phones',
+            confirmed ? 'Waiting for the vault' : kWaitingForSigners,
             body: confirmed
-                ? '${shortKey(info.proposer)}, who invited you, confirms your words on their phone. Keep Zafe open.'
-                : 'Your safety words show once ${shortKey(info.proposer)}, who invited you, has Zafe open.',
+                ? inviterConfirms(info.proposer)
+                : wordsShowOnce(info.proposer),
             icon: AppIcons.users,
           ),
         ] else
@@ -477,7 +498,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    'Call ${shortKey(info.proposer)}, who invited you, and read these to them. $kNotInThatChat',
+                    readTheseTo(info.proposer),
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
@@ -489,9 +510,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ),
         if (others.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
-          const PageNote(
-            'Each other signer calls you too. Read them the words under their code.',
-          ),
+          const PageNote(kEachAsks),
           const SizedBox(height: AppSpacing.xs),
           _PeerWords(others),
         ],
@@ -507,6 +526,33 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     );
   }
 }
+
+String get kWaitingForSigners => isDesktopPlatform
+    ? 'Waiting for the signers'
+    : 'Waiting for the signers\' phones';
+
+String get kTheirsClosed => isDesktopPlatform
+    ? 'Zafe isn\'t open on their device yet'
+    : 'Their phone isn\'t open yet';
+
+String inviterConfirms(String proposer) =>
+    '${shortKey(proposer)}, who invited you, confirms your words on their $aDevice. Keep Zafe open.';
+
+String wordsShowOnce(String proposer) =>
+    'Your safety words show once ${shortKey(proposer)}, who invited you, has Zafe open.';
+
+String readTheseTo(String proposer) =>
+    'Call ${shortKey(proposer)}, who invited you, and read these to them. $kNotInThatChat';
+
+const kEachAsks =
+    'Each other signer calls you too. Read them the words under their code.';
+const kAskFirst = 'Ask the signer who invited you before you go on.';
+const kWaitingToApprove = 'Waiting for the signers to approve';
+const kStillAsks =
+    'One who hasn\'t compared yet calls you. Read them the words under their code.';
+
+String joinedTitle(String name) =>
+    'You become a signer of $name when the change is done';
 
 class _PeerWords extends StatelessWidget {
   const _PeerWords(this.others);
@@ -533,7 +579,7 @@ class _PeerWords extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    p.words ?? 'Their phone isn\'t open yet',
+                    p.words ?? kTheirsClosed,
                     style: AppTypography.labelLarge.copyWith(
                       color: p.words == null
                           ? colors.text.muted
@@ -549,6 +595,8 @@ class _PeerWords extends StatelessWidget {
     );
   }
 }
+
+const kWordsAgain = 'Signers may still ask for your safety words';
 
 class JoinWaitingCard extends ConsumerStatefulWidget {
   const JoinWaitingCard({super.key});
@@ -615,14 +663,18 @@ class _JoinWaitingCardState extends ConsumerState<JoinWaitingCard> {
             body:
                 'The balance shows here once the others approve and the money moves.',
           ),
-          const SizedBox(height: AppSpacing.md),
-          AppTappable(
-            onTap: () => context.push('/join-words'),
-            child: const InfoStrip(
-              'Signers may still ask for your safety words',
-              icon: AppIcons.users,
+          if (!isDesktopPlatform) const SizedBox(height: AppSpacing.md),
+          if (isDesktopPlatform)
+            DeskNextRow(
+              title: kWordsAgain,
+              icon: DeskIcons.signers,
+              onOpen: () => context.push('/join-words'),
+            )
+          else
+            AppTappable(
+              onTap: () => context.push('/join-words'),
+              child: const InfoStrip(kWordsAgain, icon: AppIcons.users),
             ),
-          ),
         ],
       ),
     };
@@ -636,6 +688,13 @@ class _SeatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.signers,
+        title: title,
+        lines: [?body],
+      );
+    }
     final card = context.colors.vaultCard;
     return Container(
       padding: const EdgeInsets.all(20),
@@ -689,6 +748,29 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
     if (!(ref.watch(joinPendingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
+    final title = _backedUp
+        ? 'Backup saved'
+        : 'Save your backup to finish joining';
+    final body = _backedUp
+        ? 'Telling the signers.'
+        : 'The signers can\'t approve before you have.';
+    if (isDesktopPlatform) {
+      return DeskNextCard(
+        icon: DeskIcons.lock,
+        title: title,
+        lines: [body],
+        actions: [
+          DeskActionButton(
+            label: _backedUp ? 'Finish' : 'Back up now',
+            doneLabel: 'Saved',
+            onPressed: _backUp,
+            onDone: () {
+              if (context.mounted) context.push('/joined');
+            },
+          ),
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: MobileSurfaceCard(
@@ -697,10 +779,8 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InfoStrip(
-              _backedUp ? 'Backup saved' : 'Save your backup to finish joining',
-              body: _backedUp
-                  ? 'Telling the signers.'
-                  : 'The signers can\'t approve before you have.',
+              title,
+              body: body,
               icon: _backedUp ? AppIcons.checkCircle : AppIcons.lock,
             ),
             const SizedBox(height: AppSpacing.s),
@@ -741,6 +821,7 @@ class JoinedScreen extends ConsumerWidget {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary;
     final name = summary?.name ?? 'the vault';
+    if (isDesktopPlatform) return _DeskJoined(name: name, summary: summary);
     final wait = ref.watch(moveWaitProvider);
     return ZafeScreen(
       title: name,
@@ -754,7 +835,7 @@ class JoinedScreen extends ConsumerWidget {
         const OnboardingBanner('join_doorway'),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'You become a signer of $name when the change is done',
+          joinedTitle(name),
           textAlign: TextAlign.center,
           style: AppTypography.headlineLarge.copyWith(
             color: colors.text.accent,

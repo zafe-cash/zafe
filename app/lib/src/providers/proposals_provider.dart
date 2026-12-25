@@ -21,6 +21,7 @@ import '../rust/api/names.dart' show SignerName;
 import '../rust/api/relay_log.dart' as rust_relay_log;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
+import '../services/relaunch_guard.dart';
 import 'chain_clock_provider.dart' show nowProvider;
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
@@ -371,12 +372,17 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     List<rust.PaymentInput> payments, {
     required rust.PaymentQuote quote,
   }) async {
-    final id = await rust.proposePaymentAsQuoted(
-      source: _vault.source!,
-      lightwalletdUrl: _lightwalletdUrl,
-      payments: payments,
-      quote: quote,
-    );
+    final id = await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.proposing,
+          () => rust.proposePaymentAsQuoted(
+            source: _vault.source!,
+            lightwalletdUrl: _lightwalletdUrl,
+            payments: payments,
+            quote: quote,
+          ),
+        );
     ref.read(vaultProvider.notifier).markDirty();
     refreshSoon();
     return id;
@@ -397,11 +403,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
     final vault = _vault;
-    final result = await rust.approveProposal(
-      source: vault.source!,
-      lightwalletdUrl: _lightwalletdUrl,
-      proposalId: id,
-    );
+    final result = await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.approving,
+          () => rust.approveProposal(
+            source: vault.source!,
+            lightwalletdUrl: _lightwalletdUrl,
+            proposalId: id,
+          ),
+        );
     if (state.sends[id] case final send? when !send.running) {
       state = state.copyWith(sends: {...state.sends}..remove(id));
     }
@@ -411,11 +422,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   Future<void> reject(String id) async {
     final vault = _vault;
-    await rust.rejectProposal(
-      source: vault.source!,
-      lightwalletdUrl: _lightwalletdUrl,
-      proposalId: id,
-    );
+    await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.approving,
+          () => rust.rejectProposal(
+            source: vault.source!,
+            lightwalletdUrl: _lightwalletdUrl,
+            proposalId: id,
+          ),
+        );
     await refreshFresh();
   }
 
@@ -496,11 +512,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   }
 
   Future<rust.CancelResult> cancelPayment(String id) async {
-    final result = await rust.cancelProposal(
-      source: _vault.source!,
-      lightwalletdUrl: _lightwalletdUrl,
-      proposalId: id,
-    );
+    final result = await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.cancelling,
+          () => rust.cancelProposal(
+            source: _vault.source!,
+            lightwalletdUrl: _lightwalletdUrl,
+            proposalId: id,
+          ),
+        );
     ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
     return result;
@@ -519,11 +540,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     if (state.sends[id]?.running ?? false) return;
     _setSend(id, const SendState());
     try {
-      final txid = await rust.sendProposal(
-        source: _vault.source!,
-        lightwalletdUrl: _lightwalletdUrl,
-        proposalId: id,
-      );
+      final txid = await ref
+          .read(relaunchGuardProvider)
+          .hold(
+            RelaunchWait.sending,
+            () => rust.sendProposal(
+              source: _vault.source!,
+              lightwalletdUrl: _lightwalletdUrl,
+              proposalId: id,
+            ),
+          );
       _setSend(id, SendState(txid: txid));
     } catch (e) {
       debugPrint('send failed: ${describeError(e)}');

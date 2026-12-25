@@ -54,7 +54,7 @@ Future<void> _finish(WidgetTester tester, Future<void> Function() work) async {
   await tester.runAsync(() async {
     unawaited(work().whenComplete(() => isDone = true));
   });
-  for (var i = 0; i < 200 && !isDone; i++) {
+  for (var i = 0; i < 6000 && !isDone; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );

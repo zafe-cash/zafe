@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
@@ -39,6 +40,22 @@ class AppMenu extends StatefulWidget {
 class _AppMenuState extends State<AppMenu> {
   final _controller = MenuController();
 
+  final _scope = FocusScopeNode(debugLabel: 'AppMenu');
+
+  @override
+  void dispose() {
+    _scope.dispose();
+    super.dispose();
+  }
+
+  void _opened() {
+    setState(() => _open = true);
+    if (!isDesktopPlatform) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _open) _scope.requestFocus();
+    });
+  }
+
   bool _open = false;
 
   static const _shortcuts = <ShortcutActivator, Intent>{
@@ -58,7 +75,8 @@ class _AppMenuState extends State<AppMenu> {
   Widget build(BuildContext context) {
     return RawMenuAnchor(
       controller: _controller,
-      onOpen: () => setState(() => _open = true),
+      useRootOverlay: isDesktopPlatform,
+      onOpen: _opened,
       onClose: () {
         if (mounted) setState(() => _open = false);
       },
@@ -87,7 +105,7 @@ class _AppMenuState extends State<AppMenu> {
                   },
                   child: Shortcuts(
                     shortcuts: _shortcuts,
-                    child: FocusScope(child: _panel(context)),
+                    child: FocusScope(node: _scope, child: _panel(context)),
                   ),
                 ),
               ),
